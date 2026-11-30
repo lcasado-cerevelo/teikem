@@ -13831,7 +13831,7 @@ It needs `sales.modify.approve` and the sales orders module turned on.
 If the setting is «Required» (client or company), without a file the modification is not registered. Change the client's setting to «Not required» or «Same as the company» if appropriate (`clients.update`).
 
 **I want to invoice the order when I decide and not on dispatch.**
-Change the company's billing basis to `ON_REQUEST` (`PUT /api/v1/billing/settings`, field `salesBillingTrigger`; the Billing screen currently offers the other two). With it, what was ordered and not invoiced is invoiced without waiting for the dispatch.
+Change the company's billing basis to `ON_REQUEST` (`PUT /api/v1/billing/settings`, field `salesBillingTrigger`) or pick it on the screen: Billing › «Settings» › «When the sold product is billed» › «When the user decides (approved order)». With it, what was ordered and not invoiced is invoiced without waiting for the dispatch.
 
 **I cannot type the price of a product with a list price.**
 Typing a price different from today's requires `sales.price`. Whoever has it can change the price of any line, in the guided order and in the modification.

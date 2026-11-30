@@ -307,7 +307,7 @@ With `ON_REQUEST`:
 - What was invoiced can be **greater** than what was dispatched: the check «dispatched ≥ invoiced + returned» only holds with the other two bases.
 - The guard against undoing picks (section 4) does not count what was invoiced.
 
-It is changed with `PUT /api/v1/billing/settings` (field `salesBillingTrigger`), like the other bases. The Billing screen currently offers `ON_DISPATCH` and `ON_DELIVERY`.
+It is changed with `PUT /api/v1/billing/settings` (field `salesBillingTrigger`), like the other bases, or on the screen: Accounting › Billing › «Settings» tab › «When the sold product is billed», which offers the three bases («On dispatch (pickup)», «On delivery» and «When the user decides (approved order)», with their help text). With `ON_REQUEST`, an order that was only requested can already be invoiced: the order's file shows its invoice under «Invoices and QuickBooks», and «Modify order» warns that it can only be added to (see the [screens of Batch 249](../frontend/l249-modificar-orden.md), Spanish edition).
 
 ## 12. Statuses and transitions
 

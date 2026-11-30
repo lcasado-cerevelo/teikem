@@ -633,7 +633,7 @@ export function NextDialog({ result, onPickup, onDelivery, onLater }: { result: 
   )
 }
 
-/** Lote 249: las facturas de la orden y de sus adiciones con su estado frente a QuickBooks (de `edit-options`; una orden sin salidas no tiene facturas). */
+/** Lote 249: las facturas de la orden y de sus adiciones con su estado frente a QuickBooks (de `edit-options`; con la base «al solicitar» una orden pedida ya puede estar facturada sin salidas). */
 function OrderInvoicesSection({ orderPublicId }: { orderPublicId: string }) {
   const opts = useEditOptions(orderPublicId)
   return <OrderInvoices invoices={opts.data?.invoices ?? []} />
@@ -850,7 +850,7 @@ function OrderView({ order, onClose, onReturn, onOpenOrder }: { order: SalesOrde
             <ChangeHistoryPanel orderPublicId={order.publicId!} />
           </section>
         )}
-        {(anyShipped || (order.additions ?? []).length > 0) && <OrderInvoicesSection orderPublicId={order.publicId!} />}
+        {(anyShipped || canModify || (order.additions ?? []).length > 0) && <OrderInvoicesSection orderPublicId={order.publicId!} />}
         {canModify && (
           <Can perm="sales.modify">
             <p><button type="button" className="btn sm" onClick={() => setAdding(true)}>{t('salesChanges.addition.button')}</button></p>

@@ -8963,6 +8963,13 @@ GO
 IF OBJECT_ID(N'dbo.CK_Tenant_SalesChangeApproval', N'C') IS NULL
     EXEC(N'ALTER TABLE dbo.Tenant ADD CONSTRAINT CK_Tenant_SalesChangeApproval CHECK (SalesChangeApprovalMode IN (N''NONE'',N''ALWAYS'',N''ABOVE_AMOUNT'') AND (SalesChangeApprovalMode <> N''ABOVE_AMOUNT'' OR ISNULL(SalesChangeApprovalAmount, 0) > 0));');
 GO
+-- reparación: una base que ya corrió la versión anterior de esta sección conserva el CHECK sin ISNULL (NULL > 0 es UNKNOWN y pasa)
+IF OBJECT_ID(N'dbo.CK_Tenant_SalesChangeApproval', N'C') IS NOT NULL AND (SELECT definition FROM sys.check_constraints WHERE name = N'CK_Tenant_SalesChangeApproval' AND parent_object_id = OBJECT_ID(N'dbo.Tenant')) NOT LIKE N'%isnull%'
+BEGIN
+    ALTER TABLE dbo.Tenant DROP CONSTRAINT CK_Tenant_SalesChangeApproval;
+    EXEC(N'ALTER TABLE dbo.Tenant ADD CONSTRAINT CK_Tenant_SalesChangeApproval CHECK (SalesChangeApprovalMode IN (N''NONE'',N''ALWAYS'',N''ABOVE_AMOUNT'') AND (SalesChangeApprovalMode <> N''ABOVE_AMOUNT'' OR ISNULL(SalesChangeApprovalAmount, 0) > 0));');
+END
+GO
 IF COL_LENGTH(N'dbo.Client', N'SalesChangeApprovalMode') IS NULL
     ALTER TABLE dbo.Client ADD SalesChangeApprovalMode NVARCHAR(12) NULL;
 GO
@@ -8974,6 +8981,13 @@ IF COL_LENGTH(N'dbo.Client', N'SalesChangeAttachmentRequired') IS NULL
 GO
 IF OBJECT_ID(N'dbo.CK_Client_SalesChangeApproval', N'C') IS NULL
     EXEC(N'ALTER TABLE dbo.Client ADD CONSTRAINT CK_Client_SalesChangeApproval CHECK (SalesChangeApprovalMode IS NULL OR (SalesChangeApprovalMode IN (N''NONE'',N''ALWAYS'',N''ABOVE_AMOUNT'') AND (SalesChangeApprovalMode <> N''ABOVE_AMOUNT'' OR ISNULL(SalesChangeApprovalAmount, 0) > 0)));');
+GO
+-- reparación: una base que ya corrió la versión anterior de esta sección conserva el CHECK sin ISNULL (NULL > 0 es UNKNOWN y pasa)
+IF OBJECT_ID(N'dbo.CK_Client_SalesChangeApproval', N'C') IS NOT NULL AND (SELECT definition FROM sys.check_constraints WHERE name = N'CK_Client_SalesChangeApproval' AND parent_object_id = OBJECT_ID(N'dbo.Client')) NOT LIKE N'%isnull%'
+BEGIN
+    ALTER TABLE dbo.Client DROP CONSTRAINT CK_Client_SalesChangeApproval;
+    EXEC(N'ALTER TABLE dbo.Client ADD CONSTRAINT CK_Client_SalesChangeApproval CHECK (SalesChangeApprovalMode IS NULL OR (SalesChangeApprovalMode IN (N''NONE'',N''ALWAYS'',N''ABOVE_AMOUNT'') AND (SalesChangeApprovalMode <> N''ABOVE_AMOUNT'' OR ISNULL(SalesChangeApprovalAmount, 0) > 0)));');
+END
 GO
 -- dominio de estatus de la modificación y sus estatus
 MERGE dbo.CatalogDomain AS t

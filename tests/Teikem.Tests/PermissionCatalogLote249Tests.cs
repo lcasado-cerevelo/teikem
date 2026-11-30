@@ -226,7 +226,11 @@ public sealed class PermissionCatalogLote249Tests
         Assert.Contains("AND definition NOT LIKE '%ON_REQUEST%')", code);
         Assert.Contains("CHECK (SalesBillingTrigger IN (''ON_DISPATCH'',''ON_DELIVERY'',''ON_REQUEST''))", code);
         // no se borra nada más
-        Assert.Equal(2, Regex.Matches(code, @"\bDROP\b").Count);
+        // + la reparación de los dos CHECK de la segunda aprobación (solo mientras su definición no tenga ISNULL)
+        Assert.Contains("NOT LIKE N'%isnull%'", code);
+        Assert.Contains("DROP CONSTRAINT CK_Tenant_SalesChangeApproval;", code);
+        Assert.Contains("DROP CONSTRAINT CK_Client_SalesChangeApproval;", code);
+        Assert.Equal(4, Regex.Matches(code, @"\bDROP\b").Count);
         foreach (var word in new[] { "DELETE ", "DROP TABLE", "DROP COLUMN", "ALTER COLUMN", "UPDATE dbo." })
             Assert.DoesNotContain(word, code, StringComparison.OrdinalIgnoreCase);
     }

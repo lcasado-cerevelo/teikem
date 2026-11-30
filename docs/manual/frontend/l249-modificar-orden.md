@@ -43,6 +43,21 @@ La ficha muestra el aviso «pendiente de segunda aprobación», que dice que la 
 
 ![Pendiente](img/l249-pendiente-escritorio-es-light.png)
 
+### La segunda aprobación, vista por la otra persona
+Quien tiene `sales.modify.approve` (por ejemplo el rol «Supervisor de ventas») y **no** es quien registró la modificación ve en la ficha de la orden el recuadro «Modificación n.º N pendiente de segunda aprobación»: quién la registró, quién la autorizó en el cliente, «Total antes → Total después», el botón **«Ver el antes y el después»**, el campo **«Nota»** («Obligatoria para rechazar.») y los botones **«Aprobar y aplicar»**, **«Rechazar»** y **«Retirar»**.
+
+![Aprobar y aplicar, visto por otra persona](img/l249-aprobar-pendiente-escritorio-es-light.png)
+
+**«Ver el antes y el después»** abre el detalle de la modificación con los mismos botones de decisión.
+
+![Detalle antes de aprobar](img/l249-aprobar-detalle-escritorio-es-light.png)
+
+Al pulsar **«Aprobar y aplicar»** se aplica el cambio, el recuadro desaparece y la modificación queda en el historial con su autorizó (cliente).
+
+![Ficha después de aprobar](img/l249-aprobar-aplicada-escritorio-es-light.png)
+
+Las mismas pantallas en inglés y en celular están en `img/` con los sufijos `-en-dark` (escritorio), `-movil-es-dark` y `-movil-en-light` (por ejemplo `l249-aprobar-pendiente-movil-es-dark.png`).
+
 ## Pestaña «Por aprobar»
 La bandeja de la segunda aprobación (`sales.modify.approve`): orden, cliente, quién autorizó, motivo y diferencia del total. Paginada por el servidor, con buscador libre y orden por columna.
 
@@ -54,6 +69,16 @@ Una orden facturada o que ya salió completa muestra que «solo se le puede aña
 ![Ficha con la adición](img/l249-ficha-con-adicion-escritorio-es-light.png)
 ![Solo adición](img/l249-solo-adicion-escritorio-es-light.png)
 ![Orden interna de adición](img/l249-adicion-escritorio-es-light.png)
+
+### Una orden ya facturada con la base «Cuando el usuario decida»
+Con la base de facturación `ON_REQUEST`, una orden **solo pedida** ya puede estar facturada (se factura sin esperar el despacho). La ficha muestra entonces el panel **«Facturas y QuickBooks»** con el número de la factura, su estado («Emitida») y si está «Por exportar a QuickBooks», aunque la orden todavía se pueda modificar. **«Modificar orden»** avisa «La orden ya está facturada: solo se le puede añadir. Quitar o bajar se hace con una nota de crédito.» y ofrece **«Orden interna de adición»**.
+
+![Ficha de una orden facturada](img/l249-facturada-ficha-escritorio-es-light.png)
+![Modificar una orden facturada](img/l249-facturada-modificar-escritorio-es-light.png)
+
+Las versiones en inglés y en celular siguen el mismo patrón de nombres (`l249-facturada-ficha-escritorio-en-dark.png`, `l249-facturada-modificar-movil-es-dark.png`, `l249-facturada-modificar-movil-en-light.png`).
+
+La base se escoge en Contabilidad › Facturación › pestaña «Ajustes» (panel «Ajustes de facturación»), en **«Cuándo se factura el producto vendido»**: **«Al despachar (recoger)»**, **«Al entregar»** o **«Cuando el usuario decida (orden aprobada)»**, con su texto de ayuda debajo. Se cambia con el permiso de ajustes de facturación de siempre.
 
 ## Almacén › Recolección y empaque
 - **«Reabrir el empaque»** (una recolección o una maestra empacada; `warehouse.reopen-pack`): pide el motivo y avisa que el envío se da de baja y que no se reabre si el flete o los productos ya están facturados.

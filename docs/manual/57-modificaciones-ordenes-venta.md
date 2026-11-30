@@ -305,7 +305,7 @@ Con `ON_REQUEST`:
 - Lo facturado puede ser **mayor** que lo despachado: la comprobación «despachado ≥ facturado + devuelto» solo vale con las otras dos bases.
 - La guarda de deshacer recolecciones (sección 4) no cuenta lo facturado.
 
-Se cambia con `PUT /api/v1/billing/settings` (campo `salesBillingTrigger`), como las otras bases. La pantalla de Facturación ofrece hoy `ON_DISPATCH` y `ON_DELIVERY`.
+Se cambia con `PUT /api/v1/billing/settings` (campo `salesBillingTrigger`), como las otras bases, o en la pantalla: Contabilidad › Facturación › pestaña «Ajustes» › «Cuándo se factura el producto vendido», que ofrece las tres bases («Al despachar (recoger)», «Al entregar» y «Cuando el usuario decida (orden aprobada)») con su texto de ayuda. Con `ON_REQUEST`, una orden solo pedida puede quedar facturada: en la ficha de la orden aparece su factura en «Facturas y QuickBooks», y «Modificar orden» avisa que solo se le puede añadir (ver [pantallas del Lote 249](frontend/l249-modificar-orden.md)).
 
 ## 12. Estatus y transiciones
 

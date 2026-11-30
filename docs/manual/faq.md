@@ -13753,7 +13753,7 @@ Pide `sales.modify.approve` y el módulo de órdenes de venta encendido.
 Si el ajuste está en «Obligatoria» (cliente o compañía), sin archivo la modificación no se registra. Cambie el ajuste del cliente a «No obligatoria» o «Como la compañía» si corresponde (`clients.update`).
 
 **Quiero facturar la orden cuando yo decida y no al despachar.**
-Cambie la base de facturación de la compañía a `ON_REQUEST` (`PUT /api/v1/billing/settings`, campo `salesBillingTrigger`; la pantalla de Facturación ofrece hoy las otras dos). Con ella se factura lo pedido y no facturado sin esperar el despacho.
+Cambie la base de facturación de la compañía a `ON_REQUEST` (`PUT /api/v1/billing/settings`, campo `salesBillingTrigger`) o escójala en la pantalla: Facturación › «Ajustes» › «Cuándo se factura el producto vendido» › «Cuando el usuario decida (orden aprobada)». Con ella se factura lo pedido y no facturado sin esperar el despacho.
 
 **No puedo escribir el precio de un producto con precio de lista.**
 Escribir un precio distinto del de hoy exige `sales.price`. Quien lo tiene puede cambiar el precio de cualquier línea, en el pedido guiado y en la modificación.
