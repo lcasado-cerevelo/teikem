@@ -3,13 +3,13 @@
 **Para quién es:** cualquier persona que vaya a probar el almacén de Teikem, aunque no haya visto el sistema antes.
 **Qué cubre:** avisos de llegada y de salida, recibir (web y aparato móvil), recibir por partes y acomodar, recibir varios avisos juntos, **asignar y reasignar tareas entre varios operadores**, despachar (web y aparato) y recolección y empaque.
 **Dónde se prueba:** en el ambiente de **pruebas** (`https://test.advancelogisticspr.com`) o en staging. **Nunca en producción**: estos libretos crean, reciben y despachan mercancía de verdad.
-**Fecha del libreto:** 2026-10-22. Los nombres de pantallas y botones salen del código y del manual de esa fecha; si en pantalla ves otro texto, anótalo como hallazgo (anexo C).
+**Fecha del libreto:** 2026-10-22 (usuarios de prueba y script de datos: 2026-12-01). Los nombres de pantallas y botones salen del código y del manual de esa fecha; si en pantalla ves otro texto, anótalo como hallazgo (anexo C).
 
 ---
 
 ## 0. Cómo usar este libreto
 
-1. Haz primero la **Preparación (sección 1)**. Sin ella los libretos no se pueden seguir.
+1. Haz primero la **Preparación (sección 1)**. Sin ella los libretos no se pueden seguir. **Los usuarios ya están creados** por el script de datos (sección 1.1): no hay que crear usuarios ni roles a mano.
 2. **Cada paso lleva una etiqueta de quién lo hace**: **[Supervisor]**, **[Operador 1]** u **[Operador 2]** (ver 0.1). Es importante respetarla: con usuarios distintos se valida que cada quien vea y haga solo lo suyo.
 3. Cada libreto es una tabla de pasos. En cada fila: **quién y qué hace**, **con qué datos** y **qué debe ver**. Marca la última columna: ✔ si coincide con «Resultado esperado»; ✘ si no. Si pones ✘, apunta en el anexo C qué viste en realidad y toma una captura.
 4. Los libretos van **en orden**: lo que se recibe en los libretos 2 a 8 es la mercancía que se despacha en los libretos 9 a 11. No los reordenes la primera vez.
@@ -18,11 +18,12 @@
 
 ### 0.1 Quién hace qué (reparto de funciones)
 
-| Persona | Qué hace en estas pruebas | Dónde trabaja |
-|---|---|---|
-| **Supervisor** | **Llena los avisos** de llegada y de salida, **asigna** documentos y tareas, y **reasigna** desde el aparato. También ve lo asignado a otras personas. | Web y aparato |
-| **Operador 1** | **Recibe, acomoda y despacha.** Es quien «juega con el aparato». | Aparato (y la web cuando el libreto lo diga) |
-| **Operador 2** | Lo mismo que el Operador 1. Sirve para comprobar que **varios operadores a la vez** reciben las tareas que les tocan y no las de otro. | Aparato (y la web cuando el libreto lo diga) |
+| Persona | Entra con el usuario | Qué hace en estas pruebas | Dónde trabaja |
+|---|---|---|---|
+| **Administrador** | `teikem+prueba-depot-admin@cerevelo.com` | Revisa los roles (1.2) y crea el código de registro del aparato (1.4). No recibe ni despacha. | Web |
+| **Supervisor** | `teikem+prueba-depot-supervisor@cerevelo.com` | **Llena los avisos** de llegada y de salida, **asigna** documentos y tareas, y **reasigna** desde el aparato. También ve lo asignado a otras personas. | Web y aparato |
+| **Operador 1** | `teikem+prueba-depot-operador1@cerevelo.com` | **Recibe, acomoda y despacha.** Es quien «juega con el aparato». | Aparato (y la web cuando el libreto lo diga) |
+| **Operador 2** | `teikem+prueba-depot-operador2@cerevelo.com` | Lo mismo que el Operador 1. Sirve para comprobar que **varios operadores a la vez** reciben las tareas que les tocan y no las de otro. | Aparato (y la web cuando el libreto lo diga) |
 
 ### Mapa de libretos
 
@@ -46,18 +47,33 @@
 
 ### 1.1 Ambiente, usuarios y permisos
 
+**Los usuarios de esta prueba ya están creados.** Los crea el script `scripts/pruebas/preparar-datos-libreto-almacen.sql`, que el dueño corre sobre la base de pruebas después de restaurarla y de pasarle `db-update`:
+
+```
+sqlcmd -S "localhost,1433" -E -C -f 65001 -b -d Teikem -i scripts\pruebas\preparar-datos-libreto-almacen.sql
+```
+
+(en otro servidor: su nombre en `-S` y el nombre de la base en `-d`). Se puede volver a correr las veces que haga falta: no duplica nada y cada vez **restablece la contraseña, el PIN, el rol y los permisos** de estos cuatro usuarios. **Nunca se corre en producción.** Es la misma base del libreto de Solutions; los dos scripts se pueden correr en cualquier orden y no se estorban.
+
+| Persona del libreto | Usuario (correo para entrar) | Nombre que aparece en pantalla y en el aparato | Rol en Advance Depot | PIN del aparato |
+|---|---|---|---|---|
+| **Administrador** | `teikem+prueba-depot-admin@cerevelo.com` | PRUEBA Administrador Depot | TenantAdmin (el de la compañía) | no tiene |
+| **Supervisor** | `teikem+prueba-depot-supervisor@cerevelo.com` | PRUEBA Supervisor de almacén | **PRUEBA Supervisor de almacén** | sí |
+| **Operador 1** | `teikem+prueba-depot-operador1@cerevelo.com` | PRUEBA Operador 1 | **PRUEBA Operador de almacén** | sí |
+| **Operador 2** | `teikem+prueba-depot-operador2@cerevelo.com` | PRUEBA Operador 2 | **PRUEBA Operador de almacén** | sí |
+
 | Necesitas | Detalle |
 |---|---|
-| Ambiente | `https://test.advancelogisticspr.com` (o staging). Verifica que la cinta de color/etiqueta del ambiente diga TEST o STAGING. |
-| Compañía y módulo | Una compañía con el módulo **Inventario por lote y serie** (`WMS_LOTSERIAL`) encendido. |
-| **Usuario Supervisor** | Rol **Warehouse Supervisor** (ver 1.2). Entra a la web y al aparato. Permisos: `warehouse.manage` (asignar en la web), `exitnotice.create` (crear avisos de salida), `warehouse.receive`, `warehouse.pick`, `orders.create` (empacar), `inventory.view`, **`warehouse.app.viewall`** (ver lo asignado a otros en el aparato) y **`warehouse.app.reassign`** (reasignar en el aparato; exige el de «ver todo»). |
-| **Usuario Operador 1** | Rol **Warehouse Operator** («Operador de almacén», ver 1.2). Entra al aparato (y a la web para los pasos de recibo). **Sin** `warehouse.app.viewall` ni `warehouse.app.reassign`. |
-| **Usuario Operador 2** | Igual que el Operador 1, pero otra persona (otro usuario y otro PIN). Idealmente en un **segundo aparato**; si solo hay uno, se alternan cerrando sesión y entrando con el otro PIN (el aparato se bloquea con **Bloquear**). |
-| Cada usuario del aparato | Con su **PIN de 4 a 6 dígitos**, definido en la web en **Mi cuenta**. |
+| Ambiente | La base de pruebas: desarrollo local o `https://test.advancelogisticspr.com`. En TEST, verifica que la cinta de color/etiqueta del ambiente diga TEST. |
+| Compañía y módulo | **Advance Depot**, con el módulo **Inventario por lote y serie** (`WMS_LOTSERIAL`) encendido. Los cuatro usuarios son miembros **solo** de Advance Depot. |
+| Contraseña | Los cuatro usuarios usan **la misma contraseña genérica**: `Prueba-Teikem-2026!` (la misma de los usuarios `PRUEBA` del libreto de Solutions). **Segundo paso (MFA):** en TEST y staging (expuestos a internet) la compañía lo exige: la primera vez que entra cada usuario, el sistema le muestra el código QR para configurarlo en su aplicación autenticadora, y desde ahí entra con contraseña + código (lo deja así `scripts/pruebas/mfa-reiniciar.sql`, que se corre en ese ambiente después de restaurar la base). En desarrollo local, con `scripts/pruebas/mfa-apagar.sql`, se entra solo con la contraseña. La primera vez que entra cada usuario, el sistema pide aceptar la política de privacidad y los términos de uso: acéptalos para seguir. |
+| PIN del aparato | Supervisor, Operador 1 y Operador 2 usan **el mismo PIN genérico**: `2846`. Ya está puesto por el script; no hay que definirlo en **Mi cuenta**. |
+| Roles | Los dos roles `PRUEBA` los crea el script con los permisos de la sección 1.2. Los roles reales de la compañía **no se tocan**. |
+| Aparatos | Idealmente **dos aparatos** (uno por operador); si solo hay uno, se alternan cerrando sesión y entrando con el otro nombre (el aparato se bloquea con **Bloquear**). |
 | Almacén | **ALM-DEPOT** (Advance Depot): modo de recepción **con acomodo**, con una posición de recepción en una zona de staging: **R1**. |
 | Cliente dueño de la mercancía | **AxisCare** (el mismo que aparece en los recibos de Advance Depot). Si tu base de pruebas no lo tiene, usa cualquier cliente con tres productos y anótalo en 1.3. |
 
-> Los permisos exactos de cada rol y cómo comprobarlos están en la **sección 1.2** (hazla antes de empezar).
+> Estos usuarios y su contraseña conocida existen **solo** en bases de prueba. Las contraseñas y los PIN reales nunca se anotan en un libreto.
 
 ### 1.2 Permisos de cada rol (repásalos antes de empezar)
 
@@ -65,10 +81,10 @@ En Teikem los permisos se dan **por rol** (y, si hace falta, como «permisos ext
 
 | Rol | De dónde sale | Quién lo usa en el libreto |
 |---|---|---|
-| **Warehouse Operator** («Operador de almacén») | Es una **plantilla que ya trae Teikem**: al crear la compañía se clona. | Operador 1 y Operador 2 |
-| **Warehouse Supervisor** («Supervisor de almacén») | **Teikem no trae una plantilla con ese nombre.** Hay que crearlo en la compañía (**Sistema → Roles y usuarios → Roles → Nuevo rol**) con los permisos de la tabla de abajo. | Supervisor |
+| **PRUEBA Operador de almacén** | Lo crea el script: la plantilla **Warehouse Operator** («Operador de almacén») que trae Teikem, **menos** `warehouse.manage` y `exitnotice.create`. Es la columna «Operador (esta prueba)». | Operador 1 y Operador 2 |
+| **PRUEBA Supervisor de almacén** | Lo crea el script: todo lo de la plantilla del operador **más** los ✔ de la columna «Supervisor» de las tablas de abajo. | Supervisor |
 
-**Cómo leer la tabla:** ✔ = debe tenerlo · — = no debe tenerlo. La columna «Operador (esta prueba)» es el operador **sin** los permisos de supervisor, para comprobar que cada quien solo hace lo suyo. La plantilla del operador, tal como viene, **sí trae** `warehouse.manage` y `exitnotice.create`; para la prueba hay que **quitárselos** (así el operador no verá «Asignar» en la web ni podrá crear avisos de salida).
+**Cómo leer la tabla:** ✔ = debe tenerlo · — = no debe tenerlo. La columna «Operador (esta prueba)» es el operador **sin** los permisos de supervisor, para comprobar que cada quien solo hace lo suyo. La plantilla del operador, tal como viene, **sí trae** `warehouse.manage` y `exitnotice.create`; el rol **PRUEBA Operador de almacén** ya viene **sin ellos** (así el operador no verá «Asignar» en la web ni podrá crear avisos de salida).
 
 #### Permisos que usa este libreto
 
@@ -104,13 +120,13 @@ En Teikem los permisos se dan **por rol** (y, si hace falta, como «permisos ext
 
 | # | Qué haces | Resultado esperado | ✔/✘ |
 |---|---|---|---|
-| P.1 | **[Administrador]** Entra a **Sistema → Roles y usuarios** y abre la pestaña de **Roles**. | Aparece la lista de roles de la compañía, entre ellos **Operador de almacén**. | |
-| P.2 | **[Administrador]** Busca el rol **Supervisor de almacén** (o como lo hayas llamado). Si no existe, créalo: **Nuevo rol** → nombre «Supervisor de almacén» → marca **todos los ✔ de la columna «Supervisor»** de la tabla de arriba. | El rol queda guardado con esos permisos. Los permisos aparecen agrupados por categoría (Almacén, Envíos…); cada pantalla muestra primero su «entrar y ver» y debajo, con sangría, lo que se hace en ella. | |
-| P.3 | **[Administrador]** Abre el rol **Operador de almacén**. Compara con la columna «Operador (plantilla)». | Coincide con la tabla. Si ves algún permiso de más o de menos, anótalo en el anexo C. | |
-| P.4 | **[Administrador]** Al rol **Operador de almacén** (o a un rol copia «Operador de prueba») **desmarca `warehouse.manage` y `exitnotice.create`** y guarda. | El rol queda como la columna «Operador (esta prueba)». | |
-| P.5 | **[Administrador]** Asigna los roles: usuario **Supervisor** → «Supervisor de almacén»; **Operador 1** y **Operador 2** → «Operador de almacén» (o «Operador de prueba»). Revisa que **ninguno** tenga «permisos extra» que cambien esto. | En **Usuarios**, cada usuario muestra su rol y sus permisos extra (ninguno para estas pruebas). | |
+| P.1 | **[Administrador]** Entra a **Sistema → Roles y usuarios** y abre la pestaña de **Roles**. | Aparece la lista de roles de la compañía, entre ellos **PRUEBA Supervisor de almacén** y **PRUEBA Operador de almacén** (ya creados por el script). | |
+| P.2 | **[Administrador]** Abre el rol **PRUEBA Supervisor de almacén**. Compara con la columna «Supervisor» de las tablas de arriba. | Tiene marcados todos los ✔ de esa columna. Los permisos aparecen agrupados por categoría (Almacén, Envíos…); cada pantalla muestra primero su «entrar y ver» y debajo, con sangría, lo que se hace en ella. | |
+| P.3 | **[Administrador]** Abre el rol **PRUEBA Operador de almacén**. Compara con la columna «Operador (esta prueba)». | Coincide con la tabla: **no** tiene `warehouse.manage` ni `exitnotice.create`. Si ves algún permiso de más o de menos, anótalo en el anexo C. | |
+| P.4 | **[Administrador]** Abre la pestaña **Usuarios** y busca «PRUEBA». | Aparecen los cuatro usuarios de la sección 1.1, activos. | |
+| P.5 | **[Administrador]** Revisa el rol de cada uno y que **ninguno** tenga «permisos extra». | Supervisor → «PRUEBA Supervisor de almacén»; Operador 1 y Operador 2 → «PRUEBA Operador de almacén»; sin permisos extra. Si algo no coincide, vuelve a correr el script (1.1). | |
 | P.6 | **[Supervisor]** Cierra sesión y entra a la web con el usuario Supervisor. Abre **Almacén → Llegadas y salidas**. | Ve **Nuevo aviso**, **Asignar** y **Editar** en los avisos, y en la pestaña «Avisos de salida» ve **Nuevo aviso de salida**. En el menú ve Recolección y empaque. | |
-| P.7 | **[Operador 1]** Entra a la web con el usuario Operador 1. Abre **Almacén → Llegadas y salidas**. | Ve la lista de avisos y **Recibir** y **Tomar**, pero **no** ve **Asignar** ni **Nuevo aviso de salida**. Si ve alguno de los dos, el rol conserva `warehouse.manage` o `exitnotice.create`: corrígelo (P.4). | |
+| P.7 | **[Operador 1]** Entra a la web con el usuario Operador 1. Abre **Almacén → Llegadas y salidas**. | Ve la lista de avisos y **Recibir** y **Tomar**, pero **no** ve **Asignar** ni **Nuevo aviso de salida**. Si ve alguno de los dos, el rol conserva `warehouse.manage` o `exitnotice.create`: vuelve a correr el script (1.1). | |
 | P.8 | **[Supervisor]** Entra al aparato con el usuario Supervisor → **Mis tareas**. | Ve la sección «Ver lo asignado a otras personas» y, en cada fila, el botón **Reasignar** (esto se comprueba de verdad en el libreto 8). | |
 | P.9 | **[Operador 1]** Entra al aparato con el usuario Operador 1 → **Mis tareas**. | **No** ve «Ver lo asignado a otras personas» ni **Reasignar**. | |
 
@@ -130,11 +146,11 @@ Todos deben ser **del mismo cliente dueño** y **sin lote ni serie** (si tienen,
 
 | # | Qué haces | Resultado esperado | ✔/✘ |
 |---|---|---|---|
-| 1 | **[Supervisor]** En la web: **Sistema → Aparatos** → crear un código de registro. | Aparece un código de **8 caracteres**, de un solo uso, que vence en 24 horas. | |
+| 1 | **[Administrador]** En la web: **Sistema → Aparatos** → crear un código de registro. | Aparece un código de **8 caracteres**, de un solo uso, que vence en 24 horas. | |
 | 2 | En el aparato (primera vez): pantalla «Registrar este aparato». Escribe la **Dirección del API** del ambiente de pruebas y el **Código de registro**. Toca **Registrar**. | Pasa a «¿Quién eres?». Si el código ya se usó o venció: «El código de registro no es válido o venció.» | |
-| 3 | «¿Quién eres?» → elige un nombre → escribe su PIN → **Entrar**. | Entras al menú «Teikem Almacén». Si te equivocas: «PIN incorrecto.» (tras varios intentos: «PIN bloqueado por 15 minutos.») | |
+| 3 | «¿Quién eres?» → elige un nombre (por ejemplo **PRUEBA Operador 1**) → escribe el PIN genérico de la sección 1.1 → **Entrar**. | Entras al menú «Teikem Almacén». Si te equivocas: «PIN incorrecto.» (tras varios intentos: «PIN bloqueado por 15 minutos.») | |
 | 4 | Si te pide compañía: «¿En qué compañía vas a trabajar?» → elige la compañía de pruebas. Verifica la fila «Almacén: …» y, si hay más de uno, toca **Cambiar** y elige **ALM-DEPOT**. | El menú muestra los mosaicos: Mis tareas, Consultar, Recibir, Acomodar, Despacho, Conteo (y Ajustar / Daño / Devoluciones según los permisos de la persona). | |
-| 5 | Comprueba que **aparecen los tres usuarios** (Supervisor, Operador 1 y Operador 2) en «Elige tu nombre». | Los tres salen en la lista. Si solo hay un aparato, esto permite alternar entre ellos. | |
+| 5 | Comprueba que **aparecen los tres usuarios** (PRUEBA Supervisor de almacén, PRUEBA Operador 1 y PRUEBA Operador 2) en «Elige tu nombre». | Los tres salen en la lista (junto con los usuarios reales de la compañía que tengan PIN). Si solo hay un aparato, esto permite alternar entre ellos. | |
 
 ### 1.5 Hoja de seguimiento (anota los números que vayan saliendo)
 

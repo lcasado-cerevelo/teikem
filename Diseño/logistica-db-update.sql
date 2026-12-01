@@ -9176,3 +9176,36 @@ BEGIN
     INSERT INTO dbo.AppliedMigration (Code) VALUES ('L249_SALES_CHANGE_PERMS');
 END
 GO
+
+/* ----------------------------------------------------------------------------
+   2026-12-01 — Plantillas de los roles de ventas (Sales, SalesSupervisor, SalesOffice) desde el SQL.
+   Hasta hoy solo las creaba el API al arrancar (PermissionSeeder, con PermissionCatalog.RoleTemplates): una base recién restaurada y actualizada con
+   db-update no las tenía hasta que el API arrancaba. Aquí se crean si faltan, con el mismo nombre, descripción y permisos de PermissionCatalog.
+   Idempotente: la plantilla que ya existe no se toca; a sus permisos solo se les AGREGA lo que falte, nunca se quita. No clona nada a las compañías.
+   ---------------------------------------------------------------------------- */
+INSERT INTO dbo.Role (TenantId, Name, DescriptionJson, IsSystem, IsActive)
+SELECT NULL, t.Name, t.DescriptionJson, 1, 1
+FROM (VALUES
+    (N'Sales',           N'{"es":"Ventas","en":"Sales"}'),
+    (N'SalesSupervisor', N'{"es":"Supervisor de ventas","en":"Sales supervisor"}'),
+    (N'SalesOffice',     N'{"es":"Oficina de ventas","en":"Sales office"}')
+) AS t (Name, DescriptionJson)
+WHERE NOT EXISTS (SELECT 1 FROM dbo.Role r WHERE r.TenantId IS NULL AND r.Name = t.Name);
+GO
+INSERT INTO dbo.RolePermission (RoleId, PermissionId)
+SELECT r.RoleId, pm.PermissionId
+FROM (VALUES
+    ('Sales', 'sales.view'), ('Sales', 'sales.create'), ('Sales', 'sales.cancel'), ('Sales', 'sales.return'),
+    ('Sales', 'inventory.view'), ('Sales', 'clients.read'), ('Sales', 'clients.create_basic'), ('Sales', 'pulse.sales'),
+    ('SalesSupervisor', 'sales.pricelist'), ('SalesSupervisor', 'sales.approve_client'), ('SalesSupervisor', 'sales.view'),
+    ('SalesSupervisor', 'clients.read'), ('SalesSupervisor', 'clients.update'), ('SalesSupervisor', 'pulse.sales'),
+    ('SalesSupervisor', 'sales.analysis.view'), ('SalesSupervisor', 'sales.analysis.manage'), ('SalesSupervisor', 'sales.chain'),
+    ('SalesSupervisor', 'sales.modify'), ('SalesSupervisor', 'sales.tax'), ('SalesSupervisor', 'sales.modify.approve'),
+    ('SalesOffice', 'sales.view'), ('SalesOffice', 'sales.create'), ('SalesOffice', 'pulse.sales'),
+    ('SalesOffice', 'sales.quickbooks.view'), ('SalesOffice', 'sales.quickbooks.mark'), ('SalesOffice', 'sales.quickbooks.export'),
+    ('SalesOffice', 'billing.consignment.pay'), ('SalesOffice', 'sales.analysis.view'), ('SalesOffice', 'sales.modify')
+) AS g (RoleName, Code)
+JOIN dbo.Role r ON r.TenantId IS NULL AND r.Name = g.RoleName
+JOIN dbo.Permission pm ON pm.Code = g.Code
+WHERE NOT EXISTS (SELECT 1 FROM dbo.RolePermission x WHERE x.RoleId = r.RoleId AND x.PermissionId = pm.PermissionId);
+GO

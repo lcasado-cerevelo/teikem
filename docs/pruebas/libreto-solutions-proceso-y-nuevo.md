@@ -8,8 +8,8 @@
 > ## Reglas de seguridad (léelas antes de empezar)
 > 1. **Solo TEST o staging, nunca producción.** Mira la cinta o etiqueta del ambiente: debe decir TEST o STAGING. Si dice otra cosa, **detente**.
 > 2. **Nada de correos reales a clientes.** En TEST todo correo a una dirección que **no** sea `@cerevelo.com` se **desvía a `teikem@cerevelo.com`** por diseño (`Email:RedirectTo`). Eso **no es un error**: no lo arregles ni pidas agregar dominios. Aun así, el correo de TEST sale por la cuenta real del dueño, que tiene un tope de 300 correos al día: **haz solo los envíos que el libreto pide, una vez cada uno**, y nunca en bucle.
-> 3. **No uses datos reales de clientes.** Todo cliente, producto, proveedor, ruta o cadena de este libreto lleva el prefijo **PRUEBA-**. Los correos y teléfonos de prueba son inventados (por ejemplo `prueba-farm1@example.com`). No uses archivos de otros ambientes ni los archivos del video demo (traen datos de la empresa).
-> 4. **Las contraseñas y los PIN nunca se anotan en este libreto** (ni en capturas: en una captura donde se escriba la contraseña, tapa el campo o no uses el ojito para verla).
+> 3. **No uses datos reales de clientes.** Todo cliente, producto, proveedor, ruta o cadena de este libreto lleva el prefijo **PRUEBA-**. Los correos de prueba son direcciones del propio equipo (por ejemplo `teikem+cliente-prueba-farm-1@cerevelo.com`) y los teléfonos son inventados. Como TEST nace de una copia de producción, el script de preparación (`scripts/pruebas/preparar-datos-libreto.sql`, anexo H.0) **cambia los correos de todos los clientes de la base** a `teikem+cliente-<nombre>@cerevelo.com`, para que ningún correo le llegue a un cliente real: si en la ficha de un cliente real ves un correo así, es por diseño. No uses archivos de otros ambientes ni los archivos del video demo (traen datos de la empresa).
+> 4. **Las contraseñas reales y los PIN nunca se anotan en este libreto** (ni en capturas: en una captura donde se escriba la contraseña, tapa el campo o no uses el ojito para verla). **La única contraseña anotada es la genérica de los nueve usuarios `PRUEBA`** (sección 1.1): es de prueba, es la misma para los nueve y esos usuarios solo existen en TEST o en copias de desarrollo, **nunca en producción**.
 > 5. **Nada de QuickBooks real.** Los archivos `.iif` que bajes se importan, si se importan, **solo en una copia de prueba de QuickBooks Desktop**, nunca en la de la empresa.
 > 6. Este libreto **crea, recibe, vende, factura y despacha mercancía de prueba**. Los datos no se borran (solo se dan de baja): la numeración se gasta. Por eso conviene hacerlo una sola vez en una base que el equipo pueda reponer (ver anexo F, "Qué sigue pendiente de validar").
 
@@ -29,18 +29,18 @@
 
 ### 0.1 Quién hace qué (reparto de funciones)
 
-| Persona | Qué hace en estas pruebas | Dónde trabaja |
-|---|---|---|
-| **[Administrador]** | Crea productos, importa compras, recibe, factura y aprueba corridas, configura (ajustes, plantillas, reglas de aviso, impuestos). Tiene todos los permisos. | Web |
-| **[Supervisor de ventas]** | Cadenas, precios y ofertas, análisis, segunda aprobación de modificaciones, IVU manual. | Web |
-| **[Ventas 1]** y **[Ventas 2]** | Venden con el asistente. Son las dos personas de las rutas de venta (titular y apoyo). **Ventas 1** además puede escribir precios a mano (`sales.price`); **Ventas 2** no. | Web |
-| **[Oficina]** | Registra modificaciones de órdenes y revisa QuickBooks de ventas. | Web |
-| **[Almacén]** | Recolecta y despacha. No recibe contra orden de compra ni empaca. | Web |
-| **[Consulta]** | Solo mira: sirve para comprobar que **no ve** botones de escritura (casos de permisos). | Web |
-| **[Editor de clientes]** | Puede editar clientes pero **no** tiene permiso de impuestos. | Web |
-| **[Solo avisos]** | Solo puede administrar reglas de aviso (sin ver órdenes). Es opcional. | Web |
-| **[Equipo técnico]** | Llamadas al API y revisión de archivos. | API |
-| **[Dueño]** | Revisa el buzón `teikem@cerevelo.com` (donde caen los correos de TEST) y autoriza lo que dice "solo con permiso del equipo". | Correo |
+| Persona | Qué hace en estas pruebas | Dónde trabaja | Entra con el usuario |
+|---|---|---|---|
+| **[Administrador]** | Crea productos, importa compras, recibe, factura y aprueba corridas, configura (ajustes, plantillas, reglas de aviso, impuestos). Tiene todos los permisos. | Web | `teikem+prueba-admin@cerevelo.com` |
+| **[Supervisor de ventas]** | Cadenas, precios y ofertas, análisis, segunda aprobación de modificaciones, IVU manual. | Web | `teikem+prueba-supervisor@cerevelo.com` |
+| **[Ventas 1]** y **[Ventas 2]** | Venden con el asistente. Son las dos personas de las rutas de venta (titular y apoyo). **Ventas 1** además puede escribir precios a mano (`sales.price`); **Ventas 2** no. | Web | `teikem+prueba-ventas1@cerevelo.com` y `teikem+prueba-ventas2@cerevelo.com` |
+| **[Oficina]** | Registra modificaciones de órdenes y revisa QuickBooks de ventas. | Web | `teikem+prueba-oficina@cerevelo.com` |
+| **[Almacén]** | Recolecta y despacha. No recibe contra orden de compra ni empaca. | Web | `teikem+prueba-almacen@cerevelo.com` |
+| **[Consulta]** | Solo mira: sirve para comprobar que **no ve** botones de escritura (casos de permisos). | Web | `teikem+prueba-consulta@cerevelo.com` |
+| **[Editor de clientes]** | Puede editar clientes pero **no** tiene permiso de impuestos. | Web | `teikem+prueba-editor-clientes@cerevelo.com` |
+| **[Solo avisos]** | Solo puede administrar reglas de aviso (sin ver órdenes). Es opcional. | Web | `teikem+prueba-solo-avisos@cerevelo.com` |
+| **[Equipo técnico]** | Llamadas al API y revisión de archivos. | API | El del papel que indique el paso |
+| **[Dueño]** | Revisa el buzón `teikem@cerevelo.com` (donde caen los correos de TEST) y autoriza lo que dice "solo con permiso del equipo". | Correo | — |
 
 ### Mapa de libretos
 
@@ -74,49 +74,49 @@
 | Necesitas | Detalle |
 |---|---|
 | Ambiente | `https://test.advancelogisticspr.com` (o staging). Verifica la cinta o etiqueta del ambiente: TEST o STAGING. |
-| Compañía y módulos | Una compañía de pruebas con estos módulos encendidos: **Órdenes de venta** (`SALES_ORDERS`), **Compras** (`PURCHASING`), **Facturación** (`BILLING`), **Impuestos** (`TAX`), **Catálogo** (`CATALOG`) e **Inventario por lote y serie** (`WMS_LOTSERIAL`, que da las pantallas de almacén). Para **Sistema → Plantillas** hace falta además **Integraciones** (`INTEGRATIONS`; en una base nueva solo lo enciende el administrador de la plataforma). Sin ese módulo, la plantilla de compras se crea desde el importador de Compras (libreto 11). |
-| Almacén | **ALM-PRUEBA**: único almacén de la compañía, en modo de recepción **«Directo a posición»** (como Advance Solutions), con una posición vendible donde se acomoda lo que se recibe. Si en cambio está en «Con acomodo», el libreto 3 dice qué cambia. |
+| Compañía y módulos | **Advance Solutions** (la compañía real, en la copia de TEST; no se crea una compañía aparte), con estos módulos encendidos (los enciende el script de preparación): **Órdenes de venta** (`SALES_ORDERS`), **Compras** (`PURCHASING`), **Facturación** (`BILLING`), **Impuestos** (`TAX`), **Catálogo** (`CATALOG`) e **Inventario por lote y serie** (`WMS_LOTSERIAL`, que da las pantallas de almacén). Para **Sistema → Plantillas** hace falta además **Integraciones** (`INTEGRATIONS`; en una base nueva solo lo enciende el administrador de la plataforma). Sin ese módulo, la plantilla de compras se crea desde el importador de Compras (libreto 11). |
+| Almacén | **El almacén de Advance Solutions** (el que ya tiene la compañía; no se crea uno de prueba). El libreto supone que es el único almacén de la compañía y que está en modo de recepción **«Directo a posición»**, con posiciones donde se acomoda lo que se recibe. Si en cambio está en «Con acomodo», el libreto 3 dice qué cambia. El script de preparación informa al terminar el código del almacén, su modo de recepción y cuántas posiciones tiene: anótalo. |
 | Impuestos | Tasa de IVU por omisión con dos componentes: **estatal 10.5 %** y **municipal 1 %** (total 11.5 %). Los cálculos de este libreto suponen esos números; si los tuyos son otros, recalcula con la fórmula que se da en cada paso. Contabilidad → Impuestos → «Tasas». |
 | Facturación | La base «Cuándo se factura el producto vendido» debe estar en **«Al despachar (recoger)»** (valor por omisión). Contabilidad → Facturación → «Ajustes». |
-| Contraseñas y PIN | Cada usuario tiene su contraseña; **te la da el equipo y no se anota aquí**. |
+| Contraseñas y PIN | Los nueve usuarios de prueba usan **la misma contraseña genérica**: `Prueba-Teikem-2026!` (solo de los usuarios `PRUEBA`, que solo existen en TEST o en copias de desarrollo; el script la restablece cada vez que se corre). Es la única contraseña anotada en este libreto: **las contraseñas reales y los PIN nunca se anotan**. Donde un paso dice «tu contraseña», es esta. La primera vez que entra cada usuario, el sistema pide aceptar la política de privacidad y los términos de uso: acéptalos para seguir. |
 
-**Usuarios de prueba** (los crea el equipo en Sistema → Roles y usuarios; una misma persona puede llevar dos o más):
+**Usuarios de prueba.** Ya están creados por el script `scripts/pruebas/preparar-datos-libreto.sql` (anexo H.0); **son los únicos usuarios con los que se hacen estas pruebas: no se crean a mano ni se usan usuarios reales.** Todos son de Advance Solutions y entran con la contraseña genérica de arriba. **Segundo paso (MFA):** en TEST y staging (expuestos a internet) la compañía lo exige: la primera vez que entra cada usuario, el sistema le muestra el código QR para configurarlo en su aplicación autenticadora, y desde ahí entra con contraseña + código (lo deja así `scripts/pruebas/mfa-reiniciar.sql`, que se corre en ese ambiente después de restaurar la base). En desarrollo local, con `scripts/pruebas/mfa-apagar.sql`, se entra solo con la contraseña. Una misma persona puede llevar dos o más:
 
-| Usuario | Rol base | Permisos que se usan en este libreto (códigos exactos) |
-|---|---|---|
-| **Administrador** | Administrador de la compañía (TenantAdmin) | Todos. Incluye `inventory.manage`, `tax.manage`, `purchasing.manage`, `purchasing.receive`, `purchasing.quickbooks`, `warehouse.receive`, `warehouse.pick`, `warehouse.reopen-pack`, `orders.create`, `billing.view`, `billing.generate`, `billing.approve`, `billing.export`, `sales.quickbooks.view`, `sales.quickbooks.export`, `sales.quickbooks.mark`, `sales.analysis.view`, `sales.analysis.manage`, `sales.pricelist`, `sales.chain`, `sales.modify`, `sales.modify.approve`, `sales.tax`, `notifications.manage`, `jobs.manage`, `admin.tenant`, `clients.update`. |
-| **Supervisor de ventas** | Supervisor de ventas | `sales.view`, `sales.create`, `sales.pricelist`, `sales.chain`, `sales.analysis.view`, `sales.analysis.manage`, `sales.modify`, `sales.tax`, `sales.modify.approve`, `clients.read`. |
-| **Ventas 1** | Ventas, **más** permiso extra `sales.price` | `sales.view`, `sales.create`, `clients.read`, `sales.price`. |
-| **Ventas 2** | Ventas, sin extras | `sales.view`, `sales.create`, `clients.read`. **No** tiene `sales.price`. |
-| **Oficina** | Oficina de ventas | `sales.view`, `sales.modify`, `sales.analysis.view`, `sales.quickbooks.view`, `sales.quickbooks.export`, `sales.quickbooks.mark`, `clients.read`. **No** tiene `sales.tax`, `sales.modify.approve`, `warehouse.reopen-pack` ni `billing.approve`. |
-| **Almacén** | Operador de almacén | `inventory.view`, `products.view`, `receipts.view`, `pickbatches.view`, `kardex.view`, `warehouse.receive`, `warehouse.pick`, `warehouse.issue`, `sales.view`. **No** tiene `purchasing.receive`, `orders.create` ni `warehouse.reopen-pack`. |
-| **Consulta** | Rol de prueba «solo ver» | `products.view`, `inventory.view`, `receipts.view`, `pickbatches.view`, `kardex.view`, `sales.view`, `clients.read`, `purchasing.view`, `billing.view`, `sales.analysis.view`. Ningún permiso de escribir. |
-| **Editor de clientes** | Rol de prueba | `clients.read`, `clients.update`, `sales.view`. **No** tiene `tax.manage`. |
-| **Solo avisos** (opcional) | Rol de prueba | `notifications.manage`. **No** tiene `sales.view`. |
+| Usuario | Entra con el correo | Rol base | Permisos que se usan en este libreto (códigos exactos) |
+|---|---|---|---|
+| **Administrador** | `teikem+prueba-admin@cerevelo.com` | Administrador de la compañía (TenantAdmin) | Todos. Incluye `inventory.manage`, `tax.manage`, `purchasing.manage`, `purchasing.receive`, `purchasing.quickbooks`, `warehouse.receive`, `warehouse.pick`, `warehouse.reopen-pack`, `orders.create`, `billing.view`, `billing.generate`, `billing.approve`, `billing.export`, `sales.quickbooks.view`, `sales.quickbooks.export`, `sales.quickbooks.mark`, `sales.analysis.view`, `sales.analysis.manage`, `sales.pricelist`, `sales.chain`, `sales.modify`, `sales.modify.approve`, `sales.tax`, `notifications.manage`, `jobs.manage`, `admin.tenant`, `clients.update`. |
+| **Supervisor de ventas** | `teikem+prueba-supervisor@cerevelo.com` | Supervisor de ventas | `sales.view`, `sales.create`, `sales.pricelist`, `sales.chain`, `sales.analysis.view`, `sales.analysis.manage`, `sales.modify`, `sales.tax`, `sales.modify.approve`, `clients.read`. |
+| **Ventas 1** | `teikem+prueba-ventas1@cerevelo.com` | Ventas, **más** permiso extra `sales.price` | `sales.view`, `sales.create`, `clients.read`, `sales.price`. |
+| **Ventas 2** | `teikem+prueba-ventas2@cerevelo.com` | Ventas, sin extras | `sales.view`, `sales.create`, `clients.read`. **No** tiene `sales.price`. |
+| **Oficina** | `teikem+prueba-oficina@cerevelo.com` | Oficina de ventas | `sales.view`, `sales.modify`, `sales.analysis.view`, `sales.quickbooks.view`, `sales.quickbooks.export`, `sales.quickbooks.mark`, `clients.read`. **No** tiene `sales.tax`, `sales.modify.approve`, `warehouse.reopen-pack` ni `billing.approve`. |
+| **Almacén** | `teikem+prueba-almacen@cerevelo.com` | Operador de almacén | `inventory.view`, `products.view`, `receipts.view`, `pickbatches.view`, `kardex.view`, `warehouse.receive`, `warehouse.pick`, `warehouse.issue`, `sales.view`. **No** tiene `purchasing.receive`, `orders.create` ni `warehouse.reopen-pack`. |
+| **Consulta** | `teikem+prueba-consulta@cerevelo.com` | Rol de prueba «solo ver» | `products.view`, `inventory.view`, `receipts.view`, `pickbatches.view`, `kardex.view`, `sales.view`, `clients.read`, `purchasing.view`, `billing.view`, `sales.analysis.view`. Ningún permiso de escribir. |
+| **Editor de clientes** | `teikem+prueba-editor-clientes@cerevelo.com` | Rol de prueba | `clients.read`, `clients.update`, `sales.view`. **No** tiene `tax.manage`. |
+| **Solo avisos** (opcional) | `teikem+prueba-solo-avisos@cerevelo.com` | Rol de prueba | `notifications.manage`. **No** tiene `sales.view`. |
 
 Los permisos de **entrar y ver** cada pantalla (`products.view`, `receipts.view`, `pickbatches.view`, `kardex.view`…) se dan solos a quien puede editar en esa pantalla. Si un usuario no ve una pantalla que debería ver, revisa sus permisos en **Sistema → Roles y usuarios** y anótalo.
 
-La tabla completa de los datos que hay que preparar antes de probar (clientes `PRUEBA-*`, usuarios, roles, permisos y archivos) y cómo crearlos está en el **anexo H**.
+La tabla completa de los datos que el script deja preparados antes de probar (clientes `PRUEBA-*`, usuarios, roles y permisos) y los archivos de prueba está en el **anexo H**; cómo se corre el script, en **H.0**.
 
 ### 1.2 Revisión de usuarios y permisos (hazla antes del libreto 1)
 
 | # | Qué haces | Resultado esperado | ✔/✘ |
 |---|---|---|---|
-| P.1 | **[Administrador]** Entra a **Sistema → Roles y usuarios**. | Aparecen los roles y los usuarios de la tabla 1.1. | |
-| P.2 | **[Administrador]** Abre cada usuario de prueba y compara su rol y sus permisos extra con la tabla 1.1. | Coinciden. Si falta un permiso, agrégalo como permiso extra; si sobra uno (por ejemplo `tax.manage` en **Editor de clientes**), quítalo. Anota en el anexo C lo que hayas corregido. | |
+| P.1 | **[Administrador]** Entra con `teikem+prueba-admin@cerevelo.com` y abre **Sistema → Roles y usuarios**. | Entra (en TEST y staging, tras configurar el segundo paso la primera vez; en desarrollo, solo con la contraseña). **Ya existen** (no se crean) los nueve usuarios `teikem+prueba-…` de la tabla 1.1, con nombre «PRUEBA …», y los roles de la tabla, incluidos «PRUEBA Consulta», «PRUEBA Editor de clientes» y «PRUEBA Solo avisos». Si falta alguno, **no lo crees a mano**: pide que se corra el script (anexo H.0) y anótalo. | |
+| P.2 | **[Administrador]** Comprueba cada usuario de prueba: compara su rol y sus permisos extra con la tabla H.3. | Coinciden con la tabla (rol y columna «Permisos extra»). Si a alguno le falta o le sobra un permiso (por ejemplo `tax.manage` en **Editor de clientes**), **no lo corrijas a mano**: anótalo en el anexo C como hallazgo y pide que se vuelva a correr el script, que deja el rol y los permisos extra como dice la tabla. | |
 | P.3 | **[Consulta]** Entra y abre Almacén, Contabilidad y Análisis. | Ve las pantallas pero ningún botón de crear, importar, recibir ni aprobar (se comprueba en cada libreto). | |
 | P.4 | **[Administrador]** Contabilidad → Impuestos → «Tasas». | La tasa vigente por omisión tiene estatal 10.5 % y municipal 1 %. Si no, anota los valores reales. | |
 | P.5 | **[Administrador]** Contabilidad → Facturación → «Ajustes». | «Cuándo se factura el producto vendido» dice «Al despachar (recoger)». | |
 | P.6 | **[Administrador]** Sistema → Reglas de aviso. | No hay ninguna regla de correo activa de ventas (el libreto 8 la crea). Si hay una, apágala y anótalo. | |
 
-### 1.3 Datos que deja listos el equipo
+### 1.3 Datos que ya deja listos el script
 
-Todo lleva el prefijo **PRUEBA-**. Verifica que existan (el libreto 1 crea los productos; lo demás lo prepara el equipo).
+Todo lleva el prefijo **PRUEBA-** y **ya viene creado** por el script `scripts/pruebas/preparar-datos-libreto.sql` (anexo H.0): no se crea nada de esto a mano. Solo verifica que exista (los productos son la excepción: los crea el libreto 1).
 
 | Dato | Detalle |
 |---|---|
-| **Proveedores** | **PRUEBA-PROVEEDOR 1** y **PRUEBA-PROVEEDOR 2**, activos. El nombre debe ser idéntico al de los archivos de compras. (Almacén → «Proveedores».) |
-| **Clientes** | Listas → Clientes y contratos. Todos activos, **con forma de pago a crédito de 30 días**, sin direcciones ni teléfonos reales: **PRUEBA-FARM 1** (cliente principal de las pruebas; con un contacto `PRUEBA Contacto` con correo `prueba-farm1@example.com`), **PRUEBA-FARM 2**, **PRUEBA-FARM 3**, **PRUEBA-FARMACIA 4** (se parece a los anteriores a propósito), **PRUEBA-OTRA 1**, **PRUEBA-SIN CADENA 1** (sin correo, sin contactos con correo) y **PRUEBA-INT 1** (solo para el libreto 15). Ninguno tiene cadena, ruta ni exención al empezar. |
+| **Proveedores** | Ya creados por el script: **PRUEBA-PROVEEDOR 1** y **PRUEBA-PROVEEDOR 2**, activos. El nombre debe ser idéntico al de los archivos de compras. (Almacén → «Proveedores».) |
+| **Clientes** | Ya creados por el script; se ven en Listas → Clientes y contratos. Todos activos, **con forma de pago a crédito de 30 días**, sin direcciones ni teléfonos reales: **PRUEBA-FARM 1** (cliente principal de las pruebas; con un contacto `PRUEBA Contacto` con correo `teikem+cliente-prueba-farm-1@cerevelo.com`), **PRUEBA-FARM 2**, **PRUEBA-FARM 3**, **PRUEBA-FARMACIA 4** (se parece a los anteriores a propósito), **PRUEBA-OTRA 1**, **PRUEBA-SIN CADENA 1** (sin correo, sin contactos con correo) y **PRUEBA-INT 1** (solo para el libreto 15). Ninguno tiene cadena, ruta ni exención al empezar. |
 | **Productos** | **Ninguno**: los crea el libreto 1 (`PRUEBA-A`, `PRUEBA-B`, `PRUEBA-C`, `PRUEBA-NUEVO`; en el libreto 13 también `PRUEBA-TEMPORADA`; en el 15, `PRUEBA-INT-1`). Una categoría de producto cualquiera debe existir (por ejemplo BOXES). |
 | **Archivos de prueba** | Ya están hechos en la carpeta **`docs/pruebas/datos-libreto/`** del repositorio (cópialos a tu equipo). Todos son inventados y llevan el prefijo PRUEBA: `foto-PRUEBA.png` (imagen PNG de 480 × 360 con la palabra PRUEBA); `compras-quickbooks-PRUEBA.csv` (libreto 2); `compras-plantilla-PRUEBA.csv` (libreto 11); `compras-integracion-PRUEBA.csv` (libreto 15); `historial-ventas-PRUEBA.csv` (libreto 7); `cert-estatal-PRUEBA.pdf`, `cert-municipal-PRUEBA.pdf` y `cert-total-PRUEBA.pdf` (PDF de una página que dice «PRUEBA»); `autorizacion-cliente-PRUEBA.png` (captura inventada de un correo, 900 × 520). Su contenido exacto está descrito donde se usa y en la tabla del final («Datos que hay que preparar antes de probar»). |
 
@@ -205,7 +205,7 @@ Los números de documento que vayan saliendo se anotan en el **anexo D** (tabla 
 | 2.2 | **[Administrador]** Pulsa **«Importar»**. | — | Ventana «Importar órdenes de compra» con el texto de ayuda: «Una orden de compra dice que se compró; no mueve el inventario (eso lo hace el recibo). «Revisar» no guarda nada. …». El «Origen del archivo» ya viene en **«QuickBooks»**. | |
 | 2.3 | **[Administrador]** Abre «Origen del archivo» para ver las opciones (sin cambiarlas). | — | Hay tres: «QuickBooks», «Archivo genérico (CSV o Excel)» y «Plantilla (la del usuario)». Deja «QuickBooks». | |
 | 2.4 | **[Administrador]** Elige **«Estatus de las órdenes importadas»**. | «Completada (enviada, lista para recibir)» | Debajo dice: «Completada no recibe nada: solo marca la orden como enviada para que después se reciba contra ella.» | |
-| 2.5 | **[Administrador]** Si pide «Almacén», elige **ALM-PRUEBA**. | — | Queda elegido. | |
+| 2.5 | **[Administrador]** Si pide «Almacén», elige **el almacén de Advance Solutions** (el único de la lista). | — | Queda elegido. | |
 | 2.6 | **[Administrador]** Pulsa **«Elegir archivo»** y escoge el archivo. | `compras-quickbooks-PRUEBA.csv` | El botón pasa a «Cambiar archivo» y aparece el nombre del archivo al lado. | |
 | 2.7 | **[Administrador]** Negativo: antes del 2.8, abre la ventana otra vez sin archivo y mira **«Revisar»**. | Sin archivo | El botón **«Revisar» está apagado** (no se puede pulsar y no sale ningún error en pantalla). «Importar» también está apagado. El mensaje «Elija el archivo a importar.» **(HTTP 400)** solo lo da el servidor si se llama al API sin archivo ([Equipo técnico]). Vuelve a elegir el archivo. | |
 | 2.8 | **[Administrador]** Pulsa **«Revisar»**. | — | **No se guarda nada.** Resumen: «3 órdenes en el archivo: 2 listas, 1 bloqueadas, 0 ya importadas, 0 omitidas.» Tabla con Proveedor, Número, Fecha, Líneas, Estado y Detalle. Dos filas con el chip **«Lista»** y una con **«Bloqueada»**. El botón del pie dice «Importar 2». | |
@@ -234,7 +234,7 @@ Los números de documento que vayan saliendo se anotan en el **anexo D** (tabla 
 | 3.1 | **[Administrador]** Anota «Unidades totales» de Productos e inventario (hoja 1.5 más lo que cambió). Luego abre **Almacén → Recibo**. | — | Título «Recibo», botones «Nuevo recibo» y «Recibir juntos», y las pestañas «Recibos», «Acomodo pendiente» y «Cargas». A la derecha: «Selecciona un recibo de la lista». | |
 | 3.2 | **[Administrador]** Pulsa **«Nuevo recibo»**. | — | Ventana «Nuevo recibo» con Origen, Almacén, Modo de recepción, Transporte y Referencia. | |
 | 3.3 | **[Administrador]** En **Origen** elige **«Contra orden de compra»**. | — | Aparece el campo «Orden de compra», apagado, con la ayuda «Elija primero el almacén.» (Si la opción «Contra orden de compra» no existe, falta `purchasing.receive` o el módulo Compras.) | |
-| 3.4 | **[Administrador]** Elige el **Almacén** ALM-PRUEBA. | — | «Modo de recepción» dice «Directo a posición» y **no** aparece «Posición de recepción». El campo «Orden de compra» se enciende. | |
+| 3.4 | **[Administrador]** Elige el **Almacén** de Advance Solutions (el único de la lista). | — | «Modo de recepción» dice «Directo a posición» y **no** aparece «Posición de recepción» (si dice «Con acomodo», sigue la nota de arriba «Si el almacén está en «Con acomodo»» y anótalo). El campo «Orden de compra» se enciende. | |
 | 3.5 | **[Administrador]** Elige la **Orden de compra** de Q1 y escribe la Referencia. | `PO-… · PRUEBA-PROVEEDOR 1`; Referencia `PRUEBA-OC-001` | Solo salen órdenes «Enviada» o «Recibida parcial» de ese almacén. | |
 | 3.6 | **[Administrador]** Pulsa **«Crear recibo»**. | — | Aviso «Recibo REC-… creado.» (anótalo como R1). En la lista, el recibo con chip **«Descargando»**. A la derecha «Detalle del recibo · REC-…», «Origen · Orden de compra: PO-…», tabla «Líneas del recibo» con SKU, Producto, Esperado, Recibido, Diferencia y Posición destino: `PRUEBA-A` esperado 100 recibido 100 diferencia 0; `PRUEBA-B` esperado 50 recibido 50 diferencia 0. Bajo cada posición vacía: «Sugerida: …». «Confirmar recibo» está apagado con «Falta la posición destino en 2 línea(s).» | |
 | 3.7 | **[Administrador]** Pulsa **«Usar posiciones sugeridas»**. | — | Aviso «Se asignó posición a 2 línea(s); 0 sin sugerencia.» Cada línea muestra su posición en «Posición destino». «Confirmar recibo» se enciende. | |
@@ -385,7 +385,7 @@ Los números de documento que vayan saliendo se anotan en el **anexo D** (tabla 
 **Pantalla:** **Sistema → Reglas de aviso**.
 **Quién:** [Administrador] (`notifications.manage`, `sales.view`). [Solo avisos] y [Consulta] para permisos.
 **IMPORTANTE (TEST):** el correo de TEST **no llega a la dirección del cliente**. Todo correo a una dirección que no sea `@cerevelo.com` sale **desviado a `teikem@cerevelo.com`** por diseño. Por eso, **dónde se ve el correo**: (1) en la **«Vista previa»** de la regla (sin mandar nada); (2) en la pestaña **«Registro»** de Reglas de aviso, que dice por destinatario si se envió, se omitió y por qué; (3) en el buzón `teikem@cerevelo.com`, que **solo lo revisa el dueño**: pídele que mire el correo de V3 y te diga el asunto, la tabla de líneas, el total y si trae la firma adjunta. Este libreto manda **como máximo 2 solicitudes con la regla activa** (V3 y V4): no hagas más.
-**Datos:** clientes `PRUEBA-FARM 1` (con el contacto `PRUEBA Contacto`, correo `prueba-farm1@example.com`) y `PRUEBA-SIN CADENA 1` (sin correo).
+**Datos:** clientes `PRUEBA-FARM 1` (con el contacto `PRUEBA Contacto`, correo `teikem+cliente-prueba-farm-1@cerevelo.com`) y `PRUEBA-SIN CADENA 1` (sin correo).
 
 | # | Quién y qué hace | Con qué datos | Resultado esperado | ✔/✘ |
 |---|---|---|---|---|
@@ -522,7 +522,7 @@ Los números de documento que vayan saliendo se anotan en el **anexo D** (tabla 
 | 11.8 | **[Administrador]** Negativo 6: pon el **Delimitador** `;;` (dos caracteres). | `;;` | «El delimitador debe ser un solo carácter (p. ej. ',' o ';'), distinto de comilla y salto de línea.» **(HTTP 400)**. | |
 | 11.9 | **[Administrador]** Define la plantilla completa: **Delimitador `;`**, **desmarca** «La primera fila es el encabezado», columnas **1 = Número de documento, 2 = SKU, 3 = Cantidad, 4 = Costo unitario, 5 = Fecha de la orden**, y en «Valores por defecto» pon el proveedor **`PRUEBA-PROVEEDOR 1`**. Guarda. | Ver arriba | Se guarda y la plantilla queda **elegida** en el importador. | |
 | 11.10 | **[Administrador]** Negativo 7: crea otra plantilla con el **mismo nombre** (`prueba-plantilla compras`). | — | «Ya existe una plantilla de importación con ese nombre.» **(HTTP 409)**. Cancela. | |
-| 11.11 | **[Administrador]** En el importador pon **«Estatus de las órdenes importadas»** = «Completada (enviada, lista para recibir)», el almacén ALM-PRUEBA, y elige `compras-plantilla-PRUEBA.csv`. Pulsa **«Revisar»**. | El archivo | Resumen «5 órdenes en el archivo: 2 listas, 3 bloqueadas, 0 ya importadas, 0 omitidas.» Las dos buenas con «Lista». | |
+| 11.11 | **[Administrador]** En el importador pon **«Estatus de las órdenes importadas»** = «Completada (enviada, lista para recibir)», el almacén de Advance Solutions, y elige `compras-plantilla-PRUEBA.csv`. Pulsa **«Revisar»**. | El archivo | Resumen «5 órdenes en el archivo: 2 listas, 3 bloqueadas, 0 ya importadas, 0 omitidas.» Las dos buenas con «Lista». | |
 | 11.12 | **[Administrador]** Lee el «Detalle» de las tres bloqueadas. | — | PL-002: «Falta el producto PRUEBA-NOEXISTE: dé de alta el producto con ese SKU y vuelva a importar.» PL-003: «El producto PRUEBA-C viene en varias líneas de la orden con costos distintos (1, 1.5); corrija el archivo para que todas lleven el mismo costo.» (los costos salen exactamente como «1, 1.5», sin ceros de más). PL-004: «La fecha «abc» (orderDate) no es válida: use AAAA-MM-DD o MM/DD/AAAA.» | |
 | 11.13 | **[Administrador]** Pulsa **«Importar 2»**. | — | «2 órdenes de compra importadas.» Anota los PO-… como **T1** (PL-001) y **T2** (PL-005). Las notas de la orden dicen «Importada con la plantilla «PRUEBA-Plantilla compras» PRUEBA-PL-001.» seguida de una marca entre corchetes. | |
 | 11.14 | **[Administrador]** Importa el mismo archivo otra vez (revisar). | — | Las dos buenas salen **«Ya importada»** («Ya se importó antes (orden de compra PO-…); no se vuelve a crear.»). Cancela. | |
@@ -767,21 +767,21 @@ Los números de documento que vayan saliendo se anotan en el **anexo D** (tabla 
 
 **Objetivo:** recorrer **de punta a punta** lo viejo y lo nuevo con datos propios y limpios: producto nuevo → compra importada y exportada a QuickBooks → recibo → cliente en una cadena y una ruta, con precio especial y exención de IVU respaldada por su documento → venta con el asistente → modificación con autorización → recolección y despacho → factura → exportar a QuickBooks → análisis de ventas.
 **Quién:** [Administrador], [Ventas 1], [Oficina], [Almacén]. [Consulta] para un caso de permisos.
-**Datos propios de este libreto** (para no depender de los demás): producto `PRUEBA-INT-1` (costo 2.00, precio de venta 6.00); proveedor `PRUEBA-PROVEEDOR 1`; cliente **`PRUEBA-INT 1`** (lo deja listo el equipo: crédito 30 días, sin cadena, sin ruta, sin exención); cadena `PRUEBA-CADENA INT`; ruta `PRUEBA-RUTA INT`; archivo `docs/pruebas/datos-libreto/compras-integracion-PRUEBA.csv` (punto y coma, sin encabezado, **una** fila: `PRUEBA-INT-OC-1;PRUEBA-INT-1;100;2.00;2026-11-30`, o sea **un** documento con `PRUEBA-INT-1` × 100 a 2.00; total 200.00; validado contra el importador con la misma plantilla); la plantilla `PRUEBA-Plantilla compras` del libreto 11 (si no la hiciste, créala como en 11.9).
+**Datos propios de este libreto** (para no depender de los demás): producto `PRUEBA-INT-1` (costo 2.00, precio de venta 6.00); proveedor `PRUEBA-PROVEEDOR 1`; cliente **`PRUEBA-INT 1`** (ya viene creado por el script de preparación: crédito 30 días, sin cadena, sin ruta, sin exención); cadena `PRUEBA-CADENA INT`; ruta `PRUEBA-RUTA INT`; archivo `docs/pruebas/datos-libreto/compras-integracion-PRUEBA.csv` (punto y coma, sin encabezado, **una** fila: `PRUEBA-INT-OC-1;PRUEBA-INT-1;100;2.00;2026-11-30`, o sea **un** documento con `PRUEBA-INT-1` × 100 a 2.00; total 200.00; validado contra el importador con la misma plantilla); la plantilla `PRUEBA-Plantilla compras` del libreto 11 (si no la hiciste, créala como en 11.9).
 **Cifras que se esperan** (tasas 10.5 % estatal y 1 % municipal): venta de 10 unidades a **5.00** (precio especial) = 50.00; con la exención estatal paga solo el municipal: **IVU 0.50**; total **50.50**. Tras modificar a 12 unidades: 60.00 + 0.60 = **60.60**.
 **Por qué la compra se importa con plantilla y no con el formato QuickBooks:** una orden que «Vino de QuickBooks» **no se puede exportar** de vuelta. Para probar la ida a QuickBooks hace falta una orden de origen «Excel / archivo».
 
 | # | Quién y qué hace | Con qué datos | Resultado esperado | ✔/✘ |
 |---|---|---|---|---|
 | 15.1 | **[Administrador]** **Producto nuevo desde cero:** Productos e inventario → «Nuevo producto»: SKU `PRUEBA-INT-1`, nombre `PRUEBA INTEGRACION 1`, marca `PRUEBA`, punto de reorden 5, «Costo de compra» 2.00, «Precio de venta» 6.00. «Guardar». Luego ábrelo y «Poner foto» (`foto-PRUEBA.png`). | — | «Producto creado.» y «Foto guardada.» En la lista: Disponible 0, Total 0, estatus «Bajo mínimo». | |
-| 15.2 | **[Administrador]** **Compra importada:** Contabilidad → Compras → «Importar» → Origen **«Plantilla (la del usuario)»** → plantilla `PRUEBA-Plantilla compras` → estatus «Completada (enviada, lista para recibir)» → ALM-PRUEBA → archivo → **«Revisar»**. | `compras-integracion-PRUEBA.csv` | «1 órdenes en el archivo: 1 listas, 0 bloqueadas, 0 ya importadas, 0 omitidas.» Fila «Lista» (`PRUEBA-INT-OC-1`, `PRUEBA-PROVEEDOR 1`, 1 línea). | |
+| 15.2 | **[Administrador]** **Compra importada:** Contabilidad → Compras → «Importar» → Origen **«Plantilla (la del usuario)»** → plantilla `PRUEBA-Plantilla compras` → estatus «Completada (enviada, lista para recibir)» → el almacén de Advance Solutions → archivo → **«Revisar»**. | `compras-integracion-PRUEBA.csv` | «1 órdenes en el archivo: 1 listas, 0 bloqueadas, 0 ya importadas, 0 omitidas.» Fila «Lista» (`PRUEBA-INT-OC-1`, `PRUEBA-PROVEEDOR 1`, 1 línea). | |
 | 15.3 | **[Administrador]** Pulsa **«Importar 1»**. | — | «1 órdenes de compra importadas.» Anota el PO-… como **PI**. En la lista: chip «Enviada», Origen **«Excel / archivo»**, QuickBooks **«Por pasar»**. En su ficha: `PRUEBA-INT-1` cantidad 100, costo unitario 2.00; sin faltantes. | |
 | 15.4 | **[Administrador]** **Exportar la compra a QuickBooks:** Compras → botón **«QuickBooks»** → PI → «ver datos». | — | PI aparece en «Pasar órdenes de compra a QuickBooks». «ver datos» muestra `PRUEBA-INT-1` como producto nuevo (Ítem en QuickBooks, Costo 2.00). | |
 | 15.5 | **[Administrador]** Pulsa **«Exportar 1»**. | — | Se baja `teikem-quickbooks-compras-….iif`. Pregunta «¿Ya las importaste en QuickBooks? (1)». | |
 | 15.6 | **[Equipo técnico / Oficina]** Abre el `.iif`. | — | Estructura de 11.19: `!INVITEM` + un `INVITEM` de `PRUEBA-INT-1` (precio `6.00`, costo `2.00`); `!VEND` + un `VEND` de `PRUEBA-PROVEEDOR 1` solo si el proveedor sale como nuevo (si lo importaste en el libreto 2, no sale); los encabezados `!TRNS`, `!SPL`, `!ENDTRNS`; un `TRNS` tipo `PURCHORD`, cuenta «Purchase Orders», proveedor `PRUEBA-PROVEEDOR 1`, monto **-200.00**, `DOCNUM` = PI, `MEMO` «Importada con la plantilla «PRUEBA-Plantilla compras» PRUEBA-INT-OC-1.», `DUEDATE` vacío; un `SPL` de **200.00**, cuenta `Inventory Asset`, memo `PRUEBA INTEGRACION 1`, cantidad `100`, precio `2.00` e `INVITEM` `PRUEBA-INT-1`; `ENDTRNS`. | |
 | 15.7 | **[Oficina — paso manual externo, en QuickBooks Desktop de PRUEBA]** Archivo › Utilidades › Importar › Archivos IIF…; escoge el archivo. | — | Anota el resultado exacto (aceptó o error). **Pendiente de validar con el archivo de empresa de Solutions (anexo F).** Si no hay QuickBooks de prueba: «no se hizo». | |
 | 15.8 | **[Administrador]** Contesta en Teikem: si QuickBooks lo aceptó, **«Sí, ya están (1)»**; si no se importó, **«Todavía no»**. | — | PI queda **«En QuickBooks»** o **«Exportada, por confirmar»**, según lo que contestaste. | |
-| 15.9 | **[Administrador]** **Recibo:** Almacén → Recibo → «Nuevo recibo» → «Contra orden de compra» → ALM-PRUEBA → PI → «Crear recibo» → **«Usar posiciones sugeridas»** → **«Confirmar recibo»** (y confirma). | — | «Recibo REC-… creado.» (anótalo), «Se asignó posición a 1 línea(s); 0 sin sugerencia.», «Recibo REC-… confirmado.» Chip «Acomodado» (en almacén «Con acomodo»: completa las tareas). | |
+| 15.9 | **[Administrador]** **Recibo:** Almacén → Recibo → «Nuevo recibo» → «Contra orden de compra» → el almacén de Advance Solutions → PI → «Crear recibo» → **«Usar posiciones sugeridas»** → **«Confirmar recibo»** (y confirma). | — | «Recibo REC-… creado.» (anótalo), «Se asignó posición a 1 línea(s); 0 sin sugerencia.», «Recibo REC-… confirmado.» Chip «Acomodado» (en almacén «Con acomodo»: completa las tareas). | |
 | 15.10 | **[Administrador]** Mira Compras y Productos e inventario. | — | PI con el chip **«Recibida»**; **recibir no cambió su estado de QuickBooks** (sigue como lo dejaste en 15.8). `PRUEBA-INT-1`: Disponible 100, Total 100. «Unidades totales» subió 100. | |
 | 15.11 | **[Supervisor de ventas]** **Cadena:** Listas → Cadenas → «+ Nueva cadena» `PRUEBA-CADENA INT`; en «Agregar clientes» elige `PRUEBA-INT 1` → «Agregar 1». | — | «Cadena creada.» y «1 clientes agregados (0 ya estaban).» | |
 | 15.12 | **[Supervisor de ventas]** **Ruta:** Análisis de ventas → Configuración → «Rutas» → «Nueva ruta» `PRUEBA-RUTA INT` → «Personas» → «Agregar persona» **Ventas 1**, «Titular». Luego en la ficha de `PRUEBA-INT 1` (panel de venta): ruta `PRUEBA-RUTA INT`, vendedor preferido **Ventas 1**; guarda. | — | «Se agregó a … a la ruta.» y «Se guardó la venta del cliente.» «Ruta propia»; equipo de la ruta: Titular Ventas 1; «Vendedor propuesto» Ventas 1. **La cadena no cambió la ruta** (son cosas distintas). | |
@@ -984,15 +984,38 @@ Los números salen solos. Anota el que te toque; los libretos los llaman por su 
 
 ## Anexo H — Datos que hay que preparar antes de probar
 
-Todo lo de este anexo lo deja listo el equipo **antes** de la primera prueba, en TEST o staging (nunca en producción). Nada lleva datos reales. Las contraseñas y los PIN no se anotan aquí.
+Todo lo de este anexo (menos los archivos de H.4, que ya están en el repositorio) **lo deja listo el script** `scripts/pruebas/preparar-datos-libreto.sql` **antes** de la primera prueba, en TEST o en una copia de desarrollo (**nunca en producción**: el script se niega). Nada de lo que crea lleva datos reales. No se crea nada a mano: las tablas de abajo dicen cómo debe quedar, para comprobarlo.
+
+### H.0 Cómo cargar estos datos con el script
+
+Lo corre el dueño, en este orden:
+
+1. **Restaurar la base de producción sobre la base de pruebas** (la local de desarrollo o la de TEST).
+2. **Correr `db-update`** en esa base, para que quede en la versión del software que se va a probar.
+3. **Correr el script** desde la raíz del repositorio (en desarrollo):
+
+   ```
+   sqlcmd -S "localhost,1433" -E -C -f 65001 -b -d Teikem -i scripts\pruebas\preparar-datos-libreto.sql
+   ```
+
+   (en otro servidor: su nombre en `-S`, el nombre de la base en `-d`, y `-U <usuario>` en vez de `-E` si no es autenticación de Windows; deja `-f 65001`: el script lleva acentos).
+4. **Reiniciar el API** (o esperar 5 minutos): los permisos y los módulos se guardan un rato en memoria.
+
+Qué hace el script (todo en una sola transacción; si algo falla, no deja nada a medias):
+
+- **Corre en la base que se le indique** (no revisa el nombre). **Nunca se corre en producción**: los usuarios de prueba tienen contraseña conocida y cambia los correos de los clientes.
+- Trabaja en la compañía **Advance Solutions** (la busca por nombre): enciende los módulos de H.2, crea los tres roles `PRUEBA`, los **nueve usuarios** de H.3 (con la contraseña genérica de la sección 1.1, que es solo de estos usuarios de prueba; el segundo paso se configura al entrar, ver 1.1), los **siete clientes** de H.1 y los **dos proveedores** de H.2. No crea productos (los crea el libreto 1) ni almacén (se usa el de Advance Solutions).
+- **Cambia los correos de TODOS los clientes de la base** (de todas las compañías) a `teikem+cliente-<nombre>@cerevelo.com` (el nombre del cliente en minúsculas, sin acentos, con guiones; si un cliente tiene varios correos, `-2`, `-3`…): los correos del cliente y de sus contactos, los de sus direcciones (consignatarios), los «correos extra» de los avisos, y los usuarios del portal del cliente y de consignatarios. Así ningún correo de las pruebas le llega a un cliente real. **No toca** a los usuarios del personal ni las direcciones que ya son `@cerevelo.com`.
+- **Se puede volver a correr** las veces que haga falta: no duplica nada, y cada vez **restablece la contraseña genérica, el rol y los permisos extra** de los nueve usuarios `teikem+prueba-…` (solo de esos), para que una prueba repetida arranque igual.
+- Al terminar **imprime un informe**: usuarios (creados o ya existentes) con su rol y lo que les falta o les sobra frente a H.3, clientes, proveedores, módulos, cuántos correos cambió, y con qué empieza Advance Solutions (almacén y su modo de recepción, tasa de IVU por omisión y sus componentes, base de facturación, reglas de aviso de ventas activas). Lee las líneas que dicen **OJO**: son las diferencias con lo que este libreto supone.
 
 ### H.1 Clientes `PRUEBA-*`
 
-Se crean en **Listas → Clientes y contratos → «Nuevo cliente»**: escribe el **Nombre** exacto de la tabla, elige en **«Término de pago»** el de **30 días** (así el asistente de ventas muestra «Forma de pago: Crédito» y «Término del crédito: 30 días», paso 4.4), deja el **Código** vacío (se genera solo) y **no** marques «Crear contrato inicial». No pongas direcciones ni teléfonos reales. Los contactos se agregan después en la ficha (panel de contactos). Ninguno lleva cadena, ruta de venta, vendedor preferido ni exención al empezar (los libretos los asignan). Todos quedan **activos** (los crea el personal, así que no son «prospectos» que haya que aprobar).
+**Ya vienen creados por el script** (H.0); se ven en **Listas → Clientes y contratos**. Cada uno tiene el **Nombre** exacto de la tabla, el **«Término de pago»** de **30 días** (así el asistente de ventas muestra «Forma de pago: Crédito» y «Término del crédito: 30 días», paso 4.4), un código corto `PRUEBA-…` y ningún contrato. No llevan direcciones ni teléfonos. Ninguno lleva cadena, ruta de venta, vendedor preferido ni exención al empezar (los libretos los asignan). Todos están **activos** (no son «prospectos» que haya que aprobar). Si falta alguno, no lo crees a mano: pide que se corra el script.
 
 | Cliente | Se usa en | Cómo debe quedar |
 |---|---|---|
-| `PRUEBA-FARM 1` | Casi todos (cliente principal): 4 a 15 | Contacto `PRUEBA Contacto` con correo `prueba-farm1@example.com`. (El libreto 8, paso 8.15, marca después «Recibe avisos por correo».) |
+| `PRUEBA-FARM 1` | Casi todos (cliente principal): 4 a 15 | Contacto `PRUEBA Contacto` con correo `teikem+cliente-prueba-farm-1@cerevelo.com`. (El libreto 8, paso 8.15, marca después «Recibe avisos por correo».) |
 | `PRUEBA-FARM 2` | 9, 10, 12, 13 | Sin precios propios, sin exención. |
 | `PRUEBA-FARM 3` | 10, 12 | Sin cadena. |
 | `PRUEBA-FARMACIA 4` | 10 (no debe entrar con «Palabra completa»), 14G | Su nombre se parece a los anteriores a propósito. |
@@ -1004,31 +1027,31 @@ Para que `historial-ventas-PRUEBA.csv` empareje clientes, los nombres `PRUEBA-FA
 
 ### H.2 Proveedores, almacén y configuración
 
-| Dato | Cómo crearlo |
+| Dato | Cómo debe estar |
 |---|---|
-| Proveedores `PRUEBA-PROVEEDOR 1` y `PRUEBA-PROVEEDOR 2` | **Almacén → Proveedores** (botón de alta; permiso `purchasing.manage`), activos, con el nombre idéntico al de los archivos. |
-| Almacén `ALM-PRUEBA` | Único almacén de la compañía, recepción «Directo a posición», con una posición vendible. |
-| Impuestos | Contabilidad → Impuestos → «Tasas»: tasa por omisión con estatal 10.5 % y municipal 1 %. |
-| Facturación | Contabilidad → Facturación → «Ajustes»: «Al despachar (recoger)». |
-| Módulos | `SALES_ORDERS`, `PURCHASING`, `BILLING`, `TAX`, `CATALOG`, `WMS_LOTSERIAL` y, para Sistema → Plantillas, `INTEGRATIONS`. |
-| Reglas de aviso | Ninguna regla de correo activa de ventas al empezar (libreto 8). «Avisar al cliente» de vencimientos, apagado. |
+| Proveedores `PRUEBA-PROVEEDOR 1` y `PRUEBA-PROVEEDOR 2` | **Ya creados por el script**; se ven en **Almacén → Proveedores**, activos, con el nombre idéntico al de los archivos. |
+| Almacén | **El de Advance Solutions** (no se crea ningún almacén de prueba). El libreto supone que es el único de la compañía y que recibe «Directo a posición»; el script solo informa cómo está (código, modo de recepción, posiciones). |
+| Impuestos | Contabilidad → Impuestos → «Tasas»: tasa por omisión con estatal 10.5 % y municipal 1 %. El script no la cambia: informa la que hay. |
+| Facturación | Contabilidad → Facturación → «Ajustes»: «Al despachar (recoger)». El script no lo cambia: informa lo que hay. |
+| Módulos | `SALES_ORDERS`, `PURCHASING`, `BILLING`, `TAX`, `CATALOG`, `WMS_LOTSERIAL` y, para Sistema → Plantillas, `INTEGRATIONS`. **Los enciende el script.** |
+| Reglas de aviso | Ninguna regla de correo activa de ventas al empezar (libreto 8). «Avisar al cliente» de vencimientos, apagado. El script no las cambia: avisa si hay alguna encendida (paso P.6). |
 | Categoría de producto | Una cualquiera (por ejemplo BOXES). |
 
 ### H.3 Usuarios y roles (con permisos)
 
-Se crean en **Sistema → Roles y usuarios**. **Roles:** pestaña «Roles» → «Nuevo rol» (nombre y casillas de permisos; «Todo el grupo» marca un grupo entero). Los roles de la compañía ya vienen armados (Administrador de la compañía, Supervisor de ventas, Ventas, Oficina de ventas, Operador de almacén); los tres de prueba (**PRUEBA Consulta**, **PRUEBA Editor de clientes**, **PRUEBA Solo avisos**) se crean nuevos. **Usuarios:** pestaña «Usuarios» → «Nuevo usuario» (correo; si dejas vacía la contraseña, se genera una temporal que se muestra **una sola vez**: entrégasela a la persona sin anotarla en este libreto); luego, en la fila del usuario, «Roles» para asignarle el rol y la columna «Permisos extra» («Añadir») para un permiso suelto. Cada persona de ventas que sea titular o apoyo de una ruta debe ser un usuario activo de la compañía (el representante siempre lleva usuario).
+**Ya están creados por el script** (H.0); se ven en **Sistema → Roles y usuarios**. **Son los únicos usuarios con los que se hacen estas pruebas: no se crean a mano ni se usan usuarios reales.** **Roles:** se usan los de la compañía (Administrador de la compañía, Supervisor de ventas, Ventas, Oficina de ventas, Operador de almacén; su nombre interno es `TenantAdmin`, `SalesSupervisor`, `Sales`, `SalesOffice` y `WarehouseOperator`; si alguno no existía en Advance Solutions, el script lo copia de la plantilla del sistema) y los tres de prueba (**PRUEBA Consulta**, **PRUEBA Editor de clientes**, **PRUEBA Solo avisos**), que crea el script con los permisos exactos de la tabla. **Usuarios:** los nueve tienen nombre «PRUEBA …», entran con el correo de la tabla y con la contraseña genérica de la sección 1.1 (solo de estos usuarios de prueba, solo en bases de prueba), configuran el segundo paso (MFA) la primera vez que entran en TEST o staging, y pertenecen solo a Advance Solutions. La columna «Permisos extra» dice los permisos sueltos que el script le pone a cada uno además de su rol (los que la tabla pide y el rol no trae). Cada persona de ventas que sea titular o apoyo de una ruta debe ser un usuario activo de la compañía (el representante siempre lleva usuario): Ventas 1 y Ventas 2 lo son.
 
-| Usuario | Rol | Permisos extra | Permisos que se usan (códigos exactos) | Lo que NO debe tener |
-|---|---|---|---|---|
-| Administrador | Administrador de la compañía | — | Todos | — |
-| Supervisor de ventas | Supervisor de ventas | — | `sales.view`, `sales.create`, `sales.pricelist`, `sales.chain`, `sales.analysis.view`, `sales.analysis.manage`, `sales.modify`, `sales.tax`, `sales.modify.approve`, `clients.read` | — |
-| Ventas 1 | Ventas | `sales.price` | `sales.view`, `sales.create`, `clients.read`, `sales.price` | `sales.modify` |
-| Ventas 2 | Ventas | — | `sales.view`, `sales.create`, `clients.read` | `sales.price`, `sales.chain` |
-| Oficina | Oficina de ventas | — | `sales.view`, `sales.modify`, `sales.analysis.view`, `sales.quickbooks.view`, `sales.quickbooks.export`, `sales.quickbooks.mark`, `clients.read` | `sales.tax`, `sales.modify.approve`, `warehouse.reopen-pack`, `billing.approve` |
-| Almacén | Operador de almacén | — | `inventory.view`, `products.view`, `receipts.view`, `pickbatches.view`, `kardex.view`, `warehouse.receive`, `warehouse.pick`, `warehouse.issue`, `sales.view` | `purchasing.receive`, `orders.create`, `warehouse.reopen-pack` |
-| Consulta | PRUEBA Consulta (nuevo) | — | `products.view`, `inventory.view`, `receipts.view`, `pickbatches.view`, `kardex.view`, `sales.view`, `clients.read`, `purchasing.view`, `billing.view`, `sales.analysis.view` | Cualquier permiso de escribir |
-| Editor de clientes | PRUEBA Editor de clientes (nuevo) | — | `clients.read`, `clients.update`, `sales.view` | `tax.manage` |
-| Solo avisos (opcional) | PRUEBA Solo avisos (nuevo) | — | `notifications.manage` | `sales.view` |
+| Usuario | Entra con el correo | Rol | Permisos extra | Permisos que se usan (códigos exactos) | Lo que NO debe tener |
+|---|---|---|---|---|---|
+| Administrador | `teikem+prueba-admin@cerevelo.com` | Administrador de la compañía | — | Todos | — |
+| Supervisor de ventas | `teikem+prueba-supervisor@cerevelo.com` | Supervisor de ventas | `sales.create` | `sales.view`, `sales.create`, `sales.pricelist`, `sales.chain`, `sales.analysis.view`, `sales.analysis.manage`, `sales.modify`, `sales.tax`, `sales.modify.approve`, `clients.read` | — |
+| Ventas 1 | `teikem+prueba-ventas1@cerevelo.com` | Ventas | `sales.price` | `sales.view`, `sales.create`, `clients.read`, `sales.price` | `sales.modify` |
+| Ventas 2 | `teikem+prueba-ventas2@cerevelo.com` | Ventas | — | `sales.view`, `sales.create`, `clients.read` | `sales.price`, `sales.chain` |
+| Oficina | `teikem+prueba-oficina@cerevelo.com` | Oficina de ventas | `clients.read` | `sales.view`, `sales.modify`, `sales.analysis.view`, `sales.quickbooks.view`, `sales.quickbooks.export`, `sales.quickbooks.mark`, `clients.read` | `sales.tax`, `sales.modify.approve`, `warehouse.reopen-pack`, `billing.approve` |
+| Almacén | `teikem+prueba-almacen@cerevelo.com` | Operador de almacén | — | `inventory.view`, `products.view`, `receipts.view`, `pickbatches.view`, `kardex.view`, `warehouse.receive`, `warehouse.pick`, `warehouse.issue`, `sales.view` | `purchasing.receive`, `orders.create`, `warehouse.reopen-pack` |
+| Consulta | `teikem+prueba-consulta@cerevelo.com` | PRUEBA Consulta | — | `products.view`, `inventory.view`, `receipts.view`, `pickbatches.view`, `kardex.view`, `sales.view`, `clients.read`, `purchasing.view`, `billing.view`, `sales.analysis.view` | Cualquier permiso de escribir |
+| Editor de clientes | `teikem+prueba-editor-clientes@cerevelo.com` | PRUEBA Editor de clientes | — | `clients.read`, `clients.update`, `sales.view` | `tax.manage` |
+| Solo avisos (opcional) | `teikem+prueba-solo-avisos@cerevelo.com` | PRUEBA Solo avisos | — | `notifications.manage` | `sales.view` |
 
 ### H.4 Archivos de prueba (carpeta `docs/pruebas/datos-libreto/`)
 
