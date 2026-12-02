@@ -796,7 +796,8 @@ public sealed class InventoryReadService(TeikemDbContext db, ITenantContext tena
                 fromWh, fromBin, toWh, toBin, KardexRules.Position(fromWh, fromBin, toWh, toBin),
                 t.LotId is int lid ? refs.Lots.GetValueOrDefault(lid)?.Number : null,
                 t.SerialId is int sid ? refs.Serials.GetValueOrDefault(sid) : null,
-                refCode, t.RefId, KardexRules.RefLabel(refCode, t.RefId, refNumber, tenant.Lang),
+                refCode, t.RefId, KardexRules.RefLabel(refCode, t.RefId, refNumber, tenant.Lang,
+                    string.Equals(refCode, EntityTypes.PickBatch, StringComparison.OrdinalIgnoreCase) && t.RefId is int mid && refs.ManualIssueBatchIds.Contains(mid)),
                 reasonCode, reason, t.Notes,
                 t.CreatedBy, t.CreatedBy is int uid ? refs.Users.GetValueOrDefault(uid) : null,
                 // Lote 14: dueño ('Propio' sin cliente) y categoría del producto.
@@ -853,7 +854,22 @@ public sealed class InventoryReadService(TeikemDbContext db, ITenantContext tena
                 .Where(w => taskRefIds.Contains(w.WarehouseTaskId) && w.TaskTypeLookupId == putawayTypeId)
                 .Select(w => w.WarehouseTaskId).ToListAsync(ct)).ToHashSet();
 
-        return new KardexRefs(products, warehouses, bins, lots, serials, codes, labels, refNumbers, users, categories, owners, putawayTaskIds);
+        // Lote 250: los despachos manuales entre las recolecciones referenciadas se reconocen por su motivo (no por el prefijo DMA- del número).
+        var pickRefIds = rows.Where(r => r.RefEntityLookupId is int re && codes.TryGetValue(re, out var c)
+                                         && string.Equals(c, EntityTypes.PickBatch, StringComparison.OrdinalIgnoreCase) && r.RefId.HasValue)
+            .Select(r => r.RefId!.Value).Distinct().ToList();
+        var manualIssueBatchIds = await ManualIssueBatchIdsAsync(pickRefIds, ct);
+
+        return new KardexRefs(products, warehouses, bins, lots, serials, codes, labels, refNumbers, users, categories, owners, putawayTaskIds, manualIssueBatchIds);
+    }
+
+    /// <summary>Lote 250: de esas recolecciones, las que son despacho manual (PickBatch.ManualIssueReasonId con valor). Filtro de tenant aplicado.</summary>
+    internal async Task<HashSet<int>> ManualIssueBatchIdsAsync(IReadOnlyCollection<int> pickBatchIds, CancellationToken ct)
+    {
+        if (pickBatchIds.Count == 0) return new HashSet<int>();
+        var ids = pickBatchIds.ToList();
+        return (await db.Set<PickBatch>().AsNoTracking().Where(b => ids.Contains(b.PickBatchId) && b.ManualIssueReasonId != null)
+            .Select(b => b.PickBatchId).ToListAsync(ct)).ToHashSet();
     }
 
     /// <summary>
@@ -1092,7 +1108,8 @@ public sealed class InventoryReadService(TeikemDbContext db, ITenantContext tena
     internal sealed record KardexRefs(Dictionary<int, ProductInfo> Products, Dictionary<int, WarehouseInfo> Warehouses,
         Dictionary<int, BinInfo> Bins, Dictionary<int, LotInfo> Lots, Dictionary<int, string> Serials,
         Dictionary<int, string> Codes, Dictionary<int, string> Labels, Dictionary<string, Dictionary<int, string>> RefNumbers,
-        Dictionary<int, string> Users, Dictionary<int, string> Categories, Dictionary<int, string> Owners, HashSet<int> PutawayTaskIds);
+        Dictionary<int, string> Users, Dictionary<int, string> Categories, Dictionary<int, string> Owners, HashSet<int> PutawayTaskIds,
+        HashSet<int> ManualIssueBatchIds);
 
     /// <summary>Composición de predicados (Lote 14: dirección con la perspectiva del filtro de ubicación), traducible por EF.</summary>
     private static class Expr

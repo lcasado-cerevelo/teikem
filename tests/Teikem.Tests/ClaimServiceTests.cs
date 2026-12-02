@@ -6,6 +6,7 @@ using Teikem.Infrastructure.Contracts;
 using Teikem.Infrastructure.Exceptions;
 using Teikem.Infrastructure.Services;
 using Xunit;
+using Teikem.Domain.Numbering;
 
 namespace Teikem.Tests;
 
@@ -338,9 +339,10 @@ public class ClaimServiceTests
     }
 
     [Fact]
-    public void The_claim_number_is_the_id_with_zeros_and_the_resolutions_normalize()
+    public void The_claim_number_keeps_its_look_and_the_resolutions_normalize()
     {
-        Assert.Equal("RCL-00012", ClaimRules.NumberOf(12));
+        // Lote 250: el número ya no es el id: sale del contador CLAIM con el patrón de la compañía (de fábrica RCL-#####, el mismo aspecto de siempre)
+        Assert.Equal("RCL-00012", NumberTemplate.Render(NumberDocumentCatalog.Get(NumberDocumentCatalog.ClaimKind).DefaultPattern, 12, new NumberTemplate.Values(DateTime.Now)));
         Assert.Equal("PAID", ClaimResolutions.Normalize(" paid "));
         Assert.Null(ClaimResolutions.Normalize("otra"));
     }

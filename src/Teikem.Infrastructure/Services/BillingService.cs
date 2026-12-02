@@ -14,6 +14,7 @@ using Teikem.Infrastructure.Exceptions;
 using Teikem.Infrastructure.Orders;
 using Teikem.Infrastructure.Persistence;
 using Teikem.Infrastructure.Wms;
+using Teikem.Domain.Numbering;
 
 namespace Teikem.Infrastructure.Services;
 
@@ -304,10 +305,10 @@ public sealed class BillingService(TeikemDbContext db, ITenantContext tenant, St
                 .Distinct().OrderBy(k => k.ClientId).ThenBy(k => k.Currency).ToList();
             foreach (var key in keys)
             {
-                var seq = await numbers.NextAsync(BillingCodes.NumberKind, null, ct2);
+                var invoiceNumber = await numbers.NextNumberAsync(BillingCodes.NumberKind, NumberContext.ForClient(key.ClientId), ct2);   // Lote 250: patrón de la compañía (FAC-##### de fábrica)
                 var invoice = new Invoice
                 {
-                    PublicId = Guid.NewGuid(), TenantId = tenantId, ClientId = key.ClientId, InvoiceNumber = NumberFormat.Resolve(BillingCodes.NumberPattern, seq),
+                    PublicId = Guid.NewGuid(), TenantId = tenantId, ClientId = key.ClientId, InvoiceNumber = invoiceNumber,
                     StatusCodeId = invInitial.StatusCodeId, CurrencyLookupId = key.Currency, BillingRunId = run.BillingRunId,
                 };
                 foreach (var w in work.Where(w => w.E.ClientId == key.ClientId && (w.E.CurrencyLookupId ?? usd) == key.Currency))

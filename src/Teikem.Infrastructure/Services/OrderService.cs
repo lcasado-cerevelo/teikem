@@ -10,6 +10,7 @@ using Teikem.Infrastructure.Contracts;
 using Teikem.Infrastructure.Exceptions;
 using Teikem.Infrastructure.Orders;
 using Teikem.Infrastructure.Persistence;
+using Teikem.Domain.Numbering;
 
 namespace Teikem.Infrastructure.Services;
 
@@ -260,8 +261,8 @@ public sealed class OrderService(
                         await sequences.NextAsync(NumberKinds.Order, orderSeqClient, ct2));
                     var invoiceNumber = typedInvoice ?? ResolveAuto(NumberKinds.Invoice, settings,
                         await sequences.NextAsync(NumberKinds.Invoice, invoiceSeqClient, ct2));
-                    var packBatchNumber = packBatchOverride ?? ResolveAuto(NumberKinds.PackBatch, settings,
-                        await sequences.NextAsync(NumberKinds.PackBatch, packBatchSeqClient, ct2));
+                    // Lote 250: el número de empaque (EMP) sale del patrón de la COMPAÑÍA (no del cliente); mismo lugar en el orden de bloqueo.
+                    var packBatchNumber = packBatchOverride ?? await sequences.NextNumberAsync(NumberKinds.PackBatch, NumberContext.ForClient(client.ClientId, client.Code), ct2);
                     // Lote 110: el conduce = {Code cliente}{Code consignatario o su ID}{aammdd}{secuencial del día de ese consignatario}; el siguiente se toma de los que ya empiezan con ese prefijo (el índice único cubre la carrera)
                     var waybillDayPrefix = WaybillCodes.DayPrefix(PieceNumbering.Part(client.Code, client.ClientId), PieceNumbering.Part(consigneeLoc.Code, consigneeLoc.LocationId), TimeZoneInfo.ConvertTimeFromUtc(_clock.UtcNow, _clock.Zone));
                     var waybillNumber = typedWaybill;
@@ -409,7 +410,10 @@ public sealed class OrderService(
                 }
                 if (attempt >= NumberingRules.MaxAutoRetries) throw new ConflictException(NoFreeNumberMessage);
                 // El valor chocado es justo el que alguien tecleó: se consume en autocommit (el hueco coincide con un número en uso).
-                await sequences.NextAsync(collision.Kind, NumberingRules.ScopeClientId(collision.Kind, client.ClientId), ct);
+                // Lote 250: el empaque se salta en su mismo ámbito (compañía o cliente, período); el conduce (WAYBILL) no tiene contador:
+                // el reintento vuelve a calcular el secuencial del día con lo que ya existe.
+                if (collision.Kind == NumberKinds.PackBatch) await sequences.NextNumberAsync(NumberKinds.PackBatch, NumberContext.ForClient(client.ClientId, client.Code), ct);
+                else if (collision.Kind != WaybillCodes.NumberKind) await sequences.NextAsync(collision.Kind, NumberingRules.ScopeClientId(collision.Kind, client.ClientId), ct);
             }
         }
 

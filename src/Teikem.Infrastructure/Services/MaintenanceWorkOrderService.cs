@@ -11,6 +11,7 @@ using Teikem.Infrastructure.Exceptions;
 using Teikem.Infrastructure.Fleet;
 using Teikem.Infrastructure.Orders;
 using Teikem.Infrastructure.Persistence;
+using Teikem.Domain.Numbering;
 
 namespace Teikem.Infrastructure.Services;
 
@@ -36,7 +37,6 @@ public sealed class MaintenanceWorkOrderService(
 {
     private readonly ITenantClock _clock = clock ?? TenantClock.Default;
 
-    public const string NumberPattern = "OT-#####";
     public const int VendorMaxLength = 150;
 
     public const string NumberTakenMessage = "Ya existe una orden de trabajo con ese número; intente de nuevo.";
@@ -229,11 +229,11 @@ public sealed class MaintenanceWorkOrderService(
 
         var publicId = await db.RunInTransactionAsync(async ct2 =>
         {
-            var n = await sequences.NextAsync(NumberKinds.WorkOrder, null, ct2);
+            var number = await sequences.NextNumberAsync(NumberKinds.WorkOrder, NumberContext.None, ct2);   // Lote 250: patrón de la compañía (OT-##### de fábrica)
             var wo = new MaintenanceWorkOrder
             {
                 TenantId = tenantId, VehicleId = vehicle.VehicleId, MaintenanceScheduleId = req.ScheduleId,
-                Number = NumberFormat.Resolve(NumberPattern, n), MaintenanceTypeLookupId = typeId!.Value,
+                Number = number, MaintenanceTypeLookupId = typeId!.Value,
                 StatusCodeId = initial.StatusCodeId, OdometerKm = req.OdometerKm, ScheduledDate = req.ScheduledDate,
                 Vendor = vendor, LaborCost = req.LaborCost, PartsCost = req.PartsCost, CurrencyLookupId = currencyId,
                 Notes = OptionalText(req.Notes), IsActive = true,

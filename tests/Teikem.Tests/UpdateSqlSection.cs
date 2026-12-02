@@ -7,11 +7,13 @@ namespace Teikem.Tests;
 ///   vuelve a insertar);
 /// - la del Lote 243 (2026-11-24): vuelve a crear CK_NotificationRuleRecipient_Kind para admitir CONTEXT, así que lleva DROP CONSTRAINT;
 /// - la del Lote 248 (2026-11-27): vuelve a crear CK_ClientNotificationSetting_Kind para admitir DOCUMENT_EXPIRING, así que lleva DROP CONSTRAINT;
-/// - la del Lote 249 (2026-11-27): vuelve a crear CK_SalesOrderLine_Qty (línea quitada) y CK_Tenant_SalesBillingTrigger (ON_REQUEST), así que lleva DROP CONSTRAINT.
+/// - la del Lote 249 (2026-11-27): vuelve a crear CK_SalesOrderLine_Qty (línea quitada) y CK_Tenant_SalesBillingTrigger (ON_REQUEST), así que lleva DROP CONSTRAINT;
+/// - la del Lote 250 (2026-12-02): vuelve a crear UQ_NumberSequence (con PeriodKey) y CK_NumberSequence_Kind (CLAIM) y quita y vuelve a crear los únicos de
+///   los números que se ensanchan a NVARCHAR(40), así que lleva DROP CONSTRAINT y DROP INDEX.
 /// </summary>
 internal static class UpdateSqlSection
 {
-    private static readonly string[] Cuts = ["2026-10-14 (b)", "2026-11-24 — Lote 243", "2026-11-27 — Lote 248", "2026-11-27 — Lote 249"];
+    private static readonly string[] Cuts = ["2026-10-14 (b)", "2026-11-24 — Lote 243", "2026-11-27 — Lote 248", "2026-11-27 — Lote 249", "2026-12-02 — Lote 250"];
 
     public static string From(string sql, int start)
     {

@@ -12,6 +12,7 @@ using Teikem.Infrastructure.Notifications;
 using Teikem.Infrastructure.Orders;
 using Teikem.Infrastructure.Persistence;
 using Teikem.Infrastructure.Wms;
+using Teikem.Domain.Numbering;
 
 namespace Teikem.Infrastructure.Services;
 
@@ -103,10 +104,10 @@ public sealed partial class ExitNoticeService(TeikemDbContext db, ITenantContext
                 createdId = await db.RunInTransactionAsync(async ct2 =>
                 {
                     var initial = await statuses.GetInitialAsync(ExitNoticeCodes.StatusDomain, ct2);
-                    var seq = await numbers.NextAsync(ExitNoticeCodes.NumberKind, null, ct2);
+                    var number = await numbers.NextNumberAsync(ExitNoticeCodes.NumberKind, NumberContext.ForClient(client.ClientId, client.Code), ct2);   // Lote 250: patrón de la compañía (SAL-##### de fábrica)
                     var notice = new ExitNotice
                     {
-                        PublicId = Guid.NewGuid(), TenantId = tenantId, Number = NumberFormat.Resolve(ExitNoticeCodes.NumberPattern, seq), WarehouseId = warehouse.WarehouseId,
+                        PublicId = Guid.NewGuid(), TenantId = tenantId, Number = number, WarehouseId = warehouse.WarehouseId,
                         ClientId = client.ClientId, Reference = reference, Destination = destination, RequestedBy = tenant.UserId, RequestedDate = clock.Today,
                         RequiredDate = req.RequiredDate, Notes = notes, StatusCodeId = initial.StatusCodeId, RequestedAtUtc = DateTime.UtcNow,
                     };

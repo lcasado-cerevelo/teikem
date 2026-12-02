@@ -131,8 +131,11 @@ public sealed class NumberSequenceConfiguration : IEntityTypeConfiguration<Numbe
         b.ToTable("NumberSequence");
         b.HasKey(n => n.NumberSequenceId);
         b.Property(n => n.Kind).HasColumnType("varchar(20)").HasMaxLength(20).IsRequired();
-        // UNIQUE de SQL Server admite un solo NULL en ClientId por (TenantId, Kind): exactamente lo que necesita PACKBATCH.
-        b.HasIndex(n => new { n.TenantId, n.Kind, n.ClientId }).IsUnique().HasFilter(null).HasDatabaseName("UQ_NumberSequence");
+        // Lote 250: clave de período ('' = nunca se reinicia); DEFAULT '' en la base (las filas de antes del lote).
+        b.Property(n => n.PeriodKey).HasColumnType("varchar(8)").HasMaxLength(8).IsRequired().HasDefaultValueSql("''");
+        // UNIQUE de SQL Server admite un solo NULL en ClientId por (TenantId, Kind, PeriodKey): exactamente lo que necesita PACKBATCH.
+        // Lote 250: el único incluye la clave de período (una fila por período).
+        b.HasIndex(n => new { n.TenantId, n.Kind, n.ClientId, n.PeriodKey }).IsUnique().HasFilter(null).HasDatabaseName("UQ_NumberSequence");
     }
 }
 
@@ -216,7 +219,7 @@ public sealed class ClaimConfiguration : IEntityTypeConfiguration<Claim>
         b.ToTable("Claim");
         b.HasKey(c => c.ClaimId);
         b.Property(c => c.PublicId).HasDefaultValueSql("NEWID()").ValueGeneratedOnAdd();   // sin esto EF mandaba el Guid vacío y todas las reclamaciones quedaban con el mismo identificador
-        b.Property(c => c.Number).HasMaxLength(30).IsRequired();
+        b.Property(c => c.Number).HasMaxLength(40).IsRequired();   // Lote 250: NVARCHAR(40), como todos los números configurables
         b.Property(c => c.Description).HasMaxLength(500).IsRequired();
         b.Property(c => c.Notes).HasMaxLength(1000);
         b.Property(c => c.Resolution).HasMaxLength(10);

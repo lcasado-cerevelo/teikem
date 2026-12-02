@@ -4,7 +4,9 @@ using Teikem.Domain.Orders;
 using Teikem.Infrastructure.Abstractions;
 using Teikem.Infrastructure.Contracts;
 using Teikem.Infrastructure.Exceptions;
+using Teikem.Infrastructure.Orders;
 using Teikem.Infrastructure.Persistence;
+using Teikem.Domain.Numbering;
 
 namespace Teikem.Infrastructure.Services;
 
@@ -13,7 +15,7 @@ namespace Teikem.Infrastructure.Services;
 /// orden con su valor declarado y notas) → «Resuelta» (Resolve: pagada, rechazada o cerrada). Mutaciones con claims.manage, lecturas con claims.view. El estatus de la reclamación (Reclamada → Resuelta) va por StatusService. Una pieza que aparece
 /// estando perdida o reclamada se atiende en el escaneo (ScanActionService): se quita de su reclamación y, si esta se queda sin piezas, se da de baja.
 /// </summary>
-public sealed class ClaimService(TeikemDbContext db, ITenantContext tenant, StatusService statuses, PartialBillingService partialBilling)
+public sealed class ClaimService(TeikemDbContext db, ITenantContext tenant, StatusService statuses, PartialBillingService partialBilling, INumberSequenceService numbers)
 {
     private TenantContext Ctx => (TenantContext)tenant;
 
@@ -77,6 +79,7 @@ public sealed class ClaimService(TeikemDbContext db, ITenantContext tenant, Stat
 
         var tenantId = Ctx.RequireTenantId();
         Guid publicId = default;
+        await numbers.EnsureAsync(NumberDocumentCatalog.ClaimKind, null, ct);   // Lote 250: la fila del contador en autocommit, antes de la transacción
         await db.RunInTransactionAsync(async ct2 =>
         {
             var order = await db.TransportOrders.AsNoTracking().FirstAsync(o => o.TransportOrderId == orderId, ct2);
@@ -86,14 +89,17 @@ public sealed class ClaimService(TeikemDbContext db, ITenantContext tenant, Stat
             var description = string.Join("; ", chosen.GroupBy(p => p.CargoLineId).Select(g => $"{g.Count()} × {lines.GetValueOrDefault(g.Key, "pieza")}"));
             if (description.Length > 500) description = description[..499] + "…";
             var initial = await statuses.GetInitialAsync(ClaimStatuses.Domain, ct2);
+            // Lote 250: el número sale del contador CLAIM con el patrón de la compañía (RCL-##### de fábrica; antes era el id). {consignee} = el de la entrega de la orden.
+            var consigneeLocationId = await db.OrderStops.AsNoTracking().Where(s => s.TransportOrderId == orderId).OrderByDescending(s => s.Sequence)
+                .Select(s => s.LocationId).FirstOrDefaultAsync(ct2);
+            var number = await numbers.NextNumberAsync(NumberDocumentCatalog.ClaimKind, new NumberContext(ClientId: order.ClientId, ConsigneeLocationId: consigneeLocationId), ct2);
             var claim = new Claim
             {
-                PublicId = Guid.NewGuid(), TenantId = tenantId, Number = "RCL-" + Guid.NewGuid().ToString("N")[..20], TransportOrderId = orderId, ClientId = order.ClientId, StatusCodeId = initial.StatusCodeId,
+                PublicId = Guid.NewGuid(), TenantId = tenantId, Number = number, TransportOrderId = orderId, ClientId = order.ClientId, StatusCodeId = initial.StatusCodeId,
                 Description = description, DeclaredValue = req?.DeclaredValue, Notes = notes, IsActive = true, CreatedBy = tenant.UserId,
             };
             db.Claims.Add(claim);
             await db.SaveChangesAsync(ct2);
-            claim.Number = ClaimRules.NumberOf(claim.ClaimId);
             await statuses.TransitionAsync(ClaimStatuses.Domain, ClaimStatuses.EntityType, claim.ClaimId, null, initial.InternalCode, null, ct2);
             foreach (var p in chosen) { p.MissingStatus = PieceMissing.Claimed; p.ClaimId = claim.ClaimId; }
             await db.SaveChangesAsync(ct2);

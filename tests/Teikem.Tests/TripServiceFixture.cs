@@ -443,23 +443,54 @@ internal sealed class AlwaysAvailable : IFleetAvailabilityService
             : new AvailabilityResult(true, Array.Empty<AvailabilityIssue>()));
 }
 
-/// <summary>Contador de numeración en memoria (por clase y cliente), para servicios que lo reciben por constructor.</summary>
+/// <summary>
+/// Contador de numeración en memoria (por clase, cliente y período), para servicios que lo reciben por constructor. Lote 250: NextNumberAsync
+/// dibuja con el patrón de fábrica del catálogo (o con el que la prueba ponga en <see cref="Patterns"/>) y el momento de <see cref="UtcNow"/>
+/// en la zona de Puerto Rico, con el mismo ámbito que el real (por cliente si el patrón lleva {client}).
+/// </summary>
 internal sealed class InMemoryNumberSequence : INumberSequenceService
 {
-    private readonly Dictionary<(string, int?), long> _next = new();
+    private readonly Dictionary<(string, int?, string), long> _next = new();
 
-    public Task EnsureAsync(string kind, int? clientId, CancellationToken ct)
+    /// <summary>Patrones de la compañía que la prueba quiere simular (clave del documento → patrón y reinicio); sin entrada = fábrica.</summary>
+    public Dictionary<string, (string Pattern, string Reset)> Patterns { get; } = new(StringComparer.Ordinal);
+
+    /// <summary>Reloj del dibujo (por omisión la hora real).</summary>
+    public Func<DateTime> UtcNow { get; set; } = () => DateTime.UtcNow;
+
+    public Task EnsureAsync(string kind, int? clientId, CancellationToken ct) => EnsureAsync(kind, clientId, string.Empty, ct);
+
+    public Task EnsureAsync(string kind, int? clientId, string periodKey, CancellationToken ct)
     {
-        _next.TryAdd((kind, clientId), 1);
+        _next.TryAdd((kind, clientId, periodKey), 1);
         return Task.CompletedTask;
     }
 
-    public Task<long> NextAsync(string kind, int? clientId, CancellationToken ct)
+    public Task<long> NextAsync(string kind, int? clientId, CancellationToken ct) => NextAsync(kind, clientId, string.Empty, ct);
+
+    public Task<long> NextAsync(string kind, int? clientId, string periodKey, CancellationToken ct)
     {
-        if (!_next.TryGetValue((kind, clientId), out var value)) throw new InvalidOperationException("Falta EnsureAsync.");
-        _next[(kind, clientId)] = value + 1;
+        if (!_next.TryGetValue((kind, clientId, periodKey), out var value)) throw new InvalidOperationException("Falta EnsureAsync.");
+        _next[(kind, clientId, periodKey)] = value + 1;
         return Task.FromResult(value);
     }
+
+    public Task<string> NextNumberAsync(string kind, Teikem.Domain.Numbering.NumberContext context, CancellationToken ct)
+    {
+        var doc = Teikem.Domain.Numbering.NumberDocumentCatalog.Get(kind);
+        var (pattern, reset) = Patterns.TryGetValue(kind, out var p) ? p : (doc.DefaultPattern, doc.DefaultReset);
+        var parsed = Teikem.Domain.Numbering.NumberTemplate.Parse(pattern);
+        var local = Teikem.Domain.Numbering.CompanyNumbering.LocalMoment(Teikem.Domain.Common.LocalDay.ToLocal(UtcNow(), Teikem.Domain.Common.LocalDay.DefaultZone), context.DocumentDate);
+        var scope = Teikem.Domain.Numbering.CompanyNumbering.Scope(parsed, reset, local, doc.AcceptsClient ? context.ClientId : null);
+        var key = (kind, scope.ClientId, scope.PeriodKey);
+        var value = _next.TryGetValue(key, out var v) ? v : 1;
+        _next[key] = value + 1;
+        return Task.FromResult(Teikem.Domain.Numbering.NumberTemplate.Render(parsed.Tokens, value,
+            new Teikem.Domain.Numbering.NumberTemplate.Values(local, doc.AcceptsClient ? context.ClientCode : null, doc.AcceptsConsignee ? context.ConsigneeCode : null)));
+    }
+
+    /// <summary>El siguiente valor del contador (1 si no hay fila).</summary>
+    public long Peek(string kind, int? clientId = null, string periodKey = "") => _next.TryGetValue((kind, clientId, periodKey), out var v) ? v : 1;
 }
 
 /// <summary>ILookupCache en memoria sobre los LookupCode sembrados.</summary>

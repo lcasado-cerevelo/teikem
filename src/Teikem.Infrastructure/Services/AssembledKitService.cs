@@ -9,6 +9,7 @@ using Teikem.Infrastructure.Exceptions;
 using Teikem.Infrastructure.Orders;
 using Teikem.Infrastructure.Persistence;
 using Teikem.Infrastructure.Wms;
+using Teikem.Domain.Numbering;
 
 namespace Teikem.Infrastructure.Services;
 
@@ -271,8 +272,7 @@ public sealed class AssembledKitService(TeikemDbContext db, ITenantContext tenan
         if (shortages.Count > 0) throw new InsufficientStockException(firstShortage!, shortages);
 
         // 5. Documento (y el lote del kit, con el mismo número) ANTES de los movimientos: el origen va en el INSERT del ledger.
-        var seq = await numbers.NextAsync(AssembledKitCodes.AssemblyNumberKind, CounterClientId, ct);
-        var number = NumberFormat.Resolve(AssembledKitCodes.AssemblyPattern, seq);
+        var number = await numbers.NextNumberAsync(AssembledKitCodes.AssemblyNumberKind, NumberContext.None, ct);   // Lote 250: patrón de la compañía (ARM-##### de fábrica)
         InventoryLot? kitLot = null;
         if (kitTracking == TrackingTypes.Lot)
         {
@@ -360,8 +360,7 @@ public sealed class AssembledKitService(TeikemDbContext db, ITenantContext tenan
             var available = eligible.Sum(c => c.Available);
             if (available < count) throw new InsufficientStockException(AssembledKitRules.KitsNotAvailable(assembly.Number, warehouse.Code, available, count));
 
-            var seq = await numbers.NextAsync(AssembledKitCodes.DisassemblyNumberKind, CounterClientId, ct2);
-            var number = NumberFormat.Resolve(AssembledKitCodes.DisassemblyPattern, seq);
+            var number = await numbers.NextNumberAsync(AssembledKitCodes.DisassemblyNumberKind, NumberContext.None, ct2);   // Lote 250: patrón de la compañía (DES-##### de fábrica)
             var doc = new KitDisassembly
             {
                 PublicId = Guid.NewGuid(), TenantId = kit.TenantId, Number = number, KitAssemblyId = assembly.KitAssemblyId, KitProductId = kit.ProductId,

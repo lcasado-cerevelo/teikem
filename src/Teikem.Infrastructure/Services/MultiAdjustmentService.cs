@@ -8,6 +8,7 @@ using Teikem.Infrastructure.Exceptions;
 using Teikem.Infrastructure.Orders;
 using Teikem.Infrastructure.Persistence;
 using Teikem.Infrastructure.Wms;
+using Teikem.Domain.Numbering;
 
 namespace Teikem.Infrastructure.Services;
 
@@ -156,11 +157,11 @@ public sealed class MultiAdjustmentService(TeikemDbContext db, ILookupCache look
             if (diffs.Count == 0) throw new ValidationException("lines", MultiAdjustmentRules.NothingToAdjust);
 
             // (3) cabecera ANTES de los movimientos: el origen (MULTI_ADJUSTMENT + id) va en el INSERT del ledger
-            var seq = await numbers.NextAsync(NumberKinds.MultiAdjust, CounterClientId, ct2);
+            var number = await numbers.NextNumberAsync(NumberKinds.MultiAdjust, NumberContext.None, ct2);   // Lote 250: patrón de la compañía (AJM-###### de fábrica)
             var (lineCount, productCount, up, down) = MultiAdjustmentRules.Summarize(diffs.Select(d => (d.P.Product.ProductId, d.Diff)));
             var doc = new MultiAdjustment
             {
-                PublicId = Guid.NewGuid(), TenantId = tenantId, WarehouseId = warehouse.WarehouseId, Number = WmsNumbering.Format(NumberKinds.MultiAdjust, seq),
+                PublicId = Guid.NewGuid(), TenantId = tenantId, WarehouseId = warehouse.WarehouseId, Number = number,
                 Notes = notes!, LineCount = lineCount, ProductCount = productCount, UnitsUp = up, UnitsDown = down, CreatedAtUtc = DateTime.UtcNow, CreatedBy = tenant.UserId,
             };
             foreach (var d in diffs.OrderBy(d => d.P.Index))

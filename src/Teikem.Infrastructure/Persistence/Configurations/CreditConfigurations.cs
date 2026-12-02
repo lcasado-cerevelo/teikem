@@ -13,7 +13,7 @@ public sealed class CreditNoteConfiguration : IEntityTypeConfiguration<CreditNot
         b.ToTable("CreditNote");
         b.HasKey(n => n.CreditNoteId);
         b.Property(n => n.PublicId).HasDefaultValueSql("NEWID()").ValueGeneratedOnAdd();
-        b.Property(n => n.CreditNumber).HasMaxLength(30).IsRequired();
+        b.Property(n => n.CreditNumber).HasMaxLength(40).IsRequired();   // Lote 250: NVARCHAR(40)
         b.Property(n => n.ExternalInvoiceRef).HasMaxLength(CreditNoteRules.MaxRefLength);
         b.Property(n => n.Subtotal).HasColumnType("decimal(18,4)");
         b.Property(n => n.TaxAmount).HasColumnType("decimal(18,4)");

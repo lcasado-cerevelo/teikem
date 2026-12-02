@@ -12,6 +12,7 @@ using Teikem.Infrastructure.Notifications;
 using Teikem.Infrastructure.Orders;
 using Teikem.Infrastructure.Persistence;
 using Teikem.Infrastructure.Wms;
+using Teikem.Domain.Numbering;
 
 namespace Teikem.Infrastructure.Services;
 
@@ -60,7 +61,6 @@ public sealed class ReceiptService(
         foreach (var hook in arrivalHooks ?? Array.Empty<IStockArrivalHook>()) await hook.OnStockArrivedAsync(ct);
     }
 
-    public const string NumberPattern = "REC-#####";
     public const string NumberTakenMessage = "Ya existe un recibo con ese número; intente de nuevo.";
 
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
@@ -406,12 +406,12 @@ public sealed class ReceiptService(
             if (req.DockId is int dockId) await EnsureDockAsync(warehouse.WarehouseId, dockId, ct2);
 
             // Número REC al final (último bloqueo del orden del lote).
-            var seq = await numbers.NextAsync(NumberKinds.Receipt, null, ct2);
+            var number = await numbers.NextNumberAsync(NumberKinds.Receipt, NumberContext.None, ct2);   // Lote 250: patrón de la compañía (REC-##### de fábrica)
             var receipt = new ReceiptHeader
             {
                 PublicId = Guid.NewGuid(), TenantId = tenantId, WarehouseId = warehouse.WarehouseId, AsnId = asn?.AsnId, DockId = req.DockId,
                 DefaultStagingBinId = headerStagingId, Carrier = carrier, Reference = reference, ReceivingModeLookupId = modeId,
-                ReceiptTypeLookupId = typeLookupId, Number = NumberFormat.Resolve(NumberPattern, seq),
+                ReceiptTypeLookupId = typeLookupId, Number = number,
                 StatusCodeId = initial.StatusCodeId, IsActive = true, CreatedAtUtc = DateTime.UtcNow, CreatedBy = tenant.UserId,
             };
             if (req.GroupKey is Guid groupKey) await ReceiptGroupJoin.JoinAsync(db, numbers, tenant, groupKey, receipt, asn?.ClientId, ct2);   // Lote 184

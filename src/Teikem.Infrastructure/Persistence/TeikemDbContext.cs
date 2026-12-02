@@ -143,6 +143,7 @@ public class TeikemDbContext : IdentityDbContext<ApplicationUser, ApplicationRol
     public DbSet<OrderPieceScan> OrderPieceScans => Set<OrderPieceScan>();   // Lote 110   // Lote 109: cada pieza con su número único
     public DbSet<OrderReference> OrderReferences => Set<OrderReference>();
     public DbSet<NumberSequence> NumberSequences => Set<NumberSequence>();
+    public DbSet<Teikem.Domain.Numbering.TenantNumbering> TenantNumberings => Set<Teikem.Domain.Numbering.TenantNumbering>();   // Lote 250: patrón y reinicio de cada documento de la compañía
     public DbSet<ImportTemplate> ImportTemplates => Set<ImportTemplate>();
     public DbSet<ImportBatch> ImportBatches => Set<ImportBatch>();
     // Lote 4 — Flota, choferes y mantenimiento (las hijas sin TenantId — documentos, licencias, certificaciones, zonas del

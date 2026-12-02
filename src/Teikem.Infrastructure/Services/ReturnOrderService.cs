@@ -10,6 +10,7 @@ using Teikem.Infrastructure.Contracts;
 using Teikem.Infrastructure.Exceptions;
 using Teikem.Infrastructure.Orders;
 using Teikem.Infrastructure.Persistence;
+using Teikem.Domain.Numbering;
 
 namespace Teikem.Infrastructure.Services;
 
@@ -103,7 +104,7 @@ public sealed class ReturnOrderService(TeikemDbContext db, ITenantContext tenant
             await sequences.EnsureAsync(NumberKinds.PackBatch, NumberingRules.ScopeClientId(NumberKinds.PackBatch, clientId), ct);
             var orderNumber = Auto(NumberKinds.Order, settings, await sequences.NextAsync(NumberKinds.Order, NumberingRules.ScopeClientId(NumberKinds.Order, clientId), ct));
             var invoiceNumber = Auto(NumberKinds.Invoice, settings, await sequences.NextAsync(NumberKinds.Invoice, NumberingRules.ScopeClientId(NumberKinds.Invoice, clientId), ct));
-            var packBatch = Auto(NumberKinds.PackBatch, settings, await sequences.NextAsync(NumberKinds.PackBatch, NumberingRules.ScopeClientId(NumberKinds.PackBatch, clientId), ct));
+            var packBatch = await sequences.NextNumberAsync(NumberKinds.PackBatch, NumberContext.ForClient(clientId, client?.Code), ct);   // Lote 250: patrón de la compañía (EMP-##### de fábrica)
 
             // paradas: el recogido de la vuelta es el consignatario (la entrega de la original) y su entrega es el recogido del cliente (el recogido de la original, o el del cliente)
             var pickupTypeId = await lookups.GetIdAsync(LookupDomains.StopType, StopTypes.Pickup, ct);

@@ -12,6 +12,7 @@ using Teikem.Infrastructure.Exceptions;
 using Teikem.Infrastructure.Orders;
 using Teikem.Infrastructure.Persistence;
 using Teikem.Infrastructure.Wms;
+using Teikem.Domain.Numbering;
 
 namespace Teikem.Infrastructure.Services;
 
@@ -49,7 +50,6 @@ public sealed class CrossDockService(
     PutawaySuggester suggester,
     ModuleService modules)
 {
-    public const string NumberPattern = "XD-#####";
     public const string NumberTakenMessage = "Ya existe un plan de cruce de plataforma con ese número; intente de nuevo.";
     public const string WarehouseInactive = "El almacén está inactivo.";
     public const int MaxRows = 200;
@@ -183,10 +183,10 @@ public sealed class CrossDockService(
         var id = await db.RunInTransactionAsync(async ct2 =>
         {
             // Número XD al final (último bloqueo del orden del lote).
-            var seq = await numbers.NextAsync(NumberKinds.CrossDock, null, ct2);
+            var number = await numbers.NextNumberAsync(NumberKinds.CrossDock, NumberContext.None, ct2);   // Lote 250: patrón de la compañía (XD-##### de fábrica)
             var plan = new CrossDockPlan
             {
-                TenantId = tenantId, WarehouseId = warehouse.WarehouseId, Number = NumberFormat.Resolve(NumberPattern, seq),
+                TenantId = tenantId, WarehouseId = warehouse.WarehouseId, Number = number,
                 StatusCodeId = initial.StatusCodeId, StagingZoneId = zoneId, CreatedAtUtc = DateTime.UtcNow, CreatedBy = tenant.UserId,
             };
             db.Set<CrossDockPlan>().Add(plan);

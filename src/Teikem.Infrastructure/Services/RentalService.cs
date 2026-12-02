@@ -10,6 +10,7 @@ using Teikem.Infrastructure.Exceptions;
 using Teikem.Infrastructure.Orders;
 using Teikem.Infrastructure.Persistence;
 using Teikem.Infrastructure.Wms;
+using Teikem.Domain.Numbering;
 
 namespace Teikem.Infrastructure.Services;
 
@@ -201,10 +202,10 @@ public sealed class RentalService(
             var tenantId = ((TenantContext)tenant).RequireTenantId();
             await EnsureSerialsFreeAsync(plans, ct2);   // antes de escribir nada (409 'La serie {s} ya está en la renta {n}.')
             var initial = await statuses.GetInitialAsync(StatusDomains.RentalStatus, ct2);
-            var seq = await numbers.NextAsync(NumberKinds.Rental, null, ct2);
+            var number = await numbers.NextNumberAsync(NumberKinds.Rental, NumberContext.ForClient(client.ClientId, client.Code), ct2);   // Lote 250: patrón de la compañía (REN-##### de fábrica)
             var rental = new Rental
             {
-                PublicId = Guid.NewGuid(), TenantId = tenantId, Number = WmsNumbering.Format(NumberKinds.Rental, seq), ClientId = client.ClientId,
+                PublicId = Guid.NewGuid(), TenantId = tenantId, Number = number, ClientId = client.ClientId,
                 LocationId = location.LocationId, ClientContactId = contactId, WarehouseId = warehouse.WarehouseId,
                 StartDate = req.StartDate!.Value, PickupDate = req.PickupDate!.Value, OriginalPickupDate = req.PickupDate!.Value,
                 ContractNumber = contract, ContractSignedOn = req.ContractSignedOn, EstimatedDeliveryCost = req.EstimatedDeliveryCost,

@@ -13,7 +13,7 @@ public class Claim : ITenantScoped
     public int ClaimId { get; set; }
     [NotAudited] public Guid PublicId { get; set; }
     public int TenantId { get; set; }
-    /// <summary>RCL-00001 (el id con ceros): único por compañía.</summary>
+    /// <summary>RCL-00001: único por compañía. Lote 250: sale del contador CLAIM con el patrón de la compañía (antes era el id con ceros; las viejas lo conservan).</summary>
     public string Number { get; set; } = string.Empty;
     public int TransportOrderId { get; set; }
     public int ClientId { get; set; }
@@ -74,6 +74,4 @@ public static class ClaimRules
     public const string AlreadyResolvedMessage = "La reclamación ya está resuelta.";
     public const string ClosedClaimPieceMessage = "La pieza pertenece a una reclamación cerrada.";
 
-    /// <summary>RCL-00012 a partir del id.</summary>
-    public static string NumberOf(int claimId) => "RCL-" + claimId.ToString("00000", System.Globalization.CultureInfo.InvariantCulture);
 }

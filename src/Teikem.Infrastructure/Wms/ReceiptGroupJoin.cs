@@ -5,6 +5,7 @@ using Teikem.Infrastructure.Abstractions;
 using Teikem.Infrastructure.Exceptions;
 using Teikem.Infrastructure.Orders;
 using Teikem.Infrastructure.Persistence;
+using Teikem.Domain.Numbering;
 
 namespace Teikem.Infrastructure.Wms;
 
@@ -20,11 +21,11 @@ internal static class ReceiptGroupJoin
         var group = await db.Set<ReceiptGroup>().AsTracking().FirstOrDefaultAsync(g => g.ClientKey == key, ct);
         if (group is null)
         {
-            var seq = await numbers.NextAsync(ReceiptGroupCodes.NumberKind, null, ct);
+            var number = await numbers.NextNumberAsync(ReceiptGroupCodes.NumberKind, new NumberContext(ClientId: ownerClientId), ct);   // Lote 250: patrón de la compañía (RCM-##### de fábrica)
             group = new ReceiptGroup
             {
                 PublicId = Guid.NewGuid(), TenantId = ((TenantContext)tenant).RequireTenantId(), WarehouseId = receipt.WarehouseId, ClientId = ownerClientId, ClientKey = key,
-                Number = NumberFormat.Resolve(ReceiptGroupCodes.NumberPattern, seq), CreatedAtUtc = DateTime.UtcNow, CreatedBy = tenant.UserId, IsActive = true,
+                Number = number, CreatedAtUtc = DateTime.UtcNow, CreatedBy = tenant.UserId, IsActive = true,
             };
             db.Set<ReceiptGroup>().Add(group);
             await db.SaveGuardedAsync(ReceiptGroupRules.NumberTaken, ct);

@@ -210,7 +210,7 @@ public class DeadlockRulesTests
         // El alta de rutas toma la fila Tenant antes del número y del INSERT.
         var create = Body(Source("Teikem.Infrastructure", "Services", "TripService.cs"), "public async Task<Trip> CreateTrackedAsync(");
         var createTenantAt = create.IndexOf("await db.LockTenantPlanningAsync(ct);", StringComparison.Ordinal);
-        Assert.True(createTenantAt >= 0 && createTenantAt < create.IndexOf("numbers.NextAsync", StringComparison.Ordinal)
+        Assert.True(createTenantAt >= 0 && createTenantAt < create.IndexOf("numbers.NextNumberAsync", StringComparison.Ordinal)   // Lote 250: el número de la ruta sale de NextNumberAsync
                     && createTenantAt < create.IndexOf("db.Trips.Add(trip)", StringComparison.Ordinal),
             "CreateTrackedAsync debe tomar la fila Tenant antes del número y del INSERT.");
     }

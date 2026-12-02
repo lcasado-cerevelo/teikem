@@ -13,7 +13,7 @@ public sealed class SalesReturnConfiguration : IEntityTypeConfiguration<SalesRet
         b.ToTable("SalesReturn");
         b.HasKey(r => r.SalesReturnId);
         b.Property(r => r.PublicId).HasDefaultValueSql("NEWID()").ValueGeneratedOnAdd();
-        b.Property(r => r.Number).HasMaxLength(30).IsRequired();
+        b.Property(r => r.Number).HasMaxLength(40).IsRequired();   // Lote 250: NVARCHAR(40)
         b.Property(r => r.Note).HasMaxLength(SalesReturnRules.MaxNoteLength);
         b.Property(r => r.AuthorizationNote).HasMaxLength(SalesReturnRules.MaxNoteLength);
         b.Property(r => r.RowVersion).IsRowVersion();

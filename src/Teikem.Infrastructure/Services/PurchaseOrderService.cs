@@ -14,6 +14,7 @@ using Teikem.Infrastructure.Exceptions;
 using Teikem.Infrastructure.Orders;
 using Teikem.Infrastructure.Persistence;
 using Teikem.Infrastructure.Wms;
+using Teikem.Domain.Numbering;
 
 namespace Teikem.Infrastructure.Services;
 
@@ -240,11 +241,11 @@ public sealed class PurchaseOrderService(
         var originLookupId = await lookups.TryGetIdAsync(PurchaseOrderOrigins.Domain, origin, ct);
         var initial = await statuses.GetInitialAsync(StatusDomains.PurchaseOrderStatus, ct);
 
-        var seq = await numbers.NextAsync(NumberKinds.Purchase, null, ct);
+        var number = await numbers.NextNumberAsync(NumberKinds.Purchase, NumberContext.None, ct);   // Lote 250: patrón de la compañía (PO-##### de fábrica)
         var po = new PurchaseOrder
         {
             PublicId = Guid.NewGuid(), TenantId = tenantId, SupplierId = supplierId, WarehouseId = warehouseId,
-            Number = NumberFormat.Resolve(PurchaseOrderRules.NumberPattern, seq), OrderDate = orderDate, ExpectedDate = expectedDate,
+            Number = number, OrderDate = orderDate, ExpectedDate = expectedDate,
             StatusCodeId = initial.StatusCodeId, CurrencyLookupId = currencyLookupId, Notes = notes, IsActive = true,
             CreatedAtUtc = DateTime.UtcNow, CreatedBy = tenant.UserId, OriginLookupId = originLookupId, ImportKey = key,
         };

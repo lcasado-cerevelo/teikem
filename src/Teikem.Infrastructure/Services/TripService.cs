@@ -9,6 +9,7 @@ using Teikem.Infrastructure.Fleet;
 using Teikem.Infrastructure.Orders;
 using Teikem.Infrastructure.Persistence;
 using Teikem.Infrastructure.Trips;
+using Teikem.Domain.Numbering;
 
 namespace Teikem.Infrastructure.Services;
 
@@ -89,12 +90,13 @@ public sealed class TripService(
         }
 
         var initial = await statuses.GetInitialAsync(StatusDomains.TripStatus, ct);
-        var seq = await numbers.NextAsync(NumberKinds.Trip, null, ct);
+        // Lote 250: patrón de la compañía ({yyyy}-#### de fábrica); el año sale de la FECHA DEL PLAN, como siempre.
+        var code = await numbers.NextNumberAsync(NumberKinds.Trip, new NumberContext(DocumentDate: spec.PlanDate), ct);
         var trip = new Trip
         {
             PublicId = Guid.NewGuid(),
             TenantId = tenantId,
-            Code = TripPlanningRules.FormatCode(spec.PlanDate, seq),
+            Code = code,
             PlanDate = spec.PlanDate,
             DispatchZoneId = spec.DispatchZoneId,
             DriverId = driverId,

@@ -9,6 +9,7 @@ using Teikem.Infrastructure.Exceptions;
 using Teikem.Infrastructure.Orders;
 using Teikem.Infrastructure.Persistence;
 using Teikem.Infrastructure.Wms;
+using Teikem.Domain.Numbering;
 
 namespace Teikem.Infrastructure.Services;
 
@@ -144,11 +145,11 @@ public sealed class RentalReturnService(
             }
 
             // 4. Encabezado DRN-#####.
-            var seq = await numbers.NextAsync(NumberKinds.RentalReturn, null, ct2);
+            var number = await numbers.NextNumberAsync(NumberKinds.RentalReturn, NumberContext.ForClient(rental.ClientId), ct2);   // Lote 250: patrón de la compañía (DRN-##### de fábrica)
             var now = DateTime.UtcNow;
             var ret = new RentalReturn
             {
-                PublicId = Guid.NewGuid(), TenantId = tenantId, Number = WmsNumbering.Format(NumberKinds.RentalReturn, seq), RentalId = rental.RentalId,
+                PublicId = Guid.NewGuid(), TenantId = tenantId, Number = number, RentalId = rental.RentalId,
                 ReturnedOn = returnedOn, ReasonLookupId = reasonId!.Value, Notes = notes, EstimatedPickupCost = req.EstimatedPickupCost,
                 TransportCurrencyLookupId = currencyId, PickupShipmentId = null, CreatedAtUtc = now, CreatedBy = tenant.UserId,
             };

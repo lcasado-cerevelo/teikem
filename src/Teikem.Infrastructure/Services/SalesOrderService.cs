@@ -9,6 +9,7 @@ using Teikem.Infrastructure.Contracts;
 using Teikem.Infrastructure.Exceptions;
 using Teikem.Infrastructure.Orders;
 using Teikem.Infrastructure.Persistence;
+using Teikem.Domain.Numbering;
 
 namespace Teikem.Infrastructure.Services;
 
@@ -165,10 +166,12 @@ public sealed partial class SalesOrderService(TeikemDbContext db, ITenantContext
         var id = await db.RunInTransactionAsync(async ct2 =>
         {
             var initial = await statuses.GetInitialAsync(SalesCodes.StatusDomain, ct2);
-            var seq = await numbers.NextAsync(SalesCodes.NumberKind, null, ct2);
+            // Lote 250: patrón de la compañía (OV-##### de fábrica); {consignee} solo con «Entrega»
+            var number = await numbers.NextNumberAsync(SalesCodes.NumberKind, new NumberContext(ClientId: client.ClientId, ClientCode: client.Code,
+                ConsigneeLocationId: ShippingRules.EffectiveMode(terms.DeliveryMode, consigneeId is not null) == SalesDeliveryModes.Delivery ? consigneeId : null), ct2);
             var order = new SalesOrder
             {
-                PublicId = Guid.NewGuid(), TenantId = tenantId, Number = NumberFormat.Resolve(SalesCodes.NumberPattern, seq), WarehouseId = warehouse.WarehouseId,
+                PublicId = Guid.NewGuid(), TenantId = tenantId, Number = number, WarehouseId = warehouse.WarehouseId,
                 ClientId = client.ClientId, ConsigneeId = consigneeId, RequestedBy = tenant.UserId, RequestedDate = today, RequiredDate = req.RequiredDate, Notes = notes,
                 StatusCodeId = initial.StatusCodeId, SellerUserId = sellerUserId,
                 ParentSalesOrderId = options?.ParentSalesOrderId,   // Lote 249: la adición cuelga de su orden raíz

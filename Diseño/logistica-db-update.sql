@@ -9209,3 +9209,117 @@ JOIN dbo.Role r ON r.TenantId IS NULL AND r.Name = g.RoleName
 JOIN dbo.Permission pm ON pm.Code = g.Code
 WHERE NOT EXISTS (SELECT 1 FROM dbo.RolePermission x WHERE x.RoleId = r.RoleId AND x.PermissionId = pm.PermissionId);
 GO
+
+/* ----------------------------------------------------------------------------
+   2026-12-02 — Lote 250: Numeración de los documentos de la compañía (Lote A del plan docs/plan-numeracion-documentos-compania.md, v4) (docs/lote250-decisiones.md).
+   - dbo.TenantNumbering (patrón y reinicio de cada documento de la compañía; sin fila = el de fábrica): único UQ_TenantNumbering (TenantId, Kind),
+     CHECK CK_TenantNumbering_Reset (NEVER, YEAR, MONTH, DAY). Auditada: EntityType TENANT_NUMBERING.
+   - dbo.NumberSequence.PeriodKey VARCHAR(8) NOT NULL DEFAULT '' (clave de período del contador: '', '2026', '202612' o '20261202') y el único
+     UQ_NumberSequence pasa a (TenantId, Kind, ClientId, PeriodKey). Las filas que ya existen quedan con '' y siguen donde iban (no se toca NextValue).
+   - CK_NumberSequence_Kind admite CLAIM: la reclamación deja de numerarse con su id y pasa a su propio contador; el contador de cada compañía
+     queda en el siguiente número libre después de la última reclamación (RCL-#####).
+   - Números a NVARCHAR(40): ExitNotice.Number (era VARCHAR(40)), SalesReturn.Number, Claim.Number y CreditNote.CreditNumber (eran NVARCHAR(30)).
+     Su único se quita y se vuelve a crear igual alrededor del cambio (los datos no cambian).
+   Solo agrega o ensancha; no borra datos. Idempotente.
+   ---------------------------------------------------------------------------- */
+IF COL_LENGTH('dbo.NumberSequence', 'PeriodKey') IS NULL
+    ALTER TABLE dbo.NumberSequence ADD PeriodKey VARCHAR(8) NOT NULL CONSTRAINT DF_NumberSequence_PeriodKey DEFAULT '';
+GO
+-- el único viejo (TenantId, Kind, ClientId) se cambia por el que incluye la clave de período
+IF EXISTS (SELECT 1 FROM sys.key_constraints WHERE name = 'UQ_NumberSequence' AND parent_object_id = OBJECT_ID('dbo.NumberSequence'))
+   AND NOT EXISTS (SELECT 1 FROM sys.key_constraints k
+                   JOIN sys.index_columns ic ON ic.object_id = k.parent_object_id AND ic.index_id = k.unique_index_id
+                   JOIN sys.columns c ON c.object_id = ic.object_id AND c.column_id = ic.column_id
+                   WHERE k.name = 'UQ_NumberSequence' AND k.parent_object_id = OBJECT_ID('dbo.NumberSequence') AND c.name = 'PeriodKey')
+    ALTER TABLE dbo.NumberSequence DROP CONSTRAINT UQ_NumberSequence;
+GO
+IF NOT EXISTS (SELECT 1 FROM sys.key_constraints WHERE name = 'UQ_NumberSequence' AND parent_object_id = OBJECT_ID('dbo.NumberSequence'))
+    ALTER TABLE dbo.NumberSequence ADD CONSTRAINT UQ_NumberSequence UNIQUE (TenantId, Kind, ClientId, PeriodKey);
+GO
+IF NOT EXISTS (SELECT 1 FROM sys.check_constraints WHERE name = 'CK_NumberSequence_PeriodKey' AND parent_object_id = OBJECT_ID('dbo.NumberSequence'))
+    ALTER TABLE dbo.NumberSequence ADD CONSTRAINT CK_NumberSequence_PeriodKey CHECK (LEN(PeriodKey) IN (0, 4, 6, 8) AND PeriodKey NOT LIKE '%[^0-9]%');
+GO
+-- tipo de contador CLAIM (reclamación)
+IF EXISTS (SELECT 1 FROM sys.check_constraints WHERE name = 'CK_NumberSequence_Kind' AND parent_object_id = OBJECT_ID('dbo.NumberSequence')
+           AND definition NOT LIKE '%CLAIM%')
+    ALTER TABLE dbo.NumberSequence DROP CONSTRAINT CK_NumberSequence_Kind;
+GO
+IF NOT EXISTS (SELECT 1 FROM sys.check_constraints WHERE name = 'CK_NumberSequence_Kind' AND parent_object_id = OBJECT_ID('dbo.NumberSequence'))
+    ALTER TABLE dbo.NumberSequence ADD CONSTRAINT CK_NumberSequence_Kind CHECK (Kind IN ('ORDER','INVOICE','PACKAGE','PACKBATCH','WORKORDER','TRIP','RECEIPT','CYCLECOUNT','CROSSDOCK','PURCHASE','RENTAL','RENTALRETURN','MANUALISSUE','MULTIADJUST','SALESORDER','BILLINVOICE','CREDITNOTE','SALESRETURN','CODREMIT','DRIVERSETTLE','WAYBILL','EXITNOTICE','ASN','ACCTPURCH','ACCTDISP','RECEIPTGROUP','KITASSEMBLY','KITDISASSEMBLY','CLAIM'));
+GO
+-- el contador CLAIM de cada compañía con reclamaciones queda en el siguiente número libre (las viejas son RCL- + id con ceros)
+MERGE dbo.NumberSequence AS t
+USING (SELECT TenantId, MAX(TRY_CAST(SUBSTRING(Number, 5, 40) AS BIGINT)) + 1 AS NextValue
+       FROM dbo.Claim WHERE Number LIKE 'RCL-%' GROUP BY TenantId
+       HAVING MAX(TRY_CAST(SUBSTRING(Number, 5, 40) AS BIGINT)) IS NOT NULL) AS s
+ON t.TenantId = s.TenantId AND t.Kind = 'CLAIM' AND t.ClientId IS NULL AND t.PeriodKey = ''
+WHEN MATCHED AND t.NextValue < s.NextValue THEN UPDATE SET NextValue = s.NextValue
+WHEN NOT MATCHED THEN INSERT (TenantId, Kind, ClientId, PeriodKey, NextValue) VALUES (s.TenantId, 'CLAIM', NULL, '', s.NextValue);
+GO
+-- patrón y reinicio de cada documento de la compañía
+IF OBJECT_ID(N'dbo.TenantNumbering', N'U') IS NULL CREATE TABLE dbo.TenantNumbering (
+    TenantNumberingId INT IDENTITY(1,1) CONSTRAINT PK_TenantNumbering PRIMARY KEY,
+    TenantId          INT NOT NULL CONSTRAINT FK_TenantNumbering_Tenant REFERENCES dbo.Tenant(TenantId),
+    Kind              VARCHAR(20) NOT NULL,
+    Pattern           NVARCHAR(80) NOT NULL,
+    ResetPeriod       VARCHAR(10) NOT NULL CONSTRAINT DF_TenantNumbering_ResetPeriod DEFAULT 'NEVER',
+    UpdatedAtUtc      DATETIME2 NOT NULL CONSTRAINT DF_TenantNumbering_UpdatedAtUtc DEFAULT SYSUTCDATETIME(),
+    UpdatedBy         INT NULL CONSTRAINT FK_TenantNumbering_UpdatedBy REFERENCES dbo.AspNetUsers(Id),
+    CONSTRAINT UQ_TenantNumbering UNIQUE (TenantId, Kind),
+    CONSTRAINT CK_TenantNumbering_Reset CHECK (ResetPeriod IN ('NEVER','YEAR','MONTH','DAY')),
+    CONSTRAINT CK_TenantNumbering_Pattern CHECK (LEN(LTRIM(RTRIM(Pattern))) > 0)
+);
+GO
+MERGE dbo.LookupCode AS t
+USING (VALUES
+    (N'TENANT_NUMBERING', N'{"es":"Numeración de documentos de la compañía","en":"Company document numbering"}', 202)
+) AS s (Code, LabelJson, Srt)
+ON t.Entity = N'EntityType' AND t.InternalCode = s.Code
+WHEN NOT MATCHED THEN
+    INSERT (Entity, InternalCode, LabelJson, SortOrder, IsSystem, IsActive)
+    VALUES (N'EntityType', s.Code, s.LabelJson, s.Srt, 1, 1);
+GO
+-- números a NVARCHAR(40): aviso de salida (era VARCHAR(40); su único es una restricción)
+IF EXISTS (SELECT 1 FROM sys.columns WHERE object_id = OBJECT_ID('dbo.ExitNotice') AND name = 'Number' AND (system_type_id <> TYPE_ID('nvarchar') OR max_length < 80))
+BEGIN
+    IF EXISTS (SELECT 1 FROM sys.key_constraints WHERE name = 'UQ_ExitNotice_Number' AND parent_object_id = OBJECT_ID('dbo.ExitNotice'))
+        ALTER TABLE dbo.ExitNotice DROP CONSTRAINT UQ_ExitNotice_Number;
+    ALTER TABLE dbo.ExitNotice ALTER COLUMN Number NVARCHAR(40) NOT NULL;
+END
+GO
+IF NOT EXISTS (SELECT 1 FROM sys.key_constraints WHERE name = 'UQ_ExitNotice_Number' AND parent_object_id = OBJECT_ID('dbo.ExitNotice'))
+    ALTER TABLE dbo.ExitNotice ADD CONSTRAINT UQ_ExitNotice_Number UNIQUE (TenantId, Number);
+GO
+-- devolución de venta (NVARCHAR(30) → 40)
+IF EXISTS (SELECT 1 FROM sys.columns WHERE object_id = OBJECT_ID('dbo.SalesReturn') AND name = 'Number' AND max_length < 80)
+BEGIN
+    IF EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'UX_SalesReturn_Number' AND object_id = OBJECT_ID('dbo.SalesReturn'))
+        DROP INDEX UX_SalesReturn_Number ON dbo.SalesReturn;
+    ALTER TABLE dbo.SalesReturn ALTER COLUMN Number NVARCHAR(40) NOT NULL;
+END
+GO
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'UX_SalesReturn_Number' AND object_id = OBJECT_ID('dbo.SalesReturn'))
+    CREATE UNIQUE INDEX UX_SalesReturn_Number ON dbo.SalesReturn(TenantId, Number);
+GO
+-- reclamación (NVARCHAR(30) → 40)
+IF EXISTS (SELECT 1 FROM sys.columns WHERE object_id = OBJECT_ID('dbo.Claim') AND name = 'Number' AND max_length < 80)
+BEGIN
+    IF EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'UX_Claim_Number' AND object_id = OBJECT_ID('dbo.Claim'))
+        DROP INDEX UX_Claim_Number ON dbo.Claim;
+    ALTER TABLE dbo.Claim ALTER COLUMN Number NVARCHAR(40) NOT NULL;
+END
+GO
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'UX_Claim_Number' AND object_id = OBJECT_ID('dbo.Claim'))
+    CREATE UNIQUE INDEX UX_Claim_Number ON dbo.Claim (TenantId, Number);
+GO
+-- nota de crédito (NVARCHAR(30) → 40)
+IF EXISTS (SELECT 1 FROM sys.columns WHERE object_id = OBJECT_ID('dbo.CreditNote') AND name = 'CreditNumber' AND max_length < 80)
+BEGIN
+    IF EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'UX_CreditNote_Number' AND object_id = OBJECT_ID('dbo.CreditNote'))
+        DROP INDEX UX_CreditNote_Number ON dbo.CreditNote;
+    ALTER TABLE dbo.CreditNote ALTER COLUMN CreditNumber NVARCHAR(40) NOT NULL;
+END
+GO
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'UX_CreditNote_Number' AND object_id = OBJECT_ID('dbo.CreditNote'))
+    CREATE UNIQUE INDEX UX_CreditNote_Number ON dbo.CreditNote(TenantId, CreditNumber);
+GO

@@ -13,6 +13,7 @@ using Teikem.Infrastructure.Notifications;
 using Teikem.Infrastructure.Orders;
 using Teikem.Infrastructure.Persistence;
 using Teikem.Infrastructure.Wms;
+using Teikem.Domain.Numbering;
 
 namespace Teikem.Infrastructure.Services;
 
@@ -117,7 +118,7 @@ public sealed class AsnService(TeikemDbContext db, ITenantContext tenant, Status
         {
             var asn = new Asn
             {
-                TenantId = tenantId, Number = NumberFormat.Resolve(AsnCodes.NumberPattern, await numbers.NextAsync(AsnCodes.NumberKind, null, ct2)), WarehouseId = warehouse.WarehouseId, ClientId = client.ClientId, Reference = reference,
+                TenantId = tenantId, Number = await numbers.NextNumberAsync(AsnCodes.NumberKind, NumberContext.ForClient(client.ClientId, client.Code), ct2), WarehouseId = warehouse.WarehouseId, ClientId = client.ClientId, Reference = reference,
                 ExpectedDate = req.ExpectedDate, StatusCodeId = initial.StatusCodeId, IsActive = true,
                 CreatedAtUtc = DateTime.UtcNow, CreatedBy = tenant.UserId,
             };
@@ -353,7 +354,8 @@ public sealed class AsnService(TeikemDbContext db, ITenantContext tenant, Status
         await numbers.EnsureAsync(AsnCodes.NumberKind, null, ct);
         var asn = new Asn
         {
-            TenantId = tenantId, Number = NumberFormat.Resolve(AsnCodes.NumberPattern, await numbers.NextAsync(AsnCodes.NumberKind, null, ct)), WarehouseId = po.WarehouseId, PurchaseOrderId = po.PurchaseOrderId,
+            TenantId = tenantId, Number = await numbers.NextNumberAsync(AsnCodes.NumberKind, NumberContext.None, ct), WarehouseId = po.WarehouseId,   // Lote 250: el aviso de una orden de compra no tiene cliente
+             PurchaseOrderId = po.PurchaseOrderId,
             Reference = po.Number.Length > ReceiptRules.ReferenceMaxLength ? po.Number[..ReceiptRules.ReferenceMaxLength] : po.Number,
             StatusCodeId = initial.StatusCodeId, IsActive = true, CreatedAtUtc = DateTime.UtcNow, CreatedBy = tenant.UserId,
         };

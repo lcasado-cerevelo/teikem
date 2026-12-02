@@ -172,6 +172,10 @@ public static class DependencyInjection
         // Lote 39: única decisión de "ver precios de las órdenes" (orders.view_price)
         services.AddScoped<OrderPriceVisibility>();
         services.AddScoped<INumberSequenceService, NumberSequenceService>();
+        // Lote 250: numeración de los documentos de la compañía (patrón vigente con caché corta, contador y su configuración)
+        services.AddScoped<INumberPatternProvider, NumberPatternProvider>();
+        services.AddScoped<NumberSequenceService>();
+        services.AddScoped<TenantNumberingService>();
         // Costura del "saldo pendiente" de crédito (R18): hoy Σ QuotedAmount de órdenes en curso; Facturación registrará otra implementación.
         services.AddScoped<IClientBalanceProvider, QuotedOrdersBalanceProvider>();
         services.AddScoped<IStatusTransitionEffect, OrderStatusEffect>();

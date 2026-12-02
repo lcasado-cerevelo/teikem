@@ -1,8 +1,11 @@
 using System.Data;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
+using Teikem.Domain.Common;
+using Teikem.Domain.Numbering;
 using Teikem.Domain.Orders;
 using Teikem.Infrastructure.Abstractions;
+using Teikem.Infrastructure.Exceptions;
 using Teikem.Infrastructure.Persistence;
 
 namespace Teikem.Infrastructure.Orders
@@ -18,15 +21,21 @@ namespace Teikem.Infrastructure.Orders
     ///    bloqueo de fila que dura hasta el commit/rollback, lo que serializa las altas simultáneas del mismo ámbito y
     ///    hace que un rollback devuelva el número (sin huecos). Llamado fuera de una transacción consume el valor en
     ///    autocommit: así OrderService "salta" un número automático que chocó con uno tecleado.
+    /// 3. Lote 250 — NextNumberAsync (documentos de la compañía): el mismo UPDATE … OUTPUT sobre la fila (compañía o cliente, período); si la fila
+    ///    del período todavía no existe (primera vez, o cambió el día/mes/año), en el MISMO lote y dentro de la misma transacción la inserta con
+    ///    NextValue 2 y devuelve 1. El INSERT lleva NOT EXISTS con UPDLOCK, HOLDLOCK (la segunda alta simultánea espera a la primera y después ve
+    ///    la fila) y, por si acaso, la violación del único se atrapa en el propio SQL y se vuelve al UPDATE: nunca se pierde ni se repite un número
+    ///    ni queda un error de sentencia que invalide la transacción.
     /// </summary>
-    public sealed class NumberSequenceService(TeikemDbContext db, ITenantContext tenant) : INumberSequenceService
+    public sealed class NumberSequenceService(TeikemDbContext db, ITenantContext tenant, INumberPatternProvider? patterns = null, ITenantClock? clock = null)
+        : INumberSequenceService
     {
         private const string EnsureSql = """
-            INSERT INTO dbo.NumberSequence (TenantId, Kind, ClientId, NextValue)
-            SELECT @t, @k, @c, 1
+            INSERT INTO dbo.NumberSequence (TenantId, Kind, ClientId, PeriodKey, NextValue)
+            SELECT @t, @k, @c, @p, 1
             WHERE NOT EXISTS (
                 SELECT 1 FROM dbo.NumberSequence
-                WHERE TenantId = @t AND Kind = @k AND ((ClientId IS NULL AND @c IS NULL) OR ClientId = @c))
+                WHERE TenantId = @t AND Kind = @k AND ((ClientId IS NULL AND @c IS NULL) OR ClientId = @c) AND PeriodKey = @p)
             """;
 
         // La columna de salida debe llamarse [Value]: es el nombre que SqlQueryRaw<long> de EF Core 8 materializa.
@@ -34,18 +43,61 @@ namespace Teikem.Infrastructure.Orders
         private const string NextSql = """
             UPDATE dbo.NumberSequence SET NextValue = NextValue + 1
             OUTPUT deleted.NextValue AS [Value]
-            WHERE TenantId = @t AND Kind = @k AND ((ClientId IS NULL AND @c IS NULL) OR ClientId = @c)
+            WHERE TenantId = @t AND Kind = @k AND ((ClientId IS NULL AND @c IS NULL) OR ClientId = @c) AND PeriodKey = @p
             """;
+
+        /// <summary>Lote 250: UPDATE y, si falta la fila del período, INSERT seguro (ver el protocolo). {0} = predicado del cliente (con o sin NULL, para que el único se use por búsqueda).</summary>
+        private const string DrawSqlTemplate = """
+            DECLARE @o TABLE (V BIGINT NOT NULL);
+            UPDATE dbo.NumberSequence SET NextValue = NextValue + 1 OUTPUT deleted.NextValue INTO @o
+            WHERE TenantId = @t AND Kind = @k AND {0} AND PeriodKey = @p;
+            IF NOT EXISTS (SELECT 1 FROM @o)
+            BEGIN
+                BEGIN TRY
+                    INSERT INTO dbo.NumberSequence (TenantId, Kind, ClientId, PeriodKey, NextValue)
+                    OUTPUT inserted.NextValue - 1 INTO @o
+                    SELECT @t, @k, @c, @p, 2
+                    WHERE NOT EXISTS (SELECT 1 FROM dbo.NumberSequence WITH (UPDLOCK, HOLDLOCK)
+                                      WHERE TenantId = @t AND Kind = @k AND {0} AND PeriodKey = @p);
+                END TRY
+                BEGIN CATCH
+                    IF ERROR_NUMBER() NOT IN (2601, 2627) THROW;
+                END CATCH
+                IF NOT EXISTS (SELECT 1 FROM @o)
+                    UPDATE dbo.NumberSequence SET NextValue = NextValue + 1 OUTPUT deleted.NextValue INTO @o
+                    WHERE TenantId = @t AND Kind = @k AND {0} AND PeriodKey = @p;
+            END
+            SELECT V AS [Value] FROM @o;
+            """;
+
+        /// <summary>Lote 250 («Siguiente número», solo hacia arriba): sube NextValue a @n si no es menor; sin fila la crea con @n. Sin filas de salida = rechazado (ya va más arriba).</summary>
+        private const string RaiseSqlTemplate = """
+            DECLARE @o TABLE (V BIGINT NOT NULL);
+            UPDATE dbo.NumberSequence SET NextValue = @n OUTPUT deleted.NextValue INTO @o
+            WHERE TenantId = @t AND Kind = @k AND {0} AND PeriodKey = @p AND NextValue <= @n;
+            IF NOT EXISTS (SELECT 1 FROM @o)
+               AND NOT EXISTS (SELECT 1 FROM dbo.NumberSequence WITH (UPDLOCK, HOLDLOCK) WHERE TenantId = @t AND Kind = @k AND {0} AND PeriodKey = @p)
+            BEGIN
+                INSERT INTO dbo.NumberSequence (TenantId, Kind, ClientId, PeriodKey, NextValue) VALUES (@t, @k, @c, @p, @n);
+                INSERT INTO @o (V) VALUES (0);
+            END
+            SELECT V AS [Value] FROM @o;
+            """;
+
+        private const string NullClient = "ClientId IS NULL";
+        private const string SomeClient = "ClientId = @c";
 
         public const string MissingRowMessage = "Falta la fila del contador; llame a EnsureAsync antes de la transacción.";
 
-        public async Task EnsureAsync(string kind, int? clientId, CancellationToken ct)
+        public Task EnsureAsync(string kind, int? clientId, CancellationToken ct) => EnsureAsync(kind, clientId, string.Empty, ct);
+
+        public async Task EnsureAsync(string kind, int? clientId, string periodKey, CancellationToken ct)
         {
-            var tenantId = ((TenantContext)tenant).RequireTenantId();
+            var tenantId = RequireTenantId();
             EnsureKind(kind);
             try
             {
-                await db.Database.ExecuteSqlRawAsync(EnsureSql, Parameters(tenantId, kind, clientId), ct);
+                await db.Database.ExecuteSqlRawAsync(EnsureSql, Parameters(tenantId, kind, clientId, periodKey), ct);
             }
             catch (Exception ex) when (IsUniqueViolation(ex))
             {
@@ -53,22 +105,98 @@ namespace Teikem.Infrastructure.Orders
             }
         }
 
-        public async Task<long> NextAsync(string kind, int? clientId, CancellationToken ct)
+        public Task<long> NextAsync(string kind, int? clientId, CancellationToken ct) => NextAsync(kind, clientId, string.Empty, ct);
+
+        public async Task<long> NextAsync(string kind, int? clientId, string periodKey, CancellationToken ct)
         {
-            var tenantId = ((TenantContext)tenant).RequireTenantId();
+            var tenantId = RequireTenantId();
             EnsureKind(kind);
             var values = await db.Database
-                .SqlQueryRaw<long>(NextSql, Parameters(tenantId, kind, clientId))
+                .SqlQueryRaw<long>(NextSql, Parameters(tenantId, kind, clientId, periodKey))
                 .ToListAsync(ct);
             if (values.Count == 0) throw new InvalidOperationException(MissingRowMessage);
             return values[0];
         }
 
-        private static object[] Parameters(int tenantId, string kind, int? clientId) =>
+        public async Task<string> NextNumberAsync(string kind, NumberContext context, CancellationToken ct)
+        {
+            ArgumentNullException.ThrowIfNull(context);
+            var tenantId = RequireTenantId();
+            EnsureKind(kind);
+            var doc = NumberDocumentCatalog.Get(kind);
+            var setting = patterns is null ? NumberPatternProvider.Factory(doc) : await patterns.GetAsync(kind, ct);
+            var parsed = NumberTemplate.Parse(setting.Pattern);
+            var reset = setting.ResetPeriod;
+            if (!parsed.Ok || NumberResetPeriods.CoverageError(reset, parsed) is not null)
+            {
+                // un patrón guardado que ya no vale (no debería: se valida al guardar) no deja a la compañía sin numerar: se usa el de fábrica
+                parsed = NumberTemplate.Parse(doc.DefaultPattern);
+                reset = doc.DefaultReset;
+            }
+            var c = clock ?? TenantClock.Default;
+            var local = CompanyNumbering.LocalMoment(LocalDay.ToLocal(c.UtcNow, c.Zone), context.DocumentDate);
+            var scope = CompanyNumbering.Scope(parsed, reset, local, doc.AcceptsClient ? context.ClientId : null);
+
+            string? clientCode = null, consigneeCode = null;
+            if (parsed.UsesClient && doc.AcceptsClient)
+                clientCode = context.ClientCode ?? (context.ClientId is int cid
+                    ? await db.Clients.AsNoTracking().Where(x => x.ClientId == cid).Select(x => x.Code).FirstOrDefaultAsync(ct)
+                    : null);
+            if (parsed.UsesConsignee && doc.AcceptsConsignee)
+                consigneeCode = context.ConsigneeCode ?? (context.ConsigneeLocationId is int lid
+                    ? await db.Locations.AsNoTracking().Where(x => x.LocationId == lid).Select(x => x.Code).FirstOrDefaultAsync(ct)
+                    : null);
+
+            var seq = await DrawAsync(tenantId, kind, scope.ClientId, scope.PeriodKey, ct);
+            var number = NumberTemplate.Render(parsed.Tokens, seq, new NumberTemplate.Values(local, clientCode, consigneeCode));
+            if (number.Length > doc.MaxLength) throw new StatusRuleException(NumberTemplate.ResolvedTooLongMessage);
+            return number;
+        }
+
+        /// <summary>Lote 250: consume el valor del ámbito (cliente, período), creando la fila si falta (ver el protocolo, punto 3).</summary>
+        public async Task<long> DrawAsync(int tenantId, string kind, int? clientId, string periodKey, CancellationToken ct)
+        {
+            var sql = string.Format(System.Globalization.CultureInfo.InvariantCulture, DrawSqlTemplate, clientId is null ? NullClient : SomeClient);
+            var values = await db.Database.SqlQueryRaw<long>(sql, Parameters(tenantId, kind, clientId, periodKey)).ToListAsync(ct);
+            if (values.Count == 0) throw new InvalidOperationException(MissingRowMessage);
+            return values[0];
+        }
+
+        /// <summary>Lote 250: el siguiente valor que entregaría el contador de ese ámbito (1 si la fila aún no existe). Solo lectura.</summary>
+        public async Task<long> PeekAsync(string kind, int? clientId, string periodKey, CancellationToken ct)
+        {
+            var tenantId = RequireTenantId();
+            EnsureKind(kind);
+            var next = await db.NumberSequences.AsNoTracking()
+                .Where(n => n.TenantId == tenantId && n.Kind == kind && n.ClientId == clientId && n.PeriodKey == periodKey)
+                .Select(n => (long?)n.NextValue).FirstOrDefaultAsync(ct);
+            return next ?? 1;
+        }
+
+        /// <summary>
+        /// Lote 250 («Siguiente número», solo hacia arriba): deja el contador del ámbito en <paramref name="nextValue"/> si no es menor que el
+        /// actual (atómico: un alta simultánea no se pierde). false = el contador ya iba más arriba (el llamador responde 409).
+        /// </summary>
+        public async Task<bool> RaiseNextAsync(string kind, int? clientId, string periodKey, long nextValue, CancellationToken ct)
+        {
+            if (nextValue < 1) throw new ArgumentOutOfRangeException(nameof(nextValue), nextValue, "El siguiente número debe ser 1 o más.");
+            var tenantId = RequireTenantId();
+            EnsureKind(kind);
+            var sql = string.Format(System.Globalization.CultureInfo.InvariantCulture, RaiseSqlTemplate, clientId is null ? NullClient : SomeClient);
+            var p = Parameters(tenantId, kind, clientId, periodKey).Append(new SqlParameter("@n", SqlDbType.BigInt) { Value = nextValue }).ToArray();
+            var values = await db.Database.SqlQueryRaw<long>(sql, p).ToListAsync(ct);
+            return values.Count > 0;
+        }
+
+        private int RequireTenantId()
+            => tenant is TenantContext tc ? tc.RequireTenantId() : tenant.TenantId ?? throw new ForbiddenException("No hay tenant activo en la sesión.");
+
+        private static object[] Parameters(int tenantId, string kind, int? clientId, string periodKey) =>
         [
             new SqlParameter("@t", SqlDbType.Int) { Value = tenantId },
             new SqlParameter("@k", SqlDbType.VarChar, 20) { Value = kind },
             new SqlParameter("@c", SqlDbType.Int) { Value = clientId.HasValue ? clientId.Value : DBNull.Value },
+            new SqlParameter("@p", SqlDbType.VarChar, NumberResetPeriods.PeriodKeyMaxLength) { Value = periodKey ?? string.Empty },
         ];
 
         private static void EnsureKind(string kind)

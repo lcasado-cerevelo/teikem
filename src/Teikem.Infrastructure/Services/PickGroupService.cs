@@ -12,6 +12,7 @@ using Teikem.Infrastructure.Exceptions;
 using Teikem.Infrastructure.Orders;
 using Teikem.Infrastructure.Persistence;
 using Teikem.Infrastructure.Wms;
+using Teikem.Domain.Numbering;
 
 namespace Teikem.Infrastructure.Services;
 
@@ -73,11 +74,11 @@ public sealed class PickGroupService(
                     : (await exits.DispatchAsync(info.PublicId, new ExitNoticeDispatchRequest(await ExitLinesAsync(info, lines, ct2), note), ct2)).PickBatchPublicId);
             }
 
-            var seq = await numbers.NextAsync(NumberKinds.PackBatch, null, ct2);
+            var groupNumber = await numbers.NextNumberAsync(NumberKinds.PackBatch, NumberContext.ForClient(infos[0].ClientId), ct2);   // Lote 250: patrón de la compañía (EMP-##### de fábrica)
             var group = new PickGroup
             {
                 PublicId = Guid.NewGuid(), TenantId = tenantId, WarehouseId = infos[0].WarehouseId, ClientId = infos[0].ClientId,
-                Number = NumberingRules.Resolve(NumberingRules.PackBatchPattern, seq), Note = note, CollectedAtUtc = DateTime.UtcNow, CollectedBy = tenant.UserId, IsActive = true,
+                Number = groupNumber, Note = note, CollectedAtUtc = DateTime.UtcNow, CollectedBy = tenant.UserId, IsActive = true,
             };
             db.Set<PickGroup>().Add(group);
             await db.SaveGuardedAsync(PickGroupRules.NumberTaken, ct2);
@@ -457,7 +458,7 @@ public sealed class PickGroupService(
                 // La maestra nueva: con el número del envío reabierto (el que ya veía el cliente) o, si no se reabrió (o ese número ya es de otra maestra), del contador.
                 var number = released is not null && !await db.Set<PickGroup>().AsNoTracking().AnyAsync(x => x.Number == released, ct2)
                     ? released
-                    : NumberingRules.Resolve(NumberingRules.PackBatchPattern, await numbers.NextAsync(NumberKinds.PackBatch, null, ct2));
+                    : await numbers.NextNumberAsync(NumberKinds.PackBatch, NumberContext.ForClient(locked.ClientId), ct2);   // Lote 250: patrón de la compañía
                 var group = new PickGroup
                 {
                     PublicId = Guid.NewGuid(), TenantId = tenantId, WarehouseId = locked.WarehouseId, ClientId = locked.ClientId, Number = number, Note = note,

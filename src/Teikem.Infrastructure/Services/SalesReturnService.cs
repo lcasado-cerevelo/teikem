@@ -10,6 +10,7 @@ using Teikem.Infrastructure.Contracts;
 using Teikem.Infrastructure.Exceptions;
 using Teikem.Infrastructure.Orders;
 using Teikem.Infrastructure.Persistence;
+using Teikem.Domain.Numbering;
 
 namespace Teikem.Infrastructure.Services;
 
@@ -213,11 +214,11 @@ public sealed class SalesReturnService(TeikemDbContext db, ITenantContext tenant
                 lines.Add(new SalesReturnLine { SalesOrderLineId = ol.SalesOrderLineId, ProductId = ol.ProductId, QtyRequested = qty });
             }
             await numbers.EnsureAsync(ReturnCodes.NumberKind, null, ct2);
-            var seq = await numbers.NextAsync(ReturnCodes.NumberKind, null, ct2);
+            var number = await numbers.NextNumberAsync(ReturnCodes.NumberKind, NumberContext.ForClient(order.ClientId), ct2);   // Lote 250: patrón de la compañía (DV-##### de fábrica)
             var initial = await statuses.GetInitialAsync(ReturnCodes.StatusDomain, ct2);
             var ret = new SalesReturn
             {
-                PublicId = Guid.NewGuid(), TenantId = T.RequireTenantId(), Number = NumberFormat.Resolve(ReturnCodes.NumberPattern, seq), SalesOrderId = order.SalesOrderId, ClientId = order.ClientId,
+                PublicId = Guid.NewGuid(), TenantId = T.RequireTenantId(), Number = number, SalesOrderId = order.SalesOrderId, ClientId = order.ClientId,
                 WarehouseId = order.WarehouseId, ReasonLookupId = reasonId, StatusCodeId = initial.StatusCodeId, Note = note, RequestedBy = tenant.UserId, RequestedAtUtc = clock.UtcNow, OutsideWindow = outside,
             };
             ret.Lines.AddRange(lines);

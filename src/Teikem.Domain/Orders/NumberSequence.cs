@@ -14,5 +14,10 @@ public class NumberSequence : ITenantScoped
     /// <summary>NumberKinds: ORDER, INVOICE, PACKAGE, PACKBATCH.</summary>
     public string Kind { get; set; } = string.Empty;
     public int? ClientId { get; set; }
+    /// <summary>
+    /// Lote 250: clave de período del contador ('' = nunca se reinicia; '2026', '202612' o '20261202' si el patrón de la compañía reinicia cada
+    /// año, mes o día). Una fila por período; las filas de antes del lote quedan con ''. Parte del único UQ_NumberSequence.
+    /// </summary>
+    public string PeriodKey { get; set; } = string.Empty;
     public long NextValue { get; set; } = 1;
 }

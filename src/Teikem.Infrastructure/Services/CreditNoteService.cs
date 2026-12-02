@@ -10,6 +10,7 @@ using Teikem.Infrastructure.Exceptions;
 using Teikem.Infrastructure.Orders;
 using Teikem.Infrastructure.Persistence;
 using Teikem.Infrastructure.Wms;
+using Teikem.Domain.Numbering;
 
 namespace Teikem.Infrastructure.Services;
 
@@ -152,11 +153,11 @@ public sealed class CreditNoteService(TeikemDbContext db, ITenantContext tenant,
         {
             var built = await BuildLinesAsync(client.ClientId, invoice, req.Lines, null, ct2);
             await numbers.EnsureAsync(CreditCodes.NumberKind, null, ct2);
-            var seq = await numbers.NextAsync(CreditCodes.NumberKind, null, ct2);
+            var creditNumber = await numbers.NextNumberAsync(CreditCodes.NumberKind, NumberContext.ForClient(client.ClientId, client.Code), ct2);   // Lote 250: patrón de la compañía (NC-##### de fábrica)
             var initial = await statuses.GetInitialAsync(CreditCodes.StatusDomain, ct2);
             var n = new CreditNote
             {
-                PublicId = Guid.NewGuid(), TenantId = T.RequireTenantId(), CreditNumber = NumberFormat.Resolve(CreditCodes.NumberPattern, seq), ClientId = client.ClientId, InvoiceId = invoice?.InvoiceId,
+                PublicId = Guid.NewGuid(), TenantId = T.RequireTenantId(), CreditNumber = creditNumber, ClientId = client.ClientId, InvoiceId = invoice?.InvoiceId,
                 ExternalInvoiceRef = external, ReasonLookupId = reasonId, CurrencyLookupId = currency, StatusCodeId = initial.StatusCodeId, Note = note,
             };
             n.Lines.AddRange(built);

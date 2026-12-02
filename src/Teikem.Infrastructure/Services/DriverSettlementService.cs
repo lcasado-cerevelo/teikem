@@ -13,6 +13,7 @@ using Teikem.Infrastructure.Contracts;
 using Teikem.Infrastructure.Exceptions;
 using Teikem.Infrastructure.Orders;
 using Teikem.Infrastructure.Persistence;
+using Teikem.Domain.Numbering;
 
 namespace Teikem.Infrastructure.Services;
 
@@ -175,10 +176,10 @@ public sealed class DriverSettlementService(TeikemDbContext db, ITenantContext t
             var currencyId = await lookups.GetIdAsync(LookupDomains.Currency, tenantRow.CurrencyCode, ct2);
             var initial = (await statuses.GetInitialAsync(SettlementCodes.StatusDomain, ct2)).StatusCodeId;
             await numbers.EnsureAsync(SettlementCodes.NumberKind, null, ct2);
-            var seq = await numbers.NextAsync(SettlementCodes.NumberKind, null, ct2);
+            var number = await numbers.NextNumberAsync(SettlementCodes.NumberKind, NumberContext.None, ct2);   // Lote 250: patrón de la compañía (LIQ-##### de fábrica)
             var run = new DriverSettlementRun
             {
-                PublicId = Guid.NewGuid(), TenantId = T.RequireTenantId(), Number = NumberFormat.Resolve(SettlementCodes.NumberPattern, seq), DriverId = driverId, PeriodStart = start, PeriodEnd = end,
+                PublicId = Guid.NewGuid(), TenantId = T.RequireTenantId(), Number = number, DriverId = driverId, PeriodStart = start, PeriodEnd = end,
                 StatusCodeId = initial, PayoutFormulaCode = built.Formula, CurrencyLookupId = currencyId, SkippedNoDriver = built.SkippedNoDriver, Note = note, GeneratedAtUtc = clock.UtcNow, GeneratedBy = tenant.UserId,
             };
             foreach (var l in built.Lines)

@@ -570,8 +570,12 @@ internal static class WarehouseTaskReads
                     .ToDictionaryAsync(p => p.ProductId, p => p.Sku, ct),
                 _ => new Dictionary<int, string>(),
             };
+            // Lote 250: un despacho manual se reconoce por su motivo (ManualIssueReasonId), no por el prefijo del número
+            var manualIssues = string.Equals(code, EntityTypes.PickBatch, StringComparison.OrdinalIgnoreCase)
+                ? (await db.Set<PickBatch>().AsNoTracking().Where(b => ids.Contains(b.PickBatchId) && b.ManualIssueReasonId != null).Select(b => b.PickBatchId).ToListAsync(ct)).ToHashSet()
+                : new HashSet<int>();
             foreach (var t in list)
-                result[t.WarehouseTaskId] = KardexRules.RefLabel(code, t.RefId, numbers.GetValueOrDefault(t.RefId!.Value));
+                result[t.WarehouseTaskId] = KardexRules.RefLabel(code, t.RefId, numbers.GetValueOrDefault(t.RefId!.Value), null, manualIssues.Contains(t.RefId!.Value));
         }
         return result;
     }

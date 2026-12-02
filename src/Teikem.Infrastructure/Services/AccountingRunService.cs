@@ -12,6 +12,7 @@ using Teikem.Infrastructure.Contracts;
 using Teikem.Infrastructure.Exceptions;
 using Teikem.Infrastructure.Orders;
 using Teikem.Infrastructure.Persistence;
+using Teikem.Domain.Numbering;
 
 namespace Teikem.Infrastructure.Services;
 
@@ -156,10 +157,10 @@ public sealed class AccountingRunService(TeikemDbContext db, ITenantContext tena
             var tenantRow = await db.Tenants.AsNoTracking().FirstAsync(t => t.TenantId == T.RequireTenantId(), ct2);
             var currencyId = await lookups.GetIdAsync(LookupDomains.Currency, tenantRow.CurrencyCode, ct2);
             var initial = (await statuses.GetInitialAsync(AccountingCodes.StatusDomain, ct2)).StatusCodeId;
-            var seq = await numbers.NextAsync(numberKind, null, ct2);
+            var number = await numbers.NextNumberAsync(numberKind, NumberContext.None, ct2);   // Lote 250: patrón de la compañía (CMP-##### / DSP-##### de fábrica)
             var run = new AccountingRun
             {
-                PublicId = Guid.NewGuid(), TenantId = T.RequireTenantId(), Kind = kind, Number = NumberFormat.Resolve(AccountingCodes.NumberPatternOf(kind), seq), PeriodStart = start, PeriodEnd = end,
+                PublicId = Guid.NewGuid(), TenantId = T.RequireTenantId(), Kind = kind, Number = number, PeriodStart = start, PeriodEnd = end,
                 StatusCodeId = initial, CurrencyLookupId = currencyId, Note = note, GeneratedAtUtc = clock.UtcNow, GeneratedBy = tenant.UserId,
             };
             foreach (var c in built)

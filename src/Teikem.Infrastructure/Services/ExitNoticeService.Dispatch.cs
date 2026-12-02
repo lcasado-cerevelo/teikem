@@ -9,6 +9,7 @@ using Teikem.Infrastructure.Contracts;
 using Teikem.Infrastructure.Exceptions;
 using Teikem.Infrastructure.Persistence;
 using Teikem.Infrastructure.Wms;
+using Teikem.Domain.Numbering;
 
 namespace Teikem.Infrastructure.Services;
 
@@ -148,10 +149,10 @@ public sealed partial class ExitNoticeService
                     await ledger.ReleaseAsync(picks.Select(pk => new StockReservation(pk.ProductId, notice.WarehouseId, pk.BinId, pk.LotId, pk.Quantity)).ToList(), ct2);
 
                     var initial = await statuses.GetInitialAsync(StatusDomains.PickBatchStatus, ct2);
-                    var seq = await numbers.NextAsync(NumberKinds.PackBatch, null, ct2);
+                    var packNumber = await numbers.NextNumberAsync(NumberKinds.PackBatch, NumberContext.ForClient(notice.ClientId), ct2);   // Lote 250: patrón de la compañía (EMP-##### de fábrica)
                     var batch = new PickBatch
                     {
-                        PublicId = Guid.NewGuid(), TenantId = tenantId, WarehouseId = notice.WarehouseId, Number = NumberingRules.Resolve(NumberingRules.PackBatchPattern, seq),
+                        PublicId = Guid.NewGuid(), TenantId = tenantId, WarehouseId = notice.WarehouseId, Number = packNumber,
                         StatusCodeId = initial.StatusCodeId, CollectedAtUtc = DateTime.UtcNow, CollectedBy = tenant.UserId, IsActive = true, ExitNoticeId = notice.ExitNoticeId, Note = note,
                     };
                     db.Set<PickBatch>().Add(batch);

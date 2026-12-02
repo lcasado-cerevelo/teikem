@@ -10,6 +10,7 @@ using Teikem.Infrastructure.Contracts;
 using Teikem.Infrastructure.Exceptions;
 using Teikem.Infrastructure.Orders;
 using Teikem.Infrastructure.Persistence;
+using Teikem.Domain.Numbering;
 
 namespace Teikem.Infrastructure.Services;
 
@@ -63,7 +64,7 @@ public sealed class ReappearedOrderService(TeikemDbContext db, ITenantContext te
         var settings = client is null ? NumberingSettings.Default : NumberingSettings.FromClient(client);
         var orderNumber = Auto(NumberKinds.Order, settings, await sequences.NextAsync(NumberKinds.Order, NumberingRules.ScopeClientId(NumberKinds.Order, clientId), ct));
         var invoiceNumber = Auto(NumberKinds.Invoice, settings, await sequences.NextAsync(NumberKinds.Invoice, NumberingRules.ScopeClientId(NumberKinds.Invoice, clientId), ct));
-        var packBatch = Auto(NumberKinds.PackBatch, settings, await sequences.NextAsync(NumberKinds.PackBatch, NumberingRules.ScopeClientId(NumberKinds.PackBatch, clientId), ct));
+        var packBatch = await sequences.NextNumberAsync(NumberKinds.PackBatch, NumberContext.ForClient(clientId, client?.Code), ct);   // Lote 250: patrón de la compañía (EMP-##### de fábrica)
         var deliveryStop = stops.LastOrDefault();
         var consigneeCode = deliveryStop?.LocationId is int locId ? await db.Locations.AsNoTracking().Where(l => l.LocationId == locId).Select(l => l.Code).FirstOrDefaultAsync(ct) : null;
         var prefix = WaybillCodes.DayPrefix(PieceNumbering.Part(client?.Code, clientId), PieceNumbering.Part(consigneeCode, deliveryStop?.LocationId ?? 0), TimeZoneInfo.ConvertTimeFromUtc(_clock.UtcNow, _clock.Zone));

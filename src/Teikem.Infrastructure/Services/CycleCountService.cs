@@ -12,6 +12,7 @@ using Teikem.Infrastructure.Exceptions;
 using Teikem.Infrastructure.Orders;
 using Teikem.Infrastructure.Persistence;
 using Teikem.Infrastructure.Wms;
+using Teikem.Domain.Numbering;
 
 namespace Teikem.Infrastructure.Services;
 
@@ -61,7 +62,6 @@ public sealed class CycleCountService(
     ITenantClock clock,
     PermissionService permissions)
 {
-    public const string NumberPattern = "CC-#####";
     public const string NumberTakenMessage = "Ya existe un conteo con ese número; intente de nuevo.";
     public const string CountWhat = "Conteo";
     public const string WarehouseRequired = "Indique el almacén: la compañía tiene más de uno.";
@@ -444,10 +444,10 @@ public sealed class CycleCountService(
 
         var id = await db.RunInTransactionAsync(async ct2 =>
         {
-            var seq = await numbers.NextAsync(NumberKinds.CycleCount, null, ct2);
+            var number = await numbers.NextNumberAsync(NumberKinds.CycleCount, NumberContext.None, ct2);   // Lote 250: patrón de la compañía (CC-##### de fábrica)
             var cc = new CycleCount
             {
-                TenantId = tenantId, WarehouseId = wid, Number = NumberFormat.Resolve(NumberPattern, seq),
+                TenantId = tenantId, WarehouseId = wid, Number = number,
                 StatusCodeId = initial.StatusCodeId, CreatedAtUtc = DateTime.UtcNow, CreatedBy = tenant.UserId, IsActive = true,
                 OriginLookupId = manualOrigin,
             };
@@ -567,10 +567,10 @@ public sealed class CycleCountService(
             var now = DateTime.UtcNow;
             foreach (var position in positions)
             {
-                var seq = await numbers.NextAsync(NumberKinds.CycleCount, null, ct2);
+                var number = await numbers.NextNumberAsync(NumberKinds.CycleCount, NumberContext.None, ct2);   // Lote 250: patrón de la compañía
                 var cc = new CycleCount
                 {
-                    TenantId = tenantId, WarehouseId = wid, Number = NumberFormat.Resolve(NumberPattern, seq),
+                    TenantId = tenantId, WarehouseId = wid, Number = number,
                     StatusCodeId = initial.StatusCodeId, CreatedAtUtc = now, CreatedBy = tenant.UserId, IsActive = true,
                     OriginLookupId = changesOrigin, ChangesFromUtc = plan.FromUtc, ChangesToUtc = plan.ToUtc,
                 };

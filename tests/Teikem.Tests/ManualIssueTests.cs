@@ -11,6 +11,7 @@ using Teikem.Infrastructure.Persistence.Scripts;
 using Teikem.Infrastructure.Services;
 using Teikem.Infrastructure.Wms;
 using Xunit;
+using Teikem.Domain.Numbering;
 
 namespace Teikem.Tests;
 
@@ -52,8 +53,8 @@ public sealed class ManualIssueTests
         Assert.Equal("DMA-#####", WmsNumbering.PatternFor(NumberKinds.ManualIssue));
         Assert.Equal("DMA-00012", WmsNumbering.Format(NumberKinds.ManualIssue, 12));
         Assert.NotEqual(NumberKinds.PackBatch, NumberKinds.ManualIssue);
-        Assert.True(KardexRules.IsManualIssueNumber("DMA-00012"));
-        Assert.False(KardexRules.IsManualIssueNumber("EMP-00012"));
+        // Lote 250: el patrón DMA-##### es el de fábrica del catálogo de la compañía (se puede cambiar); el Kárdex ya no mira el prefijo
+        Assert.Equal("DMA-#####", NumberDocumentCatalog.Get(NumberKinds.ManualIssue).DefaultPattern);
     }
 
     [Fact]
@@ -79,8 +80,12 @@ public sealed class ManualIssueTests
         Assert.Equal(300, longLabel.Length);
         Assert.StartsWith("DMA-00012 · nnn", longLabel);
 
-        Assert.Equal("Despacho manual DMA-00012", KardexRules.RefLabel(EntityTypes.PickBatch, 7, "DMA-00012"));
-        Assert.Equal("Manual issue DMA-00012", KardexRules.RefLabel(EntityTypes.PickBatch, 7, "DMA-00012", "en"));
+        // Lote 250: el despacho manual se reconoce por el dato (ManualIssueReasonId), no por el prefijo: un DMA- sin la marca es una recolección
+        // y un número con otro patrón con la marca es un despacho manual.
+        Assert.Equal("Despacho manual DMA-00012", KardexRules.RefLabel(EntityTypes.PickBatch, 7, "DMA-00012", isManualIssue: true));
+        Assert.Equal("Manual issue DMA-00012", KardexRules.RefLabel(EntityTypes.PickBatch, 7, "DMA-00012", "en", isManualIssue: true));
+        Assert.Equal("Despacho manual SAL-2026-00012", KardexRules.RefLabel(EntityTypes.PickBatch, 7, "SAL-2026-00012", isManualIssue: true));
+        Assert.Equal("Recolección DMA-00012", KardexRules.RefLabel(EntityTypes.PickBatch, 7, "DMA-00012"));
         Assert.Equal("Recolección EMP-00001", KardexRules.RefLabel(EntityTypes.PickBatch, 7, "EMP-00001"));
     }
 

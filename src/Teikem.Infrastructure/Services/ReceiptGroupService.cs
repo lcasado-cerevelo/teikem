@@ -8,6 +8,7 @@ using Teikem.Infrastructure.Contracts;
 using Teikem.Infrastructure.Exceptions;
 using Teikem.Infrastructure.Orders;
 using Teikem.Infrastructure.Persistence;
+using Teikem.Domain.Numbering;
 
 namespace Teikem.Infrastructure.Services;
 
@@ -58,10 +59,10 @@ public sealed class ReceiptGroupService(TeikemDbContext db, ITenantContext tenan
                     Carrier: req.Carrier, Reference: req.Reference, ReceivingMode: req.ReceivingMode), ct2);
                 receiptIds.Add(created.Header.PublicId);
             }
-            var seq = await numbers.NextAsync(ReceiptGroupCodes.NumberKind, null, ct2);
+            var groupNumber = await numbers.NextNumberAsync(ReceiptGroupCodes.NumberKind, new NumberContext(ClientId: infos[0].OwnerClientId), ct2);   // Lote 250: patrón de la compañía (RCM-##### de fábrica)
             var group = new ReceiptGroup
             {
-                PublicId = Guid.NewGuid(), TenantId = tenantId, WarehouseId = infos[0].WarehouseId, ClientId = infos[0].OwnerClientId, Number = NumberFormat.Resolve(ReceiptGroupCodes.NumberPattern, seq),
+                PublicId = Guid.NewGuid(), TenantId = tenantId, WarehouseId = infos[0].WarehouseId, ClientId = infos[0].OwnerClientId, Number = groupNumber,
                 Note = note, CreatedAtUtc = DateTime.UtcNow, CreatedBy = tenant.UserId, IsActive = true,
             };
             db.Set<ReceiptGroup>().Add(group);

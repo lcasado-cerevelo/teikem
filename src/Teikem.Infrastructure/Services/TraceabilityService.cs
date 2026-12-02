@@ -99,13 +99,15 @@ public sealed class TraceabilityService(TeikemDbContext db, ITenantContext tenan
         // Documento → orden de transporte (y número del documento para el origen legible).
         var orderOf = new Dictionary<(string, int), int?>();
         var numberOf = new Dictionary<(string, int), string?>();
+        var manualIssues = new HashSet<int>();   // Lote 250: despachos manuales por el dato (ManualIssueReasonId), no por el prefijo del número
         var pickIds = candidates.Where(c => c.Code == EntityTypes.PickBatch).Select(c => c.Id).Distinct().ToList();
         if (pickIds.Count > 0)
             foreach (var b in await db.Set<PickBatch>().AsNoTracking().Where(b => pickIds.Contains(b.PickBatchId))
-                         .Select(b => new { b.PickBatchId, b.Number, b.TransportOrderId }).ToListAsync(ct))
+                         .Select(b => new { b.PickBatchId, b.Number, b.TransportOrderId, IsManual = b.ManualIssueReasonId != null }).ToListAsync(ct))
             {
                 orderOf[(EntityTypes.PickBatch, b.PickBatchId)] = b.TransportOrderId;
                 numberOf[(EntityTypes.PickBatch, b.PickBatchId)] = b.Number;
+                if (b.IsManual) manualIssues.Add(b.PickBatchId);
             }
         var allocIds = candidates.Where(c => c.Code == EntityTypes.CrossDockAllocation).Select(c => c.Id).Distinct().ToList();
         if (allocIds.Count > 0)
@@ -134,7 +136,7 @@ public sealed class TraceabilityService(TeikemDbContext db, ITenantContext tenan
         {
             var order = orderOf.GetValueOrDefault((code, id)) is int oid ? orders.GetValueOrDefault(oid) : null;
             var number = code == EntityTypes.TransportOrder ? order?.OrderNumber : numberOf.GetValueOrDefault((code, id));
-            result.Add(new GenealogyDestinationDto(code, id, KardexRules.RefLabel(code, id, number, tenant.Lang),
+            result.Add(new GenealogyDestinationDto(code, id, KardexRules.RefLabel(code, id, number, tenant.Lang, code == EntityTypes.PickBatch && manualIssues.Contains(id)),
                 order?.PublicId, order?.PackBatchNumber,
                 order is null ? null : clients.GetValueOrDefault(order.ClientId),
                 order is null ? null : consignees.GetValueOrDefault(order.Id), qty));

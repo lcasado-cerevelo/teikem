@@ -9,6 +9,7 @@ using Teikem.Infrastructure.Exceptions;
 using Teikem.Infrastructure.Orders;
 using Teikem.Infrastructure.Persistence;
 using Teikem.Infrastructure.Wms;
+using Teikem.Domain.Numbering;
 
 namespace Teikem.Infrastructure.Services;
 
@@ -377,10 +378,9 @@ public sealed class PickBatchService(
             var plan = await PlanAsync(warehouse, effective, effectiveSerials, products, ct2);
 
             // (2b) número EMP (o DMA): PRIMER bloqueo de la transacción (excepción D48 al orden del lote)
-            var seq = await numbers.NextAsync(counterKind, PackBatchCounterClientId, ct2);
-            var number = manual is null
-                ? NumberingRules.Resolve(NumberingRules.PackBatchPattern, seq)
-                : WmsNumbering.Format(NumberKinds.ManualIssue, seq);
+            //      Lote 250: con el patrón de la compañía (EMP-##### / DMA-##### de fábrica); el empaque lleva el dueño de los productos por si el patrón usa {client}.
+            var number = await numbers.NextNumberAsync(counterKind,
+                manual is null ? new NumberContext(ClientId: products.Values.Select(p => p.ClientId).FirstOrDefault(c => c is not null)) : NumberContext.None, ct2);
 
             // (2c) cabecera COLLECTED ANTES de los ISSUE: el Ref PICK_BATCH + id va en el INSERT del ledger
             var initial = await statuses.GetInitialAsync(StatusDomains.PickBatchStatus, ct2);

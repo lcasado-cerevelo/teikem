@@ -9,6 +9,7 @@ using Teikem.Infrastructure.Exceptions;
 using Teikem.Infrastructure.Notifications;
 using Teikem.Infrastructure.Persistence;
 using Teikem.Infrastructure.Wms;
+using Teikem.Domain.Numbering;
 
 namespace Teikem.Infrastructure.Services;
 
@@ -164,10 +165,10 @@ public sealed partial class SalesOrderService
                     await ledger.ReleaseAsync(picks.Select(pk => new StockReservation(pk.ProductId, order.WarehouseId, pk.BinId, pk.LotId, pk.Quantity)).ToList(), ct2);
 
                     var initial = await statuses.GetInitialAsync(StatusDomains.PickBatchStatus, ct2);
-                    var seq = await numbers.NextAsync(NumberKinds.PackBatch, null, ct2);
+                    var packNumber = await numbers.NextNumberAsync(NumberKinds.PackBatch, NumberContext.ForClient(order.ClientId), ct2);   // Lote 250: patrón de la compañía (EMP-##### de fábrica)
                     var batch = new PickBatch
                     {
-                        PublicId = Guid.NewGuid(), TenantId = tenantId, WarehouseId = order.WarehouseId, Number = NumberingRules.Resolve(NumberingRules.PackBatchPattern, seq),
+                        PublicId = Guid.NewGuid(), TenantId = tenantId, WarehouseId = order.WarehouseId, Number = packNumber,
                         StatusCodeId = initial.StatusCodeId, CollectedAtUtc = DateTime.UtcNow, CollectedBy = tenant.UserId, IsActive = true, SalesOrderId = order.SalesOrderId, Note = note,
                     };
                     db.Set<PickBatch>().Add(batch);

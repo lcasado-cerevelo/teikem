@@ -91,9 +91,10 @@ public static class KardexRules
     /// se muestra como 'Tarea #12'. Lote 27 (Rentas): 'Renta REN-00001', 'Devolución de renta DRN-00001' y el proceso del equipo
     /// devuelto (sin número) como 'Proceso #7'. Sin número conocido: fallback 'TIPO·id'. Sin referencia: NULL.
     /// lang = idioma del usuario (maestro L582): 'en' da 'Receipt REC-00001', 'Pick batch …', 'Cross-dock …', 'Task #12';
-    /// cualquier otro valor (o NULL) da el español.
+    /// cualquier otro valor (o NULL) da el español. Lote 250: isManualIssue = la recolección es un despacho manual (lo dice el dato,
+    /// PickBatch.ManualIssueReasonId, no el prefijo del número: el patrón DMA-##### ahora lo configura la compañía).
     /// </summary>
-    public static string? RefLabel(string? refEntityCode, int? refId, string? documentNumber = null, string? lang = null)
+    public static string? RefLabel(string? refEntityCode, int? refId, string? documentNumber = null, string? lang = null, bool isManualIssue = false)
     {
         if (string.IsNullOrWhiteSpace(refEntityCode)) return null;
         var id = refId?.ToString(CultureInfo.InvariantCulture) ?? "?";
@@ -103,8 +104,8 @@ public static class KardexRules
             return refId is null ? Fallback(refEntityCode, id) : (IsEnglish(lang) ? "Process #" : "Proceso #") + id;
         if (string.IsNullOrWhiteSpace(documentNumber)) return Fallback(refEntityCode, id);
 
-        // 2026-10-11: el despacho manual es una PICK_BATCH con número DMA-#####: 'Despacho manual DMA-00012' / 'Manual issue …'.
-        if (string.Equals(refEntityCode, EntityTypes.PickBatch, StringComparison.OrdinalIgnoreCase) && IsManualIssueNumber(documentNumber))
+        // 2026-10-11: el despacho manual es una PICK_BATCH (con motivo): 'Despacho manual DMA-00012' / 'Manual issue …'. Lote 250: se reconoce por el dato.
+        if (string.Equals(refEntityCode, EntityTypes.PickBatch, StringComparison.OrdinalIgnoreCase) && isManualIssue)
             return (IsEnglish(lang) ? "Manual issue " : "Despacho manual ") + documentNumber;
         var prefix = RefPrefix(refEntityCode, lang);
         return prefix is null ? documentNumber : prefix + " " + documentNumber;
@@ -144,10 +145,6 @@ public static class KardexRules
             AssembledKitCodes.DisassemblyEntityType => "Desarmado de kit",
             _ => null,
         };
-
-    /// <summary>2026-10-11: ¿el número es de un despacho manual? (prefijo 'DMA-' de WmsNumbering.ManualIssuePattern).</summary>
-    public static bool IsManualIssueNumber(string? number)
-        => number is not null && number.StartsWith("DMA-", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>¿El idioma pedido es inglés? (mismo criterio que MultilingualText: los dos primeros caracteres).</summary>
     private static bool IsEnglish(string? lang)

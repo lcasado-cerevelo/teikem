@@ -10,6 +10,7 @@ using Teikem.Infrastructure.Contracts;
 using Teikem.Infrastructure.Exceptions;
 using Teikem.Infrastructure.Orders;
 using Teikem.Infrastructure.Persistence;
+using Teikem.Domain.Numbering;
 
 namespace Teikem.Infrastructure.Services;
 
@@ -198,10 +199,10 @@ public sealed class CodRemittanceService(TeikemDbContext db, ITenantContext tena
             var tenantRow = await db.Tenants.AsNoTracking().FirstAsync(t => t.TenantId == T.RequireTenantId(), ct2);
             var currencyId = contractCurrency ?? await lookups.GetIdAsync(LookupDomains.Currency, tenantRow.CurrencyCode, ct2);
             await numbers.EnsureAsync(RemittanceCodes.NumberKind, null, ct2);
-            var seq = await numbers.NextAsync(RemittanceCodes.NumberKind, null, ct2);
+            var number = await numbers.NextNumberAsync(RemittanceCodes.NumberKind, NumberContext.ForClient(client.ClientId, client.Code), ct2);   // Lote 250: patrón de la compañía (REM-##### de fábrica)
             var batch = new CodRemittanceBatch
             {
-                PublicId = Guid.NewGuid(), TenantId = T.RequireTenantId(), ClientId = client.ClientId, Number = NumberFormat.Resolve(RemittanceCodes.NumberPattern, seq), PeriodStart = req.PeriodStart!.Value,
+                PublicId = Guid.NewGuid(), TenantId = T.RequireTenantId(), ClientId = client.ClientId, Number = number, PeriodStart = req.PeriodStart!.Value,
                 PeriodEnd = req.PeriodEnd!.Value, StatusCodeId = initial, CommissionPct = pct, CurrencyLookupId = currencyId, GeneratedAtUtc = clock.UtcNow,
             };
             foreach (var c in rows)
