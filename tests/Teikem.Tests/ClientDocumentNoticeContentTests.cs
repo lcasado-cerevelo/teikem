@@ -111,8 +111,9 @@ public sealed class ClientDocumentNoticeContentTests
         f.Db.ChangeTracker.Clear();
         Assert.Equal("El cliente tiene apagado el aviso de documentos por vencer.", (await ClientAsync()).EmptyReason);
 
-        // sin idioma propio toma el de la compañía
-        await DocumentExpiryTestSeed.UpdateClientAsync(f, a, c => c.NoticeLang = null);
+        // el cliente en español lo recibe en español (nota 2026-12-02: antes era «sin idioma propio toma el de la compañía»; desde la decisión de Luis
+        // «nadie se queda sin idioma» Client.NoticeLang ya no puede quedar vacío)
+        await DocumentExpiryTestSeed.UpdateClientAsync(f, a, c => c.NoticeLang = "es");
         f.Db.Set<ClientNotificationSetting>().Remove(await f.Db.Set<ClientNotificationSetting>().AsTracking().SingleAsync());
         await f.Db.SaveChangesAsync();
         f.Db.ChangeTracker.Clear();

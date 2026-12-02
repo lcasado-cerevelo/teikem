@@ -295,8 +295,8 @@ public sealed partial class AuthService(
         var now = DateTime.UtcNow;
         await db.Users.Where(u => u.Id == user.Id).ExecuteUpdateAsync(s => s.SetProperty(u => u.LastLoginUtc, now), ct);
         user.LastLoginUtc = now;
-        // Mensajes bilingües F2: sin idioma guardado, se guarda el de la pantalla con la que entra (nunca pisa una elección previa).
-        var preferredLang = await PreferredLanguageService.RememberIfEmptyAsync(db, tenant, user, ct);
+        // Mensajes bilingües (2026-12-02): la persona siempre tiene idioma; si un dato inconsistente la dejara sin él, se repara (compañía → petición → «es»).
+        var preferredLang = await PreferredLanguageService.EnsureAsync(db, tenant, user, tenantId, ct);
         var (access, exp) = CreateAccess(user, tenantId, rt.RefreshTokenId, kind, aal2At, device?.PublicId, portalClientId, await PortalLocationOfAsync(user.Id, portalClientId, ct));
         return new TokenPairDto(access, exp, raw, rt.ExpiresAtUtc, tenantId, preferredLang);
     }
@@ -473,8 +473,8 @@ public sealed partial class AuthService(
         db.SuppressAudit = false;
         var kind = user.UserKindLookupId is null ? UserKinds.Internal : (await lookups.GetAsync(user.UserKindLookupId.Value, ct))?.InternalCode;
         var (access, exp) = CreateAccess(user, rt.TenantId, next.RefreshTokenId, kind, next.Aal2VerifiedAtUtc, device?.PublicId, rt.PortalClientId, await PortalLocationOfAsync(user.Id, rt.PortalClientId, ct));
-        // Mensajes bilingües F2: una sesión larga (aparato, app) que solo se renueva también deja guardado el idioma si faltaba.
-        var preferredLang = await PreferredLanguageService.RememberIfEmptyAsync(db, tenant, user, ct);
+        // Mensajes bilingües (2026-12-02): el idioma guardado (se repara igual que al iniciar sesión si un dato inconsistente lo dejara vacío).
+        var preferredLang = await PreferredLanguageService.EnsureAsync(db, tenant, user, rt.TenantId, ct);
         return new TokenPairDto(access, exp, raw, next.ExpiresAtUtc, rt.TenantId, preferredLang);
     }
 

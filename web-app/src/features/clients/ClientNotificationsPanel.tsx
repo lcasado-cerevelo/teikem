@@ -5,8 +5,10 @@ import { Can, useCan } from '../../kernel/access'
 import { applyProblemDetails } from '../../kernel/api/problem'
 import { useFormat } from '../../kernel/format'
 import { useT } from '../../kernel/i18n'
-import { Chip, DataTable, Panel, PhoneListInput, Spinner, toast, type DataColumn } from '../../kernel/ui'
+import { asLangCode, Chip, DataTable, LangChoice, Panel, PhoneListInput, Spinner, toast, type DataColumn } from '../../kernel/ui'
 import { IconBolt } from '../../kernel/ui/screenIcons'
+import { useTenantSettings } from '../../kernel/catalogs'
+import { useUpdateClientProfile } from './api'
 import { useClientNotificationLog, useClientNotificationSettings, useSaveClientNotificationSettings, type ClientNotificationDto } from './notificationsApi'
 import { DEFAULT_DIGEST_HOUR, DOCUMENT_EXPIRING_KIND, enabledCount, isDirty, rowError, rowsFrom, type NotificationRow } from './notificationRules'
 import type { ClientDetail } from './clientRules'
@@ -15,6 +17,10 @@ export function ClientNotificationsPanel({ client }: { client: ClientDetail }) {
   const t = useT()
   const f = useFormat()
   const publicId = client.publicId ?? ''
+  // «Idioma de los avisos» (Client.NoticeLang): se guarda al elegirlo, con el PATCH del perfil; sin dato, el de la compañía
+  const updateProfile = useUpdateClientProfile(publicId)
+  const { data: tenant } = useTenantSettings()
+  const noticeLang = asLangCode(client.noticeLang) ?? asLangCode(tenant?.defaultLangCode) ?? 'es'
   const canEdit = useCan('clients.update')
   const settings = useClientNotificationSettings(publicId)
   const save = useSaveClientNotificationSettings(publicId)
@@ -102,6 +108,17 @@ export function ClientNotificationsPanel({ client }: { client: ClientDetail }) {
             <p className="help">{t('clients.notif.intro')}</p>
             <p className="help">{t('clients.notif.recipients', { n: data.portalRecipients ?? 0 })}</p>
             {!data.emailConfigured && <p className="cl-notif-warn" role="status">{t('clients.notif.emailOff')}</p>}
+            <LangChoice
+              id="cn-lang"
+              label={t('clients.notif.lang.label')}
+              value={noticeLang}
+              disabled={!canEdit || updateProfile.isPending}
+              help={t('clients.notif.lang.help')}
+              onChange={(lang) => {
+                setError(null)
+                updateProfile.mutate({ noticeLang: lang }, { onSuccess: () => toast.success(t('clients.notif.lang.saved')), onError: (e) => setError(applyProblemDetails(e).title) })
+              }}
+            />
             <div className="f">
               <label htmlFor="cn-hour">{t('clients.notif.digestHour.label')}</label>
               <select id="cn-hour" value={hour} disabled={!canEdit} onChange={(e) => setHourDraft(Number(e.target.value))}>

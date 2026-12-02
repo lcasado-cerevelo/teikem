@@ -2,7 +2,9 @@
 
 <!-- kemi:staff -->
 
-Fase F2 del plan de mensajes bilingües (2026-12-02). El sistema **recuerda el idioma de cada persona** (español o inglés) y lo usa para lo que esa persona lee sin tener la pantalla abierta: los correos de acceso a su cuenta, los resúmenes y avisos. Un correo o un aviso sale **en el idioma de quien lo va a leer**, no en el de quien lo disparó.
+Fases F2 y F2b del plan de mensajes bilingües (2026-12-02). El sistema **recuerda el idioma de cada persona** (español o inglés) y lo usa para lo que esa persona lee sin tener la pantalla abierta: los correos de acceso a su cuenta, los resúmenes y avisos. Un correo o un aviso sale **en el idioma de quien lo va a leer**, no en el de quien lo disparó.
+
+> **Desde la F2b nadie se queda sin idioma** (decisión de Luis, 2026-12-02). Cada persona (personal, portal o chofer), cada cliente y cada compañía tienen siempre un idioma: `es` o `en`. Al crear una persona, un cliente o un chofer sin indicar idioma, toma **el de la compañía** (en el portal, el del cliente). Quien tiene permiso puede cambiar el idioma del cliente desde su ficha (sección 5). Lo de la F2 que choca con esto quedó corregido en este capítulo.
 
 > **Qué no cambió.** En pantalla manda siempre **lo que usted eligió en ese navegador o aparato**. Lo que el sistema recuerda no se lo cambia. Los errores del servidor ya salían en el idioma de la pantalla desde la fase F1: ver el [capítulo 59](59-idioma-de-los-mensajes.md).
 
@@ -12,8 +14,12 @@ Cada mensaje de error está en la [FAQ](faq.md#idioma-preferido-f2). Decisiones 
 
 ## 1. Qué hace y quién puede
 
-- **Qué hace:** guarda el idioma de la persona en el servidor cuando elige idioma con el selector de la pantalla (y la primera vez que entra, si todavía no hay ninguno). Con ese dato se escribe en su idioma lo que se le manda por correo.
-- **Quién puede / permiso:** cualquier persona con sesión: personal de la compañía, usuarios del portal del cliente, choferes y quienes usan los aparatos de almacén. **No hay permiso nuevo ni módulo nuevo**: es la preferencia propia, no se puede cambiar el idioma de otra persona.
+- **Qué hace:** guarda el idioma de la persona en el servidor cuando elige idioma con el selector de la pantalla. Toda persona nace con uno (el que se le dé al crearla o, si no, el de la compañía). Con ese dato se escribe en su idioma lo que se le manda por correo.
+- **Quién puede / permiso:**
+  - **Su propio idioma:** cualquier persona con sesión: personal de la compañía, usuarios del portal del cliente, choferes y quienes usan los aparatos de almacén. Sin permiso especial. **El idioma de otra persona (su usuario) no lo cambia nadie más**; solo se puede darle uno al crearla (sección 2b).
+  - **El idioma de un cliente** («Idioma de los avisos»): el propio cliente en su portal, y el personal con el permiso `clients.update` (módulo `CATALOG`): el administrador de la compañía o el administrador de la plataforma.
+  - **El idioma de la compañía** («Idioma por defecto»): quien tiene `admin.tenant`; al crear una compañía nueva, el administrador de la plataforma.
+  - **No hay permiso nuevo ni módulo nuevo** en F2b: se usan los de cada pantalla.
 - **Dónde se ve:** en el selector de idioma de cada pantalla (sección 2) y en el idioma de los correos que le llegan (sección 4).
 
 ## 2. Cómo se elige el idioma
@@ -27,9 +33,35 @@ Cada mensaje de error está en la [FAQ](faq.md#idioma-preferido-f2). Decisiones 
 
 Al elegir el idioma, la pantalla cambia **en ese momento**, se recuerda en ese navegador o aparato y, si hay sesión abierta, se guarda también en su cuenta. Si todavía no ha entrado, se guarda al entrar. Si no hay red en ese momento no sale ningún aviso: el cambio queda pendiente y se manda en el siguiente cambio o la próxima vez que entre.
 
-### Qué idioma se guarda la primera vez
+### Qué idioma tiene una persona recién creada
 
-Al iniciar sesión (y al renovar la sesión), **si su cuenta todavía no tiene idioma guardado**, se guarda el de la pantalla con la que entró (el del navegador). Si ya tenía uno, **no se cambia**. Una cuenta que entra sin que la pantalla diga su idioma no guarda nada.
+Desde la F2b el inicio de sesión **ya no guarda** el idioma de la pantalla: la persona ya tiene uno desde que se creó. Una cuenta nueva toma, en este orden:
+
+1. El idioma que se escogió en el campo **Idioma** del alta (sección 2b).
+2. Si no se escogió: el del **cliente** (solo una cuenta nueva del portal); si no, el de **la compañía** para la que se crea.
+3. Si no hay compañía válida: español.
+
+Al iniciar sesión (y al renovar la sesión) se devuelve el idioma guardado. **Solo como seguro**, si un dato inconsistente dejara a la cuenta sin un `es`/`en` válido, se repara con el de la compañía de la sesión; si tampoco hay, con el del navegador (cuando la petición lo trae); si no, español. Nunca se cambia un idioma válido.
+
+En la pantalla sigue mandando **el idioma elegido en ese navegador o aparato** (sección 3).
+
+## 2b. Dónde se da el idioma al crear
+
+El campo **Idioma** (Español / English) sale **ya escogido con el de la compañía** (en la invitación al portal, con el del cliente). Si no lo toca, el servidor pone ese mismo; si lo cambia, se guarda el que eligió.
+
+| Pantalla | Campo | Preseleccionado | Permiso |
+|---|---|---|---|
+| Sistema → Roles y usuarios → pestaña Usuarios → **Nuevo usuario** | **Idioma** | El de la compañía activa | `admin.users` |
+| Ficha del cliente → Usuarios de portal → **Invitar usuario** | **Idioma** | El del cliente | `portalusers.manage` (módulo `CLIENT_PORTAL`) |
+| Listas → Choferes y tarifas → **Nuevo chofer** | **Idioma** | El de la compañía | `fleet.manage` (módulo `LTL_GROUND`) |
+| Sistema → Ajustes de la compañía, botón **Nueva compañía** (administrador de la plataforma) | **Idioma** | Español | Administrador de la plataforma (con verificación en dos pasos reciente) |
+| Ficha del cliente, **Nuevo cliente** | Sin campo en pantalla: el cliente nace con el idioma de la compañía | — | `clients.create` |
+
+Si el correo del usuario o de la invitación **ya es de una persona** que existe, **su idioma no se toca**: el campo solo cuenta para una cuenta nueva.
+
+![Nuevo usuario: el campo Idioma sale con el de la compañía](frontend/img/f2b-usuario-nuevo-light.png)
+
+El usuario de servicio que se crea con una integración nace con el idioma de su compañía.
 
 ## 3. Computadora o aparato nuevo, y varios aparatos
 
@@ -39,7 +71,7 @@ Esta es la regla que más preguntas genera:
 |---|---|
 | Este navegador **ya tiene** un idioma elegido (lo eligió antes aquí) | **El de este navegador.** Lo guardado en la cuenta no lo cambia |
 | Este navegador **no tiene** ninguna elección (computadora nueva, navegador nuevo, datos borrados) | **El guardado en su cuenta**, desde que entra |
-| La cuenta no tiene idioma guardado y el navegador tampoco | El del navegador (español si no dice otro) |
+| Caso raro: un dato inconsistente dejó a la cuenta sin idioma válido | Al entrar se repara (sección 2): con el de la compañía, si no el del navegador, si no español. **Lo elegido en el dispositivo siempre gana en pantalla** |
 
 Quien usa una computadora en español y otra en inglés lo sigue haciendo: cada una conserva su elección. La cuenta guarda **el último idioma que se eligió** y es el que se usa para los correos.
 
@@ -72,22 +104,31 @@ Detalles que conviene saber:
 
 | Qué | Idioma |
 |---|---|
-| **Resumen al cliente** (remesas COD, facturas, resumen del día) | El del **cliente**: el que tiene en su ficha como «Idioma de los avisos» (`Client.NoticeLang`); si no tiene, el de la compañía; si no, español. Ya **no** el de la compañía a secas ni el de quien disparó los hechos |
-| **Avisos a usuarios** (campanita, correo, push) de las reglas de aviso | **El idioma de cada usuario** (el que guardó su cuenta); si no tiene, el de la compañía. Dos usuarios del mismo aviso pueden recibirlo cada uno en su idioma |
+| **Resumen al cliente** (remesas COD, facturas, resumen del día) | El del **cliente**: el que tiene en su ficha como «Idioma de los avisos» (`Client.NoticeLang`, siempre tiene uno). Ya **no** el de la compañía a secas ni el de quien disparó los hechos |
+| **Avisos a usuarios** (campanita, correo, push) de las reglas de aviso | **El idioma de cada usuario** (el que guarda su cuenta, siempre tiene uno). Dos usuarios del mismo aviso pueden recibirlo cada uno en su idioma |
 | Avisos a **correos o teléfonos sueltos** de una regla | El de la compañía |
 | Avisos al **cliente** (de las reglas de aviso: documentos por vencer, orden de venta) | El del cliente (como el resumen) |
-| Aviso de **alta del consignatario** y avisos al consignatario | El del cliente; si no tiene, **el de la compañía** (antes caía siempre a español) |
+| Aviso de **alta del consignatario** y avisos al consignatario | El del cliente (antes de la F2 caía siempre a español) |
 | Página pública «¿Cómo va mi orden?» | El que pide la página; si no pide ninguno, el del cliente |
 
 Una regla de aviso que tiene variables armadas por el sistema (por ejemplo, documentos por vencer) las vuelve a armar en el idioma de cada grupo de destinatarios. Si en algún aviso ve una variable en el idioma de la compañía dentro de un texto en el otro idioma, repórtelo a soporte con el nombre de la regla y el aviso.
 
 ### Cómo se cambia el idioma del cliente y el de la compañía
 
-| Qué | Dónde |
-|---|---|
-| Idioma de **un usuario** | Lo cambia **él mismo** con el selector de su pantalla (sección 2). Nadie lo cambia por otra persona |
-| Idioma del **cliente** (de sus avisos y resúmenes) | Lo cambia el propio cliente en el portal: **Ajustes → Avisos a mis consignatarios → Configurar avisos → «Idioma de los avisos»** (Español / English). El personal no tiene una pantalla para cambiarlo |
-| Idioma de la **compañía** | **Sistema → Ajustes de la compañía → General → «Idioma por defecto»** (Español / English). Es el idioma de lo que no tiene dueño con idioma (correos sueltos, clientes sin idioma, usuarios que todavía no eligieron) |
+| Qué | Dónde | Quién |
+|---|---|---|
+| Idioma de **un usuario** | Lo cambia **él mismo** con el selector de su pantalla (sección 2). Nadie lo cambia por otra persona; al crearla se le da uno (sección 2b) | La propia persona |
+| Idioma del **cliente** (de sus avisos y resúmenes), desde el portal | **Ajustes → Avisos a mis consignatarios → Configurar avisos → «Idioma de los avisos»** (Español / English) | El propio cliente |
+| Idioma del **cliente**, desde el personal | **Ficha del cliente → panel «Avisos al cliente» → selector «Idioma de los avisos»** (en inglés: **Client notifications → Language of notices**). **Se guarda al elegirlo**, sin botón de guardar, y sale el aviso «Idioma de los avisos guardado.» Queda en la bitácora del cliente | Administrador de la compañía o de la plataforma, con `clients.update`. Quien solo puede leer clientes ve el selector apagado |
+| Idioma de la **compañía** | **Sistema → Ajustes de la compañía → General → «Idioma por defecto»** (Español / English) y **Guardar**. Al crear la compañía, campo **Idioma** de «Nueva compañía» | `admin.tenant` / administrador de la plataforma |
+
+Es el idioma de lo que no tiene dueño con idioma propio (correos sueltos) y el que toman las personas, choferes y clientes **nuevos** a los que no se les indica otro. **Cambiar el idioma de la compañía no cambia el de lo que ya existe.**
+
+![Ficha del cliente, panel Avisos al cliente, selector Idioma de los avisos](frontend/img/f2b-cliente-avisos-es-light.png)
+
+![Portal del cliente: Ajustes con el selector Idioma](frontend/img/f2b-cliente-ajustes-es.png)
+
+![Aparato de almacén: botones ES y EN al pie del inicio](frontend/img/f2b-almacen-inicio-es.png)
 
 ## 6. Para soporte
 
@@ -96,8 +137,11 @@ Una regla de aviso que tiene variables armadas por el sistema (por ejemplo, docu
 | Qué | Cómo |
 |---|---|
 | Guardar el idioma | `PUT /api/v1/me/language` con cuerpo `{ "lang": "en" }`. Respuesta 200 `{ "lang": "en" }`. Sin permiso especial; cualquier sesión (personal, portal, chofer, aparato) |
-| Ver el idioma guardado | `preferredLang` en `GET /api/v1/me` (personal), `GET /api/v1/portal/me` (portal), en la respuesta de iniciar sesión y de renovar la sesión, y en la sesión del chofer. `null` = todavía sin elegir |
-| Cuándo se llena solo | Al iniciar o renovar sesión, **solo si estaba vacío** y la petición trae idioma (`X-Lang`, `?lang=` o `Accept-Language`) |
+| Ver el idioma guardado | `preferredLang` en `GET /api/v1/me` (personal), `GET /api/v1/portal/me` (portal), en la respuesta de iniciar sesión y de renovar la sesión, y en la sesión del chofer. Desde la F2b **siempre trae `es` o `en`** |
+| Dar el idioma al crear | Campo opcional `preferredLang` en `POST /api/v1/users`, `POST /api/v1/clients/{publicId}/portal-users/invite` y `POST /api/v1/drivers`; `noticeLang` en `POST /api/v1/clients`; `defaultLangCode` en `POST /api/v1/platform/tenants`. Vacío o ausente = el de la compañía (en la invitación, el del cliente) |
+| Cambiar el idioma del cliente | `PATCH /api/v1/clients/{publicId}/profile` con `{ "noticeLang": "en" }` (`clients.update`). Vacío o ausente = sin cambio. `GET /api/v1/clients/{publicId}` devuelve `noticeLang` |
+| Cambiar el idioma de la compañía | `PUT /api/v1/tenant/settings` con `{ "defaultLangCode": "en" }` (`admin.tenant`). Vacío = sin cambio |
+| Cuándo se repara solo | Al iniciar o renovar sesión, solo si un dato inconsistente dejó a la cuenta sin `es`/`en` válido (sección 2) |
 
 Ejemplo de cuerpo (el valor se acepta en cualquier mayúscula y sin espacios sobrantes, y se guarda en minúsculas):
 
@@ -105,29 +149,48 @@ Ejemplo de cuerpo (el valor se acepta en cualquier mayúscula y sin espacios sob
 { "lang": "en" }
 ```
 
-### Usuarios que ya existían
+Ejemplo para dar idioma a un usuario nuevo (`POST /api/v1/users`):
 
-Los usuarios y choferes que existían antes de esta fase quedan **sin idioma guardado**. Mientras tanto sus correos y avisos salen en el idioma de su cliente o de la compañía. En cuanto inician sesión (o la sesión se renueva) con una pantalla que dice su idioma, se les llena solos. No hace falta hacer nada.
+```json
+{ "email": "ana@empresa.com", "fullName": "Ana Pérez", "preferredLang": "en" }
+```
+
+### Usuarios que ya existían (F2b)
+
+`db-update` llena el idioma de todo lo que no lo tenía, **sin pisar ninguno ya elegido**, y deja las columnas obligatorias (`NOT NULL DEFAULT 'es'` con `CHECK` `es`/`en`):
+
+| Qué | Toma, en este orden |
+|---|---|
+| Compañía (`Tenant.DefaultLangCode`) | Un valor en mayúsculas o con espacios se pasa a minúsculas; cualquier otro que no sea `es`/`en` queda `es` |
+| Cliente (`Client.NoticeLang`) | El de su compañía |
+| Persona con usuario (`AspNetUsers.PreferredLang`) | 1) el del cliente de su acceso al portal; 2) el de su compañía predeterminada; 3) el de la compañía de su primera membresía; 4) `es` |
+| Chofer (`Driver.PreferredLang`) | El de su compañía |
+
+No hace falta hacer nada. Si un usuario existente recibe algo en un idioma que no es el suyo, que él lo cambie con el selector.
 
 ### El chofer sin usuario
 
-El idioma de un chofer sin cuenta se guarda en la ficha del chofer, pero **todavía no hay pantalla para cambiarlo**: sale vacío y el chofer sin usuario cae al idioma de la compañía. Los avisos al chofer se hacen en la fase F4.
+El idioma de un chofer sin cuenta se guarda en la ficha del chofer (`Driver.PreferredLang`, ahora siempre con valor). Se le da al crearlo en **Nuevo chofer** (campo **Idioma**; si no, el de la compañía). **Todavía no hay pantalla ni endpoint para cambiarlo después.** Los avisos al chofer se hacen en la fase F4.
 
 ### Cómo comprobar un caso
 
 1. Mire `preferredLang` en `GET /api/v1/me` de esa persona: es lo que el sistema recuerda.
-2. Si es `null`, el correo sale en el idioma del cliente o de la compañía: revise «Idioma de los avisos» del cliente y «Idioma por defecto» de la compañía.
+2. Para los resúmenes y avisos al cliente, revise «Idioma de los avisos» en la ficha del cliente (panel «Avisos al cliente»); para correos sueltos, «Idioma por defecto» de la compañía.
 3. Si el correo es de los que **pide la propia persona** (restablecer, código), mire el idioma de su pantalla en ese momento: es el que manda.
 4. Si es de los que dispara un administrador (invitación, reinicio de verificación), manda el de la persona que lo recibe, no el del administrador.
 
 ## 7. Validaciones y mensajes
 
-El único error propio de este módulo es el de guardar un idioma que no existe.
+El único error propio de este módulo es el de dar o guardar un idioma que no existe. Es el mismo texto en todos los campos; cambia solo el campo donde sale (`errors.<campo>`).
 
-| Campo | Regla | Mensaje exacto | Código HTTP |
-|---|---|---|---|
-| `lang` | Solo `es` o `en` (se aceptan mayúsculas y espacios alrededor). Vacío, `fr`, `en-US`, etc. se rechazan | `El idioma debe ser «es» (español) o «en» (inglés).` (en inglés: `The language must be "es" (Spanish) or "en" (English).`) | 400 (`code` `validation`, el texto va en `errors.lang`) |
-| Sesión | Hace falta una sesión abierta | `No autenticado.` (inglés: `Not authenticated.`) | 401 (`code` `unauthorized`) |
+| Campo | Dónde | Regla | Mensaje exacto | Código HTTP |
+|---|---|---|---|---|
+| `lang` | `PUT /api/v1/me/language` | Solo `es` o `en` (se aceptan mayúsculas y espacios alrededor). Vacío, `fr`, `en-US`, etc. se rechazan | `El idioma debe ser «es» (español) o «en» (inglés).` (en inglés: `The language must be "es" (Spanish) or "en" (English).`) | 400 (`code` `validation`, el texto va en `errors.lang`) |
+| `preferredLang` | Alta de usuario, invitación al portal, alta de chofer | Vacío o ausente = el de la compañía (o el del cliente). Otro valor que no sea `es`/`en` se rechaza | El mismo | 400 (`errors.preferredLang`) |
+| `noticeLang` | Alta de cliente, `PATCH` del perfil del cliente | Vacío o ausente = el de la compañía (alta) o sin cambio (perfil). Otro valor se rechaza | El mismo | 400 (`errors.noticeLang`) |
+| `defaultLangCode` | Ajustes de la compañía, alta de compañía | Vacío o ausente = sin cambio (ajustes) o `es` (alta). Otro valor se rechaza. **Ya no sale** «Código de idioma de 2 letras.» | El mismo | 400 (`errors.defaultLangCode`) |
+| Sesión | `PUT /api/v1/me/language` | Hace falta una sesión abierta | `No autenticado.` (inglés: `Not authenticated.`) | 401 (`code` `unauthorized`) |
+| Permiso | Cambiar `noticeLang` del cliente sin `clients.update` | Sin el permiso, el `PATCH` se rechaza y nada cambia | Mensaje estándar de «sin permiso» de la plataforma ([capítulo 59](59-idioma-de-los-mensajes.md#7-validaciones-y-mensajes)) | 403 |
 
 Los mensajes de la plataforma que puedan salir de las pantallas (sin permiso, módulo apagado, etc.) están en el [capítulo 59](59-idioma-de-los-mensajes.md#7-validaciones-y-mensajes).
 
@@ -150,10 +213,22 @@ Revise de qué correo se trata (sección 4). Si lo disparó un administrador (in
 Es a propósito: la invitación sale en el idioma de quien la recibe (su idioma guardado; si no tiene, el del cliente o la compañía), no en el de quien invita.
 
 **¿Cómo hago que los resúmenes de un cliente salgan en inglés?**
-Con «Idioma de los avisos» del cliente (lo cambia el propio cliente en el portal, sección 5). Si queda vacío, vale el de la compañía.
+Abra la ficha del cliente, panel «Avisos al cliente», y elija **English** en «Idioma de los avisos» (necesita `clients.update`; se guarda al elegirlo). El propio cliente también lo cambia en su portal (sección 5). Un cliente nuevo arranca con el idioma de la compañía.
 
-**Un usuario que ya existía recibió un aviso en el idioma de la compañía.**
-Todavía no ha iniciado sesión desde esta fase, así que no tiene idioma guardado. Se le llena solo la próxima vez que entre.
+**El selector «Idioma de los avisos» sale apagado.**
+Su rol no tiene `clients.update`. Pídale al administrador de la compañía que lo cambie o que le dé el permiso.
+
+**¿Pueden quedar usuarios, choferes o clientes sin idioma?**
+No. Desde la F2b todos tienen `es` o `en`: lo que ya existía se llenó con `db-update` (sección 6) y lo nuevo nace con el que se le dé o con el de la compañía.
+
+**Creé un usuario y no sé qué idioma tiene.**
+El que dejó en el campo **Idioma** del alta. Si no lo tocó, el de la compañía (el campo salía ya escogido). La persona lo cambia después con su selector.
+
+**Cambié el «Idioma por defecto» de la compañía y los usuarios de antes siguen igual.**
+Es lo esperado: ese idioma lo toman solo las personas, choferes y clientes **nuevos**. Cada persona conserva el suyo.
+
+**Un usuario que ya existía recibió un aviso en un idioma que no es el suyo.**
+`db-update` le puso el idioma de su cliente o de su compañía (sección 6) porque no tenía uno elegido. Que lo cambie con su selector.
 
 **Elegí un idioma y no pasó nada en mi cuenta.**
 Si no hay red al elegir, el cambio queda pendiente y se manda solo cuando haya red y en el siguiente cambio o inicio de sesión. La pantalla ya cambió, no hay nada que repetir.

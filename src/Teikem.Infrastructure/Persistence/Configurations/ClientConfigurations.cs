@@ -23,7 +23,7 @@ public sealed class ClientConfiguration : IEntityTypeConfiguration<Client>
         b.Property(c => c.OrderNumberFormat).HasMaxLength(40);
         b.Property(c => c.InvoiceNumberFormat).HasMaxLength(40);
         b.Property(c => c.PackageNumberFormat).HasMaxLength(40);
-        b.Property(c => c.NoticeLang).HasMaxLength(2);   // Lote 116
+        b.Property(c => c.NoticeLang).HasColumnType("varchar(2)").IsRequired();   // Lote 116; 2026-12-02: VARCHAR(2) NOT NULL DEFAULT 'es' (CHECK CK_Client_NoticeLang en el SQL)
         b.Property(c => c.MerchantRegistration).HasMaxLength(50);   // Lote 222
         b.Property(c => c.ShippingMode).HasColumnType("varchar(10)");
         b.Property(c => c.ShippingCharge).HasColumnType("decimal(18,2)");

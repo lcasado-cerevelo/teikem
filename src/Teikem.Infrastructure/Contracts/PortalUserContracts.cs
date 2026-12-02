@@ -12,7 +12,9 @@ public sealed record PortalUserDto(int Id, Guid ClientPublicId, string Email, st
     string Status, string StatusLabel, DateTime? LastLoginUtc, bool IsActive, bool HasUser, bool HasPassword, int ClientsCount);
 
 /// <summary>Invitación: correo, nombre opcional y rol de portal (código de LookupDomains.PortalRole).</summary>
-public sealed record PortalInviteRequest(string Email, string? FullName, string Role);
+/// <summary>PreferredLang (2026-12-02): idioma de la cuenta nueva del portal («es»/«en»; null o vacío = el del cliente, Client.NoticeLang; otro valor → 400).
+/// Si la persona ya tiene cuenta del portal, su idioma no se toca.</summary>
+public sealed record PortalInviteRequest(string Email, string? FullName, string Role, string? PreferredLang = null);
 
 /// <summary>
 /// Resultado de invitar/reenviar. InviteToken solo viaja con Portal:ReturnInviteTokenInResponse=true (Development/smoke).

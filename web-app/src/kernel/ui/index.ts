@@ -139,6 +139,8 @@ export {
   IconWarehouse,
 } from './screenIcons'
 export type { QBoxProps } from './QBox'
+export { LangChoice, asLangCode, useLangChoice } from './LangChoice'
+export type { LangChoiceProps, LangCode } from './LangChoice'
 export { SearchMultiSelect, SearchSelect } from './SearchSelect'
 export type { SearchMultiSelectProps, SearchSelectProps } from './SearchSelect'
 export { SearchMultiSelectInput } from './SearchMultiSelectInput'

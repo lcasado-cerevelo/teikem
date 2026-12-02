@@ -80,6 +80,7 @@ public sealed class PortalUserService(
         var tenantId = ((TenantContext)tenant).RequireTenantId();
         var email = NormalizeEmail(req.Email);
         var fullName = OptionalText(req.FullName, "fullName", 150);
+        var explicitLang = PreferredLanguageService.Optional(req.PreferredLang, "preferredLang");   // 2026-12-02: sin él, el del cliente
         if (string.IsNullOrWhiteSpace(req.Role)) throw new ValidationException("role", "El rol de portal es obligatorio.");
         var roleId = await lookups.GetIdAsync(LookupDomains.PortalRole, req.Role.Trim(), ct); // 404 si el código no existe
         if ((locationId is not null) != string.Equals(req.Role.Trim(), PortalRoles.Consignee, StringComparison.OrdinalIgnoreCase)) throw new ValidationException("role", ConsigneeRoleMessage);
@@ -121,6 +122,8 @@ public sealed class PortalUserService(
                     {
                         UserName = email, Email = email, FullName = fullName, UserKindLookupId = portalKindId,
                         DefaultTenantId = tenantId, IsActive = true, EmailConfirmed = false,
+                        // 2026-12-02 (Luis): nace con el idioma que se le dé; si no, el del cliente (Client.NoticeLang); si no, el de la compañía
+                        PreferredLang = await PreferredLanguageService.ForNewPersonAsync(db, explicitLang, tenantId, client.ClientId, ct2),
                     };
                     var created = await users.CreateAsync(account);
                     if (!created.Succeeded) ThrowIdentityErrors(created, "email");

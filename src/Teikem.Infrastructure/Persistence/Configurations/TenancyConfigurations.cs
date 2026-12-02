@@ -13,7 +13,7 @@ public sealed class ApplicationUserConfiguration : IEntityTypeConfiguration<Appl
         b.ToTable("AspNetUsers");
         b.Property(u => u.FullName).HasMaxLength(150);
         b.Property(u => u.PhoneNumber).HasMaxLength(50);
-        b.Property(u => u.PreferredLang).HasMaxLength(2);   // 2026-12-02 mensajes bilingües F2 (CHECK CK_AspNetUsers_PreferredLang en el SQL)
+        b.Property(u => u.PreferredLang).HasMaxLength(2).IsRequired();   // 2026-12-02 mensajes bilingües: NVARCHAR(2) NOT NULL DEFAULT 'es' (CHECK CK_AspNetUsers_PreferredLang en el SQL)
         b.HasOne(u => u.DefaultTenant).WithMany().HasForeignKey(u => u.DefaultTenantId);
         b.HasOne(u => u.UserKind).WithMany().HasForeignKey(u => u.UserKindLookupId);
         b.HasMany(u => u.Memberships).WithOne(m => m.User).HasForeignKey(m => m.UserId);

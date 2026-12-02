@@ -231,19 +231,22 @@ public class ConsigneeMessagingTests
     // ---------------------------------------------------------------- aviso por correo al cliente (Lote 117e)
 
     [Fact]
-    public async Task The_email_to_the_client_follows_the_client_language_then_the_company_language()
+    public async Task The_email_to_the_client_follows_the_client_language_not_the_company_language()
     {
         await using var w = await WorldAsync();
         var config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { [ConsigneeMessagingService.BaseUrlKey] = "https://app.example.com" }).Build();
         var svc = new ConsigneeMessagingService(w.F.Db, w.F.Tenant, w.Mail, config, new LanguageResolver(w.F.Db, w.F.Tenant));
-        // cliente sin idioma propio y compañía en inglés → correo en inglés (antes salía en español)
-        (await w.F.Db.Tenants.IgnoreQueryFilters().SingleAsync(x => x.TenantId == WmsFixture.TenantId)).DefaultLangCode = "en";
+        // Nota (2026-12-02, Luis: «nadie se queda sin idioma»): Client.NoticeLang ya no puede quedar vacío, así que el caso «cliente sin idioma → el de la
+        // compañía» de F2 ya no existe; se prueba que manda el idioma del cliente en los dos sentidos.
+        // cliente en inglés y compañía en español → correo en inglés
+        (await w.F.Db.Clients.IgnoreQueryFilters().SingleAsync(c => c.ClientId == ClientA)).NoticeLang = "en";
         await w.F.Db.SaveChangesAsync();
         w.AsConsignee(TiendaUser, ClientA, LocTienda);
         await svc.SendAsConsigneeAsync(Say("Hello"), default);
         Assert.Contains("wrote to you", w.Mail.Sent[0].Subject);
         // el cliente escoge español → español aunque la compañía esté en inglés
         w.Mail.Sent.Clear();
+        (await w.F.Db.Tenants.IgnoreQueryFilters().SingleAsync(x => x.TenantId == WmsFixture.TenantId)).DefaultLangCode = "en";
         (await w.F.Db.Clients.IgnoreQueryFilters().SingleAsync(c => c.ClientId == ClientA)).NoticeLang = "es";
         await w.F.Db.SaveChangesAsync();
         w.AsConsignee(ColmadoUser, ClientA, LocColmado);   // otra conversación: en la misma ya hay un aviso sin leer

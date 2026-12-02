@@ -232,7 +232,9 @@ public class AuthEmailsBilingualTests
     private static async Task SetAsync(WmsFixture f, int userId, string? preferredLang = null, string? tenantLang = null)
     {
         var u = await f.Db.Users.IgnoreQueryFilters().SingleAsync(x => x.Id == userId);
-        u.PreferredLang = preferredLang;
+        // Nota (2026-12-02, Luis: «nadie se queda sin idioma»): la columna ya es NOT NULL; «sin preferencia» (null en los casos) se siembra como un dato
+        // inconsistente (vacío) para seguir probando la cadena de respaldo del resolver.
+        u.PreferredLang = preferredLang ?? string.Empty;
         if (tenantLang is not null) (await f.Db.Tenants.IgnoreQueryFilters().SingleAsync(t => t.TenantId == WmsFixture.TenantId)).DefaultLangCode = tenantLang;
         await f.Db.SaveChangesAsync();
         f.Db.ChangeTracker.Clear();
@@ -360,7 +362,7 @@ public class AuthEmailsBilingualTests
         var client = await f.AddClientAsync("AXC");   // AddClientAsync deja la entidad suelta: se cambia la fila guardada
         var row = await f.Db.Clients.IgnoreQueryFilters().SingleAsync(c => c.ClientId == client.ClientId);
         row.Name = "AxisCare";
-        row.NoticeLang = clientLang;
+        row.NoticeLang = clientLang ?? string.Empty;   // «cliente sin idioma» = dato inconsistente (la columna es NOT NULL desde 2026-12-02)
         await f.Db.SaveChangesAsync();
         f.Db.ChangeTracker.Clear();
         RequestIn(f, inviterLang);

@@ -17,6 +17,8 @@ namespace Teikem.Tests;
 /// sobre una base en memoria: (1) lo lee quien pide → el idioma de la petición; (2) y (3) lo lee otra persona o nadie está conectado → el idioma
 /// guardado del destinatario, el del cliente si el destinatario es un cliente, el de la compañía y, si no, español; (4) correos de autenticación →
 /// el navegador si la persona lo pide para sí, el del destinatario si lo dispara otra (nunca el de quien lo dispara).
+/// Nota (2026-12-02, decisión de Luis «nadie se queda sin idioma»): las columnas ya son NOT NULL DEFAULT 'es', así que «sin idioma» solo puede ser un
+/// dato inconsistente; aquí se siembra como texto vacío (el null de antes) y la cadena de respaldo del resolver se sigue probando igual.
 /// </summary>
 public sealed class PreferredLanguageTests
 {
@@ -48,13 +50,13 @@ public sealed class PreferredLanguageTests
     }
 
     private static ApplicationUser User(int id, string? lang, int? defaultTenant)
-        => new() { Id = id, UserName = $"u{id}", Email = $"u{id}@pruebas.invalid", PreferredLang = lang, DefaultTenantId = defaultTenant, IsActive = true };
+        => new() { Id = id, UserName = $"u{id}", Email = $"u{id}@pruebas.invalid", PreferredLang = lang ?? string.Empty, DefaultTenantId = defaultTenant, IsActive = true };
 
     private static Client Client(int id, int tenantId, string? noticeLang)
-        => new() { ClientId = id, PublicId = Guid.NewGuid(), TenantId = tenantId, Code = $"C{id}", Name = $"Cliente {id}", StatusCodeId = 1, IsActive = true, NoticeLang = noticeLang };
+        => new() { ClientId = id, PublicId = Guid.NewGuid(), TenantId = tenantId, Code = $"C{id}", Name = $"Cliente {id}", StatusCodeId = 1, IsActive = true, NoticeLang = noticeLang ?? string.Empty };
 
     private static Driver Driver(int id, int tenantId, int? userId, string? lang)
-        => new() { DriverId = id, TenantId = tenantId, EmployeeCode = $"D{id}", FullName = $"Chofer {id}", UserId = userId, PreferredLang = lang, StatusCodeId = 1, IsActive = true };
+        => new() { DriverId = id, TenantId = tenantId, EmployeeCode = $"D{id}", FullName = $"Chofer {id}", UserId = userId, PreferredLang = lang ?? string.Empty, StatusCodeId = 1, IsActive = true };
 
     // ---------------------------------------------------------------- reglas puras
 

@@ -44,14 +44,14 @@ vuelve a lo guardado; cambiar de pestaña sin guardar descarta el borrador de es
 ![General](img/f9-general.png)
 
 - **Datos de la compañía.** *Nombre* (solo lectura: "El nombre lo cambia el equipo de Teikem."), *Razón social*, *ID fiscal
-  (EIN)* e *Idioma por defecto* (Español / English: el idioma con que entra cada usuario nuevo; no cambia fechas ni moneda).
+  (EIN)* e *Idioma por defecto* (Español / English: el idioma de las personas y clientes sin idioma propio y el que toma cada usuario nuevo; no cambia fechas ni moneda; ver [capítulo 60](../60-idioma-preferido.md)).
   Guardar → `PUT /api/v1/tenant/settings` con esos tres campos; aviso "Ajustes guardados". Un texto vacío borra el valor.
 - **Seguridad.** La política de MFA, la reautenticación y la duración de las sesiones están en Seguridad y auditoría (botón
   **Abrir Seguridad y auditoría**); no se repiten aquí.
 
 | Campo | Regla | Mensaje | Dónde |
 |---|---|---|---|
-| Idioma por defecto | código de 2 letras | "Código de idioma de 2 letras." | Servidor, 400 (la pantalla solo ofrece es/en) |
+| Idioma por defecto | solo es o en (desde 2026-12-02) | "El idioma debe ser «es» (español) o «en» (inglés)." | Servidor, 400 (la pantalla solo ofrece es/en) |
 
 ## 3. Región y formatos
 

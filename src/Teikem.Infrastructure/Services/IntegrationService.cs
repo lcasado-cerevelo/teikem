@@ -595,6 +595,7 @@ public sealed class IntegrationService(
         {
             UserName = email, Email = email, FullName = IntegrationRules.ServiceUserName(integrationName), UserKindLookupId = kindId, DefaultTenantId = tenantId, IsActive = true,
             OnboardingRequired = false, MustChangePassword = false, EmailConfirmed = true, EmailVerifiedUtc = DateTime.UtcNow,
+            PreferredLang = await PreferredLanguageService.OfTenantAsync(db, tenantId, ct),   // 2026-12-02: el idioma de la compañía
         };
         var created = await users.CreateAsync(user);   // sin contraseña: no puede iniciar sesión
         if (!created.Succeeded) throw new ValidationException("name", string.Join(" ", created.Errors.Select(e => e.Description)));

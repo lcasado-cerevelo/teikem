@@ -64,7 +64,7 @@ public sealed class DriverConfiguration : IEntityTypeConfiguration<Driver>
         b.Property(d => d.PublicId).HasDefaultValueSql("NEWID()").ValueGeneratedOnAdd();
         b.Property(d => d.EmployeeCode).HasMaxLength(30).IsRequired();
         b.Property(d => d.FullName).HasMaxLength(150).IsRequired();
-        b.Property(d => d.PreferredLang).HasMaxLength(2);   // 2026-12-02 mensajes bilingües F2 (CHECK CK_Driver_PreferredLang en el SQL)
+        b.Property(d => d.PreferredLang).HasMaxLength(2).IsRequired();   // 2026-12-02 mensajes bilingües: NVARCHAR(2) NOT NULL DEFAULT 'es' (CHECK CK_Driver_PreferredLang en el SQL)
         b.Property(d => d.RowVersion).IsRowVersion();
 
         // 'Código' del chofer: irrepetible por compañía, aunque el otro esté dado de baja (sin filtro).

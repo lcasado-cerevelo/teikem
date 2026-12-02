@@ -79,6 +79,7 @@ public sealed class UserAdminService(TeikemDbContext db, UserManager<Application
         if (string.IsNullOrWhiteSpace(req.Email)) throw new ValidationException("email", "El correo es obligatorio.");
         var kindCode = (req.UserKind ?? UserKinds.Internal).ToUpperInvariant();
         if (kindCode == UserKinds.Portal) throw new ValidationException("userKind", "Los usuarios de portal se administran desde el expediente del cliente (Lote 2).");
+        var explicitLang = PreferredLanguageService.Optional(req.PreferredLang, "preferredLang");   // 2026-12-02: sin él, el de la compañía activa
         var kindId = await lookups.GetIdAsync(LookupDomains.UserKind, kindCode, ct);
         var activeId = await db.StatusCodes.AsNoTracking().Where(s => s.Entity == StatusDomains.MembershipStatus && s.InternalCode == MembershipStatuses.Active).Select(s => (int?)s.StatusCodeId).FirstOrDefaultAsync(ct) ?? throw new NotFoundException($"Estatus {StatusDomains.MembershipStatus}", MembershipStatuses.Active);
 
@@ -104,7 +105,8 @@ public sealed class UserAdminService(TeikemDbContext db, UserManager<Application
         string? temp = null;
         if (user is null)
         {
-            user = new ApplicationUser { UserName = req.Email.Trim(), Email = req.Email.Trim(), FullName = req.FullName?.Trim(), UserKindLookupId = kindId, DefaultTenantId = tenantId, IsActive = true, EmailConfirmed = false };
+            user = new ApplicationUser { UserName = req.Email.Trim(), Email = req.Email.Trim(), FullName = req.FullName?.Trim(), UserKindLookupId = kindId, DefaultTenantId = tenantId, IsActive = true, EmailConfirmed = false,
+                PreferredLang = await PreferredLanguageService.ForNewPersonAsync(db, explicitLang, tenantId, null, ct) };
             temp = string.IsNullOrEmpty(req.Password) ? GenerateTemporaryPassword() : null;
             var result = await users.CreateAsync(user, req.Password ?? temp!);
             if (!result.Succeeded) throw new ValidationException("password", string.Join(" ", result.Errors.Select(e => e.Description)));
@@ -283,7 +285,7 @@ public sealed class UserAdminService(TeikemDbContext db, UserManager<Application
         var tenantName = tenant.TenantId is null ? null : await db.Tenants.AsNoTracking().IgnoreQueryFilters().Where(t => t.TenantId == tenant.TenantId).Select(t => t.Name).FirstOrDefaultAsync(ct);
         var tenantPublicId = tenant.TenantId is null ? (Guid?)null : await db.Tenants.AsNoTracking().IgnoreQueryFilters().Where(t => t.TenantId == tenant.TenantId).Select(t => (Guid?)t.PublicId).FirstOrDefaultAsync(ct);
         return new MeDto(user.Id, user.FullName, user.Email, user.IsPlatformAdmin, tenant.TenantId, tenantName, tenant.Lang, memberships, perms, enabled,
-            await GetDataScopesAsync(userId, ct), user.TwoFactorEnabled, tenant.Aal2VerifiedAtUtc, tenantPublicId, Teikem.Domain.Common.PreferredLanguageRules.Normalize(user.PreferredLang));
+            await GetDataScopesAsync(userId, ct), user.TwoFactorEnabled, tenant.Aal2VerifiedAtUtc, tenantPublicId, Teikem.Domain.Common.PreferredLanguageRules.Pick(user.PreferredLang));
     }
 
     /// <summary>Miembro del tenant activo y cuenta interna: una cuenta de portal (aunque tuviera una membresía espuria) responde 404 desde estas pantallas.</summary>

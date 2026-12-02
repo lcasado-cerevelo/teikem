@@ -30,7 +30,7 @@ export function LanguageSelector() {
 
 const styles = StyleSheet.create({
   row: { flexDirection: 'row', justifyContent: 'center', gap: spacing.sm },
-  pill: { minHeight: 40, minWidth: 56, paddingHorizontal: spacing.md, borderRadius: radius.md, borderWidth: 1, borderColor: colors.line, justifyContent: 'center', alignItems: 'center' },
+  pill: { minHeight: 44, minWidth: 56, paddingHorizontal: spacing.md, borderRadius: radius.md, borderWidth: 1, borderColor: colors.line, justifyContent: 'center', alignItems: 'center' },
   pillActive: { backgroundColor: colors.brand, borderColor: colors.brand },
   text: { color: colors.muted, fontSize: fontSize.message, fontWeight: '700' },
   textActive: { color: colors.onStrong },

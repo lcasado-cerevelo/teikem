@@ -7,11 +7,11 @@ import { useMemo, useRef, useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { Can, useCan, useModule } from '../../kernel/access'
 import { applyProblemDetails } from '../../kernel/api/problem'
-import { useLookups } from '../../kernel/catalogs'
+import { useLookups, useTenantSettings } from '../../kernel/catalogs'
 import { StatusChip } from '../../kernel/catalogs'
 import { useFormat } from '../../kernel/format'
 import { useT } from '../../kernel/i18n'
-import { ConfirmDialog, DataTable, type DataColumn, EmptyState, Field, Panel, Select, Spinner, TextInput, toast, useElementWidth } from '../../kernel/ui'
+import { ConfirmDialog, DataTable, type DataColumn, EmptyState, Field, LangChoice, Panel, Select, Spinner, TextInput, toast, useElementWidth, useLangChoice } from '../../kernel/ui'
 import { IconKey } from '../../kernel/ui/actionIcons'
 import { lookupOptions } from './contractRules'
 import { FormModal } from './contractUi'
@@ -37,8 +37,11 @@ import type { ClientDetail } from './clientRules'
 
 const FORM_ID = 'portal-invite'
 
-function InviteModal({ clientPublicId, initial, open, onClose }: { clientPublicId: string; initial: InviteValues; open: boolean; onClose: () => void }) {
+function InviteModal({ clientPublicId, clientLang, initial, open, onClose }: { clientPublicId: string; clientLang: string | null | undefined; initial: InviteValues; open: boolean; onClose: () => void }) {
   const t = useT()
+  // el idioma por omisión de la cuenta nueva es el del cliente (el servidor lo pone igual si no se manda)
+  const { data: tenant } = useTenantSettings(open)
+  const lang = useLangChoice(clientLang ?? tenant?.defaultLangCode)
   const f = useFormat()
   const { invite } = usePortalMutations(clientPublicId)
   const { data: allRoles = [] } = useLookups(PORTAL_ROLE_DOMAIN)
@@ -66,7 +69,7 @@ function InviteModal({ clientPublicId, initial, open, onClose }: { clientPublicI
       onClose={onClose}
       form={form}
       onSubmit={async (v) => {
-        const result = await invite.mutateAsync(buildInviteRequest(v))
+        const result = await invite.mutateAsync({ ...buildInviteRequest(v), ...(lang.request ? { preferredLang: lang.request } : {}) })
         toast.success(inviteMessage(t, f.dateTime, result))
         onClose()
       }}
@@ -81,6 +84,7 @@ function InviteModal({ clientPublicId, initial, open, onClose }: { clientPublicI
       <Field name="role" label={t('clients.portal.role')} required>
         <Select options={lookupOptions(roles, initial.role)} placeholder={t('clients.portal.chooseRole')} />
       </Field>
+      <LangChoice id="portal-invite-lang" label={t('clients.portal.langLabel')} value={lang.value} onChange={lang.setChosen} help={t('clients.portal.langHelp')} />
     </FormModal>
   )
 }
@@ -202,7 +206,7 @@ export function ClientPortalPanel({ client }: { client: ClientDetail }) {
         )}
       </div>
 
-      <InviteModal key={inviting ? `invite-${inviting.email}` : 'closed'} clientPublicId={publicId} initial={inviting ?? emptyInvite()} open={inviting !== null} onClose={() => setInviting(null)} />
+      <InviteModal key={inviting ? `invite-${inviting.email}` : 'closed'} clientPublicId={publicId} clientLang={client.noticeLang} initial={inviting ?? emptyInvite()} open={inviting !== null} onClose={() => setInviting(null)} />
       <ConfirmDialog
         open={confirm !== null}
         tone={confirm?.kind === 'remove' ? 'danger' : 'flow'}

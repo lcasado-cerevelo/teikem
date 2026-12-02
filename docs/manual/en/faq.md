@@ -301,7 +301,7 @@ Each row of `GET /api/v1/audit/changes` (or of "activity") carries a `correlatio
 
 ### Company settings
 
-**What does "2-letter language code."? / "Invalid mask (1-127)."? / "Must be ≥ 1."? / "The reauthentication window must be 15, 30 or 60 minutes."? / "Between 1 and 365 days." mean?**
+**What does "Invalid mask (1-127)."? / "Must be ≥ 1."? / "The reauthentication window must be 15, 30 or 60 minutes."? / "Between 1 and 365 days." mean?**
 The value you sent for that setting is outside the allowed range. Check the limit indicated in the message.
 
 **What does "BrandingJson is not valid JSON."? / "BrandingJson too large (logos go to blob storage)." mean?**
@@ -3940,7 +3940,7 @@ Core modules are always on; the screen marks them "Core — always on" and does 
 The default maximum stops per route has to be 1 or more. The screen warns beforehand with "Must be 1 or more.".
 
 **What does "2-letter language code." mean? (400)**
-The default language must be a 2-letter code (`es`, `en`). The screen only offers Español and English.
+It was the message from before 2026-12-02. Today the company's default language can only be `es` or `en` and the error is «El idioma debe ser «es» (español) o «en» (inglés).» (see «Preferred language (F2)»). The screen only offers Español and English.
 
 **What does "BrandingJson is not valid JSON." or "BrandingJson too large (logos go to blob storage)." mean?**
 They were the messages from before batch 19. Today the branding is validated with its own rules (size of 4096 characters, known fields,
@@ -14126,16 +14126,44 @@ On the sign-in screen (ES and EN buttons, when choosing the company and when cho
 If an administrator triggered the email (portal invitation, two-step verification reset), it comes out in the language **saved in your account**, which may differ from the screen you use today. Choose the language with the selector and the next ones will come out in that one. If you requested the email yourself (reset password, verification code), it comes out in the language of your screen at that moment.
 
 **I am an administrator, I invited someone and the email came out in a language different from mine.**
-That is on purpose: the language of whoever triggers it is never used. The invitation comes out in the recipient's language (their saved language; if none, the client's; otherwise the company's).
+That is on purpose: the language of whoever triggers it is never used. The invitation comes out in the recipient's language (their saved language; a new portal account is born with the one chosen when inviting them or, if none, the client's).
 
 **I asked for a password reset from an integration and the email came out in Spanish although my account saves English.**
 When you request the email for yourself, the language of the request is used, and a request with neither `Accept-Language` nor `X-Lang` is Spanish. Send `Accept-Language: en` or `X-Lang: en`. The screens always send it.
 
 **How do I make a client's summaries come out in English?**
-With the client's «Language of the notices»: the client changes it in the portal (Settings → Notices to my consignees → Set up notices). If it is empty, the company's language applies (System → Tenant settings → General → «Default language»). Staff have no screen to change a client's language.
+Open the client record, «Client notifications» panel, and choose **English** in «Language of notices» (needs `clients.update`; it is saved as you choose it). The client can also change it in the portal (Settings → Notices to my consignees → Set up notices). A new client starts with the company's language (System → Tenant settings → General → «Default language»).
 
-**A user who already existed received a notice in the company's language.**
-They have not signed in since phase F2, so they have no saved language. It fills itself the next time they sign in (or when their session is renewed).
+**An existing user received a notice in a language that is not theirs.**
+Since F2b, `db-update` gave them their client's or their company's language because they had none chosen. They change it with the selector of their screen.
 
 **Are emails already sent or notices already saved translated?**
 No: what is saved stays in the language in which it was written.
+
+### Language for everyone (F2b)
+
+Chapter: [60 — Preferred language](60-idioma-preferido.md), sections 2b, 5 and 6. Since 2026-12-02 every person, driver, client and company has a language (`es` or `en`).
+
+**What does «El idioma debe ser «es» (español) o «en» (inglés).» mean when creating a user, an invitation, a driver, a client or a company? (HTTP 400)**
+In the field `preferredLang` (user, portal invitation, driver), `noticeLang` (client) or `defaultLangCode` (company) a value that is neither `es` nor `en` was sent. The message comes in `errors.<field>`. It should not appear from the screens: the **Language** field only offers Español and English. If you use the API, send `es` or `en` (or leave the field out, and the company's is used). English: «The language must be "es" (Spanish) or "en" (English).»
+
+**What does «No tiene permiso para esta acción.» (403) mean when changing a client's «Language of notices»?**
+Changing `noticeLang` is part of editing the client and requires `clients.update` (module `CATALOG`). Ask the company administrator to change it or to give you the permission. Someone who only reads clients sees the selector disabled. English: «You do not have permission for this action.»
+
+**How do I change a client's notice language from staff?**
+Client record → «Client notifications» panel → «Language of notices» selector. It is saved as you choose it («Notice language saved.» appears) and stays in the client's audit log. The company administrator and the platform administrator can do it (with `clients.update`). The client can also change it in their portal.
+
+**Are there users, drivers or clients without a language?**
+No. The language is mandatory. What already existed was filled by `db-update` (the portal client's, the default company's or the user's first company's; for drivers and clients, their company's; if nothing applies, Spanish). What is created now is born with the one given or the company's.
+
+**I created a new user, in which language do they receive their emails?**
+In the one of the **Language** field of the sign-up form. It comes already chosen with the company's (in the portal invitation, the client's); if you do not touch it, that is the one saved. If the email already belonged to a person, their language is not touched. The person changes it afterwards with their selector; nobody else changes it for them.
+
+**I signed in and the screen came out in a language different from my account's.**
+On screen, what was chosen in that browser or device rules. The account's language only starts a browser that has no choice and is used for emails and notices.
+
+**I changed the company's «Default language» and nothing changed for the earlier users.**
+That is expected: it is taken only by people, drivers and clients created afterwards. What already exists keeps its language.
+
+**How do I change the language of a driver who has no user?**
+There is no screen or endpoint yet: it is only given when creating them (**Language** field of «New driver»). If they have a user, the user's language rules, which they change with their selector.

@@ -1140,7 +1140,12 @@
         "failed": "{n} failed",
         "empty": "No notice has been sent to this client yet."
       },
-      "documentExpiringNote": "Email only, and only if the company has it turned on (Settings → Operations → Expiry notices). Turn it off here if this client should not receive it."
+      "documentExpiringNote": "Email only, and only if the company has it turned on (Settings → Operations → Expiry notices). Turn it off here if this client should not receive it.",
+      "lang": {
+        "label": "Language of notices",
+        "help": "The language of the emails and notices this client receives. The client can change it in their portal, and staff with permission to edit clients can too.",
+        "saved": "Notice language saved."
+      }
     },
     "portal": {
       "title": "Portal users",
@@ -1190,7 +1195,9 @@
         "emailInvalid": "Invalid email.",
         "max": "At most {max} characters.",
         "roleRequired": "The portal role is required."
-      }
+      },
+      "langLabel": "Language",
+      "langHelp": "If you do not change it, the new account takes the client language."
     },
     "quote": {
       "help": "Works out what a shipment for this client would cost with the rates of its current contract. It does not create any shipment.",
@@ -1802,7 +1809,9 @@
       "titleRequired": "Enter the notice title.",
       "titleMax": "Maximum {max} characters.",
       "bodyMax": "Maximum {max} characters."
-    }
+    },
+    "langLabel": "Language",
+    "langHelp": "If you do not change it, the driver takes the company language."
   },
   "fleet": {
     "title": "Fleet and maintenance",
@@ -3322,6 +3331,10 @@
       "expiredTitle": "The document has expired.",
       "noneTitle": "The document has no expiry date.",
       "supersededTitle": "Another document of the same type expires later; this one no longer counts."
+    },
+    "lang": {
+      "es": "Español",
+      "en": "English"
     }
   },
   "examples": {
@@ -8367,7 +8380,9 @@
           "saved": "Messaging saved."
         },
         "kindDriver": "Driver (app only)",
-        "driverHint": "An app-only driver signs in only in the driver app: the web rejects them. Link them to their record in Lists → Drivers (in every company where they work)."
+        "driverHint": "An app-only driver signs in only in the driver app: the web rejects them. Link them to their record in Lists → Drivers (in every company where they work).",
+        "langLabel": "Language",
+        "langHelp": "If you do not change it, the person signs in with the company language."
       },
       "pin": {
         "assignTitle": "Set PIN — {name}",
@@ -8618,7 +8633,7 @@
         "legalLabel": "Legal name",
         "taxLabel": "Tax ID (EIN)",
         "langLabel": "Default language",
-        "langHint": "The language each new user starts with; anyone can change it in their account. It does not change dates or currency: that is set in Region & formats.",
+        "langHint": "The language of people and clients who do not have their own, and the one each new user gets when none is given; anyone can change theirs. It does not change dates or currency: that is set in Region and formats.",
         "langs": {
           "es": "Español",
           "en": "English"

@@ -472,16 +472,15 @@ public sealed class ConsigneeNoticeTests
     // Mensajes bilingües F2 (§6.4): el aviso al consignatario se guarda con el idioma del cliente y, si el cliente no escogió, con el de la compañía
     // (antes el aviso de alta caía a «es» sin mirar la compañía), nunca con el de quien lo dispara
     [Fact]
-    public async Task Without_a_client_language_the_consignee_notices_follow_the_company_not_whoever_triggers_them()
+    public async Task The_consignee_notices_follow_the_client_language_not_the_company_nor_whoever_triggers_them()
     {
+        // Nota (2026-12-02, Luis: «nadie se queda sin idioma»): Client.NoticeLang ya es NOT NULL, así que el caso «cliente sin idioma → el de la compañía»
+        // de F2 ya no existe (un cliente nuevo nace con el idioma de la compañía). Se prueba que manda el del cliente frente a la compañía y a la pantalla.
         var x = await NewWorldAsync();
         await using var _ = x.F;
-        (await x.F.Db.Tenants.IgnoreQueryFilters().AsTracking().SingleAsync(t => t.TenantId == WmsFixture.TenantId)).DefaultLangCode = "en";
-        await x.F.Db.SaveChangesAsync();
-        x.F.Db.ChangeTracker.Clear();
         x.F.Tenant.Lang = "es";   // la pantalla de quien marca está en español: no cuenta
 
-        Assert.Equal("en", (await x.Svc.SetSettingsAsync(new ConsigneeNoticeSettingsRequest(true, null), default)).Lang);
+        Assert.Equal("en", (await x.Svc.SetSettingsAsync(new ConsigneeNoticeSettingsRequest(true, "en"), default)).Lang);   // compañía en español, cliente en inglés
         await x.Svc.SetConsigneeAsync(x.Consignee.PublicId, Mark(), default);
         Assert.Equal("en", (await x.F.Db.ConsigneeNotices.AsNoTracking().SingleAsync(n => n.Kind == ConsigneeNoticeKinds.Consent)).Lang);
         var o = await OrderAsync(x);
@@ -489,7 +488,10 @@ public sealed class ConsigneeNoticeTests
         await Record(x, o, "IN_TRANSIT");
         Assert.Equal("en", (await x.F.Db.ConsigneeNotices.AsNoTracking().SingleAsync()).Lang);
 
-        // el cliente escoge español: gana sobre la compañía
+        // el cliente escoge español con la compañía en inglés: gana el cliente
+        (await x.F.Db.Tenants.IgnoreQueryFilters().AsTracking().SingleAsync(t => t.TenantId == WmsFixture.TenantId)).DefaultLangCode = "en";
+        await x.F.Db.SaveChangesAsync();
+        x.F.Db.ChangeTracker.Clear();
         await Enable(x, "es");
         await ClearNoticesAsync(x);
         await Record(x, o, "DELIVERED");

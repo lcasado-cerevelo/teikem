@@ -66868,6 +66868,10 @@
           },
           "contract": {
             "$ref": "#/components/schemas/ClientInitialContractRequest"
+          },
+          "noticeLang": {
+            "type": "string",
+            "nullable": true
           }
         },
         "additionalProperties": false
@@ -67082,6 +67086,10 @@
           },
           "chainIsActive": {
             "type": "boolean"
+          },
+          "noticeLang": {
+            "type": "string",
+            "nullable": true
           }
         },
         "additionalProperties": false
@@ -67784,6 +67792,10 @@
           },
           "requireOrderSignature": {
             "type": "boolean",
+            "nullable": true
+          },
+          "noticeLang": {
+            "type": "string",
             "nullable": true
           }
         },
@@ -73941,6 +73953,10 @@
           "userId": {
             "type": "integer",
             "format": "int32",
+            "nullable": true
+          },
+          "preferredLang": {
+            "type": "string",
             "nullable": true
           }
         },
@@ -87688,6 +87704,10 @@
             "nullable": true
           },
           "role": {
+            "type": "string",
+            "nullable": true
+          },
+          "preferredLang": {
             "type": "string",
             "nullable": true
           }
@@ -109710,6 +109730,10 @@
               "type": "integer",
               "format": "int32"
             },
+            "nullable": true
+          },
+          "preferredLang": {
+            "type": "string",
             "nullable": true
           }
         },

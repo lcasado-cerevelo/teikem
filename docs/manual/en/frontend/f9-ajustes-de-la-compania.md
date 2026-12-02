@@ -44,14 +44,14 @@ goes back to what was saved; switching tabs without saving discards that tab's d
 ![General](img/f9-general.png)
 
 - **Company details.** *Name* (read-only: "The name is changed by the Teikem team."), *Legal name*, *Tax ID
-  (EIN)* and *Default language* (Español / English: the language each new user signs in with; it does not change dates or currency).
+  (EIN)* and *Default language* (Español / English: the language of people and clients without their own and the one each new user takes; it does not change dates or currency; see [chapter 60](../60-idioma-preferido.md)).
   Save → `PUT /api/v1/tenant/settings` with those three fields; notice "Settings saved". An empty text clears the value.
 - **Security.** The MFA policy, re-authentication and session duration are in Security & audit (button
   **Open Security & audit**); they are not repeated here.
 
 | Field | Rule | Message | Where |
 |---|---|---|---|
-| Default language | 2-letter code | "2-letter language code." | Server, 400 (the screen only offers es/en) |
+| Default language | only es or en (since 2026-12-02) | "The language must be \"es\" (Spanish) or \"en\" (English)." | Server, 400 (the screen only offers es/en) |
 
 ## 3. Region & formats
 

@@ -99,7 +99,9 @@ public sealed class ProvisioningService(TeikemDbContext db, UserManager<Applicat
         var hasAdmin = !string.IsNullOrWhiteSpace(req.AdminEmail);
         if (hasAdmin && string.IsNullOrWhiteSpace(req.AdminFullName)) throw new ValidationException("adminFullName", "El nombre del administrador es obligatorio.");
         // Región y formatos (2026-10): se valida antes de tocar la base; la compañía nace con los valores de su región (PR por defecto).
-        var t = new Tenant { Name = req.Name.Trim(), LegalName = req.LegalName, TaxId = req.TaxId, DefaultLangCode = (req.DefaultLangCode ?? "es").ToLowerInvariant() };
+        // 2026-12-02 (Luis): toda compañía tiene idioma; se pide al crearla («es» por omisión) y solo puede ser «es» o «en» (400 bilingüe)
+        var defaultLang = PreferredLanguageService.Optional(req.DefaultLangCode, "defaultLangCode") ?? Teikem.Domain.Common.PreferredLanguageRules.Spanish;
+        var t = new Tenant { Name = req.Name.Trim(), LegalName = req.LegalName, TaxId = req.TaxId, DefaultLangCode = defaultLang };
         TenantService.ApplyFormat(t, TenantFormatRules.Defaults(TenantFormatRules.DefaultRegion), FormatChanges(req));
         t.PhoneNumber = phone;
         var tc = (TenantContext)tenant;
@@ -162,7 +164,9 @@ public sealed class ProvisioningService(TeikemDbContext db, UserManager<Applicat
         string? temp = null;
         if (user is null)
         {
-            user = new ApplicationUser { UserName = email, Email = email, FullName = fullName, UserKindLookupId = internalKind, DefaultTenantId = t.TenantId, IsActive = true, EmailConfirmed = false };
+            // 2026-12-02: el administrador inicial nace con el idioma de la compañía
+            user = new ApplicationUser { UserName = email, Email = email, FullName = fullName, UserKindLookupId = internalKind, DefaultTenantId = t.TenantId, IsActive = true, EmailConfirmed = false,
+                PreferredLang = Teikem.Domain.Common.PreferredLanguageRules.Pick(t.DefaultLangCode) };
             temp = string.IsNullOrEmpty(password) ? UserAdminService.GenerateTemporaryPassword() : null;
             var result = await users.CreateAsync(user, password ?? temp!);
             if (!result.Succeeded) throw new ValidationException("adminPassword", string.Join(" ", result.Errors.Select(e => e.Description)));

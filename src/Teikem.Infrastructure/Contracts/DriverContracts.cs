@@ -108,14 +108,16 @@ public sealed record DriverDetailDto(
     DateTime? UpdatedAtUtc,
     string RowVersion);
 
-/// <summary>POST /drivers. Code (EmployeeCode) obligatorio e inmutable; UserId exige además admin.users.</summary>
+/// <summary>POST /drivers. Code (EmployeeCode) obligatorio e inmutable; UserId exige además admin.users. PreferredLang (2026-12-02): idioma de los
+/// avisos al chofer («es»/«en»; null o vacío = el de la compañía; otro valor → 400).</summary>
 public sealed record DriverCreateRequest(
     string? Code,
     string? FullName,
     int? DispatchZoneId = null,
     int? MaxStopsPerRoute = null,
     DateOnly? HireDate = null,
-    int? UserId = null);
+    int? UserId = null,
+    string? PreferredLang = null);
 
 /// <summary>PATCH /drivers/{publicId}: null = sin cambio; Clear* borra. 'code'/'employeeCode' llegan en Extra y responden 400.</summary>
 public sealed record DriverPatchRequest(

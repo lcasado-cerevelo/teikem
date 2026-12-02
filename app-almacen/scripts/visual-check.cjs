@@ -48,7 +48,8 @@ function api(method, url, body) {
   const json = (b, status = 200) => ({ status, body: JSON.stringify(b) })
   if (p === '/api/v1/devices/enroll') return json({ devicePublicId: '55555555-5555-4555-8555-555555555555', deviceSecret: 'secreto', tenantName: 'Advance Depot', defaultWarehousePublicId: WH, theme: null, defaultWarehouseReceivingMode: 'PUTAWAY', receiptRequirement: 'FREE' })
   if (p === '/api/v1/auth/device/users') return json([{ userId: 1, fullName: T('Operador Uno', 'Operator One'), initials: 'OU' }, { userId: 2, fullName: T('Supervisor Almacén', 'Warehouse Supervisor'), initials: 'SA' }])
-  if (p === '/api/v1/auth/device/login') return json({ accessToken: 'a.b.c', accessExpiresAtUtc: '2099-01-01T00:00:00Z', refreshToken: 'r', refreshExpiresAtUtc: '2099-01-01T00:00:00Z', tenantId: 1 })
+  if (p === '/api/v1/me/language' && method === 'PUT') return json({ lang: JSON.parse(body).lang })
+  if (p === '/api/v1/auth/device/login') return json({ preferredLang: EN ? 'es' : 'en', accessToken: 'a.b.c', accessExpiresAtUtc: '2099-01-01T00:00:00Z', refreshToken: 'r', refreshExpiresAtUtc: '2099-01-01T00:00:00Z', tenantId: 1 })
   if (p === '/api/v1/devices/heartbeat') return json({ isActive: true, defaultWarehousePublicId: WH, theme: null, defaultWarehouseReceivingMode: 'PUTAWAY', receiptRequirement: 'FREE' })
   if (p === '/api/v1/me') return json({ userId: 1, fullName: T('Operador Uno', 'Operator One'), tenantId: 1, tenantName: 'Advance Depot', permissions: ['warehouse.receive', 'warehouse.pick', 'warehouse.count', 'warehouse.count.capture', 'warehouse.damage', 'warehouse.transfer', 'warehouse.issue', 'inventory.view'], enabledModules: ['WMS_LOTSERIAL'] })
   if (p === '/api/v1/tenant/settings') return json({ name: 'Advance Depot', regionCode: 'PR', timeZoneId: 'America/Puerto_Rico', currencyCode: 'USD', currencySymbol: '$', currencySymbolPosition: 'BEFORE', currencyDecimals: 2, dateOrder: 'MDY', dateSeparator: '/' })
@@ -71,8 +72,9 @@ async function main() {
   await new Promise((r) => server.listen(8097, r))
   const browser = await chromium.launch()
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 })
-  if (EN) await ctx.addInitScript(() => {
-    // La app no tiene selector de idioma: se fuerza leyendo 'lang' de la tabla kv (sql.js) como 'en'.
+  // La base local (sql.js) nace vacía en cada carga: se simula una elección local previa leyendo 'lang' de la tabla kv como LANG.
+  // El servidor devuelve el idioma contrario (preferredLang) para comprobar que NO pisa lo elegido en el aparato.
+  await ctx.addInitScript((lang) => {
     let sqljs
     Object.defineProperty(globalThis, '__SQLJS__', {
       configurable: true,
@@ -86,21 +88,23 @@ async function main() {
           const b = st.bind.bind(st), s = st.step.bind(st), g = st.getAsObject.bind(st)
           st.bind = (p) => { params = p; done = false; return b(p) }
           st.step = () => (params && params[0] === 'lang' ? (done ? false : (done = true)) : s())
-          st.getAsObject = () => (params && params[0] === 'lang' ? { value: 'en' } : g())
+          st.getAsObject = () => (params && params[0] === 'lang' ? { value: lang } : g())
           return st
         }
         sqljs = v
       },
     })
-  })
+  }, LANG)
   const pg = await ctx.newPage()
   const errors = []
+  const langCalls = []
   pg.on('pageerror', (e) => errors.push(String(e).slice(0, 200)))
   await pg.route('http://api.test/**', async (route) => {
     const req = route.request()
     const h = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*', 'content-type': 'application/json' }
     if (req.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: h })
     const r = api(req.method(), req.url(), req.postData())
+    if (new URL(req.url()).pathname === '/api/v1/me/language') langCalls.push({ withSession: !!req.headers().authorization, body: req.postData() })
     return route.fulfill({ status: r.status, headers: h, body: r.body })
   })
   const shot = async (name) => { await pg.waitForTimeout(700); await pg.screenshot({ path: path.join(OUT, `${name}.png`) }); console.log('captura', name) }
@@ -116,6 +120,27 @@ async function main() {
     await pg.waitForTimeout(2500)
   })
   await shot('02-quien-eres')
+  const checks = []
+  const check = (name, ok, extra = '') => { checks.push(ok); console.log(ok ? 'OK   ' : 'MAL  ', name, extra) }
+  const OTHER = EN ? 'es' : 'en'
+  const titleOf = (lang) => (lang === 'en' ? 'Choose your name' : 'Elige tu nombre')
+  // Selector SIN sesión: cambia el idioma sin recargar y NO llama al servidor.
+  await tryStep('selector sin sesión', async () => {
+    const boxes = await Promise.all(['es', 'en'].map((l) => pg.getByTestId(`lang-${l}`).boundingBox()))
+    check('botones del selector >= 44 px', boxes.every((b) => b && b.height >= 44 && b.width >= 44), JSON.stringify(boxes.map((b) => b && [Math.round(b.width), Math.round(b.height)])))
+    check('el servidor no pisa la elección local (' + LANG + ')', await pg.getByText(titleOf(LANG), { exact: true }).count() > 0)
+    await pg.evaluate(() => { globalThis.__marca = 'sin-recargar' })
+    await pg.getByTestId(`lang-${OTHER}`).click()
+    await pg.waitForTimeout(500)
+    check('cambia a ' + OTHER + ' sin recargar', (await pg.getByText(titleOf(OTHER), { exact: true }).count()) > 0 && (await pg.evaluate(() => globalThis.__marca)) === 'sin-recargar')
+    await shot(`f2b-login-usuarios-${OTHER}`)
+    check('sin sesión: 0 llamadas PUT /me/language', langCalls.length === 0, String(langCalls.length))
+    await pg.getByTestId(`lang-${LANG}`).click()
+    await pg.waitForTimeout(500)
+    check('vuelve a ' + LANG, (await pg.getByText(titleOf(LANG), { exact: true }).count()) > 0)
+    check('sin sesión: sigue en 0 llamadas', langCalls.length === 0, String(langCalls.length))
+    await shot(`f2b-login-usuarios-${LANG}`)
+  })
   await tryStep('usuario', async () => {
     await pg.getByText(T('Operador Uno', 'Operator One')).first().click()
     await pg.waitForTimeout(800)
@@ -129,6 +154,25 @@ async function main() {
     await pg.waitForTimeout(4000)
   })
   await shot('04-menu')
+  await tryStep('selector con sesión', async () => {
+    // Al entrar solo sale lo que quedó pendiente de antes (la última elección hecha sin sesión): una llamada, con sesión.
+    check('al entrar: 1 llamada pendiente, con sesión, idioma ' + LANG, langCalls.length === 1 && langCalls[0].withSession && JSON.parse(langCalls[0].body).lang === LANG, JSON.stringify(langCalls))
+    check('el idioma del servidor (' + OTHER + ') no pisó la elección local', (await pg.getByText(T('Teikem Almacén', 'Teikem Warehouse'), { exact: false }).count()) > 0)
+    const before = langCalls.length
+    await pg.getByTestId(`lang-${OTHER}`).scrollIntoViewIfNeeded()
+    await pg.getByTestId(`lang-${OTHER}`).click()
+    await pg.waitForTimeout(800)
+    check('inicio cambia a ' + OTHER, (await pg.getByText(OTHER === 'en' ? 'Sign out' : 'Cerrar sesión', { exact: true }).count()) > 0)
+    check('una llamada con sesión y el idioma elegido', langCalls.length === before + 1 && langCalls.at(-1).withSession && JSON.parse(langCalls.at(-1).body).lang === OTHER, JSON.stringify(langCalls.slice(before)))
+    await pg.getByTestId(`lang-${OTHER}`).scrollIntoViewIfNeeded()
+    await shot(`f2b-inicio-${OTHER}`)
+    await pg.getByTestId(`lang-${LANG}`).click()
+    await pg.waitForTimeout(800)
+    check('vuelve a ' + LANG + ' con otra llamada', langCalls.length === before + 2 && JSON.parse(langCalls.at(-1).body).lang === LANG)
+    await pg.getByTestId(`lang-${LANG}`).scrollIntoViewIfNeeded()
+    await shot(`f2b-inicio-${LANG}`)
+    await pg.evaluate(() => window.scrollTo(0, 0))
+  })
 
   const open = async (label, name, extra) => {
     await tryStep(name, async () => {
@@ -170,6 +214,7 @@ async function main() {
     await pg.waitForTimeout(1200)
     await shot('09-recibir-parte')
   })
+  console.log(checks.every(Boolean) ? 'COMPROBACIONES: todas bien' : 'COMPROBACIONES: HAY FALLOS')
   console.log('errores de página:', errors.length ? errors.slice(0, 3).join(' | ') : 'ninguno')
   await browser.close()
   server.close()

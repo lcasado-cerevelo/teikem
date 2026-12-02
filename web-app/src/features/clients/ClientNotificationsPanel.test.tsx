@@ -23,6 +23,8 @@ vi.mock('../../kernel/api/client', async (importOriginal) => {
     if (req.method === 'GET' && p === `/api/v1/clients/${CLIENT}/notifications/settings`) return json(SETTINGS())
     if (req.method === 'PUT' && p === `/api/v1/clients/${CLIENT}/notifications/settings`) return json(SETTINGS((body as { settings: Record<string, unknown>[] }).settings))
     if (req.method === 'GET' && p === `/api/v1/clients/${CLIENT}/notifications/log`) return json({ items: [LOG], total: 1, skip: 0, take: 10 })
+    if (req.method === 'GET' && p === '/api/v1/tenant/settings') return json({ defaultLangCode: 'en' })
+    if (req.method === 'PATCH' && p === `/api/v1/clients/${CLIENT}/profile`) return json({ publicId: CLIENT, noticeLang: (body as { noticeLang: string }).noticeLang })
     return new Response(JSON.stringify({ title: 'no encontrado' }), { status: 404 })
   }
   return { ...actual, api: actual.createApiClient({ baseUrl: 'http://api.test', fetch }) }
@@ -138,5 +140,22 @@ describe('Avisos al cliente (panel)', () => {
     const picked = (await screen.findByText('Recogido', { selector: 'legend' })).closest('fieldset') as HTMLElement
     expect(within(picked).getByLabelText('Correo')).toBeDisabled()
     expect(screen.queryByRole('button', { name: 'Guardar avisos' })).not.toBeInTheDocument()
+  })
+
+  it('el idioma de los avisos: muestra el del cliente, y el de la compañía si no tiene; al elegir guarda con el PATCH del perfil', async () => {
+    const user = userEvent.setup()
+    wrap()
+    await open(user)
+    const sel = (await screen.findByLabelText('Idioma de los avisos')) as HTMLSelectElement
+    await waitFor(() => expect(sel.value).toBe('en'))   // el cliente no trae idioma: el de la compañía
+    await user.selectOptions(sel, 'es')
+    await waitFor(() => expect(mock.requests.filter((r) => r.method === 'PATCH').map((r) => r.body)).toEqual([{ noticeLang: 'es' }]))
+  })
+
+  it('sin clients.update el selector de idioma está deshabilitado', async () => {
+    const user = userEvent.setup()
+    wrap(['clients.read'])
+    await open(user)
+    expect(await screen.findByLabelText('Idioma de los avisos')).toBeDisabled()
   })
 })

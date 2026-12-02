@@ -83,6 +83,7 @@ public sealed class ClientService(TeikemDbContext db, ITenantContext tenant, ILo
         var name = RequireText(req.Name, "name", "El nombre es obligatorio.", 200);
         var legalName = OptionalText(req.LegalName, "legalName", 250);
         var taxId = OptionalText(req.TaxId, "taxId", 50);
+        var noticeLang = PreferredLanguageService.Optional(req.NoticeLang, "noticeLang");   // 2026-12-02: sin él, el de la compañía
         if (req.CreditLimit is < 0) throw new ValidationException("creditLimit", "El límite de crédito no puede ser negativo.");
         var paymentTermId = await OptionalLookupAsync(LookupDomains.PaymentTerm, req.PaymentTerm, ct);
         var currencyId = await OptionalLookupAsync(LookupDomains.Currency, req.Currency, ct);
@@ -123,6 +124,8 @@ public sealed class ClientService(TeikemDbContext db, ITenantContext tenant, ILo
                 TenantId = tenantId, Code = code, Name = name, LegalName = legalName, TaxId = taxId, CreditLimit = req.CreditLimit,
                 PaymentTermLookupId = paymentTermId, CurrencyLookupId = currencyId, StatusCodeId = initialClientStatus.StatusCodeId, IsActive = true,
                 AutoPrintLabels = labelsDefault,
+                // 2026-12-02 (Luis): todo cliente tiene idioma; sin uno explícito, el de la compañía
+                NoticeLang = noticeLang ?? await PreferredLanguageService.OfTenantAsync(db, tenantId, ct2),
             };
             db.Clients.Add(client);
             await db.SaveGuardedAsync("Ya existe un cliente con ese código.", ct2);
@@ -267,7 +270,8 @@ public sealed class ClientService(TeikemDbContext db, ITenantContext tenant, ILo
             client.MerchantRegistration, client.ShippingMode, client.ShippingCharge, client.ShippingFreeFrom, client.RequireOrderSignature,   // Lote 222
             client.SalesRepId, rep?.Name, salesRouteName,   // Lote 238
             client.SalesRouteId, salesRouteFromRep, client.PreferredSalesUserId, preferredName,   // Lote 244
-            chain?.PublicId, chain?.Name, chain?.IsActive ?? false);   // Lote 245
+            chain?.PublicId, chain?.Name, chain?.IsActive ?? false,   // Lote 245
+            PreferredLanguageRules.Pick(client.NoticeLang));   // 2026-12-02: idioma de los avisos al cliente
     }
 
     // ---------------- Perfil ----------------
@@ -293,6 +297,8 @@ public sealed class ClientService(TeikemDbContext db, ITenantContext tenant, ILo
         if (req.PortalCanCreateExits is { } canExits) client.PortalCanCreateExits = canExits;
         if (req.RequireDeliverySignature is { } reqSig) client.RequireDeliverySignature = reqSig;   // app del chofer: firma / foto obligatorias al entregar
         if (req.RequireDeliveryPhoto is { } reqPhoto) client.RequireDeliveryPhoto = reqPhoto;
+        // 2026-12-02 (Luis): el personal con clients.update cambia el idioma de los avisos del cliente (el cliente también lo cambia en su portal); con bitácora
+        if (PreferredLanguageService.Optional(req.NoticeLang, "noticeLang") is string noticeLang) client.NoticeLang = noticeLang;
         ApplySalesProfile(client, req);   // Lote 222: SURI, regla de envío y firma de quien autoriza el pedido
         // servicio y paquete que la entrada rápida trae puestos (el código tiene que ser de ese catálogo; vacío = los de la compañía)
         if (req.DefaultServiceType is not null) client.DefaultServiceTypeLookupId = await OptionalLookupAsync(LookupDomains.ServiceType, req.DefaultServiceType, ct);

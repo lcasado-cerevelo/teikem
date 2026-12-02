@@ -2,7 +2,7 @@ namespace Teikem.Infrastructure.Contracts;
 
 /// <summary>TrustedBrowserToken (Lote 100): marca secreta aleatoria que la web guarda en el navegador para que el servidor reconozca la computadora.</summary>
 public sealed record LoginRequest(string Email, string Password, int? TenantId, string? DeviceInfo, string? TrustedBrowserToken = null);
-/// <summary>PreferredLang (mensajes bilingües F2): el idioma guardado de la persona («es»/«en»; null = sin elegir). La pantalla lo usa SOLO si el navegador
+/// <summary>PreferredLang (mensajes bilingües F2): el idioma guardado de la persona («es»/«en»; desde 2026-12-02 siempre viene: nadie se queda sin idioma). La pantalla lo usa SOLO si el navegador
 /// no tiene ninguna elección guardada (decisión de Luis, 2026-12-02: en pantalla manda lo elegido en el navegador).</summary>
 public sealed record TokenPairDto(string AccessToken, DateTime AccessExpiresAtUtc, string RefreshToken, DateTime RefreshExpiresAtUtc, int TenantId, string? PreferredLang = null);
 public sealed record TenantOptionDto(int TenantId, string Name, bool IsDefault);

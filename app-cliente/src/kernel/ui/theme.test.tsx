@@ -1,4 +1,5 @@
 // Tema claro y oscuro: las dos paletas tienen los mismos colores y TODOS los pares de texto y fondo cumplen el contraste de accesibilidad (WCAG AA, 4.5); la elección se recuerda y cambia al instante; el selector de idioma y de tema.
+import { StyleSheet } from 'react-native'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react-native'
 import { Text } from 'react-native'
 
@@ -119,5 +120,11 @@ describe('cambiar el tema y el idioma', () => {
     expect(await screen.findByText('Automatic')).toBeTruthy()
     expect(screen.getByText('Dark')).toBeTruthy()
     expect(await storeGet(StoreKeys.lang)).toBe('en')
+  })
+
+  it('los botones del selector de idioma miden al menos 44 px de alto (se ven y se tocan bien en el teléfono)', async () => {
+    await render(<PreferencesBar />)
+    const style = StyleSheet.flatten(screen.getByTestId('lang-es').props.style)
+    expect(style.minHeight).toBeGreaterThanOrEqual(44)
   })
 })

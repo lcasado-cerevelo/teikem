@@ -1140,7 +1140,12 @@
         "failed": "{n} con error",
         "empty": "Todavía no se le ha mandado ningún aviso."
       },
-      "documentExpiringNote": "Solo sale por correo y solo si la compañía lo tiene encendido (Ajustes → Operación → Avisos de vencimiento). Apáguelo aquí si este cliente no debe recibirlo."
+      "documentExpiringNote": "Solo sale por correo y solo si la compañía lo tiene encendido (Ajustes → Operación → Avisos de vencimiento). Apáguelo aquí si este cliente no debe recibirlo.",
+      "lang": {
+        "label": "Idioma de los avisos",
+        "help": "Es el idioma de los correos y avisos que recibe este cliente. Lo puede cambiar el propio cliente en su portal y el personal con permiso de editar clientes.",
+        "saved": "Idioma de los avisos guardado."
+      }
     },
     "portal": {
       "title": "Usuarios de portal",
@@ -1190,7 +1195,9 @@
         "emailInvalid": "Correo inválido.",
         "max": "Máximo {max} caracteres.",
         "roleRequired": "El rol de portal es obligatorio."
-      }
+      },
+      "langLabel": "Idioma",
+      "langHelp": "Si no lo cambia, la cuenta nueva toma el idioma del cliente."
     },
     "quote": {
       "help": "Calcula cuánto costaría un envío de este cliente con las tarifas de su contrato vigente. No crea ningún envío.",
@@ -1802,7 +1809,9 @@
       "titleRequired": "Indique el título del aviso.",
       "titleMax": "Máximo {max} caracteres.",
       "bodyMax": "Máximo {max} caracteres."
-    }
+    },
+    "langLabel": "Idioma",
+    "langHelp": "Si no lo cambia, el chofer toma el idioma de la compañía."
   },
   "fleet": {
     "title": "Flota y mantenimiento",
@@ -3322,6 +3331,10 @@
       "expiredTitle": "El documento ya venció.",
       "noneTitle": "El documento no tiene fecha de vencimiento.",
       "supersededTitle": "Otro documento del mismo tipo vence después; este ya no cuenta."
+    },
+    "lang": {
+      "es": "Español",
+      "en": "English"
     }
   },
   "examples": {
@@ -8367,7 +8380,9 @@
           "saved": "Mensajería guardada."
         },
         "kindDriver": "Chofer (solo app)",
-        "driverHint": "El chofer «solo app» inicia sesión únicamente en la app del chofer: la web lo rechaza. Se vincula a su ficha en Listas → Choferes (en cada compañía donde trabaje)."
+        "driverHint": "El chofer «solo app» inicia sesión únicamente en la app del chofer: la web lo rechaza. Se vincula a su ficha en Listas → Choferes (en cada compañía donde trabaje).",
+        "langLabel": "Idioma",
+        "langHelp": "Si no lo cambia, la persona entra con el idioma de la compañía."
       },
       "pin": {
         "assignTitle": "Asignar PIN — {name}",
@@ -8618,7 +8633,7 @@
         "legalLabel": "Razón social",
         "taxLabel": "ID fiscal (EIN)",
         "langLabel": "Idioma por defecto",
-        "langHint": "Es el idioma con que entra cada usuario nuevo; cada quien lo puede cambiar en su cuenta. No cambia las fechas ni la moneda: eso se define en Región y formatos.",
+        "langHint": "Es el idioma de las personas y clientes que no tienen uno propio, y el que toma cada usuario nuevo al que no se le indica otro; cada quien lo puede cambiar. No cambia las fechas ni la moneda: eso se define en Región y formatos.",
         "langs": {
           "es": "Español",
           "en": "English"

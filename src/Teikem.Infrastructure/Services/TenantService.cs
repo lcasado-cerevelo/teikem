@@ -47,11 +47,8 @@ public sealed class TenantService(TeikemDbContext db, ITenantContext tenant, ILo
         }
         if (req.LegalName is not null) t.LegalName = req.LegalName;
         if (req.TaxId is not null) t.TaxId = req.TaxId;
-        if (!string.IsNullOrWhiteSpace(req.DefaultLangCode))
-        {
-            if (req.DefaultLangCode.Length != 2) throw new ValidationException("defaultLangCode", "Código de idioma de 2 letras.");
-            t.DefaultLangCode = req.DefaultLangCode.ToLowerInvariant();
-        }
+        // 2026-12-02 (Luis): el idioma de la compañía solo puede ser «es» o «en» (CHECK CK_Tenant_DefaultLangCode); vacío = sin cambio
+        if (PreferredLanguageService.Optional(req.DefaultLangCode, "defaultLangCode") is string defaultLang) t.DefaultLangCode = defaultLang;
         if (req.WorkDaysMask.HasValue) { if (req.WorkDaysMask.Value is 0 or > 127) throw new ValidationException("workDaysMask", "Máscara inválida (1-127)."); t.WorkDaysMask = req.WorkDaysMask.Value; }
         if (req.MaxStopsPerRouteDefault.HasValue) { if (req.MaxStopsPerRouteDefault.Value < 1) throw new ValidationException("maxStopsPerRouteDefault", "Debe ser ≥ 1."); t.MaxStopsPerRouteDefault = req.MaxStopsPerRouteDefault.Value; }
         if (req.DefaultServiceType is not null) t.DefaultServiceTypeLookupId = req.DefaultServiceType == "" ? null : await lookups.GetIdAsync(LookupDomains.ServiceType, req.DefaultServiceType, ct);

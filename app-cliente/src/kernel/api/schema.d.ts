@@ -48699,6 +48699,7 @@ export interface components {
             /** Format: double */
             creditLimit?: number | null;
             contract?: components["schemas"]["ClientInitialContractRequest"];
+            noticeLang?: string | null;
         };
         ClientDetailDto: {
             /** Format: int32 */
@@ -48763,6 +48764,7 @@ export interface components {
             chainPublicId?: string | null;
             chainName?: string | null;
             chainIsActive?: boolean;
+            noticeLang?: string | null;
         };
         ClientDocumentDto: {
             /** Format: uuid */
@@ -48982,6 +48984,7 @@ export interface components {
             /** Format: double */
             shippingFreeFrom?: number | null;
             requireOrderSignature?: boolean | null;
+            noticeLang?: string | null;
         };
         ClientRejectRequest: {
             comment?: string | null;
@@ -51037,6 +51040,7 @@ export interface components {
             hireDate?: string | null;
             /** Format: int32 */
             userId?: number | null;
+            preferredLang?: string | null;
         };
         DriverDeclineItem: {
             /** Format: uuid */
@@ -55514,6 +55518,7 @@ export interface components {
             email?: string | null;
             fullName?: string | null;
             role?: string | null;
+            preferredLang?: string | null;
         };
         PortalInviteResultDto: {
             user?: components["schemas"]["PortalUserDto"];
@@ -62755,6 +62760,7 @@ export interface components {
             roles?: string[] | null;
             userKind?: string | null;
             alsoTenantIds?: number[] | null;
+            preferredLang?: string | null;
         };
         UserCreateResponseDto: {
             user?: components["schemas"]["UserSummaryDto"];

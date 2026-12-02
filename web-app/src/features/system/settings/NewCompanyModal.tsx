@@ -7,7 +7,7 @@ import { useForm, useWatch } from 'react-hook-form'
 import { useNavigate } from 'react-router-dom'
 import { useSession } from '../../../app/session'
 import { useT } from '../../../kernel/i18n'
-import { Field, Form, Modal, TextInput, Toggle, toast } from '../../../kernel/ui'
+import { Field, Form, Modal, Select, TextInput, Toggle, toast } from '../../../kernel/ui'
 import { useProvisionTenant } from '../tenantSettingsApi'
 import { AddressFields } from './AddressFields'
 import { buildProvisionRequest, emptyNewCompany, NAME_MAX, newCompanySchema, PHONE_MAX, type NewCompanyValues } from './companyForm'
@@ -75,6 +75,9 @@ export function NewCompanyModal({ open, onClose }: { open: boolean; onClose: () 
         </Field>
         <Field name="phoneNumber" label={t('system.settings.company.phone')} help={t('system.settings.company.phoneHelp')} required>
           <TextInput maxLength={PHONE_MAX} type="tel" autoComplete="off" />
+        </Field>
+        <Field name="defaultLangCode" label={t('system.settings.general.langLabel')} help={t('system.settings.general.langHint')}>
+          <Select options={[{ value: 'es', label: t('system.settings.general.langs.es') }, { value: 'en', label: t('system.settings.general.langs.en') }]} />
         </Field>
         <h3 className="set-sub">{t('system.settings.company.addressTitle')}</h3>
         <AddressFields prefix="address" required />

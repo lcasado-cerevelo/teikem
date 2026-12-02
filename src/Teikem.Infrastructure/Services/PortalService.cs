@@ -31,7 +31,7 @@ public sealed class PortalService(TeikemDbContext db, ITenantContext tenant, Use
         var list = clients.Select(c => new PortalClientDto(c.ClientPublicId, c.ClientName, c.TenantName, c.ClientId == cid && c.TenantId == tenant.TenantId)).ToList();
         var current = list.FirstOrDefault(c => c.IsCurrent) ?? throw new ForbiddenException(AuthService.PortalNoAccessMessage);
         return new PortalMeDto(user.FullName, user.Email, user.TwoFactorEnabled, current, list, warehouse is null ? null : await warehouse.CapabilitiesAsync(ct),
-            Teikem.Domain.Common.PreferredLanguageRules.Normalize(user.PreferredLang));   // Lote 153: qué ofrece la compañía a este acceso
+            Teikem.Domain.Common.PreferredLanguageRules.Pick(user.PreferredLang));   // Lote 153: qué ofrece la compañía a este acceso
     }
 
     public async Task<PagedResult<PortalOrderListItemDto>> ListOrdersAsync(string? search, string? status, DateTime? fromUtc, DateTime? toUtc, int skip, int take, CancellationToken ct)

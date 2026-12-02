@@ -39,11 +39,13 @@ const stock = Array.from({ length: 8 }, (_, i) => ({ productPublicId: uuid(300 +
 
 const svgLogo = '<svg xmlns="http://www.w3.org/2000/svg" width="180" height="36" viewBox="0 0 180 36"><rect width="36" height="36" rx="8" fill="#F37123"/><text x="46" y="25" font-family="Arial" font-weight="700" font-size="20" fill="#ffffff">ADVANCE</text></svg>'
 
-function api(method, url) {
+function api(method, url, body) {
   const u = new URL(url)
   const p = u.pathname.replace('/api/v1/portal', '')
   const json = (b, status = 200) => ({ status, body: JSON.stringify(b), ctype: 'application/json' })
   if (u.pathname.endsWith('/brand/logos/lockup-inverted')) return { status: 200, body: svgLogo, ctype: 'image/svg+xml' }
+  if (u.pathname === '/api/v1/me/language' && method === 'PUT') return json({ lang: JSON.parse(body).lang })
+  if (p === '/auth/login' && method === 'POST') return json({ status: 'ok', tokens: { accessToken: 'a', refreshToken: 'r', accessExpiresAtUtc: '2099-01-01T00:00:00Z', refreshExpiresAtUtc: '2099-01-01T00:00:00Z', tenantId: 1, preferredLang: LANG === 'en' ? 'es' : 'en' } })
   if (p === '/me') return json({ fullName: 'Luis Casado', email: 'luis@axiscare.com', mfaEnabled: true, currentClient: { publicId: uuid(7), name: 'AxisCare', tenantName: 'Advance Logistics', isCurrent: true }, clients: [{ publicId: uuid(7), name: 'AxisCare', tenantName: 'Advance Logistics', isCurrent: true }], capabilities: { transport: true, warehouse: true, canSeeValue: true, canCreateProducts: false, canCreateArrivals: false, canCreateExits: false, companyName: 'Advance Depot' } })
   if (p === '/brand') return json({ brandingJson: process.env.BRAND_JSON ?? null, logoSlots: ['lockup-inverted'] })
   if (p === '/summary') return json({ totalOrders: 128, byStatus: statuses.map(([s, l], i) => ({ status: s, statusLabel: l, count: [90, 20, 6, 12][i] })), recentOrders: orders.slice(0, 6) })
@@ -103,6 +105,67 @@ async function main() {
     await ctx.close()
   }
 
+  // Selector de idioma (Lote F2): sin recargar, una llamada PUT /me/language por cambio y solo con sesión; el idioma del servidor no pisa lo elegido en el aparato.
+  async function langChecks() {
+    const OTHER = LANG === 'en' ? 'es' : 'en'
+    const ok = (name, cond, extra = '') => { notes.push(`${cond ? 'OK   ' : 'MAL  '} ${name} ${extra}`) }
+    const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 })
+    await ctx.addInitScript((lang) => { localStorage.setItem('teikem.cliente.lang', lang) }, LANG)
+    const pg = await ctx.newPage()
+    const calls = []
+    await pg.route('**/api/v1/**', async (route) => {
+      const req = route.request()
+      const h = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' }
+      if (req.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: h })
+      if (new URL(req.url()).pathname === '/api/v1/me/language') calls.push({ withSession: !!req.headers().authorization, body: req.postData() })
+      const r = api(req.method(), req.url(), req.postData())
+      return route.fulfill({ status: r.status, headers: { ...h, 'content-type': r.ctype }, body: r.body })
+    })
+    const shot = async (name) => { await pg.waitForTimeout(500); await pg.screenshot({ path: path.join(OUT, `${name}.png`) }) }
+    const submitLabel = (lang) => (lang === 'en' ? 'Sign in' : 'Entrar')
+    const sizes = async () => Promise.all(['es', 'en'].map((l) => pg.getByTestId(`lang-${l}`).first().boundingBox()))
+    // 1) Login, sin sesión
+    await pg.goto('http://localhost:8099/login')
+    await pg.waitForTimeout(1500)
+    const b1 = await sizes()
+    ok('login: botones del selector >= 44 px', b1.every((b) => b && b.height >= 44), JSON.stringify(b1.map((b) => b && [Math.round(b.width), Math.round(b.height)])))
+    ok('login: idioma local ' + LANG, (await pg.getByTestId('login-submit').innerText()).trim() === submitLabel(LANG))
+    await pg.evaluate(() => { globalThis.__marca = 'x' })
+    await pg.getByTestId(`lang-${OTHER}`).click()
+    await pg.waitForTimeout(500)
+    ok('login: cambia a ' + OTHER + ' sin recargar', (await pg.getByTestId('login-submit').innerText()).trim() === submitLabel(OTHER) && (await pg.evaluate(() => globalThis.__marca)) === 'x')
+    await shot(`f2b-login-${OTHER}`)
+    await pg.getByTestId(`lang-${LANG}`).click()
+    await pg.waitForTimeout(500)
+    ok('login: sin sesión, 0 llamadas PUT /me/language', calls.length === 0, String(calls.length))
+    await shot(`f2b-login-${LANG}`)
+    // 2) Entrar: el servidor devuelve el idioma contrario y no debe pisar lo elegido aquí
+    await pg.getByTestId('login-email').fill('luis@axiscare.com')
+    await pg.getByTestId('login-password').fill('Clave-de-prueba-1')
+    await pg.getByTestId('login-submit').click()
+    await pg.waitForTimeout(2500)
+    ok('al entrar: llegó a la app', !pg.url().includes('/login'), pg.url())
+    const welcome = await pg.locator('body').innerText()
+    ok('al entrar: el idioma del servidor (' + OTHER + ') no pisó el del aparato', LANG === 'en' ? welcome.includes('Settings') || welcome.includes('Orders') : welcome.includes('Ajustes') || welcome.includes('Órdenes') || welcome.includes('Envíos'))
+    ok('al entrar: 0 llamadas (nada pendiente)', calls.length === 0, String(calls.length))
+    // 3) Ajustes, con sesión
+    await pg.goto('http://localhost:8099/settings')
+    await pg.waitForTimeout(1500)
+    const b2 = await sizes()
+    ok('ajustes: botones del selector >= 44 px', b2.every((b) => b && b.height >= 44), JSON.stringify(b2.map((b) => b && [Math.round(b.width), Math.round(b.height)])))
+    await pg.evaluate(() => { globalThis.__marca = 'y' })
+    await pg.getByTestId(`lang-${OTHER}`).click()
+    await pg.waitForTimeout(800)
+    ok('ajustes: cambia a ' + OTHER + ' sin recargar', (await pg.locator('body').innerText()).includes(OTHER === 'en' ? 'Settings' : 'Ajustes') && (await pg.evaluate(() => globalThis.__marca)) === 'y')
+    ok('ajustes: UNA llamada con sesión y el idioma elegido', calls.length === 1 && calls[0].withSession && JSON.parse(calls[0].body).lang === OTHER, JSON.stringify(calls))
+    await shot(`f2b-ajustes-${OTHER}`)
+    await pg.getByTestId(`lang-${LANG}`).click()
+    await pg.waitForTimeout(800)
+    ok('ajustes: volver a ' + LANG + ' = segunda llamada', calls.length === 2 && JSON.parse(calls[1].body).lang === LANG, String(calls.length))
+    await shot(`f2b-ajustes-${LANG}`)
+    await ctx.close()
+  }
+
   const D = { width: 1440, height: 900 }
   const M = { width: 390, height: 844 }
   await open(D, '01-home', '/home')
@@ -155,6 +218,7 @@ async function main() {
   await open(M, '18-mobile-orders', '/orders')
   await open(D, '19-settings', '/settings')
   await open(M, '20-mobile-messages', '/messages')
+  await langChecks()
   console.log(notes.join('\n'))
   await browser.close()
   server.close()

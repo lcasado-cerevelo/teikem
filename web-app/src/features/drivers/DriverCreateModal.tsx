@@ -7,7 +7,7 @@ import { useForm } from 'react-hook-form'
 import { useCan } from '../../kernel/access'
 import { useTenantSettings } from '../../kernel/catalogs'
 import { useT } from '../../kernel/i18n'
-import { DateInput, Field, NumberInput, Select, TextInput, toast } from '../../kernel/ui'
+import { DateInput, Field, LangChoice, NumberInput, Select, TextInput, toast, useLangChoice } from '../../kernel/ui'
 import { FormModal } from '../clients/contractUi'
 import { useCreateDriver, useDispatchZones, useLinkableUsers } from './api'
 import { buildDriverCreate, driverSchema, emptyDriverValues, linkableUsers, type DriverValues } from './driverRules'
@@ -20,12 +20,14 @@ export function DriverCreateModal({ open, onClose, onSaved }: { open: boolean; o
   const zones = useDispatchZones()
   const users = useLinkableUsers(canLinkUser && open)
   const { data: settings } = useTenantSettings()
+  const lang = useLangChoice(settings?.defaultLangCode)
   const schema = useMemo(() => driverSchema(t, { creating: true }), [t])
   const initial = useMemo(() => emptyDriverValues(), [])
   const form = useForm({ resolver: zodResolver(schema), values: initial, resetOptions: { keepDirtyValues: true } })
 
   const close = () => {
     form.reset(initial, { keepDirtyValues: false })
+    lang.reset()
     onClose()
   }
 
@@ -38,7 +40,7 @@ export function DriverCreateModal({ open, onClose, onSaved }: { open: boolean; o
       onClose={close}
       form={form}
       onSubmit={async (v: DriverValues) => {
-        const created = await create.mutateAsync(buildDriverCreate(v, { canLinkUser }))
+        const created = await create.mutateAsync({ ...buildDriverCreate(v, { canLinkUser }), ...(lang.request ? { preferredLang: lang.request } : {}) })
         toast.success(t('drivers.created'))
         form.reset(initial, { keepDirtyValues: false })
         onClose()
@@ -61,6 +63,7 @@ export function DriverCreateModal({ open, onClose, onSaved }: { open: boolean; o
           <NumberInput className="mono" min={1} step={1} placeholder={settings?.maxStopsPerRouteDefault != null ? String(settings.maxStopsPerRouteDefault) : undefined} />
         </Field>
       </div>
+      <LangChoice id="driver-create-lang" label={t('drivers.langLabel')} value={lang.value} onChange={lang.setChosen} help={t('drivers.langHelp')} />
       <div className="r2">
         <Field name="hireDate" label={t('drivers.hireDate')}>
           <DateInput />

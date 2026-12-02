@@ -69,6 +69,7 @@ export function newCompanySchema(m: CompanyMessages) {
       postalAddress: z.object({ line1: z.string(), line2: z.string(), city: z.string(), state: z.string(), postalCode: z.string(), country: z.string() }),
       customDomain: z.string().trim(),
       subdomain: z.string().trim(),
+      defaultLangCode: z.enum(['es', 'en']),
     })
     .superRefine((v, ctx) => {
       if (v.postalSame) return
@@ -79,7 +80,7 @@ export function newCompanySchema(m: CompanyMessages) {
 
 export type NewCompanyValues = z.infer<ReturnType<typeof newCompanySchema>>
 
-export const emptyNewCompany = (): NewCompanyValues => ({ name: '', phoneNumber: '', address: emptyAddress(), postalSame: true, postalAddress: emptyAddress(), customDomain: '', subdomain: '' })
+export const emptyNewCompany = (): NewCompanyValues => ({ name: '', phoneNumber: '', address: emptyAddress(), postalSame: true, postalAddress: emptyAddress(), customDomain: '', subdomain: '', defaultLangCode: 'es' })
 
 export function buildProvisionRequest(v: NewCompanyValues): components['schemas']['TenantProvisionRequest'] {
   return {
@@ -89,5 +90,6 @@ export function buildProvisionRequest(v: NewCompanyValues): components['schemas'
     postalAddress: v.postalSame ? undefined : addressInputOf(v.postalAddress),
     customDomain: v.customDomain.trim() || null,
     subdomain: v.subdomain.trim() || null,
+    defaultLangCode: v.defaultLangCode,
   }
 }

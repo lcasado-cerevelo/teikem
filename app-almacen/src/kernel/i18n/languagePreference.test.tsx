@@ -1,3 +1,4 @@
+import { StyleSheet } from 'react-native'
 import { act, fireEvent, render } from '@testing-library/react-native'
 import { __resetAllForTests } from 'expo-sqlite'
 
@@ -85,5 +86,13 @@ describe('selector de idioma y preferencia del servidor', () => {
   it('ignora valores inválidos del servidor', async () => {
     await syncLangOnLogin('fr')
     expect(getLang()).toBe('es')
+  })
+})
+
+describe('LanguageSelector: tamaño', () => {
+  it('los botones ES/EN miden al menos 44 px de alto', async () => {
+    const { getByTestId } = await render(<LanguageSelector />)
+    const style = StyleSheet.flatten(getByTestId('lang-es').props.style)
+    expect(style.minHeight).toBeGreaterThanOrEqual(44)
   })
 })

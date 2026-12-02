@@ -301,7 +301,7 @@ cabecera `X-Correlation-Id` de la petición que originó el cambio.
 
 ### Configuración de la compañía
 
-**¿Qué significa "Código de idioma de 2 letras."? / "Máscara inválida (1-127)."? / "Debe ser ≥ 1."? / "La ventana de reautenticación debe ser de 15, 30 o 60 minutos."? / "Entre 1 y 365 días."?**
+**¿Qué significa "Máscara inválida (1-127)."? / "Debe ser ≥ 1."? / "La ventana de reautenticación debe ser de 15, 30 o 60 minutos."? / "Entre 1 y 365 días."?**
 El valor que enviaste para ese ajuste está fuera del rango permitido. Revisa el límite indicado en el mensaje.
 
 **¿Qué significa "BrandingJson no es JSON válido."? / "BrandingJson demasiado grande (los logos van a blob storage)."?**
@@ -3937,7 +3937,7 @@ Los módulos núcleo siempre están encendidos; la pantalla los marca "Núcleo �
 El máximo de paradas por ruta por defecto tiene que ser 1 o más. La pantalla lo avisa antes con "Debe ser 1 o más.".
 
 **¿Qué significa "Código de idioma de 2 letras."? (400)**
-El idioma por defecto debe ser un código de 2 letras (`es`, `en`). La pantalla solo ofrece Español e English.
+Era el mensaje de antes del 2026-12-02. Hoy el idioma por defecto de la compañía solo puede ser `es` o `en` y el error es «El idioma debe ser «es» (español) o «en» (inglés).» (ver «Idioma preferido (F2)»). La pantalla solo ofrece Español e English.
 
 **¿Qué significa "BrandingJson no es JSON válido." o "BrandingJson demasiado grande (los logos van a blob storage)."?**
 Eran los mensajes de antes del lote 19. Hoy la marca se valida con reglas propias (tamaño de 4096 caracteres, campos conocidos,
@@ -14048,16 +14048,44 @@ En la pantalla de entrada (botones ES y EN, al elegir compañía y al elegir usu
 Si el correo lo disparó un administrador (invitación al portal, reinicio de la verificación en dos pasos), sale en el idioma **guardado en su cuenta**, que puede ser distinto del de la pantalla que usa hoy. Elija el idioma con el selector y los siguientes saldrán en ese. Si usted mismo pidió el correo (restablecer contraseña, código de verificación), sale en el idioma de su pantalla en ese momento.
 
 **Soy administrador, invité a alguien y el correo salió en un idioma distinto del mío.**
-Es a propósito: nunca se usa el idioma de quien dispara. La invitación sale en el de quien la recibe (su idioma guardado; si no tiene, el del cliente; si no, el de la compañía).
+Es a propósito: nunca se usa el idioma de quien dispara. La invitación sale en el de quien la recibe (su idioma guardado; una cuenta nueva del portal nace con el que se escogió al invitarla o, si no, con el del cliente).
 
 **Pedí restablecer la contraseña desde una integración y el correo salió en español aunque mi cuenta guarda inglés.**
 Cuando usted pide el correo para sí mismo se usa el idioma de la petición, y una petición sin `Accept-Language` ni `X-Lang` es español. Mande `Accept-Language: en` o `X-Lang: en`. Las pantallas lo mandan siempre.
 
 **¿Cómo hago que los resúmenes de un cliente salgan en inglés?**
-Con «Idioma de los avisos» del cliente: lo cambia el propio cliente en el portal (Ajustes → Avisos a mis consignatarios → Configurar avisos). Si queda vacío, vale el idioma de la compañía (Sistema → Ajustes de la compañía → General → «Idioma por defecto»). El personal no tiene una pantalla para cambiar el idioma del cliente.
+Abra la ficha del cliente, panel «Avisos al cliente», y elija **English** en «Idioma de los avisos» (necesita `clients.update`; se guarda al elegirlo). El propio cliente también lo cambia en el portal (Ajustes → Avisos a mis consignatarios → Configurar avisos). Un cliente nuevo arranca con el idioma de la compañía (Sistema → Ajustes de la compañía → General → «Idioma por defecto»).
 
-**Un usuario que ya existía recibió un aviso en el idioma de la compañía.**
-Todavía no ha iniciado sesión desde la fase F2, así que no tiene idioma guardado. Se le llena solo la próxima vez que entre (o cuando se renueve su sesión).
+**Un usuario que ya existía recibió un aviso en un idioma que no es el suyo.**
+Desde la F2b, `db-update` le puso el idioma de su cliente o de su compañía porque no tenía uno elegido. Que lo cambie con el selector de su pantalla.
 
 **¿Se traducen los correos ya mandados o los avisos ya guardados?**
 No: lo guardado se queda en el idioma en que se escribió.
+
+### Idioma para todos (F2b)
+
+Capítulo: [60 — Idioma preferido](60-idioma-preferido.md), secciones 2b, 5 y 6. Desde el 2026-12-02 toda persona, chofer, cliente y compañía tiene un idioma (`es` o `en`).
+
+**¿Qué significa «El idioma debe ser «es» (español) o «en» (inglés).» al crear un usuario, una invitación, un chofer, un cliente o una compañía? (HTTP 400)**
+En el campo `preferredLang` (usuario, invitación al portal, chofer), `noticeLang` (cliente) o `defaultLangCode` (compañía) se mandó un valor que no es `es` ni `en`. El mensaje viene en `errors.<campo>`. Desde las pantallas no debería salir: el campo **Idioma** solo ofrece Español e English. Si usa el API, mande `es` o `en` (o no mande el campo, y se usa el de la compañía). Inglés: «The language must be "es" (Spanish) or "en" (English).»
+
+**¿Qué significa «No tiene permiso para esta acción.» (403) al cambiar el «Idioma de los avisos» de un cliente?**
+Cambiar `noticeLang` es parte de editar el cliente y exige `clients.update` (módulo `CATALOG`). Pídale al administrador de la compañía que lo cambie o que le dé el permiso. Quien solo lee clientes ve el selector apagado.
+
+**¿Cómo cambio el idioma de los avisos de un cliente desde el personal?**
+Ficha del cliente → panel «Avisos al cliente» → selector «Idioma de los avisos». Se guarda al elegirlo (sale «Idioma de los avisos guardado.») y queda en la bitácora del cliente. Pueden hacerlo el administrador de la compañía y el de la plataforma (con `clients.update`). El propio cliente también lo cambia en su portal.
+
+**¿Hay usuarios, choferes o clientes sin idioma?**
+No. El idioma es obligatorio. Lo que ya existía se llenó con `db-update` (el del cliente del portal, el de la compañía predeterminada o el de la primera compañía del usuario; para choferes y clientes, el de su compañía; si nada aplica, español). Lo que se crea ahora nace con el que se le da o con el de la compañía.
+
+**Creé un usuario nuevo, ¿en qué idioma recibe sus correos?**
+En el del campo **Idioma** del alta. Sale ya escogido con el de la compañía (en la invitación al portal, el del cliente); si no lo toca, ese es el que se guarda. Si el correo ya era de una persona, su idioma no se toca. La persona lo cambia después con su selector; nadie más lo cambia por ella.
+
+**Entré y la pantalla salió en un idioma distinto del de mi cuenta.**
+En pantalla manda lo elegido en ese navegador o aparato. El idioma de la cuenta solo arranca un navegador que no tiene ninguna elección y se usa para los correos y avisos.
+
+**Cambié el «Idioma por defecto» de la compañía y nada cambió para los usuarios de antes.**
+Es lo esperado: lo toman solo las personas, choferes y clientes que se crean después. Lo que ya existe conserva su idioma.
+
+**¿Cómo cambio el idioma de un chofer que no tiene usuario?**
+Todavía no hay pantalla ni endpoint: solo se da al crearlo (campo **Idioma** de «Nuevo chofer»). Si tiene usuario, manda el idioma de su usuario, que él cambia con su selector.

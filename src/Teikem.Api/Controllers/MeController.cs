@@ -18,7 +18,7 @@ namespace Teikem.Api.Controllers;
 public sealed class MeController(UserAdminService users, PinService pins, UserPreferenceService preferences, PreferredLanguageService languages) : ControllerBase
 {
     /// <summary>Sesión actual: tenant activo, membresías (selector de compañía solo si hay más de una), permisos efectivos, módulos encendidos (menú) y
-    /// el idioma guardado de la persona (preferredLang; null = sin elegir).</summary>
+    /// el idioma guardado de la persona (preferredLang; siempre «es» o «en»).</summary>
     [HttpGet]
     public Task<MeDto> Get(CancellationToken ct) => users.GetMeAsync(ct);
 

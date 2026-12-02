@@ -268,8 +268,8 @@ public sealed class NotificationsSqlTests(NotificationSqlFixture fx) : IClassFix
         Assert.Equal(2, log.Count(l => l.Channel == "APP" && l.Status == "SENT"));
     }
 
-    // Mensajes bilingües F2 (§6.4): cada usuario recibe el aviso en su idioma preferido; sin preferencia (o sin usuario), en el de la compañía, como antes
-    private async Task SetLangAsync(int tenantId, string companyLang, params (int UserId, string? Lang)[] users)
+    // Mensajes bilingües F2 (§6.4): cada usuario recibe el aviso en su idioma preferido; sin usuario (correo suelto), en el de la compañía
+    private async Task SetLangAsync(int tenantId, string companyLang, params (int UserId, string Lang)[] users)
     {
         await using var db = fx.NewDb(new TenantContext());
         (await db.Tenants.IgnoreQueryFilters().AsTracking().SingleAsync(t => t.TenantId == tenantId)).DefaultLangCode = companyLang;
@@ -278,12 +278,14 @@ public sealed class NotificationsSqlTests(NotificationSqlFixture fx) : IClassFix
     }
 
     [SqlServerFact]
-    public async Task Each_user_gets_the_notice_in_their_preferred_language_and_without_one_in_the_companys()
+    public async Task Each_user_gets_the_notice_in_their_preferred_language_and_a_loose_address_in_the_companys()
     {
+        // Nota (2026-12-02, Luis: «nadie se queda sin idioma»): AspNetUsers.PreferredLang ya es NOT NULL; el usuario «none» de F2 ahora es el que nació con
+        // el idioma por omisión de la columna ('es'), y la compañía solo decide para el correo suelto (sin persona).
         var english = await UserAsync(A, $"en{NextId()}@a.com");
         var spanish = await UserAsync(A, $"es{NextId()}@a.com");
         var none = await UserAsync(A, $"none{NextId()}@a.com");
-        await SetLangAsync(A, "es", (english, "en"), (spanish, "es"), (none, null));
+        await SetLangAsync(A, "es", (english, "en"), (spanish, "es"));
         await RuleAsync(A, new[] { UserR(english), UserR(spanish), UserR(none), EmailR("suelto-idioma@x.com") }, email: true, app: true);
         var email = new FakeEmailSender();
         var outbox = await PublishAsync(A);
@@ -293,21 +295,24 @@ public sealed class NotificationsSqlTests(NotificationSqlFixture fx) : IClassFix
         Assert.Equal("Subject hola", SubjectOf(english));   // la compañía es «es», pero él escogió inglés
         Assert.Equal("Body hola by Ana", Assert.Single(await InboxOfAsync(A, english, outbox)).Body);
         Assert.Equal("Asunto hola", SubjectOf(spanish));
-        Assert.Equal("Asunto hola", SubjectOf(none));      // sin preferencia: el de la compañía, como hoy
+        Assert.Equal("Asunto hola", SubjectOf(none));      // el idioma por omisión de la columna ('es')
         Assert.Equal("Asunto hola", email.Sent.Single(d => d.Email == "suelto-idioma@x.com").Subject);   // correo suelto: el de la compañía
 
-        // compañía en inglés: quien escogió español lo recibe en español; quien no escogió, en inglés
+        // compañía en inglés: quien escogió español lo recibe en español (también el que quedó con el 'es' por omisión); quien tiene inglés y el correo suelto, en inglés
         var outboxB = await ProcessInEnglishCompanyAsync();
         Assert.Equal("Asunto hola", outboxB.Single(d => d.Email!.StartsWith("es")).Subject);
-        Assert.Equal("Subject hola", outboxB.Single(d => d.Email!.StartsWith("none")).Subject);
+        Assert.Equal("Asunto hola", outboxB.Single(d => d.Email!.StartsWith("none")).Subject);
+        Assert.Equal("Subject hola", outboxB.Single(d => d.Email!.StartsWith("en")).Subject);
+        Assert.Equal("Subject hola", outboxB.Single(d => d.Email == "suelto-idioma-b@x.com").Subject);
     }
 
     private async Task<List<NotificationDelivery>> ProcessInEnglishCompanyAsync()
     {
         var spanish = await UserAsync(B, $"es{NextId()}@b.com");
         var none = await UserAsync(B, $"none{NextId()}@b.com");
-        await SetLangAsync(B, "en", (spanish, "es"));
-        await RuleAsync(B, new[] { UserR(spanish), UserR(none) }, email: true, app: false);
+        var english = await UserAsync(B, $"en{NextId()}@b.com");
+        await SetLangAsync(B, "en", (spanish, "es"), (english, "en"));
+        await RuleAsync(B, new[] { UserR(spanish), UserR(none), UserR(english), EmailR("suelto-idioma-b@x.com") }, email: true, app: false);
         var email = new FakeEmailSender();
         var outbox = await PublishAsync(B);
         Assert.True(await fx.NewProcessor(email).TryProcessAsync(B, outbox, DateTime.UtcNow, default));

@@ -965,7 +965,7 @@ Validations:
 
 | Field | Rule | Exact message | HTTP |
 |---|---|---|---|
-| `defaultLangCode` | 2 letters | `2-letter language code.` | 400 |
+| `defaultLangCode` | only `es` or `en` (since 2026-12-02; before, «2-letter language code.») | `The language must be "es" (Spanish) or "en" (English).` (Spanish: `El idioma debe ser «es» (español) o «en» (inglés).`) | 400 |
 | `workDaysMask` | 1-127 | `Invalid mask (1-127).` | 400 |
 | `maxStopsPerRouteDefault` | ≥ 1 | `Must be ≥ 1.` | 400 |
 | `aal2WindowMinutes` | 15, 30 or 60 (a different value already saved is kept if it is resent unchanged) | `The reauthentication window must be 15, 30 or 60 minutes.` | 400 |

@@ -114,18 +114,21 @@ public sealed class DriverService(TeikemDbContext db, ITenantContext tenant, ILo
         if (nameError is not null) throw new ValidationException("fullName", nameError);
         var stopsError = DriverRules.ValidateMaxStops(req.MaxStopsPerRoute);
         if (stopsError is not null) throw new ValidationException("maxStopsPerRoute", stopsError);
+        var explicitLang = PreferredLanguageService.Optional(req.PreferredLang, "preferredLang");   // 2026-12-02: sin él, el de la compañía
         if (req.DispatchZoneId.HasValue) await EnsureZoneAssignableAsync(req.DispatchZoneId.Value, ct);
         if (req.UserId.HasValue) await ValidateUserLinkAsync(req.UserId.Value, null, ct);
         // Código único aunque el otro chofer esté eliminado (UNIQUE sin filtro); UQ_Driver_EmployeeCode es la segunda barrera.
         if (await db.Drivers.AnyAsync(d => d.EmployeeCode == code, ct)) throw new ConflictException(DriverRules.DuplicateCodeMessage);
 
         var initial = await statuses.GetInitialAsync(StatusDomains.DriverStatus, ct);
+        var lang = await PreferredLanguageService.ForNewPersonAsync(db, explicitLang, tenantId, null, ct);
         var publicId = await db.RunInTransactionAsync(async ct2 =>
         {
             var driver = new Driver
             {
                 TenantId = tenantId, EmployeeCode = code!, FullName = fullName!, UserId = req.UserId, HireDate = req.HireDate,
                 MaxStopsPerRoute = req.MaxStopsPerRoute, StatusCodeId = initial.StatusCodeId, IsActive = true,
+                PreferredLang = lang,   // 2026-12-02 (Luis): todo chofer tiene idioma
             };
             db.Drivers.Add(driver);
             await SaveDriverAsync(ct2);

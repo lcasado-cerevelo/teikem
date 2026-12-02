@@ -96,6 +96,13 @@ separadores de números, la hora de 12/24, la zona y la moneda.** Nunca `Intl.Da
   `t(...)` y `useFormat()`; si falta algún dato devuelven el texto del servidor. Un texto generado por el servidor nuevo debe seguir este patrón.
 - `createApiClient({ baseUrl, fetch })` solo para pruebas (cliente con la misma política sobre un `fetch` simulado).
 
+## Idioma en formularios (`src/kernel/ui/LangChoice.tsx`, F2b)
+Nadie se queda sin idioma. `LangChoice` (selector Español/English) y `useLangChoice(defaultLang)` → `{ value, request, setChosen, reset }`:
+`value` es lo que se ve (lo elegido o el de por omisión: el de la compañía, `useTenantSettings().data.defaultLangCode`, o el del cliente) y
+`request` es `null` mientras nadie lo toque. Los formularios de alta (usuario, chofer, invitación al portal) mandan `preferredLang` solo si
+`request` no es null; el servidor pone el de la compañía (o el del cliente). `asLangCode(v)` normaliza a 'es' | 'en' | null. «Idioma de los
+avisos» del cliente (`Client.NoticeLang`) se guarda al elegir con el PATCH del perfil, con `clients.update`.
+
 ## Marca de la compañía: colores y logos (`src/kernel/ui`, lotes F8a/F9/19)
 - **Colores** (`brandTheme.ts`, `brandPreview.ts`, `TenantBrand`): `Tenant.BrandingJson` (`{ preset, useCustom, custom: { flow, money,
   neutral } }`) sobrescribe las variables de `tokens.css` en `<html>`. Lógica pura: `BRAND_PRESETS` (13), `brandChecks`,

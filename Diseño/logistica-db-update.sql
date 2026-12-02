@@ -9344,3 +9344,94 @@ GO
 IF OBJECT_ID(N'dbo.CK_Driver_PreferredLang', N'C') IS NULL
     ALTER TABLE dbo.Driver ADD CONSTRAINT CK_Driver_PreferredLang CHECK (PreferredLang IS NULL OR PreferredLang COLLATE Latin1_General_BIN IN (N'es', N'en'));
 GO
+
+/* ----------------------------------------------------------------------------
+   2026-12-02 — Mensajes bilingües: nadie se queda sin idioma (decisiones de Luis del 2026-12-02; reemplazan lo de F2 donde choquen).
+   Toda persona (personal, portal, chofer), todo cliente y toda compañía tienen idioma siempre ('es' o 'en').
+   - dbo.Tenant.DefaultLangCode (ya NOT NULL DEFAULT 'es'): un valor en mayúsculas o con espacios ('EN') se pasa a minúsculas; cualquier otro que no
+     sea es/en queda 'es'. Luego CHECK CK_Tenant_DefaultLangCode ('es' o 'en', en minúsculas), solo si no existe.
+   - dbo.Client.NoticeLang: NULL (o un valor que no es es/en) toma el idioma de su compañía; pasa a VARCHAR(2) NOT NULL DEFAULT 'es' con CHECK CK_Client_NoticeLang.
+   - dbo.AspNetUsers.PreferredLang: NULL toma, en este orden, el idioma del cliente de su acceso al portal (Client.NoticeLang, ya lleno), el de su compañía
+     predeterminada (DefaultTenantId), el de la compañía de su primera membresía (UserTenant) o 'es'. Pasa a NVARCHAR(2) NOT NULL DEFAULT 'es'.
+   - dbo.Driver.PreferredLang: NULL toma el idioma de su compañía. Pasa a NVARCHAR(2) NOT NULL DEFAULT 'es'.
+   Los CHECK CK_AspNetUsers_PreferredLang y CK_Driver_PreferredLang de la sección F2 se quitan solo para cambiar la columna y se vuelven a crear (mismo
+   nombre, 'es' o 'en' en minúsculas). Solo llena lo vacío: no pisa ningún idioma ya elegido. Idempotente (sys.columns.is_nullable, OBJECT_ID, COLUMNPROPERTY).
+   ---------------------------------------------------------------------------- */
+UPDATE dbo.Tenant SET DefaultLangCode = LOWER(LTRIM(RTRIM(DefaultLangCode)))
+WHERE LOWER(LTRIM(RTRIM(DefaultLangCode))) IN ('es', 'en') AND DefaultLangCode COLLATE Latin1_General_BIN NOT IN ('es', 'en');
+UPDATE dbo.Tenant SET DefaultLangCode = 'es'
+WHERE DefaultLangCode IS NULL OR DefaultLangCode COLLATE Latin1_General_BIN NOT IN ('es', 'en');
+GO
+IF OBJECT_ID(N'dbo.CK_Tenant_DefaultLangCode', N'C') IS NULL
+   AND NOT EXISTS (SELECT 1 FROM dbo.Tenant WHERE DefaultLangCode COLLATE Latin1_General_BIN NOT IN ('es', 'en'))
+    ALTER TABLE dbo.Tenant ADD CONSTRAINT CK_Tenant_DefaultLangCode CHECK (DefaultLangCode COLLATE Latin1_General_BIN IN ('es', 'en'));
+GO
+-- Cliente: el idioma de los avisos que falta (o no sirve) es el de su compañía
+UPDATE dbo.Client SET NoticeLang = LOWER(LTRIM(RTRIM(NoticeLang)))
+WHERE LOWER(LTRIM(RTRIM(NoticeLang))) IN ('es', 'en') AND NoticeLang COLLATE Latin1_General_BIN NOT IN ('es', 'en');
+UPDATE c SET NoticeLang = CASE WHEN t.DefaultLangCode COLLATE Latin1_General_BIN IN ('es', 'en') THEN t.DefaultLangCode ELSE 'es' END
+FROM dbo.Client c JOIN dbo.Tenant t ON t.TenantId = c.TenantId
+WHERE c.NoticeLang IS NULL OR c.NoticeLang COLLATE Latin1_General_BIN NOT IN ('es', 'en');
+GO
+IF EXISTS (SELECT 1 FROM sys.columns WHERE object_id = OBJECT_ID(N'dbo.Client') AND name = N'NoticeLang' AND is_nullable = 1)
+BEGIN
+    UPDATE dbo.Client SET NoticeLang = 'es' WHERE NoticeLang IS NULL;   -- lo que se haya creado entre el lote anterior y este
+    ALTER TABLE dbo.Client ALTER COLUMN NoticeLang VARCHAR(2) NOT NULL;
+END
+GO
+IF NOT EXISTS (SELECT 1 FROM sys.default_constraints WHERE parent_object_id = OBJECT_ID(N'dbo.Client') AND parent_column_id = COLUMNPROPERTY(OBJECT_ID(N'dbo.Client'), N'NoticeLang', 'ColumnId'))
+    ALTER TABLE dbo.Client ADD CONSTRAINT DF_Client_NoticeLang DEFAULT 'es' FOR NoticeLang;
+GO
+IF OBJECT_ID(N'dbo.CK_Client_NoticeLang', N'C') IS NULL
+    ALTER TABLE dbo.Client ADD CONSTRAINT CK_Client_NoticeLang CHECK (NoticeLang COLLATE Latin1_General_BIN IN ('es', 'en'));
+GO
+-- Personas con usuario: 1) usuario del portal → el idioma del cliente de su acceso (el activo primero)
+UPDATE u SET PreferredLang = pc.NoticeLang
+FROM dbo.AspNetUsers u
+CROSS APPLY (SELECT TOP (1) c.NoticeLang FROM dbo.PortalUser p JOIN dbo.Client c ON c.ClientId = p.ClientId
+             WHERE p.UserId = u.Id ORDER BY p.IsActive DESC, p.PortalUserId) pc
+WHERE u.PreferredLang IS NULL AND pc.NoticeLang COLLATE Latin1_General_BIN IN ('es', 'en');
+-- 2) su compañía predeterminada
+UPDATE u SET PreferredLang = t.DefaultLangCode
+FROM dbo.AspNetUsers u JOIN dbo.Tenant t ON t.TenantId = u.DefaultTenantId
+WHERE u.PreferredLang IS NULL AND t.DefaultLangCode COLLATE Latin1_General_BIN IN ('es', 'en');
+-- 3) la compañía de su primera membresía
+UPDATE u SET PreferredLang = m.DefaultLangCode
+FROM dbo.AspNetUsers u
+CROSS APPLY (SELECT TOP (1) t.DefaultLangCode FROM dbo.UserTenant ut JOIN dbo.Tenant t ON t.TenantId = ut.TenantId
+             WHERE ut.UserId = u.Id ORDER BY ut.IsDefault DESC, ut.UserTenantId) m
+WHERE u.PreferredLang IS NULL AND m.DefaultLangCode COLLATE Latin1_General_BIN IN ('es', 'en');
+-- 4) sin compañía: español
+UPDATE dbo.AspNetUsers SET PreferredLang = N'es' WHERE PreferredLang IS NULL;
+GO
+IF EXISTS (SELECT 1 FROM sys.columns WHERE object_id = OBJECT_ID(N'dbo.AspNetUsers') AND name = N'PreferredLang' AND is_nullable = 1)
+BEGIN
+    UPDATE dbo.AspNetUsers SET PreferredLang = N'es' WHERE PreferredLang IS NULL;
+    IF OBJECT_ID(N'dbo.CK_AspNetUsers_PreferredLang', N'C') IS NOT NULL ALTER TABLE dbo.AspNetUsers DROP CONSTRAINT CK_AspNetUsers_PreferredLang;
+    ALTER TABLE dbo.AspNetUsers ALTER COLUMN PreferredLang NVARCHAR(2) NOT NULL;
+END
+GO
+IF NOT EXISTS (SELECT 1 FROM sys.default_constraints WHERE parent_object_id = OBJECT_ID(N'dbo.AspNetUsers') AND parent_column_id = COLUMNPROPERTY(OBJECT_ID(N'dbo.AspNetUsers'), N'PreferredLang', 'ColumnId'))
+    ALTER TABLE dbo.AspNetUsers ADD CONSTRAINT DF_AspNetUsers_PreferredLang DEFAULT N'es' FOR PreferredLang;
+GO
+IF OBJECT_ID(N'dbo.CK_AspNetUsers_PreferredLang', N'C') IS NULL
+    ALTER TABLE dbo.AspNetUsers ADD CONSTRAINT CK_AspNetUsers_PreferredLang CHECK (PreferredLang COLLATE Latin1_General_BIN IN (N'es', N'en'));
+GO
+-- Chofer: el idioma de su compañía
+UPDATE d SET PreferredLang = CASE WHEN t.DefaultLangCode COLLATE Latin1_General_BIN IN ('es', 'en') THEN t.DefaultLangCode ELSE N'es' END
+FROM dbo.Driver d JOIN dbo.Tenant t ON t.TenantId = d.TenantId
+WHERE d.PreferredLang IS NULL;
+GO
+IF EXISTS (SELECT 1 FROM sys.columns WHERE object_id = OBJECT_ID(N'dbo.Driver') AND name = N'PreferredLang' AND is_nullable = 1)
+BEGIN
+    UPDATE dbo.Driver SET PreferredLang = N'es' WHERE PreferredLang IS NULL;
+    IF OBJECT_ID(N'dbo.CK_Driver_PreferredLang', N'C') IS NOT NULL ALTER TABLE dbo.Driver DROP CONSTRAINT CK_Driver_PreferredLang;
+    ALTER TABLE dbo.Driver ALTER COLUMN PreferredLang NVARCHAR(2) NOT NULL;
+END
+GO
+IF NOT EXISTS (SELECT 1 FROM sys.default_constraints WHERE parent_object_id = OBJECT_ID(N'dbo.Driver') AND parent_column_id = COLUMNPROPERTY(OBJECT_ID(N'dbo.Driver'), N'PreferredLang', 'ColumnId'))
+    ALTER TABLE dbo.Driver ADD CONSTRAINT DF_Driver_PreferredLang DEFAULT N'es' FOR PreferredLang;
+GO
+IF OBJECT_ID(N'dbo.CK_Driver_PreferredLang', N'C') IS NULL
+    ALTER TABLE dbo.Driver ADD CONSTRAINT CK_Driver_PreferredLang CHECK (PreferredLang COLLATE Latin1_General_BIN IN (N'es', N'en'));
+GO

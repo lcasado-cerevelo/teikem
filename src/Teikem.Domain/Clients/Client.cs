@@ -34,11 +34,12 @@ public class Client : ITenantScoped, ISoftDeletable, IHasStatus, IAuditStamped
     /// <summary>Dirección del cliente (corporativa, postal, PICKUP o BOTH) donde se recoge por defecto; NULL = en la dirección corporativa.</summary>
     public int? DefaultPickupLocationId { get; set; }
     public bool ClientAssignsOrderNumber { get; set; }
-    /// <summary>Lote 116: el cliente prendió los avisos a sus consignatarios (solo a los que marcó); NoticeLang = idioma de esos avisos (es/en; NULL = el de la compañía).</summary>
+    /// <summary>Lote 116: el cliente prendió los avisos a sus consignatarios (solo a los que marcó); NoticeLang = idioma de los avisos al cliente y a sus consignatarios
+    /// (es/en; desde 2026-12-02 NOT NULL DEFAULT 'es': un cliente nuevo toma el de la compañía si no se le pone uno; lo cambian el cliente en su portal y el personal con clients.update).</summary>
     public bool NotifyConsignee { get; set; }
     /// <summary>Hora local (0–23) a la que le sale el resumen único del día de los avisos (transporte y almacén). NULL = la de la compañía por omisión (18).</summary>
     public int? NoticeDigestHour { get; set; }
-    public string? NoticeLang { get; set; }
+    public string NoticeLang { get; set; } = Teikem.Domain.Common.PreferredLanguageRules.Spanish;
     public bool ClientAssignsInvoiceNumber { get; set; }
     /// <summary>Servicio y paquete que la entrada rápida de envíos ya trae puestos para este cliente (NULL = los de la compañía). Dictado de Luis, 2026-10-21.</summary>
     public int? DefaultServiceTypeLookupId { get; set; }

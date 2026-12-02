@@ -574,7 +574,7 @@ public sealed class ClientNotificationTests
     }
     // ================================================================ Mensajes bilingües F2 (decisión 9): el resumen sale en el idioma DEL CLIENTE
 
-    private static async Task SetLangsAsync(World x, string companyLang, string requesterLang, params (Client Client, string? NoticeLang)[] clients)
+    private static async Task SetLangsAsync(World x, string companyLang, string requesterLang, params (Client Client, string NoticeLang)[] clients)
     {
         var t = await x.F.Db.Tenants.IgnoreQueryFilters().AsTracking().SingleAsync(r => r.TenantId == WmsFixture.TenantId);
         t.DefaultLangCode = companyLang;
@@ -601,8 +601,9 @@ public sealed class ClientNotificationTests
         await using var _ = x.F;
         var c2 = await x.F.AddClientAsync("C2");
         var c3 = await x.F.AddClientAsync("C3");
-        // compañía en español, quien dispara en español; C1 pidió inglés, C2 no escogió (sigue a la compañía)
-        await SetLangsAsync(x, "es", "es", (x.Client, "en"), (c2, null));
+        // compañía en español, quien dispara en español; C1 pidió inglés, C2 está en español (nota 2026-12-02: antes «C2 no escogió y sigue a la compañía»;
+        // desde la decisión de Luis «nadie se queda sin idioma» todo cliente tiene uno: el de la compañía al nacer)
+        await SetLangsAsync(x, "es", "es", (x.Client, "en"), (c2, "es"));
         await InvoiceIssuedAsync(x, x.Client, "FAC-00101");
         await InvoiceIssuedAsync(x, c2, "FAC-00102");
         x.Clock.Now = x.Clock.Now.AddMinutes(ClientNotificationRules.SettleMinutes + 1);
@@ -610,7 +611,7 @@ public sealed class ClientNotificationTests
         var c1Item = Assert.Single((await x.Svc.ListAsync(x.Client.PublicId, 0, 10, default)).Items);
         Assert.Equal("New invoice — Cliente C1", c1Item.Subject);
         Assert.Equal("Invoice FAC-00101 for $110.00.", c1Item.BodyText);
-        Assert.Equal("Nueva factura — Cliente C2", Assert.Single((await x.Svc.ListAsync(c2.PublicId, 0, 10, default)).Items).Subject);   // sin idioma propio: el de la compañía, como antes
+        Assert.Equal("Nueva factura — Cliente C2", Assert.Single((await x.Svc.ListAsync(c2.PublicId, 0, 10, default)).Items).Subject);   // el cliente en español
         Assert.Contains(x.Email.Sent, m => m.Subject == "New invoice — Cliente C1");
 
         // al revés: compañía en inglés y quien dispara en inglés; C3 pidió español

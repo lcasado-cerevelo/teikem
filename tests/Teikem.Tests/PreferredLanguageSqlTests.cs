@@ -38,10 +38,13 @@ namespace Teikem.Tests;
 
 /// <summary>
 /// Mensajes bilingües F2 (P1) — el idioma preferido guardado en el servidor, en la base REAL armada con los tres scripts de producción (se omite sin
-/// TEIKEM_TEST_SQLSERVER): los CHECK de AspNetUsers.PreferredLang y Driver.PreferredLang, la sección de logistica-db-update.sql corrida dos veces
-/// (también sobre una base a la que le falta), el login y la renovación que llenan la columna una sola vez sin pisar una elección previa, y
-/// PUT /api/v1/me/language de punta a punta por HTTP (Kestrel en un puerto local con el MeController real): es, en, valor inválido (400 bilingüe),
-/// sesión del portal y sin sesión (401). Nunca hay correo: ningún camino probado envía, y el servidor de prueba no levanta trabajos de fondo.
+/// TEIKEM_TEST_SQLSERVER): los CHECK de AspNetUsers.PreferredLang y Driver.PreferredLang, la sección F2 de logistica-db-update.sql corrida dos veces
+/// (también sobre una base a la que le falta), el login y la renovación que devuelven el idioma guardado sin pisarlo, y PUT /api/v1/me/language de
+/// punta a punta por HTTP (Kestrel en un puerto local con el MeController real): es, en, valor inválido (400 bilingüe), sesión del portal y sin sesión
+/// (401). Nunca hay correo: ningún camino probado envía, y el servidor de prueba no levanta trabajos de fondo.
+/// Nota (2026-12-02, decisión de Luis «nadie se queda sin idioma»): las columnas pasaron a NOT NULL DEFAULT 'es' (sección siguiente del update.sql,
+/// probada en <see cref="LanguageForEveryoneSqlTests"/>) y el inicio de sesión ya no llena la columna con el idioma de la pantalla. Las pruebas de F2
+/// que fijaban «NULL permitido» y «el primer login guarda el idioma de la pantalla» se cambiaron a lo nuevo.
 /// </summary>
 [Collection(RealOrdersCollection.Name)]
 public sealed class PreferredLanguageSqlTests(RealOrdersFixture fx)
@@ -78,13 +81,14 @@ public sealed class PreferredLanguageSqlTests(RealOrdersFixture fx)
         catch (SqlException e) { return e.Number; }
     }
 
-    /// <summary>Una persona que puede entrar con contraseña a la compañía del mundo (membresía activa, sin primer ingreso pendiente, compañía sin MFA obligatorio).</summary>
+    /// <summary>Una persona que puede entrar con contraseña a la compañía del mundo (membresía activa, sin primer ingreso pendiente, compañía sin MFA
+    /// obligatorio). <paramref name="preferredLang"/> null = se queda con el idioma por omisión de la columna ('es').</summary>
     private static async Task<(int UserId, string Email)> LoginUserAsync(RealWorld w, string name, string? preferredLang)
     {
         var userId = await w.AddUserAsync(name);
         var hash = new PasswordHasher<ApplicationUser>().HashPassword(new ApplicationUser(), Password);
         await w.ExecAsync($"""
-            UPDATE dbo.AspNetUsers SET PasswordHash = N'{hash}', SecurityStamp = N'{Guid.NewGuid():N}', PreferredLang = {(preferredLang is null ? "NULL" : $"N'{preferredLang}'")} WHERE Id = {userId};
+            UPDATE dbo.AspNetUsers SET PasswordHash = N'{hash}', SecurityStamp = N'{Guid.NewGuid():N}'{(preferredLang is null ? "" : $", PreferredLang = N'{preferredLang}'")} WHERE Id = {userId};
             UPDATE dbo.Tenant SET MfaRequired = 0 WHERE TenantId = {w.TenantId};
             INSERT dbo.UserTenant (UserId, TenantId, IsDefault, StatusCodeId, MfaRequired)
             SELECT {userId}, {w.TenantId}, 1, s.StatusCodeId, 0 FROM dbo.StatusCode s WHERE s.Entity = N'{StatusDomains.MembershipStatus}' AND s.InternalCode = N'{MembershipStatuses.Active}';
@@ -92,7 +96,7 @@ public sealed class PreferredLanguageSqlTests(RealOrdersFixture fx)
         return (userId, $"{name}{w.TenantId}@pruebas.invalid");
     }
 
-    private static async Task<AuthResultDto> LoginAsync(RealWorld w, string email, string? lang)
+    internal static async Task<AuthResultDto> LoginAsync(RealWorld w, string email, string? lang)
     {
         await using var s = w.Scope();
         s.Tenant.UserId = null; s.Tenant.IsAuthenticated = false; s.Tenant.IsPlatformAdmin = false;   // el login es anónimo
@@ -101,35 +105,38 @@ public sealed class PreferredLanguageSqlTests(RealOrdersFixture fx)
         return await s.Get<AuthService>().LoginAsync(new LoginRequest(email, Password, null, null), default);
     }
 
+    internal static Task<(int UserId, string Email)> NewLoginUserAsync(RealWorld w, string name, string? preferredLang) => LoginUserAsync(w, name, preferredLang);
+
     private static Task<string?> StoredAsync(RealWorld w, int userId) => w.ScalarAsync<string?>($"SELECT PreferredLang FROM dbo.AspNetUsers WHERE Id = {userId}");
 
     // ---------------------------------------------------------------- base de datos
 
     [SqlServerFact]
-    public async Task The_columns_exist_as_nullable_nvarchar_2_and_the_checks_accept_only_lowercase_es_and_en()
+    public async Task The_columns_are_not_null_nvarchar_2_with_default_es_and_the_checks_accept_only_lowercase_es_and_en()
     {
         var w = await fx.NewWorldAsync("Idioma CHECK", products: 1);
         foreach (var table in new[] { "AspNetUsers", "Driver" })
         {
             Assert.Equal("nvarchar", await w.ScalarAsync<string>($"SELECT TYPE_NAME(system_type_id) FROM sys.columns WHERE object_id = OBJECT_ID('dbo.{table}') AND name = 'PreferredLang'"));
             Assert.Equal(4, await w.ScalarAsync<int>($"SELECT max_length FROM sys.columns WHERE object_id = OBJECT_ID('dbo.{table}') AND name = 'PreferredLang'"));   // NVARCHAR(2) = 4 bytes
-            Assert.True(await w.ScalarAsync<bool>($"SELECT is_nullable FROM sys.columns WHERE object_id = OBJECT_ID('dbo.{table}') AND name = 'PreferredLang'"));
+            Assert.False(await w.ScalarAsync<bool>($"SELECT is_nullable FROM sys.columns WHERE object_id = OBJECT_ID('dbo.{table}') AND name = 'PreferredLang'"));   // 2026-12-02: NOT NULL
         }
 
         var user = await w.AddUserAsync("chk");
-        Assert.Null(await StoredAsync(w, user));   // un usuario nuevo (o existente) queda en NULL
+        Assert.Equal("es", await StoredAsync(w, user));   // un usuario creado sin idioma toma el DEFAULT 'es'
         foreach (var bad in new[] { "fr", "EN", "Es", "e", " " })
             Assert.Equal(547, await ErrorAsync(w, $"UPDATE dbo.AspNetUsers SET PreferredLang = N'{bad}' WHERE Id = {user}"));
         Assert.Equal(0, await ErrorAsync(w, $"UPDATE dbo.AspNetUsers SET PreferredLang = N'en' WHERE Id = {user}"));
         Assert.Equal(0, await ErrorAsync(w, $"UPDATE dbo.AspNetUsers SET PreferredLang = N'es' WHERE Id = {user}"));
-        Assert.Equal(0, await ErrorAsync(w, $"UPDATE dbo.AspNetUsers SET PreferredLang = NULL WHERE Id = {user}"));
+        Assert.Equal(515, await ErrorAsync(w, $"UPDATE dbo.AspNetUsers SET PreferredLang = NULL WHERE Id = {user}"));   // ya no se puede dejar sin idioma
         Assert.Contains(await ErrorAsync(w, $"UPDATE dbo.AspNetUsers SET PreferredLang = N'esp' WHERE Id = {user}"), new[] { 8152, 2628 });   // más de 2 caracteres (truncado)
 
         var activeDriver = await w.ScalarAsync<int>($"SELECT StatusCodeId FROM dbo.StatusCode WHERE Entity = N'{StatusDomains.DriverStatus}' AND InternalCode = N'{DriverStatuses.Active}'");
         var driver = await w.ScalarAsync<int>($"INSERT dbo.Driver (TenantId, EmployeeCode, FullName, StatusCodeId) OUTPUT INSERTED.DriverId VALUES ({w.TenantId}, N'IDI-1', N'Chofer sin usuario', {activeDriver})");
-        Assert.Null(await w.ScalarAsync<string?>($"SELECT PreferredLang FROM dbo.Driver WHERE DriverId = {driver}"));
+        Assert.Equal("es", await w.ScalarAsync<string?>($"SELECT PreferredLang FROM dbo.Driver WHERE DriverId = {driver}"));
         Assert.Equal(547, await ErrorAsync(w, $"UPDATE dbo.Driver SET PreferredLang = N'pt' WHERE DriverId = {driver}"));
         Assert.Equal(547, await ErrorAsync(w, $"UPDATE dbo.Driver SET PreferredLang = N'EN' WHERE DriverId = {driver}"));
+        Assert.Equal(515, await ErrorAsync(w, $"UPDATE dbo.Driver SET PreferredLang = NULL WHERE DriverId = {driver}"));
         Assert.Equal(0, await ErrorAsync(w, $"UPDATE dbo.Driver SET PreferredLang = N'en' WHERE DriverId = {driver}"));
 
         // y EF lee lo guardado (mapeo 1:1)
@@ -144,94 +151,75 @@ public sealed class PreferredLanguageSqlTests(RealOrdersFixture fx)
         var user = await w.AddUserAsync("sec");
         await w.ExecAsync($"UPDATE dbo.AspNetUsers SET PreferredLang = N'en' WHERE Id = {user}");
 
-        // 1) sobre la base que ya la tiene (db-init la corrió): dos veces más, nada cambia ni se borra
+        // 1) sobre la base que ya la tiene (db-init la corrió, y también la sección siguiente): dos veces más, nada cambia ni se borra
         await RunSectionAsync(w.ConnectionString);
         await RunSectionAsync(w.ConnectionString);
         Assert.Equal("en", await StoredAsync(w, user));
         Assert.Equal(2, await w.ScalarAsync<int>("SELECT COUNT(*) FROM sys.check_constraints WHERE name IN ('CK_AspNetUsers_PreferredLang', 'CK_Driver_PreferredLang')"));
+        Assert.False(await w.ScalarAsync<bool>("SELECT is_nullable FROM sys.columns WHERE object_id = OBJECT_ID('dbo.AspNetUsers') AND name = 'PreferredLang'"));   // F2 no deshace lo de después
 
-        // 2) una base de producción de antes de esta sección (sin las columnas ni los CHECK): la sección los crea y, corrida otra vez, no hace nada
+        // 2) una base de producción de antes de esta sección (sin las columnas ni los CHECK): la sección los crea y, corrida otra vez, no hace nada.
+        // Pase lo que pase, la base compartida de la colección vuelve a quedar como en producción: F2 y luego la sección «nadie se queda sin idioma».
         await w.ExecAsync("""
-            ALTER TABLE dbo.AspNetUsers DROP CONSTRAINT CK_AspNetUsers_PreferredLang; ALTER TABLE dbo.AspNetUsers DROP COLUMN PreferredLang;
-            ALTER TABLE dbo.Driver DROP CONSTRAINT CK_Driver_PreferredLang; ALTER TABLE dbo.Driver DROP COLUMN PreferredLang;
+            ALTER TABLE dbo.AspNetUsers DROP CONSTRAINT CK_AspNetUsers_PreferredLang; ALTER TABLE dbo.AspNetUsers DROP CONSTRAINT DF_AspNetUsers_PreferredLang; ALTER TABLE dbo.AspNetUsers DROP COLUMN PreferredLang;
+            ALTER TABLE dbo.Driver DROP CONSTRAINT CK_Driver_PreferredLang; ALTER TABLE dbo.Driver DROP CONSTRAINT DF_Driver_PreferredLang; ALTER TABLE dbo.Driver DROP COLUMN PreferredLang;
             """);
         Assert.Null(await w.ScalarAsync<int?>("SELECT COL_LENGTH('dbo.AspNetUsers', 'PreferredLang')"));
         try
         {
             await RunSectionAsync(w.ConnectionString);
             await RunSectionAsync(w.ConnectionString);
+            Assert.Equal(4, await w.ScalarAsync<int>("SELECT COL_LENGTH('dbo.AspNetUsers', 'PreferredLang')"));
+            Assert.Equal(4, await w.ScalarAsync<int>("SELECT COL_LENGTH('dbo.Driver', 'PreferredLang')"));
+            Assert.Null(await StoredAsync(w, user));   // F2 sola dejaba a los usuarios que ya existían en NULL (los llena la sección siguiente)
+            Assert.Equal(0, await w.ScalarAsync<int>("SELECT COUNT(*) FROM dbo.AspNetUsers WHERE PreferredLang IS NOT NULL"));
+            Assert.Contains("Latin1_General_BIN", await w.ScalarAsync<string>("SELECT definition FROM sys.check_constraints WHERE name = 'CK_AspNetUsers_PreferredLang'"), StringComparison.OrdinalIgnoreCase);
+            Assert.Contains("Latin1_General_BIN", await w.ScalarAsync<string>("SELECT definition FROM sys.check_constraints WHERE name = 'CK_Driver_PreferredLang'"), StringComparison.OrdinalIgnoreCase);
+            Assert.Equal(547, await ErrorAsync(w, $"UPDATE dbo.AspNetUsers SET PreferredLang = N'fr' WHERE Id = {user}"));
         }
         finally
         {
-            // pase lo que pase, la base compartida de la colección queda con las columnas
             await RunSectionAsync(w.ConnectionString);
+            await LanguageForEveryoneSqlTests.RunSectionAsync(w.ConnectionString);
         }
-        Assert.Equal(4, await w.ScalarAsync<int>("SELECT COL_LENGTH('dbo.AspNetUsers', 'PreferredLang')"));
-        Assert.Equal(4, await w.ScalarAsync<int>("SELECT COL_LENGTH('dbo.Driver', 'PreferredLang')"));
-        Assert.Null(await StoredAsync(w, user));   // los usuarios que ya existían quedan en NULL
-        Assert.Equal(0, await w.ScalarAsync<int>("SELECT COUNT(*) FROM dbo.AspNetUsers WHERE PreferredLang IS NOT NULL"));
-        Assert.Contains("Latin1_General_BIN", await w.ScalarAsync<string>("SELECT definition FROM sys.check_constraints WHERE name = 'CK_AspNetUsers_PreferredLang'"), StringComparison.OrdinalIgnoreCase);
-        Assert.Contains("Latin1_General_BIN", await w.ScalarAsync<string>("SELECT definition FROM sys.check_constraints WHERE name = 'CK_Driver_PreferredLang'"), StringComparison.OrdinalIgnoreCase);
-        Assert.Equal(547, await ErrorAsync(w, $"UPDATE dbo.AspNetUsers SET PreferredLang = N'fr' WHERE Id = {user}"));
+        Assert.Equal("es", await StoredAsync(w, user));   // la sección siguiente lo llena con el idioma de su compañía (es)
+        Assert.False(await w.ScalarAsync<bool>("SELECT is_nullable FROM sys.columns WHERE object_id = OBJECT_ID('dbo.Driver') AND name = 'PreferredLang'"));
     }
 
     // ---------------------------------------------------------------- inicio de sesión y renovación
 
     [SqlServerFact]
-    public async Task The_first_login_saves_the_screen_language_once_and_later_logins_do_not_overwrite_it()
+    public async Task Login_returns_the_stored_language_and_never_overwrites_it_with_the_screen_language()
     {
         var w = await fx.NewWorldAsync("Idioma login", products: 1);
-        var (userId, email) = await LoginUserAsync(w, "lg", preferredLang: null);
-
-        var first = await LoginAsync(w, email, "en");
+        var (english, englishEmail) = await LoginUserAsync(w, "lg", preferredLang: "en");
+        var first = await LoginAsync(w, englishEmail, "es");   // una computadora en español: la columna no cambia (solo el selector la cambia)
         Assert.Equal("ok", first.Status);
         Assert.Equal("en", first.Tokens!.PreferredLang);
-        Assert.Equal("en", await StoredAsync(w, userId));
+        Assert.Equal("en", await StoredAsync(w, english));
 
-        var second = await LoginAsync(w, email, "es");   // otra computadora en español: la columna no cambia (solo el selector la cambia)
-        Assert.Equal("en", second.Tokens!.PreferredLang);
-        Assert.Equal("en", await StoredAsync(w, userId));
-    }
-
-    [SqlServerFact]
-    public async Task A_previous_choice_is_never_overwritten_by_login_and_a_request_without_language_saves_nothing()
-    {
-        var w = await fx.NewWorldAsync("Idioma elección previa", products: 1);
-        var (chose, choseEmail) = await LoginUserAsync(w, "pv", preferredLang: "es");
-        var r = await LoginAsync(w, choseEmail, "en");
+        var (spanish, spanishEmail) = await LoginUserAsync(w, "pv", preferredLang: "es");
+        var r = await LoginAsync(w, spanishEmail, "en");
         Assert.Equal("es", r.Tokens!.PreferredLang);
-        Assert.Equal("es", await StoredAsync(w, chose));
-
-        var (none, noneEmail) = await LoginUserAsync(w, "nl", preferredLang: null);
-        var anonymous = await LoginAsync(w, noneEmail, lang: null);   // sin X-Lang ni Accept-Language: no se adivina
-        Assert.Equal("ok", anonymous.Status);
-        Assert.Null(anonymous.Tokens!.PreferredLang);
-        Assert.Null(await StoredAsync(w, none));
+        Assert.Equal("es", await StoredAsync(w, spanish));
+        var anonymous = await LoginAsync(w, spanishEmail, lang: null);   // sin X-Lang ni Accept-Language: lo guardado
+        Assert.Equal("es", anonymous.Tokens!.PreferredLang);
     }
 
     [SqlServerFact]
-    public async Task Refreshing_a_session_fills_an_empty_language_and_keeps_an_existing_one()
+    public async Task Refreshing_a_session_returns_the_stored_language_and_keeps_it()
     {
         var w = await fx.NewWorldAsync("Idioma renovación", products: 1);
-        var (userId, email) = await LoginUserAsync(w, "rf", preferredLang: null);
+        var (userId, email) = await LoginUserAsync(w, "rf", preferredLang: "en");
         var login = await LoginAsync(w, email, lang: null);
-        Assert.Null(await StoredAsync(w, userId));
 
         TokenPairDto refreshed;
         await using (var s = w.Scope(userId, platformAdmin: false))
         {
-            (s.Tenant.Lang, s.Tenant.LangFromRequest) = ("en", true);
+            (s.Tenant.Lang, s.Tenant.LangFromRequest) = ("es", true);
             refreshed = await s.Get<AuthService>().RefreshAsync(login.Tokens!.RefreshToken, null, default);
         }
         Assert.Equal("en", refreshed.PreferredLang);
-        Assert.Equal("en", await StoredAsync(w, userId));
-
-        await using (var s = w.Scope(userId, platformAdmin: false))
-        {
-            (s.Tenant.Lang, s.Tenant.LangFromRequest) = ("es", true);
-            var again = await s.Get<AuthService>().RefreshAsync(refreshed.RefreshToken, null, default);
-            Assert.Equal("en", again.PreferredLang);
-        }
         Assert.Equal("en", await StoredAsync(w, userId));
     }
 

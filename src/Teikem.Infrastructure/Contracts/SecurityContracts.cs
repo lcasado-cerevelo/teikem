@@ -9,7 +9,10 @@ public sealed record UserSummaryDto(int Id, string? FullName, string? Email, str
     bool HasPin = false, bool MfaRequired = false, bool? CountSeeExpected = null);
 /// <remarks>2026-10-01: AlsoTenantIds = otras compañías (de GET /users/assignable-companies) a las que se agrega también al usuario,
 /// con los mismos roles por nombre en cada una.</remarks>
-public sealed record UserCreateRequest(string Email, string FullName, string? Password, IList<string>? Roles, string? UserKind, IList<int>? AlsoTenantIds = null);
+/// <summary>PreferredLang (2026-12-02): idioma de la persona nueva («es»/«en»; null o vacío = el de la compañía activa; otro valor → 400). Si el correo ya
+/// es de una persona, su idioma no se toca.</summary>
+public sealed record UserCreateRequest(string Email, string FullName, string? Password, IList<string>? Roles, string? UserKind, IList<int>? AlsoTenantIds = null,
+    string? PreferredLang = null);
 /// <summary>Compañía distinta de la activa a la que quien crea el usuario puede agregarlo (administra usuarios allí).</summary>
 public sealed record AssignableCompanyDto(int TenantId, string Name);
 public sealed record UserUpdateRequest(string? FullName, bool? IsActive);

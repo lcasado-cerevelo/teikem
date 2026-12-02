@@ -8,10 +8,13 @@ public sealed record ClientListItemDto(
     // Lote 245: cadena actual del cliente (null = «Sin cadena»); se filtra con GET /clients?chainPublicId= o ?noChain=true
     Guid? ChainPublicId = null, string? ChainName = null);
 
-/// <summary>Alta compuesta del modal '+ Nuevo cliente': el cliente y, opcionalmente, su contrato inicial (DRAFT, por servicio).</summary>
+/// <summary>
+/// Alta compuesta del modal '+ Nuevo cliente': el cliente y, opcionalmente, su contrato inicial (DRAFT, por servicio). NoticeLang (2026-12-02): idioma de
+/// los avisos al cliente («es»/«en»; null o vacío = el de la compañía; otro valor → 400).
+/// </summary>
 public sealed record ClientCreateRequest(
     string? Code, string Name, string? LegalName, string? TaxId, string? PaymentTerm, string? Currency, decimal? CreditLimit,
-    ClientInitialContractRequest? Contract);
+    ClientInitialContractRequest? Contract, string? NoticeLang = null);
 
 /// <summary>
 /// Contrato inicial del alta: StartDate = 'cliente desde'. Title por defecto 'Contrato marco'. Los niveles de servicio
@@ -77,7 +80,9 @@ public sealed record ClientDetailDto(
     // Lote 244: ruta directa (null = hereda la del representante) y vendedor preferido; se cambian en /sales-analysis/clients/{id}/sales
     int? DirectSalesRouteId = null, bool SalesRouteFromRep = false, int? PreferredSalesUserId = null, string? PreferredSalesUserName = null,
     // Lote 245: cadena del cliente (null = «Sin cadena»; no es una ruta). Se cambia en PUT /client-chains/by-client/{id} (sales.chain), no en el perfil
-    Guid? ChainPublicId = null, string? ChainName = null, bool ChainIsActive = false);
+    Guid? ChainPublicId = null, string? ChainName = null, bool ChainIsActive = false,
+    // 2026-12-02: idioma de los avisos al cliente («es»/«en», siempre uno). Lo cambian el cliente en su portal y el personal con clients.update (PATCH /profile)
+    string NoticeLang = "es");
 
 // ---------------- Edición ----------------
 
@@ -95,7 +100,9 @@ public sealed record ClientProfileUpdateRequest(
     // Lote 222: SURI ("" = quitarlo); regla de envío: "" o COMPANY = la de la compañía, FREE = no se le cobra, OWN = regla propia (exige ShippingCharge > 0;
     // ShippingFreeFrom opcional, 0 = sin mínimo); RequireOrderSignature = exige nombre y firma de quien autoriza el pedido. null = sin cambio.
     string? MerchantRegistration = null, string? ShippingMode = null, decimal? ShippingCharge = null, decimal? ShippingFreeFrom = null,
-    bool? RequireOrderSignature = null);
+    bool? RequireOrderSignature = null,
+    // 2026-12-02: «Idioma de los avisos» del cliente («es»/«en»; null o vacío = sin cambio; otro valor → 400). Queda en la bitácora del cliente.
+    string? NoticeLang = null);
 
 /// <summary>Cadena vacía en un patrón = NULL = patrón por defecto del sistema.</summary>
 public sealed record ClientNumberSettingsRequest(

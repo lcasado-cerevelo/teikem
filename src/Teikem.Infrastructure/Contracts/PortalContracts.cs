@@ -5,7 +5,7 @@ namespace Teikem.Infrastructure.Contracts;
 public sealed record PortalClientDto(Guid ClientPublicId, string Name, string TenantName, bool IsCurrent);
 
 /// <summary>La cuenta que entró al portal: quién es, con qué cliente está trabajando y a qué otros clientes tiene acceso.</summary>
-/// <remarks>PreferredLang (mensajes bilingües F2): el idioma guardado de la persona («es»/«en»; null = sin elegir).</remarks>
+/// <remarks>PreferredLang (mensajes bilingües F2): el idioma guardado de la persona («es»/«en»; desde 2026-12-02 siempre viene: nadie se queda sin idioma).</remarks>
 public sealed record PortalMeDto(string? FullName, string? Email, bool MfaEnabled, PortalClientDto CurrentClient, IReadOnlyList<PortalClientDto> Clients, PortalCapabilitiesDto? Capabilities = null, string? PreferredLang = null);
 
 public sealed record PortalOrderListItemDto(

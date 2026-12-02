@@ -8,6 +8,9 @@ namespace Teikem.Infrastructure.Localization;
 /// <summary>
 /// Mensajes bilingües F2 — implementación de <see cref="ILanguageResolver"/> («¿quién va a leer esto?», §6.4 del plan). Las lecturas van sin
 /// filtros globales y sin seguimiento: se buscan por id (sirven igual desde un job sin compañía en el contexto) y solo devuelven un código de idioma.
+/// Desde la decisión de Luis del 2026-12-02 nadie se queda sin idioma (AspNetUsers.PreferredLang, Driver.PreferredLang y Client.NoticeLang son NOT NULL
+/// DEFAULT 'es'): la persona o el cliente siempre deciden; la cadena persona → cliente → compañía → «es» queda solo para un registro que no exista o un
+/// valor que no sea «es»/«en».
 /// </summary>
 public sealed class LanguageResolver(TeikemDbContext db, ITenantContext tenant) : ILanguageResolver
 {

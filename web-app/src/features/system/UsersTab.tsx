@@ -10,7 +10,7 @@ import { z } from 'zod'
 import { useSession } from '../../app/session'
 import { useCanAny, useModule, ModuleKeys } from '../../kernel/access'
 import { applyProblemDetails } from '../../kernel/api/client'
-import { useLookups } from '../../kernel/catalogs'
+import { useLookups, useTenantSettings } from '../../kernel/catalogs'
 import { useLang, useT } from '../../kernel/i18n/useT'
 import {
   Chip,
@@ -28,6 +28,7 @@ import {
   IconShieldOff,
   IconUsers,
   IconXCircle,
+  LangChoice,
   Modal,
   Panel,
   QBox,
@@ -37,6 +38,7 @@ import {
   Toggle,
   matchesQ,
   toast,
+  useLangChoice,
   useRegisterFilter,
   type DataColumn,
   type RowAction,
@@ -127,6 +129,8 @@ function EditUserModal({ open, user, onClose }: { open: boolean; user: UserSumma
 function CreateUserModal({ open, roleNames, onClose }: { open: boolean; roleNames: string[]; onClose: () => void }) {
   const t = useT()
   const create = useCreateUser()
+  const { data: tenant } = useTenantSettings()
+  const lang = useLangChoice(tenant?.defaultLangCode)
   const [selectedRoles, setSelectedRoles] = useState<string[]>([])
   // 2026-10-01: otras compañías a las que se agrega también (mismos roles por nombre en cada una).
   const { data: companies = [] } = useAssignableCompanies(open)
@@ -151,6 +155,7 @@ function CreateUserModal({ open, roleNames, onClose }: { open: boolean; roleName
   const close = () => {
     form.reset()
     setSelectedRoles([])
+    lang.reset()
     setAlsoCompanies([])
     setAddedNote(null)
     setTempPassword(null)
@@ -216,6 +221,7 @@ function CreateUserModal({ open, roleNames, onClose }: { open: boolean; roleName
             roles: selectedRoles,
             userKind: v.userKind === 'DRIVER' ? 'DRIVER' : 'INTERNAL',   // 2026-10-23: chofer «solo app»
             alsoTenantIds: alsoCompanies.map(Number),
+            ...(lang.request ? { preferredLang: lang.request } : {}),   // sin tocar = el idioma de la compañía (lo pone el servidor)
           })
           toast.success(t('system.users.users.created'))
           const added = res.alsoAddedTo ?? []
@@ -250,6 +256,7 @@ function CreateUserModal({ open, roleNames, onClose }: { open: boolean; roleName
             <Field name="password" label={t('system.users.users.password')} help={t('system.users.users.passwordHelp')}>
               <TextInput type="password" autoComplete="new-password" />
             </Field>
+            <LangChoice id="user-create-lang" label={t('system.users.users.langLabel')} value={lang.value} onChange={lang.setChosen} help={t('system.users.users.langHelp')} />
             <div className="f">
               <label id="user-create-roles-lbl" htmlFor="user-create-roles">{t('system.users.roles.title')}</label>
               <SearchMultiSelect id="user-create-roles" labelledBy="user-create-roles-lbl" options={roleNames.map((r) => ({ value: r, label: r }))} value={selectedRoles} onChange={setSelectedRoles} />
