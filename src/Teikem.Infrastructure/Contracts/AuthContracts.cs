@@ -2,7 +2,9 @@ namespace Teikem.Infrastructure.Contracts;
 
 /// <summary>TrustedBrowserToken (Lote 100): marca secreta aleatoria que la web guarda en el navegador para que el servidor reconozca la computadora.</summary>
 public sealed record LoginRequest(string Email, string Password, int? TenantId, string? DeviceInfo, string? TrustedBrowserToken = null);
-public sealed record TokenPairDto(string AccessToken, DateTime AccessExpiresAtUtc, string RefreshToken, DateTime RefreshExpiresAtUtc, int TenantId);
+/// <summary>PreferredLang (mensajes bilingües F2): el idioma guardado de la persona («es»/«en»; null = sin elegir). La pantalla lo usa SOLO si el navegador
+/// no tiene ninguna elección guardada (decisión de Luis, 2026-12-02: en pantalla manda lo elegido en el navegador).</summary>
+public sealed record TokenPairDto(string AccessToken, DateTime AccessExpiresAtUtc, string RefreshToken, DateTime RefreshExpiresAtUtc, int TenantId, string? PreferredLang = null);
 public sealed record TenantOptionDto(int TenantId, string Name, bool IsDefault);
 /// <summary>Status: ok | mfa_required | onboarding_required. (tenant_selection ya no se emite desde 2026-09-30: el login escoge la
 /// compañía solo.) onboarding_required (2026-09-30): primer ingreso pendiente; MfaChallengeToken sirve para los pasos de
@@ -65,4 +67,4 @@ public sealed record DriverCompanyTokenDto(int TenantId, string TenantName, stri
 public sealed record DriverCompanyTokensRequest(string RefreshToken);
 /// <summary>La sesión del chofer renovada: el refresh token NUEVO (el anterior queda revocado; reusarlo cierra la sesión por posible robo) y el acceso a cada compañía.</summary>
 /// <summary>Lote 213: UserKind (INTERNAL | DRIVER) y DriverOnly = usuario «solo chofer»: la app le muestra únicamente lo del chofer.</summary>
-public sealed record DriverSessionDto(string RefreshToken, DateTime RefreshExpiresAtUtc, IReadOnlyList<DriverCompanyTokenDto> Companies, string? UserKind = null, bool DriverOnly = false);
+public sealed record DriverSessionDto(string RefreshToken, DateTime RefreshExpiresAtUtc, IReadOnlyList<DriverCompanyTokenDto> Companies, string? UserKind = null, bool DriverOnly = false, string? PreferredLang = null);

@@ -143,12 +143,13 @@ interface MeDto {
   userId: number;
   fullName?: string | null;
   email?: string | null;
+  preferredLang?: string | null;
 }
 
 /** Quién es el usuario (para el nombre en pantalla). */
 export async function fetchMe(accessToken: string): Promise<AuthUser> {
   const { data } = await http.get<MeDto>('/api/v1/me', { headers: bearer(accessToken) });
-  return { userId: data.userId, fullName: data.fullName, email: data.email };
+  return { userId: data.userId, fullName: data.fullName, email: data.email, preferredLang: data.preferredLang };
 }
 
 export interface LegalDocumentDto {

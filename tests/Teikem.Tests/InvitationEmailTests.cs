@@ -34,7 +34,8 @@ public sealed class InvitationEmailTests
         (await f.Db.Tenants.FindAsync(WmsFixture.TenantId) ?? f.Db.Tenants.Add(new Tenant { TenantId = WmsFixture.TenantId, IsActive = true }).Entity).Name = "Advance Logistics";
         await f.Db.SaveChangesAsync();
         var email = new FakeEmail();
-        return (new EmailInvitationSender(email, Config(portalUrl), f.Get<ITenantContext>(), f.Db, NullLogger<EmailInvitationSender>.Instance), email);
+        return (new EmailInvitationSender(email, Config(portalUrl), f.Get<ITenantContext>(), f.Db, NullLogger<EmailInvitationSender>.Instance,
+            new Teikem.Infrastructure.Localization.LanguageResolver(f.Db, f.Get<ITenantContext>())), email);
     }
 
     [Fact]

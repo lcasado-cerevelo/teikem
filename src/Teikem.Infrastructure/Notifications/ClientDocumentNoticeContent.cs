@@ -196,8 +196,8 @@ public sealed class ClientDocumentNoticeContent(IServiceScopeFactory scopes) : I
             if (seen.Add(e)) people.Add((e, null));
         if (people.Count == 0) return NotificationContextResolution.Empty(NoClientEmailReason);
 
-        var noticeLang = await db.Clients.AsNoTracking().Where(c => c.ClientId == clientId && c.TenantId == tenantId).Select(c => c.NoticeLang).FirstOrDefaultAsync(ct);
-        var lang = ClientDocumentNoticeText.LangOf(string.IsNullOrWhiteSpace(noticeLang) ? tenant.DefaultLangCode : noticeLang);
+        // Mensajes bilingües F2: el idioma del cliente (Client.NoticeLang → compañía → «es»), decidido en un solo lugar (ILanguageResolver)
+        var lang = await sp.GetRequiredService<ILanguageResolver>().ForClientAsync(clientId, ct);
         return new NotificationContextResolution(people.Select(p => new NotificationContextPerson(null, p.Name, p.Email, null, NotificationAudience.Customer, lang)).ToList(), null);
     }
 

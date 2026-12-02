@@ -12,6 +12,7 @@ import { useSession } from '../kernel/auth/useSession'
 import { useT } from '../kernel/i18n/useT'
 import { BigButton } from '../kernel/ui/BigButton'
 import { BrandLockup } from '../kernel/ui/BrandLockup'
+import { LanguageSelector } from '../kernel/ui/LanguageSelector'
 import { NumericKeypad, PIN_COMPACT_HEIGHT, PinDots } from '../kernel/ui/NumericKeypad'
 import { colors, spacing } from '../kernel/ui/theme'
 
@@ -85,6 +86,7 @@ export default function LoginScreen() {
     return (
       <View style={styles.fill}>
         <BrandLockup />
+        <LanguageSelector />
         <Text style={styles.title}>{t('login.chooseCompany')}</Text>
         <ScrollView contentContainerStyle={styles.list}>
           {devices.map((d) => (
@@ -156,6 +158,7 @@ export default function LoginScreen() {
   return (
     <View style={styles.fill}>
       <BrandLockup />
+      <LanguageSelector />
       {devices.length > 1 ? <Text style={styles.subtitle}>{device.tenantName}</Text> : null}
       <Text style={styles.title}>{t('login.chooseUser')}</Text>
       {users === null && !loadError ? (

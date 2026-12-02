@@ -6,7 +6,7 @@ Fase F1 del plan de mensajes bilingües (2026-12-02). Todo error que el servidor
 
 > **Qué no cambió.** El campo `code` de cada error (`validation`, `not_found`, `forbidden`…) es el mismo en los dos idiomas: es el contrato con la web y con las integraciones. Lo que cambia es el texto (`title` y los mensajes de cada campo en `errors`).
 
-> **Qué no está en esta fase.** Esto es solo para los **errores del servidor**. Los correos, los avisos, los informes programados, los CSV, los avisos al chofer, los resultados de importación y lo que ya se guardó en español **siguen como estaban**; el plan los trata en las fases F2 a F8. Ver la sección 6.
+> **Qué no está en esta fase.** Esto es solo para los **errores del servidor**. Los correos de autenticación, el resumen al cliente y los avisos en el idioma de quien los lee se hicieron en la fase F2 (ver el [capítulo 60](60-idioma-preferido.md)). Los informes programados, los CSV, los avisos al chofer, los resultados de importación y lo que ya se guardó en español **siguen como estaban**; el plan los trata en las fases F3 a F8. Ver la sección 6.
 
 Cada mensaje de error está en la [FAQ](faq.md#mensajes-bilingües-f1). Decisiones y pruebas del lote: [mensajes-f1-decisiones.md](../mensajes-f1-decisiones.md).
 
@@ -27,7 +27,7 @@ Ejemplo, con la interfaz en inglés: al abrir un cliente que no existe, el mensa
 
 ### Integraciones y soporte (API)
 
-El idioma lo pide cada petición. El servidor lo resuelve en este orden:
+El idioma lo pide cada petición (lo que la persona guardó en su cuenta, capítulo 60, no cambia el idioma de los errores: manda el de la petición). El servidor lo resuelve en este orden:
 
 | Prioridad | Dónde | Ejemplo |
 |---|---|---|
@@ -118,7 +118,7 @@ Una petición con `Idempotency-Key` que el servidor rechaza por negocio se **gua
 
 | Qué | Fase del plan |
 |---|---|
-| Correos de autenticación, resumen al cliente, idioma guardado por usuario, chofer y portal | F2 |
+| Correos de autenticación, resumen al cliente, idioma guardado por usuario, chofer y portal | F2 (**hecha**: ver el [capítulo 60](60-idioma-preferido.md)) |
 | Informes programados, CSV, motivos de omisión de avisos, resultados de jobs | F3 |
 | Avisos al chofer, comentarios del historial y resultados de importación guardados con clave | F4 |
 | Nombres sembrados de informes y roles | F5 |

@@ -21186,6 +21186,49 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/me/language": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["PreferredLanguageRequest"];
+                    "text/json": components["schemas"]["PreferredLanguageRequest"];
+                    "application/*+json": components["schemas"]["PreferredLanguageRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["PreferredLanguageDto"];
+                        "application/json": components["schemas"]["PreferredLanguageDto"];
+                        "text/json": components["schemas"]["PreferredLanguageDto"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/messages/attachments/{publicId}": {
         parameters: {
             query?: never;
@@ -51308,6 +51351,7 @@ export interface components {
             companies?: components["schemas"]["DriverCompanyTokenDto"][] | null;
             userKind?: string | null;
             driverOnly?: boolean;
+            preferredLang?: string | null;
         };
         DriverSettlementAdjustRequest: {
             /** Format: double */
@@ -53516,6 +53560,7 @@ export interface components {
             aal2VerifiedAtUtc?: string | null;
             /** Format: uuid */
             tenantPublicId?: string | null;
+            preferredLang?: string | null;
         };
         MembershipDto: {
             /** Format: int32 */
@@ -55566,6 +55611,7 @@ export interface components {
             currentClient?: components["schemas"]["PortalClientDto"];
             clients?: components["schemas"]["PortalClientDto"][] | null;
             capabilities?: components["schemas"]["PortalCapabilitiesDto"];
+            preferredLang?: string | null;
         };
         PortalMessagesDto: {
             /** Format: uuid */
@@ -55963,6 +56009,12 @@ export interface components {
             country?: string | null;
             municipality?: string | null;
             zipClass?: string | null;
+        };
+        PreferredLanguageDto: {
+            lang?: string | null;
+        };
+        PreferredLanguageRequest: {
+            lang?: string | null;
         };
         PresencePingDto: {
             /** Format: date-time */
@@ -62350,6 +62402,7 @@ export interface components {
             refreshExpiresAtUtc?: string;
             /** Format: int32 */
             tenantId?: number;
+            preferredLang?: string | null;
         };
         TransferRequest: {
             /** Format: uuid */

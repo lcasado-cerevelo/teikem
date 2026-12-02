@@ -58,3 +58,7 @@ public sealed record RevokeSessionsResultDto(int Revoked);
 public sealed record UserPreferenceDto(string Key, string? Value);
 /// <summary>Cuerpo de PUT /me/preferences/{key}.</summary>
 public sealed record UserPreferenceSetRequest(string? Value);
+/// <summary>Mensajes bilingües F2 — cuerpo de PUT /me/language: «es» o «en».</summary>
+public sealed record PreferredLanguageRequest(string? Lang);
+/// <summary>Idioma preferido que quedó guardado en el servidor («es» o «en»).</summary>
+public sealed record PreferredLanguageDto(string Lang);

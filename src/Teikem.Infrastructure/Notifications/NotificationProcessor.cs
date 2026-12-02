@@ -21,7 +21,9 @@ public sealed class NotificationsOptions
 /// Lote 51 — procesa la cola de avisos. Cada aviso se «reclama» con un UPDATE atómico (varias copias del API nunca lo procesan a la
 /// vez; el reclamo vence a los 5 minutos si la copia se cae) y se procesa como la compañía SIN usuario («Sistema»):
 /// 1. reglas ACTIVAS del evento de esa compañía; 2. destinatarios (roles → sus usuarios activos de la compañía; usuarios; correos y
-/// teléfonos sueltos), sin repetir; 3. por canal encendido, el texto (plantilla es/en según el idioma de la compañía con {variables});
+/// teléfonos sueltos), sin repetir; 3. por canal encendido, el texto (plantilla es/en con {variables} en el idioma de cada destinatario:
+/// Mensajes bilingües F2, <see cref="ILanguageResolver"/> — un usuario, su PreferredLang; un cliente, el que trae el proveedor (Client.NoticeLang);
+/// sin ninguno, el de la compañía; sin eso, «es»);
 /// 4. cada envío queda en NotificationLog (único por cola × regla × canal × destinatario: un reintento no repite lo ya enviado).
 /// Si algún envío FALLA, el aviso se reintenta a 1, 5 y 30 minutos y después queda FAILED; SKIPPED (canal no configurado, sin correo,
 /// silenciado) no es una falla. Una falla de un destinatario no detiene a los demás.
@@ -119,14 +121,26 @@ public sealed class NotificationProcessor(IServiceScopeFactory scopes, Notificat
             .Where(r => r.EventCode == outbox.EventCode && r.IsActive).OrderBy(r => r.NotificationRuleId).ToListAsync(ct);
         if (rules.Count == 0) return false;
 
-        var tenant = await db.Tenants.AsNoTracking().IgnoreQueryFilters().Where(t => t.TenantId == outbox.TenantId).Select(t => new { t.Name, t.DefaultLangCode }).SingleAsync(ct);
+        var tenant = await db.Tenants.AsNoTracking().IgnoreQueryFilters().Where(t => t.TenantId == outbox.TenantId).Select(t => new { t.Name }).SingleAsync(ct);
         var values = NotificationRules.ParseValues(outbox.PayloadJson);
         // Lote 132: una regla administrada por una integración (ScopeKey) solo dispara con los avisos de esa integración
         values.TryGetValue("scopeKey", out var scopeKey);
         rules = rules.Where(r => r.ScopeKey is null || string.Equals(r.ScopeKey, scopeKey, StringComparison.Ordinal)).ToList();
         if (rules.Count == 0) return false;
         var senders = sp.GetServices<INotificationChannelSender>().ToDictionary(s => s.Channel, StringComparer.Ordinal);
-        var companyLang = NormalizeLang(tenant.DefaultLangCode) ?? tenant.DefaultLangCode;
+        // Mensajes bilingües F2 (§6.4 del plan): el idioma de cada destinatario sale de ILanguageResolver (un solo punto de decisión). El de la compañía
+        // es el de lo que no tiene destinatario con idioma (correos y teléfonos sueltos), el de las etiquetas del Registro de avisos y el de las variables
+        // del aviso (se publican en el idioma de la compañía).
+        var languages = sp.GetRequiredService<ILanguageResolver>();
+        var companyLang = await languages.ForTenantAsync(outbox.TenantId, ct);
+        var userLangs = new Dictionary<int, string>();
+        async Task<string> LangOfAsync(int? userId, string? lang)
+        {
+            if (NormalizeLang(lang) is string given) return given;   // el que decidió el proveedor (p. ej. el del cliente)
+            if (userId is not int uid) return companyLang;
+            if (!userLangs.TryGetValue(uid, out var l)) userLangs[uid] = l = await languages.ForUserAsync(uid, outbox.TenantId, ct: ct);
+            return l;
+        }
         var blockNames = def.BlockNames;
         var anyFailed = false;
 
@@ -153,8 +167,9 @@ public sealed class NotificationProcessor(IServiceScopeFactory scopes, Notificat
 
         foreach (var rule in rules)
         {
-            // destinatarios fijos (ROLE, USER, EMAIL, PHONE): personal, en el idioma de la compañía
-            var people = (await ResolveAsync(db, rule, ct)).Select(p => p with { Audience = NotificationAudience.Staff, Lang = companyLang }).ToList();
+            // destinatarios fijos (ROLE, USER, EMAIL, PHONE): personal; cada usuario en su idioma preferido, lo suelto en el de la compañía
+            var people = new List<Person>();
+            foreach (var x in await ResolveAsync(db, rule, ct)) people.Add(x with { Audience = NotificationAudience.Staff, Lang = await LangOfAsync(x.UserId, null) });
             var contextKeys = rule.Recipients.Where(r => r.Kind == NotificationRecipientKinds.Context && !string.IsNullOrWhiteSpace(r.Value))
                 .OrderBy(r => r.NotificationRuleRecipientId).Select(r => r.Value!.Trim()).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
             var contexts = new List<(NotificationContextRecipientDef Def, string Label, List<Person> People, string? EmptyReason)>();
@@ -174,8 +189,9 @@ public sealed class NotificationProcessor(IServiceScopeFactory scopes, Notificat
                         }
                         var resolution = await p.RecipientsAsync(outbox.TenantId, outbox.EventCode, cdef.Key, values, ct);
                         var label = companyLang == "en" ? cdef.LabelEn : cdef.LabelEs;
-                        var persons = (resolution?.People ?? Array.Empty<NotificationContextPerson>())
-                            .Select(x => new Person(x.UserId, x.Name, x.Email?.Trim(), x.Phone?.Trim(), x.Audience, NormalizeLang(x.Lang) ?? companyLang)).ToList();
+                        var persons = new List<Person>();
+                        foreach (var x in resolution?.People ?? Array.Empty<NotificationContextPerson>())
+                            persons.Add(new Person(x.UserId, x.Name, x.Email?.Trim(), x.Phone?.Trim(), x.Audience, await LangOfAsync(x.UserId, x.Lang)));
                         contexts.Add((cdef, label, persons, resolution?.EmptyReason));
                     }
             }
@@ -207,7 +223,9 @@ public sealed class NotificationProcessor(IServiceScopeFactory scopes, Notificat
                     var subjectTpl = NotificationRules.Pick(channel.SubjectJson, lang);
                     var bodyTpl = NotificationRules.Pick(channel.BodyJson, lang);
                     var usesBlock = NotificationRules.UsesAny(bodyTpl, blockNames);
-                    var needsContent = contextKeys.Count > 0 || usesBlock || NotificationRules.UsesAny(subjectTpl, blockNames)
+                    // Mensajes bilingües F2: un grupo en otro idioma que el de la compañía también pide el contenido (las variables del aviso se publicaron en el
+                    // idioma de la compañía; el proveedor, si lo hay, las vuelve a armar en el de este grupo; sin proveedor salen como vienen)
+                    var needsContent = contextKeys.Count > 0 || usesBlock || NotificationRules.UsesAny(subjectTpl, blockNames) || lang != companyLang
                         || NotificationRules.VariablesOf(subjectTpl).Concat(NotificationRules.VariablesOf(bodyTpl)).Any(v => !values.ContainsKey(v));
                     var content = needsContent ? await ContentAsync(group.Key.Audience, lang) : null;
                     var vals = content is null ? values : NotificationRules.Merge(values, content.Values);
@@ -281,7 +299,8 @@ public sealed class NotificationProcessor(IServiceScopeFactory scopes, Notificat
 
     /// <summary>
     /// Un destinatario resuelto: un usuario de la compañía (con su correo y teléfono) o un correo o teléfono suelto. Lote 243: Audience
-    /// (personal o cliente) y Lang (idioma del texto; null = el de la compañía) para armar el texto por grupo.
+    /// (personal o cliente) y Lang (idioma del texto; null = el de la compañía) para armar el texto por grupo. Mensajes bilingües F2: el procesador
+    /// ya lo llena con el idioma del destinatario (<see cref="ILanguageResolver"/>).
     /// </summary>
     public sealed record Person(int? UserId, string? Name, string? Email, string? Phone, NotificationAudience Audience = NotificationAudience.Staff, string? Lang = null)
     {

@@ -40,6 +40,7 @@ public sealed class SalesOrderEmailContentTests
         {
             s.AddSingleton<IConfiguration>(config);
             s.AddSingleton<SalesOrderEmailContent>();
+            s.AddSingleton<Teikem.Infrastructure.Abstractions.ILanguageResolver, Teikem.Infrastructure.Localization.LanguageResolver>();   // Mensajes bilingües F2: el idioma del destinatario
             extra?.Invoke(s);
         });
         return (w, w.F.Get<SalesOrderEmailContent>());

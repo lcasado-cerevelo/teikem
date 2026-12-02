@@ -7,6 +7,7 @@ using Teikem.Domain.Identity;
 using Teikem.Domain.Messaging;
 using Teikem.Infrastructure.Contracts;
 using Teikem.Infrastructure.Exceptions;
+using Teikem.Infrastructure.Localization;
 using Teikem.Infrastructure.Services;
 using Xunit;
 
@@ -228,6 +229,27 @@ public class ConsigneeMessagingTests
     }
 
     // ---------------------------------------------------------------- aviso por correo al cliente (Lote 117e)
+
+    [Fact]
+    public async Task The_email_to_the_client_follows_the_client_language_then_the_company_language()
+    {
+        await using var w = await WorldAsync();
+        var config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { [ConsigneeMessagingService.BaseUrlKey] = "https://app.example.com" }).Build();
+        var svc = new ConsigneeMessagingService(w.F.Db, w.F.Tenant, w.Mail, config, new LanguageResolver(w.F.Db, w.F.Tenant));
+        // cliente sin idioma propio y compañía en inglés → correo en inglés (antes salía en español)
+        (await w.F.Db.Tenants.IgnoreQueryFilters().SingleAsync(x => x.TenantId == WmsFixture.TenantId)).DefaultLangCode = "en";
+        await w.F.Db.SaveChangesAsync();
+        w.AsConsignee(TiendaUser, ClientA, LocTienda);
+        await svc.SendAsConsigneeAsync(Say("Hello"), default);
+        Assert.Contains("wrote to you", w.Mail.Sent[0].Subject);
+        // el cliente escoge español → español aunque la compañía esté en inglés
+        w.Mail.Sent.Clear();
+        (await w.F.Db.Clients.IgnoreQueryFilters().SingleAsync(c => c.ClientId == ClientA)).NoticeLang = "es";
+        await w.F.Db.SaveChangesAsync();
+        w.AsConsignee(ColmadoUser, ClientA, LocColmado);   // otra conversación: en la misma ya hay un aviso sin leer
+        await svc.SendAsConsigneeAsync(Say("Hola"), default);
+        Assert.Contains("le escribió", w.Mail.Sent[0].Subject);
+    }
 
     [Fact]
     public async Task When_the_consignee_writes_the_admins_and_operators_of_the_client_get_one_email_without_the_text()

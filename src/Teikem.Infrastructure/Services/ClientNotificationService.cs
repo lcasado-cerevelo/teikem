@@ -28,7 +28,7 @@ namespace Teikem.Infrastructure.Services;
 /// marcados «Recibe avisos por correo» (<see cref="ClientContactQueries.NoticeEmailsAsync"/>), además de a los usuarios del portal y a los correos extra.
 /// </para>
 /// </summary>
-public sealed class ClientNotificationService(TeikemDbContext db, ITenantContext tenant, ITenantClock clock, ITransactionalEmailSender email, ILookupCache lookups)
+public sealed class ClientNotificationService(TeikemDbContext db, ITenantContext tenant, ITenantClock clock, ITransactionalEmailSender email, ILookupCache lookups, ILanguageResolver languages)
 {
     public const int MaxPageSize = 200;
     private TenantContext T => (TenantContext)tenant;
@@ -177,7 +177,14 @@ public sealed class ClientNotificationService(TeikemDbContext db, ITenantContext
         var pending = await db.Set<ClientNotificationEvent>().AsTracking().Where(e => e.NotificationId == null).OrderBy(e => e.ClientNotificationEventId).ToListAsync(ct);
         if (pending.Count > 0)
         {
-            var lang = (await db.Tenants.AsNoTracking().Where(t => t.TenantId == T.RequireTenantId()).Select(t => t.DefaultLangCode).FirstOrDefaultAsync(ct)) ?? "es";
+            // Mensajes bilingües F2 (decisión 9): cada resumen sale en el idioma DEL CLIENTE (Client.NoticeLang; si no tiene, el de la compañía; si no, «es»),
+            // nunca en el de la compañía a secas ni en el de quien disparó los hechos. Una consulta por cliente en esta pasada.
+            var langs = new Dictionary<int, string>();
+            async Task<string> LangOfAsync(int clientId)
+            {
+                if (!langs.TryGetValue(clientId, out var l)) langs[clientId] = l = await languages.ForClientAsync(clientId, ct);
+                return l;
+            }
 
             // 1) Remesas COD y facturas: un aviso por documento
             var documents = pending.Where(e => !ClientNotificationKinds.IsDaily(e.Kind))
@@ -193,7 +200,7 @@ public sealed class ClientNotificationService(TeikemDbContext db, ITenantContext
                     db.Set<ClientNotificationEvent>().RemoveRange(g.Events);   // lo apagaron mientras tanto: no hay nada que avisar
                     continue;
                 }
-                var notification = await BuildAsync(g, setting, lang, ct);
+                var notification = await BuildAsync(g, setting, await LangOfAsync(g.ClientId), ct);
                 db.Set<ClientNotification>().Add(notification);
                 await db.SaveChangesAsync(ct);
                 foreach (var e in g.Events) e.NotificationId = notification.ClientNotificationId;
@@ -215,7 +222,7 @@ public sealed class ClientNotificationService(TeikemDbContext db, ITenantContext
                 db.Set<ClientNotificationEvent>().RemoveRange(due.Where(e => !onKinds.Contains(e.Kind)));   // lo apagaron mientras tanto: no hay nada que avisar
                 var keep = due.Where(e => onKinds.Contains(e.Kind)).ToList();
                 if (keep.Count == 0) continue;
-                var notification = await BuildDailyAsync(byClient.Key, keep, on, lang, ct);
+                var notification = await BuildDailyAsync(byClient.Key, keep, on, await LangOfAsync(byClient.Key), ct);
                 db.Set<ClientNotification>().Add(notification);
                 await db.SaveChangesAsync(ct);
                 foreach (var e in keep) e.NotificationId = notification.ClientNotificationId;

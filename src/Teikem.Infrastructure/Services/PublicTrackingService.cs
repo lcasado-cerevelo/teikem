@@ -15,7 +15,7 @@ namespace Teikem.Infrastructure.Services;
 /// Lote 103/116 — seguimiento público «¿Cómo va mi orden?» por ENLACE: del token propio de la orden (imposible de adivinar, sin sesión) devuelve SOLO el avance (etapa de cuatro, estado y fecha del último movimiento): nada de nombres,
 /// direcciones, teléfonos, montos ni números del cliente. Ya no hay búsqueda manual por número de conduce (Lote 116).
 /// </summary>
-public sealed class PublicTrackingService(TeikemDbContext db, ITenantContext tenant, OrderProgressService progress)
+public sealed class PublicTrackingService(TeikemDbContext db, ITenantContext tenant, OrderProgressService progress, ILanguageResolver languages)
 {
     /// <summary>
     /// Lote 116 — el seguimiento por ENLACE (token propio de la orden, imposible de adivinar; sin sesión): devuelve lo mismo que la consulta por número de conduce, solo el avance. Un token que no existe da el mismo 404 genérico.
@@ -26,9 +26,9 @@ public sealed class PublicTrackingService(TeikemDbContext db, ITenantContext ten
         if (string.IsNullOrEmpty(t) || t.Length > 64) throw new ConsigneeLinkNotFoundException(ConsigneeNoticeRules.TrackLinkNotFoundMessage);
         var found = await db.TransportOrders.AsNoTracking().IgnoreQueryFilters().Where(o => o.TrackToken == t && o.IsActive).Select(o => new { o.TenantId, o.ClientId, o.TransportOrderId }).FirstOrDefaultAsync(ct)
                     ?? throw new ConsigneeLinkNotFoundException(ConsigneeNoticeRules.TrackLinkNotFoundMessage);
-        var company = await db.Tenants.AsNoTracking().IgnoreQueryFilters().Where(x => x.TenantId == found.TenantId && x.IsActive).Select(x => new { x.Name, x.DefaultLangCode }).FirstOrDefaultAsync(ct) ?? throw new ConsigneeLinkNotFoundException(ConsigneeNoticeRules.TrackLinkNotFoundMessage);
-        var clientLang = await db.Clients.AsNoTracking().IgnoreQueryFilters().Where(c => c.ClientId == found.ClientId).Select(c => c.NoticeLang).FirstOrDefaultAsync(ct);
-        var language = lang is "en" or "es" ? lang : clientLang is "en" or "es" ? clientLang : company.DefaultLangCode.Trim() == "en" ? "en" : "es";
+        var company = await db.Tenants.AsNoTracking().IgnoreQueryFilters().Where(x => x.TenantId == found.TenantId && x.IsActive).Select(x => new { x.Name }).FirstOrDefaultAsync(ct) ?? throw new ConsigneeLinkNotFoundException(ConsigneeNoticeRules.TrackLinkNotFoundMessage);
+        // Mensajes bilingües F2: el idioma que pide la página (lo lee quien la abre); sin él, el del cliente (Client.NoticeLang → compañía → «es»)
+        var language = PreferredLanguageRules.Normalize(lang) ?? await languages.ForClientAsync(found.ClientId, ct);
         var ctx = (TenantContext)tenant;
         var previousLang = ctx.Lang;
         using (ctx.AsAnonymous(found.TenantId))

@@ -139,8 +139,10 @@ public sealed record TenantProvisionResult(TenantSummaryDto Tenant, int? AdminUs
 /// <summary>2026-10-26: activar o desactivar una compañía (solo el administrador de la plataforma). Desactivar cierra las sesiones de todas las demás personas y no deja entrar.</summary>
 public sealed record TenantActiveRequest(bool IsActive);
 
+/// <summary>Lang = el idioma de esta petición; PreferredLang (mensajes bilingües F2) = el guardado de la persona («es»/«en»; null = sin elegir).</summary>
 public sealed record MeDto(int UserId, string? FullName, string? Email, bool IsPlatformAdmin, int? TenantId, string? TenantName, string Lang,
-    IReadOnlyList<MembershipDto> Memberships, IReadOnlyList<string> Permissions, IReadOnlyList<string> EnabledModules, IReadOnlyList<DataScopeDto> DataScopes, bool MfaEnabled, DateTime? Aal2VerifiedAtUtc, Guid? TenantPublicId = null);
+    IReadOnlyList<MembershipDto> Memberships, IReadOnlyList<string> Permissions, IReadOnlyList<string> EnabledModules, IReadOnlyList<DataScopeDto> DataScopes, bool MfaEnabled, DateTime? Aal2VerifiedAtUtc, Guid? TenantPublicId = null,
+    string? PreferredLang = null);
 public sealed record MembershipDto(int TenantId, string TenantName, string Status, bool IsDefault);
 
 /// <summary>

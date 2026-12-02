@@ -24,6 +24,9 @@ public class Driver : ITenantScoped, ISoftDeletable, IHasStatus, IAuditStamped
     public int? HomeWarehouseId { get; set; }
     public int StatusCodeId { get; set; }
     public int? MaxStopsPerRoute { get; set; }
+    /// <summary>Mensajes bilingües F2 (2026-12-02): idioma de los avisos al chofer SIN usuario ('es'/'en'; NULL = el de la compañía). Si el chofer
+    /// tiene usuario, manda el PreferredLang de su usuario (ILanguageResolver.ForDriverAsync).</summary>
+    public string? PreferredLang { get; set; }
     public bool IsActive { get; set; } = true;
     [NotAudited] public DateTime CreatedAtUtc { get; set; }
     public int? CreatedBy { get; set; }

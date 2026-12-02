@@ -10,6 +10,13 @@ namespace Teikem.Infrastructure.Abstractions;
 public interface IInvitationSender
 {
     Task SendInviteAsync(string email, string token, string clientName, DateTime expiresAtUtc, CancellationToken ct);
+
+    /// <summary>
+    /// Mensajes bilingües F2 (2026-12-02): la misma invitación sabiendo a quién va (la cuenta invitada y el cliente), para escribirla en el idioma del
+    /// destinatario. Las implementaciones que no escriben texto (log, pruebas) heredan esta, que ignora esos datos.
+    /// </summary>
+    Task SendInviteAsync(string email, string token, string clientName, DateTime expiresAtUtc, int? recipientUserId, int? clientId, CancellationToken ct)
+        => SendInviteAsync(email, token, clientName, expiresAtUtc, ct);
 }
 
 /// <summary>

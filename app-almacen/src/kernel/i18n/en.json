@@ -909,5 +909,10 @@
     "lotNone": "{sku} is lot-tracked and has no lots registered yet: adjust it from the web.",
     "restart": "Start over",
     "issueNoteTooLong": "The note allows at most {max} characters."
+  },
+  "language": {
+    "label": "Language",
+    "es": "Spanish",
+    "en": "English"
   }
 }

@@ -3,7 +3,7 @@
 import { getDb, getSharedDb } from './database'
 
 /** Claves del teléfono (no de una compañía): viven en la base común aunque haya varias compañías registradas. */
-const PHONE_KEYS = new Set<string>(['lang', 'apiBaseUrl', 'theme'])
+const PHONE_KEYS = new Set<string>(['lang', 'langPending', 'apiBaseUrl', 'theme'])
 function dbFor(key: string) {
   return PHONE_KEYS.has(key) ? getSharedDb() : getDb()
 }
@@ -26,6 +26,8 @@ export function setKv(key: string, value: string | null): void {
 
 export const KvKeys = {
   lang: 'lang',
+  /** Idioma elegido con el selector que aún no llegó al servidor (sin sesión o sin señal): se reintenta en el siguiente cambio o entrada. */
+  langPending: 'langPending',
   apiBaseUrl: 'apiBaseUrl',
   selectedWarehousePublicId: 'selectedWarehousePublicId',
   /** 2026-10-07: almacenes activos de la compañía (JSON de kernel/warehouse/activeWarehouse.ts), para elegir con qué almacén se trabaja aun sin señal. */

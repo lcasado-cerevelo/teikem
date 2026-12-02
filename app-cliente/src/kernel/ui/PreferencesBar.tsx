@@ -3,6 +3,7 @@
 import { Pressable, Text, View } from 'react-native'
 
 import { LANGS, type Lang } from '../i18n/i18n'
+import { chooseLang } from '../i18n/langSync'
 import { useT } from '../i18n/useT'
 import { THEME_PREFS, type ThemePref, useTheme } from './theme'
 
@@ -36,11 +37,11 @@ function Group({ children, label }: { children: React.ReactNode; label: string }
 
 /** Selector de idioma: «Español» / «English». */
 export function LanguageSwitch() {
-  const { t, lang, setLang } = useT()
+  const { t, lang } = useT()
   return (
     <Group label={t('prefs.language')}>
       {LANGS.map((l) => (
-        <Segment key={l} label={LANG_NAME[l]} selected={lang === l} onPress={() => setLang(l)} testID={`lang-${l}`} accessibilityLabel={LANG_NAME[l]} />
+        <Segment key={l} label={LANG_NAME[l]} selected={lang === l} onPress={() => chooseLang(l)} testID={`lang-${l}`} accessibilityLabel={LANG_NAME[l]} />
       ))}
     </Group>
   )

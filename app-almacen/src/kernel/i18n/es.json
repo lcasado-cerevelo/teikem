@@ -909,5 +909,10 @@
     "lotNone": "{sku} lleva lote y todavía no tiene lotes registrados: se ajusta desde la web.",
     "restart": "Empezar de nuevo",
     "issueNoteTooLong": "La nota admite como máximo {max} caracteres."
+  },
+  "language": {
+    "label": "Idioma",
+    "es": "Español",
+    "en": "Inglés"
   }
 }

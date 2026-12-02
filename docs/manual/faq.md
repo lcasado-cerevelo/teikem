@@ -14014,3 +14014,50 @@ La primera petición con esa clave sigue en curso. Espere unos segundos y repita
 
 **¿Qué significa «La operación con esta clave ya no puede repetirse con los permisos actuales.»? (HTTP 409)**
 Entre la primera petición y la repetición cambiaron los permisos de la persona o de la llave, y repetir la respuesta guardada ya no sería correcto. Haga una operación nueva con una clave nueva. Inglés: «The operation with this key can no longer be repeated with the current permissions.»
+
+## Idioma preferido (F2)
+<!-- kemi:staff -->
+
+Capítulo: [60 — Idioma preferido](60-idioma-preferido.md). El sistema recuerda el idioma de cada persona y lo usa para lo que lee sin la pantalla abierta (correos y avisos); en pantalla manda siempre lo elegido en ese navegador o aparato. Decisiones: [mensajes-f2-decisiones.md](../mensajes-f2-decisiones.md).
+
+### Errores al guardar el idioma
+
+**¿Qué significa «El idioma debe ser «es» (español) o «en» (inglés).»? (HTTP 400)**
+Se mandó a `PUT /api/v1/me/language` un valor que no es `es` ni `en` (vacío, `fr`, `en-US`…). El mensaje viene en `errors.lang`. Mande exactamente `{ "lang": "es" }` o `{ "lang": "en" }`; se aceptan mayúsculas y espacios alrededor. Desde las pantallas no debería salir: el selector solo ofrece Español e English. Inglés: «The language must be "es" (Spanish) or "en" (English).»
+
+**¿Qué significa «No autenticado.» al guardar el idioma? (HTTP 401)**
+No hay sesión o venció. Inicie sesión de nuevo. Si lo eligió antes de entrar, no se pierde: se guarda al entrar. Inglés: «Not authenticated.»
+
+### Cómo se elige el idioma
+
+**Cambié el idioma en mi computadora y en el celular sigue en el otro.**
+Es lo esperado: cada navegador o aparato recuerda lo que se eligió en él. Cambie el idioma también en el celular. La cuenta guarda el último idioma elegido y es el que usan los correos.
+
+**Entré desde una computadora nueva y la pantalla salió en un idioma que no es el que tengo en la otra.**
+Esa computadora no tenía ninguna elección guardada y arrancó con el idioma guardado en su cuenta (el último que eligió en otro aparato). Elija el idioma con el selector: desde ese momento esa computadora lo recuerda.
+
+**Elegí un idioma y no se guardó en mi cuenta.**
+Si no hay red al elegir, el cambio queda pendiente (no sale ningún aviso) y se manda en el siguiente cambio o al volver a entrar. Si lo eligió antes de entrar, se manda al entrar. La pantalla ya cambió: no hay nada que repetir.
+
+**¿Dónde está el selector de idioma en los aparatos de almacén?**
+En la pantalla de entrada (botones ES y EN, al elegir compañía y al elegir usuario) y al pie de la pantalla de inicio, sobre «Cerrar sesión». Antes de la fase F2 esos aparatos no tenían selector.
+
+### Idioma de los correos y avisos
+
+**Me llegó el correo en inglés y mi pantalla está en español.**
+Si el correo lo disparó un administrador (invitación al portal, reinicio de la verificación en dos pasos), sale en el idioma **guardado en su cuenta**, que puede ser distinto del de la pantalla que usa hoy. Elija el idioma con el selector y los siguientes saldrán en ese. Si usted mismo pidió el correo (restablecer contraseña, código de verificación), sale en el idioma de su pantalla en ese momento.
+
+**Soy administrador, invité a alguien y el correo salió en un idioma distinto del mío.**
+Es a propósito: nunca se usa el idioma de quien dispara. La invitación sale en el de quien la recibe (su idioma guardado; si no tiene, el del cliente; si no, el de la compañía).
+
+**Pedí restablecer la contraseña desde una integración y el correo salió en español aunque mi cuenta guarda inglés.**
+Cuando usted pide el correo para sí mismo se usa el idioma de la petición, y una petición sin `Accept-Language` ni `X-Lang` es español. Mande `Accept-Language: en` o `X-Lang: en`. Las pantallas lo mandan siempre.
+
+**¿Cómo hago que los resúmenes de un cliente salgan en inglés?**
+Con «Idioma de los avisos» del cliente: lo cambia el propio cliente en el portal (Ajustes → Avisos a mis consignatarios → Configurar avisos). Si queda vacío, vale el idioma de la compañía (Sistema → Ajustes de la compañía → General → «Idioma por defecto»). El personal no tiene una pantalla para cambiar el idioma del cliente.
+
+**Un usuario que ya existía recibió un aviso en el idioma de la compañía.**
+Todavía no ha iniciado sesión desde la fase F2, así que no tiene idioma guardado. Se le llena solo la próxima vez que entre (o cuando se renueve su sesión).
+
+**¿Se traducen los correos ya mandados o los avisos ya guardados?**
+No: lo guardado se queda en el idioma en que se escribió.

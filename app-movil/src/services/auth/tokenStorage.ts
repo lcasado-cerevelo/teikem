@@ -14,6 +14,8 @@ export interface AuthUser {
   userId: number;
   fullName?: string | null;
   email?: string | null;
+  /** Idioma preferido guardado en el servidor ('es' | 'en'); solo viaja desde GET /me y no se guarda en la sesión. */
+  preferredLang?: string | null;
 }
 
 export interface StoredSession {

@@ -8,7 +8,7 @@ Phase F1 of the bilingual messages plan (2026-12-02). Every error the server sho
 
 > **What did not change.** The `code` field of every error (`validation`, `not_found`, `forbidden`…) is the same in both languages: it is the contract with the web and with integrations. What changes is the text (`title` and the message of each field in `errors`).
 
-> **What is not in this phase.** This is only for **server errors**. Emails, notices, scheduled reports, CSV files, driver notices, import results and anything already saved in Spanish **stay as they were**; the plan covers them in phases F2 to F8. See section 6.
+> **What is not in this phase.** This is only for **server errors**. Authentication emails, the client summary and notices in the language of whoever reads them were done in phase F2 (see [chapter 60](60-idioma-preferido.md)). Scheduled reports, CSV files, driver notices, import results and anything already saved in Spanish **stay as they were**; the plan covers them in phases F3 to F8. See section 6.
 
 Every error message is in the [FAQ](faq.md#bilingual-messages-f1). Decisions and tests of the batch: [mensajes-f1-decisiones.md](../../mensajes-f1-decisiones.md) (Spanish).
 
@@ -29,7 +29,7 @@ Example, with the interface in English: opening a client that does not exist sho
 
 ### Integrations and support (API)
 
-Each request asks for its language. The server resolves it in this order:
+Each request asks for its language (what a person saved in their account, chapter 60, does not change the language of errors: the request's rules). The server resolves it in this order:
 
 | Priority | Where | Example |
 |---|---|---|
@@ -120,7 +120,7 @@ A request with `Idempotency-Key` that the server rejects for business reasons is
 
 | What | Plan phase |
 |---|---|
-| Authentication emails, client summary, language saved per user, driver and portal | F2 |
+| Authentication emails, client summary, language saved per user, driver and portal | F2 (**done**: see [chapter 60](60-idioma-preferido.md)) |
 | Scheduled reports, CSV files, notice skip reasons, job results | F3 |
 | Driver notices, history comments and import results saved with a key | F4 |
 | Seeded names of reports and roles | F5 |

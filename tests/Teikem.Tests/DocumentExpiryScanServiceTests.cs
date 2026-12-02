@@ -52,6 +52,7 @@ internal static class DocumentExpiryTestSeed
             s.AddSingleton<IExpiryNoticeSource, ClientDocumentExpirySource>();
             s.AddSingleton<DocumentExpiryScanService>();
             s.AddSingleton<ClientDocumentNoticeContent>();
+            s.AddSingleton<Teikem.Infrastructure.Abstractions.ILanguageResolver, Teikem.Infrastructure.Localization.LanguageResolver>();   // Mensajes bilingües F2: el idioma del destinatario
             extra?.Invoke(s);
         });
         f.SetModules(ModuleKeys.Catalog);

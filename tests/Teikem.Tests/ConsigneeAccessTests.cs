@@ -93,6 +93,7 @@ public class ConsigneeAccessTests
             s.AddMemoryCache();
             s.AddSingleton<IStatusTransitionEffect, PortalUserStatusEffect>();
             s.AddSingleton<ConsigneeNoticeService>();
+            s.AddSingleton<Teikem.Infrastructure.Abstractions.ILanguageResolver, Teikem.Infrastructure.Localization.LanguageResolver>();   // Mensajes bilingües F2: el idioma del destinatario
             s.AddSingleton<ConsigneeAccessService>();
             s.AddSingleton<ConsigneeSelfService>();
         });

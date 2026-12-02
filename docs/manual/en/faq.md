@@ -14092,3 +14092,50 @@ The first request with that key is still running. Wait a few seconds and repeat;
 
 **What does «La operación con esta clave ya no puede repetirse con los permisos actuales.» mean? (HTTP 409)**
 Between the first request and the repetition the permissions of the person or the key changed, and repeating the saved response would no longer be correct. Make a new operation with a new key. English: «The operation with this key can no longer be repeated with the current permissions.»
+
+## Preferred language (F2)
+<!-- kemi:staff -->
+
+Chapter: [60 — Preferred language](60-idioma-preferido.md). The system remembers each person's language and uses it for what they read without the screen open (emails and notices); on screen, what was chosen in that browser or device always rules. Decisions: [mensajes-f2-decisiones.md](../../mensajes-f2-decisiones.md) (Spanish).
+
+### Errors when saving the language
+
+**What does «El idioma debe ser «es» (español) o «en» (inglés).» mean? (HTTP 400)**
+A value that is neither `es` nor `en` (empty, `fr`, `en-US`…) was sent to `PUT /api/v1/me/language`. The message comes in `errors.lang`. Send exactly `{ "lang": "es" }` or `{ "lang": "en" }`; upper case and surrounding spaces are accepted. It should not appear from the screens: the selector only offers Español and English. English: «The language must be "es" (Spanish) or "en" (English).»
+
+**What does «No autenticado.» mean when saving the language? (HTTP 401)**
+There is no session or it expired. Sign in again. If you chose the language before signing in, it is not lost: it is saved when you sign in. English: «Not authenticated.»
+
+### How the language is chosen
+
+**I changed the language on my computer and on the phone it is still the other one.**
+That is expected: each browser or device remembers what was chosen on it. Change the language on the phone too. The account saves the last language chosen and that is the one emails use.
+
+**I signed in from a new computer and the screen came out in a language different from the one on my other one.**
+That computer had no saved choice and started with the language saved in your account (the last one you chose on another device). Choose the language with the selector: from then on that computer remembers it.
+
+**I chose a language and it was not saved in my account.**
+If there is no network when choosing, the change stays pending (no notice appears) and is sent on the next change or when you sign in again. If you chose it before signing in, it is sent when you sign in. The screen already changed: there is nothing to repeat.
+
+**Where is the language selector on the warehouse devices?**
+On the sign-in screen (ES and EN buttons, when choosing the company and when choosing the user) and at the bottom of the home screen, above «Sign out». Before phase F2 those devices had no selector.
+
+### Language of emails and notices
+
+**The email arrived in English and my screen is in Spanish.**
+If an administrator triggered the email (portal invitation, two-step verification reset), it comes out in the language **saved in your account**, which may differ from the screen you use today. Choose the language with the selector and the next ones will come out in that one. If you requested the email yourself (reset password, verification code), it comes out in the language of your screen at that moment.
+
+**I am an administrator, I invited someone and the email came out in a language different from mine.**
+That is on purpose: the language of whoever triggers it is never used. The invitation comes out in the recipient's language (their saved language; if none, the client's; otherwise the company's).
+
+**I asked for a password reset from an integration and the email came out in Spanish although my account saves English.**
+When you request the email for yourself, the language of the request is used, and a request with neither `Accept-Language` nor `X-Lang` is Spanish. Send `Accept-Language: en` or `X-Lang: en`. The screens always send it.
+
+**How do I make a client's summaries come out in English?**
+With the client's «Language of the notices»: the client changes it in the portal (Settings → Notices to my consignees → Set up notices). If it is empty, the company's language applies (System → Tenant settings → General → «Default language»). Staff have no screen to change a client's language.
+
+**A user who already existed received a notice in the company's language.**
+They have not signed in since phase F2, so they have no saved language. It fills itself the next time they sign in (or when their session is renewed).
+
+**Are emails already sent or notices already saved translated?**
+No: what is saved stays in the language in which it was written.

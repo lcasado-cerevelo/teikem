@@ -2,6 +2,7 @@
 import Constants from 'expo-constants'
 import { Platform } from 'react-native'
 
+import { syncLangOnLogin } from '../i18n/languagePreference'
 import { api, isNetworkError, unwrap } from '../api/client'
 import { refreshTenantFormat } from '../format/tenantFormatApi'
 import { removeCompany } from './companies'
@@ -67,6 +68,8 @@ export async function loginWithPin(devicePublicId: string, deviceSecret: string,
   // Región y formatos de la compañía para esta sesión (se guardan en la base local); sin esperar: la entrada no se
   // detiene por esto y, si falla, se usan los guardados o los de Puerto Rico.
   void refreshTenantFormat()
+  // Idioma preferido (6.4): manda lo elegido en este aparato; el del servidor solo se aplica si aquí no hay elección.
+  void syncLangOnLogin(tokens.preferredLang)
 }
 
 /** Por qué no se pudo desbloquear sin señal (la pantalla de bloqueo lo traduce a texto). */

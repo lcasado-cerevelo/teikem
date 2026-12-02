@@ -28,6 +28,9 @@ public interface ITenantContext
     int? PortalClientId => null;
     /// <summary>Lote 117: el consignatario de la sesión (claim `loc`); null en sesiones del staff y en las personas del cliente.</summary>
     int? PortalLocationId => null;
+    /// <summary>Mensajes bilingües F2: la petición trajo un idioma propio (X-Lang, ?lang= o Accept-Language). Sin él, <see cref="Lang"/> es el
+    /// español por omisión y no se guarda como preferencia de la persona al iniciar sesión.</summary>
+    bool LangFromRequest => false;
 }
 
 /// <summary>Implementación mutable (scoped). El middleware y los seeders la configuran.</summary>
@@ -50,6 +53,7 @@ public sealed class TenantContext : ITenantContext
     public bool IsApiKey { get; set; }
     public int? PortalClientId { get; set; }
     public int? PortalLocationId { get; set; }
+    public bool LangFromRequest { get; set; }
 
     public int RequireTenantId() => TenantId ?? throw new Exceptions.ForbiddenException("No hay tenant activo en la sesión.");
     public int RequireUserId() => UserId ?? throw new Exceptions.UnauthorizedException();

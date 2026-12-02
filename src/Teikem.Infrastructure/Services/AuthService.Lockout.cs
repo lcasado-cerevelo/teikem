@@ -61,12 +61,10 @@ public sealed partial class AuthService
         if (string.IsNullOrWhiteSpace(user.Email) || !email.IsConfigured) return;
         try
         {
-            var when = minutes == 1 ? "1 minuto" : $"{minutes} minutos";
-            var html = $"<p>Hola {System.Net.WebUtility.HtmlEncode(user.FullName ?? user.Email)},</p>"
-                + $"<p>Su cuenta se bloqueó por <b>{when}</b> porque hubo varios intentos fallidos de entrar con su contraseña"
-                + (string.IsNullOrWhiteSpace(tenant.IpAddress) ? "" : $" (desde la dirección {System.Net.WebUtility.HtmlEncode(tenant.IpAddress)})") + ".</p>"
-                + "<p>Si fue usted, espere ese tiempo y vuelva a intentar. Si no fue usted, cambie su contraseña en cuanto pueda: alguien puede estar probando contraseñas en su cuenta.</p>";
-            await email.SendAsync(user.Email, user.FullName, "Su cuenta se bloqueó temporalmente", html, ct, await CompanyNameForEmailAsync(user, null, ct));
+            // Mensajes bilingües F2 (§6.4 regla 4): lo provoca quien intenta entrar con la cuenta → el idioma de esa petición.
+            var lang = await Languages.ForAuthEmailAsync(AuthEmailRequester.Self, user.Id, ct: ct);
+            var (subject, html) = AuthEmails.Lockout(AuthEmails.IsEnglish(lang), user.FullName ?? user.Email, minutes, tenant.IpAddress);
+            await email.SendAsync(user.Email, user.FullName, subject, html, ct, await CompanyNameForEmailAsync(user, null, ct));
         }
         catch (Exception)
         {

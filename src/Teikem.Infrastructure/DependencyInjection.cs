@@ -463,6 +463,9 @@ public static class DependencyInjection
         services.AddScoped<DeviceService>();
         services.AddScoped<PinService>();
         services.AddScoped<UserPreferenceService>();
+        // Mensajes bilingües F2: idioma preferido guardado (PUT /me/language, login) y la regla «¿quién va a leer esto?».
+        services.AddScoped<PreferredLanguageService>();
+        services.AddScoped<ILanguageResolver, Localization.LanguageResolver>();
         services.AddScoped<SyncService>();
 
         // Registro de fuentes de datos (cada lote agrega las suyas) y resolvers de pertenencia

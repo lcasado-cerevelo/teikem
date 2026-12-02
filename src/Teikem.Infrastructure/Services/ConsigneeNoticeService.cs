@@ -17,7 +17,7 @@ namespace Teikem.Infrastructure.Services;
 /// (con la advertencia aceptada; queda en la bitácora y se le avisa al consignatario). Cuando una orden de un cliente con el aviso prendido sale En ruta, tiene un intento fallido o llega a un estatus final, se encola un aviso para el
 /// consignatario marcado, con un enlace de seguimiento por TOKEN propio y otro de baja. Nunca se avisa de los movimientos dentro del almacén ni de los estatus brincados. Un correo que se dio de baja no vuelve a recibir nada.
 /// </summary>
-public sealed class ConsigneeNoticeService(TeikemDbContext db, ITenantContext tenant, ITenantClock clock, ITransactionalEmailSender email, ILookupCache lookups, IConfiguration config)
+public sealed class ConsigneeNoticeService(TeikemDbContext db, ITenantContext tenant, ITenantClock clock, ITransactionalEmailSender email, ILookupCache lookups, IConfiguration config, ILanguageResolver languages)
 {
     public const int MaxPageSize = 100;
     public const string ReadOnlyMessage = "Su rol en el portal es de solo consulta: no puede cambiar los avisos al consignatario.";
@@ -57,8 +57,8 @@ public sealed class ConsigneeNoticeService(TeikemDbContext db, ITenantContext te
     public async Task<ConsigneeNoticeSettingsDto> GetSettingsAsync(CancellationToken ct)
     {
         var cid = ClientId;
-        var row = await db.Clients.AsNoTracking().Where(c => c.ClientId == cid).Select(c => new { c.NotifyConsignee, c.NoticeLang }).FirstOrDefaultAsync(ct) ?? throw new NotFoundException("Cliente");
-        return new ConsigneeNoticeSettingsDto(row.NotifyConsignee, await LangOfAsync(row.NoticeLang, ct), email.IsConfigured, await CanEditAsync(ct));
+        var row = await db.Clients.AsNoTracking().Where(c => c.ClientId == cid).Select(c => new { c.NotifyConsignee }).FirstOrDefaultAsync(ct) ?? throw new NotFoundException("Cliente");
+        return new ConsigneeNoticeSettingsDto(row.NotifyConsignee, await languages.ForClientAsync(cid, ct), email.IsConfigured, await CanEditAsync(ct));
     }
 
     public async Task<ConsigneeNoticeSettingsDto> SetSettingsAsync(ConsigneeNoticeSettingsRequest? req, CancellationToken ct)
@@ -211,21 +211,12 @@ public sealed class ConsigneeNoticeService(TeikemDbContext db, ITenantContext te
             WarningAccepted = accepted && warningAccepted, Source = ConsigneeNoticeSources.Client, ChangedBy = tenant.UserId, ChangedAtUtc = clock.UtcNow,
         });
         if (accepted && contact is not null)
-            QueueNotice(new ConsigneeNotice { ClientId = cid, LocationId = loc.LocationId, Kind = ConsigneeNoticeKinds.Consent, Channel = channel, Contact = contact, Lang = LangOf(client.NoticeLang) }, channel == ConsigneeNoticeChannels.Sms);
+            QueueNotice(new ConsigneeNotice { ClientId = cid, LocationId = loc.LocationId, Kind = ConsigneeNoticeKinds.Consent, Channel = channel, Contact = contact, Lang = await languages.ForClientAsync(cid, ct) }, channel == ConsigneeNoticeChannels.Sms);
         await db.SaveChangesAsync(ct);
         return new ConsigneeNoticeConsigneeDto(loc.PublicId, loc.Name, loc.City, mail, phone, loc.NoticeEmailOptIn, loc.NoticeSmsOptIn);
     }
 
     // ================================================================ cuándo se avisa
-
-    private string LangOf(string? clientLang) => clientLang is "en" or "es" ? clientLang : "es";
-
-    private async Task<string> LangOfAsync(string? clientLang, CancellationToken ct)
-    {
-        if (clientLang is "en" or "es") return clientLang;
-        var tenantLang = await db.Tenants.AsNoTracking().IgnoreQueryFilters().Where(t => t.TenantId == T.RequireTenantId()).Select(t => t.DefaultLangCode).FirstOrDefaultAsync(ct);
-        return tenantLang?.Trim() == "en" ? "en" : "es";
-    }
 
     private static string NewToken() => Convert.ToBase64String(RandomNumberGenerator.GetBytes(24)).Replace('+', '-').Replace('/', '_').TrimEnd('=');
 
@@ -257,14 +248,15 @@ public sealed class ConsigneeNoticeService(TeikemDbContext db, ITenantContext te
         if (!ConsigneeNoticeRules.ShouldNotify(statusCode)) return;
         var order = db.TransportOrders.Local.FirstOrDefault(o => o.TransportOrderId == orderId) ?? await db.TransportOrders.AsTracking().FirstOrDefaultAsync(o => o.TransportOrderId == orderId, ct);
         if (order is null) return;
-        var client = await db.Clients.AsNoTracking().Where(c => c.ClientId == order.ClientId && c.NotifyConsignee).Select(c => new { c.NoticeLang }).FirstOrDefaultAsync(ct);
-        if (client is null) return;
+        var notify = await db.Clients.AsNoTracking().AnyAsync(c => c.ClientId == order.ClientId && c.NotifyConsignee, ct);
+        if (!notify) return;
         var locationId = await db.OrderStops.AsNoTracking().Where(s => s.TransportOrderId == orderId && s.LocationId != null).OrderByDescending(s => s.Sequence).Select(s => s.LocationId).FirstOrDefaultAsync(ct);
         if (locationId is null) return;
         var loc = await db.Locations.AsNoTracking().FirstOrDefaultAsync(l => l.LocationId == locationId.Value, ct);
         if (loc is null || (!loc.NoticeEmailOptIn && !loc.NoticeSmsOptIn)) return;
         var (mail, phone) = await ContactsAsync(loc.LocationId, ct);
-        var lang = await LangOfAsync(client.NoticeLang, ct);
+        // Mensajes bilingües F2: el aviso se guarda con el idioma del cliente (Client.NoticeLang → compañía → «es»); al mandarlo se usa ConsigneeNotice.Lang
+        var lang = await languages.ForClientAsync(order.ClientId, ct);
         var queued = false;
         if (loc.NoticeEmailOptIn && mail is not null && !await IsUnsubscribedAsync(ConsigneeNoticeChannels.Email, mail, ct))
         {

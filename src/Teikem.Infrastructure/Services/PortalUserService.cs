@@ -196,7 +196,7 @@ public sealed class PortalUserService(
             return new PortalInviteResultDto(activeDto, null, null);
         }
 
-        var (token, expiresAt) = await IssueInviteTokenAsync(result.Account, result.ClientName, ct);
+        var (token, expiresAt) = await IssueInviteTokenAsync(result.Account, result.ClientId, result.ClientName, ct);
         await security.WriteAsync(SecurityEventTypes.RoleChange, SecurityOutcomes.Success, tenant.UserId, tenantId,
             new { action = result.Reinvited ? "portal_reinvite" : "portal_invite", portalUser = result.PortalUserId, client = result.ClientId, email, role, byPlatformAdmin = tenant.IsPlatformAdmin }, ct);
 
@@ -216,7 +216,7 @@ public sealed class PortalUserService(
         // En INVITED no hay contraseña ni sesiones (el login del portal está bloqueado), así que no hay otro efecto.
         await users.UpdateSecurityStampAsync(user);
 
-        var (token, expiresAt) = await IssueInviteTokenAsync(user, client.Name, ct);
+        var (token, expiresAt) = await IssueInviteTokenAsync(user, client.ClientId, client.Name, ct);
         await security.WriteAsync(SecurityEventTypes.RoleChange, SecurityOutcomes.Success, tenant.UserId, pu.TenantId,
             new { action = "portal_invite_resent", portalUser = pu.PortalUserId, client = client.ClientId, email = pu.Email, byPlatformAdmin = tenant.IsPlatformAdmin }, ct);
         var dtos = await ToDtosAsync([pu], client.PublicId, ct);
@@ -377,13 +377,14 @@ public sealed class PortalUserService(
 
     private bool ReturnTokenInResponse => config.GetValue("Portal:ReturnInviteTokenInResponse", false);
 
-    private async Task<(string Token, DateTime ExpiresAtUtc)> IssueInviteTokenAsync(ApplicationUser user, string clientName, CancellationToken ct)
+    /// <remarks>Mensajes bilingües F2: <paramref name="clientId"/> va al correo para escribirlo en el idioma del invitado (o el de su cliente), no en el de quien invita.</remarks>
+    private async Task<(string Token, DateTime ExpiresAtUtc)> IssueInviteTokenAsync(ApplicationUser user, int clientId, string clientName, CancellationToken ct)
     {
         // Mismo suelo que TokenLifespan en DependencyInjection (Math.Max(1, ...)) para que el DTO y la vida real del token no diverjan.
         var hours = Math.Max(1, config.GetValue("Portal:InviteHours", 48));
         var expiresAt = DateTime.UtcNow.AddHours(hours);
         var token = await users.GeneratePasswordResetTokenAsync(user);
-        await inviter.SendInviteAsync(user.Email!, token, clientName, expiresAt, ct);
+        await inviter.SendInviteAsync(user.Email!, token, clientName, expiresAt, user.Id, clientId, ct);
         return (token, expiresAt);
     }
 

@@ -15,9 +15,10 @@ namespace Teikem.Api.Controllers;
 [SkipIdempotency("PIN, códigos de recuperación y datos de la sesión")]
 [Route("api/v1/me")]
 [Authorize]
-public sealed class MeController(UserAdminService users, PinService pins, UserPreferenceService preferences) : ControllerBase
+public sealed class MeController(UserAdminService users, PinService pins, UserPreferenceService preferences, PreferredLanguageService languages) : ControllerBase
 {
-    /// <summary>Sesión actual: tenant activo, membresías (selector de compañía solo si hay más de una), permisos efectivos y módulos encendidos (menú).</summary>
+    /// <summary>Sesión actual: tenant activo, membresías (selector de compañía solo si hay más de una), permisos efectivos, módulos encendidos (menú) y
+    /// el idioma guardado de la persona (preferredLang; null = sin elegir).</summary>
     [HttpGet]
     public Task<MeDto> Get(CancellationToken ct) => users.GetMeAsync(ct);
 
@@ -45,4 +46,12 @@ public sealed class MeController(UserAdminService users, PinService pins, UserPr
     /// <summary>Guarda una preferencia propia. 400 "El valor de la preferencia no es válido." si el valor no corresponde a la clave.</summary>
     [HttpPut("preferences/{key}")]
     public Task<UserPreferenceDto> SetPreference(string key, [FromBody] UserPreferenceSetRequest req, CancellationToken ct) => preferences.SetAsync(key, req.Value, ct);
+
+    /// <summary>
+    /// Mensajes bilingües F2: guarda el idioma preferido de la persona (lo manda el selector de idioma de cada pantalla). Sin permiso especial: cualquier
+    /// sesión (personal, portal, chofer, aparatos). Cuerpo {"lang":"es"|"en"}; 400 'El idioma debe ser «es» (español) o «en» (inglés).' con otro valor;
+    /// 401 sin sesión. Solo se usa para lo que la persona lee sin la pantalla abierta (correos, avisos) y para arrancar en una computadora nueva.
+    /// </summary>
+    [HttpPut("language")]
+    public Task<PreferredLanguageDto> SetLanguage([FromBody] PreferredLanguageRequest req, CancellationToken ct) => languages.SetMineAsync(req.Lang, ct);
 }

@@ -37,6 +37,10 @@ public class ApplicationUser : IdentityUser<int>, ISoftDeletable
     /// <summary>Cómo estaban OnboardingRequired y MustChangePassword antes de la contraseña temporal (la temporal los enciende para forzar el cambio).</summary>
     [NotAudited] public bool? PreviousOnboardingRequired { get; set; }
     [NotAudited] public bool? PreviousMustChangePassword { get; set; }
+    /// <summary>Mensajes bilingües F2 (2026-12-02): idioma preferido de la persona ('es'/'en'; NULL = sin elegir, cae al del cliente o la compañía).
+    /// Global, no por compañía. Se llena al iniciar sesión si está vacío y con PUT /api/v1/me/language; solo se usa para lo que lee la persona sin
+    /// tener la pantalla abierta (correos, avisos): en pantalla manda lo elegido en el navegador. Sin bitácora (cambia con cada selector).</summary>
+    [NotAudited] public string? PreferredLang { get; set; }
 
     [SensitiveData] public override string? PasswordHash { get => base.PasswordHash; set => base.PasswordHash = value; }
     [SensitiveData] public override string? SecurityStamp { get => base.SecurityStamp; set => base.SecurityStamp = value; }

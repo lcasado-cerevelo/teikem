@@ -15,7 +15,7 @@ namespace Teikem.Infrastructure.Services;
 /// mensaje); la conversación sale del usuario, el cliente y el consignatario de la SESIÓN, nunca del request. <b>Lado del cliente</b>: sus administradores y operadores ven las conversaciones de sus consignatarios, las contestan
 /// (cualquiera; la lectura es compartida) y los de solo consulta las leen; nunca ven las de otro cliente. Los mensajes no se editan ni se borran. Mismo tope que el resto del portal (2000 caracteres, 30 por hora por persona).
 /// </summary>
-public sealed class ConsigneeMessagingService(TeikemDbContext db, ITenantContext tenant, ITransactionalEmailSender? email = null, IConfiguration? config = null)
+public sealed class ConsigneeMessagingService(TeikemDbContext db, ITenantContext tenant, ITransactionalEmailSender? email = null, IConfiguration? config = null, ILanguageResolver? languageResolver = null)
 {
     public const string ReadOnlyMessage = "Su rol en el portal es de solo consulta: puede leer los mensajes de los consignatarios, no contestarlos.";
     public const string ConversationNotFound = "Conversación";
@@ -100,7 +100,8 @@ public sealed class ConsigneeMessagingService(TeikemDbContext db, ITenantContext
             var client = await db.Clients.AsNoTracking().Where(c => c.ClientId == clientId).Select(c => new { c.Name, c.NoticeLang }).FirstAsync(ct);
             var company = await db.Tenants.AsNoTracking().IgnoreQueryFilters().Where(t => t.TenantId == T.RequireTenantId()).Select(t => t.Name).FirstOrDefaultAsync(ct);
             var baseUrl = config?[BaseUrlKey]?.TrimEnd('/');
-            var en = client.NoticeLang == "en";
+            // Idioma de quien lo lee (la regla de ILanguageResolver): Client.NoticeLang; si no, el de la compañía; si no, español.
+            var en = (languageResolver is null ? client.NoticeLang : await languageResolver.ForClientAsync(clientId, ct)) == "en";
             var subject = en ? $"{consignee} wrote to you" : $"{consignee} le escribió";
             var link = string.IsNullOrEmpty(baseUrl) ? string.Empty : $"{baseUrl}/consignee-messages";
             static string E(string s) => s.Replace("&", "&amp;").Replace("<", "&lt;").Replace(">", "&gt;");

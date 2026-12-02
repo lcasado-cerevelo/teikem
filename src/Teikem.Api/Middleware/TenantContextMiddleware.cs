@@ -22,6 +22,7 @@ public sealed class TenantContextMiddleware(RequestDelegate next)
         tenant.IpAddress = http.Connection.RemoteIpAddress?.ToString();
         tenant.UserAgent = http.Request.Headers.UserAgent.FirstOrDefault();
         tenant.Lang = ResolveLang(http);
+        tenant.LangFromRequest = RequestCarriesLang(http);
         http.Items[RequestLanguage.ResolvedItem] = true;
 
         var user = http.User;
@@ -74,6 +75,11 @@ public sealed class TenantContextMiddleware(RequestDelegate next)
         if (warehouses.Count > 0) tenant.ScopedWarehouseIds = warehouses;
         if (clients.Count > 0) tenant.ScopedClientIds = clients;
     }
+
+    /// <summary>Mensajes bilingües F2: ¿la petición dice en qué idioma está la pantalla (X-Lang, ?lang= o Accept-Language con algún valor)?</summary>
+    public static bool RequestCarriesLang(HttpContext http)
+        => !string.IsNullOrWhiteSpace(http.Request.Headers["X-Lang"].FirstOrDefault() ?? http.Request.Query["lang"].FirstOrDefault()
+                                      ?? http.Request.Headers.AcceptLanguage.FirstOrDefault()?.Split(',').FirstOrDefault()?.Split(';').FirstOrDefault());
 
     /// <summary>Idioma de la petición: X-Lang, ?lang= o Accept-Language; 'en' si empieza con en, si no 'es'.</summary>
     public static string ResolveLang(HttpContext http)

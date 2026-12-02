@@ -248,9 +248,9 @@ public sealed class SalesOrderEmailContent(IServiceScopeFactory scopes, IConfigu
             var lookups = sp.GetRequiredService<ILookupCache>();
             var emails = await ClientContactQueries.NoticeEmailsAsync(db, lookups, tenantId, order.ClientId, ct);
             if (emails.Count == 0) return NotificationContextResolution.Empty(NoClientEmailReason);
-            var noticeLang = await db.Clients.AsNoTracking().Where(c => c.ClientId == order.ClientId && c.TenantId == tenantId).Select(c => c.NoticeLang).FirstOrDefaultAsync(ct);
-            var lang = string.IsNullOrWhiteSpace(noticeLang) ? (await TenantAsync(db, tenantId, ct))?.DefaultLangCode : noticeLang;
-            return new NotificationContextResolution(emails.Select(e => new NotificationContextPerson(null, e.Name, e.Email, null, NotificationAudience.Customer, LangOf(lang))).ToList(), null);
+            // Mensajes bilingües F2: el idioma del cliente (Client.NoticeLang → compañía → «es»), decidido en un solo lugar (ILanguageResolver)
+            var lang = await sp.GetRequiredService<ILanguageResolver>().ForClientAsync(order.ClientId, ct);
+            return new NotificationContextResolution(emails.Select(e => new NotificationContextPerson(null, e.Name, e.Email, null, NotificationAudience.Customer, lang)).ToList(), null);
         });
     }
 

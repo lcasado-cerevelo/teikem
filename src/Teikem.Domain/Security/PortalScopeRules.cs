@@ -10,6 +10,8 @@ public static class PortalScopeRules
     public const string NotForPortalCode = "portal_scope";
     public const string NotForPortalMessage = "Esta ruta no está disponible para usuarios del portal.";
     public const string PortalOnlyMessage = "Esta ruta es solo para usuarios del portal.";
+    /// <summary>PUT /api/v1/me/language (idioma preferido): la única ruta de /api/v1/me que alcanza una sesión del portal.</summary>
+    public const string MyLanguagePath = "/api/v1/me/language";
 
     private static string Norm(string? path) => (path ?? string.Empty).TrimEnd('/').ToLowerInvariant();
 
@@ -20,6 +22,7 @@ public static class PortalScopeRules
         if (!p.StartsWith("/api/") && !p.StartsWith("/hubs")) return true;
         if (p == PortalPrefix || p.StartsWith(PortalPrefix + "/")) return true;
         if (p.StartsWith("/api/v1/legal")) return true;
+        if (p == MyLanguagePath) return true;   // mensajes bilingües F2: el selector de idioma del portal guarda la preferencia (solo esa ruta de /me)
         if (p.StartsWith("/api/v1/auth/"))
         {
             // la sesión sí (renovar, salir, contraseña, MFA, computadoras de confianza); lo propio del staff no

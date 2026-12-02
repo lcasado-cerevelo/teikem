@@ -52,7 +52,8 @@ public sealed record NotificationBlock(string Html, string Text);
 
 /// <summary>
 /// Una persona que resolvió un destinatario CONTEXT. UserId = usuario de Teikem (para la campanita y el push); null si solo
-/// tiene correo o teléfono. Lang = idioma del texto ("es" | "en"); null = el de la compañía.
+/// tiene correo o teléfono. Lang = idioma del texto ("es" | "en"); null = el del destinatario (Mensajes bilingües F2: el procesador lo decide con
+/// ILanguageResolver: el PreferredLang del usuario y, sin él o sin usuario, el de la compañía).
 /// </summary>
 public sealed record NotificationContextPerson(int? UserId, string? Name, string? Email, string? Phone, NotificationAudience Audience, string? Lang);
 

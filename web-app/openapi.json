@@ -28203,6 +28203,54 @@
         }
       }
     },
+    "/api/v1/me/language": {
+      "put": {
+        "tags": [
+          "Me"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PreferredLanguageRequest"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PreferredLanguageRequest"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/PreferredLanguageRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/PreferredLanguageDto"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PreferredLanguageDto"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PreferredLanguageDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/messages/attachments/{publicId}": {
       "get": {
         "tags": [
@@ -74866,6 +74914,10 @@
           },
           "driverOnly": {
             "type": "boolean"
+          },
+          "preferredLang": {
+            "type": "string",
+            "nullable": true
           }
         },
         "additionalProperties": false
@@ -81575,6 +81627,10 @@
             "type": "string",
             "format": "uuid",
             "nullable": true
+          },
+          "preferredLang": {
+            "type": "string",
+            "nullable": true
           }
         },
         "additionalProperties": false
@@ -87915,6 +87971,10 @@
           },
           "capabilities": {
             "$ref": "#/components/schemas/PortalCapabilitiesDto"
+          },
+          "preferredLang": {
+            "type": "string",
+            "nullable": true
           }
         },
         "additionalProperties": false
@@ -89159,6 +89219,26 @@
             "nullable": true
           },
           "zipClass": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "PreferredLanguageDto": {
+        "type": "object",
+        "properties": {
+          "lang": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "PreferredLanguageRequest": {
+        "type": "object",
+        "properties": {
+          "lang": {
             "type": "string",
             "nullable": true
           }
@@ -108544,6 +108624,10 @@
           "tenantId": {
             "type": "integer",
             "format": "int32"
+          },
+          "preferredLang": {
+            "type": "string",
+            "nullable": true
           }
         },
         "additionalProperties": false

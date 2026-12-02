@@ -75,8 +75,12 @@ public sealed partial class AuthService(
     Microsoft.Extensions.Caching.Memory.IMemoryCache cache,
     Microsoft.Extensions.Options.IOptions<PasswordResetOptions>? passwordReset = null, TrustedNetworkService? trustedNetworks = null, TrustedBrowserService? trustedBrowsers = null,
     ITurnstileVerifier? turnstile = null, Microsoft.Extensions.Options.IOptions<SessionOptions>? sessionOptions = null,
-    Microsoft.Extensions.Hosting.IHostEnvironment? hostEnvironment = null, Microsoft.Extensions.Options.IOptions<DriverAppOptions>? driverAppOptions = null)
+    Microsoft.Extensions.Hosting.IHostEnvironment? hostEnvironment = null, Microsoft.Extensions.Options.IOptions<DriverAppOptions>? driverAppOptions = null,
+    ILanguageResolver? languages = null)
 {
+    /// <summary>Mensajes bilingües F2: el idioma de los correos de autenticación (§6.4 regla 4). Sin registro (pruebas antiguas) se arma con el mismo contexto.</summary>
+    private ILanguageResolver Languages => languages ?? new Localization.LanguageResolver(db, tenant);
+
     private const string InvalidCredentials = "Credenciales inválidas.";
 
     /// <summary>403 de enroll/confirm de TOTP con la sesión de un aparato (claim `did`, abierta solo con PIN).</summary>
@@ -291,8 +295,10 @@ public sealed partial class AuthService(
         var now = DateTime.UtcNow;
         await db.Users.Where(u => u.Id == user.Id).ExecuteUpdateAsync(s => s.SetProperty(u => u.LastLoginUtc, now), ct);
         user.LastLoginUtc = now;
+        // Mensajes bilingües F2: sin idioma guardado, se guarda el de la pantalla con la que entra (nunca pisa una elección previa).
+        var preferredLang = await PreferredLanguageService.RememberIfEmptyAsync(db, tenant, user, ct);
         var (access, exp) = CreateAccess(user, tenantId, rt.RefreshTokenId, kind, aal2At, device?.PublicId, portalClientId, await PortalLocationOfAsync(user.Id, portalClientId, ct));
-        return new TokenPairDto(access, exp, raw, rt.ExpiresAtUtc, tenantId);
+        return new TokenPairDto(access, exp, raw, rt.ExpiresAtUtc, tenantId, preferredLang);
     }
 
     /// <summary>
@@ -467,7 +473,9 @@ public sealed partial class AuthService(
         db.SuppressAudit = false;
         var kind = user.UserKindLookupId is null ? UserKinds.Internal : (await lookups.GetAsync(user.UserKindLookupId.Value, ct))?.InternalCode;
         var (access, exp) = CreateAccess(user, rt.TenantId, next.RefreshTokenId, kind, next.Aal2VerifiedAtUtc, device?.PublicId, rt.PortalClientId, await PortalLocationOfAsync(user.Id, rt.PortalClientId, ct));
-        return new TokenPairDto(access, exp, raw, next.ExpiresAtUtc, rt.TenantId);
+        // Mensajes bilingües F2: una sesión larga (aparato, app) que solo se renueva también deja guardado el idioma si faltaba.
+        var preferredLang = await PreferredLanguageService.RememberIfEmptyAsync(db, tenant, user, ct);
+        return new TokenPairDto(access, exp, raw, next.ExpiresAtUtc, rt.TenantId, preferredLang);
     }
 
     /// <summary>
@@ -754,15 +762,10 @@ public sealed partial class AuthService(
         if (!string.IsNullOrWhiteSpace(user.Email))
         {
             var company = await db.Tenants.IgnoreQueryFilters().AsNoTracking().Where(t => t.TenantId == tenantId).Select(t => t.Name).FirstOrDefaultAsync(ct);
-            var html = $"""
-                <div style="font-family:Arial,Helvetica,sans-serif;max-width:480px">
-                  <h2 style="color:#0B2C66">Su verificación en dos pasos fue reiniciada</h2>
-                  <p>Un administrador de {System.Net.WebUtility.HtmlEncode(company ?? "su compañía")} reinició la verificación en dos pasos de su cuenta de Teikem.</p>
-                  <p>La próxima vez que entre, configúrela de nuevo con su app de autenticación.</p>
-                  <p>Si usted no lo pidió, avise de inmediato a su administrador.</p>
-                </div>
-                """;
-            try { await email.SendAsync(user.Email, user.FullName, "Su verificación en dos pasos de Teikem fue reiniciada", html, ct, company); }
+            // Mensajes bilingües F2 (§6.4 regla 4): lo dispara un administrador → el idioma del DESTINATARIO (su preferencia o la de la compañía), nunca el de quien lo reinicia.
+            var lang = await Languages.ForAuthEmailAsync(AuthEmailRequester.Other, user.Id, tenantId, ct: ct);
+            var (subject, html) = AuthEmails.MfaReset(AuthEmails.IsEnglish(lang), company);
+            try { await email.SendAsync(user.Email, user.FullName, subject, html, ct, company); }
             catch (Exception ex) when (ex is not OperationCanceledException) { /* el reinicio ya quedó; el log del proveedor registra el fallo */ }
         }
     }

@@ -182,6 +182,7 @@ public sealed class SalesOrderEmailSqlTests(NotificationSqlFixture fx) : IClassF
         s.AddScoped<InventoryLedger>();
         s.AddScoped<TaxService>();
         s.AddScoped<SalesOrderService>();
+        s.AddScoped<Teikem.Infrastructure.Abstractions.ILanguageResolver, Teikem.Infrastructure.Localization.LanguageResolver>();   // Mensajes bilingües F2: el idioma del destinatario
     }
 
     // ---------------------------------------------------------------- siembra

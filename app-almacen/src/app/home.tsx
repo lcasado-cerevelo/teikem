@@ -29,6 +29,7 @@ import { RefreshNote } from '../kernel/ui/RefreshNote'
 import { buildLabel } from '../kernel/buildInfo'
 import { syncStatusKey } from '../kernel/sync/syncStatus'
 import { BigButton } from '../kernel/ui/BigButton'
+import { LanguageSelector } from '../kernel/ui/LanguageSelector'
 import { WarehousePickerModal } from '../kernel/ui/WarehousePickerModal'
 import { colors, fontSize, spacing } from '../kernel/ui/theme'
 
@@ -243,6 +244,7 @@ export default function HomeScreen() {
         onClose={() => setPickingWarehouse(false)}
       />
 
+      <LanguageSelector />
       <BigButton label={t('home.signOut')} variant="secondary" onPress={() => void clearUserSession().then(() => router.replace('/login'))} />
       <Text style={styles.build} testID="home-build">{t('home.build', { build: buildLabel() })}</Text>
     </ScrollView>

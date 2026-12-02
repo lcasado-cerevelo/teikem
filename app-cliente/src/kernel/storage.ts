@@ -59,6 +59,7 @@ export const StoreKeys = {
   session: 'teikem.cliente.session',
   browser: 'teikem.browser',
   lang: 'teikem.cliente.lang',
+  langPending: 'teikem.cliente.langPending',
   noTrust: 'teikem.cliente.noTrust',
   biometric: 'teikem.cliente.biometric',
   theme: 'teikem.cliente.theme',

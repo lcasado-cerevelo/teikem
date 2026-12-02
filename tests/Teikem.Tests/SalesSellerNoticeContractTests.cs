@@ -34,6 +34,7 @@ public sealed class SalesSellerNoticeContractTests
         {
             s.AddSingleton<IConfiguration>(config);
             s.AddSingleton<SalesOrderEmailContent>();
+            s.AddSingleton<Teikem.Infrastructure.Abstractions.ILanguageResolver, Teikem.Infrastructure.Localization.LanguageResolver>();   // Mensajes bilingües F2: el idioma del destinatario
         });
         var f = x.F;
         await f.AddActiveMemberAsync(1, "Luis Rivera");

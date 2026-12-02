@@ -3,6 +3,7 @@ import { Platform } from 'react-native'
 
 import { api, unwrap } from '../api/client'
 import type { components } from '../api/schema'
+import { syncLangOnLogin } from '../i18n/langSync'
 import { getBrowserToken } from './browserToken'
 import { getNoTrust } from './preferences'
 import { clearSession, getSessionState, saveSession } from './session'
@@ -58,6 +59,7 @@ async function handle(result: AuthResultDto): Promise<LoginOutcome> {
     refreshExpiresAtUtc: pair.refreshExpiresAtUtc,
     tenantId: pair.tenantId ?? 0,
   })
+  await syncLangOnLogin(pair.preferredLang)
   return { status: 'ok' }
 }
 

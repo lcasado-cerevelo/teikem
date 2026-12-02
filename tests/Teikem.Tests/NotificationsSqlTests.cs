@@ -106,6 +106,7 @@ public sealed class NotificationSqlFixture : IAsyncLifetime
         services.AddScoped<INotificationChannelSender, AppChannelSender>();
         services.AddScoped<INotificationChannelSender, SmsChannelSender>();
         services.AddScoped<INotificationChannelSender, PushChannelSender>();
+        services.AddScoped<Teikem.Infrastructure.Abstractions.ILanguageResolver, Teikem.Infrastructure.Localization.LanguageResolver>();   // Mensajes bilingües F2: el idioma de cada destinatario
         configure?.Invoke(services);
         var provider = services.BuildServiceProvider();
         return new NotificationProcessor(provider.GetRequiredService<IServiceScopeFactory>(), catalog ?? Catalog(), NullLogger<NotificationProcessor>.Instance);
@@ -265,6 +266,52 @@ public sealed class NotificationsSqlTests(NotificationSqlFixture fx) : IClassFix
         Assert.Equal(2, log.Count(l => l.Channel == "SMS"));
         Assert.Equal(3, log.Count(l => l.Channel == "EMAIL" && l.Status == "SENT"));
         Assert.Equal(2, log.Count(l => l.Channel == "APP" && l.Status == "SENT"));
+    }
+
+    // Mensajes bilingües F2 (§6.4): cada usuario recibe el aviso en su idioma preferido; sin preferencia (o sin usuario), en el de la compañía, como antes
+    private async Task SetLangAsync(int tenantId, string companyLang, params (int UserId, string? Lang)[] users)
+    {
+        await using var db = fx.NewDb(new TenantContext());
+        (await db.Tenants.IgnoreQueryFilters().AsTracking().SingleAsync(t => t.TenantId == tenantId)).DefaultLangCode = companyLang;
+        foreach (var (uid, lang) in users) (await db.Users.IgnoreQueryFilters().AsTracking().SingleAsync(u => u.Id == uid)).PreferredLang = lang;
+        await db.SaveChangesAsync();
+    }
+
+    [SqlServerFact]
+    public async Task Each_user_gets_the_notice_in_their_preferred_language_and_without_one_in_the_companys()
+    {
+        var english = await UserAsync(A, $"en{NextId()}@a.com");
+        var spanish = await UserAsync(A, $"es{NextId()}@a.com");
+        var none = await UserAsync(A, $"none{NextId()}@a.com");
+        await SetLangAsync(A, "es", (english, "en"), (spanish, "es"), (none, null));
+        await RuleAsync(A, new[] { UserR(english), UserR(spanish), UserR(none), EmailR("suelto-idioma@x.com") }, email: true, app: true);
+        var email = new FakeEmailSender();
+        var outbox = await PublishAsync(A);
+        Assert.True(await fx.NewProcessor(email).TryProcessAsync(A, outbox, DateTime.UtcNow, default));
+
+        string SubjectOf(int userId) => email.Sent.Single(d => d.UserId == userId).Subject;
+        Assert.Equal("Subject hola", SubjectOf(english));   // la compañía es «es», pero él escogió inglés
+        Assert.Equal("Body hola by Ana", Assert.Single(await InboxOfAsync(A, english, outbox)).Body);
+        Assert.Equal("Asunto hola", SubjectOf(spanish));
+        Assert.Equal("Asunto hola", SubjectOf(none));      // sin preferencia: el de la compañía, como hoy
+        Assert.Equal("Asunto hola", email.Sent.Single(d => d.Email == "suelto-idioma@x.com").Subject);   // correo suelto: el de la compañía
+
+        // compañía en inglés: quien escogió español lo recibe en español; quien no escogió, en inglés
+        var outboxB = await ProcessInEnglishCompanyAsync();
+        Assert.Equal("Asunto hola", outboxB.Single(d => d.Email!.StartsWith("es")).Subject);
+        Assert.Equal("Subject hola", outboxB.Single(d => d.Email!.StartsWith("none")).Subject);
+    }
+
+    private async Task<List<NotificationDelivery>> ProcessInEnglishCompanyAsync()
+    {
+        var spanish = await UserAsync(B, $"es{NextId()}@b.com");
+        var none = await UserAsync(B, $"none{NextId()}@b.com");
+        await SetLangAsync(B, "en", (spanish, "es"));
+        await RuleAsync(B, new[] { UserR(spanish), UserR(none) }, email: true, app: false);
+        var email = new FakeEmailSender();
+        var outbox = await PublishAsync(B);
+        Assert.True(await fx.NewProcessor(email).TryProcessAsync(B, outbox, DateTime.UtcNow, default));
+        return email.Sent.ToList();
     }
 
     [SqlServerFact]

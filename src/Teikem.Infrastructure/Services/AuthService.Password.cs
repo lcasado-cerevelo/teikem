@@ -136,18 +136,12 @@ public sealed partial class AuthService
         var minutes = Math.Max(5, opts.LinkMinutes);
         var protectedToken = ResetLinkProtector.Protect(raw, TimeSpan.FromMinutes(minutes));
         var link = $"{(baseUrl ?? string.Empty).TrimEnd('/')}/reset-password?email={Uri.EscapeDataString(user.Email)}&token={Uri.EscapeDataString(protectedToken)}";
-        var html = $"""
-            <div style="font-family:Arial,Helvetica,sans-serif;max-width:480px">
-              <h2 style="color:#0B2C66">Restablecer su contraseña</h2>
-              <p>Hola{(string.IsNullOrWhiteSpace(user.FullName) ? "" : " " + WebUtility.HtmlEncode(user.FullName))}:</p>
-              <p>Pidieron restablecer la contraseña de su cuenta de Teikem. Use este enlace para elegir una nueva:</p>
-              <p><a href="{WebUtility.HtmlEncode(link)}" style="display:inline-block;background:#1F6FE5;color:#fff;padding:12px 20px;border-radius:6px;text-decoration:none">Elegir nueva contraseña</a></p>
-              <p>El enlace vale {minutes} minutos y se puede usar una sola vez. Si usted no lo pidió, ignore este correo: su contraseña no cambia.</p>
-            </div>
-            """;
+        // Mensajes bilingües F2 (§6.4 regla 4): lo pide la propia persona («Olvidé mi contraseña») → el idioma de su petición.
+        var lang = await Languages.ForAuthEmailAsync(AuthEmailRequester.Self, user.Id, ct: ct);
+        var (subject, html) = AuthEmails.PasswordReset(AuthEmails.IsEnglish(lang), user.FullName, link, minutes);
         if (!string.IsNullOrWhiteSpace(baseUrl))
         {
-            try { await email.SendAsync(user.Email, user.FullName, "Restablecer su contraseña de Teikem", html, ct, await CompanyNameForEmailAsync(user, null, ct)); }
+            try { await email.SendAsync(user.Email, user.FullName, subject, html, ct, await CompanyNameForEmailAsync(user, null, ct)); }
             catch (Exception ex) when (ex is not OperationCanceledException) { /* misma respuesta: el log del proveedor registra el fallo */ }
         }
         await security.WriteAsync(SecurityEventTypes.PasswordChange, SecurityOutcomes.Success, user.Id, null, new { stage = "forgot_sent", provider = email.IsConfigured }, ct);

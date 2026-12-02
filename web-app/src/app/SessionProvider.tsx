@@ -9,7 +9,8 @@ import { rememberLastTenant } from '../kernel/ui/publicBrand'
 import { api, setAuthLostHandler, unwrap } from '../kernel/api/client'
 import { logout as authLogout, switchTenantTokens } from '../kernel/auth/auth'
 import { clearTokens, getTokens, subscribeTokens } from '../kernel/auth/tokens'
-import { setLang as setI18nLang, type Lang } from '../kernel/i18n/i18n'
+import { getLang, type Lang } from '../kernel/i18n/i18n'
+import { changeLang, reconcileLang } from '../kernel/i18n/langSync'
 import { useLang } from '../kernel/i18n/useT'
 import { setAccessDeniedHandler } from './queryClient'
 import { ME_QUERY_KEY, SessionContext, type Session } from './session'
@@ -51,12 +52,22 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
   const setLang = useCallback(
     (next: Lang) => {
-      setI18nLang(next)
+      if (next === getLang()) return
+      // se guarda en este navegador y, con sesión, en el servidor (preferencia por usuario)
+      changeLang(next, isAuthenticated)
       // Las etiquetas de catálogo vienen traducidas del API: se vuelven a pedir sin desmontar nada.
       void queryClient.invalidateQueries()
     },
-    [queryClient],
+    [queryClient, isAuthenticated],
   )
+
+  // Dispositivo sin elección guardada: arranca en el idioma de la cuenta; con elección local, esta manda.
+  const preferredLang = isAuthenticated ? meQuery.data?.preferredLang : undefined
+  const meLoaded = isAuthenticated && meQuery.data !== undefined
+  useEffect(() => {
+    if (!meLoaded) return
+    if (reconcileLang(preferredLang)) void queryClient.invalidateQueries()
+  }, [meLoaded, preferredLang, queryClient])
 
   const logout = useCallback(async () => {
     await authLogout()

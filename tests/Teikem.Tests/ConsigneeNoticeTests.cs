@@ -66,6 +66,7 @@ public sealed class ConsigneeNoticeTests
             s.AddSingleton<ITransactionalEmailSender>(email);
             s.AddSingleton<IConfiguration>(new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { [ConsigneeNoticeService.BaseUrlKey] = BaseUrl }).Build());
             s.AddSingleton<ConsigneeNoticeService>();
+            s.AddSingleton<Teikem.Infrastructure.Abstractions.ILanguageResolver, Teikem.Infrastructure.Localization.LanguageResolver>();   // Mensajes bilingües F2: el idioma del destinatario
         });
         var client = await f.AddClientAsync("C1");
         // catálogos que el fixture no trae: tipos de contacto y roles del portal
@@ -467,5 +468,31 @@ public sealed class ConsigneeNoticeTests
         Assert.Equal(ConsigneeNoticeService.CannotMarkUnsubscribedMessage, ex.Message);
         await Assert.ThrowsAsync<ConsigneeLinkNotFoundException>(() => x.Svc.UnsubscribeAsync("no-existe", default));
         await Assert.ThrowsAsync<ConsigneeLinkNotFoundException>(() => x.Svc.UnsubscribeAsync(null, default));
+    }
+    // Mensajes bilingües F2 (§6.4): el aviso al consignatario se guarda con el idioma del cliente y, si el cliente no escogió, con el de la compañía
+    // (antes el aviso de alta caía a «es» sin mirar la compañía), nunca con el de quien lo dispara
+    [Fact]
+    public async Task Without_a_client_language_the_consignee_notices_follow_the_company_not_whoever_triggers_them()
+    {
+        var x = await NewWorldAsync();
+        await using var _ = x.F;
+        (await x.F.Db.Tenants.IgnoreQueryFilters().AsTracking().SingleAsync(t => t.TenantId == WmsFixture.TenantId)).DefaultLangCode = "en";
+        await x.F.Db.SaveChangesAsync();
+        x.F.Db.ChangeTracker.Clear();
+        x.F.Tenant.Lang = "es";   // la pantalla de quien marca está en español: no cuenta
+
+        Assert.Equal("en", (await x.Svc.SetSettingsAsync(new ConsigneeNoticeSettingsRequest(true, null), default)).Lang);
+        await x.Svc.SetConsigneeAsync(x.Consignee.PublicId, Mark(), default);
+        Assert.Equal("en", (await x.F.Db.ConsigneeNotices.AsNoTracking().SingleAsync(n => n.Kind == ConsigneeNoticeKinds.Consent)).Lang);
+        var o = await OrderAsync(x);
+        await ClearNoticesAsync(x);
+        await Record(x, o, "IN_TRANSIT");
+        Assert.Equal("en", (await x.F.Db.ConsigneeNotices.AsNoTracking().SingleAsync()).Lang);
+
+        // el cliente escoge español: gana sobre la compañía
+        await Enable(x, "es");
+        await ClearNoticesAsync(x);
+        await Record(x, o, "DELIVERED");
+        Assert.Equal("es", (await x.F.Db.ConsigneeNotices.AsNoTracking().SingleAsync()).Lang);
     }
 }

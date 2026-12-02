@@ -35,7 +35,8 @@ public sealed record TrustedBrowserDto(Guid PublicId, string Label, string? IpAd
 /// El enlace confirma la marca del navegador que intentó entrar aunque se abra desde otro aparato (el teléfono, por ejemplo).
 /// </summary>
 public sealed class TrustedBrowserService(TeikemDbContext db, ITenantContext tenant, IOptions<TrustedBrowserOptions> options, IOptions<PasswordResetOptions> web,
-    ITransactionalEmailSender email, ISecurityEventWriter security, ILookupCache? lookups = null, Microsoft.Extensions.Configuration.IConfiguration? config = null)
+    ITransactionalEmailSender email, ISecurityEventWriter security, ILookupCache? lookups = null, Microsoft.Extensions.Configuration.IConfiguration? config = null,
+    ILanguageResolver? languages = null)
 {
     public bool Enabled => options.Value.Enabled;
 
@@ -106,7 +107,11 @@ public sealed class TrustedBrowserService(TeikemDbContext db, ITenantContext ten
         {
             try
             {
-                await email.SendAsync(user.Email, user.FullName, "Confirme esta computadora para entrar", ConfirmationHtml(user, row, link, options.Value.LinkHours), ct, companyName);
+                // Mensajes bilingües F2 (§6.4 regla 4): lo provoca quien intenta entrar → el idioma de su petición.
+                var lang = await (languages ?? new Localization.LanguageResolver(db, tenant)).ForAuthEmailAsync(AuthEmailRequester.Self, user.Id, ct: ct);
+                var (subject, html) = AuthEmails.ConfirmBrowser(AuthEmails.IsEnglish(lang), user.FullName ?? user.Email, row.UserAgent, row.IpAddress, DateTime.UtcNow,
+                    link, options.Value.LinkHours, TrustedBrowserRules.Days);
+                await email.SendAsync(user.Email, user.FullName, subject, html, ct, companyName);
                 sent = true;
             }
             catch (Exception)
@@ -115,16 +120,6 @@ public sealed class TrustedBrowserService(TeikemDbContext db, ITenantContext ten
             }
         }
         return new TrustedBrowserCheck(false, sent, sent ? null : "No se pudo enviar el correo de confirmación.", options.Value.ReturnLinkInResponse ? link : null);
-    }
-
-    private static string ConfirmationHtml(ApplicationUser user, TrustedBrowser row, string link, int linkHours)
-    {
-        static string enc(string s) => WebUtility.HtmlEncode(s);
-        return $"<p>Hola {enc(user.FullName ?? user.Email ?? "")},</p>"
-            + "<p>Alguien entró con su contraseña desde una computadora que no reconocemos:</p>"
-            + $"<ul><li>Navegador: <b>{enc(row.Label)}</b></li><li>Dirección: {enc(row.IpAddress ?? "desconocida")}</li><li>Fecha: {DateTime.UtcNow:yyyy-MM-dd HH:mm} UTC</li></ul>"
-            + $"<p><b>Si fue usted</b>, confirme esta computadora: <a href=\"{enc(link)}\">Confirmar esta computadora</a>. El enlace vale {linkHours} horas y se usa una sola vez. Después vuelva a la pantalla de entrada e inicie sesión otra vez; esta computadora quedará guardada por {TrustedBrowserRules.Days} días sin uso.</p>"
-            + "<p><b>Si no fue usted</b>, no haga clic: ignore este correo y cambie su contraseña, porque alguien la conoce.</p>";
     }
 
     /// <summary>Anota que desde esta computadora (ya de confianza) se escribió el código del segundo paso: los portales no lo repiten por 30 días. Sin marca o sin fila no hace nada.</summary>

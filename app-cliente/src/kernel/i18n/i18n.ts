@@ -11,6 +11,8 @@ type Dict = { [key: string]: string | Dict }
 const DICTS: Record<Lang, Dict> = { es: es as Dict, en: en as Dict }
 
 let current: Lang = 'es'
+/** true cuando la persona eligió el idioma en este aparato (lo guardado o el selector): esa elección manda siempre sobre la preferencia del servidor. */
+let localChoice = false
 const listeners = new Set<() => void>()
 
 export function getLang(): Lang {
@@ -25,14 +27,38 @@ export function subscribeLang(listener: () => void): () => void {
 /** Carga el idioma guardado (al arrancar). */
 export async function initLang(): Promise<void> {
   const stored = await storeGet(StoreKeys.lang)
-  if ((stored === 'es' || stored === 'en') && stored !== current) {
-    current = stored
-    listeners.forEach((l) => l())
+  if (stored === 'es' || stored === 'en') {
+    localChoice = true
+    if (stored !== current) {
+      current = stored
+      listeners.forEach((l) => l())
+    }
   }
 }
 
+export function hasLocalLangChoice(): boolean {
+  return localChoice
+}
+
+/** Aplica el idioma guardado en el servidor SOLO si este aparato no tiene ninguna elección (aparato nuevo); nunca pisa lo que la persona eligió aquí. Devuelve si lo aplicó. */
+export function applyServerLang(lang: string | null | undefined): boolean {
+  if (localChoice || (lang !== 'es' && lang !== 'en')) return false
+  setLang(lang)
+  return true
+}
+
+/** Solo para pruebas: olvida la elección local. */
+export function resetLangForTests(): void {
+  localChoice = false
+  current = 'es'
+}
+
 export function setLang(lang: Lang): void {
-  if (lang === current) return
+  localChoice = true
+  if (lang === current) {
+    void storeSet(StoreKeys.lang, lang)
+    return
+  }
   current = lang
   void storeSet(StoreKeys.lang, lang)
   listeners.forEach((l) => l())

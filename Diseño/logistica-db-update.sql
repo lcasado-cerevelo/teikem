@@ -9323,3 +9323,24 @@ GO
 IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'UX_CreditNote_Number' AND object_id = OBJECT_ID('dbo.CreditNote'))
     CREATE UNIQUE INDEX UX_CreditNote_Number ON dbo.CreditNote(TenantId, CreditNumber);
 GO
+
+/* ----------------------------------------------------------------------------
+   2026-12-02 — Mensajes bilingües F2 (P1): idioma preferido guardado en el servidor (docs/plan-mensajes-bilingues.md §2-6 y §6.4).
+   - dbo.AspNetUsers.PreferredLang NVARCHAR(2) NULL con CHECK CK_AspNetUsers_PreferredLang ('es' o 'en', en minúsculas): cubre al personal, a los usuarios del
+     portal y a los choferes que entran con usuario. Se llena al iniciar sesión si está vacía (con el idioma de la pantalla) y con PUT /api/v1/me/language.
+   - dbo.Driver.PreferredLang NVARCHAR(2) NULL con CHECK CK_Driver_PreferredLang ('es' o 'en'): el chofer sin usuario.
+   Los registros que ya existen quedan en NULL (caen al idioma del cliente o de la compañía hasta que la persona inicie sesión).
+   Solo agrega; no borra ni cambia datos. Idempotente.
+   ---------------------------------------------------------------------------- */
+IF COL_LENGTH(N'dbo.AspNetUsers', N'PreferredLang') IS NULL
+    ALTER TABLE dbo.AspNetUsers ADD PreferredLang NVARCHAR(2) NULL;
+GO
+IF OBJECT_ID(N'dbo.CK_AspNetUsers_PreferredLang', N'C') IS NULL
+    ALTER TABLE dbo.AspNetUsers ADD CONSTRAINT CK_AspNetUsers_PreferredLang CHECK (PreferredLang IS NULL OR PreferredLang COLLATE Latin1_General_BIN IN (N'es', N'en'));
+GO
+IF COL_LENGTH(N'dbo.Driver', N'PreferredLang') IS NULL
+    ALTER TABLE dbo.Driver ADD PreferredLang NVARCHAR(2) NULL;
+GO
+IF OBJECT_ID(N'dbo.CK_Driver_PreferredLang', N'C') IS NULL
+    ALTER TABLE dbo.Driver ADD CONSTRAINT CK_Driver_PreferredLang CHECK (PreferredLang IS NULL OR PreferredLang COLLATE Latin1_General_BIN IN (N'es', N'en'));
+GO

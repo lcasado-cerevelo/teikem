@@ -6,6 +6,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { getAccessToken, setCompanyTokens, setForbiddenHandler, setRefreshHandler, setUnauthorizedHandler, type ForbiddenInfo } from '@config/axios';
 import { clearOfflineData, drainOutbox } from '@/offline';
 import { useAppStore } from '@/stores';
+import { applyServerLanguage } from '@/lang/i18n';
 import { resetTracking } from '@/tracking/trackingControl';
 import { sessionStorage, type AuthUser, type CompanyAccess, type StoredSession } from '@services/auth/tokenStorage';
 import {
@@ -152,8 +153,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       return;
     }
     try {
-      const me = await fetchMe(token);
+      const { preferredLang, ...me } = await fetchMe(token);
       setUser(me);
+      void applyServerLanguage(preferredLang);
       const withUser = { ...(sessionRef.current ?? s), user: me };
       sessionRef.current = withUser;
       await sessionStorage.save(withUser);

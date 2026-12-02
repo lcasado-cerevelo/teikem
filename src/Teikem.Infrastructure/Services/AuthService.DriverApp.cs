@@ -100,6 +100,7 @@ public sealed partial class AuthService
             var (access, exp) = CreateAccess(user, t.TenantId, next.RefreshTokenId, kind, next.Aal2VerifiedAtUtc, null);
             result.Add(new DriverCompanyTokenDto(t.TenantId, t.Name, access, exp, null, info.Permissions, info.IsDriver));
         }
-        return new DriverSessionDto(raw, next.ExpiresAtUtc, result, kind ?? UserKinds.Internal, kind == UserKinds.Driver);
+        var preferredLang = await PreferredLanguageService.RememberIfEmptyAsync(db, tenant, user, ct);   // mensajes bilingües F2 (igual que /auth/refresh)
+        return new DriverSessionDto(raw, next.ExpiresAtUtc, result, kind ?? UserKinds.Internal, kind == UserKinds.Driver, preferredLang);
     }
 }

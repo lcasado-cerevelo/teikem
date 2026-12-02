@@ -37,6 +37,20 @@ export function setLang(lang: Lang): void {
   listeners.forEach((l) => l())
 }
 
+/** Pone el idioma en pantalla SIN guardarlo como elección del aparato (lo usa el idioma preferido del servidor: no es una
+ *  elección hecha en este dispositivo, así que no debe pisar una futura ni contar como tal). */
+export function applyLangTransient(lang: Lang): void {
+  if (lang === current) return
+  current = lang
+  listeners.forEach((l) => l())
+}
+
+/** true si en este dispositivo la persona ya eligió un idioma (guardado con el selector). */
+export function hasLocalLangChoice(): boolean {
+  const stored = getKv(KvKeys.lang)
+  return stored === 'es' || stored === 'en'
+}
+
 export function subscribeLang(listener: () => void): () => void {
   listeners.add(listener)
   return () => listeners.delete(listener)

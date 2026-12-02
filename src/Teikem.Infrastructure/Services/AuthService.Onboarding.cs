@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Teikem.Domain.Constants;
 using Teikem.Domain.Identity;
+using Teikem.Infrastructure.Abstractions;
 using Teikem.Infrastructure.Contracts;
 using Teikem.Infrastructure.Exceptions;
 
@@ -70,18 +71,12 @@ public sealed partial class AuthService
         var user = await OnboardingUserAsync(userId);
         if (user.EmailVerifiedUtc is not null) throw new ConflictException(OnboardingEmailAlreadyVerifiedMessage);
         var code = await users.GenerateTwoFactorTokenAsync(user, TokenOptions.DefaultEmailProvider);
-        var html = $"""
-            <div style="font-family:Arial,Helvetica,sans-serif;max-width:480px">
-              <h2 style="color:#0B2C66">Verifique su correo</h2>
-              <p>Hola{(string.IsNullOrWhiteSpace(user.FullName) ? "" : " " + WebUtility.HtmlEncode(user.FullName))}:</p>
-              <p>Su código de verificación de Teikem es:</p>
-              <p style="font-size:28px;font-weight:bold;letter-spacing:6px">{code}</p>
-              <p>Vence en unos minutos. Si usted no está entrando a Teikem, ignore este correo.</p>
-            </div>
-            """;
+        // Mensajes bilingües F2 (§6.4 regla 4): lo pide la propia persona en su primer ingreso → el idioma de su petición.
+        var lang = await Languages.ForAuthEmailAsync(AuthEmailRequester.Self, user.Id, tenantId, ct: ct);
+        var (subject, html) = AuthEmails.VerificationCode(AuthEmails.IsEnglish(lang), user.FullName, code);
         try
         {
-            await email.SendAsync(user.Email!, user.FullName, "Su código de verificación de Teikem", html, ct, await CompanyNameForEmailAsync(user, tenantId, ct));
+            await email.SendAsync(user.Email!, user.FullName, subject, html, ct, await CompanyNameForEmailAsync(user, tenantId, ct));
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {

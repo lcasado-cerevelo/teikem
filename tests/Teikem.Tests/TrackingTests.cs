@@ -93,7 +93,7 @@ public class TrackingTests
         }
         await f.Db.SaveChangesAsync();
         f.Db.ChangeTracker.Clear();
-        return (f, new PublicTrackingService(f.Db, f.Tenant, new OrderProgressService(f.Db, f.Tenant, f.Lookups)));
+        return (f, new PublicTrackingService(f.Db, f.Tenant, new OrderProgressService(f.Db, f.Tenant, f.Lookups), new Teikem.Infrastructure.Localization.LanguageResolver(f.Db, f.Tenant)));
     }
 
     [Fact]

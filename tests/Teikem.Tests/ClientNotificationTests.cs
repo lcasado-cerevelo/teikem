@@ -74,6 +74,7 @@ public sealed class ClientNotificationTests
             s.AddSingleton<ITenantClock>(clock);
             s.AddSingleton<ITransactionalEmailSender>(email);
             s.AddSingleton<ClientNotificationService>();
+            s.AddSingleton<Teikem.Infrastructure.Abstractions.ILanguageResolver, Teikem.Infrastructure.Localization.LanguageResolver>();   // Mensajes bilingües F2: el idioma del destinatario
         });
         var client = await f.AddClientAsync("C1");
         f.Db.ChangeTracker.Clear();
@@ -570,5 +571,53 @@ public sealed class ClientNotificationTests
 
         var to = x.Email.Sent.Select(s => s.To.ToLowerInvariant()).OrderBy(s => s).ToArray();
         Assert.Equal(new[] { "extra@x.co", "marcada@cliente.co", "principal@cliente.co" }, to);
+    }
+    // ================================================================ Mensajes bilingües F2 (decisión 9): el resumen sale en el idioma DEL CLIENTE
+
+    private static async Task SetLangsAsync(World x, string companyLang, string requesterLang, params (Client Client, string? NoticeLang)[] clients)
+    {
+        var t = await x.F.Db.Tenants.IgnoreQueryFilters().AsTracking().SingleAsync(r => r.TenantId == WmsFixture.TenantId);
+        t.DefaultLangCode = companyLang;
+        foreach (var (client, lang) in clients) (await x.F.Db.Clients.AsTracking().SingleAsync(c => c.ClientId == client.ClientId)).NoticeLang = lang;
+        await x.F.Db.SaveChangesAsync();
+        x.F.Db.ChangeTracker.Clear();
+        x.F.Tenant.Lang = requesterLang;   // quien dispara la pasada tiene la pantalla en este idioma: no debe contar
+    }
+
+    private static async Task InvoiceIssuedAsync(World x, Client client, string number)
+    {
+        await x.Svc.SaveSettingsAsync(client.PublicId, On("INVOICE_ISSUED", true, true, false, "extra@x.co"), default);
+        var invoice = new Invoice { PublicId = Guid.NewGuid(), TenantId = WmsFixture.TenantId, ClientId = client.ClientId, InvoiceNumber = number, StatusCodeId = x.F.StatusId(BillingCodes.InvoiceStatusDomain, InvoiceStatuses.Issued), IssueDate = x.Clock.Today, CurrencyLookupId = 1, Subtotal = 100m, TaxAmount = 10m, IsActive = true };
+        x.F.Db.Set<Invoice>().Add(invoice);
+        await x.F.Db.SaveChangesAsync();
+        await new ClientNotificationInvoiceEffect(x.F.Db, x.Svc).OnTransitionedAsync(Ctx(BillingCodes.InvoiceStatusDomain, BillingCodes.InvoiceEntityType, invoice.InvoiceId, InvoiceStatuses.Issued), default);
+        await x.F.Db.SaveChangesAsync();
+    }
+
+    [Fact]
+    public async Task The_summary_goes_out_in_the_clients_language_even_if_the_company_and_whoever_triggers_it_use_another()
+    {
+        var x = await NewWorldAsync();
+        await using var _ = x.F;
+        var c2 = await x.F.AddClientAsync("C2");
+        var c3 = await x.F.AddClientAsync("C3");
+        // compañía en español, quien dispara en español; C1 pidió inglés, C2 no escogió (sigue a la compañía)
+        await SetLangsAsync(x, "es", "es", (x.Client, "en"), (c2, null));
+        await InvoiceIssuedAsync(x, x.Client, "FAC-00101");
+        await InvoiceIssuedAsync(x, c2, "FAC-00102");
+        x.Clock.Now = x.Clock.Now.AddMinutes(ClientNotificationRules.SettleMinutes + 1);
+        Assert.Equal(2, (await x.Svc.DigestAsync(default)).Summaries);
+        var c1Item = Assert.Single((await x.Svc.ListAsync(x.Client.PublicId, 0, 10, default)).Items);
+        Assert.Equal("New invoice — Cliente C1", c1Item.Subject);
+        Assert.Equal("Invoice FAC-00101 for $110.00.", c1Item.BodyText);
+        Assert.Equal("Nueva factura — Cliente C2", Assert.Single((await x.Svc.ListAsync(c2.PublicId, 0, 10, default)).Items).Subject);   // sin idioma propio: el de la compañía, como antes
+        Assert.Contains(x.Email.Sent, m => m.Subject == "New invoice — Cliente C1");
+
+        // al revés: compañía en inglés y quien dispara en inglés; C3 pidió español
+        await SetLangsAsync(x, "en", "en", (c3, "es"));
+        await InvoiceIssuedAsync(x, c3, "FAC-00103");
+        x.Clock.Now = x.Clock.Now.AddMinutes(ClientNotificationRules.SettleMinutes + 1);
+        await x.Svc.DigestAsync(default);
+        Assert.Equal("Nueva factura — Cliente C3", Assert.Single((await x.Svc.ListAsync(c3.PublicId, 0, 10, default)).Items).Subject);
     }
 }
