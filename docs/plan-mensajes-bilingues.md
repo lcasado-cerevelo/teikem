@@ -60,4 +60,58 @@ Usar los nombres que ya tiene la interfaz en inglés (`web-app/src/kernel/i18n/e
 
 ## 6. Análisis de lo que además amerita traducción (correos, PDF, exportaciones, avisos)
 
-_Pendiente de completar con el inventario del código (se agrega más abajo en este mismo archivo)._
+Inventario hecho el 2026-12-02 leyendo el código. **El sistema ya es mayormente bilingüe**: el motor de avisos (47 eventos con asunto y cuerpo es/en), los catálogos, estatus, permisos, campos personalizados, la bitácora humanizada, el Kardex, los textos legales y las etiquetas de campos de exportación ya tienen es+en. El servidor **no genera PDF ni Excel** (solo CSV/TXT y HTML de correo): los PDF se hacen en el navegador con jsPDF y usan `es.json`/`en.json`.
+
+### 6.1 Cómo conoce el servidor el idioma (condiciona todo)
+- Petición interactiva: `TenantContext.Lang` (de `X-Lang`, `?lang=` o `Accept-Language`).
+- Campos de idioma guardados: `Tenant.DefaultLangCode` (compañía), `Client.NoticeLang` (null = el de la compañía), `ConsigneeNotice.Lang`, `LegalAcceptance.Lang`.
+- **Hueco estructural: no existe idioma por usuario, chofer, contacto del cliente ni usuario del portal.** La preferencia vive solo en `localStorage` del navegador. Todo lo que se envía fuera de una petición (jobs, informes programados, avisos al chofer) solo puede usar el idioma de la compañía; `ReportDeliveryService` ni eso: corre con `Lang = "es"`.
+
+### 6.2 Qué SÍ amerita traducción (texto fijo del sistema, hoy solo en español)
+| # | Qué | Dónde | Idioma a usar |
+|---|---|---|---|
+| 1 | **6 correos de autenticación** (código de verificación, MFA reiniciado, cuenta bloqueada, restablecer contraseña, confirmar computadora, invitación al portal), sin versión en inglés | `AuthService.Onboarding.cs:76`, `AuthService.cs:760`, `AuthService.Lockout.cs:69`, `AuthService.Password.cs:150`, `TrustedBrowserService.cs:109`, `Abstractions/InvitationEmail.cs:15` | El de la petición que los dispara; la invitación al portal, `Client.NoticeLang`; si no hay, el de la compañía. Copiar el patrón de `TrustedNetworkService.BuildEmail` (es/en). **Prioridad alta: los ve todo usuario nuevo.** |
+| 2 | **Informe programado por correo**: «Últimos 7 días», «No hay datos en el período.», «Sí/No», mensajes de resultado, y etiquetas de columna con `Lang = "es"` | `ReportDeliveryService.cs:14-90` | Idioma de la compañía (o de quien creó el informe, si se guarda) |
+| 3 | **Avisos al chofer** (push y bandeja): «Nuevo manifiesto X», «Nueva parada en…» (~20 cadenas), guardados **ya renderizados** en `DriverNotice.Title/Body` | `Domain/Trips/DriverNotice.cs:43-56`, `StreetAssignService.cs:253`, `ScanActionService.cs:185` | Hoy el chofer no tiene idioma → el de la compañía; mejor, guardar clave+parámetros y renderizar al leer, o guardar es+en |
+| 4 | **Motivos de omisión del Registro de avisos** («El destinatario no tiene correo.», etc.) y **mensajes de resultado de jobs** (`LastError`, «N enviados, M sin teléfono») | `NotificationChannels.cs:66`, `*NoticeContent.cs`, `IntegrationRunner`, jobs | Idioma de la compañía/del administrador que lo lee |
+| 5 | **CSV de actividad de seguridad** y **CSV de la bandeja de integraciones**: encabezados fijos en español y nombres de archivo | `AuditQueryService.cs:217`, `SecurityControllers.cs:126`, `IntegrationInboxService.cs:197`, `IntegrationsController.cs:222` | Idioma de la petición (lo baja un usuario con la pantalla abierta) |
+| 6 | **`IntegrationOutputService.cs:80`** resuelve el estatus con `"es"` fijo | misma línea | Idioma de la integración si lo tiene; si no, el de la compañía |
+| 7 | **Nombres de informes, indicadores y gráficos de sistema** sembrados por compañía (`Name` es un `string` simple; la descripción sí es es+en) | `SystemAnalyticsSeeder.cs:116-146` | Pasar `Name` a es+en o resolver por clave del sistema. Las filas ya guardadas necesitan una sección en `logistica-db-update.sql` |
+| 8 | **Comentarios de historial de estatus y de bitácora de operación** escritos en español al momento del evento (~43 funciones/constantes: `StreetAssignRules`, `DispatchBatchRules`, `TripOrderDecline`, `ReconciliationRules`, `CycleCountRules`, `RouteEditRules`, `ClientDocument`, `StatusService`, `OrderStatusService`…) | ver nombres | Guardar clave+parámetros (o es+en) al escribir |
+| 9 | **Resultado de importaciones** (`ImportBatch.RowsJson`: errores y avisos por fila en español, ~90 mensajes en `ImportMapping`, `ConsigneeImportMapping`, `ImportEntityMeta` y los servicios de importación) | `ImportContracts.cs:153-175` | Como los errores (traductor) al mostrarlos; lo ya guardado queda como está |
+| 10 | **Nombres de rol de plantilla** (`Role.Name` es un solo texto en español) y **plantilla de exportación «Formato estándar»** | `PermissionCatalog`, `ExportTemplates.cs:41` | Decisión: mostrar el nombre del rol de sistema traducido por clave sin cambiar la base |
+| 11 | **Kemi / FAQ:** `web-app/src/features/notifications/helpIndex.json` (2.3 MB, 4,210 entradas) está **solo en español**; no hay versión en inglés | `helpSearch.ts`, `Kemi.tsx`, `KemiAsk.tsx` | **Decisión de Luis** (ver 6.5): es lo más grande de toda la lista |
+
+### 6.3 Qué NO se traduce (contenido del usuario) y qué conviene hacer
+- **Reglas de aviso** (`NotificationRuleChannel.SubjectJson/BodyJson`): ya guardan es+en y el editor pide los dos; se queda así. Si falta un idioma cae a es → en → cualquiera.
+- **Anuncios** (`Announcement.Title/Body`): un solo idioma. **Propuesta de Luis:** que el texto de los avisos permita las dos opciones. Hacerlo opcional (`TitleJson/BodyJson` es+en; si solo se escribe uno, todos reciben ese). Solo sirve de verdad cuando exista idioma por destinatario (6.4).
+- Mensajes internos y avisos manuales al chofer: texto libre, se quedan en el idioma en que se escribieron.
+- **Encabezados de columna que define el usuario** en plantillas de exportación e integraciones de salida (`ExportColumn.Header`, `OutputColumn.Header`): son contrato con terceros (QuickBooks, otros sistemas); **no se cambian ni se traducen**. Los encabezados por omisión de la plantilla de facturación ya están en inglés y se dejan.
+- Nombres de lo que el usuario crea (reglas, informes propios, campos): no se traducen.
+
+### 6.4 Hueco estructural a resolver (decisión de Luis)
+- Agregar `ApplicationUser.PreferredLang` (se llena con el idioma de la pantalla al iniciar sesión y se cambia desde Mi cuenta) y, más adelante, idioma del chofer y del usuario del portal. Es un cambio de estructura → sección nueva en `Diseño/logistica-db-update.sql`.
+- Sin eso, los correos de autenticación y todo lo que sale fuera de una petición solo pueden usar el idioma de la compañía o el de la petición que lo disparó.
+- Inconsistencia a corregir antes de traducir más: `ClientNotificationService` (resumen al cliente) usa el idioma de la **compañía** y no `Client.NoticeLang`, a diferencia de los avisos al consignatario y a los correos de documentos.
+
+### 6.5 Lo que ya guardado en español no se traduce solo
+`DriverNotice.Title/Body`, `NotificationLog.Message`, comentarios de historial, `RowsJson`, `LastDeliveryMessage`: traducir el código solo cambia lo nuevo. **Propuesta:** no migrar lo antiguo; lo nuevo se guarda con clave+parámetros para poder renderizarlo en cualquier idioma.
+
+### 6.6 PDF y exportaciones de pantalla (navegador)
+Se generan con jsPDF y los diccionarios `es.json`/`en.json` (~15,160 líneas cada uno, en paridad) y `labelTexts.ts`; usan el idioma del usuario. Trabajo: una **revisión de huecos** (pantallas o PDF con texto escrito directo en español), con una prueba que falle si una clave de `es.json` no existe en `en.json`. `LabelTemplate` solo guarda diseño, sin texto.
+
+### 6.7 Riesgos
+- Existen pruebas que fijan textos exactos en español (`PdfReadingTests`, `ConsigneeImportImprovementsTests`, las de reglas): hay que actualizarlas al traducir.
+- Cambiar encabezados de CSV ya en uso puede romper integraciones de terceros: avisar antes.
+- Mantener `helpIndex.json` en dos idiomas duplica el mantenimiento y la carga (2.3 MB por idioma).
+
+### 6.8 Orden propuesto (cada fase se cierra con su manual, FAQ y Playwright donde haya pantalla)
+1. **F1 — Traductor de errores** (secciones 3 a 5).
+2. **F2 — Idioma por usuario + los 6 correos de autenticación** (6.2-1, 6.4).
+3. **F3 — Informe programado, CSV, `IntegrationOutputService`, motivos de omisión y resultados de jobs** (6.2-2, 4, 5, 6).
+4. **F4 — Avisos al chofer y comentarios de historial con clave+parámetros** (6.2-3, 8) y **resultados de importación** (6.2-9).
+5. **F5 — Nombres sembrados (informes, roles)** (6.2-7, 10).
+6. **F6 — Anuncios con es+en opcional** (6.3).
+7. **F7 — Kemi en inglés** (6.2-11): según la decisión de Luis.
+8. **F8 — Revisión de paridad es/en del frontend** (6.6).
+9. Después de F1: **Lote E** del paquete (decisión de Luis, sección 2-4).
