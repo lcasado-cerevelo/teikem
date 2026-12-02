@@ -4,9 +4,11 @@
 
 > **English edition.** Translation of the Spanish chapter [`../60-idioma-preferido.md`](../60-idioma-preferido.md) (Phases F2 and F2b of the bilingual messages plan, 2026-12-02). The Spanish manual is the reference. Email subjects are quoted in both languages.
 
-Phases F2 and F2b of the bilingual messages plan (2026-12-02). The system **remembers each person's language** (Spanish or English) and uses it for what that person reads without having the screen open: the emails about access to their account, summaries and notices. An email or a notice comes out **in the language of the person who will read it**, not in the language of the person who triggered it.
+Phases F2 and F2b of the bilingual messages plan (2026-12-02). The system **remembers each person's language** (Spanish or English) and uses it for what that person reads without having the screen open: the emails about access to their account, summaries and notices. An email or a notice comes out **in the language of the person who will read it**, not in the language of the person who triggered it. What is sent to a client comes out in the **client's** language («Language of notices»), even if a portal person with another language reads it: for example, the «{consignee} wrote to you» email (section 4).
 
-> **Since F2b nobody is left without a language** (Luis's decision, 2026-12-02). Every person (staff, portal or driver), every client and every company always has a language: `es` or `en`. When a person, a client or a driver is created without stating a language, it takes **the company's** (in the portal, the client's). Whoever has the permission can change a client's language from the client record (section 5). What F2 said that clashes with this is corrected in this chapter.
+> **Since F2b nobody is left without a language** (Luis's decision, 2026-12-02). Every person (staff, portal or driver), every client and every company always has a language: `es` or `en`. When a person, a client or a driver is created without stating a language, it takes **the company's** (in the portal invitation, the client's); a new company with no language is born in Spanish. Whoever has the permission can change a client's language from the client record (section 5).
+>
+> *Chapter audited against the code on 2026-12-02.* What F2 said that clashes with this is corrected in this chapter.
 
 > **What did not change.** On screen, **what you chose in that browser or device** always rules. What the system remembers does not override it. Server errors already came out in the language of the screen since phase F1: see [chapter 59](59-idioma-de-los-mensajes.md).
 
@@ -19,7 +21,9 @@ Every error message is in the [FAQ](faq.md#preferred-language-f2). Decisions and
 - **What it does:** saves the person's language on the server when they choose a language with the screen selector. Every person is born with one (the one given when they are created or, if none, the company's). With that data, what is sent to them by email is written in their language.
 - **Who can / permission:**
   - **Their own language:** anyone with a session: company staff, client portal users, drivers and people using the warehouse devices. No special permission. **Nobody else changes another person's (user's) language**; it can only be given when the person is created (section 2b).
-  - **A client's language** («Language of notices»): the client itself in their portal, and staff with permission `clients.update` (module `CATALOG`): the company administrator or the platform administrator.
+  - **A client's language** («Language of the notices» in the portal, «Language of notices» on the staff web):
+    - **From the portal:** only the client's people with portal role **Client admin** (`CLIENT_ADMIN`) or **Operator** (`CLIENT_OPERATOR`). Those with role **Read only** see the read-only screen, with the notice «Your role is read-only: you can see the notices but not change them.» and the buttons disabled; if they call the API, it answers 403 (section 7). The consignee with their own access does not see the «My consignees» card.
+    - **From the staff web:** whoever has permission `clients.update` (module `CATALOG`). Among the role templates, the **company administrator** (TenantAdmin) and the **Sales supervisor** have it; so does the platform administrator, and any role that is given that permission.
   - **The company's language** («Default language»): whoever has `admin.tenant`; when creating a new company, the platform administrator.
   - **No new permission and no new module** in F2b: those of each screen are used.
 - **Where you see it:** in the language selector of each screen (section 2) and in the language of the emails you receive (section 4).
@@ -49,15 +53,15 @@ On screen, **the language chosen in that browser or device** still rules (sectio
 
 ## 2b. Where the language is given when creating
 
-The **Language** field (Español / English) comes **already chosen with the company's** (in the portal invitation, with the client's). If you do not touch it, the server sets that same one; if you change it, the one you chose is saved.
+The **Language** field (Español / English) comes **already chosen with the company's** (in the portal invitation, with the client's; in «New company» the field is called **Default language** and comes set to Español). If you do not touch it, the server sets that same one; if you change it, the one you chose is saved.
 
 | Screen | Field | Preselected | Permission |
 |---|---|---|---|
 | System → Roles & users → Users tab → **New user** | **Language** | The active company's | `admin.users` |
 | Client record → Portal users → **Invite user** | **Language** | The client's | `portalusers.manage` (module `CLIENT_PORTAL`) |
 | Lists → Drivers & rates → **New driver** | **Language** | The company's | `fleet.manage` (module `LTL_GROUND`) |
-| System → Tenant settings, **New company** button (platform administrator) | **Language** | Español | Platform administrator (with a recent two-step verification) |
-| Client record, **New client** | No field on screen: the client is born with the company's language | — | `clients.create` |
+| System → Tenant settings, **New company** button (platform administrator) | **Default language** | Español | Platform administrator (with a recent two-step verification) |
+| Lists → Clients & contracts (the client list), **New client** button | No field on screen: the client is born with the company's language | — | `clients.create` |
 
 If the user's or invitation's email **already belongs to an existing person**, **their language is not touched**: the field only counts for a new account.
 
@@ -77,7 +81,10 @@ This is the rule that raises the most questions:
 
 Someone who uses one computer in Spanish and another in English keeps doing so: each one keeps its choice. The account saves **the last language chosen** and that is the one used for emails.
 
-When the saved language is applied in a new browser, that browser **remembers it as its own choice** (web and client app). In the mobile app and on the warehouse devices it is applied without fixing it: it still counts as a device with no choice.
+When the saved language is applied in a new browser or device:
+- **Staff web:** it is fixed as the browser's own choice **only if it differs** from the language the browser already had. If they match (for example, the account saves Spanish and the browser already started in Spanish), nothing is saved and that browser **still has no choice of its own**: next time it signs in it will again take the account's language.
+- **Client app (portal):** it **always** fixes it as that device's own choice.
+- **Mobile app and warehouse devices:** it is applied without fixing it: it still counts as a device with no choice.
 
 ![New browser: it signs in and the screen starts in English because the account saves English](../frontend/img/p4-idioma-navegador-nuevo-en.png)
 
@@ -93,11 +100,12 @@ Each email comes out **entirely in one language**, with the same content, the sa
 | Reset password («Restablecer su contraseña de Teikem» / «Reset your Teikem password») | You, with «Forgot your password?» | The language of your screen at that moment |
 | Account locked («Su cuenta se bloqueó temporalmente» / «Your account was temporarily locked») | Whoever tried to sign in with that account and failed several times | That request's |
 | Confirm this computer («Confirme esta computadora para entrar» / «Confirm this computer to sign in») | Whoever signed in with the password from a computer that is not recognized | That request's |
-| Two-step verification reset («Su verificación en dos pasos de Teikem fue reiniciada» / «Your Teikem two-step verification was reset») | An administrator | **The language of the person whose verification was reset** (their saved language; if none, the company's). Never the administrator's |
+| Two-step verification reset («Su verificación en dos pasos de Teikem fue reiniciada» / «Your Teikem two-step verification was reset») | A staff administrator who resets the verification of **another staff person** (System → Roles & users; `DELETE /api/v1/users/{id}/mfa`, permission `admin.users`). **This email is sent only in that case**: resetting the verification of a **portal** person (client record → Portal users; `POST /api/v1/clients/{publicId}/portal-users/{id}/reset-mfa`) **sends no email** | **The language of the person whose verification was reset** (their saved language; if none, the company's). Never the administrator's |
 | Portal invitation («Lo invitaron al portal de clientes» / «You were invited to the client portal») | An administrator, or the client | **The invitee's** (their saved language); if they have none yet, the client's; otherwise the company's. Never the language of whoever invites |
+| A consignee wrote to the client («{consignatario} le escribió» / «{consignee} wrote to you») | A consignee with their own access who sends a message to the client. It goes to the portal people with role **Client admin** or **Operator** (active) | **The client's** («Language of notices», `Client.NoticeLang`), **not** each person's: all recipients get it in the same language even if one of them has another saved in their account |
 
 Details worth knowing:
-- If **someone else** triggers the email (an administrator invites or resets verification), their language is **never** used: the recipient's is.
+- If **someone else** triggers the email (an administrator invites or resets verification), their language is **never** used: the recipient's is (in «{consignee} wrote to you», the recipient is the client and its language rules).
 - The «Confirm this computer» email in English names the browser in English («Chrome on Windows», «Browser»). What the list of trusted computers shows on screen does not change.
 - Proper names and numbers (the company, the client, the code, the address) come out the same in both languages.
 - If you request the email from an integration or with `curl`, without sending a language, the email comes out in Spanish even if your account saves English. From the screens this does not happen: they always send their language.
@@ -111,7 +119,7 @@ Details worth knowing:
 | Notices to **loose emails or phone numbers** of a rule | The company's |
 | Notices to the **client** (from notice rules: documents about to expire, sales order) | The client's (like the summary) |
 | **Consignee sign-up** notice and notices to the consignee | The client's (before F2 it always fell back to Spanish) |
-| Public page «How is my order doing?» | The one the page asks for; if it asks for none, the client's |
+| Public page «How is my order doing?» | The API uses the language it is asked for (`?lang=`) and, if none is asked for, the client's. But the page **always asks for the language of its own screen**, so in practice it comes out in the screen language of whoever opens it (and changes if that person switches the language with the selector). The client's language only applies to someone calling the API directly without `lang` |
 
 A notice rule that has variables built by the system (for example, documents about to expire) builds them again in the language of each recipient group. If in some notice you see a variable in the company's language inside a text in the other language, report it to support with the rule name and the notice.
 
@@ -120,9 +128,9 @@ A notice rule that has variables built by the system (for example, documents abo
 | What | Where | Who |
 |---|---|---|
 | A **user's** language | **They** change it themselves with the selector of their screen (section 2). Nobody changes it for another person; one is given when the person is created (section 2b) | The person themselves |
-| The **client's** language (for their notices and summaries), from the portal | **Settings → Notices to my consignees → Set up notices → «Language of the notices»** (Español / English) | The client itself |
-| The **client's** language, from staff | **Client record → «Client notifications» panel → «Language of notices» selector**. **It is saved as you choose it**, with no save button, and the notice «Notice language saved.» appears. It stays in the client's audit log | Company or platform administrator, with `clients.update`. Someone who can only read clients sees the selector disabled |
-| The **company's** language | **System → Tenant settings → General → «Default language»** (Español / English) and **Save**. When creating the company, the **Language** field of «New company» | `admin.tenant` / platform administrator |
+| The **client's** language (for their notices and summaries), from the portal | **Settings → «My consignees» card → «View my consignees» button → «My consignees» screen → «Language of the notices»** (**Español** / **English** buttons). It is saved when the button is pressed (`PUT /api/v1/portal/consignee-notices`) | The client's people with portal role **Client admin** or **Operator**. Those with **Read only** see the buttons disabled and the notice «Your role is read-only: you can see the notices but not change them.»; the API answers them 403 (section 7). The consignee with their own access does not see the card |
+| The **client's** language, from staff | **Client record → «Client notifications» panel → «Language of notices» selector**. **It is saved as you choose it**, with no save button, and the notice «Notice language saved.» appears. The change creates an **audit record** for the client, which is viewed in **System → Security & audit** (permission `admin.audit`); the client record has no audit-log panel | Whoever has `clients.update`: by template, the company administrator and the Sales supervisor; also the platform administrator. Someone who can only read clients sees the selector disabled |
+| The **company's** language | **System → Tenant settings → General → «Default language»** (Español / English) and **Save changes**. When creating the company, the **Default language** field of «New company» | `admin.tenant` / platform administrator |
 
 It is the language of whatever has no owner with its own language (loose emails) and the one taken by **new** people, drivers and clients who are not given another. **Changing the company's language does not change that of what already exists.**
 
@@ -140,8 +148,9 @@ It is the language of whatever has no owner with its own language (loose emails)
 |---|---|
 | Save the language | `PUT /api/v1/me/language` with body `{ "lang": "en" }`. Response 200 `{ "lang": "en" }`. No special permission; any session (staff, portal, driver, device) |
 | See the saved language | `preferredLang` in `GET /api/v1/me` (staff), `GET /api/v1/portal/me` (portal), in the sign-in and session-renewal response, and in the driver session. Since F2b it **always carries `es` or `en`** |
-| Give the language when creating | Optional field `preferredLang` in `POST /api/v1/users`, `POST /api/v1/clients/{publicId}/portal-users/invite` and `POST /api/v1/drivers`; `noticeLang` in `POST /api/v1/clients`; `defaultLangCode` in `POST /api/v1/platform/tenants`. Empty or absent = the company's (in the invitation, the client's) |
-| Change the client's language | `PATCH /api/v1/clients/{publicId}/profile` with `{ "noticeLang": "en" }` (`clients.update`). Empty or absent = no change. `GET /api/v1/clients/{publicId}` returns `noticeLang` |
+| Give the language when creating | Optional field `preferredLang` in `POST /api/v1/users`, `POST /api/v1/clients/{publicId}/portal-users/invite` and `POST /api/v1/drivers`; `noticeLang` in `POST /api/v1/clients`; `defaultLangCode` in `POST /api/v1/platform/tenants`. Empty or absent: user, driver and client = the company's; portal invitation = the client's; new company = `es` |
+| Change the client's language (staff) | `PATCH /api/v1/clients/{publicId}/profile` with `{ "noticeLang": "en" }` (`clients.update`, module `CATALOG`). Empty or absent = no change. `GET /api/v1/clients/{publicId}` returns `noticeLang` |
+| Change the client's language (portal) | `PUT /api/v1/portal/consignee-notices` with `{ "lang": "en" }` (portal session, module `CLIENT_PORTAL`, role `CLIENT_ADMIN` or `CLIENT_OPERATOR`; with another role, 403). The same body accepts `enabled` (turn on consignee notices); what is not sent does not change. `GET /api/v1/portal/consignee-notices` returns `lang` and `canEdit` |
 | Change the company's language | `PUT /api/v1/tenant/settings` with `{ "defaultLangCode": "en" }` (`admin.tenant`). Empty = no change |
 | When it repairs itself | When signing in or renewing the session, only if inconsistent data left the account without a valid `es`/`en` (section 2) |
 
@@ -183,7 +192,7 @@ The language of a driver without an account is stored on the driver record (`Dri
 
 ## 7. Validations and messages
 
-The only error of this module is giving or saving a language that does not exist. The text is the same in every field; only the field it comes out in changes (`errors.<field>`).
+This module's own error is giving or saving a language that does not exist. For the person's language, a new user's, a client's from staff and the company's, the text is the same and only the field it comes out in changes (`errors.<field>`). **The exception is the portal's «My consignees» screen** (`PUT /api/v1/portal/consignee-notices`), which has its own text. That route also rejects people with a read-only portal role.
 
 | Field | Where | Rule | Exact message | HTTP code |
 |---|---|---|---|---|
@@ -191,6 +200,8 @@ The only error of this module is giving or saving a language that does not exist
 | `preferredLang` | User sign-up, portal invitation, driver sign-up | Empty or absent = the company's (or the client's). Any other value that is not `es`/`en` is rejected | The same | 400 (`errors.preferredLang`) |
 | `noticeLang` | Client sign-up, `PATCH` of the client profile | Empty or absent = the company's (sign-up) or no change (profile). Any other value is rejected | The same | 400 (`errors.noticeLang`) |
 | `defaultLangCode` | Company settings, company sign-up | Empty or absent = no change (settings) or `es` (sign-up). Any other value is rejected. **No longer comes out:** «2-letter language code.» | The same | 400 (`errors.defaultLangCode`) |
+| `lang` | `PUT /api/v1/portal/consignee-notices` (portal, «My consignees» screen) | Only `es` or `en` (upper case and surrounding spaces are accepted). Absent = no change | `Indique el idioma de los avisos: español (es) o inglés (en).` (in English: `Specify the language of the notices: Spanish (es) or English (en).`) | 400 (`errors.lang`) |
+| Portal role | `PUT /api/v1/portal/consignee-notices` | Only roles `CLIENT_ADMIN` (Client admin) and `CLIENT_OPERATOR` (Operator) change the client's language from the portal; nothing changes | `Su rol en el portal es de solo consulta: no puede cambiar los avisos al consignatario.` (in English: `Your portal role is read-only: you cannot change the consignee notices.`) | 403 |
 | Session | `PUT /api/v1/me/language` | An open session is required | `No autenticado.` (English: `Not authenticated.`) | 401 (`code` `unauthorized`) |
 | Permission | Changing the client's `noticeLang` without `clients.update` | Without the permission the `PATCH` is rejected and nothing changes | The platform's standard «no permission» message ([chapter 59](59-idioma-de-los-mensajes.md#7-validations-and-messages)) | 403 |
 
@@ -219,6 +230,12 @@ Open the client record, «Client notifications» panel, and choose **English** i
 
 **The «Language of notices» selector is disabled.**
 Your role does not have `clients.update`. Ask the company administrator to change it or to give you the permission.
+
+**In the portal, the «Language of the notices» buttons are disabled.**
+The person has the portal role **Read only**: they see the notice «Your role is read-only: you can see the notices but not change them.». Only **Client admin** and **Operator** change the client's language. Have one of those people change it, or have the company staff change it from the client record.
+
+**A consignee wrote and the notice email arrived in a language that is not mine.**
+The «{consignee} wrote to you» email comes out in the **client's** language («Language of notices»), not in each portal person's. If it should come out in the other language, change the client's language (section 5).
 
 **Can users, drivers or clients be left without a language?**
 No. Since F2b all of them have `es` or `en`: what already existed was filled by `db-update` (section 6) and what is new is born with the one given or the company's.

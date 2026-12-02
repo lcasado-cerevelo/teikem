@@ -9330,7 +9330,7 @@ La actualización de la base reescribió los filtros guardados de órdenes que n
 
 **El cliente no se entera de que el consignatario le escribió.** Por ahora el aviso es el número de conversaciones sin leer en su bandeja de mensajes de consignatarios; no se manda correo.
 
-**¿Dónde le doy acceso a un consignatario?** En la app del cliente: Ajustes → Avisos a mis consignatarios → Configurar avisos, en la tarjeta del consignatario pulse «Acceso» y «Dar acceso» (capítulo 35 §5). Solo administradores y operadores.
+**¿Dónde le doy acceso a un consignatario?** En la app del cliente: Ajustes → tarjeta «Mis consignatarios» → «Ver mis consignatarios», en la tarjeta del consignatario pulse «Acceso» y «Dar acceso» (capítulo 35 §5). Solo administradores y operadores.
 
 **El consignatario entra y no ve Inicio ni Órdenes.** Es lo previsto: su espacio tiene Avisos, Mensajes y Ajustes. Si abre Inicio u Órdenes, la app lo manda a Avisos.
 
@@ -14045,7 +14045,7 @@ En la pantalla de entrada (botones ES y EN, al elegir compañía y al elegir usu
 ### Idioma de los correos y avisos
 
 **Me llegó el correo en inglés y mi pantalla está en español.**
-Si el correo lo disparó un administrador (invitación al portal, reinicio de la verificación en dos pasos), sale en el idioma **guardado en su cuenta**, que puede ser distinto del de la pantalla que usa hoy. Elija el idioma con el selector y los siguientes saldrán en ese. Si usted mismo pidió el correo (restablecer contraseña, código de verificación), sale en el idioma de su pantalla en ese momento.
+Si el correo lo disparó un administrador (invitación al portal, o reinicio de la verificación en dos pasos de una persona del personal: al portal ese reinicio no le manda correo), sale en el idioma **guardado en su cuenta**, que puede ser distinto del de la pantalla que usa hoy. Elija el idioma con el selector y los siguientes saldrán en ese. Si usted mismo pidió el correo (restablecer contraseña, código de verificación), sale en el idioma de su pantalla en ese momento. Excepción: el correo «{consignatario} le escribió» (a las personas del portal con rol Admin cliente u Operador) sale en el idioma **del cliente** («Idioma de los avisos»), no en el de cada persona.
 
 **Soy administrador, invité a alguien y el correo salió en un idioma distinto del mío.**
 Es a propósito: nunca se usa el idioma de quien dispara. La invitación sale en el de quien la recibe (su idioma guardado; una cuenta nueva del portal nace con el que se escogió al invitarla o, si no, con el del cliente).
@@ -14054,7 +14054,7 @@ Es a propósito: nunca se usa el idioma de quien dispara. La invitación sale en
 Cuando usted pide el correo para sí mismo se usa el idioma de la petición, y una petición sin `Accept-Language` ni `X-Lang` es español. Mande `Accept-Language: en` o `X-Lang: en`. Las pantallas lo mandan siempre.
 
 **¿Cómo hago que los resúmenes de un cliente salgan en inglés?**
-Abra la ficha del cliente, panel «Avisos al cliente», y elija **English** en «Idioma de los avisos» (necesita `clients.update`; se guarda al elegirlo). El propio cliente también lo cambia en el portal (Ajustes → Avisos a mis consignatarios → Configurar avisos). Un cliente nuevo arranca con el idioma de la compañía (Sistema → Ajustes de la compañía → General → «Idioma por defecto»).
+Abra la ficha del cliente, panel «Avisos al cliente», y elija **English** en «Idioma de los avisos» (necesita `clients.update`; se guarda al elegirlo). El propio cliente también lo cambia en el portal (Ajustes → tarjeta «Mis consignatarios» → «Ver mis consignatarios» → «Idioma de los avisos»: Español / English), si la persona tiene rol de portal Admin cliente u Operador. Un cliente nuevo arranca con el idioma de la compañía (Sistema → Ajustes de la compañía → General → «Idioma por defecto»).
 
 **Un usuario que ya existía recibió un aviso en un idioma que no es el suyo.**
 Desde la F2b, `db-update` le puso el idioma de su cliente o de su compañía porque no tenía uno elegido. Que lo cambie con el selector de su pantalla.
@@ -14067,13 +14067,19 @@ No: lo guardado se queda en el idioma en que se escribió.
 Capítulo: [60 — Idioma preferido](60-idioma-preferido.md), secciones 2b, 5 y 6. Desde el 2026-12-02 toda persona, chofer, cliente y compañía tiene un idioma (`es` o `en`).
 
 **¿Qué significa «El idioma debe ser «es» (español) o «en» (inglés).» al crear un usuario, una invitación, un chofer, un cliente o una compañía? (HTTP 400)**
-En el campo `preferredLang` (usuario, invitación al portal, chofer), `noticeLang` (cliente) o `defaultLangCode` (compañía) se mandó un valor que no es `es` ni `en`. El mensaje viene en `errors.<campo>`. Desde las pantallas no debería salir: el campo **Idioma** solo ofrece Español e English. Si usa el API, mande `es` o `en` (o no mande el campo, y se usa el de la compañía). Inglés: «The language must be "es" (Spanish) or "en" (English).»
+En el campo `preferredLang` (usuario, invitación al portal, chofer), `noticeLang` (cliente) o `defaultLangCode` (compañía) se mandó un valor que no es `es` ni `en`. El mensaje viene en `errors.<campo>`. Desde las pantallas no debería salir: el campo **Idioma** solo ofrece Español e English. Si usa el API, mande `es` o `en` (o no mande el campo: usuario, chofer y cliente toman el de la compañía; la invitación, el del cliente; una compañía nueva, español). Inglés: «The language must be "es" (Spanish) or "en" (English).»
 
 **¿Qué significa «No tiene permiso para esta acción.» (403) al cambiar el «Idioma de los avisos» de un cliente?**
-Cambiar `noticeLang` es parte de editar el cliente y exige `clients.update` (módulo `CATALOG`). Pídale al administrador de la compañía que lo cambie o que le dé el permiso. Quien solo lee clientes ve el selector apagado.
+Cambiar `noticeLang` es parte de editar el cliente y exige `clients.update` (módulo `CATALOG`; por plantilla lo traen el administrador de la compañía y el Supervisor de ventas). Pídale al administrador de la compañía que lo cambie o que le dé el permiso. Quien solo lee clientes ve el selector apagado.
 
 **¿Cómo cambio el idioma de los avisos de un cliente desde el personal?**
-Ficha del cliente → panel «Avisos al cliente» → selector «Idioma de los avisos». Se guarda al elegirlo (sale «Idioma de los avisos guardado.») y queda en la bitácora del cliente. Pueden hacerlo el administrador de la compañía y el de la plataforma (con `clients.update`). El propio cliente también lo cambia en su portal.
+Ficha del cliente → panel «Avisos al cliente» → selector «Idioma de los avisos». Se guarda al elegirlo (sale «Idioma de los avisos guardado.») y el cambio genera un registro de auditoría del cliente, que se consulta en Sistema → Seguridad y auditoría (permiso `admin.audit`; la ficha del cliente no tiene panel de bitácora). Puede hacerlo quien tenga `clients.update`: por plantilla, el administrador de la compañía y el Supervisor de ventas; también el administrador de la plataforma. El propio cliente también lo cambia en su portal (solo los roles Admin cliente y Operador).
+
+**¿Qué significa «Indique el idioma de los avisos: español (es) o inglés (en).»? (HTTP 400)**
+Se mandó a `PUT /api/v1/portal/consignee-notices` (pantalla «Mis consignatarios» del portal) un `lang` que no es `es` ni `en`. El mensaje viene en `errors.lang`. Es un texto distinto del de las demás rutas de idioma. Desde la pantalla no debería salir: solo hay botones Español e English. Mande `{ "lang": "es" }` o `{ "lang": "en" }`, o no mande `lang` para no cambiarlo. Inglés: «Specify the language of the notices: Spanish (es) or English (en).»
+
+**¿Qué significa «Su rol en el portal es de solo consulta: no puede cambiar los avisos al consignatario.»? (HTTP 403)**
+Una persona del portal con rol **Solo lectura** intentó cambiar el idioma de los avisos (o prender los avisos) en `PUT /api/v1/portal/consignee-notices`. Solo los roles **Admin cliente** (`CLIENT_ADMIN`) y **Operador** (`CLIENT_OPERATOR`) pueden; en pantalla, los de solo lectura ven los botones apagados y el aviso «Su rol es de solo consulta: puede ver los avisos, no cambiarlos.». Pídale el cambio a un Admin cliente o al personal de la compañía (ficha del cliente). Inglés: «Your portal role is read-only: you cannot change the consignee notices.»
 
 **¿Hay usuarios, choferes o clientes sin idioma?**
 No. El idioma es obligatorio. Lo que ya existía se llenó con `db-update` (el del cliente del portal, el de la compañía predeterminada o el de la primera compañía del usuario; para choferes y clientes, el de su compañía; si nada aplica, español). Lo que se crea ahora nace con el que se le da o con el de la compañía.
@@ -14082,7 +14088,13 @@ No. El idioma es obligatorio. Lo que ya existía se llenó con `db-update` (el d
 En el del campo **Idioma** del alta. Sale ya escogido con el de la compañía (en la invitación al portal, el del cliente); si no lo toca, ese es el que se guarda. Si el correo ya era de una persona, su idioma no se toca. La persona lo cambia después con su selector; nadie más lo cambia por ella.
 
 **Entré y la pantalla salió en un idioma distinto del de mi cuenta.**
-En pantalla manda lo elegido en ese navegador o aparato. El idioma de la cuenta solo arranca un navegador que no tiene ninguna elección y se usa para los correos y avisos.
+En pantalla manda lo elegido en ese navegador o aparato. El idioma de la cuenta solo arranca un navegador que no tiene ninguna elección y se usa para los correos y avisos. En la web, ese navegador lo fija como elección propia solo si era distinto del idioma con el que ya estaba; si coincidía, sigue sin elección propia. En la app del cliente se fija siempre.
+
+**La página «¿Cómo va mi orden?» no sale en el idioma del cliente.**
+Es lo esperado: la página siempre pide el idioma de su propia pantalla, así que sale en el idioma de quien la abre (y lo cambia con su selector). El idioma del cliente solo lo usa el API cuando alguien lo llama directamente sin `lang`.
+
+**Le reinicié la verificación en dos pasos a una persona del portal y no le llegó ningún correo.**
+Es lo esperado: el correo «Su verificación en dos pasos de Teikem fue reiniciada» solo sale cuando se reinicia a una persona del personal (Sistema → Roles y usuarios). Reiniciar a una persona del portal no manda correo: avísele usted que en su próxima entrada volverá a configurar la verificación.
 
 **Cambié el «Idioma por defecto» de la compañía y nada cambió para los usuarios de antes.**
 Es lo esperado: lo toman solo las personas, choferes y clientes que se crean después. Lo que ya existe conserva su idioma.

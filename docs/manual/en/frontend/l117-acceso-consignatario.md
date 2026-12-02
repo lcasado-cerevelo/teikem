@@ -5,7 +5,7 @@ Batch 117 screens in the client app (`app-cliente`, web and mobile). Screenshots
 ## On the client's side (administrator or operator)
 
 ### Giving access to a consignee
-**Settings → Notices to my consignees → Set up notices**, on the consignee's card: **Access** button. You type the invitation e-mail (empty = the consignee's main one) and the name.
+**Settings → “My consignees” card → “View my consignees”**, on the consignee's card: **Access** button. You type the invitation e-mail (empty = the consignee's main one) and the name.
 
 ![Invite](img/l117-acceso-invitar.png)
 

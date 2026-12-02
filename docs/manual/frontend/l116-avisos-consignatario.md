@@ -3,7 +3,7 @@
 Pantallas del Lote 116 en la app del cliente (`app-cliente`, web y móvil). Capturas tomadas por el recorrido `web-app/e2e/lote116-avisos-consignatario.spec.ts` contra el API real (escritorio; el mismo recorrido pasa en móvil a 412 px sin scroll horizontal). Reglas y mensajes: [capítulo 34](../34-avisos-al-consignatario.md) y [capítulo 28](../28-como-va-mi-orden.md).
 
 ## El cliente prende el aviso y marca a cada consignatario
-**Ajustes → Avisos a mis consignatarios → Configurar avisos**: casilla **Avisar a mis consignatarios**, **Idioma de los avisos** y la lista de consignatarios con una casilla por correo y otra por texto (solo se pueden marcar si el consignatario tiene ese medio registrado).
+**Ajustes → tarjeta «Mis consignatarios» → «Ver mis consignatarios»**: casilla **Avisar a mis consignatarios**, **Idioma de los avisos** y la lista de consignatarios con una casilla por correo y otra por texto (solo se pueden marcar si el consignatario tiene ese medio registrado).
 
 ![Configurar avisos](img/l116-configurar-avisos.png)
 

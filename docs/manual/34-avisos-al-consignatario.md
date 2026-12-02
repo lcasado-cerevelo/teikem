@@ -8,7 +8,7 @@ Lote 116 (2026-10-18, dictado por Luis; diseño en `docs/p12-avisos-consignatari
 - **Consignatario (sin sesión):** abre el enlace del correo para ver el avance de su paquete o para **darse de baja**.
 
 ## 1.1 Las pantallas (app del cliente)
-- **Ajustes → Avisos a mis consignatarios → Configurar avisos** (`/consignee-notices`): casilla **«Avisar a mis consignatarios»**, **Idioma de los avisos** (Español / English) y la lista de consignatarios con búsqueda por nombre o ciudad. Cada consignatario trae dos casillas: **Avisar por correo: <correo>** y **Avisar por texto: <teléfono>** (deshabilitadas si ese medio no está registrado o el aviso está apagado; el texto se guarda pero todavía no sale). Marcar muestra la **advertencia** de privacidad con **Continuar / Cancelar**; desmarcar no la pide. Quien solo consulta lo ve sin poder cambiarlo.
+- **Ajustes → tarjeta «Mis consignatarios» → «Ver mis consignatarios»** (`/consignee-notices`): casilla **«Avisar a mis consignatarios»**, **Idioma de los avisos** (Español / English) y la lista de consignatarios con búsqueda por nombre o ciudad. Cada consignatario trae dos casillas: **Avisar por correo: <correo>** y **Avisar por texto: <teléfono>** (deshabilitadas si ese medio no está registrado o el aviso está apagado; el texto se guarda pero todavía no sale). Marcar muestra la **advertencia** de privacidad con **Continuar / Cancelar**; desmarcar no la pide. Quien solo consulta lo ve sin poder cambiarlo.
 - **Seguimiento por enlace** (`/track/<token>`): pública; la barra de progreso del envío y el último movimiento. Ver capítulo 28.
 - **Darse de baja** (`/unsubscribe/<token>`): pública; abrir el enlace **no** da de baja: hay que pulsar **«Sí, darme de baja»** (así un filtro de correo no lo hace por usted).
 

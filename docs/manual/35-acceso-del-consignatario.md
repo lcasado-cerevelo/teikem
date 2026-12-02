@@ -94,7 +94,7 @@ El consignatario **le escribe a su cliente** y el cliente le contesta. Es aparte
 La app del cliente (`app-cliente`, web y móvil) sirve a los dos: según el token de la sesión (claim `loc`) muestra el espacio de la persona del cliente o el del consignatario. Es solo una **orientación de la interfaz**: quien limita es el servidor (403).
 
 **Del lado del cliente** (administrador u operador; quien solo consulta ve sin cambiar):
-- **Ajustes → Configurar avisos → «Acceso»** en la tarjeta de cada consignatario: la lista de quién tiene acceso (con su estado: Invitación pendiente, Con acceso…), **Dar acceso** (correo para la invitación —si se deja vacío se usa el principal del consignatario— y nombre opcional), **Reenviar invitación** (solo a quien no ha aceptado) y **Quitar acceso**. Avisa «Invitación enviada a …».
+- **Ajustes → tarjeta «Mis consignatarios» → «Ver mis consignatarios» → «Acceso»** en la tarjeta de cada consignatario: la lista de quién tiene acceso (con su estado: Invitación pendiente, Con acceso…), **Dar acceso** (correo para la invitación —si se deja vacío se usa el principal del consignatario— y nombre opcional), **Reenviar invitación** (solo a quien no ha aceptado) y **Quitar acceso**. Avisa «Invitación enviada a …».
 - **Mensajes → «Mensajes de mis consignatarios»** (con las conversaciones sin leer): lista con búsqueda y «Solo sin leer»; al tocar una se abre el hilo (burbujas, «Cargar mensajes anteriores», escribir hasta 2000 caracteres) y se marca leída. Quien solo consulta lee sin cuadro para escribir (`Su rol es de solo consulta: puede leer los mensajes, no contestarlos.`). La pestaña Mensajes suma las del equipo y las de los consignatarios.
 
 **Del lado del consignatario** (cuatro pestañas, sin Inicio; entra directo a Avisos):

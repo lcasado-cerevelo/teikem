@@ -5,7 +5,7 @@ Pantallas del Lote 117 en la app del cliente (`app-cliente`, web y móvil). Capt
 ## Del lado del cliente (administrador u operador)
 
 ### Dar acceso a un consignatario
-**Ajustes → Avisos a mis consignatarios → Configurar avisos**, en la tarjeta del consignatario: botón **Acceso**. Se escribe el correo de la invitación (vacío = el principal del consignatario) y el nombre.
+**Ajustes → tarjeta «Mis consignatarios» → «Ver mis consignatarios»**, en la tarjeta del consignatario: botón **Acceso**. Se escribe el correo de la invitación (vacío = el principal del consignatario) y el nombre.
 
 ![Invitar](img/l117-acceso-invitar.png)
 

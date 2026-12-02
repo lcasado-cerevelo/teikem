@@ -8,7 +8,7 @@ Batch 116 (2026-10-18, dictated by Luis; design in `docs/p12-avisos-consignatari
 - **Consignee (no session):** opens the link in the e-mail to see the progress of their package or to **unsubscribe**.
 
 ## 1.1 The screens (client app)
-- **Settings → Notices to my consignees → Set up notices** (`/consignee-notices`): **“Notify my consignees”** checkbox, **Language of the notices** (Español / English) and the list of consignees with search by name or city. Each consignee has two checkboxes: **Notify by email: <e-mail>** and **Notify by text: <phone>** (disabled if that medium is not registered or the notice is off; text is saved but does not go out yet). Checking shows the privacy **warning** with **Continue / Cancel**; unchecking does not ask for it. Whoever can only view sees it without being able to change it.
+- **Settings → “My consignees” card → “View my consignees”** (`/consignee-notices`): **“Notify my consignees”** checkbox, **Language of the notices** (Español / English) and the list of consignees with search by name or city. Each consignee has two checkboxes: **Notify by email: <e-mail>** and **Notify by text: <phone>** (disabled if that medium is not registered or the notice is off; text is saved but does not go out yet). Checking shows the privacy **warning** with **Continue / Cancel**; unchecking does not ask for it. Whoever can only view sees it without being able to change it.
 - **Tracking by link** (`/track/<token>`): public; the shipment's progress bar and the last movement. See chapter 28.
 - **Unsubscribe** (`/unsubscribe/<token>`): public; opening the link does **not** unsubscribe: **“Yes, unsubscribe me”** must be pressed (so an e-mail filter does not do it for you).
 
