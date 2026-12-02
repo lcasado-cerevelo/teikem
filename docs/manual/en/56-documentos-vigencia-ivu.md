@@ -2,7 +2,7 @@
 
 <!-- kemi:staff -->
 
-> **English edition.** Translation of the Spanish chapter [`../56-documentos-vigencia-ivu.md`](../56-documentos-vigencia-ivu.md) (Batch 248, 2026-11-26). The Spanish manual is the reference. **The API returns its error messages in Spanish only**, so the messages below are quoted in Spanish with their English meaning next to them. Interface labels use the English texts of the software.
+> **English edition.** Translation of the Spanish chapter [`../56-documentos-vigencia-ivu.md`](../56-documentos-vigencia-ivu.md) (Batch 248, 2026-11-26). The Spanish manual is the reference. **The API answers its error messages in the language of the screen** (Spanish by default; English when the interface is in English). The messages below are quoted in Spanish, the text the system keeps as the key of each message (the error `code` never changes), with their English meaning; the English wording on screen may differ slightly. Interface labels use the English texts of the software.
 
 Batch 248 (2026-11-26; Batch D of the Solutions plan). Four new things:
 
@@ -370,7 +370,7 @@ API: `GET /api/v1/client-documents/expiring?withinDays=&includeExpired=&includeM
 
 ## 10. Validations and messages
 
-The message comes as-is in the error's `title` field (and in red on the screen, except those the screen warns about before sending). **Messages are in Spanish; the English meaning is in the last column.**
+The message comes as-is in the error's `title` field (and in red on the screen, except those the screen warns about before sending). **The server sends the messages in the language of the screen** (Spanish by default, English when the interface is in English); they are quoted here in Spanish, which is the key of each message, with the English meaning in the last column; the error `code` never changes.
 
 ### Client documents (`/api/v1/clients/{id}/documents`)
 

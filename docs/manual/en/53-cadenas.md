@@ -2,7 +2,7 @@
 
 <!-- kemi:staff -->
 
-> **English edition.** Translation of the Spanish chapter [`../53-cadenas.md`](../53-cadenas.md) (Batch 245, 2026-11-25; updated by Batch 247). The Spanish manual is the reference. **The API returns its error messages in Spanish only**, so the messages below are quoted in Spanish (exactly as the software shows them) with their meaning in English. Interface labels use the English text of the screens.
+> **English edition.** Translation of the Spanish chapter [`../53-cadenas.md`](../53-cadenas.md) (Batch 245, 2026-11-25; updated by Batch 247). The Spanish manual is the reference. **The API answers its error messages in the language of the screen** (Spanish by default; English when the interface is in English). The messages below are quoted in Spanish, the text the system keeps as the key of each message (the error `code` never changes), with their English meaning; the English wording on screen may differ slightly. Interface labels use the English text of the screens.
 
 Batch 245 (2026-11-25). A **chain** groups the clients that belong to the same commercial group (Walgreens, CVS…). It is used to filter clients and orders by chain, to measure each chain's sales and to give it prices and offers of its own (Batch 247: see [chapter 55](55-precios-especiales-y-ofertas.md); the lowest price always wins among the client's price, its chain's, the offer and the general list, and every price is before IVU).
 

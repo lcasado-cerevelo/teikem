@@ -225,7 +225,7 @@ La carta de porte (el **conduce**, el que lleva el código de barras del envío)
 
 ## 10. Mensajes de error exactos
 
-Todos los mensajes salen del servidor **en español**, también con la interfaz en inglés. 400 = `ValidationException` (con el campo), 404 = no encontrado, 409 = conflicto, 422 = regla de negocio.
+Todos los mensajes salen del servidor **en el idioma de la pantalla** (español por omisión, inglés con la interfaz en inglés); aquí se citan en español, que es la llave de cada mensaje. 400 = `ValidationException` (con el campo), 404 = no encontrado, 409 = conflicto, 422 = regla de negocio.
 
 ### Pestaña «Numeración» de la compañía
 

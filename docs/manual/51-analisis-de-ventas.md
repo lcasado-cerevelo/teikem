@@ -318,7 +318,7 @@ En la ficha del cliente ([02 §1.9](02-clientes-y-contratos.md#19-representante-
 
 ### 10.1 Mensajes del API
 
-El API responde en español; el mensaje va en el `title` del error. Los de validación traen además `errors` con el campo.
+El API responde en el idioma de la pantalla (español por omisión, inglés con la interfaz en inglés); el mensaje va en el `title` del error y el `code` no cambia nunca. Los de validación traen además `errors` con el campo.
 
 | Campo o situación | Regla | Mensaje exacto | HTTP |
 |---|---|---|---|

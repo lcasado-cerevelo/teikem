@@ -368,7 +368,7 @@ API: `GET /api/v1/client-documents/expiring?withinDays=&includeExpired=&includeM
 
 ## 10. Validaciones y mensajes
 
-El mensaje sale tal cual en el campo `title` del error (y en rojo en la pantalla, salvo los que la pantalla avisa antes de enviar). Los textos del servidor van en español.
+El mensaje sale tal cual en el campo `title` del error (y en rojo en la pantalla, salvo los que la pantalla avisa antes de enviar). El servidor los manda en el idioma de la pantalla (español por omisión, inglés con la interfaz en inglés); aquí se citan en español, que es la llave de cada mensaje, y el `code` no cambia nunca.
 
 ### Documentos del cliente (`/api/v1/clients/{id}/documents`)
 

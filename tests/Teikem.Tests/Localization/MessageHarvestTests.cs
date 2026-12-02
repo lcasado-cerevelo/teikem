@@ -256,6 +256,165 @@ public class MessageHarvestTests
         Assert.False(MessageTemplateRule.TryParseFormat("Sin marcadores", out _));
     }
 
+    // ───────────── Sitios que no son excepciones: motivos de omisión de avisos, resultado de un canal y escaneo Outbound ─────────────
+
+    private const string SampleNotices = """
+        using System.Collections.Generic;
+        namespace Teikem.Infrastructure.Notifications;
+        public sealed record NotificationContent(IReadOnlyDictionary<string, string> Values, string? SkipReason = null)
+        {
+            public static NotificationContent Skip(string reason) => new(new Dictionary<string, string>(), reason);
+        }
+        public sealed record SendOutcome(string Status, string? Message)
+        {
+            public static SendOutcome Sent() => new("SENT", null);
+            public static SendOutcome Skipped(string why) => new("SKIPPED", why);
+            public static SendOutcome Failed(string why) => new("FAILED", why);
+        }
+        public sealed class DocumentNoticeContent
+        {
+            public const string RemovedReason = "El documento ya se quitó: no se avisa.";
+            public static string CancelledReason(string number) => $"La orden {number} se canceló antes de enviar el aviso.";
+            public NotificationContent Build(bool removed, bool manual, string number)
+            {
+                if (removed) return NotificationContent.Skip(RemovedReason);
+                if (manual) return new NotificationContent(new Dictionary<string, string>(), SkipReason: "Aviso omitido a mano.");
+                return NotificationContent.Skip(CancelledReason(number));
+            }
+            public NotificationContent Plain() => new NotificationContent(new Dictionary<string, string>());
+        }
+        public sealed class InboxSender
+        {
+            public SendOutcome Send(int? userId)
+            {
+                if (userId is null) return SendOutcome.Skipped("La bandeja solo llega a usuarios de la compañía.");
+                try { return SendOutcome.Sent(); }
+                catch (System.Exception ex) { return SendOutcome.Failed(ex.Message); }
+            }
+        }
+        """;
+
+    private const string SampleRuleService = """
+        using Teikem.Infrastructure.Exceptions;
+        using Teikem.Infrastructure.Notifications;
+        namespace Teikem.Infrastructure.Services;
+        public sealed record ReplenishmentPlan(int ProductId, string? SkipReason);
+        public sealed class RuleService
+        {
+            public string Preview(NotificationContent? content)
+            {
+                if (content?.SkipReason is { } skip) throw new ValidationException("reference", skip);
+                return "";
+            }
+        }
+        public sealed class ReplenishmentHelper
+        {
+            public static ReplenishmentPlan Plan() => new ReplenishmentPlan(1, "Motivo de reabasto que no es un aviso.");
+        }
+        """;
+
+    private const string SampleScan = """
+        using System.Globalization;
+        namespace Teikem.Domain.Trips;
+        public sealed record ScanDecision(string Outcome, string? ReasonCode, string Message, string Voice);
+        public static class OutboundScanDecider
+        {
+            public const string NotFoundText = "No se encontró el envío.";
+            public static string AssignedText(string trip) => string.Format(CultureInfo.InvariantCulture, "Asignado a la ruta {0}.", trip);
+            public static ScanDecision Decide(int count, string? trip, string? ineligible)
+            {
+                if (count == 0) return Make("NOT_FOUND", NotFoundText);
+                if (ineligible is not null) return Make("NOT_ELIGIBLE", ineligible);
+                return Make("FOUND", AssignedText(trip!));
+            }
+            private static ScanDecision Make(string outcome, string message) => new(outcome, null, message, "found");
+        }
+        """;
+
+    private const string SampleScanService = """
+        using Teikem.Domain.Trips;
+        using Teikem.Infrastructure.Exceptions;
+        namespace Teikem.Infrastructure.Services;
+        public sealed class ScanStation
+        {
+            public ScanDecision Missing() => new ScanDecision("FOUND_UNASSIGNED", "NO_OPEN_ROUTE", "La ruta escogida ya no existe; queda sin asignar.", "found");
+            public ScanDecision Closed(string code) => new(Outcome: "FOUND_UNASSIGNED", ReasonCode: null, Voice: "found", Message: $"La ruta {code} ya no está abierta; queda sin asignar.");
+            public ScanDecision Retry(int n)
+            {
+                try { return OutboundScanDecider.Decide(n, null, null); }
+                catch (StatusRuleException ex)
+                {
+                    var reason = ex.Errors?.Values.FirstOrDefault() ?? ex.Message;
+                    return OutboundScanDecider.Decide(1, null, reason);
+                }
+            }
+            public void Reappear(ScanDecision decision) => throw new StatusRuleException(decision.Message);
+        }
+        """;
+
+    private static HarvestReport SinkSample() => MessageHarvester.RunOnSources(new[]
+    {
+        ("src/Teikem.Infrastructure/Abstractions/Exceptions.cs", SampleExceptions),
+        ("src/Teikem.Infrastructure/Notifications/NotificationContent.cs", SampleNotices),
+        ("src/Teikem.Infrastructure/Services/RuleService.cs", SampleRuleService),
+        ("src/Teikem.Domain/Trips/OutboundScanDecider.cs", SampleScan),
+        ("src/Teikem.Infrastructure/Services/ScanStation.cs", SampleScanService),
+    });
+
+    [Fact]
+    public void Harvests_notification_skip_reasons_and_channel_outcomes()
+    {
+        var r = SinkSample();
+        Assert.Equal("message", Get(r, "El documento ya se quitó: no se avisa.").Kind);          // constante (nombre sin «Message»)
+        Get(r, "La orden {0} se canceló antes de enviar el aviso.");                             // método que arma el motivo
+        Get(r, "Aviso omitido a mano.");                                                         // SkipReason: con nombre en el constructor
+        Get(r, "La bandeja solo llega a usuarios de la compañía.");                              // SendOutcome.Skipped(…)
+        Assert.DoesNotContain(r.Messages, m => m.Template == "Motivo de reabasto que no es un aviso.");   // otro tipo con SkipReason
+
+        var skipSites = r.Sites.Where(s => s.ExceptionType == "sink:NotificationContent.Skip").ToList();
+        Assert.Equal(2, skipSites.Count);
+        Assert.All(skipSites, s => Assert.Equal(SiteResolution.Resolved, s.Resolution));
+        // La creación dentro de la fábrica Skip y las que no traen motivo no son sitios propios.
+        var ctorSite = Assert.Single(r.Sites, s => s.ExceptionType == "sink:new NotificationContent");
+        Assert.Equal("\"Aviso omitido a mano.\"", ctorSite.Argument);
+        Assert.Single(r.Sites, s => s.ExceptionType == "sink:SendOutcome.Failed" && s.Resolution == SiteResolution.Passthrough);
+    }
+
+    [Fact]
+    public void Reading_SkipReason_resolves_to_the_skip_sites_only()
+    {
+        var site = Assert.Single(SinkSample().Sites, s => s.Origin.File.EndsWith("RuleService.cs", StringComparison.Ordinal) && s.ExceptionType == "ValidationException");
+        Assert.Equal(SiteResolution.Resolved, site.Resolution);
+        Assert.Equal(
+            new[] { "Aviso omitido a mano.", "El documento ya se quitó: no se avisa.", "La orden {0} se canceló antes de enviar el aviso." },
+            site.Templates.OrderBy(t => t, StringComparer.Ordinal).ToArray());
+    }
+
+    [Fact]
+    public void Harvests_scan_decision_messages_in_any_file()
+    {
+        var r = SinkSample();
+        Get(r, "No se encontró el envío.");                                    // por el ayudante Make(…, message) → sus llamadas
+        Get(r, "Asignado a la ruta {0}.");                                     // string.Format dentro de un método
+        Get(r, "La ruta escogida ya no existe; queda sin asignar.");           // new ScanDecision(…) en otro archivo
+        Get(r, "La ruta {0} ya no está abierta; queda sin asignar.");          // argumento con nombre (Message:)
+
+        var scanSites = r.Sites.Where(s => s.ExceptionType == "sink:new ScanDecision").ToList();
+        Assert.Equal(3, scanSites.Count);
+        // ex.Errors?.… y ex.Message de una excepción capturada son «de paso», no un problema: el sitio de Make queda resuelto.
+        Assert.All(scanSites, s => Assert.Equal(SiteResolution.Resolved, s.Resolution));
+        Assert.DoesNotContain(scanSites.SelectMany(s => s.Problems), p => p.Contains("no soportada", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Exception_with_a_scan_decision_message_resolves_to_the_scan_messages()
+    {
+        var site = Assert.Single(SinkSample().Sites, s => s.ExceptionType == "StatusRuleException" && s.Argument == "decision.Message");
+        Assert.Equal(SiteResolution.Resolved, site.Resolution);
+        Assert.Contains("La ruta escogida ya no existe; queda sin asignar.", site.Templates);
+        Assert.Contains("No se encontró el envío.", site.Templates);
+    }
+
     /// <summary>
     /// Volcado de la cosecha del código real (herramienta de una sola vez): con MESSAGE_HARVEST_OUT=&lt;carpeta&gt; escribe
     /// &lt;carpeta&gt;/&lt;módulo&gt;.json ([{template, kind, origins}]), resumen.json (conteos, sitios sin resolver, descartes) y
@@ -281,7 +440,8 @@ public class MessageHarvestTests
         }
 
         var domainTypes = new[] { "ValidationException", "NotFoundException", "ConflictException", "StatusRuleException", "ForbiddenException", "UnauthorizedException", "PayloadTooLargeException", "RateLimitedException" };
-        var exceptionSites = report.Sites.Where(s => s.ExceptionType != "api-body").ToList();
+        var exceptionSites = report.Sites.Where(s => s.ExceptionType != "api-body" && !s.ExceptionType.StartsWith("sink:", StringComparison.Ordinal)).ToList();
+        var sinkSites = report.Sites.Where(s => s.ExceptionType.StartsWith("sink:", StringComparison.Ordinal)).ToList();
         var summary = new
         {
             totalUnique = report.Messages.Count,
@@ -294,6 +454,8 @@ public class MessageHarvestTests
                 throwOfDomainTypes = exceptionSites.Count(s => s.IsThrow && domainTypes.Contains(s.ExceptionType)),
                 byResolution = exceptionSites.GroupBy(s => s.Resolution.ToString()).ToDictionary(g => g.Key, g => g.Count()),
                 apiBodies = report.Sites.Count(s => s.ExceptionType == "api-body"),
+                sinks = sinkSites.Count,
+                sinksByResolution = sinkSites.GroupBy(s => s.Resolution.ToString()).ToDictionary(g => g.Key, g => g.Count()),
             },
             unresolved = report.Sites.Where(s => s.Resolution == SiteResolution.Unresolved)
                 .Select(s => new { origin = s.Origin.ToString(), type = s.ExceptionType, argument = s.Argument, problems = s.Problems }).ToList(),

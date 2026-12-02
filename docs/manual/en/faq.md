@@ -10913,7 +10913,7 @@ Kemi appears for the client's people who are signed in, after accepting the lega
 ## Batch 221 — Price lists and offers
 <!-- kemi:staff -->
 
-> The server answers these messages in Spanish; each question quotes the exact Spanish text, followed by its English meaning.
+> The server answers these messages in the language of the screen (Spanish by default, English when the interface is in English); each question quotes the exact Spanish text, which is the key of the message, followed by its English meaning.
 
 Chapter: [47 — Price lists and offers](47-precios-y-ofertas.md).
 
@@ -11037,7 +11037,7 @@ The client's. If it is in neither, the product's sale price.
 ## Batch 222 — Sales-rep order: the order, shipping, payment method and the new client
 <!-- kemi:staff -->
 
-> The server answers these messages in Spanish; each question quotes the exact Spanish text, followed by its English meaning.
+> The server answers these messages in the language of the screen (Spanish by default, English when the interface is in English); each question quotes the exact Spanish text, which is the key of the message, followed by its English meaning.
 
 Chapters: [18 §18 to §23](18-ordenes-de-venta.md#18-sales-rep-order-what-is-new-in-the-order-batch-222) and [02 §1.8](02-clientes-y-contratos.md#18-prospect-client-minimal-sign-up-and-approval-batch-222).
 
@@ -11177,7 +11177,7 @@ Expected: when rejecting, open orders (draft or requested) are cancelled and wha
 ## Batches 223 and 226 — Guided order (web and mobile app)
 <!-- kemi:staff -->
 
-> The server answers these messages in Spanish; each question quotes the exact Spanish text, followed by its English meaning.
+> The server answers these messages in the language of the screen (Spanish by default, English when the interface is in English); each question quotes the exact Spanish text, which is the key of the message, followed by its English meaning.
 
 Chapter: [48 — Guided order](48-pedido-guiado.md).
 
@@ -11262,7 +11262,7 @@ Expected: it is reserved but not dispatched until the supervisor approves the cl
 ## Batch 224 — Consignment
 <!-- kemi:staff -->
 
-> The server answers these messages in Spanish; each question quotes the exact Spanish text, followed by its English meaning.
+> The server answers these messages in the language of the screen (Spanish by default, English when the interface is in English); each question quotes the exact Spanish text, which is the key of the message, followed by its English meaning.
 
 Chapter: [19 §4e](19-facturacion.md#4e-consignment-batch-224).
 
@@ -11326,7 +11326,7 @@ Consignment invoices become overdue like any invoice; the overdue job does not t
 ## Batch 225 — QuickBooks (IIF file)
 <!-- kemi:staff -->
 
-> The server answers these messages in Spanish; each question quotes the exact Spanish text, followed by its English meaning.
+> The server answers these messages in the language of the screen (Spanish by default, English when the interface is in English); each question quotes the exact Spanish text, which is the key of the message, followed by its English meaning.
 
 Chapter: [49 — Invoices to QuickBooks](49-quickbooks.md).
 
@@ -11393,7 +11393,7 @@ Any of `sales.quickbooks.view`, `sales.quickbooks.mark` or `sales.quickbooks.exp
 ## Batch 227 — Linked companies
 <!-- kemi:staff -->
 
-> The server answers these messages in Spanish; each question quotes the exact Spanish text, followed by its English meaning.
+> The server answers these messages in the language of the screen (Spanish by default, English when the interface is in English); each question quotes the exact Spanish text, which is the key of the message, followed by its English meaning.
 
 Chapter: [50 — Linked companies](50-companias-enlazadas.md). Sales order section: [18 §24](18-ordenes-de-venta.md#24-delivery-by-the-linked-company-batch-227).
 
@@ -11534,7 +11534,7 @@ Within one filter, yes: any of the chosen clients. Across filters, no: the order
 ## Batch 229 — Offers as a separate entity, offer kits and the product photo
 <!-- kemi:staff -->
 
-> The server answers these messages in Spanish; each question quotes the exact Spanish text, followed by its English meaning.
+> The server answers these messages in the language of the screen (Spanish by default, English when the interface is in English); each question quotes the exact Spanish text, which is the key of the message, followed by its English meaning.
 
 > **Changed in Batch 231 (2026-11-10).** Kits are no longer tied to an offer: they live in an **offer kit library** and are reused. The messages “es de la oferta … no se puede poner en otra”, “Ese kit no es de esta oferta…”, “… es de la oferta …, que {motivo}…” and “… su precio va en la oferta…” **no longer exist**; they are replaced by those of the [Batch 231](#batch-231--offer-kit-with-library) section. The buttons “Pick a product or kit” and “Create a kit for this offer” are now “Pick a product”, “Use a previous kit” and “Create a new kit”.
 
@@ -11705,7 +11705,7 @@ The photo cannot be saved because the server has no file-store key configured (4
 ## Batch 230 — Product dimensions and weight, «Not substitutable» and swapping kit pieces
 <!-- kemi:staff -->
 
-> The server answers these messages in Spanish; each question quotes the exact Spanish text, followed by its English meaning.
+> The server answers these messages in the language of the screen (Spanish by default, English when the interface is in English); each question quotes the exact Spanish text, which is the key of the message, followed by its English meaning.
 
 Chapters: [06 §2.4](06-inventario-y-almacen.md#24-dimensions-and-weight-with-their-unit-and-the-wide-editor-batch-230-2026-11-09) (dimensions and weight), [06 §8b.3b](06-inventario-y-almacen.md#8b3b-not-substitutable-batch-230-2026-11-09) (the «Not substitutable» mark) and [18 §17.1](18-ordenes-de-venta.md#171-swapping-a-kit-piece-when-ordering-batch-230) (swapping a piece when ordering).
 
@@ -11813,7 +11813,7 @@ The kit or the original piece no longer exists, or belongs to another company (4
 ## Batch 231 — Offer kit with library
 <!-- kemi:staff -->
 
-> The server answers these messages in Spanish; each question quotes the exact Spanish text, followed by its English meaning.
+> The server answers these messages in the language of the screen (Spanish by default, English when the interface is in English); each question quotes the exact Spanish text, which is the key of the message, followed by its English meaning.
 
 Chapters: [47 §4.4](47-precios-y-ofertas.md#44-offer-kits-and-the-library-batch-231) (offer kits and the library), [06 §8b](06-inventario-y-almacen.md#8b-kits-assembled-and-offer-batches-68-231-and-232-2026-11-10) (the two kinds of kit) and [18 §17](18-ordenes-de-venta.md#17-kits-in-sales-orders-batch-69-redone-in-batches-231-and-232) (the kit in the order). Since 2026-11-10 there are **two kinds of kit**: the **offer kit** (assembled when ordered; lives in offers) and the **assembled kit** (a product with inventory; see [Batch 232](#batch-232--assembled-kit-with-inventory-assemble-and-disassemble)).
 
@@ -11904,7 +11904,7 @@ A row of the product import carries the SKU of an offer kit (error on that row).
 ## Batch 232 — Assembled kit with inventory: assemble and disassemble
 <!-- kemi:staff -->
 
-> The server answers these messages in Spanish; each question quotes the exact Spanish text, followed by its English meaning.
+> The server answers these messages in the language of the screen (Spanish by default, English when the interface is in English); each question quotes the exact Spanish text, which is the key of the message, followed by its English meaning.
 
 Chapters: [06 §8b](06-inventario-y-almacen.md#8b-kits-assembled-and-offer-batches-68-231-and-232-2026-11-10) (the two kinds of kit; assembled kit in §8b.2 and messages in §8b.3) and [18 §17](18-ordenes-de-venta.md#17-kits-in-sales-orders-batch-69-redone-in-batches-231-and-232) (the assembled kit in the order). An **assembled kit** is a **product with inventory**: it is assembled from its pieces and the kits sit in stock.
 
@@ -12088,7 +12088,7 @@ Your user does not have the adjust inventory permission (403). Ask an administra
 ## Batch 233 — The setting “The company works with assembled kits”
 <!-- kemi:staff -->
 
-> The server answers these messages in Spanish; each question quotes the exact Spanish text, followed by its English meaning.
+> The server answers these messages in the language of the screen (Spanish by default, English when the interface is in English); each question quotes the exact Spanish text, which is the key of the message, followed by its English meaning.
 
 Chapter: [06 §8b.1a](06-inventario-y-almacen.md) (the setting) and [06 §8b.2](06-inventario-y-almacen.md) (how an assembled kit is created). The setting is in System → Settings → Operations → **Kits** and comes **off**.
 
@@ -12350,7 +12350,7 @@ Until `11-impuesto-productos.sql` is run with `@Aplicar = 1`, all Advance Soluti
 ## Batch 241 — Sales analysis
 <!-- kemi:staff -->
 
-> The server answers these messages in Spanish; each question quotes the exact Spanish text, followed by its English meaning.
+> The server answers these messages in the language of the screen (Spanish by default, English when the interface is in English); each question quotes the exact Spanish text, which is the key of the message, followed by its English meaning.
 
 Chapter: [51 — Sales analysis](51-analisis-de-ventas.md). Client record: [02 §1.9](02-clientes-y-contratos.md#19-sales-rep-on-the-client-record-batch-241).
 
@@ -12660,7 +12660,7 @@ In Notification rules open the rule and press «Preview» (with or without an or
 ## Batch 244 — Sales routes
 <!-- kemi:staff -->
 
-Chapter: [52 — Sales routes](52-rutas-de-venta.md). Screens: [L244](../frontend/l244-rutas-de-venta.md) (Spanish edition). **The API returns its messages in Spanish only**, so each question quotes the exact Spanish message. A sales route is not the delivery route or the trip: it only decides whose a sale is.
+Chapter: [52 — Sales routes](52-rutas-de-venta.md). Screens: [L244](../frontend/l244-rutas-de-venta.md) (Spanish edition). **The API answers its messages in the language of the screen**, so each question quotes the exact Spanish message (the key of the message) with its English meaning; the English wording on screen may differ slightly. A sales route is not the delivery route or the trip: it only decides whose a sale is.
 
 ### People on the route
 
@@ -12829,7 +12829,7 @@ These messages are the same as Batch 241's ([section «Batch 241»](#batch-241--
 ## Batch 245 — Client chains
 <!-- kemi:staff -->
 
-Chapter: [53 — Client chains](53-cadenas.md). Screens: [L245](../frontend/l245-cadenas.md) (Spanish edition). **The API returns its messages in Spanish only**, so each question quotes the exact Spanish message. A chain groups clients (Walgreens, CVS…); it is not a sales route and does not change the client's route.
+Chapter: [53 — Client chains](53-cadenas.md). Screens: [L245](../frontend/l245-cadenas.md) (Spanish edition). **The API answers its messages in the language of the screen**, so each question quotes the exact Spanish message (the key of the message) with its English meaning; the English wording on screen may differ slightly. A chain groups clients (Walgreens, CVS…); it is not a sales route and does not change the client's route.
 
 ### Creating and editing a chain
 
@@ -12944,7 +12944,7 @@ No. It is a sales route (chapter 52) and this batch does not touch it. Chains ar
 ## Batch 246 — Purchasing: import template and IIF to QuickBooks
 <!-- kemi:staff -->
 
-Chapter: [54 — Purchasing: importing with the user's template and passing purchase orders to QuickBooks](54-compras-plantilla-quickbooks.md). Screens: [L246](../frontend/l246-compras.md) (Spanish edition). **The API returns its messages in Spanish only**, so each question quotes the exact Spanish message. **Warning:** the purchase orders IIF file has not yet been tested against a real QuickBooks Desktop.
+Chapter: [54 — Purchasing: importing with the user's template and passing purchase orders to QuickBooks](54-compras-plantilla-quickbooks.md). Screens: [L246](../frontend/l246-compras.md) (Spanish edition). **The API answers its messages in the language of the screen**, so each question quotes the exact Spanish message (the key of the message) with its English meaning; the English wording on screen may differ slightly. **Warning:** the purchase orders IIF file has not yet been tested against a real QuickBooks Desktop.
 
 ### Purchase orders import template
 
@@ -13091,7 +13091,7 @@ The permission is missing (`purchasing.quickbooks` for the button; `integrations
 ## Batch 247 — Special prices and offers by client and by chain
 <!-- kemi:staff -->
 
-> **The API returns its messages in Spanish only**, so each question quotes the exact Spanish message. Chapter: [55 — Special prices and offers by client and by chain](55-precios-especiales-y-ofertas.md). Screens: [L247](../frontend/l247-precios-especiales.md) (Spanish edition). Rule behind it all: **the lowest price always wins** among the client's price, its chain's, the offer and the general list. A special price is **before IVU**.
+> **The API answers its messages in the language of the screen**, so each question quotes the exact Spanish message (the key of the message) with its English meaning; the English wording on screen may differ slightly. Chapter: [55 — Special prices and offers by client and by chain](55-precios-especiales-y-ofertas.md). Screens: [L247](../frontend/l247-precios-especiales.md) (Spanish edition). Rule behind it all: **the lowest price always wins** among the client's price, its chain's, the offer and the general list. A special price is **before IVU**.
 
 ### Adding and changing a special price
 
@@ -13271,7 +13271,7 @@ On the staff web they now come out in the interface language and with the compan
 ## Batch 248 — Documents with validity, IVU exemption tied to its certificate and expiry notices
 <!-- kemi:staff -->
 
-> **The API returns its messages in Spanish only**, so each question quotes the exact Spanish message. Chapter: [56 — Documents with validity, IVU exemption tied to its certificate and expiry notices](56-documentos-vigencia-ivu.md). Screens: [L248](../frontend/l248-documentos-ivu.md) (Spanish edition). Rule behind it all: **the IVU exemption is worth what its document says** (the certificate); exemptions from before stay valid as before and show as «Document missing».
+> **The API answers its messages in the language of the screen**, so each question quotes the exact Spanish message (the key of the message) with its English meaning; the English wording on screen may differ slightly. Chapter: [56 — Documents with validity, IVU exemption tied to its certificate and expiry notices](56-documentos-vigencia-ivu.md). Screens: [L248](../frontend/l248-documentos-ivu.md) (Spanish edition). Rule behind it all: **the IVU exemption is worth what its document says** (the certificate); exemptions from before stay valid as before and show as «Document missing».
 
 ### Uploading and editing client documents
 
@@ -13477,7 +13477,7 @@ It is renewed (another active document of the same client and type with a later 
 ## Batch 249 — Sales order modifications: changing an already requested order with the client's authorization
 <!-- kemi:staff -->
 
-> **The API returns its messages in Spanish only**, so each question quotes the exact Spanish message. Chapter: [57 — Sales order modifications](57-modificaciones-ordenes-venta.md). Screens: [L249](../frontend/l249-modificar-orden.md) (Spanish edition). Rule behind it all: **every change to an already requested order is recorded with who authorized it at the client**; what is already collected is undone only as needed, what is packed is reopened with a special permission, and what already left or was invoiced only admits an **internal addition order**. The `{…}` and `…` in the messages are parts that change.
+> **The API answers its messages in the language of the screen**, so each question quotes the exact Spanish message (the key of the message) with its English meaning; the English wording on screen may differ slightly. Chapter: [57 — Sales order modifications](57-modificaciones-ordenes-venta.md). Screens: [L249](../frontend/l249-modificar-orden.md) (Spanish edition). Rule behind it all: **every change to an already requested order is recorded with who authorized it at the client**; what is already collected is undone only as needed, what is packed is reopened with a special permission, and what already left or was invoiced only admits an **internal addition order**. The `{…}` and `…` in the messages are parts that change.
 
 ### Client authorization and evidence
 

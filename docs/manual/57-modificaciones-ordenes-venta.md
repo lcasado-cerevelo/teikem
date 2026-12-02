@@ -346,7 +346,7 @@ La modificación **no agrega estatus** a la orden; mueve los de siempre (lateral
 
 ## 13. Validaciones y mensajes
 
-El mensaje sale tal cual en el campo `title` del error (y en la pantalla). **Los textos del servidor van en español**; la pantalla traduce los conocidos al idioma de la interfaz. Un error 400 trae además el campo en `errors`.
+El mensaje sale tal cual en el campo `title` del error (y en la pantalla). **El servidor manda los textos en el idioma de la pantalla** (español por omisión, inglés con la interfaz en inglés); aquí se citan en español, que es la llave de cada mensaje, y el `code` no cambia nunca. Un error 400 trae además el campo en `errors`.
 
 ### Autorización y adjunto (`POST …/changes`, `POST …/additions`)
 

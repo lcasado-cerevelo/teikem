@@ -43,8 +43,8 @@ the software yet (the help index in `web-app/src/features/notifications/helpInde
 ## Points to decide
 
 - Some exact messages written in code font (`` `…` ``) in the source were left in Spanish by the "never translate code" rule, while
-  the same kind of message in quotes was translated. A single rule should be chosen; and note that many API error messages exist
-  only in Spanish, so an English-interface user may still see them in Spanish until the API localizes them.
+  the same kind of message in quotes was translated. A single rule should be chosen; and note that the API now answers its error messages in the language of the screen
+  (Phase F1 of the bilingual messages plan), so the Spanish text quoted in code font is the key of the message.
 - Chapter 03 title: the source says "Envíos de transporte" and was rendered "Transport shipments"; the README index uses
   "Transport orders". Either is fine; pick one.
 - Older screen names that no longer exist in the UI (Ubicaciones, Catálogos, Configuración de la compañía…) were translated

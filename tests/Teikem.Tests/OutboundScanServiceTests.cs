@@ -1,8 +1,11 @@
 using Microsoft.EntityFrameworkCore;
 using Teikem.Domain.Constants;
+using Teikem.Infrastructure.Abstractions;
 using Teikem.Infrastructure.Contracts;
 using Teikem.Infrastructure.Exceptions;
+using Teikem.Infrastructure.Localization;
 using Teikem.Infrastructure.Services;
+using Teikem.Infrastructure.Trips;
 using Xunit;
 using TripEntity = Teikem.Domain.Trips.Trip;
 using TripOrderEntity = Teikem.Domain.Trips.TripOrder;
@@ -190,4 +193,49 @@ public class OutboundScanServiceTests
         Assert.Equal("Escanee o escriba un código.", empty.Message);
         Assert.False(await f.Db.TripOrders.AnyAsync());
     }
+
+    /// <summary>
+    /// Mensajes bilingües: el <c>Message</c> del escaneo viaja en el DTO (no en una excepción) y sale en el idioma de la petición
+    /// (TenantContext.Lang): en español, idéntico a hoy; en inglés, traducido. <c>ScanInSpanishAsync</c> (el que usan
+    /// ReappearedOrderService y ScanActionService por dentro) siempre lo deja en español, para no mezclar idiomas.
+    /// </summary>
+    [Fact]
+    public async Task Scan_message_comes_back_in_the_language_of_the_request()
+    {
+        await using var f = await TripServiceFixture.CreateAsync();
+        await f.SeedTripAsync("2026-0001", TripStatuses.Draft, f.Zone1);
+        var order = await f.SeedOrderAsync(OrderStatuses.Pickup);
+        var tenant = (TenantContext)f.Get<ITenantContext>();
+        var scanner = Scanner(f, tenant, new MessageLocalizer());
+
+        tenant.Lang = "en";
+        var assigned = await scanner.ScanAsync(new OutboundScanRequest(order.PackBatchNumber, TripServiceFixture.Today), default);
+        Assert.Equal(("FOUND_ASSIGNED", "Assigned to route 2026-0001."), (assigned.Outcome, assigned.Message));
+
+        tenant.Lang = "es";
+        Assert.Equal("Ya estaba en la ruta 2026-0001.", (await scanner.ScanAsync(new OutboundScanRequest(order.OrderNumber, TripServiceFixture.Today), default)).Message);
+        tenant.Lang = "en";
+        var dup = await scanner.ScanAsync(new OutboundScanRequest(order.OrderNumber, TripServiceFixture.Today), default);
+        Assert.Equal(("ALREADY_ASSIGNED", "dup", "It was already on route 2026-0001."), (dup.Outcome, dup.Voice, dup.Message));
+        Assert.Equal("The shipment was not found.", (await scanner.ScanAsync(new OutboundScanRequest("NO-EXISTE-999", TripServiceFixture.Today), default)).Message);
+
+        // por dentro (lo que se lanza en un 422 o se junta con otros textos): siempre en español
+        var inner = await scanner.ScanInSpanishAsync(new OutboundScanRequest(order.OrderNumber, TripServiceFixture.Today), default);
+        Assert.Equal("Ya estaba en la ruta 2026-0001.", inner.Message);
+    }
+
+    [Fact]
+    public async Task Scan_message_without_translation_stays_in_spanish()
+    {
+        await using var f = await TripServiceFixture.CreateAsync();
+        var tenant = (TenantContext)f.Get<ITenantContext>();
+        tenant.Lang = "en";
+        var scanner = Scanner(f, tenant, new MessageLocalizer(new Dictionary<string, string>()));   // diccionario vacío: nada traducido
+
+        var r = await scanner.ScanAsync(new OutboundScanRequest("NO-EXISTE-999", TripServiceFixture.Today), default);
+        Assert.Equal(("NOT_FOUND", "No se encontró el envío."), (r.Outcome, r.Message));
+    }
+
+    private static OutboundScanService Scanner(TripServiceFixture f, TenantContext tenant, IMessageLocalizer localizer)
+        => new(f.Db, tenant, f.Get<ILookupCache>(), f.Get<StatusService>(), f.Get<OrderReadService>(), f.Get<RouteWriter>(), localizer: localizer);
 }

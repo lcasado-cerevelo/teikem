@@ -197,7 +197,7 @@ public sealed class ReappearedOrderService(TeikemDbContext db, ITenantContext te
         if (target.Code == OrderStatuses.Assigned)
         {
             // Enrutar: a una ruta abierta de su zona, igual que cualquier otra; si no hay quién la reciba no se cambia nada (el cierre del conteo se deshace)
-            var route = await outbound.ScanAsync(new OutboundScanRequest(order.WaybillNumber, planDate), ct);
+            var route = await outbound.ScanInSpanishAsync(new OutboundScanRequest(order.WaybillNumber, planDate), ct);   // en español: el 422 lo traduce el middleware
             if (route.Outcome is not (ScanOutcomes.FoundAssigned or ScanOutcomes.AlreadyAssigned)) throw new StatusRuleException(route.Message);
         }
         return new ReappearedOrderResult(order.PublicId, order.OrderNumber, order.WaybillNumber, original.OrderNumber, pieces.Count, target.Label);

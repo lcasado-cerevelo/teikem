@@ -59,6 +59,9 @@ public sealed record HarvestReport(
 /// cada llamada al ayudante. Además se cosecha cada miembro de texto cuyo nombre contenga <c>Message</c>/<c>Msg</c> o que viva en
 /// una clase <c>*Rules</c>, <c>*Messages</c> o <c>*Texts</c>, aunque ningún <c>throw</c> lo use.</item>
 /// <item>(c) Los cuerpos de error del middleware y las políticas del API (<c>title = …</c>, <c>detail = …</c>).</item>
+/// <item>(d) Mensajes a la pantalla que no son excepciones (<see cref="MessageSinks"/>): el motivo de <c>NotificationContent.Skip(…)</c>,
+/// el de <c>SendOutcome.Skipped/Failed(…)</c> y el <c>Message</c> de <c>new ScanDecision(…)</c>, en cualquier archivo, con la misma
+/// resolución de referencias que las excepciones. Sus sitios salen en el reporte con tipo <c>sink:…</c>.</item>
 /// </list>
 /// <para>Regla de plantilla (la MISMA que <c>MessageHandler</c>): cada hueco de la cadena interpolada es <c>{0}</c>, <c>{1}</c>…
 /// en orden; el formato y la alineación (<c>{x:N2}</c>, <c>{x,8}</c>) quedan fuera; las llaves literales se escapan (<c>{{</c>).
@@ -85,6 +88,27 @@ public sealed class MessageHarvester
     /// <summary>Plantillas de NotFoundException si el código no trae la clase NotFoundTemplates.</summary>
     private static readonly string[] FallbackNotFoundTemplates =
         { "{0} '{1}' no encontrado.", "{0} '{1}' no encontrada.", "{0} no encontrado.", "{0} no encontrada." };
+
+    /// <summary>
+    /// Sitios de mensaje que NO son excepciones pero cuyo texto llega a la pantalla (los «sitios parciales» de F1): el motivo de
+    /// omisión de un aviso (<c>NotificationContent.Skip(razón)</c> o <c>SkipReason:</c>), el resultado de un canal en «Enviar prueba»
+    /// (<c>SendOutcome.Skipped/Failed(motivo)</c>) y el mensaje de la estación de escaneo Outbound (<c>new ScanDecision(…, Message, …)</c>,
+    /// que viaja en <c>OutboundScanResultDto.Message</c> y en el 422 de <c>ReappearedOrderService</c>).
+    /// <para><c>Factory</c> = método estático de la fábrica (null = el constructor); <c>Parameter</c> = parámetro que lleva el mensaje.
+    /// La posición se lee del código (constructor primario, constructor explícito o firma de la fábrica). Las creaciones que viven
+    /// DENTRO de una fábrica declarada aquí no son sitios propios: su texto llega por las llamadas a la fábrica.</para>
+    /// <para>Además, leer <c>x.Parameter</c> de un objeto de ese tipo (<c>content?.SkipReason</c>, <c>decision.Message</c>) se resuelve
+    /// con todos los mensajes de los sitios del tipo (ver <see cref="SinkTemplates"/>).</para>
+    /// </summary>
+    public static readonly (string Type, string? Factory, string Parameter)[] MessageSinks =
+    {
+        ("NotificationContent", "Skip", "reason"),
+        ("NotificationContent", null, "SkipReason"),
+        ("SendOutcome", "Skipped", "why"),
+        ("SendOutcome", "Failed", "why"),
+        ("SendOutcome", null, "Message"),
+        ("ScanDecision", null, "Message"),
+    };
 
     private const int MaxDepth = 14;
     private const int MaxTemplates = 200;
@@ -363,6 +387,16 @@ public sealed class MessageHarvester
             }
         }
 
+        // (d) Sitios de mensaje que no son excepciones (motivos de omisión de avisos, resultado de un canal, escaneo Outbound).
+        foreach (var site in SinkSites())
+        {
+            var ev = Evaluate(site.Message, Ctx.Site);
+            foreach (var t in ev.Templates) collected.Add(t.Render(), "message", t.Origin ?? OriginOf(site.Message));
+            var f = _byTree[site.Node.SyntaxTree];
+            sites.Add(new MessageSite(OriginOf(site.Node), Module(f.Path), site.Label, false, Short(site.Message), ResolutionOf(ev),
+                ev.Templates.Select(t => t.Render()).Distinct().ToList(), ev.Problems.Concat(ev.Notes).Distinct().ToList()));
+        }
+
         // Mensajes propios de las clases de excepción (valores por omisión, constructores con base(…) fijo).
         foreach (var name in _exceptionTypes)
         {
@@ -413,6 +447,114 @@ public sealed class MessageHarvester
     {
         if (ev.Templates.Count > 0) return ev.Problems.Count == 0 ? SiteResolution.Resolved : SiteResolution.Partial;
         return ev.Passthrough ? SiteResolution.Passthrough : SiteResolution.Unresolved;
+    }
+
+    // ───────────────────────────── Sitios que no son excepciones (d) ─────────────────────────────
+
+    /// <summary>Un sitio de <see cref="MessageSinks"/>: la llamada o creación, el tipo, la etiqueta del sitio y el argumento mensaje.</summary>
+    private sealed record SinkSite(SyntaxNode Node, string Type, string Label, ExpressionSyntax Message);
+
+    private List<SinkSite>? _sinkSites;
+    private readonly Dictionary<string, Eval> _sinkTemplates = new(StringComparer.Ordinal);
+    private readonly HashSet<string> _sinkInProgress = new(StringComparer.Ordinal);
+
+    /// <summary>Posición del parámetro mensaje de un sitio (constructor primario o explícito, o firma de la fábrica); -1 si no se ve.</summary>
+    private int SinkParameterIndex(string type, string? factory, string parameter)
+    {
+        if (!_types.TryGetValue(type, out var decls)) return -1;
+        foreach (var d in decls)
+        {
+            if (factory is null)
+            {
+                if (d.ParameterList is { } pl && pl.Parameters.IndexOf(p => SameName(p.Identifier.ValueText, parameter)) is var i and >= 0) return i;
+                foreach (var ctor in d.Members.OfType<ConstructorDeclarationSyntax>())
+                    if (ctor.ParameterList.Parameters.IndexOf(p => SameName(p.Identifier.ValueText, parameter)) is var j and >= 0) return j;
+            }
+            else
+            {
+                foreach (var m in d.Members.OfType<MethodDeclarationSyntax>().Where(m => m.Identifier.ValueText == factory))
+                    if (m.ParameterList.Parameters.IndexOf(p => SameName(p.Identifier.ValueText, parameter)) is var k and >= 0) return k;
+            }
+        }
+        return -1;
+    }
+
+    private static bool SameName(string a, string b) => string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>Argumento de la llamada o creación que llega al parámetro (por nombre, sin distinguir mayúsculas, o por posición).</summary>
+    private static ExpressionSyntax? SinkArgument(SeparatedSyntaxList<ArgumentSyntax> args, string parameter, int index)
+    {
+        foreach (var a in args)
+            if (a.NameColon is { } nc && SameName(nc.Name.Identifier.ValueText, parameter)) return a.Expression;
+        return Arg(args, parameter, index);
+    }
+
+    private List<SinkSite> SinkSites()
+    {
+        if (_sinkSites is not null) return _sinkSites;
+        var result = new List<SinkSite>();
+        var factories = MessageSinks.Where(s => s.Factory is not null).Select(s => (s.Type, Factory: s.Factory!)).ToHashSet();
+        foreach (var (type, factory, parameter) in MessageSinks)
+        {
+            var index = SinkParameterIndex(type, factory, parameter);
+            if (index < 0) continue;   // el tipo no está en el código (o cambió la firma)
+            if (factory is not null)
+            {
+                if (!_invocations.TryGetValue(factory, out var calls)) continue;
+                foreach (var inv in calls)
+                {
+                    var isCall = inv.Expression switch
+                    {
+                        MemberAccessExpressionSyntax ma => IsNamePath(ma.Expression) && LastName(ma.Expression) is { } left && ResolveTypeName(inv, left) == type,
+                        IdentifierNameSyntax => EnclosingTypeNames(inv).Contains(type),
+                        _ => false,
+                    };
+                    if (!isCall || SinkArgument(inv.ArgumentList.Arguments, parameter, index) is not { } msg || IsNullish(msg)) continue;
+                    result.Add(new SinkSite(inv, type, $"sink:{type}.{factory}", msg));
+                }
+            }
+            else
+            {
+                if (!_creations.TryGetValue(type, out var creations)) continue;
+                foreach (var c in creations)
+                {
+                    // La creación de una fábrica declarada (NotificationContent.Skip ⇒ new(…, reason)) llega por las llamadas a la fábrica.
+                    var owner = c.Ancestors().OfType<MethodDeclarationSyntax>().FirstOrDefault();
+                    var ownerType = owner?.Ancestors().OfType<TypeDeclarationSyntax>().FirstOrDefault()?.Identifier.ValueText;
+                    if (owner is not null && ownerType == type && factories.Contains((type, owner.Identifier.ValueText))) continue;
+                    if (c.ArgumentList is null || SinkArgument(c.ArgumentList.Arguments, parameter, index) is not { } msg || IsNullish(msg)) continue;
+                    result.Add(new SinkSite(c, type, $"sink:new {type}", msg));
+                }
+            }
+        }
+        return _sinkSites = result;
+    }
+
+    private static bool IsNullish(ExpressionSyntax e)
+        => e.IsKind(SyntaxKind.NullLiteralExpression) || e.IsKind(SyntaxKind.DefaultLiteralExpression) || e is DefaultExpressionSyntax;
+
+    /// <summary>
+    /// Todos los mensajes que pueden salir de un tipo de <see cref="MessageSinks"/> (la unión de sus sitios). Resuelve las lecturas
+    /// <c>content?.SkipReason</c> o <c>d.Message</c> sin adivinar por el nombre del miembro (otro tipo puede tener un <c>SkipReason</c>).
+    /// </summary>
+    private Eval SinkTemplates(string type)
+    {
+        if (_sinkTemplates.TryGetValue(type, out var done)) return done;
+        if (!_sinkInProgress.Add(type)) return new Eval();   // referencia circular: lo resuelve la vuelta de afuera
+        var ev = new Eval();
+        foreach (var site in SinkSites().Where(s => s.Type == type)) ev.Merge(Evaluate(site.Message, Ctx.Site));
+        _sinkInProgress.Remove(type);
+        _sinkTemplates[type] = ev;
+        return ev;
+    }
+
+    /// <summary>¿receptor.miembro es el mensaje de un tipo de <see cref="MessageSinks"/>? Devuelve el tipo, o null.</summary>
+    private string? SinkMemberType(ExpressionSyntax receiver, string member)
+    {
+        var ctorSinks = MessageSinks.Where(s => s.Factory is null && s.Parameter == member).ToList();
+        if (ctorSinks.Count == 0) return null;
+        var type = TypeOf(receiver);
+        return type is not null && ctorSinks.Any(s => s.Type == type) ? type : null;
     }
 
     private MessageSite HarvestSite(SourceFile f, ObjectCreationExpressionSyntax creation, string type, Collected collected)
@@ -1047,6 +1189,9 @@ public sealed class MessageHarvester
                 return EvaluateMemberAccess(ma, ctx);
             case ConditionalAccessExpressionSyntax ca when ca.WhenNotNull is MemberBindingExpressionSyntax { Name.Identifier.ValueText: "Message" }:
                 return Eval.Pass("mensaje de otra excepción: " + Short(ca));
+            case ConditionalAccessExpressionSyntax errs when IsOtherExceptionErrors(errs.Expression):
+                // ex.Errors?.Values.SelectMany(v => v).FirstOrDefault(): los errores por campo de otra excepción (se cosechan donde se lanzó).
+                return Eval.Pass("errores de otra excepción: " + Short(errs));
             case ConditionalAccessExpressionSyntax ca2 when ca2.WhenNotNull is MemberBindingExpressionSyntax mb:
                 return ctx.Whole ? EvaluateObjectMember(ca2.Expression, mb.Name.Identifier.ValueText, ctx) : Eval.Of(Tpl.HoleOnly(OriginOf(e)));
             case AwaitExpressionSyntax aw:
@@ -1057,6 +1202,12 @@ public sealed class MessageHarvester
                 return ctx.Whole ? Eval.Problem($"expresión no soportada ({e.Kind()}): {Short(e)}") : Eval.Of(Tpl.HoleOnly(OriginOf(e)));
         }
     }
+
+    /// <summary><c>ex.Errors</c> con <c>ex</c> una excepción capturada o un parámetro de tipo excepción.</summary>
+    private static bool IsOtherExceptionErrors(ExpressionSyntax e)
+        => e is MemberAccessExpressionSyntax { Name.Identifier.ValueText: "Errors", Expression: IdentifierNameSyntax recv }
+           && FindLocalDeclarations(recv).Any(d => d is CatchDeclarationSyntax
+                                                   || d is ParameterSyntax { Type: { } pt } && pt.ToString().EndsWith("Exception", StringComparison.Ordinal));
 
     private static List<ExpressionSyntax> Flatten(BinaryExpressionSyntax add)
     {
@@ -1811,6 +1962,12 @@ public sealed class MessageHarvester
     private Eval EvaluateObjectMember(ExpressionSyntax receiver, string member, Ctx ctx)
     {
         var ev = new Eval();
+        // content?.SkipReason / decision.Message: los mensajes de los sitios de ese tipo (MessageSinks).
+        if (SinkMemberType(receiver, member) is { } sinkType)
+        {
+            ev.Merge(SinkTemplates(sinkType));
+            if (ev.Templates.Count > 0 || ev.Passthrough) return ev;
+        }
         if (member is "Value" or "Description" && NavigationRoot(receiver) is { } navRoot && !ReferenceEquals(navRoot, receiver))
         {
             ev.Merge(EvaluateElements(navRoot, ctx));
@@ -1937,7 +2094,10 @@ public sealed class MessageHarvester
                 if (inv2.Expression is MemberAccessExpressionSyntax { Name.Identifier.ValueText: "First" or "Single" or "FirstOrDefault" or "SingleOrDefault" or "Last" or "LastOrDefault" or "ElementAt" } nav)
                     return ElementTypeOf(TypeSyntaxOf(nav.Expression, depth + 1));
                 foreach (var m in ResolveMethods(inv2))
+                {
                     if (m is MethodDeclarationSyntax md) return md.ReturnType;
+                    if (m is LocalFunctionStatementSyntax lf) return lf.ReturnType;
+                }
                 return null;
             case MemberAccessExpressionSyntax ma:
                 if (IsNamePath(ma.Expression) && LastName(ma.Expression) is { } tn && _types.ContainsKey(ResolveTypeName(ma, tn)))

@@ -1,0 +1,6 @@
+{
+  "$comment": "Mensajes a la pantalla que no son excepciones (los «sitios parciales» de F1, ver MessageHarvester.MessageSinks): motivos de omisión de los avisos (NotificationContent.Skip), resultado de un canal en «Enviar prueba» (SendOutcome.Skipped/Failed) y mensajes de la estación de escaneo Outbound (ScanDecision.Message). Solo lo que no estaba ya en otro archivo de esta carpeta. Llave = español exacto del código; {0}, {1}… = valores. Glosario: web-app/src/kernel/i18n/en.json (Inbox, Mute, recipient).",
+  "El destinatario no tiene correo.": "The recipient has no email.",
+  "El usuario silenció este aviso.": "The user muted this notice.",
+  "La bandeja solo llega a usuarios de la compañía.": "The inbox only reaches company users."
+}

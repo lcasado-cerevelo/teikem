@@ -21,11 +21,13 @@ using Microsoft.Extensions.Options;
 using Teikem.Api.Auth;
 using Teikem.Api.Middleware;
 using Teikem.Domain.Fleet;
+using Teikem.Domain.Trips;
 using Teikem.Domain.Wms;
 using Teikem.Infrastructure.Abstractions;
 using Teikem.Infrastructure.Clients;
 using Teikem.Infrastructure.Exceptions;
 using Teikem.Infrastructure.Localization;
+using Teikem.Infrastructure.Notifications;
 using Teikem.Infrastructure.Persistence;
 using Teikem.Infrastructure.Services;
 using Xunit;
@@ -131,6 +133,10 @@ public class MessageLocalizationApiTests : IAsyncLifetime
         new object[] { "GET", "/probe/permission", null!, true, 403, "forbidden", "You do not have permission for this action.", ForbiddenException.DefaultMessage },
         new object[] { "GET", "/probe/permission", null!, false, 401, "unauthorized", "Not authenticated.", UnauthorizedException.DefaultMessage },
         new object[] { "GET", "/probe/module", null!, false, 403, "module_disabled", "The 'WMS' module is not enabled for this company.", "El módulo 'WMS' no está habilitado para esta compañía." },
+        // Los dos «sitios parciales» de F1: el 422 de ReappearedOrderService con el mensaje del escaneo Outbound (route.Message) y el
+        // 400 de la vista previa de avisos con el motivo de omisión del proveedor (content.SkipReason). El middleware los traduce.
+        new object[] { "POST", "/probe/scan-route", null!, false, 422, "status_rule", "The postal code or town belongs to several zones (Z1, Z2); it is left unassigned.", "El código postal o pueblo pertenece a varias zonas (Z1, Z2); queda sin asignar." },
+        new object[] { "POST", "/probe/skip-reason", null!, false, 400, "validation", "Sales order OV-00012 was cancelled before the notice was sent.", "La orden OV-00012 se canceló antes de enviar el aviso." },
     };
 
     [Theory]
@@ -208,4 +214,20 @@ public sealed class LocalizationProbeController : ControllerBase
 
     [HttpGet("module")]
     public IActionResult ModuleProbe() => throw new ModuleDisabledException("WMS");
+
+    /// <summary>Como ReappearedOrderService: <c>throw new StatusRuleException(route.Message)</c> con el mensaje (en español) del escaneo.</summary>
+    [HttpPost("scan-route")]
+    public IActionResult ScanRouteProbe()
+    {
+        var decision = OutboundScanRules.Decide(new ScanFacts(1, null, "O-1", null, null, new ScanZone(null, true, new[] { "Z2", "Z1" }), null, new DateOnly(2026, 12, 2)));
+        throw new StatusRuleException(decision.Message);
+    }
+
+    /// <summary>Como la vista previa de avisos: <c>throw new ValidationException("reference", content.SkipReason)</c>.</summary>
+    [HttpPost("skip-reason")]
+    public IActionResult SkipReasonProbe()
+    {
+        var content = NotificationContent.Skip(SalesOrderEmailContent.CancelledReason("OV-00012"));
+        throw new ValidationException("reference", content.SkipReason!);
+    }
 }

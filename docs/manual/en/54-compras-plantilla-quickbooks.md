@@ -2,7 +2,7 @@
 
 <!-- kemi:staff -->
 
-> **English edition.** Translation of the Spanish chapter [`../54-compras-plantilla-quickbooks.md`](../54-compras-plantilla-quickbooks.md) (Batch 246, 2026-11-25). The Spanish manual is the reference. **The API returns its error messages in Spanish only**, so the messages below are quoted in Spanish (exactly as the software shows them) with their meaning in English. Interface labels use the English text of the screens.
+> **English edition.** Translation of the Spanish chapter [`../54-compras-plantilla-quickbooks.md`](../54-compras-plantilla-quickbooks.md) (Batch 246, 2026-11-25). The Spanish manual is the reference. **The API answers its error messages in the language of the screen** (Spanish by default; English when the interface is in English). The messages below are quoted in Spanish, the text the system keeps as the key of each message (the error `code` never changes), with their English meaning; the English wording on screen may differ slightly. Interface labels use the English text of the screens.
 
 Batch 246 (2026-11-25). Two new things in **Purchases**:
 

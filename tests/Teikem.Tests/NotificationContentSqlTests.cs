@@ -406,7 +406,7 @@ public sealed class NotificationContentSqlTests(NotificationSqlFixture fx) : ICl
 
     // ---- servicio de reglas ----
 
-    private (NotificationRuleService Svc, TeikemDbContext Db) Service(int userId, FakeEmailSender email, FakeContentProvider? provider)
+    private (NotificationRuleService Svc, TeikemDbContext Db) Service(int userId, FakeEmailSender email, FakeContentProvider? provider, IMessageLocalizer? localizer = null)
     {
         var db = fx.NewDb(A, userId);
         var ctx = db.TenantForTest();
@@ -414,7 +414,7 @@ public sealed class NotificationContentSqlTests(NotificationSqlFixture fx) : ICl
         var senders = new INotificationChannelSender[] { email, new AppChannelSender(db), new SmsChannelSender(), new PushChannelSender() };
         var svc = new NotificationRuleService(db, ctx, Catalog, senders, new NotificationPublisher(db, ctx, Catalog),
             provider is null ? null : new INotificationContentProvider[] { provider },
-            new PermissionService(db, ctx, cache, null!, new ReceivingNullSecurityEventWriter()), new ModuleService(db, ctx, cache));
+            new PermissionService(db, ctx, cache, null!, new ReceivingNullSecurityEventWriter()), new ModuleService(db, ctx, cache), localizer);
         return (svc, db);
     }
 
@@ -646,4 +646,43 @@ public sealed class NotificationContentSqlTests(NotificationSqlFixture fx) : ICl
         Assert.Equal(("SKIPPED", Cancelled), (skipped.Status, skipped.Message));
         Assert.Equal(count, email.Sent.Count);
     }
+
+    /// <summary>
+    /// Mensajes bilingües: el motivo de omisión y el resultado del canal de «Enviar prueba» viajan en el DTO (no en una excepción) y
+    /// salen en el idioma de la petición (TenantContext.Lang): en español, idénticos a hoy; en inglés, traducidos; sin traducción, en español.
+    /// </summary>
+    [SqlServerFact]
+    public async Task The_test_send_result_comes_back_in_the_language_of_the_request()
+    {
+        var admin = await UserAsync(A, $"admin{NextId()}@a.com");
+        await GrantAsync(admin, "sales.view");
+        await EnableModuleAsync("SALES_ORDERS");
+        var email = new FakeEmailSender();
+        var provider = new FakeContentProvider();
+        var (svc, db) = Service(admin, email, provider, new Teikem.Infrastructure.Localization.MessageLocalizer());
+        await using var _ = db;
+        var ctx = (TenantContext)db.TenantForTest();
+        var rule = await svc.CreateRuleAsync(new NotificationRuleRequest(CtxEventProvider.Code, "Prueba idioma " + NextId()), default);
+
+        // motivo de omisión del proveedor (NotificationContent.Skip)
+        provider.SkipReason = Cancelled;
+        ctx.Lang = "es";
+        Assert.Equal(("SKIPPED", Cancelled), Pair(await svc.TestAsync(rule.PublicId, new NotificationTestRequest("EMAIL", "N-REAL"), default)));
+        ctx.Lang = "en";
+        Assert.Equal(("SKIPPED", "Sales order OV-00012 was cancelled before the notice was sent."),
+            Pair(await svc.TestAsync(rule.PublicId, new NotificationTestRequest("EMAIL", "N-REAL"), default)));
+        provider.SkipReason = "Motivo de prueba que no está en el diccionario.";
+        Assert.Equal(("SKIPPED", "Motivo de prueba que no está en el diccionario."),
+            Pair(await svc.TestAsync(rule.PublicId, new NotificationTestRequest("EMAIL", "N-REAL"), default)));
+
+        // resultado del canal (SendOutcome.Skipped): SMS sin proveedor
+        provider.SkipReason = null;
+        ctx.Lang = "es";
+        Assert.Equal(("SKIPPED", "El canal SMS todavía no está configurado en Teikem."), Pair(await svc.TestAsync(rule.PublicId, new NotificationTestRequest("SMS"), default)));
+        ctx.Lang = "en";
+        Assert.Equal(("SKIPPED", "The SMS channel is not configured in Teikem yet."), Pair(await svc.TestAsync(rule.PublicId, new NotificationTestRequest("SMS"), default)));
+        Assert.Equal(("SENT", (string?)null), Pair(await svc.TestAsync(rule.PublicId, new NotificationTestRequest("EMAIL"), default)));
+    }
+
+    private static (string, string?) Pair(NotificationTestResultDto r) => (r.Status, r.Message);
 }

@@ -36,14 +36,30 @@ public sealed class OutboundScanService(
     StatusService statuses,
     OrderReadService orders,
     RouteWriter writer,
-    ITenantClock? clock = null)
+    ITenantClock? clock = null,
+    IMessageLocalizer? localizer = null)
 {
     private readonly ITenantClock _clock = clock ?? TenantClock.Default;
 
     /// <summary>Intentos de asignación ante un 409 sin ruta vigente visible (p. ej. choque de RowVersion en una carrera).</summary>
     private const int MaxAssignAttempts = 2;
 
+    /// <summary>
+    /// El escaneo de la pantalla (POST /scan/outbound): el resultado con su <c>Message</c> en el idioma de la petición
+    /// (<c>TenantContext.Lang</c>; mensajes bilingües). Quien arma su propio texto con el mensaje o lo lanza en una excepción usa
+    /// <see cref="ScanInSpanishAsync"/>: así no se mezclan idiomas y el middleware traduce la excepción entera.
+    /// </summary>
     public async Task<OutboundScanResultDto> ScanAsync(OutboundScanRequest? req, CancellationToken ct)
+    {
+        var result = await ScanInSpanishAsync(req, ct);
+        return localizer is null ? result : result with { Message = localizer.Localize(result.Message, tenant.Lang) };
+    }
+
+    /// <summary>
+    /// El mismo escaneo con el <c>Message</c> en español (la llave del traductor), para los servicios que lo usan por dentro:
+    /// ReappearedOrderService lo lanza en un 422 (lo traduce el middleware) y ScanActionService lo junta con sus propios textos.
+    /// </summary>
+    public async Task<OutboundScanResultDto> ScanInSpanishAsync(OutboundScanRequest? req, CancellationToken ct)
     {
         if (tenant.TenantId is null) throw new ForbiddenException("No hay tenant activo en la sesión.");
 

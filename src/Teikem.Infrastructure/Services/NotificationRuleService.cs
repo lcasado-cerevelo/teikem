@@ -35,7 +35,8 @@ public sealed class NotificationRuleService(
     INotificationPublisher publisher,
     IEnumerable<INotificationContentProvider>? contentProviders = null,
     PermissionService? permissions = null,
-    ModuleService? modules = null)
+    ModuleService? modules = null,
+    IMessageLocalizer? localizer = null)
 {
     private readonly Dictionary<string, INotificationChannelSender> _senders = senders.ToDictionary(s => s.Channel, StringComparer.Ordinal);
     private readonly IReadOnlyList<INotificationContentProvider> _providers = contentProviders?.ToList() ?? new List<INotificationContentProvider>();
@@ -133,7 +134,8 @@ public sealed class NotificationRuleService(
         var company = await db.Tenants.AsNoTracking().IgnoreQueryFilters().Where(x => x.TenantId == rule.TenantId).Select(x => x.Name).SingleAsync(ct);
         var lang = t.Lang;
         var (values, content, _) = await ContentForAsync(rule.TenantId, def, req.Reference, NotificationAudience.Staff, lang, ct);
-        if (content?.SkipReason is { } skip) return new NotificationTestResultDto(channel, NotificationLogStatuses.Skipped, skip);
+        // Mensajes bilingües: el motivo de omisión y el resultado del canal los lee quien pide la prueba → idioma de su pantalla
+        if (content?.SkipReason is { } skip) return new NotificationTestResultDto(channel, NotificationLogStatuses.Skipped, Localize(skip, lang));
         var r = Build(def, channel, NotificationRules.Pick(row.SubjectJson, lang), NotificationRules.Pick(row.BodyJson, lang), values, content);
         var sender = _senders[channel];
         SendOutcome outcome;
@@ -144,8 +146,14 @@ public sealed class NotificationRuleService(
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
         catch (Exception ex) { outcome = SendOutcome.Failed(ex.Message); }
-        return new NotificationTestResultDto(channel, outcome.Status, outcome.Message);
+        return new NotificationTestResultDto(channel, outcome.Status, outcome.Message is null ? null : Localize(outcome.Message, lang));
     }
+
+    /// <summary>
+    /// Traduce al idioma de la petición un texto en español que va en un DTO (no en una excepción, que la traduce el middleware).
+    /// Sin traductor (pruebas que arman el servicio a mano) o en español, el texto queda igual; sin traducción, en español.
+    /// </summary>
+    private string Localize(string message, string lang) => localizer is null ? message : localizer.Localize(message, lang);
 
     /// <summary>
     /// Lote 243 — vista previa de un aviso: el asunto, el texto, el HTML (en EMAIL) y los adjuntos tal como llegarían, para la Audience

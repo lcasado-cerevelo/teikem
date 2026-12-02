@@ -2540,7 +2540,7 @@ A **kit** is a product made of other products (for example, “Cleaning kit” =
 
 > **Captures pending (Batches 231 and 232).** The product record and editor captures in [F6](frontend/f6-almacen-e-inventario.md) predate these batches: they do not show the question “Is what you are creating a kit?”, the kit composition, the “Assemblies” tab or its “Assemble kits” and “Disassemble” windows. They have to be retaken with the Playwright walkthrough. There is no capture of “Use a previous kit” either ([47 §4.4](47-precios-y-ofertas.md#44-offer-kits-and-the-library-batch-231)).
 
-> **About the messages.** The API returns its messages in Spanish. The tables below give the exact Spanish text (what you will see or find in a log) and its English meaning.
+> **About the messages.** The API answers its messages in the language of the screen. The tables below give the exact Spanish text (the key of each message, and what an older log may hold) and its English meaning.
 
 ### 8b.1 Two kinds of kit, who can and where
 

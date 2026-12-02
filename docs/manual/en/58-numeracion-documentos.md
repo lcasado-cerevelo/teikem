@@ -2,7 +2,7 @@
 
 <!-- kemi:staff -->
 
-> **English edition.** Translation of the Spanish chapter [`../58-numeracion-documentos.md`](../58-numeracion-documentos.md) (Batches 250 to 253, 2026-12-02). The Spanish manual is the reference. **The API returns its error messages in Spanish only, also with the interface in English**: they are quoted here exactly as the server sends them, with a translation in parentheses. Screen names follow `en.json`.
+> **English edition.** Translation of the Spanish chapter [`../58-numeracion-documentos.md`](../58-numeracion-documentos.md) (Batches 250 to 253, 2026-12-02). The Spanish manual is the reference. **The API answers its error messages in the language of the screen** (Spanish by default; English when the interface is in English). The messages below are quoted in Spanish, the text the system keeps as the key of each message (the error `code` never changes), with their English meaning; the English wording on screen may differ slightly. Screen names follow `en.json`.
 
 Batches 250 to 253 (2026-12-02). Each company decides **what the number of its documents looks like** (purchase order, sales order, receipt, arrival notice, invoice, route, claim…) in one place: **System → Tenant settings → «Numbering» tab**. The pattern can carry the date and time, the client code and the consignee code, and the sequence can go back to 1 every year, month or day. The per-client numbers (shipment and client invoice) have a company pattern and, besides, each client's own format on its record.
 
@@ -227,7 +227,7 @@ The waybill (the **conduce**, the one with the shipment's barcode) is **not conf
 
 ## 10. Exact error messages
 
-All messages come from the server **in Spanish**, also with the interface in English. 400 = `ValidationException` (with the field), 404 = not found, 409 = conflict, 422 = business rule. The English translation is given in parentheses.
+All messages come from the server **in the language of the screen** (Spanish by default, English when the interface is in English); they are quoted here in Spanish, which is the key of each message. 400 = `ValidationException` (with the field), 404 = not found, 409 = conflict, 422 = business rule. The English translation is given in parentheses.
 
 ### «Numbering» tab of the company
 
