@@ -551,6 +551,71 @@ BEGIN
     THROW 51009, @msg, 1;
 END
 
+-- ---------------------------------------------------------------------------------------------------------------------
+-- T. Tarifa de envío para poder EMPACAR (el empaque crea un envío y lo cotiza con el contrato vigente del cliente).
+--    A cada cliente de la prueba que no tenga un contrato vigente hoy se le crea el contrato «PRUEBA-TARIFA-<id>», activo,
+--    con una tarifa fija de $10.00 por envío para servicio STANDARD y paquete BOX (los predeterminados). Sin ella, empacar
+--    responde «No hay tarifa vigente para STANDARD/BOX…». Si el cliente ya tiene contrato vigente, no se toca.
+-- ---------------------------------------------------------------------------------------------------------------------
+DECLARE @CtActivo INT = (SELECT TOP 1 StatusCodeId FROM dbo.StatusCode WHERE Entity = N'ContractStatus' AND InternalCode = N'ACTIVE');
+DECLARE @RcBase   INT = (SELECT TOP 1 LookupCodeId FROM dbo.LookupCode WHERE Entity = N'RateComponentType' AND InternalCode = N'BASE_FREIGHT' AND TenantId IS NULL);
+DECLARE @RbEnvio  INT = (SELECT TOP 1 LookupCodeId FROM dbo.LookupCode WHERE Entity = N'RateBasis' AND InternalCode = N'PER_SHIPMENT' AND TenantId IS NULL);
+DECLARE @PmFijo   INT = (SELECT TOP 1 LookupCodeId FROM dbo.LookupCode WHERE Entity = N'PricingMode' AND InternalCode = N'FIXED' AND TenantId IS NULL);
+DECLARE @StStd    INT = (SELECT TOP 1 LookupCodeId FROM dbo.LookupCode WHERE Entity = N'ServiceType' AND InternalCode = N'STANDARD' AND TenantId IS NULL);
+DECLARE @PtBox    INT = (SELECT TOP 1 LookupCodeId FROM dbo.LookupCode WHERE Entity = N'PackageType' AND InternalCode = N'BOX' AND TenantId IS NULL);
+IF @CtActivo IS NULL OR @RcBase IS NULL OR @RbEnvio IS NULL OR @PmFijo IS NULL OR @StStd IS NULL OR @PtBox IS NULL
+    THROW 51020, N'Falta algún valor de catálogo para la tarifa de prueba (ContractStatus ACTIVE, BASE_FREIGHT, PER_SHIPMENT, FIXED, STANDARD, BOX). Corra db-update antes. No se tocó nada.', 1;
+DECLARE @HoyTarifa DATE = CAST(@Ahora AS DATE), @DesdeTarifa DATE = DATEFROMPARTS(YEAR(@Ahora), 1, 1);
+INSERT dbo.Contract (TenantId, ClientId, ContractNumber, Title, StartDate, EndDate, StatusCodeId, AutoRenew, IsActive, BillPerService)
+SELECT @TenantId, c.ClientId, N'PRUEBA-TARIFA-' + CAST(c.ClientId AS NVARCHAR(12)), N'PRUEBA: tarifa para empacar', @DesdeTarifa, NULL, @CtActivo, 0, 1, 1
+  FROM dbo.Client c
+ WHERE c.TenantId = @TenantId AND c.IsActive = 1 AND c.Name LIKE N'PRUEBA-%'
+   AND NOT EXISTS (SELECT 1 FROM dbo.Contract k WHERE k.TenantId = @TenantId AND k.ClientId = c.ClientId AND k.IsActive = 1 AND k.StatusCodeId = @CtActivo
+                      AND k.StartDate <= @HoyTarifa AND (k.EndDate IS NULL OR k.EndDate >= @HoyTarifa));
+DECLARE @ContratosPrueba INT = @@ROWCOUNT;
+INSERT dbo.RateComponent (TenantId, ContractId, ComponentTypeLookupId, BasisLookupId, ServiceTypeLookupId, PackageTypeLookupId, PricingModeLookupId, FlatAmount, EffectiveFrom, IsActive)
+SELECT @TenantId, k.ContractId, @RcBase, @RbEnvio, @StStd, @PtBox, @PmFijo, 10.00, k.StartDate, 1
+  FROM dbo.Contract k
+ WHERE k.TenantId = @TenantId AND k.ContractNumber LIKE N'PRUEBA-TARIFA-%'
+   AND NOT EXISTS (SELECT 1 FROM dbo.RateComponent rc WHERE rc.ContractId = k.ContractId AND rc.ComponentTypeLookupId = @RcBase
+                      AND rc.ServiceTypeLookupId = @StStd AND rc.PackageTypeLookupId = @PtBox AND rc.IsActive = 1);
+PRINT N'Tarifa de prueba para empacar: ' + CAST(@ContratosPrueba AS NVARCHAR(12)) + N' contratos PRUEBA-TARIFA creados en esta corrida.';
+
+-- ---------------------------------------------------------------------------------------------------------------------
+-- I. Tasa de IVU. Sin ninguna tasa y sin tasa por omisión no se puede guardar una venta gravable («Escoja la tasa por omisión
+--    en Impuestos → Reglas.»). Si la compañía NO tiene ninguna tasa, se crea «IVU» (Estatal 10.5 % + Municipal 1 % = 11.5 %,
+--    vigente desde el 1 de enero) y se deja por omisión. Si ya tiene tasas, no se toca ninguna; si no tiene tasa por omisión,
+--    solo se escoge «IVU» cuando existe.
+-- ---------------------------------------------------------------------------------------------------------------------
+DECLARE @IvuCreada BIT = 0;
+IF NOT EXISTS (SELECT 1 FROM dbo.TaxRate WHERE TenantId = @TenantId)
+BEGIN
+    INSERT dbo.TaxRate (TenantId, Code, Name, [Percent], EffectiveFrom) VALUES (@TenantId, N'IVU', N'IVU', 11.5, DATEFROMPARTS(YEAR(@Ahora), 1, 1));
+    DECLARE @IvuId INT = SCOPE_IDENTITY();
+    INSERT dbo.TaxRateComponent (TenantId, TaxRateId, Code, Name, [Percent], SortOrder) VALUES
+        (@TenantId, @IvuId, N'STATE', N'Estatal', 10.5, 0), (@TenantId, @IvuId, N'CITY', N'Municipal', 1, 1);
+    SET @IvuCreada = 1;
+END
+IF NOT EXISTS (SELECT 1 FROM dbo.TenantTaxSetting WHERE TenantId = @TenantId)
+   AND EXISTS (SELECT 1 FROM dbo.TaxRate WHERE TenantId = @TenantId AND Code = N'IVU')
+    INSERT dbo.TenantTaxSetting (TenantId, PricesIncludeTax, RoundingMode, DefaultRateCode) VALUES (@TenantId, 0, N'LINE', N'IVU');
+ELSE
+    UPDATE dbo.TenantTaxSetting SET DefaultRateCode = N'IVU', UpdatedAtUtc = @Ahora
+     WHERE TenantId = @TenantId AND DefaultRateCode IS NULL AND EXISTS (SELECT 1 FROM dbo.TaxRate WHERE TenantId = @TenantId AND Code = N'IVU');
+PRINT N'Tasa de IVU: ' + CASE WHEN @IvuCreada = 1 THEN N'se creó «IVU» (10.5 % + 1 %) y quedó por omisión.' ELSE N'la compañía ya tenía tasas; no se tocó ninguna.' END;
+
+-- ---------------------------------------------------------------------------------------------------------------------
+-- L. Términos de uso aceptados por los usuarios de prueba (si no, el API responde 403 «legal_acceptance_required» a todo
+--    hasta que cada uno los acepte en pantalla). Se deja aceptada la versión vigente: la más reciente que ya aceptó alguien
+--    en esta base (si nadie ha aceptado ninguna, 2026-10-21.1). Solo para los usuarios teikem+prueba-*.
+-- ---------------------------------------------------------------------------------------------------------------------
+DECLARE @VerLegal NVARCHAR(40) = ISNULL((SELECT TOP 1 Version FROM dbo.LegalAcceptance ORDER BY AcceptedAtUtc DESC), N'2026-10-21.1');
+INSERT dbo.LegalAcceptance (UserId, Version, Lang, IpAddress, UserAgent, AcceptedAtUtc)
+SELECT u.UserId, @VerLegal, N'es', NULL, N'script de datos de prueba', @Ahora FROM #Usuarios u
+ WHERE NOT EXISTS (SELECT 1 FROM dbo.LegalAcceptance l WHERE l.UserId = u.UserId AND l.Version = @VerLegal);
+DECLARE @NUsuariosLegal INT = (SELECT COUNT(*) FROM #Usuarios);
+PRINT N'Términos de uso: aceptados (versión ' + @VerLegal + N') para ' + CAST(@NUsuariosLegal AS NVARCHAR(12)) + N' usuarios de prueba.';
+
 COMMIT;
 
 -- ---------------------------------------------------------------------------------------------------------------------

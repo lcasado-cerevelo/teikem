@@ -66,7 +66,7 @@ sqlcmd -S "localhost,1433" -E -C -f 65001 -b -d Teikem -i scripts\pruebas\prepar
 |---|---|
 | Ambiente | La base de pruebas: desarrollo local o `https://test.advancelogisticspr.com`. En TEST, verifica que la cinta de color/etiqueta del ambiente diga TEST. |
 | Compañía y módulo | **Advance Depot**, con el módulo **Inventario por lote y serie** (`WMS_LOTSERIAL`) encendido. Los cuatro usuarios son miembros **solo** de Advance Depot. |
-| Contraseña | Los cuatro usuarios usan **la misma contraseña genérica**: `Prueba-Teikem-2026!` (la misma de los usuarios `PRUEBA` del libreto de Solutions). **Segundo paso (MFA):** en TEST y staging (expuestos a internet) la compañía lo exige: la primera vez que entra cada usuario, el sistema le muestra el código QR para configurarlo en su aplicación autenticadora, y desde ahí entra con contraseña + código (lo deja así `scripts/pruebas/mfa-reiniciar.sql`, que se corre en ese ambiente después de restaurar la base). En desarrollo local, con `scripts/pruebas/mfa-apagar.sql`, se entra solo con la contraseña. La primera vez que entra cada usuario, el sistema pide aceptar la política de privacidad y los términos de uso: acéptalos para seguir. |
+| Contraseña | Los cuatro usuarios usan **la misma contraseña genérica**: `Prueba-Teikem-2026!` (la misma de los usuarios `PRUEBA` del libreto de Solutions). **Segundo paso (MFA):** en TEST y staging (expuestos a internet) la compañía lo exige: la primera vez que entra cada usuario, el sistema le muestra el código QR para configurarlo en su aplicación autenticadora, y desde ahí entra con contraseña + código (lo deja así `scripts/pruebas/mfa-reiniciar.sql`, que se corre en ese ambiente después de restaurar la base). En desarrollo local, con `scripts/pruebas/mfa-apagar.sql`, se entra solo con la contraseña. El sistema pide aceptar la política de privacidad y los términos de uso la primera vez que entra cada usuario, pero el script de datos ya los deja aceptados para los cuatro usuarios de prueba (versión 2026-10-21.1): **ya no se piden**. Si tu base no se preparó con el script y te los pide, acéptalos para seguir. |
 | PIN del aparato | Supervisor, Operador 1 y Operador 2 usan **el mismo PIN genérico**: `2846`. Ya está puesto por el script; no hay que definirlo en **Mi cuenta**. |
 | Roles | Los dos roles `PRUEBA` los crea el script con los permisos de la sección 1.2. Los roles reales de la compañía **no se tocan**. |
 | Aparatos | Idealmente **dos aparatos** (uno por operador); si solo hay uno, se alternan cerrando sesión y entrando con el otro nombre (el aparato se bloquea con **Bloquear**). |
@@ -180,7 +180,7 @@ Todos deben ser **del mismo cliente dueño** y **sin lote ni serie** (si tienen,
 |---|---|---|---|---|
 | 1.1 | **[Supervisor]** Abre **Almacén → Llegadas y salidas**. | — | Título «Llegadas y salidas», con dos pestañas: «Avisos de llegada» (la primera) y «Avisos de salida». | |
 | 1.2 | **[Supervisor]** Pulsa **Nuevo aviso**. | — | Se abre el modal «Nuevo aviso». | |
-| 1.3 | **[Supervisor]** Intenta **Guardar** con todo vacío. | — | Mensajes: «Elija el almacén.», «Indique el cliente dueño de la mercancía del aviso de llegada.» y «Indique al menos una línea.» No se guarda. | |
+| 1.3 | **[Supervisor]** Intenta **Guardar** con todo vacío. | — | Mensajes: «Elija el almacén.», «Indique el cliente dueño de la mercancía del aviso de llegada.» y «Indique al menos una línea.» No se guarda. **Ojo:** «Elija el almacén.» es un texto del formulario web y solo sale si la compañía tiene más de un almacén activo o no se eligió ninguno; con un solo almacén activo (el caso de esta base) el sistema lo toma solo y ese mensaje no aparece: solo salen los otros dos. | |
 | 1.4 | **[Supervisor]** Llena el encabezado. | Almacén **ALM-DEPOT** · Cliente dueño **AxisCare** · Referencia **PRUEBA-A1** · Llegada esperada: la fecha de hoy | Al elegir el cliente, el selector de producto deja de decir «Elija primero el cliente.» | |
 | 1.5 | **[Supervisor]** En «Líneas», agrega dos líneas con **Agregar línea**. | Línea 1: **P1**, cantidad **15** · Línea 2: **P2**, cantidad **8** | Solo aparecen productos del cliente elegido. El precio unitario se precarga con el costo del producto. | |
 | 1.6 | **[Supervisor]** Prueba la validación de cantidad: escribe **0** en la cantidad de P2 y pulsa **Guardar**. | cantidad 0 | «La cantidad esperada debe ser mayor que cero.» Vuelve a poner **8**. | |
@@ -289,7 +289,7 @@ El resto lo hace el **Operador 1** en la web.
 | 4.1 | **[Operador 1]** Con un solo aviso por recibir, mira el botón **Recibir juntos** (en Recibo o en Llegadas y salidas). | — | (Si solo existe uno) está apagado con el texto «Hace falta al menos dos documentos por recibir…». Con los tres avisos ya creados, está activo. | |
 | 4.2 | **[Operador 1]** Pulsa **Recibir juntos**. | — | Diálogo «Recibir juntos» con una lista de casillas, cada una marcada «Aviso» u «Orden». | |
 | 4.3 | **[Operador 1]** Marca **solo M1**. Pulsa **Recibir juntos (1)**. | — | «Elija al menos dos documentos.» | |
-| 4.4 | **[Operador 1]** Marca **M1, M2 y M3**. Si existe un aviso de **otro cliente** o de **otro almacén**, comprueba que se bloquea. | — | Los de otro dueño dicen «De otro dueño: reciba por separado lo de dueños distintos.»; los de otro almacén, «De otro almacén.» | |
+| 4.4 | **[Operador 1]** Marca **M1, M2 y M3**. **Solo si la compañía tiene otro cliente u otro almacén (no los hay en esta base: Advance Depot tiene solo AxisCare y un almacén, así que este paso no se puede probar aquí).** Si existe un aviso de **otro cliente** o de **otro almacén**, comprueba que se bloquea. | — | Los de otro dueño dicen «De otro dueño: reciba por separado lo de dueños distintos.»; los de otro almacén, «De otro almacén.» | |
 | 4.5 | **[Operador 1]** Escribe Transporte **CAMION-03**, Referencia **CARGA-PRUEBA-1**, Nota «Prueba de recibo conjunto». Pulsa **Recibir juntos (3)**. | — | «Carga RCM-0000N abierta.» Se abre la ficha «Carga recibida» con: Dueño AxisCare · Almacén ALM-DEPOT · Avance «0 de 3 recibos confirmados» · tabla «Recibos (3)». **Anota el RCM.** | |
 | 4.6 | **[Operador 1]** Ve a **Recibo → pestaña Cargas**. | — | La carga aparece con estatus **Abierta**, 3 documentos y «Recibido / esperado». | |
 | 4.7 | **[Operador 1]** En la ficha de la carga, pulsa **Abrir recibo** en la fila de M2. | — | Abre el recibo de M2 con la etiqueta «Carga RCM-…». Está **Descargando**; Recibido = 6. | |
@@ -317,7 +317,7 @@ El resto lo hace el **Operador 1** en la web.
 | 5.6 | **[Operador 1]** Cambia la **Cantidad** a **12**. Toca **Agregar**. | 12 | Sale en «Líneas capturadas»: «12 × 10270KDRSV-1». El renglón del documento muestra ✓ (completo). | |
 | 5.7 | **[Operador 1]** Toca el renglón de P2, cantidad **6**, **Agregar**. | 6 | «Líneas capturadas»: dos líneas. Resumen: «Esperado 18 · Recibido 18 · Dañado 0». | |
 | 5.8 | **[Operador 1]** Prueba «Quitar»: en la línea de P2 toca **Quitar**. | — | Diálogo «¿Quitar esta línea?» / «Se quita 6 {sku} de este recibo. Las demás líneas no cambian.» Toca **Quitar**. Resumen baja a «Recibido 12». Vuelve a agregar P2 × 6. | |
-| 5.9 | **[Operador 1]** Prueba un producto que el aviso **no** trae: escanea/teclea el SKU de otro producto que no esté en N1. | — | «Ese producto ({sku}) no está en {aviso}: solo se recibe lo que dice el documento.» o «No hay un producto con ese código.» No se agrega. | |
+| 5.9 | **[Operador 1]** Prueba un producto que el aviso **no** trae: escanea/teclea el SKU de otro producto que no esté en N1. | — | «Ese producto ({sku}) no está en {aviso}: solo se recibe lo que dice el documento.» o «No hay un producto con ese código.» No se agrega. *Cómo se comporta:* ese rechazo es del aparato; si el mismo producto se mandara directo al servidor, entraría como línea extra del recibo. | |
 | 5.10 | **[Operador 1]** Toca **Confirmar recibo**. | — | Regresa al inicio. Aviso «Recibo enviado a la cola» / «Se guardó en el aparato; se enviará cuando haya señal.» | |
 | 5.11 | **[Operador 1]** En el menú toca **Sincronizar ahora** (si no se envió solo). | — | «Todo enviado.» | |
 | 5.12 | **[Supervisor]** En la **web**, **Recibo**: busca el recibo de N1. | — | Estatus **Completado**. Aviso N1 **Recibida**. Panel «Tareas de acomodo» con P1 × 12 y P2 × 6 **Pendiente**. | |
@@ -372,7 +372,7 @@ El resto lo hace el **Operador 1** en la web.
 | 7.5 | **[Operador 1]** Toca **Confirmar recibo**; **Sincronizar ahora**. | — | Se envía. | |
 | 7.6 | **[Supervisor]** En la web: **Recibo → Cargas**. | — | Aparece una **Carga RCM-…** con 2 documentos (N3 y N4), con los dos recibos **Completado**. Cada recibo lleva la etiqueta «Carga RCM-…». Los avisos N3 y N4 pasan a **Recibida**. | |
 | 7.7 | **[Operador 1]** Acomoda las tareas en el aparato (**Acomodar**). | — | Ambos recibos pasan a **Acomodado**. | |
-| 7.8 | **[Operador 1]** Prueba el rechazo por dueño distinto (solo si tienes un aviso de otro cliente): en **Seleccionar varios** intenta marcar un aviso de otro dueño. | — | El aviso sale atenuado o se rechaza: «Ese documento es de otro dueño que los de esta tanda. Termina los de la tanda para recibirlo.» | |
+| 7.8 | **[Operador 1]** Prueba el rechazo por dueño distinto (**solo si la compañía tiene otro cliente; no hay en esta base, así que aquí no se puede probar**; solo si tienes un aviso de otro cliente): en **Seleccionar varios** intenta marcar un aviso de otro dueño. | — | El aviso sale atenuado o se rechaza: «Ese documento es de otro dueño que los de esta tanda. Termina los de la tanda para recibirlo.» | |
 
 ---
 
@@ -405,9 +405,9 @@ El resto lo hace el **Operador 1** en la web.
 | 8.1 | **[Supervisor]** Crea T1, T2, T3, T4 y T5 en **Llegadas y salidas → Nuevo aviso** (datos de la tabla). | — | Cinco avisos **Esperada**. Anótalos en la hoja 1.5. | |
 | 8.2 | **[Supervisor]** Pulsa **Asignar** en T1 → elige **Operador 1**. En T2 → **Operador 2**. En T5 → **Operador 1**. Deja T3 y T4 **sin asignar**. | — | La columna «Asignado a» de la lista muestra los nombres. T3 y T4 muestran vacío («Sin asignar»). | |
 | 8.3 | **[Supervisor]** Activa el filtro **Solo los asignados a mí**. | — | No aparece ninguno (nada está asignado al supervisor). Desactiva el filtro. | |
-| 8.4 | **[Operador 1]** En el aparato, toca **Sincronizar ahora** y abre **Mis tareas**. | — | «Por recibir (2)»: **T1** y **T5**, con «Llega {fecha}». **No** aparece T2. Botón «Ver lo que nadie tiene asignado (2)» (T3 y T4). | |
-| 8.5 | **[Operador 1]** Toca el mosaico **Recibir**. | — | La tarjeta del menú está pintada en **azul** (hay algo asignado a él). En la lista, T1 y T5 dicen «Asignado a ti». Debajo, «Ver lo que nadie tiene asignado (2)». **T2 no se ve.** | |
-| 8.6 | **[Operador 2]** Cierra la sesión del Operador 1 (**Bloquear**) y entra como Operador 2. **Sincronizar ahora**. Abre **Mis tareas**. | — | «Por recibir (1)»: solo **T2**. **No** aparecen T1 ni T5. «Ver lo que nadie tiene asignado (2)»: T3 y T4. | |
+| 8.4 | **[Operador 1]** En el aparato, toca **Sincronizar ahora** y abre **Mis tareas**. | — | «Por recibir (2)»: **T1** y **T5**, con «Llega {fecha}». **No** aparece T2. Botón «Ver lo que nadie tiene asignado (6)»: T3 y T4, más A3, M4, M5 y N2b, que los libretos 3, 4 y 6 dejaron sin asignar (si cerraste o asignaste alguno antes, el número baja en lo mismo). *Cómo se comporta:* el servidor manda al aparato todos los documentos del almacén; ocultar lo asignado a otros lo hace la app. | |
+| 8.5 | **[Operador 1]** Toca el mosaico **Recibir**. | — | La tarjeta del menú está pintada en **azul** (hay algo asignado a él). En la lista, T1 y T5 dicen «Asignado a ti». Debajo, «Ver lo que nadie tiene asignado (6)» (T3, T4 y los cuatro que dejaron los libretos 3, 4 y 6). **T2 no se ve.** | |
+| 8.6 | **[Operador 2]** Cierra la sesión del Operador 1 (**Bloquear**) y entra como Operador 2. **Sincronizar ahora**. Abre **Mis tareas**. | — | «Por recibir (1)»: solo **T2**. **No** aparecen T1 ni T5. «Ver lo que nadie tiene asignado (6)»: T3 y T4, más A3, M4, M5 y N2b. | |
 | 8.7 | **[Supervisor]** En el aparato (como Supervisor): **Mis tareas**. | — | Aparece la sección «**Ver lo asignado a otras personas ({n})**» con T1, T2 y T5, cada una con «Asignado a: {nombre}». (Solo existe porque el supervisor tiene el permiso de «ver todo».) | |
 | 8.8 | **[Operador 1]** (comprobación negativa) Vuelve a **Mis tareas** como Operador 1. | — | **No** aparece «Ver lo asignado a otras personas» ni el botón **Reasignar**. | |
 
@@ -415,10 +415,10 @@ El resto lo hace el **Operador 1** en la web.
 
 | # | Qué haces | Datos | Resultado esperado | ✔/✘ |
 |---|---|---|---|---|
-| 8.9 | **[Operador 2]** En **Mis tareas** → «Ver lo que nadie tiene asignado (2)». | — | Ayuda: «Cualquiera puede tomarlos. Al tomar uno, queda asignado a ti.» Cada fila tiene el botón **Tomar**. | |
-| 8.10 | **[Operador 2]** Toca **Tomar** en **T3**. | — | T3 pasa a «Por recibir» de Operador 2 («Asignado a ti»). «Ver lo que nadie tiene asignado» baja a (1): queda T4. | |
+| 8.9 | **[Operador 2]** En **Mis tareas** → «Ver lo que nadie tiene asignado (6)». | — | Ayuda: «Cualquiera puede tomarlos. Al tomar uno, queda asignado a ti.» Cada fila tiene el botón **Tomar**. | |
+| 8.10 | **[Operador 2]** Toca **Tomar** en **T3**. | — | T3 pasa a «Por recibir» de Operador 2 («Asignado a ti»). «Ver lo que nadie tiene asignado» baja a (5): queda T4 (y A3, M4, M5 y N2b). | |
 | 8.11 | **[Supervisor]** En la web, mira **T3** en la lista de avisos. | — | La columna «Asignado a» muestra al **Operador 2**. | |
-| 8.12 | **[Operador 1]** Sincroniza y abre **Mis tareas** otra vez. | — | **No** se ve T3 (ahora es del Operador 2). «Ver lo que nadie tiene asignado (1)»: solo T4. | |
+| 8.12 | **[Operador 1]** Sincroniza y abre **Mis tareas** otra vez. | — | **No** se ve T3 (ahora es del Operador 2). «Ver lo que nadie tiene asignado (5)»: T4, A3, M4, M5 y N2b (T3 ya no). | |
 | 8.13 | **[Operador 2]** Intenta **Tomar** un documento que **ya** tomó otra persona (hazlo sin sincronizar, con la lista vieja en pantalla: en el aparato del Operador 1 toma T4 y, en el del Operador 2, toca **Tomar** en T4 sin haber actualizado la lista). | — | El sistema responde: «Ese documento ya está asignado a otra persona; pídale a un supervisor que lo reasigne.» (409). Esto prueba que dos operadores **no pueden quedarse con el mismo documento**. Devuelve T4 a «Sin asignar» con el supervisor (web → **Asignar** → «Sin asignar»). | |
 | 8.14 | **[Operador 2]** Prueba **Tomar** sin señal: pon el aparato en modo avión y toca **Tomar** en otro documento sin asignar. | — | No se puede: «Tomar» exige señal. Quita el modo avión. | |
 
@@ -440,7 +440,7 @@ El resto lo hace el **Operador 1** en la web.
 | # | Qué haces | Datos | Resultado esperado | ✔/✘ |
 |---|---|---|---|---|
 | 8.23 | **[Operador 1]** y **[Operador 2]** al mismo tiempo (cada uno en su aparato o por turnos): el Operador 1 recibe **T1** (P1 × 6) y confirma; el Operador 2 recibe **T3** (P3 × 6) y confirma. Cada uno **Sincroniza ahora**. | P1 × 6 · P3 × 6 | Cada recibo se manda sin interferir con el otro. | |
-| 8.24 | **[Supervisor]** En la web, **Recibo**. | — | Dos recibos nuevos: el de T1 y el de T3, ambos **Completado**. Los avisos T1 y T3 pasan a **Recibida**. En el recibo de T1 las tareas de acomodo están **asignadas al Operador 1**; en el de T3, al **Operador 2** (quedan a nombre de quien confirmó). | |
+| 8.24 | **[Supervisor]** En la web, **Recibo**. | — | Dos recibos nuevos: el de T1 y el de T3, ambos **Completado**. Los avisos T1 y T3 pasan a **Recibida**. En los recibos de T1 y de T3 las tareas de acomodo nacen **sin asignar**: el sistema las asigna a quien las **inicia o completa**, no a quien confirmó el recibo. | |
 
 ### 8E. Dos operadores recibiendo partes del mismo documento
 
@@ -448,7 +448,7 @@ El resto lo hace el **Operador 1** en la web.
 |---|---|---|---|---|
 | 8.25 | **[Operador 1]** Recibe **T5** (P1 × 8): captura **4** y toca **Recibir una parte**. **Sincronizar ahora.** | 4 de 8 | En la web: recibo de T5 en **Descargando**, «Falta 4», «Tanda 1 · 4 u.». | |
 | 8.26 | **[Operador 2]** (T5 está asignado al Operador 1) intenta recibir **T5**: en **Recibir** escribe su número o referencia **PRUEBA-T5**. | — | Según el diseño, **la asignación no bloquea**: puede abrir T5 y ver «Ya recibido de este documento: 4 de 8». **Si el aparato se lo impide, anótalo como hallazgo** (el diseño dice que no debería). | |
-| 8.27 | **[Operador 2]** Si pudo abrirlo: captura **4** y toca **Recibir una parte** (o **Confirmar recibo** si es lo último). **Sincronizar ahora.** | 4 | En la web: «Tanda 2 · 4 u.», Recibido **8**, recibo **Descargando** (si fue «parte») o **Completado** (si fue «Confirmar recibo»). Las tareas de cada tanda quedan a nombre de quien la confirmó. | |
+| 8.27 | **[Operador 2]** Si pudo abrirlo: captura **4** y toca **Recibir una parte** (o **Confirmar recibo** si es lo último). **Sincronizar ahora.** | 4 | En la web: «Tanda 2 · 4 u.», Recibido **8**, recibo **Descargando** (si fue «parte») o **Completado** (si fue «Confirmar recibo»). Las tareas de acomodo de cada tanda nacen **sin asignar** (se asignan a quien las inicia o completa). | |
 
 ### 8F. Repartir las tareas de acomodo entre dos operadores
 
@@ -457,7 +457,7 @@ El resto lo hace el **Operador 1** en la web.
 | # | Qué haces | Datos | Resultado esperado | ✔/✘ |
 |---|---|---|---|---|
 | 8.28 | **[Operador 1]** Recibe **T4** completo en el aparato (3 líneas) y **Confirmar recibo**. **Sincronizar ahora.** | P1 × 5 · P2 × 5 · P3 × 5 | Se envía. | |
-| 8.29 | **[Supervisor]** En la web abre el recibo de T4. Mira «Tareas de acomodo». | — | Tres tareas **Pendiente** (P1, P2, P3). Quedaron a nombre de quien confirmó (Operador 1) o sin asignar, según el diseño; **anota cuál**. | |
+| 8.29 | **[Supervisor]** En la web abre el recibo de T4. Mira «Tareas de acomodo». | — | Tres tareas **Pendiente** (P1, P2, P3). Quedan **sin asignar** (no a nombre de quien confirmó); se asignan al iniciarlas o completarlas. | |
 | 8.30 | **[Supervisor]** Asigna **la tarea de P2** al **Operador 2** (acción **Asignar** de esa tarea) y la de **P3** también al **Operador 2**. Deja **P1** al Operador 1. | — | La columna «Asignada a» muestra a cada uno. (Si la pantalla solo ofrece **Asignar todas**, úsala para el Operador 2 y luego reasigna P1 al Operador 1 con **Asignar** de esa tarea.) | |
 | 8.31 | **[Operador 1]** Sincroniza y toca **Acomodar**. | — | Primero aparece **P1** («Asignada a ti»). Las de P2 y P3 **no** salen (o salen al final como «Asignada a otra persona»). | |
 | 8.32 | **[Operador 2]** Sincroniza y toca **Acomodar**. | — | Aparecen **P2 y P3** («Asignada a ti»). P1 no sale entre las suyas. | |
@@ -477,19 +477,20 @@ El resto lo hace el **Operador 1** en la web.
 | # | Qué haces | Datos | Resultado esperado | ✔/✘ |
 |---|---|---|---|---|
 | 9.1 | **[Supervisor]** Pestaña **Avisos de salida** → **Nuevo aviso de salida**. | — | Modal con Almacén, Cliente dueño, Referencia, Fecha requerida, Destino, Notas y «Productos que se piden». Ayuda: «No se rechaza por falta de existencia: se reserva lo que hay y el resto queda pendiente. Sin precio: no es una venta.» | |
-| 9.2 | **[Supervisor]** Intenta **Guardar** vacío. | — | «Escoja el cliente dueño de la mercancía.» y el error de almacén. No se guarda. | |
+| 9.2 | **[Supervisor]** Intenta **Guardar** vacío. | — | «Escoja el cliente dueño de la mercancía.» y, solo si hay más de un almacén activo o no se eligió ninguno, el error de almacén (es texto del formulario web; con un solo almacén activo el sistema lo toma solo). No se guarda. | |
 | 9.3 | **[Supervisor]** Llena el aviso **S1**. | Almacén **ALM-DEPOT** · Cliente **AxisCare** · Referencia **PRUEBA-S1** · Destino «Cliente de prueba, San Juan» · líneas **P1 × 5**, **P2 × 3** | — | |
 | 9.4 | **[Supervisor]** Guarda. | — | «Aviso de salida SAL-… creado.» En la lista: estatus **Solicitado**, Pedido 8, **Despachado 0**. **Anótalo como S1.** | |
 | 9.5 | **[Supervisor]** Abre la ficha de S1 (clic en la fila). | — | Título «Aviso de salida SAL-…». Columnas Producto, Lote, Pedido, **Reservado**, **Pendiente**, Despachado. Reservado = Pedido (hay existencia); Pendiente = 0. | |
 | 9.6 | **[Supervisor]** Crea el aviso **S2** para ver el pendiente: Referencia **PRUEBA-S2**, línea **P3 × 500** (mucho más de lo que hay). | P3 = 500 | Mensaje «Aviso de salida SAL-… creado; 1 línea(s) con pendiente.» No hay error por falta de existencia. | |
-| 9.7 | **[Supervisor]** Abre S2. | — | **Reservado** = lo que había de P3; **Pendiente** = el resto. La lista de avisos tiene el filtro **Solo con pendiente** (actívalo: aparece S2). | |
+| 9.7 | **[Supervisor]** Abre S2. | — | **Reservado** = lo que había de P3; **Pendiente** = el resto. *Cómo se comporta:* el aviso de salida reserva también mercancía que sigue en la posición de recepción R1 sin acomodar (al bajar la cantidad suelta lo de R1). La lista de avisos tiene el filtro **Solo con pendiente** (actívalo: aparece S2). | |
 | 9.8 | **[Supervisor]** En S2, línea de P3: pulsa **Cambiar cantidad**. | Cantidad pedida **8** | Diálogo «Cambiar la cantidad de {sku}»; mensaje «Cantidad actualizada.» Si había lo suficiente: Pendiente = 0. | |
-| 9.9 | **[Supervisor]** Crea **S3**: Referencia **PRUEBA-S3**, línea **P1 × 1000**. Abre la ficha y pulsa **Cerrar con faltante** en la línea de P1. | — | «La línea de {sku} se cerró con faltante.» La línea muestra la marca «Cerrada». Si el aviso no despachó nada y todas sus líneas se cierran, pasa a **Cancelado**. | |
+| 9.9 | **[Supervisor]** Crea **S3**: Referencia **PRUEBA-S3**, línea **P1 × 1000**. Abre la ficha y pulsa **Cerrar con faltante** en la línea de P1. | — | «La línea de {sku} se cerró con faltante.» La línea muestra la marca «Cerrada». **Ojo:** S3 reserva todo el P1 disponible y, cerrada la línea con faltante, esa reserva se conserva: el aviso sigue **Solicitado** con lo reservado (no pasa a Cancelado) y dejaría sin P1 a los libretos 10 y 11. | |
+| 9.9b | **[Supervisor]** Para liberar el P1, **cancela S3**: **Cancelar aviso** en su fila. | — | «Aviso de salida cancelado.» S3 queda **Cancelado** y su reserva de P1 vuelve a estar disponible. (Alternativa: usar en S3 un producto o una cantidad que no necesites después.) | |
 | 9.10 | **[Supervisor]** Crea **S4**: Referencia **PRUEBA-S4**, línea **P2 × 1**. Pulsa **Cancelar aviso** en su fila. | — | Diálogo «Cancelar el aviso de salida»: «Se cancela el aviso SAL-…: se libera lo que tenía reservado y se borra el pendiente. No se puede deshacer.» Al confirmar: «Aviso de salida cancelado.» Estatus **Cancelado**. | |
 | 9.11 | **[Supervisor]** Asigna **S1** al **Operador 1** (**Asignar** en su fila; el aviso de salida usa el mismo mecanismo que el de llegada). | — | «Asignado a» muestra al Operador 1. | |
 | 9.12 | **[Operador 1]** Despachar desde la web: en S1 pulsa **Despachar**. | — | Ventana «Despachar contra SAL-…»: «Se despachará todo lo reservado: 8 unidades en 2 líneas.» Botón **Despachar todo lo reservado**. Hay también **Ajustar cantidades**. | |
 | 9.13 | **[Operador 1]** Pulsa **Ajustar cantidades**. En P2 escribe **0** (esa línea no sale) y deja P1 en **5**. Pulsa **Despachar**. | P1 = 5 · P2 = 0 | «Despacho … registrado.» (con el número que le asigne el sistema). Estatus de S1: **Despachado parcial**. «Despachado: 5». | |
-| 9.14 | **[Operador 1]** Prueba el límite: vuelve a **Despachar** en S1 → **Ajustar cantidades** → en P2 escribe **4** (hay reservado 3). | P2 = 4 | «No puede despachar más de lo reservado.» | |
+| 9.14 | **[Operador 1]** Prueba el límite: vuelve a **Despachar** en S1 → **Ajustar cantidades** → en P2 escribe **4** (hay reservado 3). | P2 = 4 | Según dónde se haga: el formulario web dice «No puede despachar más de lo reservado.»; el servidor responde 409 «No se puede despachar más de lo reservado de <SKU> (<n>). Reserve primero el pendiente.» (aquí, de P2 con 3 reservados). Cualquiera de los dos es correcto. | |
 | 9.15 | **[Operador 1]** Pon P2 en **3** y despacha. | P2 = 3 | Despacho registrado. S1 pasa a **Despachado**. En la ficha, sección «Despachos» lista los dos despachos. | |
 | 9.16 | **[Supervisor]** En **Recolección y empaque → Por documento**, busca S1. | — | Aparece el aviso con «Sacado 8 de 8» y una o dos recolecciones **EMP-…** enlazadas. | |
 
@@ -517,7 +518,7 @@ El resto lo hace el **Operador 1** en la web.
 | 10.2 | **[Operador 1]** Escribe el número de **S5** (**SAL-…**) y **Aceptar** (o tócalo en la lista). | — | Abre «Despachar aviso de salida». Lista «Falta por sacar» con P1 y P2. | |
 | 10.3 | **[Operador 1]** Toca el renglón de P1 (o escanea / teclea su SKU en «Producto a sacar»). | — | Pide «Posición de donde sacas», mostrando la posición que reservó el sistema. | |
 | 10.4 | **[Operador 1]** Escanea (o teclea) esa posición. | — | «Reservado: 4. Cantidad que sacas:» | |
-| 10.5 | **[Operador 1]** Prueba el límite: escribe **9**. | 9 | «No puedes sacar más de lo reservado (4).» | |
+| 10.5 | **[Operador 1]** Prueba el límite: escribe **9**. | 9 | Según dónde se haga: el aparato dice «No puedes sacar más de lo reservado (4).»; el servidor responde «No se puede despachar más de lo reservado de <SKU> (<n>). Reserve primero el pendiente.» Cualquiera de los dos es correcto. | |
 | 10.6 | **[Operador 1]** Escribe **4**. | 4 | La línea queda en «Ya sacado» (con «Toca para deshacer»). | |
 | 10.7 | **[Operador 1]** Repite con P2: posición y cantidad **2**. | 2 | «Listo: no quedan más posiciones. Toca Terminar.» | |
 | 10.8 | **[Operador 1]** Toca **Terminar**. | — | Título «Terminar SAL-…», «2 posiciones · 6 piezas» y la ayuda «Se descuenta del inventario y se registra el despacho contra el aviso. Lo que no saques queda reservado.» | |
@@ -537,7 +538,7 @@ El resto lo hace el **Operador 1** en la web.
 | # | Qué haces | Datos | Resultado esperado | ✔/✘ |
 |---|---|---|---|---|
 | 10.14 | **[Operador 1]** En **Despacho**, toca **Seleccionar varios**. | — | Ayuda: «Toca los avisos y las órdenes de venta que salen juntos (mínimo 2, del mismo cliente). Se recoge todo en una sola ruta y queda una recolección maestra con un solo envío.» | |
-| 10.15 | **[Operador 1]** Marca **S7** y **S8**. | — | Los dos marcados. (Uno de otro cliente saldría atenuado: «Es de otro cliente: una recolección maestra es de un solo cliente.») Botón **Despachar 2 seleccionados**. | |
+| 10.15 | **[Operador 1]** Marca **S7** y **S8**. | — | Los dos marcados. (Uno de otro cliente saldría atenuado: «Es de otro cliente: una recolección maestra es de un solo cliente.» **Solo si la compañía tiene otro cliente; no hay en esta base, así que esa parte no se puede probar aquí.**) Botón **Despachar 2 seleccionados**. | |
 | 10.16 | **[Operador 1]** Toca **Despachar 2 seleccionados**. | — | Banner «Recolección maestra · AxisCare». «Producto a sacar» sirve para cualquiera de los dos avisos. | |
 | 10.17 | **[Operador 1]** Saca P2 × 3 (de S7) y P3 × 2 (de S8), cada uno escaneando producto, posición y cantidad. | — | Las líneas se marcan «Ya sacado». | |
 | 10.18 | **[Operador 1]** Toca **Terminar** → **Despachar**. | — | «Recolección maestra … enviada.» (con señal). **Sincronizar ahora.** | |
@@ -572,16 +573,16 @@ El resto lo hace el **Operador 1** en la web.
 | 11.5 | **[Operador 1]** Ve a la vista **Por movimiento**. | — | E1 aparece con su producto, cantidad y de qué posición salió. | |
 | 11.6 | **[Operador 1]** Prueba un error: nueva recolección sin líneas, pulsa **Recolectar**. | — | «Indique al menos una línea a recolectar.» | |
 | 11.7 | **[Operador 1]** Prueba existencia insuficiente: **P1 × 99999**. | — | «Inventario insuficiente de {sku} en {posición}: disponible …, solicitado 99999.» | |
-| 11.8 | **[Operador 1]** Prueba dos dueños: agrega P1 y un producto de **otro cliente** en la misma recolección. | — | «Una recolección solo puede tener productos de un mismo dueño.» | |
+| 11.8 | **[Operador 1]** Prueba dos dueños: agrega P1 y un producto de **otro dueño** en la misma recolección (en esta base solo hay un cliente, así que se mezcla P1 con el producto `LABEL`, que es propio de la compañía). | — | Error 400: «Una recolección solo puede tener productos de un mismo dueño.» | |
 | 11.9 | **[Supervisor]** **Empacar** E1: en su fila (o ficha) pulsa **Empacar**. | — | Modal «Empacar EMP-…» con: Cliente del envío, Tipo de servicio, Consignatario («Del directorio» / «Nuevo»), Número de envío, Factura del cliente, Paquetes (Tipo, Descripción, Piezas, Peso kg) y Notas. | |
-| 11.10 | **[Supervisor]** Llena el empaque. | Cliente **AxisCare** · un tipo de servicio · un consignatario del directorio · Factura **FAC-PRUEBA-1** · 1 paquete: Piezas **3**, Peso **2** kg | — | |
-| 11.11 | **[Supervisor]** Pulsa **Empacar y crear envío**. | — | «Empacada: se creó el envío {orden}.» E1 pasa a **Empacada**. | |
-| 11.12 | **[Supervisor]** Ve a **Envíos** y busca el envío creado. | — | Existe, con el consignatario y el paquete que pusiste. | |
-| 11.13 | **[Supervisor]** Intenta **Eliminar** E1 (ya empacada). | — | Si el envío ya avanzó de estatus: «La orden de la recolección … ya avanzó a '…'; la recolección ya no se puede eliminar.» Si no avanzó, se elimina y la orden se cancela (requiere el permiso `orders.cancel`). | |
+| 11.10 | **[Supervisor]** Llena el empaque. | Cliente **AxisCare** · un tipo de servicio · un consignatario del directorio (la lista «Del directorio» carga porque el rol Supervisor ya tiene `locations.read`) · **Factura en blanco** (AxisCare no asigna su número de factura: lo asigna Teikem, FAC-…) · 1 paquete: Piezas **3**, Peso **2** kg | Si escribes un texto en Factura, el sistema responde 400 «El número de factura lo asigna Teikem para este cliente; déjelo en blanco.» Déjalo en blanco. | |
+| 11.11 | **[Supervisor]** Pulsa **Empacar y crear envío**. | — | «Empacada: se creó el envío {orden}.» (ORD-…, con su factura FAC-…, asignada por Teikem). E1 pasa a **Empacada**. Funciona porque el script de datos crea el contrato `PRUEBA-TARIFA-<id>` con tarifa fija de $10.00 STANDARD/BOX para AxisCare; sin él respondería 422 «No hay tarifa vigente para STANDARD/BOX; configure la tarifa en el contrato del cliente antes de confirmar.» El Operador (sin `orders.create`) recibe 403 «Falta el permiso 'orders.create'.» | |
+| 11.12 | **[Supervisor]** Ve a **Envíos** y busca el envío creado. | — | Existe (ORD-…, estatus **Sometido**, con su factura FAC-…), con el consignatario y el paquete que pusiste. | |
+| 11.13 | **[Supervisor]** Intenta **Eliminar** E1 (ya empacada). | — | Si el envío ya avanzó de estatus: «La orden de la recolección … ya avanzó a '…'; la recolección ya no se puede eliminar.» Si no avanzó, se elimina la recolección, el inventario regresa y el envío se **da de baja**: queda fuera de la lista de Envíos y su estatus sigue diciendo «Sometido» (**no** queda «Cancelado»). Requiere el permiso `orders.cancel`; el Operador recibe 403 «Falta el permiso 'orders.cancel'.» | |
 | 11.14 | **[Operador 1]** Crea otra recolección **E2**: **P2 × 2** y **no la empaques**. En su fila pulsa **Eliminar**. | — | Diálogo «¿Eliminar la recolección EMP-…? El inventario vuelve a su posición original.» Al confirmar: «Recolección EMP-… eliminada.» El inventario de P2 vuelve a subir en 2. | |
 | 11.15 | **[Supervisor]** **Recolectar juntos**: crea dos avisos de salida del mismo cliente (**S9**: P1 × 1; **S10**: P2 × 1). En **Por documento** pulsa **Recolectar juntos**. | — | Diálogo con la ayuda «Elija los documentos que salen juntos, en un solo envío. Deben ser del mismo cliente…». | |
 | 11.16 | **[Supervisor]** Marca **S9** y **S10**. Pulsa **Recolectar juntos (2)**. | — | «Carga recolectada … creada.» La vista **Cargas** muestra la carga con los dos documentos y sus movimientos («de dónde salió»). | |
-| 11.17 | **[Supervisor]** En la ficha de la carga pulsa **Empacar**. | — | Se arma **un solo envío** para toda la carga. | |
+| 11.17 | **[Supervisor]** En la ficha de la carga pulsa **Empacar**. | — | Se arma **un solo envío** (ORD-…, con una sola factura FAC-…) para toda la carga de varios avisos. | |
 | 11.18 | **[Supervisor]** **Eliminar** otra carga (crea S11 y S12 y recolécalos juntos primero). | — | «Se deshacen todas las recolecciones de …: el inventario vuelve a su posición y cada documento recupera su reserva.» | |
 | 11.19 | **[Operador 1]** Mira la pestaña **Reabasto** (opcional). | — | Lista de tareas de reabasto y el botón «Correr reabasto». | |
 
@@ -609,7 +610,7 @@ El resto lo hace el **Operador 1** en la web.
 
 | Dónde | Cómo provocarlo | Mensaje esperado |
 |---|---|---|
-| Nuevo aviso de llegada | Guardar vacío | «Elija el almacén.» / «Indique el cliente dueño…» / «Indique al menos una línea.» |
+| Nuevo aviso de llegada | Guardar vacío | «Indique el cliente dueño…» / «Indique al menos una línea.» (y «Elija el almacén.» solo si hay más de un almacén activo) |
 | Aviso de llegada | Cantidad 0 | «La cantidad esperada debe ser mayor que cero.» |
 | Aviso de llegada | Cancelar uno que ya tiene recibo abierto | «El aviso de llegada tiene un recibo abierto; elimínelo antes de cancelar.» |
 | Recibo (tandas) | Bajar Recibido por debajo de lo confirmado | «No se puede dejar lo recibido por debajo de lo ya confirmado en tandas.» |
@@ -620,7 +621,7 @@ El resto lo hace el **Operador 1** en la web.
 | **Aparato / web, Tomar** | **Tomar un documento que otra persona ya tomó** | **«Ese documento ya está asignado a otra persona; pídale a un supervisor que lo reasigne.»** |
 | **Aparato, Reasignar** | **Reasignar sin señal** | **«Para reasignar hace falta señal.»** |
 | **Asignación** | **Asignar a alguien que no es miembro activo** | **«El usuario no es miembro activo de la compañía.»** |
-| Aviso de salida | Despachar más de lo reservado | «No puede despachar más de lo reservado.» |
+| Aviso de salida | Despachar más de lo reservado | «No puede despachar más de lo reservado.» (formulario) o 409 «No se puede despachar más de lo reservado de <SKU> (<n>). Reserve primero el pendiente.» (servidor) |
 | Aviso de salida | Cancelar uno ya despachado | «Solo se puede cancelar un aviso de salida solicitado que no se haya despachado.» |
 | Aparato, Despacho | Sacar más de lo reservado | «No puedes sacar más de lo reservado ({qty}).» |
 | Recolección | Existencia insuficiente | «Inventario insuficiente de {sku} en {posición}: disponible …, solicitado ….» |
