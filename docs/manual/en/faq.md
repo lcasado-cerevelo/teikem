@@ -13838,3 +13838,139 @@ Typing a price different from today's requires `sales.price`. Whoever has it can
 
 **Where do I see who authorized a change?**
 In the order's «Modifications» panel (or `GET /api/v1/sales-orders/{id}/changes/{changeId}`): who registered it, who authorized at the client, title, channel, date, reason, evidence, the before and after and what happened in the warehouse.
+
+## Batches 250 to 253 — Company document numbering
+<!-- kemi:staff -->
+
+Chapter: [58 — Company document numbering](58-numeracion-documentos.md). Screens: [L253](frontend/l253-numeracion.md). Where: **System → Tenant settings → «Numbering»** (`admin.tenant` to change; `settings.view` or `admin.tenant` to view) and the client record → «Numbering» (`clients.update`). Saving, raising the next number and restoring ask you to confirm your identity. **Messages come in Spanish also with the interface in English** (quoted exactly, translated in parentheses).
+
+### Patterns and wildcards
+
+**What does «El patrón es obligatorio.» mean? (HTTP 400)** (the pattern is required)
+The pattern field is empty. Type a pattern with at least one `#` (for example `OV-#####`) or press «Restore» to go back to the factory one.
+
+**What does «Carácter no permitido en el patrón: '$'. Use letras, dígitos y - _ / . # @.» mean? (HTTP 400)**
+The pattern has a character that is not accepted (space, `$`, accents, `ñ`…; the character appears in the message). Only unaccented letters, digits and `- _ / .` are valid, plus `#`, `@` and the wildcards between braces.
+
+**What does «Falta cerrar una llave del patrón.» mean? (HTTP 400)** (a brace is not closed)
+There is a `{` without its `}` (for example `OV-{yyyy-#####`). Close it: `OV-{yyyy}-#####`.
+
+**What does «El comodín {zz} no existe. Use {yyyy}, {yy}, {MM}, {dd}, {HH}, {mm}, {ss}, {client} o {consignee}.» mean? (HTTP 400)** (the wildcard does not exist)
+What is between braces is not a known wildcard (here `{zz}`). Wildcards are case-sensitive: `{mm}` is the minute and `{MM}` the month; `{YYYY}` does not exist. In a client's own format the list has no `{client}`: «Use {yyyy}, {yy}, {MM}, {dd}, {HH}, {mm}, {ss} o {consignee}.»
+
+**What does «El patrón debe incluir al menos un '#' para el consecutivo.» mean? (HTTP 400)**
+The `#` where the sequence goes is missing. `OV-{yyyy}` is not valid; `OV-{yyyy}-#####` is.
+
+**What does «El patrón no puede exceder 80 caracteres.» mean? (HTTP 400)**
+The pattern, typed with its braces, is over 80 characters. Shorten it (each date wildcard is twice as long typed as resolved).
+
+**What does «El documento «Orden de compra» no tiene cliente; no puede llevar {client}.» mean? (HTTP 400)** (the document has no client; it cannot carry {client})
+That document is created with no client (purchase order, receipt, count, cross-dock, multi-adjustment, assembly, work order, route, settlement, accounting runs, manual issue), so it does not accept `{client}`. Remove it. The table of which document accepts what is in chapter 58 and, on screen, under each document's name («accepts {client}»). Same with «El documento «…» no tiene consignatario; no puede llevar {consignee}.»: `{consignee}` is only accepted by the sales order (with «Delivery»), the claim, the shipment number and the client invoice.
+
+**What does «El documento «Número de envío» ya lleva el consecutivo de cada cliente; no puede llevar {client}.» mean? (HTTP 400)**
+The shipment number and the client invoice («Client invoice (shipment)») always keep one count per client; `{client}` is redundant. Use only the date and `{consignee}`.
+
+**What does «Con ese patrón el número queda de 41 caracteres (resuelto: …); el máximo es 40.» mean? (HTTP 400)** (with that pattern the number is 41 characters; the maximum is 40)
+With the wildcards filled in, the number exceeds 40 characters. The message carries the length and an example of the resolved number. On saving, the worst case is tested: client of 10 characters and consignee of 20. Shorten the prefix or remove a wildcard.
+
+**What does «Para reiniciar cada año el patrón debe llevar {yyyy} o {yy}.» mean? (HTTP 400)** (and the month and day ones)
+With «Every year», «Every month» or «Every day» the pattern must show the period, so a number is not repeated: year ⇒ `{yyyy}` or `{yy}`; month ⇒ «Para reiniciar cada mes el patrón debe llevar el año ({yyyy} o {yy}) y {MM}.»; day ⇒ «Para reiniciar cada día el patrón debe llevar el año ({yyyy} o {yy}), {MM} y {dd}.». Add the wildcards or press «Use «Never»» (or the restart the screen suggests).
+
+**What does «El reinicio debe ser NEVER, YEAR, MONTH o DAY.» mean? (HTTP 400)**
+API only: `resetPeriod` has another value. On screen it cannot be typed.
+
+**Why does «MM-#####» come out `MM-00023` and not the month?**
+Without braces, `MM` is text. For the month write `{MM}`.
+
+**What is the difference between `{MM}` and `{mm}`?**
+`{MM}` is the month (12) and `{mm}` the minute (05). Case matters.
+
+**Is the date in the number the browser's?**
+No. It is the moment the document is created, in the company's time zone. At 23:59:59 on December 31 it is still the year that ends.
+
+**What if the consignee has no code?**
+`{consignee}` stays empty and the leftover separator is joined: `OV-AXISCARE-C0457-001` comes out `OV-AXISCARE-001`. The number is still unique thanks to the sequence.
+
+### Next number, restore and confirming identity
+
+**What does «El siguiente número no puede ser menor que el último emitido (OC-00031).» mean? (HTTP 409)** (the next number cannot be lower than the last issued)
+The counter only goes up. You tried to lower it below the last number already issued (shown with the current pattern). Type a higher one. The screen warns first with «It cannot be lower than the current next number (N).»
+
+**What does «El siguiente número debe ser 1 o más.» mean? (HTTP 400)**
+Through the API, `nextValue` is missing or lower than 1. On screen: «Enter a whole number of 1 or more.»
+
+**What does «Con ese patrón el siguiente número (OC-00023) ya existe; suba el siguiente número.» mean? (HTTP 409)** (with that pattern the next number already exists; raise the next number)
+With the new pattern, the next number already belongs to a document (for example, you went back to a prefix used before). Raise the «Next number» above the existing ones and save again. It can also answer «Restore». With `{client}` this check is not done (each client keeps its own count); each document's unique index is the last barrier.
+
+**What does «Esta acción requiere reautenticación reciente (AAL2).» mean? (HTTP 403, `aal2_required`)**
+Saving, raising the next number and restoring ask for identity confirmation. On the web the «Confirm your identity» dialog opens; once confirmed, the action repeats itself. Through the API, call `POST /api/v1/auth/reauth` first and repeat.
+
+**What does «Falta el permiso 'admin.tenant'.» mean? (HTTP 403)** (the permission is missing)
+Your role cannot change the numbering. With `settings.view` you only see it. Ask a company administrator.
+
+**What does «Documento con número 'XXXX' no encontrado.» mean? (HTTP 404)** (document not found)
+The document key does not exist (API only). The key list comes from `GET /api/v1/tenant/numbering`.
+
+**What does «Restore» do?**
+It returns the pattern and restart to the factory ones. It does not touch the counter or documents already created. If, with the factory pattern, the next number already exists, it answers the 409 above.
+
+**I changed the pattern and old documents stay the same. Is that a bug?**
+No. Documents already created keep their number; the change applies to new ones.
+
+**I went from «Never» to «Every year» and the sequence went back to 1.**
+Expected: the current year's period is new and starts at 1. The previous counter stays stored apart. To continue where it was, raise the «Next number» to the right value (upwards only).
+
+**Why can I not edit the «Next number» of a sales order with `{client}`?**
+With `{client}` each client keeps its own count; the screen says «Per client: each client keeps its own count.». The same on the shipment number and the client invoice.
+
+**I do not see a document in the table.**
+Its module is off for the company (System → Settings → Modules). When turned on, it appears.
+
+**I changed `EMP-` and the shipments' packing number changed.**
+That is how it works: «Pick and pack» is also the shipment's packing number. It is changed at company level only.
+
+**I changed `DMA-` and the movement ledger no longer says «Manual issue».**
+It should not happen: the ledger recognizes the manual issue by its reason, not by the prefix. If it does, tell the technical team.
+
+### Per-client numbers (shipment, client invoice, package)
+
+**What does «El formato del cliente no puede llevar {client}: el número ya lleva el consecutivo propio de este cliente.» mean? (HTTP 400)**
+On the client record → «Numbering», the format has `{client}`. It is not accepted: the sequence already belongs to that client. Remove it (if you want the client's code in the number, type it as text in the format).
+
+**What does «El formato no puede exceder 40 caracteres tal como se escribe (con las llaves de los comodines).» mean? (HTTP 400)**
+The client's format, with its braces, is over 40 characters (the column holds 40). Without braces the message is «El patrón no puede exceder 40 caracteres.». Shorten it.
+
+**What does «El tipo debe ser ORDER, INVOICE o PACKAGE.» mean? (HTTP 400)**
+API only: `kind` of `GET /api/v1/clients/{publicId}/numbering/preview` has another value.
+
+**What does «El número de envío generado con el patrón del cliente excede 40 caracteres; acorte el patrón en la ficha del cliente.» mean? (HTTP 409)**
+On creating a shipment, the client's own format (with date and sequence) exceeds 40 and the consignee has no code. Shorten the client's format.
+
+**What does «El número resultante pasa de 40 caracteres; acorte el código del consignatario.» mean? (HTTP 422)**
+On creating a document, the resolved number exceeds 40 because of a very long consignee code. Shorten the consignee's code (in its location) or the pattern. It does not use up the sequence.
+
+**Why does the client invoice read `FCL-` and not `FAC-`?**
+To avoid confusing it with the Billing invoice (`FAC-#####`). Only the client invoice **with no own format** changes: it follows its same sequence (after `FAC-00041` comes `FCL-00042`). Clients with their own format and numbers already issued do not change.
+
+**Which pattern does a client with none of its own use?**
+The company's for that document («Numbering» tab: «Shipment number» and «Client invoice (shipment)»). The sequence is always the client's. A package with no own format carries the system number.
+
+**The client has `AX-#####` and the company restarts every year, but the client does not restart.**
+On purpose: the client inherits the company's restart **reduced to what its format covers**. With no year in its format, it would repeat `AX-00001`. With `AX-{yyyy}-#####` it does restart every year.
+
+**Why can I not configure the package number or the waybill in the company tab?**
+A package with no own format carries a system number unique across the company; with a per-client sequence numbers would repeat. The waybill is built from the client's and the consignee's codes, the date and a daily sequence of that consignee; wildcards cannot draw it the same way. See chapter 58, sections 8 and 9.
+
+### Frequent cases
+
+**I want invoices to carry the year and go back to 1 every January.**
+In the Billing group, «Invoice»: `FAC-{yyyy}-#####` and «Every year». Save and confirm your identity. The current year starts at 1; to continue at the number it was at, raise the «Next number».
+
+**I want purchase orders to start at 1000.**
+Type 1000 in the «Next number» of «Purchase order», «Raise» and confirm. Only if the last issued is lower than 1000.
+
+**I want the client in the sales order number.**
+`OV-{client}-#####`. Each client keeps its own count and starts at `OV-CODE-00001`.
+
+**Two documents use the same prefix.**
+The system allows it (each document has its counter), but they get confused. Use different prefixes.

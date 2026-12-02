@@ -19,7 +19,7 @@ import {
   isDirty,
   isResetPeriod,
   nextValueProblem,
-  usesClientWildcard,
+  countsPerClient,
   wildcardHelp,
   type NumberingDraft,
   type TenantNumberingDto,
@@ -208,7 +208,12 @@ function NextCell({
   const t = useT()
   const name = doc.name ?? doc.kind ?? ''
   const current = doc.nextValue ?? 1
-  if (usesClientWildcard(doc.pattern)) return <span className="numb-sub">{t('system.settings.numbering.perClient')}</span>
+  if (countsPerClient(doc))
+    return (
+      <span className="numb-sub numb-perclient" title={t('system.settings.numbering.perClientHelp')}>
+        {t('system.settings.numbering.perClient')}
+      </span>
+    )
   if (!canEdit) return <span className="mono">{current}</span>
   const value = text ?? String(current)
   const problem = text === undefined ? 'same' : nextValueProblem(value, current)

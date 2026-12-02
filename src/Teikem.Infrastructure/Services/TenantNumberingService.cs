@@ -77,6 +77,7 @@ public sealed class TenantNumberingService(
     public async Task<TenantNumberingDto> SetNextAsync(string kind, TenantNumberingNextRequest? req, CancellationToken ct, int? clientId = null)
     {
         var doc = Document(kind);
+        if (doc.PerClient) throw new ValidationException("nextValue", TenantNumberingCodes.NextValuePerClientMessage);   // envío y factura del cliente: el contador es de cada cliente
         if (req?.NextValue is not long next || next < 1) throw new ValidationException("nextValue", TenantNumberingCodes.NextValueInvalidMessage);
         var setting = await patterns.GetAsync(doc.Kind, ct);
         var parsed = NumberTemplate.Parse(setting.Pattern);
@@ -155,7 +156,7 @@ public sealed class TenantNumberingService(
         var example = parsed.Ok ? NumberTemplate.Render(parsed.Tokens, next, new NumberTemplate.Values(local)) : setting.Pattern;
         var updated = await db.TenantNumberings.AsNoTracking().Where(n => n.Kind == doc.Kind).Select(n => (DateTime?)n.UpdatedAtUtc).FirstOrDefaultAsync(ct);
         return new TenantNumberingDto(doc.Kind, doc.Name(tenant.Lang), doc.Group, doc.ModuleKey, setting.Pattern, setting.ResetPeriod, setting.IsFactory,
-            doc.DefaultPattern, doc.DefaultReset, doc.AcceptsClient, doc.AcceptsConsignee, doc.MaxLength, next, example, updated);
+            doc.DefaultPattern, doc.DefaultReset, doc.AcceptsClient, doc.AcceptsConsignee, doc.MaxLength, next, example, updated, doc.PerClient);
     }
 
     /// <summary>409 si el siguiente número de la compañía (período de hoy, sin cliente ni consignatario) con ese patrón ya existe. Un patrón por cliente no se comprueba aquí: cada cliente lleva su cuenta y su código va en el número.</summary>

@@ -48,6 +48,14 @@ export function isDirty(draft: NumberingDraft | undefined, d: TenantNumberingDto
 }
 
 /** El patrón vigente lleva {client}: cada cliente lleva su propia cuenta y el «Siguiente número» de la compañía no aplica. */
+/**
+ * El «Siguiente número» de la compañía no aplica: el documento es por cliente (número de envío y factura del cliente, `perClient` del servidor) o
+ * su patrón vigente lleva {client}. En los dos casos cada cliente lleva su propia cuenta.
+ */
+export function countsPerClient(d: Pick<TenantNumberingDto, 'perClient' | 'pattern'>): boolean {
+  return d.perClient === true || usesClientWildcard(d.pattern)
+}
+
 export function usesClientWildcard(pattern: string | null | undefined): boolean {
   return (pattern ?? '').includes('{client}')
 }

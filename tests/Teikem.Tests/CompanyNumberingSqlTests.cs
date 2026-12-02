@@ -219,6 +219,18 @@ public sealed class CompanyNumberingSqlTests(RealOrdersFixture fx)
     }
 
     [SqlServerFact]
+    public async Task The_next_number_of_a_per_client_document_cannot_be_raised_for_the_company()
+    {
+        var w = await fx.NewWorldAsync("Numeración por cliente siguiente");
+        await using var s = w.Scope();
+        foreach (var kind in new[] { NumberKinds.Order, NumberKinds.Invoice })
+        {
+            var ex = await Assert.ThrowsAsync<ValidationException>(() => s.Get<TenantNumberingService>().SetNextAsync(kind, new TenantNumberingNextRequest(50), default));
+            Assert.Equal("Este número lleva el consecutivo de cada cliente; no tiene un siguiente número de la compañía.", ex.Message);
+        }
+    }
+
+    [SqlServerFact]
     public async Task A_migrated_service_numbers_with_the_company_pattern_and_a_pattern_whose_next_number_exists_is_refused()
     {
         var w = await fx.NewWorldAsync("Numeración orden de venta");

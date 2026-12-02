@@ -74,7 +74,7 @@ public class TenantNumberingControllerSecurityTests
         Assert.Equal(new[]
         {
             "kind", "name", "group", "moduleKey", "pattern", "resetPeriod", "isFactory", "defaultPattern", "defaultResetPeriod",
-            "acceptsClient", "acceptsConsignee", "maxLength", "nextValue", "example", "updatedAtUtc",
+            "acceptsClient", "acceptsConsignee", "maxLength", "nextValue", "example", "updatedAtUtc", "perClient",
         }, d.RootElement.EnumerateObject().Select(p => p.Name));
 
         var preview = new TenantNumberingPreviewDto("PURCHASE", "PO-{nope}-#", "NEVER", false, "El comodín {nope} no existe.", "pattern", null, 0, "NEVER",

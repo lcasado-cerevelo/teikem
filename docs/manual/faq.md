@@ -13760,3 +13760,139 @@ Escribir un precio distinto del de hoy exige `sales.price`. Quien lo tiene puede
 
 **¿Dónde veo quién autorizó un cambio?**
 En el panel «Modificaciones» de la orden (o `GET /api/v1/sales-orders/{id}/changes/{changeId}`): quién la registró, quién autorizó en el cliente, cargo, canal, fecha, motivo, evidencia, el antes y el después y lo que pasó en el almacén.
+
+## Lotes 250 a 253 — Numeración de los documentos de la compañía
+<!-- kemi:staff -->
+
+Capítulo: [58 — Numeración de los documentos de la compañía](58-numeracion-documentos.md). Pantallas: [L253](frontend/l253-numeracion.md). Dónde: **Sistema → Ajustes de la compañía → «Numeración»** (`admin.tenant` para cambiar; `settings.view` o `admin.tenant` para ver) y la ficha del cliente → «Numeración» (`clients.update`). Guardar, subir el siguiente número y restablecer piden confirmar la identidad. Los mensajes salen en español también con la interfaz en inglés.
+
+### Patrones y comodines
+
+**¿Qué significa «El patrón es obligatorio.»? (HTTP 400)**
+El campo del patrón está vacío. Escriba un patrón con al menos un `#` (por ejemplo `OV-#####`) o pulse «Restablecer» para volver al de fábrica.
+
+**¿Qué significa «Carácter no permitido en el patrón: '$'. Use letras, dígitos y - _ / . # @.»? (HTTP 400)**
+El patrón tiene un carácter que no se admite (espacio, `$`, tilde, `ñ`…; el carácter sale en el mensaje). Solo valen letras sin tilde, dígitos y `- _ / .`, además de `#`, `@` y los comodines entre llaves.
+
+**¿Qué significa «Falta cerrar una llave del patrón.»? (HTTP 400)**
+Hay un `{` sin su `}` (por ejemplo `OV-{yyyy-#####`). Ciérrela: `OV-{yyyy}-#####`.
+
+**¿Qué significa «El comodín {zz} no existe. Use {yyyy}, {yy}, {MM}, {dd}, {HH}, {mm}, {ss}, {client} o {consignee}.»? (HTTP 400)**
+Lo que está entre llaves no es un comodín conocido (aquí `{zz}`). Los comodines distinguen mayúsculas: `{mm}` es el minuto y `{MM}` el mes; `{YYYY}` no existe. En el formato propio de un cliente la lista no trae `{client}`: «Use {yyyy}, {yy}, {MM}, {dd}, {HH}, {mm}, {ss} o {consignee}.»
+
+**¿Qué significa «El patrón debe incluir al menos un '#' para el consecutivo.»? (HTTP 400)**
+Falta el `#` donde va el consecutivo. `OV-{yyyy}` no vale; `OV-{yyyy}-#####` sí.
+
+**¿Qué significa «El patrón no puede exceder 80 caracteres.»? (HTTP 400)**
+El patrón, escrito con sus llaves, pasa de 80 caracteres. Acórtelo (cada comodín de fecha mide el doble escrito que resuelto).
+
+**¿Qué significa «El documento «Orden de compra» no tiene cliente; no puede llevar {client}.»? (HTTP 400)**
+Ese documento se crea sin cliente (orden de compra, recibo, conteo, cruce, ajuste múltiple, armado, orden de trabajo, ruta, liquidación, corridas contables, despacho manual), así que no admite `{client}`. Quítelo. La tabla de qué documento admite qué está en el capítulo 58 y, en la pantalla, bajo el nombre de cada documento («admite {client}»). Lo mismo con «El documento «…» no tiene consignatario; no puede llevar {consignee}.»: `{consignee}` solo lo admiten la orden de venta (con «Entrega»), la reclamación, el número de envío y la factura del cliente.
+
+**¿Qué significa «El documento «Número de envío» ya lleva el consecutivo de cada cliente; no puede llevar {client}.»? (HTTP 400)**
+El número de envío y la factura del cliente («Factura del cliente (del envío)») llevan siempre una cuenta por cliente; `{client}` sobra. Use solo la fecha y `{consignee}`.
+
+**¿Qué significa «Con ese patrón el número queda de 41 caracteres (resuelto: …); el máximo es 40.»? (HTTP 400)**
+Ya con los comodines puestos, el número pasa de 40 caracteres. El mensaje trae el largo y un ejemplo del resuelto. Al guardar se prueba el peor caso: cliente de 10 caracteres y consignatario de 20. Acorte el prefijo o quite un comodín.
+
+**¿Qué significa «Para reiniciar cada año el patrón debe llevar {yyyy} o {yy}.»? (HTTP 400)** (y las de mes y día)
+Con «Cada año», «Cada mes» o «Cada día» el patrón tiene que mostrar el período, para que un número no se repita: año ⇒ `{yyyy}` o `{yy}`; mes ⇒ «Para reiniciar cada mes el patrón debe llevar el año ({yyyy} o {yy}) y {MM}.»; día ⇒ «Para reiniciar cada día el patrón debe llevar el año ({yyyy} o {yy}), {MM} y {dd}.». Agregue los comodines o pulse «Usar «Nunca»» (o el reinicio que la pantalla sugiere).
+
+**¿Qué significa «El reinicio debe ser NEVER, YEAR, MONTH o DAY.»? (HTTP 400)**
+Solo por API: `resetPeriod` trae otro valor. En la pantalla no se puede escribir.
+
+**¿Por qué «MM-#####» sale `MM-00023` y no el mes?**
+Sin llaves, `MM` es texto. Para el mes escriba `{MM}`.
+
+**¿Cuál es la diferencia entre `{MM}` y `{mm}`?**
+`{MM}` es el mes (12) y `{mm}` el minuto (05). Importan las mayúsculas.
+
+**¿La fecha del número es la del navegador?**
+No. Es la del momento en que se crea el documento, en la zona horaria de la compañía. A las 23:59:59 del 31 de diciembre todavía es el año que termina.
+
+**¿Qué pasa si el consignatario no tiene código?**
+`{consignee}` queda vacío y el separador sobrante se junta: `OV-AXISCARE-C0457-001` sale `OV-AXISCARE-001`. El número sigue siendo único por el consecutivo.
+
+### Siguiente número, restablecer y confirmar la identidad
+
+**¿Qué significa «El siguiente número no puede ser menor que el último emitido (OC-00031).»? (HTTP 409)**
+El contador solo sube. Intentó bajarlo por debajo del último número que ya se emitió (se muestra con el patrón actual). Escriba uno mayor. La pantalla avisa antes con «No puede ser menor que el siguiente actual (N).»
+
+**¿Qué significa «El siguiente número debe ser 1 o más.»? (HTTP 400)**
+Por API, `nextValue` falta o es menor que 1. En la pantalla: «Escriba un número entero de 1 o más.»
+
+**¿Qué significa «Con ese patrón el siguiente número (OC-00023) ya existe; suba el siguiente número.»? (HTTP 409)**
+Con el patrón nuevo, el siguiente número ya lo tiene un documento (por ejemplo, volvió a un prefijo que ya usó antes). Suba el «Siguiente número» por encima de los que ya existen y guarde otra vez. También puede responder al «Restablecer». Con `{client}` este control no se hace (cada cliente lleva su cuenta); el índice único de cada documento es la última barrera.
+
+**¿Qué significa «Esta acción requiere reautenticación reciente (AAL2).»? (HTTP 403, `aal2_required`)**
+Guardar, subir el siguiente número y restablecer piden confirmar la identidad. En la web se abre el diálogo «Confirme su identidad»; al confirmar, la acción se repite sola. Por API, haga primero `POST /api/v1/auth/reauth` y repita.
+
+**¿Qué significa «Falta el permiso 'admin.tenant'.»? (HTTP 403)**
+Su rol no puede cambiar la numeración. Con `settings.view` solo la ve. Pídale a un administrador de la compañía.
+
+**¿Qué significa «Documento con número 'XXXX' no encontrado.»? (HTTP 404)**
+La clave del documento no existe (solo por API). La lista de claves sale de `GET /api/v1/tenant/numbering`.
+
+**¿Qué hace «Restablecer»?**
+Vuelve el patrón y el reinicio a los de fábrica. No toca el contador ni los documentos ya creados. Si con el patrón de fábrica el siguiente número ya existe, responde el 409 de arriba.
+
+**Cambié el patrón y los documentos viejos siguen igual. ¿Es un error?**
+No. Los documentos ya creados conservan su número; el cambio vale para los nuevos.
+
+**Pasé de «Nunca» a «Cada año» y el consecutivo volvió a 1.**
+Es lo esperado: el período del año actual es nuevo y empieza en 1. El contador de antes queda guardado aparte. Si quiere seguir donde iba, suba el «Siguiente número» al valor que corresponda (solo hacia arriba).
+
+**¿Por qué no puedo editar el «Siguiente número» de una orden de venta con `{client}`?**
+Con `{client}` cada cliente lleva su cuenta; la pantalla dice «Por cliente: cada cliente lleva su propia cuenta.». Lo mismo en el número de envío y la factura del cliente («Por cliente: cada cliente lleva su cuenta.»).
+
+**No veo un documento en la tabla.**
+Su módulo está apagado en la compañía (Sistema → Ajustes → Módulos). Al encenderlo, sale.
+
+**Cambié `EMP-` y cambió el número de empaque de los envíos.**
+Es así: «Recolección y empaque» también es el número de empaque del envío. Se cambia solo a nivel de compañía.
+
+**Cambié `DMA-` y el Kárdex ya no dice «Despacho manual».**
+No debería pasar: el Kárdex reconoce el despacho manual por su motivo, no por el prefijo. Si pasa, avise al equipo técnico.
+
+### Números por cliente (envío, factura del cliente, paquete)
+
+**¿Qué significa «El formato del cliente no puede llevar {client}: el número ya lleva el consecutivo propio de este cliente.»? (HTTP 400)**
+En la ficha del cliente → «Numeración», el formato lleva `{client}`. No se admite: el consecutivo ya es de ese cliente. Quítelo (el código del cliente, si lo quiere en el número, escríbalo como texto en el formato).
+
+**¿Qué significa «El formato no puede exceder 40 caracteres tal como se escribe (con las llaves de los comodines).»? (HTTP 400)**
+El formato del cliente, con sus llaves, pasa de 40 caracteres (la columna mide 40). Sin llaves el mensaje es «El patrón no puede exceder 40 caracteres.». Acórtelo.
+
+**¿Qué significa «El tipo debe ser ORDER, INVOICE o PACKAGE.»? (HTTP 400)**
+Solo por API: `kind` de `GET /api/v1/clients/{publicId}/numbering/preview` trae otro valor.
+
+**¿Qué significa «El número de envío generado con el patrón del cliente excede 40 caracteres; acorte el patrón en la ficha del cliente.»? (HTTP 409)**
+Al crear un envío, el formato propio del cliente (con la fecha y el consecutivo) pasa de 40 y el consignatario no tiene código. Acorte el formato del cliente.
+
+**¿Qué significa «El número resultante pasa de 40 caracteres; acorte el código del consignatario.»? (HTTP 422)**
+Al crear un documento, el número ya resuelto pasa de 40 por un código de consignatario muy largo. Acorte el código del consignatario (en la localización) o el patrón. No gasta el consecutivo.
+
+**¿Por qué la factura del cliente sale `FCL-` y no `FAC-`?**
+Para no confundirla con la factura de Facturación (`FAC-#####`). Solo cambia la del cliente **sin formato propio**: sigue su mismo consecutivo (después de `FAC-00041` viene `FCL-00042`). Los clientes con formato propio y los números ya emitidos no cambian.
+
+**¿Qué patrón usa un cliente que no tiene el suyo?**
+El de la compañía para ese documento (pestaña «Numeración»: «Número de envío» y «Factura del cliente (del envío)»). El consecutivo es siempre del cliente. El paquete sin formato propio lleva el número del sistema.
+
+**El cliente tiene `AX-#####` y la compañía reinicia cada año, pero el cliente no se reinicia.**
+Es a propósito: el cliente hereda el reinicio de la compañía **reducido a lo que su formato cubre**. Sin año en su formato, repetiría `AX-00001`. Con `AX-{yyyy}-#####` sí se reinicia cada año.
+
+**¿Por qué no puedo configurar el número de paquete ni la carta de porte (conduce) en la pestaña de la compañía?**
+El paquete sin formato propio lleva un número del sistema único en toda la compañía; con un consecutivo por cliente se repetirían números. El conduce se arma con los códigos del cliente y del consignatario, la fecha y un secuencial del día de ese consignatario; los comodines no pueden dibujarlo igual. Ver el capítulo 58, secciones 8 y 9.
+
+### Casos frecuentes
+
+**Quiero que las facturas lleven el año y vuelvan a 1 cada enero.**
+En el grupo Facturación, «Factura»: `FAC-{yyyy}-#####` y «Cada año». Guarde y confirme su identidad. El año actual empieza en 1; para seguir en el número que iba, suba el «Siguiente número».
+
+**Quiero empezar las órdenes de compra en 1000.**
+Escriba 1000 en «Siguiente número» de «Orden de compra», «Subir» y confirme. Solo si el último emitido es menor que 1000.
+
+**Quiero el cliente en el número de la orden de venta.**
+`OV-{client}-#####`. Cada cliente lleva su cuenta y empieza en `OV-CODIGO-00001`.
+
+**Dos documentos usan el mismo prefijo.**
+El sistema lo permite (cada documento tiene su contador), pero se confunden. Use prefijos distintos.

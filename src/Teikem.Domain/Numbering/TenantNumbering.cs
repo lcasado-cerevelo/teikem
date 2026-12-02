@@ -35,4 +35,6 @@ public static class TenantNumberingCodes
     public static string BelowLastIssuedMessage(string lastIssued) => $"El siguiente número no puede ser menor que el último emitido ({lastIssued}).";
     /// <summary>400: el siguiente número falta o es menor que 1.</summary>
     public const string NextValueInvalidMessage = "El siguiente número debe ser 1 o más.";
+    /// <summary>400: el envío y la factura del cliente llevan el contador de cada cliente; no hay un siguiente número de la compañía que subir.</summary>
+    public const string NextValuePerClientMessage = "Este número lleva el consecutivo de cada cliente; no tiene un siguiente número de la compañía.";
 }

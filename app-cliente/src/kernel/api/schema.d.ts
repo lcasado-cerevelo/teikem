@@ -62072,6 +62072,7 @@ export interface components {
             example?: string | null;
             /** Format: date-time */
             updatedAtUtc?: string | null;
+            perClient?: boolean;
         };
         TenantNumberingNextRequest: {
             /** Format: int64 */

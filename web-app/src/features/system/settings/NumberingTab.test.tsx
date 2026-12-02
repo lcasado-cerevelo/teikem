@@ -69,6 +69,7 @@ function problem(status: number, body: object) {
 const DOCS: Doc[] = [
   { kind: 'PURCHASE', name: 'Orden de compra', group: 'PURCHASING', pattern: 'PO-#####', resetPeriod: 'NEVER', isFactory: true, defaultPattern: 'PO-#####', defaultResetPeriod: 'NEVER', acceptsClient: false, acceptsConsignee: false, nextValue: 23, example: 'PO-00023' },
   { kind: 'ASN', name: 'Aviso de llegada', group: 'PURCHASING', pattern: 'LLE-{client}-#####', resetPeriod: 'NEVER', isFactory: false, defaultPattern: 'LLE-#####', defaultResetPeriod: 'NEVER', acceptsClient: true, acceptsConsignee: false, nextValue: 1, example: 'LLE-00001' },
+  { kind: 'ORDER', name: 'Número de envío', group: 'TRANSPORT', pattern: 'ORD-#####', resetPeriod: 'NEVER', isFactory: true, defaultPattern: 'ORD-#####', defaultResetPeriod: 'NEVER', acceptsClient: false, acceptsConsignee: true, nextValue: 1, example: 'ORD-00001', perClient: true },
   { kind: 'RECEIPT', name: 'Recibo', group: 'WAREHOUSE', pattern: 'RX-#####', resetPeriod: 'NEVER', isFactory: false, defaultPattern: 'REC-#####', defaultResetPeriod: 'NEVER', acceptsClient: false, acceptsConsignee: false, nextValue: 7, example: 'RX-00007' },
 ]
 
@@ -103,8 +104,12 @@ describe('Ajustes → Numeración', () => {
     expect(screen.getByLabelText('Patrón de «Orden de compra»')).toHaveValue('PO-#####')
     expect(screen.getByText('PO-00023')).toBeInTheDocument()
     expect(screen.getByText(/De fábrica: REC-#####/)).toBeInTheDocument()
-    // el documento con {client}: la cuenta es de cada cliente
-    expect(screen.getByText('Por cliente: cada cliente lleva su cuenta.')).toBeInTheDocument()
+    // el documento con {client} y el documento por cliente (número de envío): la cuenta es de cada cliente, sin «Siguiente número» que editar
+    expect(screen.getAllByText('Por cliente')).toHaveLength(2)
+    expect(screen.getByRole('table', { name: 'Numeración: Transporte' })).toBeInTheDocument()
+    expect(screen.queryByLabelText('Siguiente número de «Número de envío»')).toBeNull()
+    expect(screen.queryByLabelText('Siguiente número de «Aviso de llegada»')).toBeNull()
+    expect(screen.getByLabelText('Siguiente número de «Orden de compra»')).toHaveValue('23')
     // solo los personalizados ofrecen «Restablecer»
     expect(screen.queryByTestId('numb-restore-PURCHASE')).toBeNull()
     expect(screen.getByTestId('numb-restore-RECEIPT')).toBeInTheDocument()

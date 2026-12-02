@@ -107672,6 +107672,9 @@
             "type": "string",
             "format": "date-time",
             "nullable": true
+          },
+          "perClient": {
+            "type": "boolean"
           }
         },
         "additionalProperties": false

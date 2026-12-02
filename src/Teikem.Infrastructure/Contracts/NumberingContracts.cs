@@ -5,14 +5,15 @@ namespace Teikem.Infrastructure.Contracts;
 /// <summary>
 /// Un documento de la compañía con su numeración vigente. Pattern/ResetPeriod = los vigentes (IsFactory = los de fábrica); NextValue = el
 /// siguiente consecutivo del contador de la compañía en el período de hoy; Example = cómo saldría el siguiente número ahora mismo (con
-/// {client}/{consignee} vacíos si el patrón los lleva).
+/// {client}/{consignee} vacíos si el patrón los lleva). PerClient (Lote 251, tras el Lote 252) = el consecutivo es SIEMPRE de cada cliente (número de
+/// envío, factura del cliente): el «Siguiente número» de la compañía no les aplica y la pestaña no lo deja editar.
 /// </summary>
 public sealed record TenantNumberingDto(
     string Kind, string Name, string Group, string? ModuleKey,
     string Pattern, string ResetPeriod, bool IsFactory,
     string DefaultPattern, string DefaultResetPeriod,
     bool AcceptsClient, bool AcceptsConsignee, int MaxLength,
-    long NextValue, string Example, DateTime? UpdatedAtUtc);
+    long NextValue, string Example, DateTime? UpdatedAtUtc, bool PerClient = false);
 
 /// <summary>Cambiar el patrón y el reinicio de un documento (null en el reinicio = NEVER).</summary>
 public sealed record TenantNumberingSaveRequest(string? Pattern, string? ResetPeriod);

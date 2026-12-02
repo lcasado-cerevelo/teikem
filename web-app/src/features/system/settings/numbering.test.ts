@@ -1,6 +1,6 @@
 // Lote 251 — lógica pura de Ajustes → Numeración: agrupar por módulo, borradores, «Siguiente número» solo hacia arriba y la ayuda de los comodines.
 import { describe, expect, it } from 'vitest'
-import { draftOf, groupDocuments, isDirty, isResetPeriod, nextValueProblem, usesClientWildcard, wildcardHelp, type TenantNumberingDto } from './numbering'
+import { countsPerClient, draftOf, groupDocuments, isDirty, isResetPeriod, nextValueProblem, usesClientWildcard, wildcardHelp, type TenantNumberingDto } from './numbering'
 import { settingsTabFromParam } from './settingsTabs'
 
 const doc = (kind: string, group: string, pattern = 'X-#####', resetPeriod = 'NEVER'): TenantNumberingDto => ({ kind, group, pattern, resetPeriod, name: kind })
@@ -46,6 +46,13 @@ describe('Numeración (lógica pura)', () => {
     const both = wildcardHelp('2026-12-02T14:05', 9, { client: true, consignee: true })
     expect(both.slice(-2).map((w) => w.token)).toEqual(['{client}', '{consignee}'])
     expect(wildcardHelp('', 70).find((w) => w.token === '{ss}')?.example).toBe('59')
+  })
+
+  it('por cliente: el documento marcado perClient o el patrón con {client}', () => {
+    expect(countsPerClient({ perClient: true, pattern: 'ORD-#####' })).toBe(true)
+    expect(countsPerClient({ perClient: false, pattern: 'SAL-{client}-###' })).toBe(true)
+    expect(countsPerClient({ perClient: false, pattern: 'PO-#####' })).toBe(false)
+    expect(countsPerClient({ pattern: 'PO-#####' })).toBe(false)
   })
 
   it('la pestaña ?tab=numbering existe', () => {

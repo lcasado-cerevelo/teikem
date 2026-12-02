@@ -158,6 +158,22 @@ for (const look of LOOKS) {
       await help.locator('summary').click()
     }
 
+    // ---- documentos por cliente (Lote 252: número de envío y factura del cliente): «Por cliente», sin «Siguiente número» que editar
+    const transport = page.locator('.panel').filter({ has: page.getByRole('heading', { name: L ? 'Transporte' : 'Transport', exact: true }) })
+    for (const name of L ? ['Número de envío', 'Factura del cliente (del envío)'] : ['Shipment number', 'Client invoice (shipment)']) {
+      await expect(transport.getByText(name, { exact: true })).toBeVisible()
+      await expect(page.getByLabel(L ? `Siguiente número de «${name}»` : `Next number of “${name}”`)).toHaveCount(0)
+    }
+    await expect(transport.getByText(L ? 'Por cliente' : 'Per client', { exact: true })).toHaveCount(2)
+    await expect(page.getByLabel(L ? 'Siguiente número de «Ruta»' : 'Next number of “Route”')).toBeVisible()
+    if (desktop) await transport.screenshot({ path: join(SHOTS, `l251-transporte-${tag}-${lang}-${theme}.png`) })
+    else {
+      // el panel en tarjetas es más alto que la pantalla: se muestra la tarjeta del número de envío y la siguiente
+      await transport.getByText(L ? 'Número de envío' : 'Shipment number', { exact: true }).evaluate((el) => el.scrollIntoView({ block: 'start' }))
+      await page.screenshot({ path: join(SHOTS, `l251-transporte-${tag}-${lang}-${theme}.png`) })
+    }
+    await pattern.scrollIntoViewIfNeeded()
+
     // ---- comodín desconocido: el mensaje exacto del servidor bajo el patrón (sin guardar)
     await pattern.fill('OC-{zz}-#####')
     await expect(page.getByText('El comodín {zz} no existe. Use {yyyy}, {yy}, {MM}, {dd}, {HH}, {mm}, {ss}, {client} o {consignee}.')).toBeVisible()

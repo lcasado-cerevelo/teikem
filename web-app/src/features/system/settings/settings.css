@@ -316,3 +316,5 @@
   .numb th:nth-child(5) { width: 11%; }
   .numb th:nth-child(6) { width: 11%; }
 }
+/* «Por cliente» va en la columna numérica (que no parte el texto): aquí sí puede partir */
+.numb .numb-perclient { white-space: normal; overflow-wrap: anywhere; font-family: var(--ui); }

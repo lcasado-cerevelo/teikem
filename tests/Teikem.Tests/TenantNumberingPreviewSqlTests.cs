@@ -117,6 +117,22 @@ public sealed class TenantNumberingPreviewSqlTests(RealOrdersFixture fx)
     }
 
     [SqlServerFact]
+    public async Task The_per_client_documents_say_so_in_the_dto()
+    {
+        var w = await fx.NewWorldAsync("Numeración por cliente en el DTO");
+        await using var s = w.Scope();
+        var svc = s.Get<TenantNumberingService>();
+        Assert.True((await svc.GetAsync(NumberKinds.Order, default)).PerClient);     // número de envío (Lote 252)
+        Assert.True((await svc.GetAsync(NumberKinds.Invoice, default)).PerClient);   // factura del cliente (FCL-)
+        Assert.False((await svc.GetAsync(NumberKinds.Purchase, default)).PerClient);
+        Assert.False((await svc.GetAsync(NumberDocumentCatalog.ClaimKind, default)).PerClient);
+        // en la lista, exactamente los del catálogo marcados por cliente
+        var list = await svc.ListAsync(default);
+        Assert.Equal(NumberDocumentCatalog.All.Where(d => d.PerClient).Select(d => d.Kind).Intersect(list.Select(d => d.Kind)).OrderBy(k => k),
+            list.Where(d => d.PerClient).Select(d => d.Kind).OrderBy(k => k));
+    }
+
+    [SqlServerFact]
     public async Task A_company_does_not_see_nor_touch_the_numbering_of_another()
     {
         var a = await fx.NewWorldAsync("Numeración compañía A");
