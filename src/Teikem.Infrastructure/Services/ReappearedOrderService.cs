@@ -62,11 +62,12 @@ public sealed class ReappearedOrderService(TeikemDbContext db, ITenantContext te
 
         // números: el mismo trato que cualquier orden (orden, factura y empaque del cliente) y el conduce del día del consignatario
         var settings = client is null ? NumberingSettings.Default : NumberingSettings.FromClient(client);
-        var orderNumber = Auto(NumberKinds.Order, settings, await sequences.NextAsync(NumberKinds.Order, NumberingRules.ScopeClientId(NumberKinds.Order, clientId), ct));
-        var invoiceNumber = Auto(NumberKinds.Invoice, settings, await sequences.NextAsync(NumberKinds.Invoice, NumberingRules.ScopeClientId(NumberKinds.Invoice, clientId), ct));
-        var packBatch = await sequences.NextNumberAsync(NumberKinds.PackBatch, NumberContext.ForClient(clientId, client?.Code), ct);   // Lote 250: patrón de la compañía (EMP-##### de fábrica)
+        // Lote 252: el consignatario (la entrega de la orden) se resuelve ANTES de dibujar: {consignee} del formato del cliente o del patrón de la compañía
         var deliveryStop = stops.LastOrDefault();
         var consigneeCode = deliveryStop?.LocationId is int locId ? await db.Locations.AsNoTracking().Where(l => l.LocationId == locId).Select(l => l.Code).FirstOrDefaultAsync(ct) : null;
+        var orderNumber = await sequences.NextNumberAsync(NumberKinds.Order, NumberContext.ForClientNumber(clientId, client?.Code, settings.OrderNumberFormat, consigneeCode ?? string.Empty), ct);
+        var invoiceNumber = await sequences.NextNumberAsync(NumberKinds.Invoice, NumberContext.ForClientNumber(clientId, client?.Code, settings.InvoiceNumberFormat, consigneeCode ?? string.Empty), ct);
+        var packBatch = await sequences.NextNumberAsync(NumberKinds.PackBatch, NumberContext.ForClient(clientId, client?.Code), ct);   // Lote 250: patrón de la compañía (EMP-##### de fábrica)
         var prefix = WaybillCodes.DayPrefix(PieceNumbering.Part(client?.Code, clientId), PieceNumbering.Part(consigneeCode, deliveryStop?.LocationId ?? 0), TimeZoneInfo.ConvertTimeFromUtc(_clock.UtcNow, _clock.Zone));
         var sameDay = await db.TransportOrders.AsNoTracking().Where(o => o.WaybillNumber != null && o.WaybillNumber.StartsWith(prefix)).Select(o => o.WaybillNumber).ToListAsync(ct);
         var waybill = WaybillCodes.Next(prefix, sameDay);
@@ -226,12 +227,6 @@ public sealed class ReappearedOrderService(TeikemDbContext db, ITenantContext te
         var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTimeFromUtc(_clock.UtcNow, _clock.Zone));
         await quotes.ApplyQuoteAsync(created, client, today, ct);
         await partial.AdjustAsync(originalSnapshot.TransportOrderId, ct);
-    }
-
-    private static string Auto(string kind, NumberingSettings settings, long seq)
-    {
-        try { return NumberingRules.ResolveChecked(kind, NumberingRules.EffectivePattern(kind, settings), seq); }
-        catch (ArgumentException ex) { throw new ConflictException(ex.Message); }
     }
 }
 

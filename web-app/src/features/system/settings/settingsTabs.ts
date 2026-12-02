@@ -1,5 +1,5 @@
 // Pestañas de Ajustes de la compañía y su parámetro `?tab=` (lógica pura).
-export const SETTINGS_TABS = ['general', 'region', 'calendar', 'modules', 'ops', 'brand'] as const
+export const SETTINGS_TABS = ['general', 'region', 'calendar', 'modules', 'ops', 'numbering', 'brand'] as const
 export type SettingsTab = (typeof SETTINGS_TABS)[number]
 
 /** `?tab=` → pestaña (desconocida o sin parámetro = General). */

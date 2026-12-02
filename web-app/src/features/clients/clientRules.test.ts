@@ -45,6 +45,9 @@ describe('patrones de numeración (espejo de NumberFormat)', () => {
     expect(patternIssue('AX-')).toEqual({ code: 'noDigit' })
     expect(patternIssue('AX #')).toEqual({ code: 'badChar', ch: ' ' })
     expect(patternIssue('ÁX-#')).toEqual({ code: 'badChar', ch: 'Á' })
+    // Lote 252: las llaves de los comodines pasan; qué comodín vale lo juzga el servidor (mensaje exacto)
+    expect(patternIssue('AX-{yyyy}-{consignee}-###')).toBeNull()
+    expect(patternIssue('AX-{client}-###')).toBeNull()
   })
 
   it('resuelve el consecutivo: relleno con ceros, sobrantes antes del primer #, @ = letra', () => {
@@ -55,13 +58,15 @@ describe('patrones de numeración (espejo de NumberFormat)', () => {
     expect(resolvePattern('#-#', 123)).toBe('12-3')
   })
 
-  it('patrón vacío = el del sistema', () => {
+  it('patrón vacío = el de la compañía (fábrica: ORD- y FCL- para la factura del cliente)', () => {
     expect(effectivePattern('order', '')).toBe('ORD-#####')
-    expect(effectivePattern('invoice', null)).toBe('FAC-#####')
+    expect(effectivePattern('invoice', null)).toBe('FCL-#####')
+    expect(effectivePattern('invoice', null, 'FX-{yyyy}-###')).toBe('FX-{yyyy}-###')
     expect(effectivePattern('package', ' PX-## ')).toBe('PX-##')
     expect(localPreview('order', '')).toBe('ORD-00001')
     expect(localPreview('order', 'AX-####')).toBe('AX-0001')
     expect(localPreview('order', 'AX-')).toBeNull()
+    expect(localPreview('order', 'AX-{yyyy}-###')).toBeNull()   // con comodines lo dibuja el servidor
   })
 
   it('arma el request de numeración: «Teikem asigna» = clientAssigns* false; vacío se manda como ""', () => {
@@ -69,8 +74,8 @@ describe('patrones de numeración (espejo de NumberFormat)', () => {
       numberSettings: { clientAssignsOrderNumber: true, clientAssignsInvoiceNumber: false, orderNumberFormat: 'AX-#####', invoiceNumberFormat: null, packageNumberFormat: null },
     } as ClientDetail
     const values = numberingValuesOf(detail)
-    expect(values).toMatchObject({ orderAssigner: 'client', invoiceAssigner: 'teikem', orderPattern: 'AX-#####', invoicePattern: '' })
-    expect(buildNumberingRequest({ ...values, orderAssigner: 'teikem', invoiceAssigner: 'client', packagePattern: ' PQ-### ' })).toEqual({
+    expect(values).toMatchObject({ orderAssigner: 'client', invoiceAssigner: 'teikem', orderNumberFormat: 'AX-#####', invoiceNumberFormat: '' })
+    expect(buildNumberingRequest({ ...values, orderAssigner: 'teikem', invoiceAssigner: 'client', packageNumberFormat: ' PQ-### ' })).toEqual({
       clientAssignsOrderNumber: false,
       clientAssignsInvoiceNumber: true,
       orderNumberFormat: 'AX-#####',

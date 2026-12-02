@@ -1,5 +1,6 @@
 using Teikem.Domain.Accounting;
 using Teikem.Domain.Billing;
+using Teikem.Domain.Clients;
 using Teikem.Domain.Cod;
 using Teikem.Domain.Constants;
 using Teikem.Domain.ExitNotices;
@@ -14,6 +15,8 @@ namespace Teikem.Domain.Numbering;
 /// Lote 250 — un documento de la compañía que lleva número: su clave (= NumberSequence.Kind y TenantNumbering.Kind), nombre es/en, grupo
 /// (como se agrupa en la pestaña «Numeración»), módulo (null = siempre visible; si el módulo está apagado no se muestra), patrón y reinicio
 /// de fábrica (los de hoy, exactamente), si admite {client} y {consignee} (plan §2.2b) y el máximo de su columna.
+/// Lote 252: <paramref name="PerClient"/> = el consecutivo es SIEMPRE de cada cliente (número de envío, factura del cliente y paquete): el
+/// patrón de la compañía es el que usa el cliente que no tiene formato propio, nunca lleva {client} y su reinicio corre por cliente.
 /// </summary>
 public sealed record NumberDocument(
     string Kind,
@@ -25,7 +28,8 @@ public sealed record NumberDocument(
     string DefaultReset,
     bool AcceptsClient,
     bool AcceptsConsignee,
-    int MaxLength = NumberTemplate.MaxResolvedLength)
+    int MaxLength = NumberTemplate.MaxResolvedLength,
+    bool PerClient = false)
 {
     public string Name(string? lang) => !string.IsNullOrWhiteSpace(lang) && lang.Trim().StartsWith("en", StringComparison.OrdinalIgnoreCase) ? NameEn : NameEs;
 }
@@ -33,9 +37,10 @@ public sealed record NumberDocument(
 /// <summary>
 /// Lote 250 — catálogo ÚNICO de los documentos de la compañía con número configurable y de sus patrones de fábrica. Las constantes
 /// <c>*.NumberPattern</c> de cada módulo quedan solo como el valor de fábrica que este catálogo referencia; ningún servicio las usa directo
-/// (lo vigila <c>NumberingArchitectureTests</c>). Fuera del catálogo, a propósito: los números POR CLIENTE de la orden de envío
-/// (ORDER/INVOICE/PACKAGE, se configuran en la ficha del cliente; lote C) y el conduce (WAYBILL: desde el Lote 110 se arma con los códigos
-/// del cliente y del consignatario y un secuencial del día, sin contador; lote C).
+/// (lo vigila <c>NumberingArchitectureTests</c>). Lote 252: el número de envío (ORDER) y la factura del cliente (INVOICE) entran como
+/// documentos POR CLIENTE (su patrón de la compañía es el del cliente sin formato propio). Fuera del catálogo, a propósito: el paquete
+/// (PACKAGE, ver <see cref="Package"/>) y el conduce (WAYBILL: desde el Lote 110 se arma con los códigos del cliente y del consignatario y un
+/// secuencial del día de ESE consignatario, sin contador; los comodines no lo pueden dibujar igual, ver docs/lote252-decisiones.md).
 /// </summary>
 public static class NumberDocumentCatalog
 {
@@ -61,6 +66,27 @@ public static class NumberDocumentCatalog
     }
 
     private const string Never = NumberResetPeriods.Never;
+
+    // Lote 252 — declarados ANTES de All: los inicializadores estáticos corren en el orden del texto.
+    /// <summary>Lote 252: número de envío (orden) por cliente. Fábrica ORD-#####.</summary>
+    public static readonly NumberDocument Order = new(NumberKinds.Order, "Número de envío", "Shipment number", Groups.Transport, ModuleKeys.LtlGround,
+        NumberFormat.Defaults.Order, Never, false, true, PerClient: true);
+
+    /// <summary>Lote 252: factura del cliente (la del ENVÍO, distinta de la factura de Facturación FAC-#####; decisión 2). Fábrica FCL-#####.</summary>
+    public static readonly NumberDocument Invoice = new(NumberKinds.Invoice, "Factura del cliente (del envío)", "Client invoice (shipment)", Groups.Transport, ModuleKeys.LtlGround,
+        NumberFormat.Defaults.Invoice, Never, false, true, PerClient: true);
+
+    /// <summary>
+    /// Lote 252: número de paquete (pieza) por cliente. NO es configurable por la compañía (no está en <see cref="All"/>): sin formato propio
+    /// del cliente, la pieza lleva el número del sistema del Lote 109 ({cliente}{consignatario}{aammdd}{hhmmssfff}{n}), que es único en toda la
+    /// compañía (UX_OrderPiece_Number); un patrón de la compañía con un consecutivo por cliente repetiría números entre clientes. Solo se usa
+    /// para dibujar el formato propio del cliente (el reinicio es siempre «Nunca»).
+    /// </summary>
+    public static readonly NumberDocument Package = new(NumberKinds.Package, "Número de paquete", "Package number", Groups.Transport, ModuleKeys.LtlGround,
+        NumberFormat.Defaults.Package, Never, false, true, PerClient: true);
+
+    /// <summary>Lote 252: los tres números POR CLIENTE de la orden de envío (los que se configuran en la ficha del cliente).</summary>
+    public static readonly IReadOnlyList<NumberDocument> PerClientDocuments = [Order, Invoice, Package];
 
     public static readonly IReadOnlyList<NumberDocument> All =
     [
@@ -97,6 +123,10 @@ public static class NumberDocumentCatalog
         new(AccountingCodes.NumberKindDispatches, "Corrida contable de despachos", "Dispatches accounting run", Groups.Accounting, ModuleKeys.WmsLotSerial, AccountingCodes.NumberPatternDispatches, Never, false, false),
         // Reclamaciones
         new(ClaimKind, "Reclamación", "Claim", Groups.Claims, ModuleKeys.LtlGround, ClaimDefaultPattern, Never, true, true),
+        // Lote 252 — envíos: el patrón de la compañía es el que usa el cliente SIN formato propio (ficha del cliente); el consecutivo y su
+        // reinicio son de cada cliente; admiten {consignee} y la fecha, no {client} (ya es el consecutivo de cada cliente; decisión 8).
+        Order,
+        Invoice,
     ];
 
     private static readonly Dictionary<string, NumberDocument> ByKind = All.ToDictionary(d => d.Kind, StringComparer.Ordinal);
@@ -104,6 +134,9 @@ public static class NumberDocumentCatalog
     public static bool Contains(string? kind) => kind is not null && ByKind.ContainsKey(kind);
 
     public static NumberDocument? Find(string? kind) => kind is not null && ByKind.TryGetValue(kind, out var d) ? d : null;
+
+    /// <summary>Lote 252: el documento de esa clave, configurable por la compañía o solo por cliente (el paquete); null si no hay.</summary>
+    public static NumberDocument? FindAny(string? kind) => Find(kind) ?? PerClientDocuments.FirstOrDefault(d => d.Kind == kind);
 
     /// <summary>El documento de esa clave; desconocida → ArgumentOutOfRangeException (error de programación).</summary>
     public static NumberDocument Get(string kind)

@@ -23,7 +23,7 @@ public class NumberingRulesTests
     public void EffectivePattern_falls_back_to_system_defaults()
     {
         Assert.Equal("ORD-#####", NumberingRules.EffectivePattern(NumberKinds.Order, NoPatterns));
-        Assert.Equal("FAC-#####", NumberingRules.EffectivePattern(NumberKinds.Invoice, NoPatterns));
+        Assert.Equal("FCL-#####", NumberingRules.EffectivePattern(NumberKinds.Invoice, NoPatterns));   // Lote 252: la factura del cliente es FCL- por omisión
         Assert.Equal("PQT-#####", NumberingRules.EffectivePattern(NumberKinds.Package, NoPatterns));
         Assert.Equal(NumberFormat.Defaults.Order, NumberingRules.EffectivePattern(NumberKinds.Order, new(false, false, "   ", null, null)));
     }
@@ -165,7 +165,7 @@ public class NumberingRulesTests
         var s = NumberingSettings.FromClient(client);
         Assert.Equal(new NumberingSettings(true, false, "AX-####", null, "PK-###"), s);
         Assert.Equal("AX-####", NumberingRules.EffectivePattern(NumberKinds.Order, s));
-        Assert.Equal("FAC-#####", NumberingRules.EffectivePattern(NumberKinds.Invoice, s));
+        Assert.Equal("FCL-#####", NumberingRules.EffectivePattern(NumberKinds.Invoice, s));   // Lote 252
     }
 
     // ---------------------------------------------------------------- ResolveChecked (números automáticos que no caben en NVARCHAR(40))

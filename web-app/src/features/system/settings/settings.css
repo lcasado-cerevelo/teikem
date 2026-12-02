@@ -267,3 +267,52 @@
 .dxs-chips li { display: inline-flex; align-items: center; gap: 6px; }
 .dxs-add { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .dxs-add input { width: 120px; }
+
+/* Lote 251: Ajustes → Numeración (prefijo numb-). Colores solo de la paleta del tema; controles compactos dentro de la tabla. */
+.numb { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.numb-note { margin: 0; }
+.numb-note b { color: var(--text); font-weight: 600; }
+.numb-wc { list-style: none; margin: 10px 0; padding: 0; display: grid; gap: 6px 16px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 230px), 1fr)); }
+.numb-wc li { display: flex; align-items: baseline; gap: 8px; font-size: 12.5px; min-width: 0; }
+.numb-wc code, .numb-tip code { font-family: var(--mono); font-size: 12px; font-weight: 700; color: var(--text); background: var(--panel-2); border: 1px solid var(--line); border-radius: 5px; padding: 1px 5px; white-space: nowrap; }
+.numb-wc-ex { margin-left: auto; color: var(--muted); font-size: 12px; }
+.numb-doc { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.numb-doc-name { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 13px; }
+.numb-sub { display: block; font-size: 11.5px; color: var(--muted); line-height: 1.35; }
+.numb-warn { color: var(--text); }
+.numb-f { margin: 0; min-width: 0; }
+.numb-f input, .numb-f select { padding-top: 6px; padding-bottom: 6px; font-size: 13px; }
+.numb-f input { padding-left: 9px; padding-right: 9px; }
+.numb-f .ferr { margin-top: 3px; font-weight: 500; line-height: 1.35; }
+.numb-pat { position: relative; min-width: 170px; }
+.numb-pat-row { display: flex; align-items: center; gap: 6px; }
+.numb-pat-row input { flex: 1 1 auto; min-width: 0; }
+.numb-tip { display: flex; flex-direction: column; gap: 4px; }
+.numb-tip-row { font-size: 12px; white-space: normal; }
+.numb-ex-wrap { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.numb-ex { font-size: 12.5px; font-weight: 700; overflow-wrap: anywhere; }
+.numb-next { display: flex; align-items: center; gap: 6px; justify-content: flex-end; }
+.numb-next input { width: 96px; text-align: right; }
+.numb-link { background: none; border: 0; padding: 0; margin-top: 4px; font: inherit; font-size: 11.5px; color: var(--flow-2); text-decoration: underline; cursor: pointer; text-align: left; }
+.numb-link:focus-visible { outline: 2px solid var(--action); outline-offset: 2px; border-radius: 3px; }
+.numb-actions { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+.numb-actions .btn svg { width: 14px; height: 14px; }
+@media (max-width: 720px) {
+  .numb-pat { min-width: 0; }
+  .numb-next { justify-content: flex-start; }
+  .numb-next input { width: 120px; }
+  .numb-actions { justify-content: flex-start; }
+}
+.numb-help > summary { cursor: pointer; font-size: 12.5px; color: var(--flow-2); margin-bottom: 8px; width: fit-content; }
+.numb-help > summary:focus-visible { outline: 2px solid var(--action); outline-offset: 2px; border-radius: 3px; }
+.numb-help:not([open]) > summary { margin-bottom: 0; }
+/* las tablas de todos los grupos con las mismas columnas (si no, cada grupo las reparte distinto) */
+@media (min-width: 721px) {
+  .numb table { table-layout: fixed; width: 100%; }
+  .numb th:nth-child(1) { width: 27%; }
+  .numb th:nth-child(2) { width: 22%; }
+  .numb th:nth-child(3) { width: 14%; }
+  .numb th:nth-child(4) { width: 15%; }
+  .numb th:nth-child(5) { width: 11%; }
+  .numb th:nth-child(6) { width: 11%; }
+}

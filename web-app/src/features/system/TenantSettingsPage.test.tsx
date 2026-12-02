@@ -270,7 +270,7 @@ describe('Ajustes de la compañía', () => {
     const user = userEvent.setup()
     wrap()
     const tabs = screen.getByRole('tablist', { name: 'Secciones de los ajustes' })
-    expect(within(tabs).getAllByRole('tab').map((b) => b.textContent?.trim())).toEqual(['General', 'Región y formatos', 'Calendario', 'Módulos', 'Operación', 'Marca'])
+    expect(within(tabs).getAllByRole('tab').map((b) => b.textContent?.trim())).toEqual(['General', 'Región y formatos', 'Calendario', 'Módulos', 'Operación', 'Numeración', 'Marca'])
     const name = await screen.findByLabelText('Nombre')
     expect(name).toHaveValue('Advance Logistics')
     expect(name).toBeDisabled()

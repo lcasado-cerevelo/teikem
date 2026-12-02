@@ -15,11 +15,15 @@ public static class NumberFormat
     public const char LetterPlaceholder = '@';
     private const string AllowedSymbols = "-_/.#@";
 
-    /// <summary>Patrones por defecto del sistema (NULL en la ficha del cliente = usar estos).</summary>
+    /// <summary>
+    /// Patrones de fábrica de los números por cliente. Lote 252: son la FÁBRICA del patrón de la compañía (NumberDocumentCatalog); el cliente
+    /// sin formato propio usa el patrón de la compañía (que por omisión es este). La factura del cliente (la del envío) pasa a FCL-#####
+    /// (decisión 2 del plan de numeración: la factura de Facturación sigue FAC-#####); los números ya emitidos no cambian.
+    /// </summary>
     public static class Defaults
     {
         public const string Order = "ORD-#####";
-        public const string Invoice = "FAC-#####";
+        public const string Invoice = "FCL-#####";
         public const string Package = "PQT-#####";
     }
 

@@ -477,16 +477,22 @@ internal sealed class InMemoryNumberSequence : INumberSequenceService
 
     public Task<string> NextNumberAsync(string kind, Teikem.Domain.Numbering.NumberContext context, CancellationToken ct)
     {
-        var doc = Teikem.Domain.Numbering.NumberDocumentCatalog.Get(kind);
+        // Lote 252: el mismo plan que el contador real (también los números POR CLIENTE de la orden de envío, con el formato propio del cliente)
+        var doc = Teikem.Domain.Numbering.NumberDocumentCatalog.FindAny(kind) ?? throw new ArgumentOutOfRangeException(nameof(kind), kind, "Tipo de número desconocido.");
         var (pattern, reset) = Patterns.TryGetValue(kind, out var p) ? p : (doc.DefaultPattern, doc.DefaultReset);
-        var parsed = Teikem.Domain.Numbering.NumberTemplate.Parse(pattern);
         var local = Teikem.Domain.Numbering.CompanyNumbering.LocalMoment(Teikem.Domain.Common.LocalDay.ToLocal(UtcNow(), Teikem.Domain.Common.LocalDay.DefaultZone), context.DocumentDate);
-        var scope = Teikem.Domain.Numbering.CompanyNumbering.Scope(parsed, reset, local, doc.AcceptsClient ? context.ClientId : null);
-        var key = (kind, scope.ClientId, scope.PeriodKey);
+        var plan = Teikem.Domain.Numbering.CompanyNumbering.Plan(doc, pattern, reset, context, local);
+        var key = (kind, plan.Scope.ClientId, plan.Scope.PeriodKey);
         var value = _next.TryGetValue(key, out var v) ? v : 1;
         _next[key] = value + 1;
-        return Task.FromResult(Teikem.Domain.Numbering.NumberTemplate.Render(parsed.Tokens, value,
-            new Teikem.Domain.Numbering.NumberTemplate.Values(local, doc.AcceptsClient ? context.ClientCode : null, doc.AcceptsConsignee ? context.ConsigneeCode : null)));
+        var number = Teikem.Domain.Numbering.NumberTemplate.Render(plan.Parsed.Tokens, value,
+            new Teikem.Domain.Numbering.NumberTemplate.Values(local, plan.UsesClientCode ? context.ClientCode : null, plan.UsesConsigneeCode ? context.ConsigneeCode : null));
+        if (number.Length > doc.MaxLength)
+        {
+            if (plan.IsOwnPattern && string.IsNullOrWhiteSpace(context.ConsigneeCode)) throw new ConflictException(NumberingRules.GeneratedTooLongMessage(kind));
+            throw new StatusRuleException(Teikem.Domain.Numbering.NumberTemplate.ResolvedTooLongMessage);
+        }
+        return Task.FromResult(number);
     }
 
     /// <summary>El siguiente valor del contador (1 si no hay fila).</summary>

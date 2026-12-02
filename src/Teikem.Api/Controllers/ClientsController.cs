@@ -32,9 +32,20 @@ public sealed class ClientsController(ClientService clients) : ControllerBase
     [HttpPost, RequirePermission(PermissionCatalog.ClientsCreate)]
     public Task<ClientDetailDto> Create([FromBody] ClientCreateRequest req, CancellationToken ct) => clients.CreateAsync(req, ct);
 
-    /// <summary>Vista previa en vivo de un patrón de numeración: ?pattern=AX-%23%23%23%23%23&amp;seq=1 → AX-00001.</summary>
+    /// <summary>
+    /// Vista previa en vivo de un patrón de numeración: ?pattern=AX-%23%23%23%23%23&amp;seq=1 → AX-00001. Lote 252: acepta los comodines de
+    /// fecha y {consignee} (vacío aquí); {client} → 400.
+    /// </summary>
     [HttpGet("number-format/preview"), RequirePermission(PermissionCatalog.ClientsRead)]
-    public NumberPreviewDto PreviewNumber([FromQuery] string? pattern, [FromQuery] long seq = 1) => ClientService.PreviewNumber(pattern, seq);
+    public NumberPreviewDto PreviewNumber([FromQuery] string? pattern, [FromQuery] long seq = 1) => clients.PreviewNumber(pattern, seq);
+
+    /// <summary>
+    /// Lote 252 — ejemplo del SIGUIENTE número del cliente (no consume el contador): ?kind=ORDER|INVOICE|PACKAGE&amp;pattern=… (vacío = el que usa
+    /// hoy: el suyo o el de la compañía). 400 con el mensaje exacto si el formato no vale (incluido {client}); 404 si el cliente no existe.
+    /// </summary>
+    [HttpGet("{publicId:guid}/numbering/preview"), RequirePermission(PermissionCatalog.ClientsRead)]
+    public Task<ClientNumberPreviewDto> PreviewClientNumber(Guid publicId, [FromQuery] string? kind, [FromQuery] string? pattern, CancellationToken ct)
+        => clients.PreviewClientNumberAsync(publicId, kind, pattern, ct);
 
     [HttpGet("{publicId:guid}"), RequirePermission(PermissionCatalog.ClientsRead)]
     public Task<ClientDetailDto> Get(Guid publicId, CancellationToken ct) => clients.GetAsync(publicId, ct);

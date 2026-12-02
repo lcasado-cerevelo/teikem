@@ -6520,6 +6520,48 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/clients/{publicId}/numbering/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: {
+                    kind?: string;
+                    pattern?: string;
+                };
+                header?: never;
+                path: {
+                    publicId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ClientNumberPreviewDto"];
+                        "application/json": components["schemas"]["ClientNumberPreviewDto"];
+                        "text/json": components["schemas"]["ClientNumberPreviewDto"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/clients/{publicId}": {
         parameters: {
             query?: never;
@@ -42785,6 +42827,215 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/tenant/numbering": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["TenantNumberingDto"][];
+                        "application/json": components["schemas"]["TenantNumberingDto"][];
+                        "text/json": components["schemas"]["TenantNumberingDto"][];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tenant/numbering/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["TenantNumberingPreviewRequest"];
+                    "text/json": components["schemas"]["TenantNumberingPreviewRequest"];
+                    "application/*+json": components["schemas"]["TenantNumberingPreviewRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["TenantNumberingPreviewDto"];
+                        "application/json": components["schemas"]["TenantNumberingPreviewDto"];
+                        "text/json": components["schemas"]["TenantNumberingPreviewDto"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tenant/numbering/{kind}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    kind: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["TenantNumberingSaveRequest"];
+                    "text/json": components["schemas"]["TenantNumberingSaveRequest"];
+                    "application/*+json": components["schemas"]["TenantNumberingSaveRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["TenantNumberingDto"];
+                        "application/json": components["schemas"]["TenantNumberingDto"];
+                        "text/json": components["schemas"]["TenantNumberingDto"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tenant/numbering/{kind}/next-number": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    kind: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["TenantNumberingNextRequest"];
+                    "text/json": components["schemas"]["TenantNumberingNextRequest"];
+                    "application/*+json": components["schemas"]["TenantNumberingNextRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["TenantNumberingDto"];
+                        "application/json": components["schemas"]["TenantNumberingDto"];
+                        "text/json": components["schemas"]["TenantNumberingDto"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tenant/numbering/{kind}/reset": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    kind: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["TenantNumberingDto"];
+                        "application/json": components["schemas"]["TenantNumberingDto"];
+                        "text/json": components["schemas"]["TenantNumberingDto"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/trips/dispatchable": {
         parameters: {
             query?: never;
@@ -48603,6 +48854,18 @@ export interface components {
             settings?: components["schemas"]["ClientNotificationSettingDto"][] | null;
             /** Format: int32 */
             digestHour?: number | null;
+        };
+        ClientNumberPreviewDto: {
+            kind?: string | null;
+            pattern?: string | null;
+            isOwn?: boolean;
+            companyPattern?: string | null;
+            resetPeriod?: string | null;
+            /** Format: int64 */
+            nextValue?: number;
+            value?: string | null;
+            consigneeCode?: string | null;
+            systemNumber?: boolean;
         };
         ClientNumberSettingsDto: {
             clientAssignsOrderNumber?: boolean;
@@ -61789,6 +62052,56 @@ export interface components {
         };
         TenantModuleRequest: {
             isEnabled?: boolean;
+        };
+        TenantNumberingDto: {
+            kind?: string | null;
+            name?: string | null;
+            group?: string | null;
+            moduleKey?: string | null;
+            pattern?: string | null;
+            resetPeriod?: string | null;
+            isFactory?: boolean;
+            defaultPattern?: string | null;
+            defaultResetPeriod?: string | null;
+            acceptsClient?: boolean;
+            acceptsConsignee?: boolean;
+            /** Format: int32 */
+            maxLength?: number;
+            /** Format: int64 */
+            nextValue?: number;
+            example?: string | null;
+            /** Format: date-time */
+            updatedAtUtc?: string | null;
+        };
+        TenantNumberingNextRequest: {
+            /** Format: int64 */
+            nextValue?: number | null;
+        };
+        TenantNumberingPreviewDto: {
+            kind?: string | null;
+            pattern?: string | null;
+            resetPeriod?: string | null;
+            isValid?: boolean;
+            error?: string | null;
+            errorField?: string | null;
+            example?: string | null;
+            /** Format: int64 */
+            nextValue?: number;
+            suggestedResetPeriod?: string | null;
+            usesClient?: boolean;
+            usesConsignee?: boolean;
+            usesSampleCodes?: boolean;
+            sampleClientCode?: string | null;
+            sampleConsigneeCode?: string | null;
+        };
+        TenantNumberingPreviewRequest: {
+            kind?: string | null;
+            pattern?: string | null;
+            resetPeriod?: string | null;
+        };
+        TenantNumberingSaveRequest: {
+            pattern?: string | null;
+            resetPeriod?: string | null;
         };
         TenantOptionDto: {
             /** Format: int32 */

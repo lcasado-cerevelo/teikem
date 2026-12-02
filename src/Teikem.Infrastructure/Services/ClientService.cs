@@ -9,7 +9,9 @@ using Teikem.Infrastructure.Abstractions;
 using Teikem.Infrastructure.Clients;
 using Teikem.Infrastructure.Contracts;
 using Teikem.Infrastructure.Exceptions;
+using Teikem.Infrastructure.Orders;
 using Teikem.Infrastructure.Persistence;
+using Teikem.Domain.Numbering;
 
 namespace Teikem.Infrastructure.Services;
 
@@ -19,7 +21,7 @@ namespace Teikem.Infrastructure.Services;
 /// El TenantId sale siempre del principal; las hijas sin TenantId (ClientContact) se alcanzan solo a través del cliente.
 /// </summary>
 public sealed class ClientService(TeikemDbContext db, ITenantContext tenant, ILookupCache lookups, StatusService statuses, ContactPointService contacts, ITenantClock? clock = null,
-    PermissionService? permissions = null)
+    PermissionService? permissions = null, INumberPatternProvider? numberPatterns = null, NumberSequenceService? counters = null)
 {
     private readonly ITenantClock _clock = clock ?? TenantClock.Default;
 
@@ -254,7 +256,7 @@ public sealed class ClientService(TeikemDbContext db, ITenantContext tenant, ILo
             corporate is null ? null : await ToAddressAsync(corporate, ct),
             postal is null ? null : await ToAddressAsync(postal, ct),
             pickup, pickupLocations,
-            ToNumberSettings(client),
+            await ToNumberSettingsAsync(client, ct),
             contactDtos, clientPoints,
             contractDtos, currentDto, currentDto?.BillingSummary ?? "",
             client.CreatedAtUtc, client.UpdatedAtUtc, RowVersionOf(client.RowVersion), client.AutoPrintInvoice, client.AutoPrintLabels,
@@ -335,25 +337,80 @@ public sealed class ClientService(TeikemDbContext db, ITenantContext tenant, ILo
         return await GetAsync(publicId, ct);
     }
 
-    /// <summary>Vista previa en vivo del patrón (puro, sin BD). 400 si el patrón es inválido.</summary>
-    public static NumberPreviewDto PreviewNumber(string? pattern, long seq)
+    /// <summary>
+    /// Vista previa en vivo del patrón (sin BD). 400 si el patrón es inválido. Lote 252: valida como formato propio del cliente (comodines de
+    /// fecha y {consignee}; {client} no) y dibuja con el momento de la compañía (sin consignatario: {consignee} queda vacío).
+    /// </summary>
+    public NumberPreviewDto PreviewNumber(string? pattern, long seq)
     {
-        var error = NumberFormat.Validate(pattern);
+        var local = LocalNow();
+        var error = NumberTemplate.ValidateClientPattern(pattern, local);
         if (error is not null) throw new ValidationException("pattern", error);
         if (seq < 0) throw new ValidationException("seq", "El consecutivo no puede ser negativo.");
-        return new NumberPreviewDto(pattern!, seq, NumberFormat.Resolve(pattern!, seq));
+        return new NumberPreviewDto(pattern!, seq, NumberTemplate.Render(pattern!, seq, new NumberTemplate.Values(local)));
     }
 
-    /// <summary>null = sin cambio; "" = NULL (patrón por defecto); otro = validado.</summary>
-    private static string? NormalizePattern(string? value, string field, IDictionary<string, string[]> errors)
+    public const string PreviewKindMessage = "El tipo debe ser ORDER, INVOICE o PACKAGE.";
+
+    /// <summary>
+    /// Lote 252 — ejemplo del SIGUIENTE número de un cliente para la ficha (sin consumir el contador): con el formato escrito (validado como
+    /// formato propio: 400 con el mensaje exacto) o, vacío, con el que usa hoy (el suyo guardado o, si no tiene, el de la compañía). Dice cuál
+    /// es el patrón de la compañía, el reinicio efectivo, el siguiente consecutivo del cliente y, si el patrón lleva {consignee}, con qué código
+    /// de consignatario del cliente se armó el ejemplo. El paquete sin formato propio lleva el número del sistema (SystemNumber).
+    /// </summary>
+    public async Task<ClientNumberPreviewDto> PreviewClientNumberAsync(Guid publicId, string? kind, string? pattern, CancellationToken ct)
+    {
+        var k = kind?.Trim().ToUpperInvariant();
+        var doc = NumberDocumentCatalog.PerClientDocuments.FirstOrDefault(d => d.Kind == k) ?? throw new ValidationException("kind", PreviewKindMessage);
+        var client = await db.Clients.AsNoTracking().FirstOrDefaultAsync(c => c.PublicId == publicId, ct) ?? throw new NotFoundException("Cliente");
+        var local = LocalNow();
+        var typed = pattern?.Trim();
+        if (!string.IsNullOrEmpty(typed) && NumberTemplate.ValidateClientPattern(typed, local) is string error) throw new ValidationException("pattern", error);
+        var saved = doc.Kind switch { NumberKinds.Order => client.OrderNumberFormat, NumberKinds.Invoice => client.InvoiceNumberFormat, _ => client.PackageNumberFormat };
+        var own = string.IsNullOrEmpty(typed) ? (string.IsNullOrWhiteSpace(saved) ? null : saved.Trim()) : typed;
+        var companyPattern = NumberDocumentCatalog.Contains(doc.Kind) ? await CompanyPatternAsync(doc, ct) : null;
+
+        // ejemplo del consignatario: el primer consignatario activo del cliente con código (el ejemplo de {consignee})
+        var deliveryId = await lookups.TryGetIdAsync(LookupDomains.LocationType, LocationTypes.Delivery, ct);
+        var bothId = await lookups.TryGetIdAsync(LookupDomains.LocationType, LocationTypes.Both, ct);
+        var consigneeCode = await db.Locations.AsNoTracking()
+            .Where(l => l.ClientId == client.ClientId && l.IsActive && l.Code != null && l.Code != "" && (l.LocationTypeLookupId == deliveryId || l.LocationTypeLookupId == bothId))
+            .OrderBy(l => l.Code).Select(l => l.Code).FirstOrDefaultAsync(ct);
+
+        if (own is null && companyPattern is null)
+        {
+            // paquete sin formato propio: el número del sistema del Lote 109 (cliente, consignatario, fecha y hora de la compañía, número de la pieza)
+            var system = PieceNumbering.ForSystem(PieceNumbering.Part(client.Code, client.ClientId), PieceNumbering.Part(consigneeCode, 0), local, 1);
+            return new ClientNumberPreviewDto(doc.Kind, null, false, null, NumberResetPeriods.Never, 1, system, consigneeCode, true);
+        }
+        var context = NumberContext.ForClientNumber(client.ClientId, client.Code, own, consigneeCode ?? string.Empty);
+        if (counters is null)
+        {
+            // sin contador (pruebas que construyen el servicio a mano): el plan puro con el consecutivo 1 y el reinicio de fábrica
+            var plan0 = CompanyNumbering.Plan(doc, companyPattern ?? doc.DefaultPattern, doc.DefaultReset, context, local);
+            var value0 = NumberTemplate.Render(plan0.Parsed.Tokens, 1, new NumberTemplate.Values(local, null, plan0.UsesConsigneeCode ? consigneeCode : null));
+            return new ClientNumberPreviewDto(doc.Kind, own, plan0.IsOwnPattern, companyPattern, plan0.ResetPeriod, 1, value0, plan0.UsesConsigneeCode ? consigneeCode : null, false);
+        }
+        var (plan, next, number) = await counters.PreviewNumberAsync(doc.Kind, context, ct);
+        return new ClientNumberPreviewDto(doc.Kind, own, plan.IsOwnPattern, companyPattern, plan.ResetPeriod, next, number, plan.UsesConsigneeCode ? consigneeCode : null, false);
+    }
+
+    /// <summary>null = sin cambio; "" = NULL (patrón de la compañía); otro = validado como formato propio del cliente (Lote 252: comodines de fecha y {consignee}; {client} no).</summary>
+    private string? NormalizePattern(string? value, string field, IDictionary<string, string[]> errors)
     {
         if (value is null) return null;
         var v = value.Trim();
         if (v.Length == 0) return null;
-        var error = NumberFormat.Validate(v);
+        var error = NumberTemplate.ValidateClientPattern(v, LocalNow());
         if (error is not null) errors[field] = new[] { error };
         return v;
     }
+
+    private DateTime LocalNow() => LocalDay.ToLocal(_clock.UtcNow, _clock.Zone);
+
+    /// <summary>Lote 252: el patrón vigente de la compañía para un número por cliente (sin proveedor = la fábrica).</summary>
+    private async Task<string> CompanyPatternAsync(NumberDocument doc, CancellationToken ct)
+        => numberPatterns is null ? doc.DefaultPattern : (await numberPatterns.GetAsync(doc.Kind, ct)).Pattern;
 
     // ---------------- Contactos (personas) ----------------
 
@@ -593,14 +650,28 @@ public sealed class ClientService(TeikemDbContext db, ITenantContext tenant, ILo
             a.PostalCode, a.Country, a.CountryLabel, a.IsActive, fromCorporate);
     }
 
-    private static ClientNumberSettingsDto ToNumberSettings(Client c)
+    /// <summary>
+    /// Lote 252: el patrón efectivo es el formato propio del cliente o, si no tiene, el de la COMPAÑÍA para ese tipo (envío y factura del cliente;
+    /// FCL-##### de fábrica). El paquete no tiene patrón de la compañía (sin formato propio la pieza lleva el número del sistema): se informa la
+    /// fábrica de siempre, PQT-#####. Los ejemplos se dibujan con el consecutivo 1, el momento de la compañía y {consignee} vacío.
+    /// </summary>
+    private async Task<ClientNumberSettingsDto> ToNumberSettingsAsync(Client c, CancellationToken ct)
     {
-        var order = c.OrderNumberFormat ?? NumberFormat.Defaults.Order;
-        var invoice = c.InvoiceNumberFormat ?? NumberFormat.Defaults.Invoice;
-        var package = c.PackageNumberFormat ?? NumberFormat.Defaults.Package;
+        var settings = NumberingSettings.FromClient(c);
+        var order = NumberingRules.EffectivePattern(NumberKinds.Order, settings, await CompanyPatternAsync(NumberDocumentCatalog.Order, ct));
+        var invoice = NumberingRules.EffectivePattern(NumberKinds.Invoice, settings, await CompanyPatternAsync(NumberDocumentCatalog.Invoice, ct));
+        var package = NumberingRules.EffectivePattern(NumberKinds.Package, settings);
+        var local = LocalNow();
         return new ClientNumberSettingsDto(c.ClientAssignsOrderNumber, c.ClientAssignsInvoiceNumber,
             c.OrderNumberFormat, c.InvoiceNumberFormat, c.PackageNumberFormat, order, invoice, package,
-            NumberFormat.Resolve(order, 1), NumberFormat.Resolve(invoice, 1), NumberFormat.Resolve(package, 1));
+            Example(order, local), Example(invoice, local), Example(package, local));
+    }
+
+    /// <summary>El patrón dibujado con el consecutivo 1 (un patrón guardado que ya no valga se muestra tal cual).</summary>
+    private static string Example(string pattern, DateTime local)
+    {
+        var parsed = NumberTemplate.Parse(pattern);
+        return parsed.Ok ? NumberTemplate.Render(parsed.Tokens, 1, new NumberTemplate.Values(local)) : pattern;
     }
 
     private string Label(LookupCode? l) => l is null ? "" : MultilingualText.Resolve(l.LabelJson, tenant.Lang);

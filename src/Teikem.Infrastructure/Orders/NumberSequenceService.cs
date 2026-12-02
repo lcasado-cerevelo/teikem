@@ -123,34 +123,54 @@ namespace Teikem.Infrastructure.Orders
             ArgumentNullException.ThrowIfNull(context);
             var tenantId = RequireTenantId();
             EnsureKind(kind);
-            var doc = NumberDocumentCatalog.Get(kind);
-            var setting = patterns is null ? NumberPatternProvider.Factory(doc) : await patterns.GetAsync(kind, ct);
-            var parsed = NumberTemplate.Parse(setting.Pattern);
-            var reset = setting.ResetPeriod;
-            if (!parsed.Ok || NumberResetPeriods.CoverageError(reset, parsed) is not null)
-            {
-                // un patrón guardado que ya no vale (no debería: se valida al guardar) no deja a la compañía sin numerar: se usa el de fábrica
-                parsed = NumberTemplate.Parse(doc.DefaultPattern);
-                reset = doc.DefaultReset;
-            }
+            // Lote 252: también los números POR CLIENTE de la orden de envío (envío y factura del cliente: con patrón de la compañía; paquete: solo
+            // el formato propio del cliente). El plan (patrón, reinicio, ámbito) es lógica pura compartida con el contador de las pruebas.
+            var doc = NumberDocumentCatalog.FindAny(kind)
+                ?? throw new ArgumentOutOfRangeException(nameof(kind), kind, $"El tipo de número «{kind}» no está en el catálogo de documentos de la compañía.");
+            var setting = patterns is null || !NumberDocumentCatalog.Contains(kind) ? NumberPatternProvider.Factory(doc) : await patterns.GetAsync(kind, ct);
             var c = clock ?? TenantClock.Default;
             var local = CompanyNumbering.LocalMoment(LocalDay.ToLocal(c.UtcNow, c.Zone), context.DocumentDate);
-            var scope = CompanyNumbering.Scope(parsed, reset, local, doc.AcceptsClient ? context.ClientId : null);
+            var plan = CompanyNumbering.Plan(doc, setting.Pattern, setting.ResetPeriod, context, local);
 
             string? clientCode = null, consigneeCode = null;
-            if (parsed.UsesClient && doc.AcceptsClient)
+            if (plan.UsesClientCode)
                 clientCode = context.ClientCode ?? (context.ClientId is int cid
                     ? await db.Clients.AsNoTracking().Where(x => x.ClientId == cid).Select(x => x.Code).FirstOrDefaultAsync(ct)
                     : null);
-            if (parsed.UsesConsignee && doc.AcceptsConsignee)
+            if (plan.UsesConsigneeCode)
                 consigneeCode = context.ConsigneeCode ?? (context.ConsigneeLocationId is int lid
                     ? await db.Locations.AsNoTracking().Where(x => x.LocationId == lid).Select(x => x.Code).FirstOrDefaultAsync(ct)
                     : null);
 
-            var seq = await DrawAsync(tenantId, kind, scope.ClientId, scope.PeriodKey, ct);
-            var number = NumberTemplate.Render(parsed.Tokens, seq, new NumberTemplate.Values(local, clientCode, consigneeCode));
-            if (number.Length > doc.MaxLength) throw new StatusRuleException(NumberTemplate.ResolvedTooLongMessage);
+            var seq = await DrawAsync(tenantId, kind, plan.Scope.ClientId, plan.Scope.PeriodKey, ct);
+            var number = NumberTemplate.Render(plan.Parsed.Tokens, seq, new NumberTemplate.Values(local, clientCode, consigneeCode));
+            if (number.Length > doc.MaxLength)
+            {
+                // el formato propio del cliente que desborda sin código de consignatario: el 409 de siempre («acorte el patrón en la ficha del cliente»)
+                if (plan.IsOwnPattern && string.IsNullOrWhiteSpace(consigneeCode)) throw new ConflictException(NumberingRules.GeneratedTooLongMessage(kind));
+                throw new StatusRuleException(NumberTemplate.ResolvedTooLongMessage);
+            }
             return number;
+        }
+
+        /// <summary>
+        /// Lote 252 — vista previa del siguiente número de un documento (sin consumir el contador): el plan con el patrón indicado (o el vigente),
+        /// el siguiente valor del contador de ese ámbito y el número dibujado. Para la ficha del cliente.
+        /// </summary>
+        public async Task<(NumberPlan Plan, long Next, string Number)> PreviewNumberAsync(string kind, NumberContext context, CancellationToken ct)
+        {
+            ArgumentNullException.ThrowIfNull(context);
+            EnsureKind(kind);
+            var doc = NumberDocumentCatalog.FindAny(kind)
+                ?? throw new ArgumentOutOfRangeException(nameof(kind), kind, $"El tipo de número «{kind}» no está en el catálogo de documentos de la compañía.");
+            var setting = patterns is null || !NumberDocumentCatalog.Contains(kind) ? NumberPatternProvider.Factory(doc) : await patterns.GetAsync(kind, ct);
+            var c = clock ?? TenantClock.Default;
+            var local = CompanyNumbering.LocalMoment(LocalDay.ToLocal(c.UtcNow, c.Zone), context.DocumentDate);
+            var plan = CompanyNumbering.Plan(doc, setting.Pattern, setting.ResetPeriod, context, local);
+            var next = await PeekAsync(kind, plan.Scope.ClientId, plan.Scope.PeriodKey, ct);
+            var number = NumberTemplate.Render(plan.Parsed.Tokens, next,
+                new NumberTemplate.Values(local, plan.UsesClientCode ? context.ClientCode : null, plan.UsesConsigneeCode ? context.ConsigneeCode : null));
+            return (plan, next, number);
         }
 
         /// <summary>Lote 250: consume el valor del ámbito (cliente, período), creando la fila si falta (ver el protocolo, punto 3).</summary>

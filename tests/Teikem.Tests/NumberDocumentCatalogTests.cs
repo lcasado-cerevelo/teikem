@@ -55,6 +55,9 @@ public class NumberDocumentCatalogTests
         [AccountingCodes.NumberKindPurchases] = "CMP-00007",
         [AccountingCodes.NumberKindDispatches] = "DSP-00007",
         [NumberDocumentCatalog.ClaimKind] = "RCL-00007",
+        // Lote 252: los números por cliente de la orden de envío (el de la factura del cliente pasa a FCL-, decisión 2)
+        [NumberKinds.Order] = "ORD-00007",
+        [NumberKinds.Invoice] = "FCL-00007",
     };
 
     [Fact]
@@ -107,7 +110,7 @@ public class NumberDocumentCatalogTests
     {
         string[] withClient = [AsnCodes.NumberKind, ReceiptGroupCodes.NumberKind, ExitNoticeCodes.NumberKind, NumberKinds.PackBatch, NumberKinds.Rental, NumberKinds.RentalReturn,
             SalesCodes.NumberKind, ReturnCodes.NumberKind, BillingCodes.NumberKind, CreditCodes.NumberKind, RemittanceCodes.NumberKind, NumberDocumentCatalog.ClaimKind];
-        string[] withConsignee = [SalesCodes.NumberKind, NumberDocumentCatalog.ClaimKind];
+        string[] withConsignee = [SalesCodes.NumberKind, NumberDocumentCatalog.ClaimKind, NumberKinds.Order, NumberKinds.Invoice];   // Lote 252: el envío y la factura del cliente (decisión 8)
         Assert.Equal(withClient.OrderBy(k => k), NumberDocumentCatalog.All.Where(d => d.AcceptsClient).Select(d => d.Kind).OrderBy(k => k));
         Assert.Equal(withConsignee.OrderBy(k => k), NumberDocumentCatalog.All.Where(d => d.AcceptsConsignee).Select(d => d.Kind).OrderBy(k => k));
         // y el validador lo hace cumplir con el nombre del documento
@@ -117,10 +120,16 @@ public class NumberDocumentCatalogTests
     }
 
     [Fact]
-    public void Per_client_numbers_and_the_waybill_stay_out_of_the_company_catalog()
+    public void The_package_and_the_waybill_stay_out_of_the_company_catalog_and_order_and_invoice_are_per_client()
     {
-        foreach (var k in new[] { NumberKinds.Order, NumberKinds.Invoice, NumberKinds.Package, WaybillCodes.NumberKind })
+        // Lote 252: el envío y la factura del cliente entran como documentos POR CLIENTE; el paquete (número del sistema sin formato propio) y el
+        // conduce (secuencial del día por consignatario) se quedan fuera
+        foreach (var k in new[] { NumberKinds.Package, WaybillCodes.NumberKind })
             Assert.False(NumberDocumentCatalog.Contains(k), k);
+        Assert.Equal(new[] { NumberKinds.Order, NumberKinds.Invoice }, NumberDocumentCatalog.All.Where(d => d.PerClient).Select(d => d.Kind));
+        Assert.Equal(new[] { NumberKinds.Order, NumberKinds.Invoice, NumberKinds.Package }, NumberDocumentCatalog.PerClientDocuments.Select(d => d.Kind));
+        Assert.Same(NumberDocumentCatalog.Package, NumberDocumentCatalog.FindAny(NumberKinds.Package));
+        Assert.Null(NumberDocumentCatalog.FindAny(WaybillCodes.NumberKind));
         Assert.Null(NumberDocumentCatalog.Find("NOPE"));
         Assert.Throws<ArgumentOutOfRangeException>(() => NumberDocumentCatalog.Get("NOPE"));
     }

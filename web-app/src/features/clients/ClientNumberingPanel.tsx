@@ -1,22 +1,24 @@
-// Panel «Numeración»: quién asigna el número de orden y de factura (el cliente o Teikem, automático) y los tres patrones
-// (orden, factura, paquete) con «Ejemplo» en vivo (GET /clients/number-format/preview con pausa entre teclas; mientras no
-// responde, los *Preview de la ficha o el cálculo local). Patrón vacío = el del sistema. PATCH /number-settings.
+// Panel «Numeración»: quién asigna el número de orden y de factura (el cliente o Teikem, automático) y los tres formatos propios
+// (orden, factura del cliente, paquete). Lote 252: los formatos aceptan los comodines de fecha y hora y {consignee} (no {client}); bajo cada
+// campo, el SIGUIENTE número de ejemplo que arma el servidor (GET /clients/{id}/numbering/preview, con pausa entre teclas; un formato inválido
+// muestra su mensaje exacto) y, si el campo está vacío, el patrón de la COMPAÑÍA que usa. Patrón vacío = el de la compañía. PATCH /number-settings.
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useEffect, useMemo, useState } from 'react'
-import { useForm, useWatch } from 'react-hook-form'
+import { useForm, useFormState, useWatch } from 'react-hook-form'
 import { Can, useCan } from '../../kernel/access'
 import { applyProblemDetails } from '../../kernel/api/problem'
 import { useT } from '../../kernel/i18n'
 import { Field, Form, Panel, Select, TextInput, toast } from '../../kernel/ui'
 import { IconHash } from '../../kernel/ui/screenIcons'
-import { useNumberPreview, useUpdateNumberSettings } from './api'
+import { useClientNumberPreview, useUpdateNumberSettings } from './api'
 import {
   buildNumberingRequest,
+  CLIENT_WILDCARDS,
   effectivePattern,
-  localPreview,
   numberingSchema,
   numberingValuesOf,
-  PATTERN_DEFAULTS,
+  PATTERN_API_KIND,
+  PATTERN_FIELD,
   PATTERN_MAX,
   type ClientDetail,
   type NumberingValues,
@@ -36,42 +38,69 @@ function useSettled(value: string, delay: number): string {
   return settled
 }
 
-const KIND_FIELD: Record<PatternKind, 'orderPattern' | 'invoicePattern' | 'packagePattern'> = {
-  order: 'orderPattern',
-  invoice: 'invoicePattern',
-  package: 'packagePattern',
+/** Patrón de la compañía que usa el cliente sin formato propio (el efectivo del servidor cuando no tiene el suyo). */
+function companyPatternOf(kind: PatternKind, client: ClientDetail): string | null {
+  const n = client.numberSettings
+  if (kind === 'package') return null   // el paquete no tiene patrón de la compañía: sin formato propio lleva el número del sistema
+  const own = kind === 'order' ? n?.orderNumberFormat : n?.invoiceNumberFormat
+  const eff = kind === 'order' ? n?.effectiveOrderNumberFormat : n?.effectiveInvoiceNumberFormat
+  return own && own.trim() !== '' ? null : (eff ?? null)
 }
 
-/** Texto bajo un patrón: «Ejemplo: AX-00001» o el motivo (400) por el que no se puede resolver. */
+/** Bajo un formato: el siguiente número de ejemplo (o el mensaje exacto del servidor), el patrón de la compañía que usa y el reinicio. */
 function PatternExample({ kind, client }: { kind: PatternKind; client: ClientDetail }) {
   const t = useT()
-  const raw = String(useWatch<NumberingValues>({ name: KIND_FIELD[kind] }) ?? '').trim()
+  const raw = String(useWatch<NumberingValues>({ name: PATTERN_FIELD[kind] }) ?? '').trim()
   const settled = useSettled(raw, PREVIEW_DELAY_MS)
-  const preview = useNumberPreview(settled, settled !== '')
-  const n = client.numberSettings
-  const saved = { order: n?.orderNumberPreview, invoice: n?.invoiceNumberPreview, package: n?.packageNumberPreview }[kind]
-  const savedPattern = { order: n?.orderNumberFormat, invoice: n?.invoiceNumberFormat, package: n?.packageNumberFormat }[kind]?.trim() ?? ''
+  const preview = useClientNumberPreview(client.publicId ?? '', PATTERN_API_KIND[kind], settled)
+  const pending = settled !== raw || preview.isFetching
+  const data = preview.data
+  // si el campo ya muestra el error del guardado (el mismo mensaje del servidor), no se repite aquí
+  const { errors } = useFormState<NumberingValues>({ name: PATTERN_FIELD[kind] })
+  const fieldHasError = !!errors[PATTERN_FIELD[kind]]
 
-  let example: string | null
-  let error: string | null = null
-  if (raw === '') example = localPreview(kind, '')
-  else if (settled === raw && preview.isError) {
+  if (preview.isError && !pending) {
+    if (fieldHasError) return null
     const p = applyProblemDetails(preview.error)
-    error = Object.values(p.errors).flat()[0] ?? p.title
-    example = null
-  } else if (settled === raw && preview.data?.value) example = preview.data.value
-  else example = raw === savedPattern && saved ? saved : localPreview(kind, raw)
-
+    return (
+      <p className="meta cnum-ex" aria-live="polite">
+        <span className="ferr">{Object.values(p.errors).flat()[0] ?? p.title}</span>
+      </p>
+    )
+  }
   return (
-    <p className="meta cl-example" aria-live="polite">
-      {error ? (
-        <span className="ferr">{error}</span>
-      ) : (
-        <>
-          {t('clients.numbering.example')}: <span className="mono">{example ?? '—'}</span>
-        </>
-      )}
-    </p>
+    <div className="cnum-ex" aria-live="polite">
+      <p className="meta cnum-next">
+        {data?.systemNumber ? t('clients.numbering.example') : t('clients.numbering.next')}:{' '}
+        <span className="mono cnum-val">{pending && !data ? '…' : (data?.value ?? '—')}</span>
+        {data?.consigneeCode && !data.systemNumber ? <span className="cnum-sub"> {t('clients.numbering.withConsignee', { code: data.consigneeCode })}</span> : null}
+      </p>
+      {data && !data.isOwn && data.systemNumber ? <p className="meta cnum-note">{t('clients.numbering.systemNumber')}</p> : null}
+      {data && !data.isOwn && !data.systemNumber && data.companyPattern ? (
+        <p className="meta cnum-note">
+          {t('clients.numbering.usesCompany')}: <span className="mono">{data.companyPattern}</span>
+        </p>
+      ) : null}
+      {data && data.resetPeriod && data.resetPeriod !== 'NEVER' ? <p className="meta cnum-note">{t(`clients.numbering.reset.${data.resetPeriod}`)}</p> : null}
+    </div>
+  )
+}
+
+/** Ayuda con los comodines que acepta el formato del cliente ({client} no). */
+function WildcardHelp() {
+  const t = useT()
+  return (
+    <div className="cnum-help">
+      <p className="meta cnum-help-t">{t('clients.numbering.wildTitle')}</p>
+      <ul className="cnum-wild">
+        {CLIENT_WILDCARDS.map((w) => (
+          <li key={w}>
+            <code className="cnum-code">{`{${w}}`}</code> <span>{t(`clients.numbering.wild.${w}`)}</span>
+          </li>
+        ))}
+      </ul>
+      <p className="meta cnum-help-t">{t('clients.numbering.noClient')}</p>
+    </div>
   )
 }
 
@@ -94,14 +123,22 @@ export function ClientNumberingPanel({ client }: { client: ClientDetail }) {
     { value: 'client', label: t('clients.numbering.byClient') },
     { value: 'teikem', label: t('clients.numbering.byTeikem') },
   ]
-  const patternField = (kind: PatternKind, name: keyof NumberingValues, label: string) => (
+  const n = client.numberSettings
+  const patternField = (kind: PatternKind, label: string) => (
     <div className="cl-pattern" key={kind}>
-      <Field name={name} label={label}>
-        <TextInput maxLength={PATTERN_MAX} placeholder={effectivePattern(kind, '')} spellCheck={false} autoCapitalize="off" />
+      <Field name={PATTERN_FIELD[kind]} label={label}>
+        <TextInput
+          maxLength={PATTERN_MAX}
+          placeholder={kind === 'package' ? t('clients.numbering.systemShort') : effectivePattern(kind, '', companyPatternOf(kind, client))}
+          spellCheck={false}
+          autoCapitalize="off"
+          autoComplete="off"
+        />
       </Field>
       <PatternExample kind={kind} client={client} />
     </div>
   )
+  const packageSummary = n?.packageNumberFormat ? (n?.packageNumberPreview ?? '') : t('clients.numbering.systemShort')
 
   return (
     <Panel
@@ -110,9 +147,9 @@ export function ClientNumberingPanel({ client }: { client: ClientDetail }) {
       collapsible
       defaultCollapsed
       summary={t('clients.summary.numberingExamples', {
-        order: client.numberSettings?.orderNumberPreview ?? localPreview('order', ''),
-        invoice: client.numberSettings?.invoiceNumberPreview ?? localPreview('invoice', ''),
-        pkg: client.numberSettings?.packageNumberPreview ?? localPreview('package', ''),
+        order: n?.orderNumberPreview ?? '',
+        invoice: n?.invoiceNumberPreview ?? '',
+        pkg: packageSummary,
       })}
     >
       <Form
@@ -133,12 +170,13 @@ export function ClientNumberingPanel({ client }: { client: ClientDetail }) {
             </Field>
           </div>
           <p className="help">{t('clients.numbering.hint')}</p>
+          <WildcardHelp />
           <div className="r3 cl-patterns">
-            {patternField('order', 'orderPattern', t('clients.numbering.order'))}
-            {patternField('invoice', 'invoicePattern', t('clients.numbering.invoice'))}
-            {patternField('package', 'packagePattern', t('clients.numbering.package'))}
+            {patternField('order', t('clients.numbering.order'))}
+            {patternField('invoice', t('clients.numbering.invoice'))}
+            {patternField('package', t('clients.numbering.package'))}
           </div>
-          <p className="help">{t('clients.numbering.emptyHelp', { order: PATTERN_DEFAULTS.order, invoice: PATTERN_DEFAULTS.invoice, package: PATTERN_DEFAULTS.package })}</p>
+          <p className="help">{t('clients.numbering.emptyHelp')}</p>
         </fieldset>
         <Can perm="clients.update">
           <div className="form-acts">

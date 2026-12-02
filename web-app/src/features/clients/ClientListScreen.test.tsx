@@ -95,6 +95,18 @@ function route({ method, url, body }: Call): unknown {
     if (pattern.includes('!')) return problem(400, 'Solicitud inválida', 'validation', { pattern: [`Carácter no permitido en el patrón: '!'. Use letras, dígitos y - _ / . # @.`] })
     return { pattern, seq: 1, value: pattern.replace(/#+/, (m) => '1'.padStart(m.length, '0')) }
   }
+  if (p === '/api/v1/clients/c-1/numbering/preview') {
+    // Lote 252: el siguiente número de ejemplo (consecutivo 7) con el formato escrito o, vacío, con el que usa hoy
+    const pattern = url.searchParams.get('pattern') ?? ''
+    const kind = url.searchParams.get('kind') ?? 'ORDER'
+    if (pattern.includes('!')) return problem(400, 'Solicitud inválida', 'validation', { pattern: [`Carácter no permitido en el patrón: '!'. Use letras, dígitos y - _ / . # @.`] })
+    if (pattern.includes('{client}')) return problem(400, 'Solicitud inválida', 'validation', { pattern: ['El formato del cliente no puede llevar {client}: el número ya lleva el consecutivo propio de este cliente.'] })
+    const company = kind === 'PACKAGE' ? null : kind === 'INVOICE' ? 'FCL-#####' : 'ORD-#####'
+    const own = pattern
+    if (!own && kind === 'PACKAGE') return { kind, pattern: null, isOwn: false, companyPattern: null, resetPeriod: 'NEVER', nextValue: 1, value: 'ACME0261202', consigneeCode: null, systemNumber: true }
+    const used = own || company || ''
+    return { kind, pattern: own || null, isOwn: own !== '', companyPattern: company, resetPeriod: 'NEVER', nextValue: 7, value: used.replace(/#+/, (m) => '7'.padStart(m.length, '0')), consigneeCode: null, systemNumber: false }
+  }
   if (p === '/api/v1/clients/c-new') return { ...CLIENT_BASE, id: 12, publicId: 'c-new', code: 'NUEVO', name: 'Nuevo SA' }
   if (p === '/api/v1/clients/c-1' && method === 'GET') return client
   if (p === '/api/v1/clients/c-2' && method === 'GET') return { ...CLIENT_BASE, id: 11, publicId: 'c-2', code: 'BETA', name: 'Beta SA', isActive: false }
@@ -329,7 +341,8 @@ describe('Clientes — ficha', () => {
     expect(screen.getByText('Acme LLC · 66-123 · USD · NET30')).toBeInTheDocument()
     expect(screen.getByText('Teléfono: (787) 555-0000 · Correo: info@acme.com')).toBeInTheDocument()
     expect(screen.getByText('Ana Pérez (principal)')).toBeInTheDocument()
-    expect(screen.getByText('Envío: AX-00001 · Factura: FAC-00001 · Paquete: PQT-00001')).toBeInTheDocument()
+    // Lote 252: sin formato propio la pieza lleva el número del sistema
+    expect(screen.getByText('Envío: AX-00001 · Factura: FAC-00001 · Paquete: Número del sistema')).toBeInTheDocument()
     expect(screen.getByText('Contratos: 1 · vigente: ACME-001 · Contrato marco')).toBeInTheDocument()
   })
 
@@ -478,27 +491,33 @@ describe('Clientes — ficha', () => {
     expect(callsTo('PATCH', '/api/v1/clients/c-1/contacts/3')[0].body).toMatchObject({ fullName: 'Ana Pérez', isPrimary: true })
   })
 
-  it('numeración: el ejemplo sale del servidor, un 400 del ejemplo se muestra y guarda con «Teikem asigna»', async () => {
+  it('numeración: el siguiente número sale del servidor, un 400 del ejemplo se muestra y guarda con «Teikem asigna»', async () => {
     const user = userEvent.setup()
     wrap(ALL)
     const orderPattern = await screen.findByLabelText('Número de envío')
     expect(orderPattern).toHaveValue('AX-#####')
-    // ejemplo guardado mientras no se edita
-    expect(await screen.findByText('AX-00001')).toBeInTheDocument()
+    // el siguiente número del cliente con su formato guardado
+    expect(await screen.findByText('AX-00007')).toBeInTheDocument()
+    // la ayuda lista los comodines que acepta ({client} no)
+    expect(screen.getByText('{consignee}')).toBeInTheDocument()
+    expect(screen.getByText('{client} no se usa aquí: el consecutivo ya es de este cliente.')).toBeInTheDocument()
 
     await user.clear(orderPattern)
     await user.type(orderPattern, 'ZZ-###')
-    await waitFor(() => expect(mock.calls.some((c) => c.url.pathname === '/api/v1/clients/number-format/preview' && c.url.searchParams.get('pattern') === 'ZZ-###')).toBe(true))
-    expect(await screen.findByText('ZZ-001')).toBeInTheDocument()
+    await waitFor(() => expect(mock.calls.some((c) => c.url.pathname === '/api/v1/clients/c-1/numbering/preview' && c.url.searchParams.get('pattern') === 'ZZ-###' && c.url.searchParams.get('kind') === 'ORDER')).toBe(true))
+    expect(await screen.findByText('ZZ-007')).toBeInTheDocument()
 
-    // error 400 del servidor al pedir el ejemplo
+    // error 400 del servidor al pedir el ejemplo (el mensaje exacto)
     await user.clear(orderPattern)
     await user.type(orderPattern, 'A!-#')
     expect(await screen.findByText(`Carácter no permitido en el patrón: '!'. Use letras, dígitos y - _ / . # @.`)).toBeInTheDocument()
-
-    // patrón vacío = el del sistema
     await user.clear(orderPattern)
-    expect(await screen.findByText('ORD-00001')).toBeInTheDocument()
+    await user.type(orderPattern, 'AX-{{client}-###')
+    expect(await screen.findByText('El formato del cliente no puede llevar {client}: el número ya lleva el consecutivo propio de este cliente.')).toBeInTheDocument()
+
+    // patrón vacío = el de la compañía
+    await user.clear(orderPattern)
+    expect(await screen.findByText('ORD-00007')).toBeInTheDocument()
 
     await user.type(orderPattern, 'XY-####')
     await user.selectOptions(screen.getByLabelText('¿Quién asigna el número de envío?'), 'teikem')
@@ -518,7 +537,7 @@ describe('Clientes — ficha', () => {
     const user = userEvent.setup()
     wrap(ALL)
     const panel = (await screen.findByRole('heading', { name: 'Numeración' })).closest('section') as HTMLElement
-    const invoice = within(panel).getByLabelText('Número de factura')
+    const invoice = within(panel).getByLabelText('Factura del cliente')
     await user.type(invoice, 'SIN-DIGITO')
     await user.click(within(panel).getByRole('button', { name: 'Guardar' }))
     expect(await within(panel).findByText("El patrón debe incluir al menos un '#' para el consecutivo.")).toBeInTheDocument()

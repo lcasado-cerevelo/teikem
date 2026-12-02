@@ -50,6 +50,19 @@
 .cl-patterns{align-items:start}
 .cl-pattern{min-width:0}
 .cl-example{margin:-4px 0 8px}
+/* Lote 252: numeración del cliente — comodines que acepta y ejemplo del siguiente número (colores de la paleta: claro y oscuro) */
+.cnum-help{margin:4px 0 10px;min-width:0}
+.cnum-help-t{margin:0 0 4px;font-size:12px;color:var(--muted)}
+.cnum-wild{list-style:none;margin:0 0 6px;padding:0;display:flex;flex-wrap:wrap;gap:4px 14px;font-size:12px;color:var(--muted)}
+.cnum-wild li{display:inline-flex;align-items:baseline;gap:5px;min-width:0}
+.cnum-code{font-family:var(--mono);font-size:11.5px;color:var(--text);background:var(--panel-2);border:1px solid var(--line);border-radius:6px;padding:0 5px;white-space:nowrap}
+.cnum-ex{margin:-4px 0 8px;min-width:0}
+.cnum-ex p{margin:0 0 2px;font-size:12px}
+.cnum-next{color:var(--muted)}
+.cnum-val{overflow-wrap:anywhere;color:var(--text);font-weight:600}
+.cnum-sub{color:var(--muted)}
+.cnum-note{color:var(--muted);overflow-wrap:anywhere}
+.cnum-note .mono{white-space:nowrap;color:var(--text)}
 
 /* contratos: pestañas Contrato · Tarifas · SLA · Servicios especiales */
 .cl-billing{margin:0 0 10px}

@@ -57,6 +57,25 @@ public static class NumberResetPeriods
         };
     }
 
+    /// <summary>
+    /// Lote 252: el reinicio que de verdad puede usar un patrón: el pedido si el patrón lo cubre; si no, el más largo que sí cubre (día → mes →
+    /// año → nunca). Lo usa el formato propio de un cliente, que hereda el reinicio de la compañía para ese tipo: un formato sin la fecha
+    /// necesaria no se reinicia (así nunca repite un número). Desconocido → nunca.
+    /// </summary>
+    public static string Covered(string? resetPeriod, NumberTemplate.ParseResult parsed)
+    {
+        ArgumentNullException.ThrowIfNull(parsed);
+        var reset = Normalize(resetPeriod) ?? Never;
+        foreach (var candidate in new[] { Day, Month, Year })
+        {
+            if (Rank(candidate) > Rank(reset)) continue;   // nunca más fino que lo pedido
+            if (CoverageError(candidate, parsed) is null) return candidate;
+        }
+        return Never;
+    }
+
+    private static int Rank(string reset) => reset switch { Day => 3, Month => 2, Year => 1, _ => 0 };
+
     /// <summary>El reinicio que la pantalla sugiere según los comodines escritos: día si lleva año, mes y día; mes si lleva año y mes; año si lleva año; si no, nunca.</summary>
     public static string Suggest(NumberTemplate.ParseResult parsed)
     {

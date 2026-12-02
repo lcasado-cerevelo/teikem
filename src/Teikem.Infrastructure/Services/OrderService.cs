@@ -76,8 +76,9 @@ public sealed class OrderService(
     /// <summary>
     /// Crea las piezas de las líneas recién guardadas, cada una con su número único: el de la línea tecleado por el cliente (con sufijo si hay varias), el formato propio del cliente (contador) o el del sistema
     /// ({ClientId}{LocationId}{aammdd}{hhmmssfff}{n}, con la fecha y hora de la compañía). La línea sin número tecleado queda con el de su primera pieza. El número de pieza dentro de la orden corre sobre todas las líneas.
+    /// Lote 252: el formato propio del cliente se dibuja con NextNumberAsync (comodines de fecha y {consignee}; <paramref name="packageContext"/> lleva el cliente, su formato y el consignatario).
     /// </summary>
-    private async Task AddPiecesAsync(TransportOrder order, string clientPart, string consigneePart, IReadOnlyList<(CargoLine Line, string? Typed)> lines, NumberingSettings settings, int? packageSeqClient, CancellationToken ct)
+    private async Task AddPiecesAsync(TransportOrder order, string clientPart, string consigneePart, IReadOnlyList<(CargoLine Line, string? Typed)> lines, NumberingSettings settings, NumberContext packageContext, CancellationToken ct)
     {
         var tenantId = ((TenantContext)tenant).RequireTenantId();
         var localNow = TimeZoneInfo.ConvertTimeFromUtc(_clock.UtcNow, _clock.Zone);
@@ -93,7 +94,7 @@ public sealed class OrderService(
                 var number = typed is not null
                     ? PieceNumbering.FromTyped(typed, i, count)
                     : configured
-                        ? ResolveAuto(NumberKinds.Package, settings, await sequences.NextAsync(NumberKinds.Package, packageSeqClient, ct))
+                        ? await sequences.NextNumberAsync(NumberKinds.Package, packageContext, ct)
                         : PieceNumbering.ForSystem(clientPart, consigneePart, localNow, sequence);
                 db.OrderPieces.Add(new OrderPiece { TenantId = tenantId, TransportOrderId = order.TransportOrderId, CargoLineId = line.CargoLineId, Sequence = sequence, PackageNumber = number, IsActive = true });
                 first ??= number;
@@ -256,11 +257,14 @@ public sealed class OrderService(
                         consigneeLoc = await db.Locations.AsNoTracking().FirstAsync(l => l.LocationId == created.Id, ct2);
                     }
 
-                    // Números en el orden fijo ORDER → INVOICE → PACKBATCH → PACKAGE (DrawOrder)
-                    var orderNumber = typedOrder ?? ResolveAuto(NumberKinds.Order, settings,
-                        await sequences.NextAsync(NumberKinds.Order, orderSeqClient, ct2));
-                    var invoiceNumber = typedInvoice ?? ResolveAuto(NumberKinds.Invoice, settings,
-                        await sequences.NextAsync(NumberKinds.Invoice, invoiceSeqClient, ct2));
+                    // Números en el orden fijo ORDER → INVOICE → PACKBATCH → PACKAGE (DrawOrder). Lote 252: el envío y la factura del cliente salen del
+                    // formato propio del cliente o, si no tiene, del patrón de la compañía para ese tipo; el contador es del cliente (y de su período, si
+                    // la compañía reinicia ese tipo). El consignatario ya está resuelto aquí arriba: {consignee} = su código (vacío si no tiene).
+                    var consigneeCode = consigneeLoc.Code ?? string.Empty;
+                    var orderNumber = typedOrder ?? await sequences.NextNumberAsync(NumberKinds.Order,
+                        NumberContext.ForClientNumber(client.ClientId, client.Code, settings.OrderNumberFormat, consigneeCode), ct2);
+                    var invoiceNumber = typedInvoice ?? await sequences.NextNumberAsync(NumberKinds.Invoice,
+                        NumberContext.ForClientNumber(client.ClientId, client.Code, settings.InvoiceNumberFormat, consigneeCode), ct2);
                     // Lote 250: el número de empaque (EMP) sale del patrón de la COMPAÑÍA (no del cliente); mismo lugar en el orden de bloqueo.
                     var packBatchNumber = packBatchOverride ?? await sequences.NextNumberAsync(NumberKinds.PackBatch, NumberContext.ForClient(client.ClientId, client.Code), ct2);
                     // Lote 110: el conduce = {Code cliente}{Code consignatario o su ID}{aammdd}{secuencial del día de ese consignatario}; el siguiente se toma de los que ya empiezan con ese prefijo (el índice único cubre la carrera)
@@ -383,7 +387,8 @@ public sealed class OrderService(
 
                     // Lote 109: cada pieza con su número único (una entrega especial no lleva piezas)
                     if (special is null)
-                        await AddPiecesAsync(order, PieceNumbering.Part(client.Code, client.ClientId), PieceNumbering.Part(consigneeLoc.Code, consigneeLoc.LocationId), cargoEntities.Select((c, i) => (c, lines[i].TypedPackageNumber)).ToList(), settings, packageSeqClient, ct2);
+                        await AddPiecesAsync(order, PieceNumbering.Part(client.Code, client.ClientId), PieceNumbering.Part(consigneeLoc.Code, consigneeLoc.LocationId), cargoEntities.Select((c, i) => (c, lines[i].TypedPackageNumber)).ToList(), settings,
+                            NumberContext.ForClientNumber(client.ClientId, client.Code, settings.PackageNumberFormat, consigneeLoc.Code ?? string.Empty), ct2);
 
                     // confirmNow (DECISIÓN 26): cotiza, verifica crédito y avanza en la misma transacción; un 422 revierte también la creación.
                     // Lote 4 (P7): con chofer, la asignación reemplaza a la confirmación (confirma, avanza hasta IN_TRANSIT y crea
@@ -411,9 +416,11 @@ public sealed class OrderService(
                 if (attempt >= NumberingRules.MaxAutoRetries) throw new ConflictException(NoFreeNumberMessage);
                 // El valor chocado es justo el que alguien tecleó: se consume en autocommit (el hueco coincide con un número en uso).
                 // Lote 250: el empaque se salta en su mismo ámbito (compañía o cliente, período); el conduce (WAYBILL) no tiene contador:
-                // el reintento vuelve a calcular el secuencial del día con lo que ya existe.
+                // el reintento vuelve a calcular el secuencial del día con lo que ya existe (no se salta nada).
+                // Lote 252: el número de envío también se salta en su mismo ámbito (cliente y período), con el mismo plan que lo dibujó.
                 if (collision.Kind == NumberKinds.PackBatch) await sequences.NextNumberAsync(NumberKinds.PackBatch, NumberContext.ForClient(client.ClientId, client.Code), ct);
-                else if (collision.Kind != WaybillCodes.NumberKind) await sequences.NextAsync(collision.Kind, NumberingRules.ScopeClientId(collision.Kind, client.ClientId), ct);
+                else if (collision.Kind == NumberKinds.Order)
+                    await sequences.NextNumberAsync(NumberKinds.Order, NumberContext.ForClientNumber(client.ClientId, client.Code, settings.OrderNumberFormat, string.Empty), ct);
             }
         }
 
@@ -565,7 +572,8 @@ public sealed class OrderService(
                 {
                     await db.SaveGuardedAsync(DbExtensions.ConcurrencyMessage, ct2);   // las líneas necesitan su id para las piezas
                     var deliveryPlace = deliveryStop.LocationId is int dl ? await db.Locations.AsNoTracking().Where(l => l.LocationId == dl).Select(l => new { l.Code, l.LocationId }).FirstOrDefaultAsync(ct2) : null;
-                    await AddPiecesAsync(order, PieceNumbering.Part(client.Code, client.ClientId), PieceNumbering.Part(deliveryPlace?.Code, deliveryPlace?.LocationId ?? 0), addedLines, settings, packageSeqClient, ct2);
+                    await AddPiecesAsync(order, PieceNumbering.Part(client.Code, client.ClientId), PieceNumbering.Part(deliveryPlace?.Code, deliveryPlace?.LocationId ?? 0), addedLines, settings,
+                        NumberContext.ForClientNumber(client.ClientId, client.Code, settings.PackageNumberFormat, deliveryPlace?.Code ?? string.Empty), ct2);
                 }
                 var totals = OrderRules.Totals(newLines.Select(l => new PackageLineInput(l.Description, l.Pieces, l.WeightKg, l.VolumeM3)));
                 order.TotalPieces = totals.Pieces;
@@ -909,17 +917,6 @@ public sealed class OrderService(
     {
         try { return NumberingRules.EnsureTypedAllowed(kind, settings, typed); }
         catch (ArgumentException ex) { throw new ValidationException(field, ex.Message); }
-    }
-
-    /// <summary>
-    /// Número automático con el patrón efectivo; si no cabe en las columnas NVARCHAR(40) (patrón largo + consecutivo con más
-    /// dígitos que '#') → 409 con mensaje de negocio en vez de un 500 por truncado. Se lanza dentro de la transacción del
-    /// alta/edición: el rollback devuelve también los consecutivos ya dibujados.
-    /// </summary>
-    private static string ResolveAuto(string kind, NumberingSettings settings, long seq)
-    {
-        try { return NumberingRules.ResolveChecked(kind, NumberingRules.EffectivePattern(kind, settings), seq); }
-        catch (ArgumentException ex) { throw new ConflictException(ex.Message); }
     }
 
     private static string? NormalizeTyped(string? value, string field)

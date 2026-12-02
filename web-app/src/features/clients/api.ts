@@ -15,7 +15,9 @@ export const clientKeys = {
   list: ['/api/v1/clients'] as const,
   listOf: (search: string, includeInactive: boolean, custom: object = {}) => ['/api/v1/clients', { search, includeInactive, ...custom }] as const,
   detail: (publicId: string) => ['/api/v1/clients/{publicId}', publicId] as const,
-  preview: (pattern: string, seq: number) => ['/api/v1/clients/number-format/preview', { pattern, seq }] as const,
+  /** Lote 252: ejemplo del siguiente número de un cliente (prefijo por cliente: se invalida al guardar su numeración). */
+  numberingPreviewOf: (publicId: string) => ['/api/v1/clients/{publicId}/numbering/preview', publicId] as const,
+  numberingPreview: (publicId: string, kind: string, pattern: string) => ['/api/v1/clients/{publicId}/numbering/preview', publicId, { kind, pattern }] as const,
 }
 
 // ---- Lecturas ----
@@ -37,14 +39,18 @@ export function useClient(publicId: string | null, quiet = false) {
   })
 }
 
-/** Ejemplo en vivo de un patrón (GET puro, sin BD). Un patrón inválido responde 400 y el mensaje llega como error. */
-export function useNumberPreview(pattern: string, enabled: boolean, seq = 1) {
+/**
+ * Lote 252 — ejemplo del SIGUIENTE número del cliente (no consume el contador): con el formato escrito o, vacío, con el que usa hoy (el suyo o
+ * el de la compañía). Un formato inválido (incluido {client}) responde 400 y el mensaje exacto llega como error.
+ */
+export function useClientNumberPreview(publicId: string, kind: 'ORDER' | 'INVOICE' | 'PACKAGE', pattern: string) {
   return useQuery({
-    queryKey: clientKeys.preview(pattern, seq),
-    queryFn: () => unwrap(api.GET('/api/v1/clients/number-format/preview', { params: { query: { pattern, seq } } })),
-    enabled: enabled && pattern !== '',
+    queryKey: clientKeys.numberingPreview(publicId, kind, pattern),
+    queryFn: () =>
+      unwrap(api.GET('/api/v1/clients/{publicId}/numbering/preview', { params: { path: { publicId }, query: { kind, pattern: pattern === '' ? undefined : pattern } } })),
+    enabled: publicId !== '',
     retry: false,
-    staleTime: 5 * 60_000,
+    staleTime: 30_000,
     meta: { handleAccessDenied: false },
   })
 }
@@ -117,10 +123,15 @@ export function useDeactivateClientAddress(clientPublicId: string) {
 }
 
 export function useUpdateNumberSettings(publicId: string) {
+  const qc = useQueryClient()
   const settle = useSettleDetail()
   return useMutation({
     mutationFn: (body: ClientNumberSettingsRequest) => unwrap(api.PATCH('/api/v1/clients/{publicId}/number-settings', { params: { path: { publicId } }, body })),
-    onSuccess: settle,
+    onSuccess: (detail) => {
+      settle(detail)
+      // el ejemplo del siguiente número cambia (formato propio o el de la compañía)
+      void qc.invalidateQueries({ queryKey: clientKeys.numberingPreviewOf(publicId) })
+    },
   })
 }
 

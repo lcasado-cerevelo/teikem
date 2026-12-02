@@ -55,7 +55,7 @@ public class NumberFormatTests
     public void Defaults_exist_and_validate()
     {
         Assert.Equal("ORD-#####", NumberFormat.Defaults.Order);
-        Assert.Equal("FAC-#####", NumberFormat.Defaults.Invoice);
+        Assert.Equal("FCL-#####", NumberFormat.Defaults.Invoice);   // Lote 252: la factura del cliente (del envío) ya no choca con la de Facturación (FAC-)
         Assert.Equal("PQT-#####", NumberFormat.Defaults.Package);
         Assert.Null(NumberFormat.Validate(NumberFormat.Defaults.Order));
         Assert.Null(NumberFormat.Validate(NumberFormat.Defaults.Invoice));

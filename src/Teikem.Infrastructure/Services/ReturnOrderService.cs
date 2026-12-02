@@ -102,14 +102,15 @@ public sealed class ReturnOrderService(TeikemDbContext db, ITenantContext tenant
             await sequences.EnsureAsync(NumberKinds.Order, NumberingRules.ScopeClientId(NumberKinds.Order, clientId), ct);
             await sequences.EnsureAsync(NumberKinds.Invoice, NumberingRules.ScopeClientId(NumberKinds.Invoice, clientId), ct);
             await sequences.EnsureAsync(NumberKinds.PackBatch, NumberingRules.ScopeClientId(NumberKinds.PackBatch, clientId), ct);
-            var orderNumber = Auto(NumberKinds.Order, settings, await sequences.NextAsync(NumberKinds.Order, NumberingRules.ScopeClientId(NumberKinds.Order, clientId), ct));
-            var invoiceNumber = Auto(NumberKinds.Invoice, settings, await sequences.NextAsync(NumberKinds.Invoice, NumberingRules.ScopeClientId(NumberKinds.Invoice, clientId), ct));
-            var packBatch = await sequences.NextNumberAsync(NumberKinds.PackBatch, NumberContext.ForClient(clientId, client?.Code), ct);   // Lote 250: patrón de la compañía (EMP-##### de fábrica)
-
             // paradas: el recogido de la vuelta es el consignatario (la entrega de la original) y su entrega es el recogido del cliente (el recogido de la original, o el del cliente)
             var pickupTypeId = await lookups.GetIdAsync(LookupDomains.StopType, StopTypes.Pickup, ct);
             var deliveryTypeId = await lookups.GetIdAsync(LookupDomains.StopType, StopTypes.Delivery, ct);
             var origDelivery = originalStops.LastOrDefault(s => s.StopTypeLookupId == deliveryTypeId) ?? originalStops.Last();
+            // Lote 252: {consignee} = el consignatario de la orden original (de donde vuelve), resuelto ANTES de dibujar los números
+            var consigneeCode = origDelivery.LocationId is int locId ? await db.Locations.AsNoTracking().Where(l => l.LocationId == locId).Select(l => l.Code).FirstOrDefaultAsync(ct) : null;
+            var orderNumber = await sequences.NextNumberAsync(NumberKinds.Order, NumberContext.ForClientNumber(clientId, client?.Code, settings.OrderNumberFormat, consigneeCode ?? string.Empty), ct);
+            var invoiceNumber = await sequences.NextNumberAsync(NumberKinds.Invoice, NumberContext.ForClientNumber(clientId, client?.Code, settings.InvoiceNumberFormat, consigneeCode ?? string.Empty), ct);
+            var packBatch = await sequences.NextNumberAsync(NumberKinds.PackBatch, NumberContext.ForClient(clientId, client?.Code), ct);   // Lote 250: patrón de la compañía (EMP-##### de fábrica)
             var origPickup = originalStops.FirstOrDefault(s => s.StopTypeLookupId == pickupTypeId);
             OrderStop? backTo = origPickup is null ? null : Copy(origPickup, 0);
             // la vuelta regresa al cliente que puso la orden: a su recogido (el de la orden o el del cliente) o, si no tiene, a la dirección que tenga registrada (recogido, corporativa o facturación)
@@ -124,7 +125,6 @@ public sealed class ReturnOrderService(TeikemDbContext db, ITenantContext tenant
             }
             if (backTo is null) throw new StatusRuleException(NoPickupMessage);
 
-            var consigneeCode = origDelivery.LocationId is int locId ? await db.Locations.AsNoTracking().Where(l => l.LocationId == locId).Select(l => l.Code).FirstOrDefaultAsync(ct) : null;
             var prefix = WaybillCodes.DayPrefix(PieceNumbering.Part(client?.Code, clientId), PieceNumbering.Part(consigneeCode, origDelivery.LocationId ?? 0), TimeZoneInfo.ConvertTimeFromUtc(_clock.UtcNow, _clock.Zone));
             var sameDay = await db.TransportOrders.AsNoTracking().Where(o => o.WaybillNumber != null && o.WaybillNumber.StartsWith(prefix)).Select(o => o.WaybillNumber).ToListAsync(ct);
             var initial = await statuses.GetInitialAsync(StatusDomains.OrderStatus, ct);
@@ -264,10 +264,4 @@ public sealed class ReturnOrderService(TeikemDbContext db, ITenantContext tenant
     };
 
     private static string? OptionalText(string? text) => string.IsNullOrWhiteSpace(text) ? null : text.Trim();
-
-    private static string Auto(string kind, NumberingSettings settings, long seq)
-    {
-        try { return NumberingRules.ResolveChecked(kind, NumberingRules.EffectivePattern(kind, settings), seq); }
-        catch (ArgumentException ex) { throw new ConflictException(ex.Message); }
-    }
 }

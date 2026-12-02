@@ -804,12 +804,34 @@
       "invoiceBy": "Who assigns the invoice number?",
       "byClient": "The client",
       "byTeikem": "Teikem (automatic)",
-      "hint": "Defines what each number looks like when Teikem generates it: @ = letters, # = numbers. Type the text exactly as it should appear and use # where each digit of the sequence goes (e.g. AX-##### produces AX-00001, AX-00002…).",
+      "hint": "Defines what each number looks like when Teikem generates it: # = each digit of the sequence (zero-padded), @ = series letter. Type the text exactly as it should appear and, if you want, add wildcards in braces (e.g. AX-{yyyy}-##### produces AX-2026-00001, AX-2026-00002…).",
       "order": "Shipment number",
-      "invoice": "Invoice number",
+      "invoice": "Client invoice",
       "package": "Package number",
       "example": "Example",
-      "emptyHelp": "Empty = the system default pattern ({order}, {invoice}, {package})."
+      "emptyHelp": "Empty = the company pattern for that number (changed in Company settings → Numbering). A package without its own format gets the system number.",
+      "next": "Next number",
+      "withConsignee": "(with consignee {code})",
+      "usesCompany": "Uses the company pattern",
+      "systemNumber": "No own format: system number (client + consignee + date and time + piece).",
+      "systemShort": "System number",
+      "reset": {
+        "YEAR": "The sequence restarts at 1 every year (company reset).",
+        "MONTH": "The sequence restarts at 1 every month (company reset).",
+        "DAY": "The sequence restarts at 1 every day (company reset)."
+      },
+      "wildTitle": "Accepted wildcards:",
+      "wild": {
+        "yyyy": "year (2026)",
+        "yy": "short year (26)",
+        "MM": "month (12)",
+        "dd": "day (02)",
+        "HH": "hour 00–23",
+        "mm": "minute",
+        "ss": "second",
+        "consignee": "consignee code (empty if it has none)"
+      },
+      "noClient": "{client} is not used here: the sequence already belongs to this client."
     },
     "custom": {
       "title": "Custom fields"
@@ -8530,6 +8552,7 @@
         "calendar": "Calendar",
         "modules": "Modules",
         "ops": "Operations",
+        "numbering": "Numbering",
         "brand": "Branding",
         "label": "Settings sections"
       },
@@ -9038,6 +9061,80 @@
         "attachmentHelp": "Screenshot of the client's email or message, image or PDF.",
         "clientHelp": "Each client can have its own on its profile (Profile → Order modifications): the client's setting wins.",
         "saved": "Modification settings saved."
+      },
+      "numbering": {
+        "title": "Document numbering",
+        "keepNote": "Documents already created keep their number; the change applies to new ones.",
+        "identityNote": "Saving, raising the next number or restoring asks you to confirm your identity.",
+        "loadError": "The document numbering could not be loaded.",
+        "empty": "There are no numbered documents in the enabled modules.",
+        "helpTitle": "Pattern wildcards",
+        "helpToggle": "Show or hide the wildcard explanation",
+        "helpBasics": "Each # is a digit of the sequence (padded with zeros, never cut) and @ is the series letter; letters, digits and - _ / . are copied as they are. Wildcards go between braces and are case-sensitive ({MM} is the month and {mm} the minute); the date and time are the company's when the document is created. The resulting number cannot exceed 40 characters.",
+        "helpCodes": "{client} and {consignee} can only be used in the documents that accept them (each document says so). With {client} each client keeps its own count; if the consignee has no code, {consignee} stays empty.",
+        "wildcards": {
+          "yyyy": "4-digit year",
+          "yy": "2-digit year",
+          "MM": "Month",
+          "dd": "Day",
+          "HH": "Hour (00 to 23)",
+          "mm": "Minute",
+          "ss": "Second",
+          "client": "Client code",
+          "consignee": "Consignee code"
+        },
+        "groups": {
+          "PURCHASING": "Purchasing",
+          "WAREHOUSE": "Warehouse",
+          "RENTALS": "Rentals",
+          "SALES": "Sales",
+          "BILLING": "Billing",
+          "TRANSPORT": "Transport",
+          "ACCOUNTING": "Accounting",
+          "CLAIMS": "Claims"
+        },
+        "col": {
+          "document": "Document",
+          "pattern": "Pattern",
+          "example": "Example",
+          "reset": "Restart the sequence",
+          "next": "Next number",
+          "actions": "Actions"
+        },
+        "reset": {
+          "NEVER": "Never",
+          "YEAR": "Every year",
+          "MONTH": "Every month",
+          "DAY": "Every day"
+        },
+        "tableOf": "Numbering: {group}",
+        "fileName": "Numbering {group}",
+        "factory": "Factory: {pattern}",
+        "custom": "Custom",
+        "acceptsClient": "accepts {client}",
+        "acceptsConsignee": "accepts {consignee}",
+        "acceptsBoth": "accepts {client} and {consignee}",
+        "packWarning": "It is also the shipment's packing number.",
+        "patternOf": "Pattern of “{name}”",
+        "wildcardsOf": "Wildcards of “{name}”",
+        "resetOf": "Restart the sequence of “{name}”",
+        "nextOf": "Next number of “{name}”",
+        "sampleCodes": "With sample codes",
+        "useSuggested": "Use “{reset}”",
+        "perClient": "Per client: each client keeps its own count.",
+        "nextBelow": "It cannot be lower than the current next number ({n}).",
+        "nextInvalid": "Enter a whole number of 1 or more.",
+        "raise": "Raise",
+        "save": "Save",
+        "discard": "Discard",
+        "noActions": "No changes to save.",
+        "restore": "Restore",
+        "restoreOf": "Restore “{name}” to the factory pattern",
+        "restoreTitle": "Restore “{name}”?",
+        "restoreMessage": "It goes back to the factory pattern {pattern} and to restart “{reset}”. The sequence continues where it was and documents already created keep their number.",
+        "saved": "Numbering of “{name}” saved.",
+        "raised": "The next number of “{name}” is now {n}.",
+        "restored": "“{name}” went back to the factory pattern."
       }
     },
     "audit": {

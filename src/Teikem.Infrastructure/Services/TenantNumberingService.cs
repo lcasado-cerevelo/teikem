@@ -54,7 +54,7 @@ public sealed class TenantNumberingService(
         var doc = Document(kind);
         var pattern = req?.Pattern?.Trim();
         var reset = NumberResetPeriods.Normalize(req?.ResetPeriod) ?? throw new ValidationException("resetPeriod", NumberResetPeriods.UnknownMessage);
-        var error = NumberTemplate.Validate(pattern, reset, doc.NameEs, doc.AcceptsClient, doc.AcceptsConsignee, LocalNow(), doc.MaxLength);
+        var error = NumberTemplate.Validate(doc, pattern, reset, LocalNow());   // Lote 252: el documento por cliente explica su {client}
         if (error is not null) throw new ValidationException(error.Contains("reiniciar", StringComparison.Ordinal) ? "resetPeriod" : "pattern", error);
         await EnsureNextIsFreeAsync(doc, pattern!, reset, ct);
         await UpsertAsync(doc, pattern!, reset, ct);
@@ -89,6 +89,53 @@ public sealed class TenantNumberingService(
             throw new ConflictException(TenantNumberingCodes.BelowLastIssuedMessage(NumberTemplate.Render(parsed.Tokens, Math.Max(last, 0), new NumberTemplate.Values(local))));
         }
         return await ToDtoAsync(doc, ct);
+    }
+
+    /// <summary>Lote 251 — códigos de muestra con los que la vista previa dibuja {client} y {consignee} (el ejemplo del plan: C0457).</summary>
+    public const string SampleClientCode = "CLIENTE1";
+    public const string SampleConsigneeCode = "C0457";
+
+    /// <summary>
+    /// Lote 251 — vista previa SIN guardar (el «ejemplo en vivo» de la pestaña «Numeración»): la misma validación que guardar (mensaje y campo, sin
+    /// lanzar) y cómo saldría el siguiente número ahora mismo con ese patrón y ese reinicio (contador de la compañía del período que correspondería;
+    /// con {client}, el 1 de un cliente nuevo y el código de muestra). 404 solo si el documento no existe. No escribe nada.
+    /// </summary>
+    public async Task<TenantNumberingPreviewDto> PreviewAsync(TenantNumberingPreviewRequest? req, CancellationToken ct)
+    {
+        var doc = Document(req?.Kind);
+        var pattern = req?.Pattern?.Trim() ?? string.Empty;
+        var reset = NumberResetPeriods.Normalize(req?.ResetPeriod);
+        var local = LocalNow();
+        var parsed = NumberTemplate.Parse(pattern);
+        string? error;
+        string? field;
+        if (reset is null)
+        {
+            error = NumberResetPeriods.UnknownMessage;
+            field = "resetPeriod";
+        }
+        else
+        {
+            error = NumberTemplate.Validate(doc, pattern, reset, local);   // Lote 252: el documento por cliente explica su {client}
+            field = error is null ? null : error.Contains("reiniciar", StringComparison.Ordinal) ? "resetPeriod" : "pattern";
+        }
+        var suggested = parsed.Ok ? NumberResetPeriods.Suggest(parsed) : NumberResetPeriods.Never;
+        string? example = null;
+        long next = 0;
+        if (parsed.Ok)
+        {
+            if (parsed.UsesClient) next = 1;
+            else
+            {
+                var scope = CompanyNumbering.Scope(parsed, reset ?? NumberResetPeriods.Never, local, null);
+                next = await counters.PeekAsync(doc.Kind, scope.ClientId, scope.PeriodKey, ct);
+            }
+            example = NumberTemplate.Render(parsed.Tokens, next, new NumberTemplate.Values(local,
+                parsed.UsesClient ? SampleClientCode : null, parsed.UsesConsignee ? SampleConsigneeCode : null));
+        }
+        var usesCodes = parsed.Ok && (parsed.UsesClient || parsed.UsesConsignee);
+        return new TenantNumberingPreviewDto(doc.Kind, pattern, reset ?? (req?.ResetPeriod ?? string.Empty), error is null, error, field,
+            example, next, suggested, parsed.Ok && parsed.UsesClient, parsed.Ok && parsed.UsesConsignee, usesCodes, SampleClientCode, SampleConsigneeCode);
     }
 
     // ---------------------------------------------------------------- internos

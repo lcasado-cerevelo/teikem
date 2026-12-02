@@ -104,6 +104,17 @@ public sealed record ClientNumberSettingsRequest(
 
 public sealed record NumberPreviewDto(string Pattern, long Seq, string Value);
 
+/// <summary>
+/// Lote 252 — ejemplo del siguiente número de un cliente (ficha del cliente, panel «Numeración»). Pattern = el formato propio con que se armó
+/// (el escrito o el guardado; null = usa el de la compañía); IsOwn = se armó con el formato propio; CompanyPattern = el patrón de la compañía
+/// para ese tipo (null en el paquete: no tiene); ResetPeriod = el reinicio efectivo (NEVER/YEAR/MONTH/DAY); NextValue = el siguiente
+/// consecutivo del cliente (no se consume); Value = el número de ejemplo; ConsigneeCode = el código de consignatario del cliente con que se
+/// armó {consignee} (null si el patrón no lo lleva o el cliente no tiene ninguno con código); SystemNumber = paquete sin formato propio: lleva
+/// el número del sistema (cliente, consignatario, fecha y hora, número de la pieza).
+/// </summary>
+public sealed record ClientNumberPreviewDto(string Kind, string? Pattern, bool IsOwn, string? CompanyPattern, string ResetPeriod, long NextValue,
+    string Value, string? ConsigneeCode, bool SystemNumber);
+
 /// <summary>ReceivesEmailNotifications (Lote 243): «Recibe avisos por correo»; null = no (alta) o sin cambio (edición).</summary>
 public sealed record ClientContactCreateRequest(string FullName, string? Role, bool IsPrimary, IList<ContactPointUpsertRequest>? ContactPoints,
     bool? ReceivesEmailNotifications = null);

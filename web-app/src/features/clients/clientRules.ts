@@ -27,15 +27,24 @@ export const CONTACT_ROLE_MAX = 80
 /** "Contrato marco": título por defecto del contrato inicial (ClientService.DefaultContractTitle). */
 export const DEFAULT_CONTRACT_TITLE = 'Contrato marco'
 
-// ---- Numeración (Teikem.Domain.Clients.NumberFormat) ----
+// ---- Numeración (Teikem.Domain.Clients.NumberFormat / Numbering.NumberTemplate) ----
 export const PATTERN_MAX = 40
-export const PATTERN_DEFAULTS = { order: 'ORD-#####', invoice: 'FAC-#####', package: 'PQT-#####' } as const
+/** Fábrica de la compañía (Lote 252: la factura del cliente es FCL-#####). Solo de respaldo: lo vigente lo dice el servidor. */
+export const PATTERN_DEFAULTS = { order: 'ORD-#####', invoice: 'FCL-#####', package: 'PQT-#####' } as const
 export type PatternKind = keyof typeof PATTERN_DEFAULTS
-const ALLOWED_SYMBOLS = '-_/.#@'
+/** Clave del tipo en el API (NumberSequence.Kind). */
+export const PATTERN_API_KIND: Record<PatternKind, 'ORDER' | 'INVOICE' | 'PACKAGE'> = { order: 'ORDER', invoice: 'INVOICE', package: 'PACKAGE' }
+/** Lote 252: comodines que acepta el formato propio del cliente (los de fecha y el consignatario; {client} no). */
+export const CLIENT_WILDCARDS = ['yyyy', 'yy', 'MM', 'dd', 'HH', 'mm', 'ss', 'consignee'] as const
+const ALLOWED_SYMBOLS = '-_/.#@{}'
 
 export type PatternIssue = { code: 'required' } | { code: 'tooLong' } | { code: 'noDigit' } | { code: 'badChar'; ch: string }
 
-/** Misma validación que `NumberFormat.Validate`: 1..40, al menos un '#', letras ASCII, dígitos y - _ / . # @. null = válido. */
+/**
+ * Comprobación rápida en el navegador (la de `NumberFormat.Validate`): 1..40, al menos un '#', letras ASCII, dígitos, - _ / . # @ y las
+ * llaves de los comodines. null = puede ir al servidor. Los comodines (cuáles existen, que {client} no se admite, el largo ya resuelto) los
+ * juzga el servidor, que responde con su mensaje exacto (la vista previa lo muestra en vivo y el guardado bajo el campo).
+ */
 export function patternIssue(pattern: string | null | undefined): PatternIssue | null {
   if (pattern == null || pattern.trim() === '') return { code: 'required' }
   if (pattern.length > PATTERN_MAX) return { code: 'tooLong' }
@@ -69,9 +78,10 @@ export function resolvePattern(pattern: string, n: number, letter = 'A'): string
   return out
 }
 
-/** Patrón que ve el usuario en la ficha: el del cliente o, si no tiene, el del sistema. */
-export function effectivePattern(kind: PatternKind, own: string | null | undefined): string {
-  return own && own.trim() !== '' ? own.trim() : PATTERN_DEFAULTS[kind]
+/** Patrón que ve el usuario en la ficha: el del cliente o, si no tiene, el de la compañía (`company`, el que dice el servidor; sin él, la fábrica). */
+export function effectivePattern(kind: PatternKind, own: string | null | undefined, company?: string | null): string {
+  if (own && own.trim() !== '') return own.trim()
+  return company && company.trim() !== '' ? company.trim() : PATTERN_DEFAULTS[kind]
 }
 
 // ---- Alta ----
@@ -298,15 +308,18 @@ export function addressLine(a: Schemas['ClientAddressDto'] | null | undefined): 
 }
 
 // ---- Numeración: formulario y request ----
-/** Esquema del panel: cada patrón vacío (= el del sistema) o válido según `patternIssue` (mensajes por código). */
+/**
+ * Esquema del panel: cada patrón vacío (= el de la compañía) o válido según `patternIssue` (mensajes por código). Los campos se llaman como
+ * en el API (`orderNumberFormat`…) para que un 400 del guardado caiga bajo su campo.
+ */
 export function numberingSchema(message: (issue: PatternIssue) => string) {
   const pattern = z.string().refine((v) => v.trim() === '' || patternIssue(v.trim()) === null, { error: (iss) => message(patternIssue(String(iss.input).trim()) ?? { code: 'required' }) })
   return z.object({
     orderAssigner: z.enum(['client', 'teikem']),
     invoiceAssigner: z.enum(['client', 'teikem']),
-    orderPattern: pattern,
-    invoicePattern: pattern,
-    packagePattern: pattern,
+    orderNumberFormat: pattern,
+    invoiceNumberFormat: pattern,
+    packageNumberFormat: pattern,
   })
 }
 
@@ -316,9 +329,16 @@ export type Assigner = 'client' | 'teikem'
 export interface NumberingValues {
   orderAssigner: Assigner
   invoiceAssigner: Assigner
-  orderPattern: string
-  invoicePattern: string
-  packagePattern: string
+  orderNumberFormat: string
+  invoiceNumberFormat: string
+  packageNumberFormat: string
+}
+
+/** Campo del formulario de cada tipo de número. */
+export const PATTERN_FIELD: Record<PatternKind, 'orderNumberFormat' | 'invoiceNumberFormat' | 'packageNumberFormat'> = {
+  order: 'orderNumberFormat',
+  invoice: 'invoiceNumberFormat',
+  package: 'packageNumberFormat',
 }
 
 export function numberingValuesOf(c: ClientDetail): NumberingValues {
@@ -326,28 +346,28 @@ export function numberingValuesOf(c: ClientDetail): NumberingValues {
   return {
     orderAssigner: (n?.clientAssignsOrderNumber ?? true) ? 'client' : 'teikem',
     invoiceAssigner: (n?.clientAssignsInvoiceNumber ?? false) ? 'client' : 'teikem',
-    orderPattern: n?.orderNumberFormat ?? '',
-    invoicePattern: n?.invoiceNumberFormat ?? '',
-    packagePattern: n?.packageNumberFormat ?? '',
+    orderNumberFormat: n?.orderNumberFormat ?? '',
+    invoiceNumberFormat: n?.invoiceNumberFormat ?? '',
+    packageNumberFormat: n?.packageNumberFormat ?? '',
   }
 }
 
-/** PATCH /number-settings: patrón vacío = '' (vuelve al del sistema); «Teikem asigna» = clientAssigns* false. */
+/** PATCH /number-settings: patrón vacío = '' (vuelve al de la compañía); «Teikem asigna» = clientAssigns* false. */
 export function buildNumberingRequest(v: NumberingValues): ClientNumberSettingsRequest {
   return {
     clientAssignsOrderNumber: v.orderAssigner === 'client',
     clientAssignsInvoiceNumber: v.invoiceAssigner === 'client',
-    orderNumberFormat: v.orderPattern.trim(),
-    invoiceNumberFormat: v.invoicePattern.trim(),
-    packageNumberFormat: v.packagePattern.trim(),
+    orderNumberFormat: v.orderNumberFormat.trim(),
+    invoiceNumberFormat: v.invoiceNumberFormat.trim(),
+    packageNumberFormat: v.packageNumberFormat.trim(),
   }
 }
 
-/** Ejemplo local (consecutivo 1) para un patrón válido; null si está vacío o es inválido. Respaldo del preview del API. */
+/** Ejemplo local (consecutivo 1) de un patrón válido SIN comodines; null si es inválido o lleva comodines (esos los dibuja el servidor). Respaldo del preview del API. */
 export function localPreview(kind: PatternKind, pattern: string): string | null {
   const p = pattern.trim()
   if (p === '') return resolvePattern(PATTERN_DEFAULTS[kind], 1)
-  return patternIssue(p) ? null : resolvePattern(p, 1)
+  return patternIssue(p) || p.includes('{') ? null : resolvePattern(p, 1)
 }
 
 // ---- Personas de contacto ----

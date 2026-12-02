@@ -64,7 +64,8 @@ public static class NumberTemplate
     public readonly record struct Token(TokenKind Kind, string Text);
 
     /// <summary>Resultado del análisis: los trozos o el mensaje de error (en español, el exacto del plan).</summary>
-    public sealed record ParseResult(IReadOnlyList<Token> Tokens, string? Error)
+    /// <summary>Lote 252: <paramref name="UnknownWildcard"/> = el nombre del comodín desconocido (si ese fue el error), para dar la lista correcta según quién valida.</summary>
+    public sealed record ParseResult(IReadOnlyList<Token> Tokens, string? Error, string? UnknownWildcard = null)
     {
         public bool Ok => Error is null;
         public bool Uses(string wildcard) => Tokens.Any(t => t.Kind == TokenKind.Wildcard && t.Text == wildcard);
@@ -90,7 +91,7 @@ public static class NumberTemplate
                 var close = pattern.IndexOf('}', i + 1);
                 if (close < 0) return new(tokens, UnclosedBraceMessage);
                 var name = pattern.Substring(i + 1, close - i - 1);
-                if (!Wildcards.IsKnown(name)) return new(tokens, UnknownWildcardMessage(name));
+                if (!Wildcards.IsKnown(name)) return new(tokens, UnknownWildcardMessage(name), name);
                 tokens.Add(new Token(TokenKind.Wildcard, name));
                 i = close;
                 continue;
@@ -211,6 +212,53 @@ public static class NumberTemplate
         var worst = Render(parsed.Tokens, 1, WorstCase(localNow));
         if (worst.Length > maxLength) return TooLongMessage(worst.Length, worst);
         return NumberResetPeriods.CoverageError(resetPeriod, parsed);
+    }
+
+    /// <summary>
+    /// Lote 252: valida el patrón de la compañía de un documento del catálogo. Igual que la otra sobrecarga, salvo que en un documento POR
+    /// CLIENTE (número de envío, factura del cliente) el mensaje de {client} explica que el consecutivo ya es de cada cliente.
+    /// </summary>
+    public static string? Validate(NumberDocument doc, string? pattern, string resetPeriod, DateTime localNow)
+    {
+        ArgumentNullException.ThrowIfNull(doc);
+        if (doc.PerClient && Parse(pattern) is { Ok: true, UsesClient: true }) return PerClientClientMessage(doc.NameEs);
+        return Validate(pattern, resetPeriod, doc.NameEs, doc.AcceptsClient, doc.AcceptsConsignee, localNow, doc.MaxLength);
+    }
+
+    // ---------------------------------------------------------------- formatos propios del cliente (Lote 252, decisión 8)
+
+    /// <summary>Largo máximo del formato propio del cliente tal como se escribe (Client.OrderNumberFormat/InvoiceNumberFormat/PackageNumberFormat miden NVARCHAR(40)).</summary>
+    public const int MaxClientPatternLength = NumberFormat.MaxLength;
+
+    /// <summary>Lista de comodines que acepta el formato propio del cliente (sin {client}).</summary>
+    public const string ClientWildcardList = "{yyyy}, {yy}, {MM}, {dd}, {HH}, {mm}, {ss} o {consignee}";
+
+    /// <summary>El formato propio del cliente lleva {client}: no se admite (400).</summary>
+    public const string ClientPatternClientMessage = "El formato del cliente no puede llevar {client}: el número ya lleva el consecutivo propio de este cliente.";
+
+    /// <summary>El patrón de la compañía de un documento por cliente lleva {client}: no se admite (400).</summary>
+    public static string PerClientClientMessage(string documentName) => $"El documento «{documentName}» ya lleva el consecutivo de cada cliente; no puede llevar {{client}}.";
+
+    public static string ClientUnknownWildcardMessage(string name) => $"El comodín {{{name}}} no existe. Use {ClientWildcardList}.";
+
+    public static string ClientPatternTooLongWrittenMessage => $"El formato no puede exceder {MaxClientPatternLength} caracteres tal como se escribe (con las llaves de los comodines).";
+
+    /// <summary>
+    /// Lote 252 — valida un formato propio del cliente (orden/envío, factura del cliente, paquete; ficha del cliente). Acepta los comodines de
+    /// fecha y hora y {consignee}; NO {client} (el consecutivo ya es del cliente). Devuelve el mensaje (400) o null. Reglas, en este orden: las
+    /// de <see cref="Parse"/> (con la lista de comodines del cliente); escrito hasta 40 caracteres (la columna); sin {client}; el peor caso
+    /// resuelto (consignatario de 20, consecutivo 1) hasta 40. Un formato sin llaves vale exactamente lo mismo que con <see cref="NumberFormat.Validate"/>.
+    /// </summary>
+    public static string? ValidateClientPattern(string? pattern, DateTime localNow)
+    {
+        var parsed = Parse(pattern);
+        if (!parsed.Ok) return parsed.UnknownWildcard is string name ? ClientUnknownWildcardMessage(name) : parsed.Error;
+        if (pattern!.Length > MaxClientPatternLength)
+            return pattern.Contains('{', StringComparison.Ordinal) ? ClientPatternTooLongWrittenMessage : $"El patrón no puede exceder {NumberFormat.MaxLength} caracteres.";
+        if (parsed.UsesClient) return ClientPatternClientMessage;
+        var worst = Render(parsed.Tokens, 1, WorstCase(localNow));
+        if (worst.Length > MaxResolvedLength) return TooLongMessage(worst.Length, worst);
+        return null;
     }
 
     /// <summary>Valores del peor caso de largo: cliente de 10 caracteres y consignatario de 20 (se ven como 'CCCCCCCCCC' y 'NNNN…').</summary>

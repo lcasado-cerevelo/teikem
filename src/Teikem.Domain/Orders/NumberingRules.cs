@@ -62,15 +62,20 @@ public static class NumberingRules
     public static readonly IReadOnlyList<string> DrawOrder =
         [NumberKinds.Order, NumberKinds.Invoice, NumberKinds.PackBatch, NumberKinds.Package];
 
-    /// <summary>Patrón efectivo: el del cliente si lo tiene, si no el default del sistema; PACKBATCH siempre EMP-#####.</summary>
-    public static string EffectivePattern(string kind, NumberingSettings settings)
+    /// <summary>
+    /// Patrón efectivo: el formato propio del cliente si lo tiene; si no, el patrón de la COMPAÑÍA para ese tipo (Lote 252:
+    /// <paramref name="companyPattern"/>, el vigente de INumberPatternProvider; null = la fábrica, NumberFormat.Defaults); PACKBATCH siempre
+    /// EMP-##### (el del empaque de la compañía lo dibuja NextNumberAsync). El número lo dibuja siempre INumberSequenceService.NextNumberAsync
+    /// (con el mismo criterio); esto es para mostrarlo.
+    /// </summary>
+    public static string EffectivePattern(string kind, NumberingSettings settings, string? companyPattern = null)
     {
         ArgumentNullException.ThrowIfNull(settings);
         return kind switch
         {
-            NumberKinds.Order => Coalesce(settings.OrderNumberFormat, NumberFormat.Defaults.Order),
-            NumberKinds.Invoice => Coalesce(settings.InvoiceNumberFormat, NumberFormat.Defaults.Invoice),
-            NumberKinds.Package => Coalesce(settings.PackageNumberFormat, NumberFormat.Defaults.Package),
+            NumberKinds.Order => Coalesce(settings.OrderNumberFormat, Coalesce(companyPattern, NumberFormat.Defaults.Order)),
+            NumberKinds.Invoice => Coalesce(settings.InvoiceNumberFormat, Coalesce(companyPattern, NumberFormat.Defaults.Invoice)),
+            NumberKinds.Package => Coalesce(settings.PackageNumberFormat, Coalesce(companyPattern, NumberFormat.Defaults.Package)),
             NumberKinds.PackBatch => PackBatchPattern,
             _ => throw UnknownKind(kind),
         };

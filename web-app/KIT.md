@@ -1225,7 +1225,11 @@ No es núcleo, pero es el contrato para que un lote posterior (F3, F5, 7C) agreg
 
 ## Ajustes de la compañía (`src/features/system`, lote F9)
 `/system/settings` (`TenantSettingsPage`, `admin.tenant` + SYSTEM; maqueta `ajustesScreen`): pestañas `.seg` en la cabecera con
-`?tab=general|region|calendar|modules|ops|brand` (General = sin parámetro; `settingsTabFromParam`). Sin `admin.tenant` todo
+`?tab=general|region|calendar|modules|ops|numbering|brand` (General = sin parámetro; `settingsTabFromParam`). Lote 251: `numbering` =
+Numeración de los documentos (`settings/NumberingTab.tsx`, hooks en `settings/numberingApi.ts`, puras en `settings/numbering.ts`): una `DataTable`
+por grupo con controles en las celdas; el estado de las filas va en un contexto y las columnas quedan estables (`DataTable` pinta cada celda como
+componente con la función de la columna: unas columnas nuevas en cada tecla vuelven a montar los controles y se pierde el foco). El ejemplo en
+vivo sale de `POST /tenant/numbering/preview` (el analizador de patrones no se duplica en TypeScript). Sin `admin.tenant` todo
 queda de solo lectura (`<fieldset disabled>`, sin botones de guardar). Hooks en `tenantSettingsApi.ts`: `useFormatOptions`,
 `useSaveTenantSettings` (deja el DTO en `catalogKeys.tenantSettings`: el proveedor de formatos y la marca cambian al instante),
 `useHolidays`/`useHolidayAction`, `useModulesCatalog`/`useSetModule` (AAL2 lo resuelve el cliente), `useCapabilities`/

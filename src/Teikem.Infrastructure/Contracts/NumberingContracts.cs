@@ -19,3 +19,19 @@ public sealed record TenantNumberingSaveRequest(string? Pattern, string? ResetPe
 
 /// <summary>Subir el siguiente número del contador de la compañía (solo hacia arriba).</summary>
 public sealed record TenantNumberingNextRequest(long? NextValue);
+
+/// <summary>Lote 251 — vista previa SIN guardar (el «ejemplo en vivo» de la pantalla): documento, patrón y reinicio tal como se escriben.</summary>
+public sealed record TenantNumberingPreviewRequest(string? Kind, string? Pattern, string? ResetPeriod);
+
+/// <summary>
+/// Lote 251 — resultado de la vista previa. Error/ErrorField = el mismo mensaje (y campo: pattern o resetPeriod) que daría guardar (400), o null si vale.
+/// Example = cómo saldría el siguiente número ahora mismo (null si el patrón no se puede dibujar); si el patrón lleva {client}/{consignee} se dibuja con
+/// los códigos de muestra SampleClientCode/SampleConsigneeCode (UsesSampleCodes = true) y, con {client}, con el consecutivo 1 (cada cliente lleva su
+/// cuenta). SuggestedResetPeriod = el reinicio que corresponde a los comodines de fecha escritos. NextValue = el consecutivo con el que se dibujó.
+/// </summary>
+public sealed record TenantNumberingPreviewDto(
+    string Kind, string Pattern, string ResetPeriod,
+    bool IsValid, string? Error, string? ErrorField,
+    string? Example, long NextValue, string SuggestedResetPeriod,
+    bool UsesClient, bool UsesConsignee, bool UsesSampleCodes,
+    string SampleClientCode, string SampleConsigneeCode);

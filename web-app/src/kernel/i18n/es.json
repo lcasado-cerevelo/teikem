@@ -804,12 +804,34 @@
       "invoiceBy": "¿Quién asigna el número de factura?",
       "byClient": "El cliente",
       "byTeikem": "Teikem (automático)",
-      "hint": "Define cómo se ve cada número cuando Teikem lo genera: @ = letras, # = números. Escriba el texto tal cual debe aparecer y use # donde va cada dígito del consecutivo (ej. AX-##### genera AX-00001, AX-00002…).",
+      "hint": "Define cómo se ve cada número cuando Teikem lo genera: # = cada dígito del consecutivo (relleno con ceros), @ = letra de serie. Escriba el texto tal cual y, si quiere, agregue comodines entre llaves (ej. AX-{yyyy}-##### genera AX-2026-00001, AX-2026-00002…).",
       "order": "Número de envío",
-      "invoice": "Número de factura",
+      "invoice": "Factura del cliente",
       "package": "Número de paquete",
       "example": "Ejemplo",
-      "emptyHelp": "Vacío = patrón por defecto del sistema ({order}, {invoice}, {package})."
+      "emptyHelp": "Vacío = el patrón de la compañía para ese número (se cambia en Ajustes de la compañía → Numeración). El paquete sin formato propio lleva el número del sistema.",
+      "next": "Siguiente número",
+      "withConsignee": "(con el consignatario {code})",
+      "usesCompany": "Usa el patrón de la compañía",
+      "systemNumber": "Sin formato propio: número del sistema (cliente + consignatario + fecha y hora + pieza).",
+      "systemShort": "Número del sistema",
+      "reset": {
+        "YEAR": "El consecutivo vuelve a 1 cada año (reinicio de la compañía).",
+        "MONTH": "El consecutivo vuelve a 1 cada mes (reinicio de la compañía).",
+        "DAY": "El consecutivo vuelve a 1 cada día (reinicio de la compañía)."
+      },
+      "wildTitle": "Comodines que acepta:",
+      "wild": {
+        "yyyy": "año (2026)",
+        "yy": "año corto (26)",
+        "MM": "mes (12)",
+        "dd": "día (02)",
+        "HH": "hora 00–23",
+        "mm": "minuto",
+        "ss": "segundo",
+        "consignee": "código del consignatario (vacío si no tiene)"
+      },
+      "noClient": "{client} no se usa aquí: el consecutivo ya es de este cliente."
     },
     "custom": {
       "title": "Campos personalizados"
@@ -8530,6 +8552,7 @@
         "calendar": "Calendario",
         "modules": "Módulos",
         "ops": "Operación",
+        "numbering": "Numeración",
         "brand": "Marca",
         "label": "Secciones de los ajustes"
       },
@@ -9038,6 +9061,80 @@
         "attachmentHelp": "Captura del correo o del mensaje del cliente, imagen o PDF.",
         "clientHelp": "Cada cliente puede tener la suya en su ficha (Perfil → Modificaciones de órdenes): manda la del cliente.",
         "saved": "Ajustes de modificaciones guardados."
+      },
+      "numbering": {
+        "title": "Numeración de los documentos",
+        "keepNote": "Los documentos ya creados conservan su número; el cambio vale para los nuevos.",
+        "identityNote": "Guardar, subir el siguiente número o restablecer le pide confirmar su identidad.",
+        "loadError": "No se pudo leer la numeración de los documentos.",
+        "empty": "No hay documentos con número en los módulos encendidos.",
+        "helpTitle": "Comodines del patrón",
+        "helpToggle": "Ver u ocultar la explicación de los comodines",
+        "helpBasics": "Cada # es un dígito del consecutivo (se rellena con ceros y nunca se corta) y @ es la letra de serie; las letras, los dígitos y - _ / . se copian tal cual. Los comodines van entre llaves y distinguen mayúsculas ({MM} es el mes y {mm} el minuto); la fecha y la hora son las de la compañía al crear el documento. El número resultante no puede pasar de 40 caracteres.",
+        "helpCodes": "{client} y {consignee} solo se pueden usar en los documentos que los admiten (lo dice cada documento). Con {client} cada cliente lleva su propia cuenta; si el consignatario no tiene código, {consignee} queda vacío.",
+        "wildcards": {
+          "yyyy": "Año de 4 dígitos",
+          "yy": "Año de 2 dígitos",
+          "MM": "Mes",
+          "dd": "Día",
+          "HH": "Hora (00 a 23)",
+          "mm": "Minuto",
+          "ss": "Segundo",
+          "client": "Código del cliente",
+          "consignee": "Código del consignatario"
+        },
+        "groups": {
+          "PURCHASING": "Compras",
+          "WAREHOUSE": "Almacén",
+          "RENTALS": "Rentas",
+          "SALES": "Ventas",
+          "BILLING": "Facturación",
+          "TRANSPORT": "Transporte",
+          "ACCOUNTING": "Contabilidad",
+          "CLAIMS": "Reclamaciones"
+        },
+        "col": {
+          "document": "Documento",
+          "pattern": "Patrón",
+          "example": "Ejemplo",
+          "reset": "Reiniciar el consecutivo",
+          "next": "Siguiente número",
+          "actions": "Acciones"
+        },
+        "reset": {
+          "NEVER": "Nunca",
+          "YEAR": "Cada año",
+          "MONTH": "Cada mes",
+          "DAY": "Cada día"
+        },
+        "tableOf": "Numeración: {group}",
+        "fileName": "Numeración {group}",
+        "factory": "De fábrica: {pattern}",
+        "custom": "Personalizado",
+        "acceptsClient": "admite {client}",
+        "acceptsConsignee": "admite {consignee}",
+        "acceptsBoth": "admite {client} y {consignee}",
+        "packWarning": "También es el número de empaque del envío.",
+        "patternOf": "Patrón de «{name}»",
+        "wildcardsOf": "Comodines de «{name}»",
+        "resetOf": "Reiniciar el consecutivo de «{name}»",
+        "nextOf": "Siguiente número de «{name}»",
+        "sampleCodes": "Con códigos de muestra",
+        "useSuggested": "Usar «{reset}»",
+        "perClient": "Por cliente: cada cliente lleva su cuenta.",
+        "nextBelow": "No puede ser menor que el siguiente actual ({n}).",
+        "nextInvalid": "Escriba un número entero de 1 o más.",
+        "raise": "Subir",
+        "save": "Guardar",
+        "discard": "Descartar",
+        "noActions": "Sin cambios por guardar.",
+        "restore": "Restablecer",
+        "restoreOf": "Restablecer «{name}» al patrón de fábrica",
+        "restoreTitle": "¿Restablecer «{name}»?",
+        "restoreMessage": "Vuelve al patrón de fábrica {pattern} y a reiniciar «{reset}». El consecutivo sigue donde iba y los documentos ya creados conservan su número.",
+        "saved": "Numeración de «{name}» guardada.",
+        "raised": "El siguiente número de «{name}» ahora es {n}.",
+        "restored": "«{name}» volvió al patrón de fábrica."
       }
     },
     "audit": {
