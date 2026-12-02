@@ -13787,7 +13787,7 @@ Falta el `#` donde va el consecutivo. `OV-{yyyy}` no vale; `OV-{yyyy}-#####` sí
 El patrón, escrito con sus llaves, pasa de 80 caracteres. Acórtelo (cada comodín de fecha mide el doble escrito que resuelto).
 
 **¿Qué significa «El documento «Orden de compra» no tiene cliente; no puede llevar {client}.»? (HTTP 400)**
-Ese documento se crea sin cliente (orden de compra, recibo, conteo, cruce, ajuste múltiple, armado, orden de trabajo, ruta, liquidación, corridas contables, despacho manual), así que no admite `{client}`. Quítelo. La tabla de qué documento admite qué está en el capítulo 58 y, en la pantalla, bajo el nombre de cada documento («admite {client}»). Lo mismo con «El documento «…» no tiene consignatario; no puede llevar {consignee}.»: `{consignee}` solo lo admiten la orden de venta (con «Entrega»), la reclamación, el número de envío y la factura del cliente.
+Ese documento se crea sin cliente (orden de compra, recibo, conteo, cruce, ajuste múltiple, armado, orden de trabajo, ruta, liquidación, corridas contables, despacho manual), así que no admite `{client}`. Quítelo. La tabla de qué documento admite qué está en el capítulo 59 y, en la pantalla, bajo el nombre de cada documento («admite {client}»). Lo mismo con «El documento «…» no tiene consignatario; no puede llevar {consignee}.»: `{consignee}` solo lo admiten la orden de venta (con «Entrega»), la reclamación, el número de envío y la factura del cliente.
 
 **¿Qué significa «El documento «Número de envío» ya lleva el consecutivo de cada cliente; no puede llevar {client}.»? (HTTP 400)**
 El número de envío y la factura del cliente («Factura del cliente (del envío)») llevan siempre una cuenta por cliente; `{client}` sobra. Use solo la fecha y `{consignee}`.
@@ -13881,7 +13881,7 @@ El de la compañía para ese documento (pestaña «Numeración»: «Número de e
 Es a propósito: el cliente hereda el reinicio de la compañía **reducido a lo que su formato cubre**. Sin año en su formato, repetiría `AX-00001`. Con `AX-{yyyy}-#####` sí se reinicia cada año.
 
 **¿Por qué no puedo configurar el número de paquete ni la carta de porte (conduce) en la pestaña de la compañía?**
-El paquete sin formato propio lleva un número del sistema único en toda la compañía; con un consecutivo por cliente se repetirían números. El conduce se arma con los códigos del cliente y del consignatario, la fecha y un secuencial del día de ese consignatario; los comodines no pueden dibujarlo igual. Ver el capítulo 58, secciones 8 y 9.
+El paquete sin formato propio lleva un número del sistema único en toda la compañía; con un consecutivo por cliente se repetirían números. El conduce se arma con los códigos del cliente y del consignatario, la fecha y un secuencial del día de ese consignatario; los comodines no pueden dibujarlo igual. Ver el capítulo 59, secciones 8 y 9.
 
 ### Casos frecuentes
 
@@ -13896,3 +13896,121 @@ Escriba 1000 en «Siguiente número» de «Orden de compra», «Subir» y confir
 
 **Dos documentos usan el mismo prefijo.**
 El sistema lo permite (cada documento tiene su contador), pero se confunden. Use prefijos distintos.
+
+## Mensajes bilingües (F1)
+<!-- kemi:staff -->
+
+Capítulo: [59 — Idioma de los mensajes del servidor](59-idioma-de-los-mensajes.md). Los errores del servidor salen en el idioma de la pantalla (español por omisión, inglés con el selector de idioma); `code` no cambia nunca. Decisiones: [mensajes-f1-decisiones.md](../mensajes-f1-decisiones.md).
+
+### Idioma de los errores
+
+**Puse la interfaz en inglés y un error salió en español. ¿Qué hago?**
+Es un texto que falta en el diccionario de traducción. Copie el mensaje completo, anote la pantalla y repórtelo a soporte: se agrega y desde entonces sale en inglés. Antes recargue la página una vez por si el selector de idioma no se había aplicado.
+
+**¿En qué idioma salen los errores?**
+En el de la petición: `X-Lang`, si no el parámetro `?lang=` y si no la primera etiqueta de `Accept-Language`. Si empieza con `en`, inglés; cualquier otro valor o ninguno, español. La web manda el idioma de la interfaz sola.
+
+**Mi integración comparaba el texto del error y ya no coincide.**
+Decida por `code` (`validation`, `not_found`, `forbidden`…), que no cambia nunca. El `title` depende del idioma de la petición; sin `Accept-Language` ni `X-Lang` sale en español, como antes.
+
+**¿Por qué un 401 o un 403 ahora trae cuerpo?**
+Antes salían vacíos. Ahora traen el error de siempre («No autenticado.» o «No tiene permiso para esta acción.») en el idioma de la petición. El estatus y `WWW-Authenticate` no cambiaron.
+
+**¿Por qué el nombre que escribí no se tradujo en el mensaje?**
+Lo que usted escribe (nombres, códigos, SKU, notas) no se traduce: «El cliente 'Ana' no existe» sale «Client 'Ana' does not exist.»
+
+**Repetí una petición con la misma `Idempotency-Key` y la respuesta salió en otro idioma.**
+Es lo esperado: la respuesta guardada se traduce con el idioma de la petición que repite.
+
+### Errores de la plataforma
+
+**¿Qué significa «No autenticado.»? (HTTP 401)**
+No hay sesión o venció. Inicie sesión de nuevo. En una integración, revise el token. Inglés: «Not authenticated.»
+
+**¿Qué significa «No tiene permiso para esta acción.»? (HTTP 403)**
+Su rol no incluye el permiso que pide la acción. Pida a un administrador de su compañía que se lo agregue a su rol. Inglés: «You do not have permission for this action.»
+
+**¿Qué significa «El módulo '…' no está habilitado para esta compañía.»? (HTTP 403)**
+El módulo de esa función no está encendido para su compañía. Pida a la plataforma que lo active. Inglés: «The '…' module is not enabled for this company.»
+
+**¿Qué significa «Esta acción requiere reautenticación reciente (AAL2).»? (HTTP 403)**
+Es una acción sensible y hace falta confirmar su identidad otra vez (contraseña o segundo factor). Confirme y repita la acción. Inglés: «This action requires recent re-authentication (AAL2).»
+
+**¿Qué significa «La compañía está inactiva.»? (HTTP 403)**
+La plataforma desactivó la compañía y las sesiones que ya estaban abiertas dejaron de pasar. Avise al administrador de la plataforma. Inglés: «The company is inactive.»
+
+**¿Qué significa «Esta ruta no está disponible para usuarios del portal.» o «Esta ruta es solo para usuarios del portal.»? (HTTP 403)**
+Una cuenta del portal del cliente llamó una función del personal, o una cuenta del personal llamó una función exclusiva del portal. Entre con la cuenta que corresponde. Inglés: «This route is not available to portal users.» / «This route is only for portal users.»
+
+**¿Qué significa «Debe aceptar la política de privacidad y los términos de uso para continuar.»? (HTTP 403)**
+Todavía no ha aceptado el texto legal vigente. Acéptelo en la pantalla que se le muestra y repita la acción. Inglés: «You must accept the privacy policy and the terms of use to continue.»
+
+**¿Qué significa «Credenciales inválidas.» en una llave de API? (HTTP 401)**
+La llave ya no está activa (fue revocada o apagada) o no se reconoce. Genere o active una llave y revise que se mande completa. Inglés: «Invalid credentials.»
+
+**¿Qué significa «Superó el límite de uso de la llave; vuelva a intentar en … s.»? (HTTP 429)**
+La llave de API llegó a su tope de peticiones. Espere los segundos que indica (también viene en la cabecera `Retry-After`) o pida subir el límite de la llave. Inglés: «The key exceeded its usage limit; try again in … s.»
+
+**¿Qué significa «Esta llave de API no puede usar esta ruta: no forma parte de la API de integraciones.»? (HTTP 403)**
+La llave solo sirve para la API de integraciones y la ruta llamada no está ahí. Use la ruta correcta o una sesión de persona. Inglés: «This API key cannot use this route: it is not part of the integrations API.»
+
+**¿Qué significa «Esta llave de API no tiene el alcance «…» que pide esta ruta.»? (HTTP 403)**
+A la llave le falta el alcance que esa ruta exige. Pida a un administrador una llave con ese alcance. Inglés: «This API key does not have the «…» scope that this route requires.»
+
+**¿Qué significa «Demasiados intentos; espere un minuto e intente de nuevo.»? (HTTP 429)**
+Se llamó muchas veces en un minuto una ruta pública con límite (inicio de sesión, restablecer contraseña, registro de aparato, seguimiento público). Espere un minuto. Inglés: «Too many attempts; wait a minute and try again.»
+
+**¿Qué significa «El archivo supera el tamaño máximo permitido.»? (HTTP 413)**
+El archivo o el cuerpo enviado es más grande que el máximo de esa función. Mande uno más pequeño. Inglés: «The file exceeds the maximum allowed size.»
+
+**¿Qué significa «Otra persona está modificando esta ruta al mismo tiempo; vuelva a intentarlo.» y «Otra persona está modificando estos datos al mismo tiempo; vuelva a intentarlo.»? (HTTP 409)**
+Dos personas guardaron lo mismo a la vez y la base de datos descartó una de las dos operaciones. Nada se guardó a medias: abra de nuevo el registro, revise qué quedó y repita su cambio. Inglés: «Someone else is changing this route at the same time; please try again.» / «Someone else is changing this data at the same time; please try again.»
+
+**¿Qué significa «Error interno.»? (HTTP 500)**
+Falló algo inesperado en el servidor. Anote la hora y el `correlationId` de la respuesta y avise a soporte. Inglés: «Internal error.»
+
+**¿Qué significa «… no encontrado.» o «… '…' no encontrado.»? (HTTP 404)**
+El registro no existe o es de otra compañía (el sistema no distingue los dos casos a propósito). Revise el código o el id. Inglés: «… not found.» / «… '…' not found.» Los de contactos, adjuntos y campos personalizados dicen el nombre de la entidad (por ejemplo «Cliente '12' no encontrado.»; un tipo sin nombre propio sale como «Registro»).
+
+### Errores automáticos de validación
+
+**¿Qué significa «Datos inválidos.»? (HTTP 400)**
+La petición tiene uno o más campos mal. Cada campo trae su propio mensaje en `errors` (en pantalla, bajo el campo). Corrija los campos marcados. Inglés: «Invalid data.»
+
+**¿Qué significa «El campo … es obligatorio.»? (HTTP 400)**
+Falta un campo que la función exige. Escríbalo. Inglés: «The … field is required.»
+
+**¿Qué significa «Falta un valor para la propiedad '…'.»? (HTTP 400)**
+En una integración, el cuerpo no trae una propiedad obligatoria. Agréguela. Inglés: «A value for the '…' property was not provided.»
+
+**¿Qué significa «El valor del campo '…' no tiene el formato esperado.»? (HTTP 400)**
+El valor está escrito con otro tipo (texto donde va un número, una fecha mal escrita…). Corríjalo según el contrato del API. Inglés: «The value of the '…' field does not have the expected format.»
+
+**¿Qué significa «El cuerpo de la petición no es un JSON válido.»? (HTTP 400)**
+El cuerpo no se puede leer como JSON (comilla o coma de menos, texto suelto). Revíselo con un validador de JSON. Inglés: «The request body is not valid JSON.»
+
+**¿Qué significa «Falta el cuerpo de la petición.»? (HTTP 400)**
+La función necesita un cuerpo y no se mandó. Inglés: «A non-empty request body is required.»
+
+**¿Qué significa «El campo … debe ser un número.» o «El campo debe ser un número.»? (HTTP 400)**
+Se mandó texto donde va un número. Quite letras y símbolos. Inglés: «The field … must be a number.» / «The field must be a number.»
+
+**¿Qué significa «El valor '…' no es válido.» o «El valor '…' no es válido para ….»? (HTTP 400)**
+El valor no es aceptable para ese campo (por ejemplo, un valor que no está en la lista de permitidos). Escoja uno válido. Inglés: «The value '…' is invalid.» / «The value '…' is not valid for ….»
+
+**¿Qué significa «El valor proporcionado no es válido para ….», «El valor proporcionado no es válido.» o «Se requiere un valor.»? (HTTP 400)**
+Igual que la anterior, sin decir el valor. Revise el campo indicado. Inglés: «The supplied value is invalid for ….» / «The supplied value is invalid.» / «A value is required.»
+
+### Idempotencia
+
+**¿Qué significa «La clave de idempotencia no es válida.»? (HTTP 400)**
+La cabecera `Idempotency-Key` viene vacía, repetida, con caracteres de control o demasiado larga. Mande una sola clave, corta y sin caracteres raros. Inglés: «The idempotency key is not valid.»
+
+**¿Qué significa «La clave de idempotencia ya se usó con otro contenido.»? (HTTP 409)**
+Esa clave ya sirvió para otra petición con un cuerpo distinto. Use una clave nueva para una operación nueva; repita la misma clave solo con el mismo cuerpo. Inglés: «The idempotency key was already used with different content.»
+
+**¿Qué significa «La operación con esta clave todavía se está procesando.»? (HTTP 409)**
+La primera petición con esa clave sigue en curso. Espere unos segundos y repita; recibirá su resultado. Inglés: «The operation with this key is still being processed.»
+
+**¿Qué significa «La operación con esta clave ya no puede repetirse con los permisos actuales.»? (HTTP 409)**
+Entre la primera petición y la repetición cambiaron los permisos de la persona o de la llave, y repetir la respuesta guardada ya no sería correcto. Haga una operación nueva con una clave nueva. Inglés: «The operation with this key can no longer be repeated with the current permissions.»

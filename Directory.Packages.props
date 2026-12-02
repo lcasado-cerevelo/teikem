@@ -26,5 +26,7 @@
     <PackageVersion Include="xunit" Version="2.9.2" />
     <PackageVersion Include="xunit.runner.visualstudio" Version="2.8.2" />
     <PackageVersion Include="Microsoft.EntityFrameworkCore.InMemory" Version="8.0.11" />
+    <!-- Plan de mensajes bilingües: el cosechador de mensajes (pruebas) lee el código con el árbol sintáctico de Roslyn -->
+    <PackageVersion Include="Microsoft.CodeAnalysis.CSharp" Version="[4.8.0]" />
   </ItemGroup>
 </Project>

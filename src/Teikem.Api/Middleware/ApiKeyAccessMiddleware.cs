@@ -49,9 +49,7 @@ public sealed class ApiKeyAccessMiddleware(RequestDelegate next, ILogger<ApiKeyA
         catch (Exception ex) { logger.LogWarning(ex, "No se pudo anotar la solicitud de la llave {Key}.", keyId); }
     }
 
+    /// <summary>ProblemDetails con el título en el idioma de la petición (plan de mensajes bilingües, F1).</summary>
     private static Task Problem(HttpContext http, TenantContext tenant, int status, string code, string title)
-    {
-        http.Response.StatusCode = status;
-        return http.Response.WriteAsJsonAsync(new { type = "https://teikem.app/errors/" + code, title, status, code, correlationId = tenant.CorrelationId });
-    }
+        => ProblemLocalization.WriteAsync(http, status, code, title, tenant.CorrelationId, ProblemLocalization.LocalizerOf(http), RequestLanguage.Resolve(http, tenant));
 }

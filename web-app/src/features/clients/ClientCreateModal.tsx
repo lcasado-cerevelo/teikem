@@ -46,12 +46,12 @@ export function ClientCreateModal({ open, onClose, onCreated }: ClientCreateModa
       }),
     [t],
   )
-  const form = useForm({ resolver: zodResolver(schema), defaultValues: emptyCreateValues(tenantToday()) })
+  const form = useForm({ resolver: zodResolver(schema), defaultValues: emptyCreateValues(tenantToday(), t('clients.create.contractTitlePlaceholder')) })
   const withContract = useWatch({ control: form.control, name: 'createContract' })
   const formId = 'client-create'
 
   const close = () => {
-    form.reset(emptyCreateValues(tenantToday()))
+    form.reset(emptyCreateValues(tenantToday(), t('clients.create.contractTitlePlaceholder')))
     onClose()
   }
 

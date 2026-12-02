@@ -114,7 +114,7 @@ public sealed class ContactPointService(TeikemDbContext db, ITenantContext tenan
         if (resolver is null)
             throw new ValidationException("ownerEntity", $"No hay resolver de pertenencia para '{ownerEntity}' (el módulo dueño aún no está construido).");
         if (!await resolver.ExistsInTenantAsync(ownerId, ct))
-            throw new NotFoundException(ownerEntity, ownerId);
+            throw new NotFoundException(OwnerEntityLabels.For(ownerEntity), ownerId);
     }
 
     private async Task ClearOtherPrimariesAsync(int ownerEntityId, int ownerId, int typeId, ContactPoint keep, CancellationToken ct)

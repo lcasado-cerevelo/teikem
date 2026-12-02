@@ -13865,7 +13865,7 @@ The `#` where the sequence goes is missing. `OV-{yyyy}` is not valid; `OV-{yyyy}
 The pattern, typed with its braces, is over 80 characters. Shorten it (each date wildcard is twice as long typed as resolved).
 
 **What does «El documento «Orden de compra» no tiene cliente; no puede llevar {client}.» mean? (HTTP 400)** (the document has no client; it cannot carry {client})
-That document is created with no client (purchase order, receipt, count, cross-dock, multi-adjustment, assembly, work order, route, settlement, accounting runs, manual issue), so it does not accept `{client}`. Remove it. The table of which document accepts what is in chapter 58 and, on screen, under each document's name («accepts {client}»). Same with «El documento «…» no tiene consignatario; no puede llevar {consignee}.»: `{consignee}` is only accepted by the sales order (with «Delivery»), the claim, the shipment number and the client invoice.
+That document is created with no client (purchase order, receipt, count, cross-dock, multi-adjustment, assembly, work order, route, settlement, accounting runs, manual issue), so it does not accept `{client}`. Remove it. The table of which document accepts what is in chapter 59 and, on screen, under each document's name («accepts {client}»). Same with «El documento «…» no tiene consignatario; no puede llevar {consignee}.»: `{consignee}` is only accepted by the sales order (with «Delivery»), the claim, the shipment number and the client invoice.
 
 **What does «El documento «Número de envío» ya lleva el consecutivo de cada cliente; no puede llevar {client}.» mean? (HTTP 400)**
 The shipment number and the client invoice («Client invoice (shipment)») always keep one count per client; `{client}` is redundant. Use only the date and `{consignee}`.
@@ -13959,7 +13959,7 @@ The company's for that document («Numbering» tab: «Shipment number» and «Cl
 On purpose: the client inherits the company's restart **reduced to what its format covers**. With no year in its format, it would repeat `AX-00001`. With `AX-{yyyy}-#####` it does restart every year.
 
 **Why can I not configure the package number or the waybill in the company tab?**
-A package with no own format carries a system number unique across the company; with a per-client sequence numbers would repeat. The waybill is built from the client's and the consignee's codes, the date and a daily sequence of that consignee; wildcards cannot draw it the same way. See chapter 58, sections 8 and 9.
+A package with no own format carries a system number unique across the company; with a per-client sequence numbers would repeat. The waybill is built from the client's and the consignee's codes, the date and a daily sequence of that consignee; wildcards cannot draw it the same way. See chapter 59, sections 8 and 9.
 
 ### Frequent cases
 
@@ -13974,3 +13974,121 @@ Type 1000 in the «Next number» of «Purchase order», «Raise» and confirm. O
 
 **Two documents use the same prefix.**
 The system allows it (each document has its counter), but they get confused. Use different prefixes.
+
+## Bilingual messages (F1)
+<!-- kemi:staff -->
+
+Chapter: [59 — Language of the server messages](59-idioma-de-los-mensajes.md). Server errors come out in the language of the screen (Spanish by default, English with the language selector); `code` never changes. Decisions: [mensajes-f1-decisiones.md](../../mensajes-f1-decisiones.md) (Spanish).
+
+### Language of the errors
+
+**I set the interface to English and an error came out in Spanish. What do I do?**
+It is a text missing from the translation dictionary. Copy the full message, note the screen and report it to support: it is added and from then on it comes out in English. First reload the page once in case the language selector had not been applied.
+
+**In which language do errors come out?**
+In the language of the request: `X-Lang`, otherwise the `?lang=` parameter, otherwise the first tag of `Accept-Language`. If it starts with `en`, English; any other value or none, Spanish. The web sends the interface language by itself.
+
+**My integration compared the error text and it no longer matches.**
+Decide by `code` (`validation`, `not_found`, `forbidden`…), which never changes. The `title` depends on the language of the request; without `Accept-Language` or `X-Lang` it comes out in Spanish, as before.
+
+**Why does a 401 or 403 now have a body?**
+They used to come out empty. Now they carry the usual error («No autenticado.» or «No tiene permiso para esta acción.») in the language of the request. The status and `WWW-Authenticate` did not change.
+
+**Why was the name I typed not translated in the message?**
+What you type (names, codes, SKUs, notes) is not translated: «El cliente 'Ana' no existe» comes out «Client 'Ana' does not exist.»
+
+**I repeated a request with the same `Idempotency-Key` and the response came out in another language.**
+That is expected: the saved response is translated with the language of the request that repeats it.
+
+### Platform errors
+
+**What does «No autenticado.» mean? (HTTP 401)**
+There is no session or it expired. Sign in again. In an integration, check the token. English: «Not authenticated.»
+
+**What does «No tiene permiso para esta acción.» mean? (HTTP 403)**
+Your role does not include the permission the action requires. Ask an administrator of your company to add it to your role. English: «You do not have permission for this action.»
+
+**What does «El módulo '…' no está habilitado para esta compañía.» mean? (HTTP 403)**
+The module for that function is not on for your company. Ask the platform to switch it on. English: «The '…' module is not enabled for this company.»
+
+**What does «Esta acción requiere reautenticación reciente (AAL2).» mean? (HTTP 403)**
+It is a sensitive action and you must confirm your identity again (password or second factor). Confirm and repeat the action. English: «This action requires recent re-authentication (AAL2).»
+
+**What does «La compañía está inactiva.» mean? (HTTP 403)**
+The platform deactivated the company and sessions that were already open stopped working. Tell the platform administrator. English: «The company is inactive.»
+
+**What does «Esta ruta no está disponible para usuarios del portal.» or «Esta ruta es solo para usuarios del portal.» mean? (HTTP 403)**
+A client-portal account called a staff function, or a staff account called a portal-only function. Sign in with the right account. English: «This route is not available to portal users.» / «This route is only for portal users.»
+
+**What does «Debe aceptar la política de privacidad y los términos de uso para continuar.» mean? (HTTP 403)**
+You have not yet accepted the current legal text. Accept it on the screen shown to you and repeat the action. English: «You must accept the privacy policy and the terms of use to continue.»
+
+**What does «Credenciales inválidas.» mean for an API key? (HTTP 401)**
+The key is no longer active (revoked or switched off) or is not recognized. Generate or activate a key and check that it is sent in full. English: «Invalid credentials.»
+
+**What does «Superó el límite de uso de la llave; vuelva a intentar en … s.» mean? (HTTP 429)**
+The API key reached its request cap. Wait the seconds indicated (also in the `Retry-After` header) or ask to raise the key's limit. English: «The key exceeded its usage limit; try again in … s.»
+
+**What does «Esta llave de API no puede usar esta ruta: no forma parte de la API de integraciones.» mean? (HTTP 403)**
+The key only works for the integrations API and the route called is not there. Use the right route or a person's session. English: «This API key cannot use this route: it is not part of the integrations API.»
+
+**What does «Esta llave de API no tiene el alcance «…» que pide esta ruta.» mean? (HTTP 403)**
+The key lacks the scope that route requires. Ask an administrator for a key with that scope. English: «This API key does not have the «…» scope that this route requires.»
+
+**What does «Demasiados intentos; espere un minuto e intente de nuevo.» mean? (HTTP 429)**
+A rate-limited public route (sign-in, password reset, device enrollment, public tracking) was called too many times in one minute. Wait a minute. English: «Too many attempts; wait a minute and try again.»
+
+**What does «El archivo supera el tamaño máximo permitido.» mean? (HTTP 413)**
+The file or body sent is larger than the maximum for that function. Send a smaller one. English: «The file exceeds the maximum allowed size.»
+
+**What do «Otra persona está modificando esta ruta al mismo tiempo; vuelva a intentarlo.» and «Otra persona está modificando estos datos al mismo tiempo; vuelva a intentarlo.» mean? (HTTP 409)**
+Two people saved the same thing at once and the database discarded one of the two operations. Nothing was half-saved: open the record again, check what remained and repeat your change. English: «Someone else is changing this route at the same time; please try again.» / «Someone else is changing this data at the same time; please try again.»
+
+**What does «Error interno.» mean? (HTTP 500)**
+Something unexpected failed on the server. Note the time and the `correlationId` of the response and tell support. English: «Internal error.»
+
+**What does «… no encontrado.» or «… '…' no encontrado.» mean? (HTTP 404)**
+The record does not exist or belongs to another company (the system does not tell the two cases apart on purpose). Check the code or id. English: «… not found.» / «… '…' not found.» Those for contacts, attachments and custom fields name the entity (for example «Client '12' not found.»; a type with no name of its own shows as «Record»).
+
+### Automatic validation errors
+
+**What does «Datos inválidos.» mean? (HTTP 400)**
+The request has one or more wrong fields. Each field carries its own message in `errors` (on screen, under the field). Fix the marked fields. English: «Invalid data.»
+
+**What does «El campo … es obligatorio.» mean? (HTTP 400)**
+A field the function requires is missing. Fill it in. English: «The … field is required.»
+
+**What does «Falta un valor para la propiedad '…'.» mean? (HTTP 400)**
+In an integration, the body lacks a required property. Add it. English: «A value for the '…' property was not provided.»
+
+**What does «El valor del campo '…' no tiene el formato esperado.» mean? (HTTP 400)**
+The value is written with another type (text where a number goes, a badly written date…). Fix it according to the API contract. English: «The value of the '…' field does not have the expected format.»
+
+**What does «El cuerpo de la petición no es un JSON válido.» mean? (HTTP 400)**
+The body cannot be read as JSON (a missing quote or comma, loose text). Check it with a JSON validator. English: «The request body is not valid JSON.»
+
+**What does «Falta el cuerpo de la petición.» mean? (HTTP 400)**
+The function needs a body and none was sent. English: «A non-empty request body is required.»
+
+**What does «El campo … debe ser un número.» or «El campo debe ser un número.» mean? (HTTP 400)**
+Text was sent where a number goes. Remove letters and symbols. English: «The field … must be a number.» / «The field must be a number.»
+
+**What does «El valor '…' no es válido.» or «El valor '…' no es válido para ….» mean? (HTTP 400)**
+The value is not acceptable for that field (for example, a value that is not in the allowed list). Choose a valid one. English: «The value '…' is invalid.» / «The value '…' is not valid for ….»
+
+**What does «El valor proporcionado no es válido para ….», «El valor proporcionado no es válido.» or «Se requiere un valor.» mean? (HTTP 400)**
+Same as the previous one, without saying the value. Check the indicated field. English: «The supplied value is invalid for ….» / «The supplied value is invalid.» / «A value is required.»
+
+### Idempotency
+
+**What does «La clave de idempotencia no es válida.» mean? (HTTP 400)**
+The `Idempotency-Key` header is empty, repeated, has control characters or is too long. Send a single, short key without odd characters. English: «The idempotency key is not valid.»
+
+**What does «La clave de idempotencia ya se usó con otro contenido.» mean? (HTTP 409)**
+That key was already used for another request with a different body. Use a new key for a new operation; repeat the same key only with the same body. English: «The idempotency key was already used with different content.»
+
+**What does «La operación con esta clave todavía se está procesando.» mean? (HTTP 409)**
+The first request with that key is still running. Wait a few seconds and repeat; you will receive its result. English: «The operation with this key is still being processed.»
+
+**What does «La operación con esta clave ya no puede repetirse con los permisos actuales.» mean? (HTTP 409)**
+Between the first request and the repetition the permissions of the person or the key changed, and repeating the saved response would no longer be correct. Make a new operation with a new key. English: «The operation with this key can no longer be repeated with the current permissions.»

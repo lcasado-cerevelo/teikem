@@ -21,8 +21,8 @@ public sealed class PortalScopeMiddleware(RequestDelegate next)
             else if (!tenant.IsPortal && PortalScopeRules.IsPortalOnlyPath(path) && !IsPublicPortalPath(path)) deny = PortalScopeRules.PortalOnlyMessage;
             if (deny is not null)
             {
-                http.Response.StatusCode = StatusCodes.Status403Forbidden;
-                await http.Response.WriteAsJsonAsync(new { type = "https://teikem.app/errors/" + PortalScopeRules.NotForPortalCode, title = deny, status = 403, code = PortalScopeRules.NotForPortalCode, correlationId = tenant.CorrelationId });
+                await ProblemLocalization.WriteAsync(http, StatusCodes.Status403Forbidden, PortalScopeRules.NotForPortalCode, deny, tenant.CorrelationId,
+                    ProblemLocalization.LocalizerOf(http), RequestLanguage.Resolve(http, tenant));   // título en el idioma de la petición
                 return;
             }
         }

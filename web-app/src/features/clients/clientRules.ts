@@ -130,7 +130,8 @@ export function createClientSchema(m: CreateMessages) {
 }
 
 /** Valores iniciales del alta: contrato inicial encendido, «Cliente desde» = hoy en la zona de la compañía. */
-export function emptyCreateValues(today: string): CreateClientValues {
+/** El título inicial del contrato sale en el idioma de la pantalla (el modal pasa «Contrato marco» / «Master contract»). */
+export function emptyCreateValues(today: string, contractTitle: string = DEFAULT_CONTRACT_TITLE): CreateClientValues {
   return {
     name: '',
     code: '',
@@ -140,7 +141,7 @@ export function emptyCreateValues(today: string): CreateClientValues {
     currency: '',
     creditLimit: null,
     createContract: true,
-    contract: { startDate: today, title: DEFAULT_CONTRACT_TITLE },
+    contract: { startDate: today, title: contractTitle },
   }
 }
 

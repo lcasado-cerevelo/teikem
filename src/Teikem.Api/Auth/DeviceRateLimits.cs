@@ -64,9 +64,12 @@ public static class DeviceRateLimits
                 http.Response.StatusCode = StatusCodes.Status429TooManyRequests;
                 http.Response.Headers.RetryAfter = "60";
                 var correlation = http.RequestServices.GetService<ITenantContext>()?.CorrelationId ?? Guid.Empty;
+                // Plan de mensajes bilingües (F1): el limitador responde antes de TenantContextMiddleware; el idioma sale de la petición.
+                var title = Teikem.Api.Middleware.ProblemLocalization.Text(http.RequestServices.GetService<IMessageLocalizer>(), RejectedMessage,
+                    Teikem.Api.Middleware.RequestLanguage.Resolve(http));
                 await http.Response.WriteAsJsonAsync(new
                 {
-                    type = "https://teikem.app/errors/rate_limited", title = RejectedMessage, status = 429, code = "rate_limited",
+                    type = "https://teikem.app/errors/rate_limited", title, status = 429, code = "rate_limited",
                     correlationId = correlation,
                 }, ct);
             };

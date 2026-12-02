@@ -40,7 +40,7 @@ builder.Services.AddControllers().AddJsonOptions(o =>
 {
     o.JsonSerializerOptions.DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull;
     o.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter());
-});
+}).AddTeikemProblemResponses();   // plan de mensajes bilingües (F1): 400 de validación de modelo con el formato del API y traducido
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen(o =>
 {
@@ -127,6 +127,8 @@ builder.Services.AddSingleton<IAuthorizationPolicyProvider, PermissionPolicyProv
 builder.Services.AddScoped<IAuthorizationHandler, PermissionHandler>();
 builder.Services.AddSingleton<IAuthorizationHandler, AccessTokenHandler>();
 builder.Services.AddSingleton<IAuthorizationHandler, MfaChallengeHandler>();
+// Plan de mensajes bilingües (F1): los 401/403 de la autorización llevan el ProblemDetails de siempre, en el idioma de la petición.
+builder.Services.AddSingleton<Microsoft.AspNetCore.Authorization.IAuthorizationMiddlewareResultHandler, ProblemAuthorizationResultHandler>();
 builder.Services.AddAuthorization(o =>
 {
     o.DefaultPolicy = new AuthorizationPolicyBuilder().RequireAuthenticatedUser().AddRequirements(new AccessTokenRequirement()).Build();

@@ -21,4 +21,8 @@
   <ItemGroup>
     <ProjectReference Include="..\Teikem.Domain\Teikem.Domain.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <!-- Plan de mensajes bilingües (F1): diccionario del traductor de mensajes, un archivo por módulo (español = llave). -->
+    <EmbeddedResource Include="Localization/en/*.json" />
+  </ItemGroup>
 </Project>

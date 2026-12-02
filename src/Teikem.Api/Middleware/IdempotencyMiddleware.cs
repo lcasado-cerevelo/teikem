@@ -44,13 +44,19 @@ namespace Teikem.Api.Middleware;
 /// ReplayChecksJson): cualquiera que cambie (p. ej. el permiso que decide el conteo a ciegas, se pierda o se gane) → 409 'La
 /// operación con esta clave ya no puede repetirse con los permisos actuales.'.
 /// La clave distingue mayúsculas (collation binaria de la columna).
+/// <para>Plan de mensajes bilingües (F1): un rechazo de negocio se GUARDA en español (el texto del código) y se ENVÍA traducido
+/// al idioma de la petición; al repetir, el cuerpo guardado se traduce con el idioma de la petición que repite (así un reintento
+/// en otro idioma no recibe el idioma del primer intento). Los 409 de clave repetida o en curso los traduce
+/// ExceptionHandlingMiddleware.</para>
 /// </summary>
 public sealed class IdempotencyMiddleware(RequestDelegate next, ILogger<IdempotencyMiddleware> logger)
 {
     private const int EndpointMaxLength = 200;
 
-    public async Task InvokeAsync(HttpContext http, TenantContext tenant, TeikemDbContext db, ILookupCache lookups, IOptions<HttpJsonOptions> jsonOptions)
+    public async Task InvokeAsync(HttpContext http, TenantContext tenant, TeikemDbContext db, ILookupCache lookups, IOptions<HttpJsonOptions> jsonOptions,
+        IMessageLocalizer? localizer = null)
     {
+        localizer = ProblemLocalization.LocalizerOf(http, localizer);
         var request = http.Request;
         if (!request.Headers.TryGetValue(IdempotencyRules.HeaderName, out var values)
             || !IdempotencyRules.AppliesToMethod(request.Method)
@@ -94,7 +100,8 @@ public sealed class IdempotencyMiddleware(RequestDelegate next, ILogger<Idempote
                 await EnsureEndpointFiltersAsync(http, ct);
                 // Las comprobaciones que hizo el servicio o el controlador tampoco se alcanzan: se reevalúan aquí.
                 await EnsureRecordedChecksAsync(http, existing!.ReplayChecksJson, ct);
-                await ReplayAsync(http, existing!.ResponseCode!.Value, existing.ResponseJson);
+                await ReplayAsync(http, existing!.ResponseCode!.Value,
+                    ProblemLocalization.Json(existing.ResponseJson, localizer, RequestLanguage.Resolve(http, tenant), jsonOptions.Value.SerializerOptions));
                 return;
             case IdempotencyDecision.BodyMismatch:
                 throw new ConflictException(IdempotencyRules.BodyMismatchMessage);
@@ -129,11 +136,16 @@ public sealed class IdempotencyMiddleware(RequestDelegate next, ILogger<Idempote
             checks = IdempotencyRules.SerializeChecks(recorder?.Stop());
             http.Response.Body = originalBody;
             http.Response.StatusCode = ex.StatusCode;
+            // Se guarda en español (para traducirlo al idioma de cada repetición) y se envía en el idioma de esta petición.
             var problem = JsonSerializer.Serialize(ExceptionHandlingMiddleware.ProblemBody(ex, tenant.CorrelationId), jsonOptions.Value.SerializerOptions);
             if (IdempotencyRules.ShouldStore(ex.StatusCode)) await StoreAsync(db, recordId, ex.StatusCode, problem, checks);
             else await DeleteAsync(db, recordId);
+            var lang = RequestLanguage.Resolve(http, tenant);
+            var sent = Teikem.Infrastructure.Localization.MessageLocalizer.IsEnglish(lang) && localizer is not null
+                ? JsonSerializer.Serialize(ExceptionHandlingMiddleware.ProblemBody(ex, tenant.CorrelationId, localizer, lang), jsonOptions.Value.SerializerOptions)
+                : problem;
             http.Response.ContentType = "application/json; charset=utf-8";
-            await http.Response.WriteAsync(problem, Encoding.UTF8, CancellationToken.None);
+            await http.Response.WriteAsync(sent, Encoding.UTF8, CancellationToken.None);
             return;
         }
         catch

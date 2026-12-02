@@ -47,6 +47,8 @@ public static class DependencyInjection
         services.AddScoped<ITenantContext>(sp => sp.GetRequiredService<TenantContext>());
 
         services.AddSingleton<ILookupCache, LookupCache>();
+        // Plan de mensajes bilingües (F1): traductor de los mensajes del servidor al idioma de la pantalla (diccionario incrustado).
+        services.AddSingleton<IMessageLocalizer>(_ => new Teikem.Infrastructure.Localization.MessageLocalizer());
         services.AddScoped<ISecurityEventWriter, SecurityEventWriter>();
         services.AddScoped<AuditSaveChangesInterceptor>();
         // Lote 14 (P2, D14): bandeja de cambios de inventario de la petición → cola en memoria SOLO en el commit real.

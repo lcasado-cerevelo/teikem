@@ -200,7 +200,7 @@ public sealed class CustomFieldService(TeikemDbContext db, ITenantContext tenant
     {
         // Sin resolver no se puede verificar que el registro exista en el tenant: se rechaza (antes se aceptaban valores de ids inexistentes).
         var resolver = FindResolver(entityType) ?? throw new ValidationException("entityType", EntityNotSupportedMessage(entityType));
-        if (!await resolver.ExistsInTenantAsync(entityId, ct)) throw new NotFoundException(entityType, entityId);
+        if (!await resolver.ExistsInTenantAsync(entityId, ct)) throw new NotFoundException(OwnerEntityLabels.For(entityType), entityId);
     }
 
     private IOwnedEntityResolver? FindResolver(string entityType)

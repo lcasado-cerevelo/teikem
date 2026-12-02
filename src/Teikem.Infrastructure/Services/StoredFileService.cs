@@ -134,7 +134,7 @@ public sealed class StoredFileService(TeikemDbContext db, ITenantContext tenant,
     {
         var resolver = resolvers.FirstOrDefault(r => r.EntityTypeCode.Equals(ownerEntity, StringComparison.OrdinalIgnoreCase))
                        ?? throw new ValidationException("ownerEntity", $"No hay resolver de pertenencia para '{ownerEntity}' (el módulo dueño aún no está construido).");
-        if (!await resolver.ExistsInTenantAsync(ownerId, ct)) throw new NotFoundException(ownerEntity, ownerId);
+        if (!await resolver.ExistsInTenantAsync(ownerId, ct)) throw new NotFoundException(OwnerEntityLabels.For(ownerEntity), ownerId);
     }
 
     private async Task<Dictionary<int, string>> NamesAsync(IEnumerable<int?> ids, CancellationToken ct)

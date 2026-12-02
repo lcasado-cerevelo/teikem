@@ -17,11 +17,8 @@ public sealed class LegalAcceptanceMiddleware(RequestDelegate next)
             && !tenant.IsApiKey && !LegalRules.IsExemptPath(http.Request.Path.Value) && http.User.FindFirst(DeviceClaims.DeviceId) is null
             && !await legal.HasAcceptedAsync(uid, http.RequestAborted))
         {
-            http.Response.StatusCode = StatusCodes.Status403Forbidden;
-            await http.Response.WriteAsJsonAsync(new
-            {
-                type = "https://teikem.app/errors/" + LegalRules.ErrorCode, title = LegalRules.RequiredMessage, status = 403, code = LegalRules.ErrorCode, correlationId = tenant.CorrelationId,
-            });
+            await ProblemLocalization.WriteAsync(http, StatusCodes.Status403Forbidden, LegalRules.ErrorCode, LegalRules.RequiredMessage, tenant.CorrelationId,
+                ProblemLocalization.LocalizerOf(http), RequestLanguage.Resolve(http, tenant));   // título en el idioma de la petición
             return;
         }
         await next(http);
