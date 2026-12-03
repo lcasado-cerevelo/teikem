@@ -9435,3 +9435,17 @@ GO
 IF OBJECT_ID(N'dbo.CK_Driver_PreferredLang', N'C') IS NULL
     ALTER TABLE dbo.Driver ADD CONSTRAINT CK_Driver_PreferredLang CHECK (PreferredLang COLLATE Latin1_General_BIN IN (N'es', N'en'));
 GO
+
+/* ----------------------------------------------------------------------------
+   2026-12-03 — Mensajes bilingües F6 (M1): anuncios con versión en inglés opcional (docs/plan-mensajes-bilingues.md §6.3).
+   - dbo.Announcement.TitleEn NVARCHAR(150) NULL y dbo.Announcement.BodyEn NVARCHAR(1000) NULL: la versión en inglés del aviso manual. Title/Body siguen
+     siendo el texto principal (el único si se escribió un solo idioma; el español si se escribieron los dos). Con TitleEn, cada persona recibe en su
+     campanita la versión de su idioma preferido; sin TitleEn, todas reciben el principal.
+   Los anuncios ya guardados quedan con TitleEn/BodyEn en NULL (no se migran). Solo agrega; no borra ni cambia datos. Idempotente (COL_LENGTH).
+   ---------------------------------------------------------------------------- */
+IF COL_LENGTH(N'dbo.Announcement', N'TitleEn') IS NULL
+    ALTER TABLE dbo.Announcement ADD TitleEn NVARCHAR(150) NULL;
+GO
+IF COL_LENGTH(N'dbo.Announcement', N'BodyEn') IS NULL
+    ALTER TABLE dbo.Announcement ADD BodyEn NVARCHAR(1000) NULL;
+GO
