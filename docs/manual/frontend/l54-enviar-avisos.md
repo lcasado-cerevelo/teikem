@@ -15,6 +15,9 @@ Un **aviso** es distinto de un **mensaje**: un aviso **no se responde**. Llega a
 - **Seleccionar todo (N)**: la primera fila de la lista. Escoge **todas las personas y roles que coinciden con lo escrito** (los N, aunque la lista solo muestre 8) y **nada más**: si escribió «operador», marca a los operadores; si no escribió nada, marca a todos.
   La búsqueda trae hasta 500 personas; si hay más, afine lo escrito. Un rol escogido avisa a quienes lo tienen **hoy**.
 - **Título** (obligatorio, hasta 150 caracteres) y **Texto** (opcional, hasta 1000, con contador).
+- **Versión en el otro idioma (opcional)** (fase F6): debajo del texto, un recuadro con **Título en inglés** y **Texto en inglés**. Si lo deja vacío, todas las personas reciben el aviso como lo escribió arriba; si lo llena, quien lee en inglés recibe esta versión y los demás la de arriba. Si falta un dato, el error sale bajo el campo. Detalle en el [capítulo 64](../64-anuncios-bilingues.md).
+
+![Enviar avisos con la versión en inglés](img/f6-formulario-es-light.png)
 - **Enviar aviso**. Sin repetir: quien está por persona y por rol recibe uno solo, y **usted nunca se avisa a sí mismo**. Al terminar dice a cuántas personas llegó y el formulario queda limpio.
 
 ![Buscador con Seleccionar todo](img/l54-buscador.png)
@@ -29,7 +32,7 @@ En su campanita: el aviso con el **título**, el texto y **«De Ana Rivera»**; 
 
 ## 3. Avisos enviados (historial)
 
-Tabla con **cuándo**, el **aviso** (título y texto), **para quién** (a todas, o «Gerencia, Ana Rivera, +2»), **cuántas personas** lo recibieron, **cuántas lo han leído** («2 de 5») y **quién lo envió**. Más reciente primero, paginada, con **Exportar** (todo el historial). Los avisos enviados **no se editan ni se borran**.
+Tabla con **cuándo**, el **aviso** (título y texto; si tiene versión en inglés, debajo aparece con la marca **EN**), **para quién** (a todas, o «Gerencia, Ana Rivera, +2»), **cuántas personas** lo recibieron, **cuántas lo han leído** («2 de 5») y **quién lo envió**. Más reciente primero, paginada, con **Exportar** (todo el historial). Los avisos enviados **no se editan ni se borran**.
 
 ![Historial](img/l54-historial.png)
 

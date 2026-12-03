@@ -14560,3 +14560,51 @@ It is shown translated; the database did not change: it stays in Spanish (roles,
 
 **I sent a scheduled system report and the title's language did not change.**
 A system report cannot be scheduled or sent. Own reports come out with the name you gave them.
+
+## Bilingual messages (F6)
+<!-- kemi:staff -->
+
+Chapter: [64 — Announcements in Spanish and English](64-anuncios-bilingues.md). A notice a person sends (System → Send notices) can carry an optional English version; each recipient receives the version in their saved language, and if only one language was written, everyone receives that one. Decisions: [mensajes-f6-decisiones.md](../../mensajes-f6-decisiones.md) (Spanish).
+
+### Sending the notice in both languages
+
+**I wrote the notice only in Spanish and someone who reads in English received it in Spanish.**
+That is expected: without an English version, everyone receives the main one. Send another notice with “Title in English” and “Text in English”.
+
+**I wrote both versions and a person received the one above.**
+Their saved language is not English. It is the last one they chose with their language selector, not the browser's at that moment. Each person sees theirs in `preferredLang` of `GET /api/v1/me`.
+
+**Can I write only in English?**
+Yes, in “Title” and “Text” (they are the main one and everyone receives it). The “Version in the other language” box cannot be filled in without the main title.
+
+**A person changed language and their bell notices are still in the previous one.**
+That is expected: each notice is stored in the bell in the language of when it was sent. New ones arrive in the new language.
+
+**Notices sent before this phase have no English version.**
+That is expected: they were not migrated and a sent notice is not edited.
+
+**What does «Escriba el título del aviso en inglés.» mean? (HTTP 400)**
+The English text was written but not the English title. Write the English title, or clear the English text to send only the main one. English: «Enter the notice title in English.»
+
+**What does «Escriba también el texto del aviso en inglés.» mean? (HTTP 400)**
+The main notice has text and the English version only has a title. Write the English text, or clear the English title to send only the main one. What you typed is not lost. English: «Also enter the notice text in English.»
+
+**What does «Escriba también el texto del aviso en español.» mean? (HTTP 400)**
+The English version has a title and text, but the main notice has no text. Write the main text, or clear the English text (it stays as a title in both languages). English: «Also enter the notice text in Spanish.»
+
+**What does «El título del aviso en inglés no puede pasar de 150 caracteres.» mean? (HTTP 400)**
+The English title is longer than 150 characters (not counting leading and trailing spaces). Shorten it. English: «The notice title in English cannot exceed 150 characters.»
+
+**What does «El texto del aviso en inglés no puede pasar de 1000 caracteres.» mean? (HTTP 400)**
+The English text is longer than 1000 characters. Shorten it. English: «The notice text in English cannot exceed 1000 characters.»
+
+**I pressed “Send notice” and nothing happened, with no message.**
+When F6 was closed the screen does not show the “To” errors the server returns («No hay personas a quienes enviar el aviso.», «Usuario no encontrado en esta compañía.», «Rol no encontrado.»), and the notice was not sent. Check “To”: there must be at least one active person other than you (a role with no other active people has nobody to reach). It is a known defect (decision 13 of mensajes-f6-decisiones.md); through the API the message does arrive.
+
+### In general
+
+**Who sees both versions?**
+The sender, in the “Sent notices” table (the English version appears below with the “EN” mark). Each recipient sees only theirs.
+
+**Was what was already stored translated?**
+No. Earlier notices stay as they were sent, with no English version.

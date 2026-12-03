@@ -47649,6 +47649,8 @@ export interface components {
             recipientCount?: number;
             /** Format: int32 */
             readCount?: number;
+            titleEn?: string | null;
+            bodyEn?: string | null;
         };
         AnnouncementDtoPagedResult: {
             items?: components["schemas"]["AnnouncementDto"][] | null;
@@ -47680,6 +47682,8 @@ export interface components {
             all?: boolean | null;
             title?: string | null;
             text?: string | null;
+            titleEn?: string | null;
+            textEn?: string | null;
         };
         ApiInfoDto: {
             integration?: string | null;
@@ -58512,6 +58516,7 @@ export interface components {
             permissions?: string[] | null;
             /** Format: int32 */
             userCount?: number;
+            displayName?: string | null;
         };
         RoleUpsertRequest: {
             name?: string | null;
@@ -62819,6 +62824,7 @@ export interface components {
             hasPin?: boolean;
             mfaRequired?: boolean;
             countSeeExpected?: boolean | null;
+            roleLabels?: string[] | null;
         };
         UserUpdateRequest: {
             fullName?: string | null;

@@ -24,7 +24,7 @@ La regla es la de siempre: **¿quién va a leer esto?** Lo lee quien hace la pet
 
 > **Qué no cambió.** No hay `db-update`, ni permisos, módulos o estatus nuevos. Los **encabezados de columna** de las plantillas de exportación y de las integraciones de salida **no se tocan**: son contrato con terceros (QuickBooks y otros sistemas). El nombre del rol que se manda al asignar roles sigue siendo el guardado (`Dispatcher`).
 
-> **Qué no está en esta fase.** Los anuncios en español e inglés (F6), Kemi y la FAQ en inglés (F7) y la paridad es/en de las pantallas (F8). Ver «Lo que queda fuera de este lote» en [mensajes-f5-decisiones.md](../mensajes-f5-decisiones.md).
+> **Qué no está en esta fase.** Kemi y la FAQ en inglés (F7) y la paridad es/en de las pantallas (F8). Los anuncios en español e inglés se hicieron en la fase F6 ([capítulo 64](64-anuncios-bilingues.md)). Ver «Lo que queda fuera de este lote» en [mensajes-f5-decisiones.md](../mensajes-f5-decisiones.md).
 
 Los nombres de menús y botones se citan como los ve quien tiene la interfaz en inglés; el nombre en español va entre paréntesis la primera vez. La [FAQ](faq.md#mensajes-bilingües-f5) tiene las preguntas de este capítulo. Decisiones y pruebas del lote: [mensajes-f5-decisiones.md](../mensajes-f5-decisiones.md). Cómo se resuelve el idioma de una petición: [capítulo 59](59-idioma-de-los-mensajes.md). El idioma guardado de cada persona: [capítulo 60](60-idioma-preferido.md). Informes programados y CSV: [capítulo 61](61-informes-csv-y-resultados-bilingues.md). Importaciones y bandeja: [capítulo 62](62-avisos-al-chofer-historial-e-importaciones-bilingues.md).
 

@@ -8,7 +8,7 @@ Phase F1 of the bilingual messages plan (2026-12-02). Every error the server sho
 
 > **What did not change.** The `code` field of every error (`validation`, `not_found`, `forbidden`…) is the same in both languages: it is the contract with the web and with integrations. What changes is the text (`title` and the message of each field in `errors`).
 
-> **What is not in this phase.** This is only for **server errors**. Authentication emails, the client summary and notices in the language of whoever reads them were done in phase F2 (see [chapter 60](60-idioma-preferido.md)). Scheduled reports, CSV files, job results and notice skip reasons were done in phase F3 (see [chapter 61](61-informes-csv-y-resultados-bilingues.md)). Driver notices, status history comments and import results were done in phase F4 (see [chapter 62](62-avisos-al-chofer-historial-e-importaciones-bilingues.md)). The seeded names of reports, indicators, charts and roles, and the «Formato estándar» template, were done in phase F5 (see [chapter 63](63-nombres-de-sistema-bilingues.md)). Anything already saved in Spanish **stays as it was** (it is translated when shown, if the system knows it); the plan covers the rest in phases F6 to F8. See section 6.
+> **What is not in this phase.** This is only for **server errors**. Authentication emails, the client summary and notices in the language of whoever reads them were done in phase F2 (see [chapter 60](60-idioma-preferido.md)). Scheduled reports, CSV files, job results and notice skip reasons were done in phase F3 (see [chapter 61](61-informes-csv-y-resultados-bilingues.md)). Driver notices, status history comments and import results were done in phase F4 (see [chapter 62](62-avisos-al-chofer-historial-e-importaciones-bilingues.md)). The seeded names of reports, indicators, charts and roles, and the «Formato estándar» template, were done in phase F5 (see [chapter 63](63-nombres-de-sistema-bilingues.md)). Announcements with a Spanish and English version were done in phase F6 (see [chapter 64](64-anuncios-bilingues.md)). Anything already saved in Spanish **stays as it was** (it is translated when shown, if the system knows it); the plan covers the rest in phases F7 and F8. See section 6.
 
 Every error message is in the [FAQ](faq.md#bilingual-messages-f1). Decisions and tests of the batch: [mensajes-f1-decisiones.md](../../mensajes-f1-decisiones.md) (Spanish).
 
@@ -124,7 +124,7 @@ A request with `Idempotency-Key` that the server rejects for business reasons is
 | Scheduled reports, CSV files, notice skip reasons, job results | F3 (**done**: see [chapter 61](61-informes-csv-y-resultados-bilingues.md)) |
 | Driver notices, status history comments and import results | F4 (**done**: see [chapter 62](62-avisos-al-chofer-historial-e-importaciones-bilingues.md)) |
 | Seeded names of reports, indicators, charts and roles, and the «Formato estándar» template | F5 (**done**: see [chapter 63](63-nombres-de-sistema-bilingues.md)) |
-| Announcements in Spanish and English | F6 |
+| Announcements in Spanish and English | F6 (**done**: see [chapter 64](64-anuncios-bilingues.md)) |
 | Kemi and the FAQ in English | F7 |
 | Spanish/English parity review of the screens | F8 |
 

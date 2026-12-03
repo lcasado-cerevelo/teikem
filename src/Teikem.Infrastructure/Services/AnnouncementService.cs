@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Teikem.Domain.Common;
 using Teikem.Domain.Notifications;
 using Teikem.Infrastructure.Abstractions;
 using Teikem.Infrastructure.Contracts;
@@ -17,8 +18,12 @@ namespace Teikem.Infrastructure.Services;
 /// - Se guarda todo en una transacción y DESPUÉS se empuja en vivo (conexión de la mensajería) a quienes tienen Teikem abierto; a los demás les
 ///   queda pendiente en la campanita.
 /// - Los avisos manuales no se silencian ni se editan ni se borran.
+/// - Mensajes bilingües F6 (§6.3 del plan): el aviso puede llevar, además del texto principal, una versión en inglés opcional (TitleEn/TextEn).
+///   Lo lee otra persona (§6.4, regla 2): cada destinatario recibe la versión de SU idioma preferido (AspNetUsers.PreferredLang; si no sirve, el de
+///   la compañía: la misma cadena que ILanguageResolver.ForUserAsync, leída de una vez para todos). Sin versión en inglés, todos reciben el
+///   principal. Se guarda YA en el idioma de cada destinatario en su UserNotification (como el procesador de avisos): la campanita lo lee tal cual.
 /// </summary>
-public sealed class AnnouncementService(TeikemDbContext db, ITenantContext tenant, MessagingService messaging, IMessageLiveNotifier live)
+public sealed class AnnouncementService(TeikemDbContext db, ITenantContext tenant, MessagingService messaging, IMessageLiveNotifier live, ILanguageResolver languages)
 {
     public const int MaxTitleLength = 150;
     public const int MaxBodyLength = 1000;
@@ -32,6 +37,12 @@ public sealed class AnnouncementService(TeikemDbContext db, ITenantContext tenan
     public const string NobodyMessage = "No hay personas a quienes enviar el aviso.";
     public const string UserNotFoundMessage = "Usuario no encontrado en esta compañía.";
     public const string RoleNotFoundMessage = "Rol no encontrado.";
+    // Mensajes bilingües F6: la versión en inglés (opcional)
+    public const string TitleEnRequiredMessage = "Escriba el título del aviso en inglés.";
+    public const string TitleEnTooLongMessage = "El título del aviso en inglés no puede pasar de 150 caracteres.";
+    public const string BodyEnTooLongMessage = "El texto del aviso en inglés no puede pasar de 1000 caracteres.";
+    public const string BodyEnRequiredMessage = "Escriba también el texto del aviso en inglés.";
+    public const string BodyRequiredForEnMessage = "Escriba también el texto del aviso en español.";
 
     private TenantContext T => (TenantContext)tenant;
 
@@ -62,6 +73,7 @@ public sealed class AnnouncementService(TeikemDbContext db, ITenantContext tenan
         if (title.Length > MaxTitleLength) throw new ValidationException("title", TitleTooLongMessage);
         var body = string.IsNullOrWhiteSpace(req.Text) ? null : req.Text.Trim();
         if (body is { Length: > MaxBodyLength }) throw new ValidationException("text", BodyTooLongMessage);
+        var (titleEn, bodyEn) = EnglishVersion(req.TitleEn, req.TextEn, body);
 
         var toAll = req.All == true;
         var userIds = (req.UserIds ?? Array.Empty<int>()).Distinct().ToList();
@@ -103,9 +115,10 @@ public sealed class AnnouncementService(TeikemDbContext db, ITenantContext tenan
         var now = DateTime.UtcNow;
         var ann = new Announcement
         {
-            PublicId = Guid.NewGuid(), TenantId = tenantId, Title = title, Body = body, SentBy = me, SentAtUtc = now, ToAll = toAll,
+            PublicId = Guid.NewGuid(), TenantId = tenantId, Title = title, Body = body, TitleEn = titleEn, BodyEn = bodyEn, SentBy = me, SentAtUtc = now, ToAll = toAll,
             AudienceText = AudienceText(labels), RecipientCount = recipients.Count,
         };
+        var langOf = await RecipientLanguagesAsync(recipients, tenantId, titleEn is not null, ct);
         await db.RunInTransactionAsync(async c =>
         {
             db.Announcements.Add(ann);
@@ -113,12 +126,17 @@ public sealed class AnnouncementService(TeikemDbContext db, ITenantContext tenan
             foreach (var chunk in recipients.OrderBy(i => i).Chunk(500))
             {
                 foreach (var uid in chunk)
-                    db.UserNotifications.Add(new UserNotification { TenantId = tenantId, UserId = uid, EventCode = AnnouncementCodes.EventCode, Title = title, Body = body, CreatedAtUtc = now, AnnouncementId = ann.AnnouncementId });
+                {
+                    var (t, b) = TextFor(ann, langOf(uid));
+                    db.UserNotifications.Add(new UserNotification { TenantId = tenantId, UserId = uid, EventCode = AnnouncementCodes.EventCode, Title = t, Body = b, CreatedAtUtc = now, AnnouncementId = ann.AnnouncementId });
+                }
                 await db.SaveChangesAsync(c);
             }
         }, ct);
-        await live.PushAsync(tenantId, recipients.ToList(), LiveEvent, new MessageLiveEvent(tenantId, ann.PublicId, null, me, senderName, title, false), ct);
-        return new AnnouncementDto(ann.PublicId, ann.Title, ann.Body, senderName, ann.SentAtUtc, ann.ToAll, ann.AudienceText, ann.RecipientCount, 0);
+        // en vivo: una sola vez por versión (el adelanto es el título en el idioma de cada quien)
+        foreach (var group in recipients.OrderBy(i => i).GroupBy(uid => TextFor(ann, langOf(uid)).Title))
+            await live.PushAsync(tenantId, group.ToList(), LiveEvent, new MessageLiveEvent(tenantId, ann.PublicId, null, me, senderName, group.Key, false), ct);
+        return new AnnouncementDto(ann.PublicId, ann.Title, ann.Body, senderName, ann.SentAtUtc, ann.ToAll, ann.AudienceText, ann.RecipientCount, 0, ann.TitleEn, ann.BodyEn);
     }
 
     /// <summary>Los avisos enviados en la compañía, el más reciente primero, con cuántas personas lo leyeron.</summary>
@@ -134,7 +152,44 @@ public sealed class AnnouncementService(TeikemDbContext db, ITenantContext tenan
         var names = (await db.Users.AsNoTracking().Where(u => senderIds.Contains(u.Id)).Select(u => new { u.Id, u.FullName, u.Email }).ToListAsync(ct))
             .ToDictionary(u => u.Id, u => string.IsNullOrWhiteSpace(u.FullName) ? u.Email ?? $"#{u.Id}" : u.FullName);
         return new PagedResult<AnnouncementDto>(page.Select(a => new AnnouncementDto(a.PublicId, a.Title, a.Body, names.GetValueOrDefault(a.SentBy, string.Empty), a.SentAtUtc, a.ToAll, a.AudienceText, a.RecipientCount,
-            reads.FirstOrDefault(r => r.Id == a.AnnouncementId)?.N ?? 0)).ToList(), total, skip, take);
+            reads.FirstOrDefault(r => r.Id == a.AnnouncementId)?.N ?? 0, a.TitleEn, a.BodyEn)).ToList(), total, skip, take);
+    }
+
+    /// <summary>
+    /// Mensajes bilingües F6: valida y limpia la versión en inglés. Sin título ni texto en inglés → (null, null): todos reciben el principal.
+    /// Con versión en inglés, las dos versiones dicen lo mismo: texto en inglés sin título → «Escriba el título del aviso en inglés.»; el principal con
+    /// texto y el inglés sin él (o al revés) → pide el que falta. Mismos límites de largo que el principal.
+    /// </summary>
+    public static (string? TitleEn, string? BodyEn) EnglishVersion(string? titleEn, string? textEn, string? body)
+    {
+        var t = string.IsNullOrWhiteSpace(titleEn) ? null : titleEn.Trim();
+        var b = string.IsNullOrWhiteSpace(textEn) ? null : textEn.Trim();
+        if (t is { Length: > MaxTitleLength }) throw new ValidationException("titleEn", TitleEnTooLongMessage);
+        if (b is { Length: > MaxBodyLength }) throw new ValidationException("textEn", BodyEnTooLongMessage);
+        if (t is null && b is not null) throw new ValidationException("titleEn", TitleEnRequiredMessage);
+        if (t is null) return (null, null);
+        if (body is not null && b is null) throw new ValidationException("textEn", BodyEnRequiredMessage);
+        if (body is null && b is not null) throw new ValidationException("text", BodyRequiredForEnMessage);
+        return (t, b);
+    }
+
+    /// <summary>Mensajes bilingües F6: el título y el texto que recibe quien lee en <paramref name="lang"/>: el inglés si el aviso lo tiene y la persona lee en inglés; si no, el principal.</summary>
+    public static (string Title, string? Body) TextFor(Announcement a, string lang)
+        => lang == PreferredLanguageRules.English && !string.IsNullOrWhiteSpace(a.TitleEn) ? (a.TitleEn!, a.BodyEn) : (a.Title, a.Body);
+
+    /// <summary>
+    /// El idioma de cada destinatario (regla 2 de §6.4): su PreferredLang; si no es «es»/«en», el de la compañía; si no, «es». Es la cadena de
+    /// ILanguageResolver.ForUserAsync(uid, tenantId), leída en UNA consulta para todos (un aviso «a todos» puede tener cientos de personas). Si el aviso
+    /// no tiene versión en inglés no hace falta leer nada: todos reciben el principal.
+    /// </summary>
+    private async Task<Func<int, string>> RecipientLanguagesAsync(IReadOnlyCollection<int> recipients, int tenantId, bool bilingual, CancellationToken ct)
+    {
+        if (!bilingual) return _ => PreferredLanguageRules.Spanish;
+        var companyLang = await languages.ForTenantAsync(tenantId, ct);
+        var ids = recipients.ToList();
+        var own = (await db.Users.AsNoTracking().Where(u => ids.Contains(u.Id)).Select(u => new { u.Id, u.PreferredLang }).ToListAsync(ct))
+            .ToDictionary(u => u.Id, u => u.PreferredLang);
+        return uid => PreferredLanguageRules.Pick(own.GetValueOrDefault(uid), companyLang);
     }
 
     /// <summary>«Gerencia, Ana Rivera, Luis Casado, +4»: hasta 3 nombres y cuántos más; nunca más de 300 caracteres.</summary>

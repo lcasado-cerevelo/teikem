@@ -47649,6 +47649,8 @@ export interface components {
             recipientCount?: number;
             /** Format: int32 */
             readCount?: number;
+            titleEn?: string | null;
+            bodyEn?: string | null;
         };
         AnnouncementDtoPagedResult: {
             items?: components["schemas"]["AnnouncementDto"][] | null;
@@ -47680,6 +47682,8 @@ export interface components {
             all?: boolean | null;
             title?: string | null;
             text?: string | null;
+            titleEn?: string | null;
+            textEn?: string | null;
         };
         ApiInfoDto: {
             integration?: string | null;

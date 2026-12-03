@@ -29,6 +29,7 @@ vi.mock('../../kernel/api/client', async (importOriginal) => {
     }
     if (req.method === 'GET' && p === '/api/v1/announcements/roles') return json([{ id: 5, name: 'Gerencia', memberCount: 3 }, { id: 6, name: 'Vacío', memberCount: 0 }])
     if (req.method === 'POST' && p === '/api/v1/announcements') {
+      if (mock.postStatus === 422) return new Response(JSON.stringify({ title: 'Revise los datos.', errors: { TextEn: ['Escriba también el texto del aviso en inglés.'] } }), { status: 422, headers: { 'Content-Type': 'application/problem+json' } })
       if (mock.postStatus !== 200) return new Response(JSON.stringify({ title: 'No hay personas a quienes enviar el aviso.' }), { status: mock.postStatus, headers: { 'Content-Type': 'application/problem+json' } })
       return json({ publicId: 'n1', title: body.title, body: body.text ?? null, sentByName: 'Yo', sentAtUtc: new Date().toISOString(), toAll: !!body.all, audienceText: 'x', recipientCount: 4, readCount: 0 })
     }
@@ -49,7 +50,7 @@ const PEOPLE = [
   { id: 4, name: 'Rosa Díaz', email: 'rosa@advance.com' },
   ...Array.from({ length: 12 }, (_, i) => ({ id: 10 + i, name: `Operador ${String(i).padStart(2, '0')}`, email: `op${i}@advance.com` })),
 ]
-const HISTORY = [{ publicId: 'h1', title: 'Cierre mañana', body: 'Traigan sus reportes.', sentByName: 'Ana Rivera', sentAtUtc: new Date().toISOString(), toAll: false, audienceText: 'Gerencia, Luis Casado', recipientCount: 5, readCount: 2 }]
+const HISTORY = [{ publicId: 'h1', title: 'Cierre mañana', body: 'Traigan sus reportes.', sentByName: 'Ana Rivera', sentAtUtc: new Date().toISOString(), toAll: false, audienceText: 'Gerencia, Luis Casado', recipientCount: 5, readCount: 2, titleEn: 'Closing tomorrow', bodyEn: 'Bring your reports.' }]
 
 const SESSION = {
   me: { userId: 99, tenantName: 'Advance Logistics' },
@@ -165,6 +166,28 @@ describe('AnnouncementsScreen', () => {
     expect(screen.getByLabelText('Título')).toHaveValue('Hola')
   })
 
+  it('la versión en inglés es opcional: se manda solo si se escribe y el error del servidor sale bajo su campo', async () => {
+    const user = userEvent.setup()
+    wrap()
+    expect(screen.getByText(/Si solo escribe un idioma, todos reciben ese; si escribe los dos, cada persona lo recibe en el suyo/)).toBeInTheDocument()
+    await user.click(await screen.findByRole('switch', { name: 'Enviar a todas las personas de la compañía' }))
+    await user.type(screen.getByLabelText('Título'), 'Cierre')
+    await user.type(screen.getByLabelText('Texto (opcional)'), 'Reportes')
+    await user.type(screen.getByLabelText('Título en inglés'), 'Closing')
+    mock.postStatus = 422
+    await user.click(screen.getByRole('button', { name: 'Enviar aviso' }))
+    await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Enviar aviso' }))
+    expect(await screen.findByText('Escriba también el texto del aviso en inglés.')).toBeInTheDocument()
+    expect(posted()[0].body).toMatchObject({ title: 'Cierre', titleEn: 'Closing' })
+    expect(screen.getByLabelText('Título en inglés')).toHaveValue('Closing')
+    mock.postStatus = 200
+    await user.type(screen.getByLabelText('Texto en inglés'), 'Reports')
+    await user.click(screen.getByRole('button', { name: 'Enviar aviso' }))
+    await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Enviar aviso' }))
+    await waitFor(() => expect(posted()).toHaveLength(2))
+    expect(posted()[1].body).toMatchObject({ titleEn: 'Closing', textEn: 'Reports' })
+  })
+
   it('«a todas las personas» pide confirmación con la cantidad y manda all', async () => {
     const user = userEvent.setup()
     wrap()
@@ -188,5 +211,7 @@ describe('AnnouncementsScreen', () => {
     expect(within(row).getByText('Gerencia, Luis Casado')).toBeInTheDocument()
     expect(within(row).getByText('2 de 5')).toBeInTheDocument()
     expect(within(row).getByText('Ana Rivera')).toBeInTheDocument()
+    expect(within(row).getByText('Closing tomorrow')).toBeInTheDocument()   // las dos versiones
+    expect(within(row).getByText('Bring your reports.')).toBeInTheDocument()
   })
 })

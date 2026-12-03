@@ -21,6 +21,16 @@ interface Chosen {
   name: string
 }
 
+/** Errores del servidor de un campo, bajo el campo. */
+function FieldError({ messages }: { messages?: string[] }) {
+  if (!messages || messages.length === 0) return null
+  return (
+    <p className="ferr" role="alert">
+      {messages.join(' ')}
+    </p>
+  )
+}
+
 function Composer() {
   const t = useT()
   const send = useSendAnnouncement()
@@ -33,6 +43,9 @@ function Composer() {
   const [chosenRoles, setChosenRoles] = useState<Chosen[]>([])
   const [title, setTitle] = useState('')
   const [text, setText] = useState('')
+  const [titleEn, setTitleEn] = useState('')
+  const [textEn, setTextEn] = useState('')
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string[]>>({})
   const [error, setError] = useState<string | null>(null)
   const [confirming, setConfirming] = useState(false)
 
@@ -65,23 +78,30 @@ function Composer() {
     setToAll(false)
     setTitle('')
     setText('')
+    setTitleEn('')
+    setTextEn('')
+    setFieldErrors({})
     setError(null)
   }
 
   const submit = async () => {
     setConfirming(false)
     setError(null)
+    setFieldErrors({})
     try {
-      const sent = await send.mutateAsync({ userIds: toAll ? undefined : chosen.map((c) => c.id), roleIds: toAll ? undefined : chosenRoles.map((r) => r.id), all: toAll || undefined, title, text: text || undefined })
+      const sent = await send.mutateAsync({ userIds: toAll ? undefined : chosen.map((c) => c.id), roleIds: toAll ? undefined : chosenRoles.map((r) => r.id), all: toAll || undefined, title, text: text || undefined, titleEn: titleEn.trim() || undefined, textEn: textEn.trim() || undefined })
       toast.success(t('announcements.sent', { n: sent.recipientCount ?? 0 }))
       reset()
     } catch (e) {
-      setError(applyProblemDetails(e).title)
+      const applied = applyProblemDetails(e)
+      setFieldErrors(applied.errors)
+      setError(applied.title)
     }
   }
 
   const start = () => {
     setError(null)
+    setFieldErrors({})
     if (nothing) return setError(t('announcements.errors.audience'))
     if (!title.trim()) return setError(t('announcements.errors.title'))
     if (toAll) setConfirming(true)
@@ -145,15 +165,32 @@ function Composer() {
         )}
         <div className="f">
           <label htmlFor="an-title">{t('announcements.title')}</label>
-          <input id="an-title" value={title} maxLength={MAX_TITLE} autoComplete="off" onChange={(e) => setTitle(e.target.value)} />
+          <input id="an-title" value={title} maxLength={MAX_TITLE} autoComplete="off" aria-invalid={!!fieldErrors.title} onChange={(e) => setTitle(e.target.value)} />
+          <FieldError messages={fieldErrors.title} />
         </div>
         <div className="f">
           <label htmlFor="an-text">{t('announcements.text')}</label>
-          <textarea id="an-text" rows={4} value={text} maxLength={MAX_BODY} onChange={(e) => setText(e.target.value)} />
+          <textarea id="an-text" rows={4} value={text} maxLength={MAX_BODY} aria-invalid={!!fieldErrors.text} onChange={(e) => setText(e.target.value)} />
           <p className="help">{t('announcements.counter', { n: text.length, max: MAX_BODY })}</p>
+          <FieldError messages={fieldErrors.text} />
         </div>
+        <fieldset className="an-other">
+          <legend>{t('announcements.otherLang')}</legend>
+          <p className="help">{t('announcements.otherLangHelp')}</p>
+          <div className="f">
+            <label htmlFor="an-title-en">{t('announcements.titleEn')}</label>
+            <input id="an-title-en" value={titleEn} maxLength={MAX_TITLE} autoComplete="off" aria-invalid={!!fieldErrors.titleEn} onChange={(e) => setTitleEn(e.target.value)} />
+            <FieldError messages={fieldErrors.titleEn} />
+          </div>
+          <div className="f">
+            <label htmlFor="an-text-en">{t('announcements.textEn')}</label>
+            <textarea id="an-text-en" rows={4} value={textEn} maxLength={MAX_BODY} aria-invalid={!!fieldErrors.textEn} onChange={(e) => setTextEn(e.target.value)} />
+            <p className="help">{t('announcements.counter', { n: textEn.length, max: MAX_BODY })}</p>
+            <FieldError messages={fieldErrors.textEn} />
+          </div>
+        </fieldset>
         <p className="help">{t('announcements.noReply')}</p>
-        {error && (
+        {error && Object.keys(fieldErrors).length === 0 && (
           <p className="ferr" role="alert">
             {error}
           </p>
@@ -192,9 +229,15 @@ function History() {
           <>
             <b>{a.title}</b>
             {a.body && <div className="help">{a.body}</div>}
+            {a.titleEn && (
+              <div className="an-en">
+                <span className="nr-kind">{t('announcements.langEn')}</span> <b>{a.titleEn}</b>
+                {a.bodyEn && <div className="help">{a.bodyEn}</div>}
+              </div>
+            )}
           </>
         ),
-        exportValue: (a) => `${a.title}${a.body ? ` — ${a.body}` : ''}`,
+        exportValue: (a) => `${a.title}${a.body ? ` — ${a.body}` : ''}${a.titleEn ? ` | EN: ${a.titleEn}${a.bodyEn ? ` — ${a.bodyEn}` : ''}` : ''}`,
         sortValue: (a) => a.title ?? '',
       },
       { id: 'to', header: t('announcements.col.to'), cell: (a) => a.audienceText, sortValue: (a) => a.audienceText ?? '' },

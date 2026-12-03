@@ -12,9 +12,9 @@ people of the company. It is a **notification**: **it cannot be replied to** (to
 ## 2. How it is sent
 
 - **To whom**: people (`userIds`), roles (`roleIds`: those who have the role **today**) or **everyone** (`all = true`: all active people of the company; then `userIds` and `roleIds` are ignored). Always **without repeats**, only **active people of the company** and **never notifying oneself**.
-- **What**: title (required, up to 150) and text (optional, up to 1000).
+- **What**: title (required, up to 150) and text (optional, up to 1000). **Since phase F6** (2026-12-03) the notice can also carry an **English version** (title and text in English, optional): whoever reads in English receives it in English. If only one language is written, everyone receives that one. See [chapter 64](64-anuncios-bilingues.md).
 - **How it arrives**: each person receives a notice in their **bell** with “From {whoever sent it}”. If they have Teikem open they see it **instantly** (live connection, same as messages) and Kemi notifies; otherwise, **it stays pending**.
-- **History** (`Announcement`): to whom it was sent (readable text: “Management, Ana Rivera, +2” or “All people”), how many people received it and **how many have read it**. It is never edited or deleted.
+- **History** (`Announcement`): to whom it was sent (readable text: “Management, Ana Rivera, +2” or “All people”), how many people received it and **how many have read it**; if the notice has an English version, the history shows both. It is never edited or deleted.
 
 ## 3. API (everything with `notifications.send`)
 
@@ -33,8 +33,10 @@ people of the company. It is a **notification**: **it cannot be replied to** (to
 | No one to send to (role without active people, or only oneself) | `There are no people to send the notice to.` | 400 (`userIds`) |
 | Without the permission | “No permission” | 403 |
 
+The five messages of the English version (phase F6) are in section 4 of [chapter 64](64-anuncios-bilingues.md#4-validations-and-messages).
+
 ## 5. For support
 
-- Table `Announcement` and the column `UserNotification.AnnouncementId` (that is where “From …” comes from); section **2026-10-15 (i)** of `Diseño/logistica-db-update.sql`. Manual notices carry `EventCode = ANNOUNCEMENT` in the inbox and **cannot be muted**.
+- Table `Announcement` (since F6 with `TitleEn` and `BodyEn`, section **2026-12-03** of `Diseño/logistica-db-update.sql`) and the column `UserNotification.AnnouncementId` (that is where “From …” comes from); section **2026-10-15 (i)** of `Diseño/logistica-db-update.sql`. Manual notices carry `EventCode = ANNOUNCEMENT` in the inbox and **cannot be muted**.
 - The live push (`NoticeReceived`) uses the same connection as messages (`/hubs/messages`); every person with a session has it, whether or not they have the messaging permission. If the connection drops, the bell counter is still updated with its 30 s polling.
 - A notice to **all** people creates one inbox row per person (in batches of 500, in a single transaction).

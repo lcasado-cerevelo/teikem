@@ -110,6 +110,8 @@ public sealed class AnnouncementConfiguration : IEntityTypeConfiguration<Announc
         b.Property(a => a.PublicId).HasDefaultValueSql("NEWID()").ValueGeneratedOnAdd();
         b.Property(a => a.Title).HasMaxLength(150).IsRequired();
         b.Property(a => a.Body).HasMaxLength(1000);
+        b.Property(a => a.TitleEn).HasMaxLength(150);   // Mensajes bilingües F6: versión en inglés, opcional
+        b.Property(a => a.BodyEn).HasMaxLength(1000);
         b.Property(a => a.AudienceText).HasMaxLength(300).IsRequired();
         b.HasIndex(a => a.PublicId).IsUnique().HasDatabaseName("UQ_Announcement_PublicId");
         b.HasIndex(a => new { a.TenantId, a.AnnouncementId }).HasDatabaseName("IX_Announcement_Tenant");

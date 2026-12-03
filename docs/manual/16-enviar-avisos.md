@@ -12,9 +12,9 @@ personas de la compañía. Es una **notificación**: **no se responde** (para co
 ## 2. Cómo se envía
 
 - **A quién**: personas (`userIds`), roles (`roleIds`: quienes tienen el rol **hoy**) o **todas** (`all = true`: todas las personas activas de la compañía; entonces `userIds` y `roleIds` se ignoran). Siempre **sin repetir**, solo personas **activas de la compañía** y **sin avisarse a sí mismo**.
-- **Qué**: título (obligatorio, hasta 150) y texto (opcional, hasta 1000).
+- **Qué**: título (obligatorio, hasta 150) y texto (opcional, hasta 1000). **Desde la fase F6** (2026-12-03) el aviso puede llevar además una **versión en inglés** (título y texto en inglés, opcionales): quien la lee en inglés la recibe en inglés. Si solo se escribe un idioma, todas las personas reciben ese. Ver el [capítulo 64](64-anuncios-bilingues.md).
 - **Cómo llega**: cada persona recibe un aviso en su **campanita** con «De {quien lo envió}». Si tiene Teikem abierto lo ve **al instante** (conexión en vivo, igual que los mensajes) y Kemi avisa; si no, **queda pendiente**.
-- **Historial** (`Announcement`): a quién se envió (texto legible: «Gerencia, Ana Rivera, +2» o «Todas las personas»), cuántas personas lo recibieron y **cuántas lo han leído**. Nunca se edita ni se borra.
+- **Historial** (`Announcement`): a quién se envió (texto legible: «Gerencia, Ana Rivera, +2» o «Todas las personas»), cuántas personas lo recibieron y **cuántas lo han leído**; si el aviso tiene versión en inglés, el historial muestra las dos. Nunca se edita ni se borra.
 
 ## 3. API (todo con `notifications.send`)
 
@@ -33,8 +33,10 @@ personas de la compañía. Es una **notificación**: **no se responde** (para co
 | Nadie a quien enviar (rol sin personas activas, o solo uno mismo) | `No hay personas a quienes enviar el aviso.` | 400 (`userIds`) |
 | Sin el permiso | «Sin permiso» | 403 |
 
+Los cinco mensajes de la versión en inglés (fase F6) están en la sección 4 del [capítulo 64](64-anuncios-bilingues.md#4-validaciones-y-mensajes).
+
 ## 5. Para soporte
 
-- Tabla `Announcement` y la columna `UserNotification.AnnouncementId` (de ahí sale «De …»); sección **2026-10-15 (i)** de `Diseño/logistica-db-update.sql`. Los avisos manuales llevan `EventCode = ANNOUNCEMENT` en la bandeja y **no son silenciables**.
+- Tabla `Announcement` (desde la F6 con `TitleEn` y `BodyEn`, sección **2026-12-03** de `Diseño/logistica-db-update.sql`) y la columna `UserNotification.AnnouncementId` (de ahí sale «De …»); sección **2026-10-15 (i)** de `Diseño/logistica-db-update.sql`. Los avisos manuales llevan `EventCode = ANNOUNCEMENT` en la bandeja y **no son silenciables**.
 - El empuje en vivo (`NoticeReceived`) usa la misma conexión que los mensajes (`/hubs/messages`); la tiene toda persona con sesión, tenga o no el permiso de mensajería. Si la conexión cae, el contador de la campanita se actualiza igual con su sondeo de 30 s.
 - Un aviso a **todas** las personas crea una fila de bandeja por persona (en tandas de 500, en una sola transacción).

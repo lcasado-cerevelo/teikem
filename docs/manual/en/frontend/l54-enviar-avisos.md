@@ -15,6 +15,9 @@ A **notice** is different from a **message**: a notice **is not answered**. It r
 - **Select all (N)**: the first row of the list. It chooses **all the people and roles that match what was typed** (the N, even if the list only shows 8) and **nothing else**: if you typed “operator”, it marks the operators; if you typed nothing, it marks everyone.
   The search brings up to 500 people; if there are more, refine what you typed. A chosen role notifies those who have it **today**.
 - **Title** (required, up to 150 characters) and **Text** (optional, up to 1000, with counter).
+- **Version in the other language (optional)** (phase F6): below the text, a box with **Title in English** and **Text in English**. If you leave it empty, everyone receives the notice as written above; if you fill it in, whoever reads in English receives this version and the rest the one above. If something is missing, the error appears under the field. Details in [chapter 64](../64-anuncios-bilingues.md).
+
+![Send notices with the English version](../../frontend/img/f6-formulario-en-light.png)
 - **Send notice**. No repeats: whoever is in as a person and through a role receives only one, and **you never notify yourself**. When done it says how many people it reached and the form is left clean.
 
 ![Search box with Select all](img/l54-buscador.png)
@@ -29,7 +32,7 @@ In their bell: the notice with the **title**, the text and **“From Ana Rivera�
 
 ## 3. Sent notices (history)
 
-Table with **when**, the **notice** (title and text), **who it was for** (everyone, or “Management, Ana Rivera, +2”), **how many people** received it, **how many have read it** (“2 of 5”) and **who sent it**. Most recent first, paginated, with **Export** (the whole history). Sent notices **cannot be edited or deleted**.
+Table with **when**, the **notice** (title and text; if it has an English version, it appears below with the **EN** mark), **who it was for** (everyone, or “Management, Ana Rivera, +2”), **how many people** received it, **how many have read it** (“2 of 5”) and **who sent it**. Most recent first, paginated, with **Export** (the whole history). Sent notices **cannot be edited or deleted**.
 
 ![History](img/l54-historial.png)
 

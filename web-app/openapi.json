@@ -63713,6 +63713,14 @@
           "readCount": {
             "type": "integer",
             "format": "int32"
+          },
+          "titleEn": {
+            "type": "string",
+            "nullable": true
+          },
+          "bodyEn": {
+            "type": "string",
+            "nullable": true
           }
         },
         "additionalProperties": false
@@ -63813,6 +63821,14 @@
             "nullable": true
           },
           "text": {
+            "type": "string",
+            "nullable": true
+          },
+          "titleEn": {
+            "type": "string",
+            "nullable": true
+          },
+          "textEn": {
             "type": "string",
             "nullable": true
           }

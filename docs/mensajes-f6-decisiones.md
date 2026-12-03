@@ -1,0 +1,114 @@
+# Mensajes bilingües, Fase F6 — Anuncios con versión en inglés opcional: qué se construyó y decisiones a revisar
+
+Fecha: 2026-12-03. Alcance: mensajería y avisos (Sistema → Enviar avisos, la campanita y el aviso en vivo). Sin permisos, estatus ni módulos nuevos y **sin endpoints nuevos**: `POST /api/v1/announcements` y `GET /api/v1/announcements` ganan campos opcionales. **Hay SQL:** una sección nueva al final de `Diseño/logistica-db-update.sql` (dos columnas). Fuente funcional: `docs/plan-mensajes-bilingues.md`, secciones 6.3 («Anuncios»: propuesta de Luis, título y texto con versión es+en **opcional**; si solo se escribe un idioma, todos reciben ese), 6.4 (regla «¿quién va a leer esto?») y 6.5 (lo ya guardado no se migra). Las fases F7 y F8 no se tocaron. Las anteriores: `docs/mensajes-f1-decisiones.md` a `docs/mensajes-f5-decisiones.md`.
+
+> Este documento lo escribió el agente de la pieza de documentación. **Leyó el diff de la F6** (SQL, entidad, contratos, `AnnouncementService`, configuración, pantalla, textos, `openapi.json` y los `schema.d.ts`), las pruebas nuevas, el recorrido `web-app/e2e/f6-anuncios.spec.ts` y **corrió** solo lo que dice «Cómo se prueba». Miró (con Read) cinco capturas `f6-*` (listadas en «Sigue acotado»). Lo que no aparece en esa sección **no se probó**. El trabajo está **en el árbol de trabajo, sin commit** (encima de `1dedb98`).
+
+> **Qué cambia para quien lo ponga en producción.**
+> 1. **Hay que aplicar `db-update` (con simulación y respaldo) antes de poner el API nuevo.** La sección **2026-12-03 «Mensajes bilingües F6 (M1)»** al final de `Diseño/logistica-db-update.sql` agrega `dbo.Announcement.TitleEn NVARCHAR(150) NULL` y `dbo.Announcement.BodyEn NVARCHAR(1000) NULL`. Solo agrega; no cambia ni borra datos; idempotente (`COL_LENGTH`). Está después de la sección «Mensajes bilingües F2 (P1)» y no reescribe ninguna anterior. El API nuevo mapea y lee esas columnas (historial y envío): no debe correr contra una base sin ellas.
+> 2. **Con la pantalla en español nada cambia si no se llena la versión en inglés.** En **Enviar avisos** aparece un recuadro nuevo, «Versión en el otro idioma (opcional)». Vacío, el aviso sale como siempre, para todos.
+> 3. **El contrato del API crece, sin romper nada:** `titleEn` y `textEn` en la petición; `titleEn` y `bodyEn` en el aviso (`web-app/openapi.json` y los `schema.d.ts` de `web-app`, `app-cliente` y `app-almacen` regenerados). Un cliente que no los manda ni los lee sigue funcionando.
+> 4. **Los avisos ya enviados no se migran:** quedan con `TitleEn`/`BodyEn` en `NULL` y se ven como siempre.
+
+## Mapa de lo construido
+
+| Capa | Tablas | Código principal | Endpoints |
+|---|---|---|---|
+| Datos | `dbo.Announcement.TitleEn NVARCHAR(150) NULL`, `dbo.Announcement.BodyEn NVARCHAR(1000) NULL` (sección SQL del 2026-12-03). `Title` y `Body` siguen siendo el texto principal | `Announcement.TitleEn`/`BodyEn` (Domain), `AnnouncementConfiguration` (1:1, mismos largos que el principal) | — |
+| Contratos | — | `AnnouncementRequest(…, TitleEn, TextEn)`; `AnnouncementDto(…, TitleEn, BodyEn)` (opcionales, al final) | — |
+| Validar y elegir la versión | — | `AnnouncementService.EnglishVersion` (valida y limpia), `TextFor(aviso, idioma)` (elige), `RecipientLanguagesAsync` (idioma de cada destinatario en **una** consulta: `PreferredLang`, si no sirve el de la compañía con `ILanguageResolver.ForTenantAsync`, si no `es`); `AnnouncementService` recibe ahora `ILanguageResolver` | `POST /api/v1/announcements` (`notifications.send`, módulo `SYSTEM`); `GET /api/v1/announcements` (historial con las dos versiones) |
+| Campanita y aviso en vivo | `dbo.UserNotification` (sin cambios; `Title`/`Body` se guardan ya en el idioma de cada persona) | `SendAsync`: una fila por destinatario con `TextFor`; el empuje en vivo (`NoticeReceived`) va **una vez por versión** con el título de esa versión | `GET /api/v1/inbox` (sin cambios) |
+| Pantalla | — | `web-app/src/features/notifications/AnnouncementsScreen.tsx` (recuadro «Versión en el otro idioma (opcional)», errores del servidor bajo su campo, historial con las dos versiones y marca «EN», `Exportar` con la versión en inglés), `notifications.css` (`.an-other`, `.an-en`), llaves `announcements.otherLang`, `otherLangHelp`, `titleEn`, `textEn`, `langEn` en `es.json` y `en.json` | — |
+| Traducción del error | — | `Localization/en/anuncios.json` (5 llaves: los cinco mensajes nuevos) | — |
+| Pruebas | — | `AnnouncementsBilingualTests` (reglas puras y la sección SQL), `AnnouncementsBilingualSqlTests` (SQL Server real); `AnnouncementsTests` ajustada (constructor); `AnnouncementsScreen.test.tsx` (un caso nuevo); recorrido `web-app/e2e/f6-anuncios.spec.ts` | — |
+| Manual | — | Capítulo 64 (español e inglés), FAQ «Mensajes bilingües (F6)» (español e inglés), capítulo 16 y `frontend/l54-enviar-avisos.md` (es y en) ajustados, capítulos 59 a 63 corregidos (F6 ya no es «pendiente»), índices, `helpIndex.json` regenerado; capturas `f6-formulario-*`, `f6-formulario-error-es-*`, `f6-campanita-en-*` y `f6-historial-es-*` (claro y oscuro) en `docs/manual/frontend/img/` | — |
+
+`TenantId` sigue saliendo de la sesión. `estructura.sql` y `seed.sql` no se tocaron.
+
+Reglas que se aplicaron:
+- **¿Quién va a leer esto?** Un anuncio lo lee **otra persona**: el idioma guardado de cada destinatario (regla 2 de 6.4), nunca el de la pantalla de quien lo envía.
+- **Opcional y sin mezclar:** sin versión en inglés, todos reciben el principal; con ella, las dos versiones dicen lo mismo.
+- **Lo escrito por una persona no se traduce solo.** El sistema solo elige entre las dos versiones que la persona escribió.
+- **Lo ya guardado no se migra** (6.5).
+
+## Cómo se prueba
+
+Lo que **de verdad se corrió** al cerrar esta pieza (2026-12-03), con SQL Server real en `localhost:1433` y sin correo (ninguna de estas pruebas manda correo ni levanta un API):
+
+| Qué | Resultado |
+|---|---|
+| `dotnet test tests/Teikem.Tests --filter "FullyQualifiedName~Announcements\|FullyQualifiedName~MessageCoverageTests" -m:1` con `TEIKEM_TEST_SQLSERVER` apuntando al SQL Server local (compiló `Teikem.Domain`, `Teikem.Infrastructure`, `Teikem.Api` y `Teikem.Tests`) | **24 pruebas pasan, 0 fallan, 0 omitidas** (las de SQL Server corrieron: ninguna se omitió). Son: 10 de `AnnouncementsBilingualTests` y `AnnouncementsBilingualSqlTests`, 11 de `AnnouncementsTests` y `AnnouncementsSqlTests` (las de antes, con el constructor ajustado) y 3 de `MessageCoverageTests` |
+| `cd web-app && npx vitest run src/features/notifications/AnnouncementsScreen.test.tsx` | **8 pruebas pasan** |
+| `cd web-app && npm run help:index` | Índice personal con 4451 entradas (3374 de la FAQ, 1077 del manual), 2384 KB; portal sin cambios (140). No corrí la prueba `helpSearch.test.ts` |
+
+Qué fijan las pruebas nuevas (por su nombre y contenido):
+
+| Clase / prueba | Qué fija |
+|---|---|
+| `AnnouncementsBilingualTests` — `Exact_messages_of_the_english_version` | Los cinco mensajes nuevos, exactos |
+| `…The_english_version_is_optional_trimmed_and_both_versions_say_the_same_thing` | Sin versión en inglés → `(null, null)`; solo espacios = vacío; se recorta; cada combinación inválida da su mensaje y su campo (`titleEn`, `textEn` o `text`); 150 y 1000 caracteres pasan (mismos límites que el principal) |
+| `…Each_language_gets_its_version_and_without_english_everybody_gets_the_main_text` | `TextFor`: `en` con versión → inglés; `es` → principal; aviso sin versión (de antes) → principal en los dos |
+| `…Update_sql_section_only_adds_the_two_nullable_columns_idempotently_after_F2` | La sección existe, va después de la F2, solo hace `ALTER TABLE … ADD` con `COL_LENGTH`, y no contiene `DELETE`, `DROP` ni `UPDATE` |
+| `AnnouncementsBilingualSqlTests` — `Spanish_only_reaches_everybody_in_spanish_even_who_reads_in_english` | Solo español: todos lo reciben en español, `titleEn`/`bodyEn` salen `null` y hay **un** empuje en vivo |
+| `…With_both_versions_each_person_gets_the_one_of_their_preferred_language_not_the_senders_screen` | Con quien envía en pantalla `en`: cada persona recibe la de su idioma guardado; la campanita de quien tiene `en` guardado y pantalla `es` dice la versión en inglés; **dos** empujes en vivo, cada uno con su título; el historial trae las dos versiones |
+| `…Title_only_in_both_languages_and_a_person_without_a_valid_language_falls_to_the_company` | Título en los dos idiomas sin texto (`Body` queda `null`); una persona con idioma no válido toma el de la compañía (la prueba la pone en `en`) |
+| `…Validations_of_the_english_version_use_the_exact_messages_and_nothing_is_saved` | Los cinco mensajes por `SendAsync`; el título principal sigue siendo obligatorio; tras los errores no hay ni aviso ni filas de campanita |
+| `…An_old_announcement_without_english_is_listed_as_before` | Un aviso sin `TitleEn`/`BodyEn` se lista igual que antes |
+| `…The_update_sql_section_adds_the_columns_and_running_it_twice_changes_nothing` | Quita las columnas, corre la sección (2 lotes), comprueba tipos y largos (`nvarchar` 150 y 1000, nulas) y la corre otra vez sin cambio; deja las columnas como estaban |
+| `MessageCoverageTests` | Los cinco mensajes nuevos se cosechan y tienen inglés (`anuncios.json`) |
+| `AnnouncementsScreen.test.tsx` — «la versión en inglés es opcional…» | Se manda solo si se escribe; el error del servidor sale bajo «Texto en inglés» sin perder lo escrito; el segundo envío lleva `titleEn` y `textEn`; el historial muestra las dos versiones |
+
+El recorrido de Playwright `web-app/e2e/f6-anuncios.spec.ts` (escritorio) cubre, por su código: Carlos lee en inglés (`PUT /me/language`); el administrador envía un aviso solo en español y otro con las dos versiones (con un error intermedio por falta del texto en inglés); la campanita de Carlos muestra el primero en español y el segundo en inglés y **no** muestra la versión en español del segundo; el historial del administrador muestra las dos versiones y el aviso solo en español no lleva «EN»; la misma pantalla con la interfaz en inglés; sin scroll horizontal; devuelve a Carlos al español.
+
+**Sigue acotado** (qué no demuestran, o no se corrió):
+- **No corrí el recorrido de Playwright ni levanté ningún API.** No me pasaron su resultado. Que ya corrió lo indican las capturas que dejó (la campanita muestra avisos de **dos** corridas); no afirmo que pase hoy. Necesita un API de pruebas **sin Brevo** y el usuario `teikem+dispatch@cerevelo.com` (Carlos Rivera) de la base de pruebas.
+- Hay diez capturas `f6-formulario-es-*`, `f6-formulario-en-*`, `f6-formulario-error-es-*`, `f6-campanita-en-*` e `f6-historial-es-*` (cada una en claro y oscuro). **Miré con Read cinco:** `f6-formulario-es-light`, `f6-formulario-en-light`, `f6-formulario-error-es-light`, `f6-campanita-en-light` y `f6-historial-es-light`. Se lee el recuadro «Versión en el otro idioma (opcional)» con su ayuda, el error «Escriba también el texto del aviso en inglés.» bajo «Texto en inglés» con el campo en rojo y lo escrito conservado, la campanita en inglés con «Inventory closing …» y «We close the inventory on Friday.», y el historial con la marca «EN». **No miré** las de tema oscuro. En `f6-historial-es-light` la tabla se corta al pie de la captura (muestra tres avisos y parte del cuarto): no se ve la paginación en ella.
+- **No corrí** `npm run check`, la suite completa de .NET, el smoke ni las pruebas de `app-cliente` o `app-almacen` (solo cambió su `schema.d.ts`).
+- **No hay prueba por HTTP** de los cinco mensajes con `Accept-Language: en`: el inglés lo cubre `MessageCoverageTests` (que cada llave tenga traducción) y el traductor de F1; las pruebas de `AnnouncementService` llaman al servicio directo.
+- **No se probó** un aviso a muchas personas (cientos) ni el tiempo de la consulta de idiomas; se afirma por el código que es una consulta.
+- **No se probó en celular.** El recorrido es de escritorio.
+- La exportación del historial con la versión en inglés está por lectura del código; no se abrió el archivo.
+
+Para repetirlo a mano (API **sin** llave de Brevo: `scripts/api-para-pruebas.ps1`, con `Auth__Onboarding__Enabled=false`; nunca contra TEST ni producción):
+
+1. `dotnet build Teikem.sln` y las pruebas de arriba con `TEIKEM_TEST_SQLSERVER` apuntando a un SQL Server de desarrollo.
+2. `db-update` sobre una base de antes de la F6: `dbo.Announcement` gana `TitleEn` y `BodyEn`; correrlo otra vez no cambia nada.
+3. Con una sesión con `notifications.send`: `POST /api/v1/announcements` con `titleEn` y `textEn` a una persona con `PreferredLang` `en` y a otra con `es` (`PUT /api/v1/me/language`). Con cada una, `GET /api/v1/inbox`: el texto sale en el idioma de cada quien. `GET /api/v1/announcements` trae las dos versiones.
+4. El mismo `POST` con `text` y `titleEn` pero sin `textEn`: 400, `errors.textEn` «Escriba también el texto del aviso en inglés.» (con `Accept-Language: en`: «Also enter the notice text in English.»).
+5. Web, con el recorrido: `cd web-app && WEB_URL=<web> API_URL=<api de pruebas> npx playwright test f6-anuncios --project=escritorio --no-deps --trace off --workers=1` (según el encabezado del archivo).
+
+## Decisiones a revisar
+
+Numeración propia de este documento. «(dueño)» = decisión de Luis en el plan; «(código)» = lo decidió el código y conviene revisarlo.
+
+1. **(dueño) Versión en inglés opcional; con un solo idioma, todos reciben ese.** Plan 6.3. Sin `titleEn` ni `textEn`, el aviso sale como antes para todos, aunque lean en inglés. *Alternativa:* obligar los dos idiomas (descartada por Luis).
+2. **(código, difiere del plan) Dos columnas simples, no es+en en JSON.** El plan decía `TitleJson/BodyJson` es+en. Se hicieron `TitleEn` y `BodyEn` y `Title`/`Body` quedan como el texto **principal**. Razón: no hay que tocar ni migrar los avisos ya guardados (siguen siendo `Title`/`Body`) y el modelo de contratos y la pantalla casi no cambian. Costo: **el sistema no sabe en qué idioma está el principal**; «Arriba, el español; aquí, el inglés» es una convención que dice la pantalla, no una regla del servidor. Quien escribe el principal en inglés y la versión «en inglés» en español sería obedecido. *Alternativa:* `TitleEs`/`TitleEn` explícitos con el principal obligatorio en español (más ancho de cambio).
+3. **(código, difiere del patrón de F3 a F5) El texto se elige al enviar y se guarda ya en el idioma de cada destinatario; no se traduce al mostrar.** Cada fila de `UserNotification` lleva el título y el texto de la versión que le tocó, como hace el procesador de avisos. Consecuencia: una persona que cambia de idioma después **sigue viendo sus avisos ya recibidos en el idioma de cuando se enviaron**; y la campanita no necesita saber nada del aviso. *Alternativa:* guardar las dos versiones en cada fila y elegir al leer (más datos por fila; la campanita seguiría el idioma de la pantalla y no el guardado).
+4. **(dueño) Qué idioma recibe cada persona: su `PreferredLang`; si no sirve, el de la compañía; si no, español.** Es la cadena de `ILanguageResolver.ForUserAsync` (regla 2 de 6.4), leída en una consulta para todos los destinatarios (un aviso «a todas las personas» puede tener cientos). Nunca cuenta la pantalla de quien envía ni la que tiene abierta el destinatario: una persona con inglés guardado y pantalla en español recibe el inglés (lo fija una prueba). Desde la F2b la columna nunca está vacía, así que la parte «de la compañía» solo se alcanza con un dato roto. Si el aviso no tiene versión en inglés no se lee nada. *Alternativa:* el idioma de la pantalla que tenga abierta (no se conoce desde el servidor; descartada por el plan).
+5. **(código) «Las dos versiones dicen lo mismo»: cinco validaciones, todas 400.** Con versión en inglés: título en los dos idiomas; si el principal tiene texto, el inglés también; si el inglés tiene texto, el principal también; texto en inglés sin título en inglés se rechaza. Solo espacios cuenta como vacío. Mismos límites que el principal (150 y 1000). Mensajes exactos en `AnnouncementService`; inglés en `Localization/en/anuncios.json`. El orden es: título principal, largo del texto principal, versión en inglés, destinatarios. *Alternativa:* aceptar una versión sin texto aunque la otra lo tenga (la persona recibiría un aviso sin texto según su idioma; descartado: se vería como un error de quien escribió).
+6. **(código) El error de cada campo sale bajo su campo y no se pierde lo escrito.** La pantalla muestra los errores del servidor de `title`, `text`, `titleEn` y `textEn` bajo cada uno (nuevo componente `FieldError`). Los de `userIds` y `roleIds` **no**: ver la decisión 13.
+7. **(código) Un aviso con título en los dos idiomas y sin texto es válido.** El principal sin texto y el inglés sin texto, con los dos títulos.
+8. **(código) Quien envía ve las dos versiones.** `AnnouncementDto` trae `titleEn`/`bodyEn` (nulos si no hay). El historial muestra la versión en inglés debajo, con la marca «EN». `Exportar` agrega ` | EN: título — texto` al final de la celda del aviso (por lectura del código; no se abrió el archivo). El `ReadCount` y el resto no cambian.
+9. **(código) El aviso en vivo va una vez por versión.** `live.PushAsync` se llama por cada título distinto, con ese título como adelanto; un aviso con una sola versión da **un** empuje, como antes (lo fijan las pruebas). El adelanto de Kemi sale en el idioma de cada persona.
+10. **(código) SQL: sección nueva al final, solo agrega, no migra.** Va después de «Mensajes bilingües F2 (P1)», con `COL_LENGTH`. Los avisos ya enviados y las filas de campanita ya escritas no se tocan (plan 6.5). Una prueba comprueba que la sección no contiene `DELETE`, `DROP` ni `UPDATE` y la corre dos veces sobre una base de pruebas.
+11. **(código) El contrato crece al final y con valor por omisión.** `AnnouncementRequest` y `AnnouncementDto` ganan dos campos `string?` cada uno. `openapi.json` y los tres `schema.d.ts` regenerados (solo agregados). `AnnouncementService` ahora pide `ILanguageResolver` (el contenedor ya lo registraba); la prueba `AnnouncementsTests` se ajustó a ese constructor.
+12. **(código) No hay selector de qué idioma es cada versión.** El recuadro dice «Versión en el otro idioma (opcional)» y sus campos se llaman «Título en inglés» y «Texto en inglés». La plataforma solo tiene español e inglés, así que «el otro idioma» es el inglés; cuando haya un tercer idioma habrá que rediseñar el recuadro. *Alternativa:* un selector de idioma por versión (no hace falta con dos idiomas).
+13. **(defecto abierto, leyendo el código; no reproducido) La pantalla no muestra los errores de `userIds` y `roleIds`.** En `AnnouncementsScreen.tsx` el error general (`error`) solo se muestra si `fieldErrors` está vacío (`error && Object.keys(fieldErrors).length === 0`), y `fieldErrors` guarda **todos** los campos que devuelve el servidor, pero solo `title`, `text`, `titleEn` y `textEn` tienen dónde mostrarse. El servidor devuelve `errors.userIds` en «No hay personas a quienes enviar el aviso.» (por ejemplo, un rol sin otras personas activas, o escogerse solo a uno mismo) y «Usuario no encontrado en esta compañía.», y `errors.roleIds` en «Rol no encontrado.» Con eso, el aviso no se envía y **no sale ningún mensaje**. Antes de la F6 siempre se mostraba el título del error. La prueba de pantalla no lo atrapa porque su simulación del «No hay personas…» responde sin `errors`. **Para corregirlo** (no es de esta pieza de documentación): mostrar el error general cuando no haya error en alguno de los cuatro campos que sí se muestran, o dar a `userIds`/`roleIds` su propio mensaje bajo «Para»; y agregar una prueba con `errors: { userIds: [...] }`. Mientras tanto el manual lo dice (capítulo 64, sección 4, y FAQ F6); al corregirlo hay que quitar esos dos párrafos.
+14. **(código, ya estaba así) El resumen de destinatarios «Todas las personas» se guarda en español.** `Announcement.AudienceText` lleva ese texto fijo en `SendAsync` cuando el aviso es para todos; los nombres de roles se guardan en el idioma de quien envía (F5). No se tocó en la F6; **no revisé** si el historial lo traduce al mostrarlo.
+15. **(código) La simulación de la pantalla de prueba usa 422 para el error con campos; el API real responde 400** (`ValidationException` es 400). No afecta lo que la pantalla hace (lee `errors` sin mirar el código), pero la prueba no refleja el código real.
+16. **(código, estético) Las líneas `noReply` de `es.json` y `en.json` quedaron con 8 espacios de sangría** tras agregar las llaves nuevas (JSON válido). No lo toqué: archivos compartidos con otra pieza.
+17. **(revisión) El inglés de las cinco frases** («Enter the notice title in English.», «Also enter the notice text in English.», «Also enter the notice text in Spanish.», y los dos de largo máximo) se tomó de `anuncios.json` tal cual; no lo revisó nadie contra el glosario de la interfaz. Los de largo máximo del principal («The notice title cannot be longer than 150 characters.») y los demás ya existían (lote 54).
+18. **(código) El capítulo del manual es el 64.** Se corrigieron los capítulos 59 (alcance y tabla de fases), 60, 61, 62 y 63 (F6 ya no es «pendiente»), el capítulo 16 (qué se envía, historial, soporte) y la pantalla `frontend/l54-enviar-avisos.md`, en español e inglés. Las capturas `f6-*` de anuncios conviven en `docs/manual/frontend/img/` con las `f6-*` del lote de almacén de la web (otro «F6»): los nombres no chocan, el prefijo sí es el mismo.
+
+## Lo que queda fuera de este lote (a propósito)
+
+- **Los demás puntos del plan:** Kemi y la FAQ en inglés (F7) y la paridad es/en de las pantallas (F8).
+- **Arreglar el defecto de la decisión 13** (errores de `userIds`/`roleIds` sin mostrar): se documentó, no se corrigió en esta pieza.
+- **Idioma explícito por versión** y tercer idioma (decisiones 2 y 12).
+- **Editar un aviso ya enviado o agregarle después la versión en inglés:** los avisos no se editan ni se borran (sin cambio desde el lote 54).
+- **Migrar los avisos ya enviados** (6.5) y reescribir en el idioma nuevo los avisos que una persona ya recibió (decisión 3).
+- **Traducir `AudienceText`** («Todas las personas», resumen de destinatarios) al mostrar el historial (decisión 14).
+- **Una pantalla o endpoint para ver el idioma guardado de otra persona antes de enviar:** `GET /api/v1/users` no lo trae; solo `GET /api/v1/me` (la propia sesión) y la columna `AspNetUsers.PreferredLang`.
+- **Prueba por HTTP, resultado del recorrido de Playwright, capturas en tema oscuro miradas y prueba en celular** (ver «Sigue acotado»).
+- **Commit, rama y cherry-pick a `Depot-Implementation`:** sin hacer; la rama la indica el dueño. En producción, `db-update` con simulación y respaldo **antes** de poner el API.
+- **Procesos de prueba:** esta pieza no levantó ningún API ni `vite`; corrió `dotnet test` contra el SQL Server local, la prueba de la pantalla con `vitest` y `npm run help:index`.

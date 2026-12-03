@@ -14482,3 +14482,51 @@ Se muestra traducido; la base no cambió: sigue en español (los roles, con su c
 
 **Mandé un informe programado de sistema y no cambió el idioma del título.**
 Un informe de sistema no se puede programar ni enviar. Los informes propios salen con el nombre que usted les puso.
+
+## Mensajes bilingües (F6)
+<!-- kemi:staff -->
+
+Capítulo: [64 — Anuncios en español e inglés](64-anuncios-bilingues.md). Un aviso que envía una persona (Sistema → Enviar avisos) puede llevar una versión en inglés, opcional; cada destinatario recibe la versión de su idioma guardado, y si solo se escribió un idioma, todos reciben ese. Decisiones: [mensajes-f6-decisiones.md](../mensajes-f6-decisiones.md).
+
+### Enviar el aviso en los dos idiomas
+
+**Escribí el aviso solo en español y alguien que lee en inglés lo recibió en español.**
+Es lo esperado: sin versión en inglés, todos reciben el principal. Envíe otro aviso con «Título en inglés» y «Texto en inglés».
+
+**Escribí las dos versiones y una persona recibió la de arriba.**
+Su idioma guardado no es el inglés. Es el último que eligió con su selector de idioma, no el del navegador en ese momento. Cada persona lo ve en `preferredLang` de `GET /api/v1/me`.
+
+**¿Puedo escribir solo en inglés?**
+Sí, en «Título» y «Texto» (son el principal y lo reciben todos). El recuadro «Versión en el otro idioma» no se puede llenar sin el título principal.
+
+**Una persona cambió de idioma y sus avisos de la campanita siguen en el anterior.**
+Es lo esperado: cada aviso se guarda en la campanita en el idioma de cuando se envió. Los nuevos llegan en el idioma nuevo.
+
+**Los avisos enviados antes de esta fase no tienen versión en inglés.**
+Es lo esperado: no se migraron y un aviso enviado no se edita.
+
+**¿Qué significa «Escriba el título del aviso en inglés.»? (HTTP 400)**
+Se escribió el texto en inglés pero no el título en inglés. Escriba el título en inglés, o borre el texto en inglés para enviar solo el principal. Inglés: «Enter the notice title in English.»
+
+**¿Qué significa «Escriba también el texto del aviso en inglés.»? (HTTP 400)**
+El aviso principal tiene texto y la versión en inglés solo tiene título. Escriba el texto en inglés, o borre el título en inglés para enviar solo el principal. Lo escrito no se pierde. Inglés: «Also enter the notice text in English.»
+
+**¿Qué significa «Escriba también el texto del aviso en español.»? (HTTP 400)**
+La versión en inglés tiene título y texto, pero el aviso principal no tiene texto. Escriba el texto principal, o borre el texto en inglés (queda solo el título en los dos idiomas). Inglés: «Also enter the notice text in Spanish.»
+
+**¿Qué significa «El título del aviso en inglés no puede pasar de 150 caracteres.»? (HTTP 400)**
+El título en inglés tiene más de 150 caracteres (sin contar los espacios al inicio y al final). Acórtelo. Inglés: «The notice title in English cannot exceed 150 characters.»
+
+**¿Qué significa «El texto del aviso en inglés no puede pasar de 1000 caracteres.»? (HTTP 400)**
+El texto en inglés tiene más de 1000 caracteres. Acórtelo. Inglés: «The notice text in English cannot exceed 1000 characters.»
+
+**Pulsé «Enviar aviso» y no pasó nada, sin ningún mensaje.**
+Al cerrar la F6 la pantalla no muestra los errores de «Para» que devuelve el servidor («No hay personas a quienes enviar el aviso.», «Usuario no encontrado en esta compañía.», «Rol no encontrado.»), y el aviso no se envió. Revise «Para»: tiene que haber al menos una persona activa distinta de usted (un rol sin otras personas activas no tiene a quién llegar). Es un defecto conocido (decisión 13 de mensajes-f6-decisiones.md); por el API el mensaje sí llega.
+
+### En general
+
+**¿Quién ve las dos versiones?**
+Quien envía, en la tabla «Avisos enviados» (la versión en inglés sale debajo con la marca «EN»). Cada destinatario ve solo la suya.
+
+**¿Se tradujo lo que ya estaba guardado?**
+No. Los avisos anteriores se quedan como se enviaron, sin versión en inglés.

@@ -26,7 +26,7 @@ The rule is the usual one: **who is going to read this?** Whoever makes the requ
 
 > **What did not change.** There is no `db-update`, and no new permissions, modules or statuses. The **column headers** of export templates and of outbound integrations are **not touched**: they are a contract with third parties (QuickBooks and other systems). The role name sent when assigning roles is still the stored one (`Dispatcher`).
 
-> **What is not in this phase.** Announcements in Spanish and English (F6), Kemi and the FAQ in English (F7) and the es/en parity of the screens (F8). See «What is left out of this batch» in [mensajes-f5-decisiones.md](../../mensajes-f5-decisiones.md) (Spanish).
+> **What is not in this phase.** Kemi and the FAQ in English (F7) and the es/en parity of the screens (F8). Announcements in Spanish and English were done in phase F6 ([chapter 64](64-anuncios-bilingues.md)). See «What is left out of this batch» in [mensajes-f5-decisiones.md](../../mensajes-f5-decisiones.md) (Spanish).
 
 Menu and button names are quoted as shown with the interface in English; the Spanish name is in parentheses the first time. The [FAQ](faq.md#bilingual-messages-f5) has this chapter's questions. Decisions and tests of the batch: [mensajes-f5-decisiones.md](../../mensajes-f5-decisiones.md). How a request's language is resolved: [chapter 59](59-idioma-de-los-mensajes.md). Each person's saved language: [chapter 60](60-idioma-preferido.md). Scheduled reports and CSV files: [chapter 61](61-informes-csv-y-resultados-bilingues.md). Imports and the inbox: [chapter 62](62-avisos-al-chofer-historial-e-importaciones-bilingues.md).
 

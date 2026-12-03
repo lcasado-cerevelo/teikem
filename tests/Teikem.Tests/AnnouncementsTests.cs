@@ -139,7 +139,7 @@ public sealed class AnnouncementsSqlTests(MessagingSqlFixture fx) : IClassFixtur
         var db = fx.NewDb(new TenantContext { TenantId = tenantId, UserId = userId });
         var ctx = db.TenantOf();
         var messaging = new MessagingService(db, ctx, new PresenceService(db), _live);
-        return (new AnnouncementService(db, ctx, messaging, _live), new NotificationInboxService(db, ctx, new NotificationEventCatalog(new INotificationEventProvider[] { new TestEventProvider() })), db);
+        return (new AnnouncementService(db, ctx, messaging, _live, new Teikem.Infrastructure.Localization.LanguageResolver(db, ctx)), new NotificationInboxService(db, ctx, new NotificationEventCatalog(new INotificationEventProvider[] { new TestEventProvider() })), db);
     }
 
     private async Task<List<UserNotification>> BellOf(int tenantId, int userId)
