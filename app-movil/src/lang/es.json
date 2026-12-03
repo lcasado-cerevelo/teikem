@@ -80,7 +80,7 @@
       "MORE_RESULTS": "Hay {{count}} resultados más. Afina los filtros para verlos.",
       "SEARCH_ERROR": "No se pudo completar la búsqueda. Intenta de nuevo.",
       "SEARCH_OFFLINE": "La búsqueda por sender necesita conexión.",
-      "FILTERS_SUMMARY_SENDERS": "{{count}} senders",
+      "FILTERS_SUMMARY_SENDERS": "{{count}} remitentes",
       "FILTERS_SUMMARY_FROM": "desde {{date}}",
       "FILTERS_SUMMARY_TO": "hasta {{date}}",
       "FILTERS_SUMMARY_CITY": "ciudad: {{city}}"

@@ -14,7 +14,7 @@ namespace Teikem.Infrastructure.Trips;
 /// de cada ruta (IFleetAvailabilityService) y la elegibilidad de las órdenes vigentes (RouteWriter.CheckEligibilityAsync).
 /// Las reglas (qué bloquea, qué avisa y con qué mensaje) viven en TripRules.BuildIssues. Solo lee.
 /// </summary>
-public sealed class TripIssueBuilder(TeikemDbContext db, IFleetAvailabilityService availability, RouteWriter writer, ILookupCache lookups)
+public sealed class TripIssueBuilder(TeikemDbContext db, IFleetAvailabilityService availability, RouteWriter writer, ILookupCache lookups, IMessageLocalizer? localizer = null, ITenantContext? tenant = null)
 {
     /// <summary>Con más recursos que este umbral por fecha, la disponibilidad se evalúa con una sola lectura del tenant.</summary>
     private const int PerResourceThreshold = 4;
@@ -157,7 +157,11 @@ public sealed class TripIssueBuilder(TeikemDbContext db, IFleetAvailabilityServi
                     ? sameDay.Where(o => o.TripId != t.TripId && o.PlanDate == t.PlanDate && o.VehicleId == v2).Select(o => o.Code).ToList()
                     : Array.Empty<string>(),
                 IneligibleOrders: ineligibleByTrip.GetValueOrDefault(t.TripId) ?? (IReadOnlyList<OrderIneligibility>)Array.Empty<OrderIneligibility>());
-            result[t.TripId] = TripRules.BuildIssues(input);
+            // F8: quien mira la ruta lee los avisos en el idioma de su pantalla (el texto en español es la llave del diccionario)
+            var issues = TripRules.BuildIssues(input);
+            result[t.TripId] = localizer is null || tenant is null
+                ? issues
+                : issues.Select(i => i with { Message = localizer.Localize(i.Message, tenant.Lang) }).ToList();
         }
         return result;
     }

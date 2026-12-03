@@ -2,7 +2,7 @@
 // Permisos: integrations.view / .create / .manage / .inbox. Mientras una integración corre la lista se vuelve a pedir cada 5 s.
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api, unwrap } from '../../kernel/api/client'
-import { getLang } from '../../kernel/i18n'
+import { t } from '../../kernel/i18n'
 import type { components } from '../../kernel/api/schema'
 
 type Schemas = components['schemas']
@@ -176,7 +176,7 @@ export async function downloadInboxCsv(integration: string): Promise<void> {
   const a = document.createElement('a')
   a.href = url
   // El nombre lo manda el servidor (en el idioma de la pantalla); si no llega, uno neutro.
-  a.download = fileNameFromDisposition(res.response.headers.get('Content-Disposition')) ?? (getLang() === 'en' ? 'integrations-inbox.csv' : 'bandeja-integraciones.csv')
+  a.download = fileNameFromDisposition(res.response.headers.get('Content-Disposition')) ?? t('integrations.inbox.csvFile')
   a.click()
   URL.revokeObjectURL(url)
 }

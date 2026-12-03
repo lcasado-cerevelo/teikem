@@ -174,12 +174,12 @@ describe('lectores', () => {
 
   it('«convertir lo de arriba en lectores» crea los equivalentes a los ajustes de siempre', () => {
     const e: EmailValues = { ...ok(), attachmentTypes: 'csv, xlsx, pdf', attachmentMode: 'BY_NAME', attachmentNameOperator: 'WILDCARD', attachmentNameValue: 'ordenes-*', readBody: true, readPdf: true, bodyFields: [field] }
-    const readers = legacyToReaders(e)
+    const readers = legacyToReaders(e, { file: 'Archivos de datos', body: 'Cuerpo del correo', pdf: 'PDF adjuntos' })
     expect(readers.map((r) => [r.name, r.source])).toEqual([['Archivos de datos', 'FILE'], ['Cuerpo del correo', 'BODY'], ['PDF adjuntos', 'PDF']])
     expect(readers[0].conditions.map((c) => `${c.scope} ${c.operator} ${c.value}`)).toEqual(['ATTACHMENT_NAME REGEX \\.(csv|xlsx)$', 'ATTACHMENT_NAME WILDCARD ordenes-*'])
     expect(readers[2].conditions[0].value).toBe('\\.pdf$')
     expect(readers[1].fields).toEqual([field])
-    expect(legacyToReaders({ ...ok(), attachmentTypes: 'pdf' })).toEqual([])
+    expect(legacyToReaders({ ...ok(), attachmentTypes: 'pdf' }, { file: 'a', body: 'b', pdf: 'c' })).toEqual([])
     expect(issues({ readers })).toEqual([])
   })
 })

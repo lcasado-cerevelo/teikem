@@ -4,12 +4,13 @@ import * as Clipboard from 'expo-clipboard'
 import { useState } from 'react'
 import { Platform, Share, Text } from 'react-native'
 
+import { t as tr } from '../i18n/i18n'
 import { useT } from '../i18n/useT'
 import { Button, Card, Check, Notice } from './ui'
 
 /** Texto del archivo descargable: encabezado con la cuenta y la fecha, un código por línea. */
 export function recoveryCodesFile(codes: readonly string[], account: string | null | undefined, now = new Date()): string {
-  return [`Teikem — códigos de recuperación${account ? ` (${account})` : ''}`, `Generados: ${now.toISOString().slice(0, 10)}`, '', ...codes, ''].join('\r\n')
+  return [`${tr('runtime.recoveryTitle')}${account ? ` (${account})` : ''}`, tr('runtime.recoveryGenerated', { date: now.toISOString().slice(0, 10) }), '', ...codes, ''].join('\r\n')
 }
 
 export function RecoveryCodes({ codes, account, saved, onSavedChange }: { codes: readonly string[]; account?: string | null; saved: boolean; onSavedChange: (v: boolean) => void }) {

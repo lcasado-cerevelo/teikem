@@ -3,6 +3,7 @@ import { Platform } from 'react-native'
 
 import { api, unwrap } from '../api/client'
 import type { components } from '../api/schema'
+import { t } from '../i18n/i18n'
 import { syncLangOnLogin } from '../i18n/langSync'
 import { getBrowserToken } from './browserToken'
 import { getNoTrust } from './preferences'
@@ -38,7 +39,7 @@ function deviceInfo(): string {
 }
 
 function challengeHeaders(): { Authorization: string } {
-  if (!challenge) throw new Error('No hay un paso de verificación pendiente.')
+  if (!challenge) throw new Error(t('runtime.noChallenge'))
   return { Authorization: `Bearer ${challenge.token}` }
 }
 
@@ -50,7 +51,7 @@ async function handle(result: AuthResultDto): Promise<LoginOutcome> {
     return { status: 'mfa_required', enrollmentRequired: challenge.enrollmentRequired }
   }
   const pair = result.tokens
-  if (!pair?.accessToken || !pair.refreshToken) throw new Error('Respuesta de autenticación sin tokens.')
+  if (!pair?.accessToken || !pair.refreshToken) throw new Error(t('runtime.noTokens'))
   challenge = null
   await saveSession({
     accessToken: pair.accessToken,
@@ -95,9 +96,9 @@ export async function confirmMfa(code: string): Promise<string[]> {
 /** Cambia el cliente de la sesión (cuentas con acceso a varios). */
 export async function switchClient(clientPublicId: string): Promise<void> {
   const session = getSessionState().session
-  if (!session) throw new Error('No hay sesión.')
+  if (!session) throw new Error(t('runtime.noSession'))
   const pair = await unwrap(api.POST('/api/v1/portal/auth/switch-client', { body: { refreshToken: session.refreshToken, clientPublicId } }))
-  if (!pair.accessToken || !pair.refreshToken) throw new Error('Respuesta de autenticación sin tokens.')
+  if (!pair.accessToken || !pair.refreshToken) throw new Error(t('runtime.noTokens'))
   await saveSession({
     accessToken: pair.accessToken,
     accessExpiresAtUtc: pair.accessExpiresAtUtc,

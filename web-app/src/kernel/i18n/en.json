@@ -33,7 +33,10 @@
       "passwordRequired": "Enter your password.",
       "invalidCredentials": "The email or password is not correct. Check that Caps Lock is off and tap the eye to see what you typed. After several failed tries the account is locked for a few minutes and we email you.",
       "tooManyRequests": "Too many attempts in a row. Wait a minute and try again.",
-      "serverDown": "The server had a problem. Try again in a few minutes; if it keeps happening, tell support."
+      "serverDown": "The server had a problem. Try again in a few minutes; if it keeps happening, tell support.",
+      "noTokens": "Authentication response without tokens.",
+      "noChallenge": "There is no pending MFA challenge.",
+      "noSession": "No session."
     },
     "backToLogin": "Back to sign in",
     "browser": {
@@ -395,7 +398,7 @@
     },
     "devices": {
       "title": "Mobile devices",
-      "subtitle": "devices with access to Teikem Almacén and their enrollment code"
+      "subtitle": "devices with access to Teikem Warehouse and their enrollment code"
     },
     "catalogs": {
       "title": "Value lists",
@@ -3335,6 +3338,10 @@
     "lang": {
       "es": "Español",
       "en": "English"
+    },
+    "code128": {
+      "empty": "Code 128: empty value.",
+      "unsupported": "Code 128: unsupported characters: {chars}"
     }
   },
   "examples": {
@@ -3456,7 +3463,10 @@
       "copyFailed": "Could not copy; select it and copy it manually.",
       "errors": {
         "code": "Enter the 6 digits shown by your app."
-      }
+      },
+      "fileTitle": "Teikem — recovery codes",
+      "fileGenerated": "Generated: {date}",
+      "fileName": "teikem-recovery-codes.txt"
     },
     "trusted": {
       "title": "My trusted computers",
@@ -3489,9 +3499,9 @@
       "empty": "No active sessions."
     },
     "pin": {
-      "title": "Teikem Almacén PIN",
+      "title": "Teikem Warehouse PIN",
       "moduleTag": "warehouse module only",
-      "subtitle": "The short PIN to sign in to Teikem Almacén without a password.",
+      "subtitle": "The short PIN to sign in to Teikem Warehouse without a password.",
       "hasPinYes": "You have a PIN set.",
       "hasPinNo": "You don't have a PIN set yet.",
       "updated": "Last updated: {date}.",
@@ -3507,7 +3517,7 @@
       "confirmPin": "Confirm PIN",
       "mismatch": "The PINs do not match.",
       "removeTitle": "Remove the PIN",
-      "removeBody": "You will no longer be able to sign in to Teikem Almacén with a PIN; you'll have to set a new one to use it again.",
+      "removeBody": "You will no longer be able to sign in to Teikem Warehouse with a PIN; you'll have to set a new one to use it again.",
       "removed": "PIN removed.",
       "saved": "PIN saved.",
       "cancel": "Cancel",
@@ -8223,7 +8233,7 @@
   "system": {
     "devices": {
       "title": "Mobile devices",
-      "subtitle": "Devices with access to Teikem Almacén. The enrollment code is single-use and lasts 24 hours.",
+      "subtitle": "Devices with access to Teikem Warehouse. The enrollment code is single-use and lasts 24 hours.",
       "new": "New device",
       "count": "{count} devices",
       "searchPlaceholder": "Search by code or name…",
@@ -8243,7 +8253,7 @@
       "newEnrollCode": "New enrollment code",
       "newEnrollCodeBody": "Generate a new enrollment code for {name}? The previous one stops working.",
       "enrollCodeTitle": "Enrollment code",
-      "enrollCodeHint": "Enter it on the Register screen of Teikem Almacén. It is only shown once.",
+      "enrollCodeHint": "Enter it on the Register screen of Teikem Warehouse. It is only shown once.",
       "copied": "Copied",
       "copyFailed": "Could not copy it; select it by hand.",
       "columns": {
@@ -8395,7 +8405,7 @@
         "cancel": "Cancel",
         "saved": "PIN saved.",
         "removeTitle": "Remove the PIN",
-        "removeBody": "{name} will no longer be able to sign in to Teikem Almacén with a PIN.",
+        "removeBody": "{name} will no longer be able to sign in to Teikem Warehouse with a PIN.",
         "removed": "PIN removed."
       },
       "tempPw": {
@@ -8625,7 +8635,9 @@
           "cityRequired": "The city is required.",
           "max": "It cannot exceed {max} characters.",
           "created": "Company \"{name}\" created."
-        }
+        },
+        "domainPlaceholder": "logistics.mycompany.com",
+        "subdomainPlaceholder": "mycompany"
       },
       "general": {
         "profileTitle": "Company details",
@@ -9973,7 +9985,8 @@
         "nameLong": "The name cannot exceed 80 characters.",
         "columns": "Choose at least one column.",
         "header": "A column header cannot exceed 60 characters."
-      }
+      },
+      "fallbackFile": "export.csv"
     },
     "credit": {
       "panel": "Credit notes",
@@ -10514,7 +10527,10 @@
       "AMBIGUOUS": "Ambiguous",
       "NO_COD": "No COD",
       "NOTHING_COLLECTED": "Nothing collected",
-      "DUPLICATE": "Repeated"
+      "DUPLICATE": "Repeated",
+      "INVOICE_CHECKED": "Invoice processed",
+      "NOT_DELIVERED": "Not delivered",
+      "ALREADY_PROCESSED": "Already processed"
     },
     "kinds": {
       "COD": "COD sheet",
@@ -11778,7 +11794,7 @@
     "titleEn": "Title in English",
     "textEn": "Text in English",
     "langEn": "EN",
-        "noReply": "It is a notice: whoever receives it cannot reply. To talk, use Messages.",
+    "noReply": "It is a notice: whoever receives it cannot reply. To talk, use Messages.",
     "send": "Send notice",
     "sent": "Notice sent to {n} people.",
     "confirmTitle": "Send to everyone",
@@ -12885,6 +12901,11 @@
           "ARRIVAL_NOTICE": "Arrival notice",
           "EXIT_NOTICE": "Exit notice",
           "ORDER_COMPLETION": "Order closing (proposal)"
+        },
+        "legacyNames": {
+          "file": "Data files",
+          "body": "Email body",
+          "pdf": "Attached PDFs"
         }
       },
       "bodyHelp": "Each field goes to a column of the integration's import template: the body becomes a file row (or several, with a block of lines) and the same template reads it.",
@@ -13158,7 +13179,22 @@
         "PENDING": "Pending",
         "REPROCESSED": "Reprocessed",
         "DISCARDED": "Discarded"
-      }
+      },
+      "csvFile": "integrations-inbox.csv"
+    },
+    "examples": {
+      "pattern": "Town:\\s*(\\w+)",
+      "subject": "PR Order",
+      "attachmentName": "orders-*.csv",
+      "recordsPathXml": "$.Orders.Order[*]",
+      "outFileOrders": "orders-{date}-{time}.{ext}",
+      "outFileProducts": "products-{date}-{time}.{ext}",
+      "httpUrl": "https://system.client.com/api/deliveries",
+      "checkName": "Amounts",
+      "sftpHost": "sftp.client.com",
+      "ftpHost": "ftp.client.com",
+      "remoteDir": "/inbound",
+      "webhookUrl": "https://system.client.com/hooks/teikem"
     }
   },
   "poImport": {
@@ -13719,7 +13755,8 @@
         "systemNameMax": "The system name cannot exceed 200 characters.",
         "modelMax": "The model cannot exceed 80 characters.",
         "notesMax": "The note cannot exceed 300 characters."
-      }
+      },
+      "namePlaceholder": "Zebra ZD420 — Front desk 1"
     }
   },
   "claims": {

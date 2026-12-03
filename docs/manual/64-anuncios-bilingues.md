@@ -15,7 +15,7 @@ La regla es la de siempre: **¿quién va a leer esto?** Lo lee **otra persona** 
 
 > **Qué no cambió.** No hay permisos, módulos ni estatus nuevos, ni endpoints nuevos: `POST /api/v1/announcements` y `GET /api/v1/announcements` ganaron campos opcionales. Los avisos enviados antes de esta fase **no se migran**: quedan sin versión en inglés y se ven como siempre. Los avisos automáticos de las reglas (capítulo [14](14-avisos.md)) ya eran bilingües y no cambian.
 
-> **Qué no está en esta fase.** Kemi y la FAQ en inglés (F7) y la paridad es/en de las pantallas (F8). Ver «Lo que queda fuera» en [mensajes-f6-decisiones.md](../mensajes-f6-decisiones.md).
+> **Qué no está en esta fase.** Kemi y la FAQ en inglés se hicieron en la fase F7 ([capítulo 65](65-kemi-y-faq-en-ingles.md)) y la paridad es/en de las pantallas en la fase F8 ([capítulo 66](66-paridad-de-idiomas-del-frontend.md)). Ver «Lo que queda fuera» en [mensajes-f6-decisiones.md](../mensajes-f6-decisiones.md).
 
 Los nombres de menús y botones se citan como los ve quien tiene la interfaz en inglés; el nombre en español va entre paréntesis la primera vez. La [FAQ](faq.md#mensajes-bilingües-f6) tiene las preguntas de este capítulo. Decisiones y pruebas del lote: [mensajes-f6-decisiones.md](../mensajes-f6-decisiones.md). Cómo se resuelve el idioma de una petición: [capítulo 59](59-idioma-de-los-mensajes.md). El idioma guardado de cada persona: [capítulo 60](60-idioma-preferido.md).
 

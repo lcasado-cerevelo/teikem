@@ -1,4 +1,4 @@
-// Lote F14 — codificador Code 128 (ISO/IEC 15417) puro, sin dependencias. Lo usa el reporte de códigos de barras
+// Lote F14 — codificador Code 128 (ISO/IEC 15417) puro (solo usa el diccionario para el mensaje de error). Lo usa el reporte de códigos de barras
 // (`barcodeReportPdf.ts`) para dibujar las barras como rectángulos vectoriales en el PDF.
 // - Subconjunto B para ASCII imprimible (32–126) y subconjunto C (dos dígitos por símbolo) para las corridas de dígitos
 //   en las que ahorra ancho, con las reglas de longitud mínima del anexo E de la norma:
@@ -12,6 +12,8 @@
 //   dice cuáles caracteres sobran y `encodeCode128` lanza un error.
 // Validado contra implementaciones independientes (ver docs/frontend/loteF14-decisiones.md) y con vectores fijos en
 // code128.test.ts.
+
+import { t } from '../i18n/i18n'
 
 /**
  * Anchos de barra/espacio de cada símbolo (valores 0–106), en módulos, empezando por barra. Cada símbolo suma 11 módulos
@@ -99,9 +101,9 @@ function digitRun(codes: readonly number[], i: number): number {
  * está vacío o tiene caracteres fuera de 32–126.
  */
 export function code128Values(value: string): number[] {
-  if (value.length === 0) throw new Error('Code 128: valor vacío.')
+  if (value.length === 0) throw new Error(t('ui.code128.empty'))
   const bad = code128Unsupported(value)
-  if (bad.length > 0) throw new Error(`Code 128: caracteres no admitidos: ${bad.join(' ')}`)
+  if (bad.length > 0) throw new Error(t('ui.code128.unsupported', { chars: bad.join(' ') }))
   const codes = [...value].map((ch) => ch.charCodeAt(0))
   const out: number[] = []
   const firstRun = digitRun(codes, 0)

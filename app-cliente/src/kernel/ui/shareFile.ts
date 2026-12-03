@@ -1,5 +1,6 @@
 // Guardar un archivo en el aparato y abrir el menú de compartir (app instalada): Excel, CSV y PDF salen como archivos de verdad (2026-10-24, pedido de Luis: el estándar es CSV, PDF y Excel en todas partes).
 // El archivo se escribe en la carpeta temporal de la app y se entrega al sistema (guardar en Archivos, WhatsApp, correo, imprimir…). La web baja el archivo por su cuenta (shareFile.web.ts no se usa).
+import { t } from '../i18n/i18n'
 import { File, Paths } from 'expo-file-system'
 import * as Sharing from 'expo-sharing'
 
@@ -22,7 +23,7 @@ export async function shareFile(fileName: string, content: string | Uint8Array, 
   const file = new File(Paths.cache, fileName)
   file.create({ overwrite: true })
   file.write(content)
-  if (!(await Sharing.isAvailableAsync())) throw new Error('Este aparato no puede compartir archivos.')
+  if (!(await Sharing.isAvailableAsync())) throw new Error(t('runtime.cannotShare'))
   await Sharing.shareAsync(file.uri, { mimeType: MIME[kind], UTI: UTI[kind], dialogTitle: dialogTitle ?? fileName })
   return file.uri
 }
@@ -32,7 +33,7 @@ export async function sharePdfAt(uri: string, fileName: string, dialogTitle?: st
   const target = new File(Paths.cache, fileName)
   if (target.exists) target.delete()
   await new File(uri).copy(target)
-  if (!(await Sharing.isAvailableAsync())) throw new Error('Este aparato no puede compartir archivos.')
+  if (!(await Sharing.isAvailableAsync())) throw new Error(t('runtime.cannotShare'))
   await Sharing.shareAsync(target.uri, { mimeType: MIME.pdf, UTI: UTI.pdf, dialogTitle: dialogTitle ?? fileName })
   return target.uri
 }

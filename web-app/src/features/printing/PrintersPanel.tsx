@@ -60,7 +60,7 @@ function PrinterModal({ printer, detected, onClose }: { printer: PrinterDto | nu
       }}
     >
       <Field name="name" label={t('printing.printer.name')} required help={t('printing.printer.nameHelp')}>
-        <TextInput maxLength={80} autoComplete="off" placeholder="Zebra ZD420 — Mostrador 1" />
+        <TextInput maxLength={80} autoComplete="off" placeholder={t('printing.printer.namePlaceholder')} />
       </Field>
       <div className="r2">
         {printer ? (

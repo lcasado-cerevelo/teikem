@@ -901,5 +901,15 @@
     "doneTitle": "Contraseña cambiada",
     "done": "Listo. Ya puede entrar con su contraseña nueva. Por seguridad, la computadora se vuelve a confirmar la próxima vez.",
     "goLogin": "Ir a iniciar sesión"
+  },
+  "runtime": {
+    "noChallenge": "No hay un paso de verificación pendiente.",
+    "noTokens": "Respuesta de autenticación sin tokens.",
+    "noSession": "No hay sesión.",
+    "logoRead": "No se pudo leer el logo.",
+    "cannotShare": "Este aparato no puede compartir archivos.",
+    "shareWebOnly": "Compartir archivos solo existe en la app instalada.",
+    "recoveryTitle": "Teikem — códigos de recuperación",
+    "recoveryGenerated": "Generados: {date}"
   }
 }

@@ -87,7 +87,7 @@ export function ReaderFieldsEditor({ form, base, target, error }: { form: UseFor
                 <details className="int-adv">
                   <summary>{t('integrations.fields.seeExpression')}</summary>
                   <Field name={`${base}.${i}.pattern`} label={t('integrations.fields.patternText')} required help={t('integrations.email.patternHelp')}>
-                    <TextInput placeholder="Pueblo:\s*(\w+)" />
+                    <TextInput placeholder={t('integrations.examples.pattern')} />
                   </Field>
                 </details>
               </>

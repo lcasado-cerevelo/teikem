@@ -112,7 +112,7 @@ export function WebhooksModal({ integration, onClose }: { integration: Integrati
         <div className="int-newkey">
           <label className="fld">
             <span>{t('integrations.hooks.url')}</span>
-            <input value={url} maxLength={500} onChange={(e) => setUrl(e.target.value)} placeholder="https://sistema.cliente.com/hooks/teikem" autoComplete="off" />
+            <input value={url} maxLength={500} onChange={(e) => setUrl(e.target.value)} placeholder={t('integrations.examples.webhookUrl')} autoComplete="off" />
           </label>
         </div>
         <fieldset className="int-scopes">

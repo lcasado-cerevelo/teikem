@@ -383,18 +383,26 @@ export function buildEmailConfig(e: EmailValues): EmailConfig {
   }
 }
 
+/** Nombres de los lectores que arma `legacyToReaders` (archivos de datos, cuerpo del correo y PDF adjuntos). */
+export interface LegacyReaderNames {
+  file: string
+  body: string
+  pdf: string
+}
+
 /**
  * Lo que la integración hace hoy con los ajustes de adjuntos, cuerpo y PDF, escrito como lectores (2026-10-22): un lector de archivos de datos, uno del cuerpo y uno de PDF.
  * Sirve para pasar de los ajustes de siempre a los lectores sin perder nada y seguir desde ahí (agregar condiciones, otro destino, otro cliente).
+ * `names` = nombres de los tres lectores en el idioma de la pantalla (F8: los pone quien llama con t()).
  */
-export function legacyToReaders(e: EmailValues): ReaderValues[] {
+export function legacyToReaders(e: EmailValues, names: LegacyReaderNames): ReaderValues[] {
   const readers: ReaderValues[] = []
   const byName: ConditionValues[] = e.attachmentMode === 'BY_NAME' && e.attachmentNameValue.trim() ? [{ scope: 'ATTACHMENT_NAME', operator: e.attachmentNameOperator, value: e.attachmentNameValue.trim() }] : []
   const types = parseTypes(e.attachmentTypes).filter((t) => t !== 'pdf')
   if (types.length > 0) {
-    readers.push({ ...emptyReader(), name: 'Archivos de datos', source: 'FILE', conditions: [{ scope: 'ATTACHMENT_NAME', operator: 'REGEX', value: `\\.(${types.join('|')})$` }, ...byName], firstOnly: e.attachmentMode === 'FIRST' })
+    readers.push({ ...emptyReader(), name: names.file, source: 'FILE', conditions: [{ scope: 'ATTACHMENT_NAME', operator: 'REGEX', value: `\\.(${types.join('|')})$` }, ...byName], firstOnly: e.attachmentMode === 'FIRST' })
   }
-  if (e.readBody) readers.push({ ...emptyReader(), name: 'Cuerpo del correo', source: 'BODY', fields: e.bodyFields.map((f) => ({ ...f })) })
-  if (e.readPdf) readers.push({ ...emptyReader(), name: 'PDF adjuntos', source: 'PDF', conditions: [{ scope: 'ATTACHMENT_NAME', operator: 'REGEX', value: '\\.pdf$' }, ...byName], fields: e.bodyFields.map((f) => ({ ...f })) })
+  if (e.readBody) readers.push({ ...emptyReader(), name: names.body, source: 'BODY', fields: e.bodyFields.map((f) => ({ ...f })) })
+  if (e.readPdf) readers.push({ ...emptyReader(), name: names.pdf, source: 'PDF', conditions: [{ scope: 'ATTACHMENT_NAME', operator: 'REGEX', value: '\\.pdf$' }, ...byName], fields: e.bodyFields.map((f) => ({ ...f })) })
   return readers
 }

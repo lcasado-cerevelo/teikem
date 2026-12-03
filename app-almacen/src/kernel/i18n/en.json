@@ -1,6 +1,9 @@
 {
   "common": {
+    "keypadBackspace": "Delete",
+    "pinProgress": "{filled} of {length} digits",
     "loading": "Loading…",
+    "testEnvironment": "{env} · TEST ENVIRONMENT",
     "cancel": "Cancel",
     "confirm": "Confirm",
     "retry": "Retry",

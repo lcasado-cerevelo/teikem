@@ -33,7 +33,10 @@
       "passwordRequired": "Escriba su contraseña.",
       "invalidCredentials": "El correo o la contraseña no son correctos. Revise que las mayúsculas no estén activadas y toque el ojito para ver lo que escribe. Si falló varias veces, la cuenta se bloquea unos minutos y le avisamos por correo.",
       "tooManyRequests": "Demasiados intentos seguidos. Espere un minuto e intente de nuevo.",
-      "serverDown": "El servidor tuvo un problema. Intente de nuevo en unos minutos; si sigue pasando, avise a soporte."
+      "serverDown": "El servidor tuvo un problema. Intente de nuevo en unos minutos; si sigue pasando, avise a soporte.",
+      "noTokens": "Respuesta de autenticación sin tokens.",
+      "noChallenge": "No hay un challenge MFA pendiente.",
+      "noSession": "Sin sesión."
     },
     "backToLogin": "Volver al inicio de sesión",
     "browser": {
@@ -3335,6 +3338,10 @@
     "lang": {
       "es": "Español",
       "en": "English"
+    },
+    "code128": {
+      "empty": "Code 128: valor vacío.",
+      "unsupported": "Code 128: caracteres no admitidos: {chars}"
     }
   },
   "examples": {
@@ -3456,7 +3463,10 @@
       "copyFailed": "No se pudo copiar; selecciónelo y cópielo a mano.",
       "errors": {
         "code": "Escriba los 6 dígitos que muestra su app."
-      }
+      },
+      "fileTitle": "Teikem — códigos de recuperación",
+      "fileGenerated": "Generados: {date}",
+      "fileName": "teikem-codigos-de-recuperacion.txt"
     },
     "trusted": {
       "title": "Mis computadoras de confianza",
@@ -8625,7 +8635,9 @@
           "cityRequired": "La ciudad es obligatoria.",
           "max": "No puede pasar de {max} caracteres.",
           "created": "Compañía «{name}» creada."
-        }
+        },
+        "domainPlaceholder": "logistica.miempresa.com",
+        "subdomainPlaceholder": "miempresa"
       },
       "general": {
         "profileTitle": "Datos de la compañía",
@@ -9973,7 +9985,8 @@
         "nameLong": "El nombre no puede pasar de 80 caracteres.",
         "columns": "Elija al menos una columna.",
         "header": "El encabezado de una columna no puede pasar de 60 caracteres."
-      }
+      },
+      "fallbackFile": "exportacion.csv"
     },
     "credit": {
       "panel": "Notas de crédito",
@@ -11781,7 +11794,7 @@
     "titleEn": "Título en inglés",
     "textEn": "Texto en inglés",
     "langEn": "EN",
-        "noReply": "Es un aviso: quienes lo reciban no pueden contestarlo. Para conversar, use Mensajes.",
+    "noReply": "Es un aviso: quienes lo reciban no pueden contestarlo. Para conversar, use Mensajes.",
     "send": "Enviar aviso",
     "sent": "Aviso enviado a {n} personas.",
     "confirmTitle": "Enviar a todas las personas",
@@ -12888,6 +12901,11 @@
           "ARRIVAL_NOTICE": "Aviso de llegada",
           "EXIT_NOTICE": "Aviso de salida",
           "ORDER_COMPLETION": "Cierre de órdenes (propuesta)"
+        },
+        "legacyNames": {
+          "file": "Archivos de datos",
+          "body": "Cuerpo del correo",
+          "pdf": "PDF adjuntos"
         }
       },
       "bodyHelp": "Cada campo va a una columna de la plantilla de importación de la integración: el cuerpo se convierte en una fila de archivo (o varias, con un bloque de renglones) y la misma plantilla la lee.",
@@ -13161,7 +13179,22 @@
         "PENDING": "Pendiente",
         "REPROCESSED": "Reprocesado",
         "DISCARDED": "Descartado"
-      }
+      },
+      "csvFile": "bandeja-integraciones.csv"
+    },
+    "examples": {
+      "pattern": "Pueblo:\\s*(\\w+)",
+      "subject": "PR Orden",
+      "attachmentName": "ordenes-*.csv",
+      "recordsPathXml": "$.Pedidos.Orden[*]",
+      "outFileOrders": "ordenes-{date}-{time}.{ext}",
+      "outFileProducts": "productos-{date}-{time}.{ext}",
+      "httpUrl": "https://sistema.cliente.com/api/entregas",
+      "checkName": "Importes",
+      "sftpHost": "sftp.cliente.com",
+      "ftpHost": "ftp.cliente.com",
+      "remoteDir": "/entrada",
+      "webhookUrl": "https://sistema.cliente.com/hooks/teikem"
     }
   },
   "poImport": {
@@ -13722,7 +13755,8 @@
         "systemNameMax": "El nombre en el sistema no puede exceder 200 caracteres.",
         "modelMax": "El modelo no puede exceder 80 caracteres.",
         "notesMax": "La nota no puede exceder 300 caracteres."
-      }
+      },
+      "namePlaceholder": "Zebra ZD420 — Mostrador 1"
     }
   },
   "claims": {

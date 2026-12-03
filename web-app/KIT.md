@@ -274,6 +274,19 @@ título), `<Splash full />` (lockup centrado sobre el indicador) y `Placeholder`
 - **Idioma guardado en el servidor** (`i18n/langSync.ts`): `useSession().setLang` guarda local y, con sesión, manda `PUT /api/v1/me/language`
   una vez por cambio (sin sesión no llama; si falla la red queda pendiente y se reintenta en el siguiente cambio o login). Al cargar `me`,
   `reconcileLang(me.preferredLang)` aplica el idioma de la cuenta SOLO si el navegador no tiene elección guardada (`hasStoredLang()`).
+- **Paridad es/en (F8, compuerta)**: `i18n/parity.test.ts` falla si una clave está en un diccionario y no en el otro, si los `{marcadores}`
+  no coinciden, o si un texto de más de 12 caracteres quedó igual en los dos idiomas sin estar en `SAME_IN_BOTH` (con su porqué).
+  `i18n/literals.test.ts` recorre los `.ts/.tsx` de producción y falla ante español escrito directo (texto JSX, `title`/`placeholder`/
+  `aria-label`/`alt`/`label`, `toast`/`confirm`/`doc.text` de jsPDF, o una frase clara en cualquier cadena). Arreglo: `t('clave')`
+  en es y en; los ejemplos de un placeholder también (`integrations.examples.*`). Una función pura que arma texto recibe los textos
+  ya traducidos por parámetro (p. ej. `legacyToReaders(e, names)`) o usa `t()` de `kernel/i18n`. Excepción solo con porqué en
+  `EXCEPTIONS` (datos que se guardan, espejos del servidor, patrones del texto del servidor, nombres propios); `throw new Error('Componente: …')`
+  y los que nombran un `<Componente>` son invariantes de programación y no cuentan.
+  ```ts
+  <TextInput placeholder={t('integrations.examples.subject')} />   // no placeholder="PR Orden"
+  throw new Error(t('auth.errors.noSession'))                        // lo puede ver la persona
+  throw new Error('NumberingTab: falta el contexto de las filas')    // invariante: no cuenta
+  ```
 
 ## Estilos (`src/styles`)
 - `tokens.css`: variables de la maqueta (paleta oscura por defecto, `data-theme="light"`), `--flow` (operación) y `--money` (dinero).

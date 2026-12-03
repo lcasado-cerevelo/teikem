@@ -1,9 +1,11 @@
+import { t as translate } from '../i18n/i18n'
 import { useT } from '../i18n/useT'
 import { toast } from './toast'
 
 /** Texto del archivo descargable: encabezado con la cuenta y la fecha, un código por línea. */
 export function recoveryCodesFile(codes: readonly string[], account: string | null | undefined, now = new Date()): string {
-  return [`Teikem — códigos de recuperación${account ? ` (${account})` : ''}`, `Generados: ${now.toISOString().slice(0, 10)}`, '', ...codes, ''].join('\r\n')
+  const title = translate('account.mfa.fileTitle')
+  return [`${title}${account ? ` (${account})` : ''}`, translate('account.mfa.fileGenerated', { date: now.toISOString().slice(0, 10) }), '', ...codes, ''].join('\r\n')
 }
 
 /**
@@ -37,7 +39,7 @@ export function RecoveryCodes({
     const url = URL.createObjectURL(blob)
     const a = document.createElement('a')
     a.href = url
-    a.download = 'teikem-codigos-de-recuperacion.txt'
+    a.download = t('account.mfa.fileName')
     document.body.appendChild(a)
     a.click()
     a.remove()

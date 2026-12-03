@@ -1,6 +1,7 @@
 // Flujo de autenticación contra AuthController (/api/v1/auth/*).
 import { api, unwrap } from '../api/client'
 import type { components } from '../api/schema'
+import { t } from '../i18n/i18n'
 import { getBrowserToken } from './browserToken'
 import { clearTokens, getMfaChallenge, getRefreshToken, setMfaChallenge, setTokens } from './tokens'
 
@@ -25,7 +26,7 @@ function deviceInfo(): string | undefined {
 
 /** Guarda el par de tokens emitido por el API. */
 export function storeTokenPair(pair: TokenPairDto | undefined): void {
-  if (!pair?.accessToken || !pair.refreshToken) throw new Error('Respuesta de autenticación sin tokens.')
+  if (!pair?.accessToken || !pair.refreshToken) throw new Error(t('auth.errors.noTokens'))
   setTokens({
     accessToken: pair.accessToken,
     accessExpiresAtUtc: pair.accessExpiresAtUtc,
@@ -62,7 +63,7 @@ export async function login(email: string, password: string): Promise<LoginOutco
 
 function challengeHeaders(): { Authorization: string } {
   const challenge = getMfaChallenge()
-  if (!challenge) throw new Error('No hay un challenge MFA pendiente.')
+  if (!challenge) throw new Error(t('auth.errors.noChallenge'))
   return { Authorization: `Bearer ${challenge.token}` }
 }
 
@@ -128,7 +129,7 @@ export async function logout(): Promise<void> {
 /** Cambio de compañía: nuevo par de tokens con el TenantId elegido. */
 export async function switchTenantTokens(tenantId: number): Promise<void> {
   const refreshToken = getRefreshToken()
-  if (!refreshToken) throw new Error('Sin sesión.')
+  if (!refreshToken) throw new Error(t('auth.errors.noSession'))
   const pair = await unwrap(api.POST('/api/v1/auth/switch-tenant', { body: { refreshToken, tenantId } }))
   storeTokenPair(pair)
 }

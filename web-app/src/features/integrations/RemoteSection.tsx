@@ -17,7 +17,7 @@ export function RemoteSection({ form, kind, hasSavedSecret, outbound = false }: 
       <p className="help">{t('integrations.remote.sectionHelp')}</p>
       <div className="r2">
         <Field name="remote.host" label={t('integrations.remote.host')} required>
-          <TextInput placeholder={kind === 'SFTP' ? 'sftp.cliente.com' : 'ftp.cliente.com'} autoComplete="off" />
+          <TextInput placeholder={t(kind === 'SFTP' ? 'integrations.examples.sftpHost' : 'integrations.examples.ftpHost')} autoComplete="off" />
         </Field>
         <Field name="remote.port" label={t('integrations.remote.port')} required>
           <TextInput inputMode="numeric" maxLength={5} />
@@ -42,7 +42,7 @@ export function RemoteSection({ form, kind, hasSavedSecret, outbound = false }: 
         <TextInput type="password" autoComplete="new-password" />
       </Field>
       <Field name="remote.dir" label={t(outbound ? 'integrations.out.remoteDir' : 'integrations.remote.dir')} required help={t(outbound ? 'integrations.out.remoteDirHelp' : 'integrations.remote.dirHelp')}>
-        <TextInput placeholder="/entrada" />
+        <TextInput placeholder={t('integrations.examples.remoteDir')} />
       </Field>
       {!outbound && (
       <div className="r2">
@@ -69,7 +69,7 @@ export function RemoteSection({ form, kind, hasSavedSecret, outbound = false }: 
           <Select options={MATCH_OPERATORS.map((o) => ({ value: o, label: t(`integrations.email.operator.${o}`) }))} />
         </Field>
         <Field name="remote.fileNameValue" label={t('integrations.remote.fileNameValue')} help={t('integrations.remote.fileNameHelp')}>
-          <TextInput placeholder="ordenes-*.csv" />
+          <TextInput placeholder={t('integrations.examples.attachmentName')} />
         </Field>
       </div>
       )}

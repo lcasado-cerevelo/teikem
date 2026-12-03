@@ -23,7 +23,11 @@ export function ReadersSection({ form, clientOptions, templateOptions }: { form:
   const errors = form.formState.errors.email as { readers?: { message?: string; root?: { message?: string } } } | undefined
   const listError = errors?.readers?.message ?? errors?.readers?.root?.message
   const convert = () => {
-    const converted = legacyToReaders(form.getValues('email'))
+    const converted = legacyToReaders(form.getValues('email'), {
+      file: t('integrations.email.readers.legacyNames.file'),
+      body: t('integrations.email.readers.legacyNames.body'),
+      pdf: t('integrations.email.readers.legacyNames.pdf'),
+    })
     for (const r of converted) readers.append(r)
   }
   // un modelo = un lector ya armado para un tipo de documento conocido; si ya hay uno con ese nombre se numera para no repetirlo
@@ -227,7 +231,7 @@ function ReaderCard({ form, index, reader, clientOptions, templateOptions, wareh
                       <Select options={CHECK_KINDS.map((k) => ({ value: k, label: t(`integrations.email.readers.checkKindOption.${k}`) }))} />
                     </Field>
                     <Field name={`${base}.checks.${j}.name`} label={t('integrations.email.readers.checkName', { n: j + 1 })}>
-                      <TextInput placeholder="Importes" />
+                      <TextInput placeholder={t('integrations.examples.checkName')} />
                     </Field>
                     <Field name={`${base}.checks.${j}.position`} label={t('integrations.email.readers.checkPosition', { n: j + 1 })} required help={t('integrations.email.readers.checkPositionHelp')}>
                       <TextInput inputMode="numeric" maxLength={3} />

@@ -19,6 +19,12 @@ describe('textos es/en', () => {
     expect(keys(en as Dict).sort()).toEqual([...k].sort())
     for (const key of k) expect(params(get(en as Dict, key))).toEqual(params(get(es as Dict, key)))
   })
+  it('ningún texto en inglés de más de 12 caracteres queda idéntico al español (salvo excepciones declaradas)', () => {
+    // Excepciones: texto con nombre propio o plantilla igual en ambos idiomas.
+    const SAME = new Set(['legalFooter.powered', 'newOrder.quick.summary.line'])
+    const same = keys(es as Dict).filter((k) => !SAME.has(k) && get(en as Dict, k).length > 12 && get(en as Dict, k) === get(es as Dict, k))
+    expect(same).toEqual([])
+  })
   it('sustituye parámetros, cae al español y deja ver la clave que falta', () => {
     expect(translate('es', 'home.greeting', { name: 'Ana' })).toBe('Hola, Ana')
     expect(translate('en', 'home.greeting', { name: 'Ana' })).toBe('Hello, Ana')

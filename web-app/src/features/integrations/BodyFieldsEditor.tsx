@@ -33,7 +33,7 @@ export function BodyFieldsEditor({ form, base, error }: { form: UseFormReturn<In
             )}
             {kind === 'REGEX' && (
               <Field name={`${base}.${i}.pattern`} label={t('integrations.email.pattern', { n: i + 1 })} required help={t('integrations.email.patternHelp')}>
-                <TextInput placeholder="Pueblo:\s*(\w+)" />
+                <TextInput placeholder={t('integrations.examples.pattern')} />
               </Field>
             )}
             {kind === 'BLOCK' && (

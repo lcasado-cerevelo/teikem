@@ -50,7 +50,7 @@ export function FormatSection({ form }: { form: UseFormReturn<IntegrationValues>
           <p className="help">{t(`integrations.format.pathHelp.${kind}`)}</p>
           <div className="r2">
             <Field name="format.recordsPath" label={t('integrations.format.recordsPath')} required help={t('integrations.format.recordsPathHelp')}>
-              <TextInput placeholder={kind === 'XML' ? '$.Pedidos.Orden[*]' : '$.orders[*]'} autoComplete="off" />
+              <TextInput placeholder={kind === 'XML' ? t('integrations.examples.recordsPathXml') : '$.orders[*]'} autoComplete="off" />
             </Field>
             <Field name="format.linesPath" label={t('integrations.format.linesPath')} help={t('integrations.format.linesPathHelp')}>
               <TextInput placeholder={kind === 'XML' ? '@.Linea[*]' : '@.lines[*]'} autoComplete="off" />

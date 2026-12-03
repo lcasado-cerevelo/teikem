@@ -1,6 +1,9 @@
 {
   "common": {
+    "keypadBackspace": "Borrar",
+    "pinProgress": "{filled} de {length} dígitos",
     "loading": "Cargando…",
+    "testEnvironment": "{env} · AMBIENTE DE PRUEBAS",
     "cancel": "Cancelar",
     "confirm": "Confirmar",
     "retry": "Reintentar",

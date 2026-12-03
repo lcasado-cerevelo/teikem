@@ -223,4 +223,6 @@ async function main() {
   await browser.close()
   server.close()
 }
-main().catch((e) => { console.error(e); process.exit(1) })
+// Q5 (barrido en inglés): el recorrido de web-app/e2e reutiliza el API simulado sin correr la verificación visual.
+module.exports = { api }
+if (require.main === module) main().catch((e) => { console.error(e); process.exit(1) })

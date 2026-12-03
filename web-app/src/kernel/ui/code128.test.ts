@@ -2,6 +2,7 @@
 // verificador módulo 103, parada y barras. Los vectores se validaron fuera del repo decodificando las imágenes con
 // zxing-cpp y comparando la tabla con python-barcode (ver docs/frontend/loteF14-decisiones.md); aquí quedan fijos.
 import { describe, expect, it } from 'vitest'
+import { setLang } from '../i18n/i18n'
 import {
   CODE128,
   CODE128_PATTERNS,
@@ -105,7 +106,13 @@ describe('code128 · caracteres admitidos', () => {
     expect(isCode128Encodable('')).toBe(false)
     expect(isCode128Encodable('CAFÉ-01')).toBe(false)
     expect(code128Unsupported('AÑO-Ñ1\tx📦')).toEqual(['Ñ', '\t', '📦'])
+    setLang('es')
     expect(() => encodeCode128('')).toThrow(/vacío/)
     expect(() => encodeCode128('CAFÉ')).toThrow(/É/)
+    // el mensaje sale en el idioma de la pantalla (F8)
+    setLang('en')
+    expect(() => encodeCode128('')).toThrow('Code 128: empty value.')
+    expect(() => encodeCode128('CAFÉ')).toThrow('Code 128: unsupported characters: É')
+    setLang('es')
   })
 })

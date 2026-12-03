@@ -1,5 +1,7 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native'
 
+import { useT } from '../i18n/useT'
+
 import { colors, radius, spacing, touchTarget } from './theme'
 
 export interface NumericKeypadProps {
@@ -20,6 +22,7 @@ const KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '', '0', '⌫']
 /** Teclado numérico grande para el PIN (docs/mobile/app-almacen-plan.md §1: "PIN de 4 a 6 dígitos"). Sin teclado del
  *  sistema: así el mismo gesto sirve con o sin pantalla táctil grande y no se confunde con DataWedge. */
 export function NumericKeypad({ value, onChange, maxLength, keySize = KEY_SIZE }: NumericKeypadProps) {
+  const { t } = useT()
   const size = Math.max(keySize, touchTarget)
   // teclas más chicas, también menos espacio entre ellas
   const gap = size < KEY_SIZE ? spacing.sm : spacing.md
@@ -38,7 +41,7 @@ export function NumericKeypad({ value, onChange, maxLength, keySize = KEY_SIZE }
         <Pressable
           key={key || `blank-${i}`}
           accessibilityRole={key ? 'button' : undefined}
-          accessibilityLabel={key === '⌫' ? 'Borrar' : key || undefined}
+          accessibilityLabel={key === '⌫' ? t('common.keypadBackspace') : key || undefined}
           disabled={key === ''}
           onPress={() => press(key)}
           style={({ pressed }) => [styles.key, { width: size, height: size }, key === '' && styles.blank, pressed && styles.keyPressed]}
@@ -57,8 +60,9 @@ export interface PinDotsProps {
 
 /** Puntos de progreso del PIN (nunca muestra los dígitos, ni siquiera en claro). */
 export function PinDots({ length, filled }: PinDotsProps) {
+  const { t } = useT()
   return (
-    <View style={styles.dotsRow} accessibilityLabel={`${filled} de ${length} dígitos`}>
+    <View style={styles.dotsRow} accessibilityLabel={t('common.pinProgress', { filled, length })}>
       {Array.from({ length }).map((_, i) => (
         <View key={i} style={[styles.dot, i < filled && styles.dotFilled]} />
       ))}

@@ -85,7 +85,7 @@ export function EmailSection({ form, hasSavedPassword, clientOptions, templateOp
             <Select options={opOptions} />
           </Field>
           <Field name="email.subjectValue" label={t('integrations.email.subject')} help={t('integrations.email.subjectHelp')}>
-            <TextInput placeholder="PR Orden" />
+            <TextInput placeholder={t('integrations.examples.subject')} />
           </Field>
         </div>
         <Field name="email.allowedSenders" label={t('integrations.email.senders')} help={t('integrations.email.sendersHelp')}>
@@ -104,7 +104,7 @@ export function EmailSection({ form, hasSavedPassword, clientOptions, templateOp
               <Select options={opOptions} />
             </Field>
             <Field name="email.attachmentNameValue" label={t('integrations.email.nameValue')} required>
-              <TextInput placeholder="ordenes-*.csv" />
+              <TextInput placeholder={t('integrations.examples.attachmentName')} />
             </Field>
           </div>
         )}

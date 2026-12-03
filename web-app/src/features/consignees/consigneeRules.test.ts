@@ -368,6 +368,9 @@ describe('mapeo de consignatarios (Lote F-B2)', () => {
     tooManyParts: (f: string) => `El campo ${f} admite a lo sumo 5 columnas unidas.`,
     noDefault: (f: string) => `El campo ${f} no admite valor por defecto.`,
     defaultValueRequired: (f: string) => `Escriba el valor por defecto de ${f}.`,
+    conditionColumn: 'Escoja la columna de la condición.',
+    conditionValue: 'La condición «igual a» o «contiene» necesita un valor.',
+    unreachable: (n: number) => `La variante ${n} no tiene condición y deja sin uso a las que le siguen.`,
   }
   const FIELDS2: ImportField[] = ['code', 'name', 'line1', 'city', 'country', 'contactName'].map((field) => ({ field, required: false, defaultAllowed: !['code', 'name', 'line1'].includes(field) }))
   const cols = (...fields: string[][]) => fields.map((f) => ({ fields: f.map((field) => ({ field })) }))

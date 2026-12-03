@@ -14714,3 +14714,31 @@ Its version in `docs/manual/en` is missing or the indexes need regenerating. In 
 
 **A question of the English FAQ does not come up as a Kemi option.**
 For Kemi, a question is a line that is **entirely in bold and alone**. If after closing the bold there is a gloss (for example “(the pattern is required)”), that question is not recognized. Today this happens with 9 questions of the “Batches 250 to 253” section of the English FAQ (its index has 3373 FAQ entries and the Spanish one 3382: 8 new questions from this section in each, so the difference of 9 stays the same). It is recorded as pending in [mensajes-f7-decisiones.md](../../mensajes-f7-decisiones.md).
+
+## Bilingual messages (F8)
+
+Language parity of the screens ([chapter 66](66-paridad-de-idiomas-del-frontend.md)). There are no new error messages or HTTP codes: the phase adds no endpoints, everything happens in the code of the screens and in their tests.
+
+**I switched the screen to English and I see a text in Spanish. Is it a bug?**
+It depends on which text it is. **Company data** (names of clients, products, warehouses, whatever a person typed) is shown as it was stored. The name of the language (“Español”) is written in Spanish in both interfaces. Any other interface text that comes out in Spanish with the screen in English is a gap: tell support with the screen and the text.
+
+**The parity test says a key is missing from `en.json` (or from `es.json`).**
+The key was added in only one language. Add it in the one that is missing, with the same placeholders (`{name}`; in the mobile app `{{name}}`).
+
+**The test says an English text is identical to the Spanish one.**
+The English was left untranslated. Translate it. Only if the text is truly written the same in both languages (only placeholders, a proper name, a common-use term) is it added to the test's exceptions list, with its reason.
+
+**The literals scanner reports a file and a text in Spanish.**
+That text is written directly in the code. Move it to the dictionary with `t('key')` in both languages. If it is stored data, a proper name or a mirror of the server validator, declare the exception in the test with its reason.
+
+**The test says an exception “is no longer needed”.**
+The exceptions list watches itself: remove the old entry.
+
+**Were the headers of the export templates and the outgoing integrations translated?**
+No. They are defined by whoever configures the template and are a contract with third parties (for example QuickBooks or other systems): they are not changed or translated.
+
+**Do texts that were already stored change language?**
+What the person typed, or what was stored before, is shown as it was. Phase F8 only covers the texts that the screen itself writes.
+
+**I wrote a new text with `t('key')` and the screen shows the key.**
+The key is missing from the dictionary of the screen language. With the parity test running this should not reach production: run the tests of your app (chapter 66, section 2).

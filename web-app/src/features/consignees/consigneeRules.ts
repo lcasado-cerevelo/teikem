@@ -614,11 +614,11 @@ export interface ConsigneeTemplateMessages {
   noDefault: (field: string) => string
   defaultValueRequired: (field: string) => string
   /** Lote F-B3 (variantes): columna de la condición sin escoger. */
-  conditionColumn?: string
+  conditionColumn: string
   /** Lote F-B3: «igual a» / «contiene» sin valor. */
-  conditionValue?: string
+  conditionValue: string
   /** Lote F-B3: variante sin condición que no es la última (n = 1…). */
-  unreachable?: (n: number) => string
+  unreachable: (n: number) => string
 }
 
 /** Columnas (1..n) de cada campo, en orden de posición y en el orden en que aparece el campo. */
@@ -847,14 +847,14 @@ export function variantIssues(
   list.forEach((variant, k) => {
     const base = variantPath(k)
     variant.conditions.forEach((c, j) => {
-      if (!c.position) issues.push({ path: `${base}conditions.${j}.position`, message: m.conditionColumn ?? 'La posición debe ser 1 o mayor.' })
+      if (!c.position) issues.push({ path: `${base}conditions.${j}.position`, message: m.conditionColumn })
       if (conditionNeedsValue(c.operator) && !c.value.trim())
-        issues.push({ path: `${base}conditions.${j}.value`, message: m.conditionValue ?? 'La condición «igual a» o «contiene» necesita un valor.' })
+        issues.push({ path: `${base}conditions.${j}.value`, message: m.conditionValue })
     })
     if (variant.conditions.length === 0 && k < list.length - 1)
       issues.push({
         path: `${base}conditions`,
-        message: m.unreachable?.(k + 1) ?? `La variante ${k + 1} no tiene condición y deja sin uso a las que le siguen; póngala al final o agréguele una condición.`,
+        message: m.unreachable(k + 1),
       })
     if (k > 0)
       for (const issue of consigneeTemplateIssues({ columns: variant.columns, defaults: v.defaults }, fields, m))

@@ -65,7 +65,7 @@ export function OutputSection({ form, connector, options, hasSavedSecret, onPrev
         </div>
         {connector !== 'HTTP' && (
           <Field name="output.fileName" label={t('integrations.out.fileName')} help={t('integrations.out.fileNameHelp')}>
-            <TextInput maxLength={120} placeholder={entity ? 'productos-{date}-{time}.{ext}' : 'ordenes-{date}-{time}.{ext}'} autoComplete="off" />
+            <TextInput maxLength={120} placeholder={t(entity ? 'integrations.examples.outFileProducts' : 'integrations.examples.outFileOrders')} autoComplete="off" />
           </Field>
         )}
         {entity ? (
@@ -113,7 +113,7 @@ export function OutputSection({ form, connector, options, hasSavedSecret, onPrev
           <legend>{t('integrations.out.http.section')}</legend>
           <p className="help">{t('integrations.out.http.sectionHelp')}</p>
           <Field name="output.http.url" label={t('integrations.out.http.url')} required help={t('integrations.out.http.urlHelp')}>
-            <TextInput maxLength={500} placeholder="https://sistema.cliente.com/api/entregas" autoComplete="off" />
+            <TextInput maxLength={500} placeholder={t('integrations.examples.httpUrl')} autoComplete="off" />
           </Field>
           <div className="r2">
             <Field name="output.http.method" label={t('integrations.out.http.method')}>

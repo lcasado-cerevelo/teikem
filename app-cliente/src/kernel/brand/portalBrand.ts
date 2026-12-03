@@ -6,6 +6,7 @@ import { Platform } from 'react-native'
 import { api, unwrap } from '../api/client'
 import { setBrand } from '../ui/theme'
 import { parseBranding } from '../ui/brandTheme'
+import { t } from '../i18n/i18n'
 import { rememberLastTenant } from './publicBrand'
 
 export interface PortalBrandInfo {
@@ -40,7 +41,7 @@ function blobToDataUri(blob: Blob): Promise<string> {
   return new Promise((resolve, reject) => {
     const r = new FileReader()
     r.onload = () => resolve(String(r.result))
-    r.onerror = () => reject(new Error('No se pudo leer el logo.'))
+    r.onerror = () => reject(new Error(t('runtime.logoRead')))
     r.readAsDataURL(blob)
   })
 }

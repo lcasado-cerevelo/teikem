@@ -17,7 +17,7 @@ The rule is the usual one: **who is going to read this?** It is read by **anothe
 
 > **What did not change.** There are no new permissions, modules or statuses, and no new endpoints: `POST /api/v1/announcements` and `GET /api/v1/announcements` gained optional fields. Notices sent before this phase are **not migrated**: they stay without an English version and look as always. The automatic notices from the rules (chapter [14](14-avisos.md)) were already bilingual and do not change.
 
-> **What is not in this phase.** Kemi and the FAQ in English (F7) and the es/en parity of the screens (F8). See «What is left out» in [mensajes-f6-decisiones.md](../../mensajes-f6-decisiones.md) (Spanish).
+> **What is not in this phase.** Kemi and the FAQ in English were done in phase F7 ([chapter 65](65-kemi-y-faq-en-ingles.md)) and the es/en parity of the screens in phase F8 ([chapter 66](66-paridad-de-idiomas-del-frontend.md)). See «What is left out» in [mensajes-f6-decisiones.md](../../mensajes-f6-decisiones.md) (Spanish).
 
 Menu and button names are quoted as seen by whoever has the interface in English. The [FAQ](faq.md#bilingual-messages-f6) has the questions of this chapter. Decisions and tests of the batch: [mensajes-f6-decisiones.md](../../mensajes-f6-decisiones.md) (Spanish). How the language of a request is resolved: [chapter 59](59-idioma-de-los-mensajes.md). Each person's saved language: [chapter 60](60-idioma-preferido.md).
 

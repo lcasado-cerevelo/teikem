@@ -24,8 +24,6 @@ export const PORTAL_NAME_MAX = 150
 /** Estatus (PortalUserStatuses): INVITED → ACTIVE; SUSPENDED lateral; DISABLED terminal (baja definitiva). */
 export const PortalStatus = { Invited: 'INVITED', Active: 'ACTIVE', Suspended: 'SUSPENDED', Disabled: 'DISABLED' } as const
 
-/** Mensaje del 409 del cliente dado de baja (D39), por si hay que mostrarlo antes de que el servidor responda. */
-export const CLIENT_INACTIVE_MESSAGE = 'El cliente está dado de baja; solo se consulta su historial.'
 
 export interface InviteValues {
   email: string

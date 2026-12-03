@@ -4,6 +4,7 @@
 import Constants from 'expo-constants'
 import { StyleSheet, Text, View } from 'react-native'
 
+import { useT } from '../i18n/useT'
 import { colors } from './theme'
 
 /** Etiqueta del ambiente de pruebas de esta compilación ('STAGING' o 'TEST'); null en producción y en desarrollo. */
@@ -17,11 +18,12 @@ export function isStagingBuild(): boolean {
 }
 
 export function EnvironmentBanner() {
+  const { t } = useT()
   const label = environmentLabel()
   if (!label) return null
   return (
     <View style={styles.bar} testID="environment-banner" accessibilityRole="alert">
-      <Text style={styles.text}>{label} · AMBIENTE DE PRUEBAS</Text>
+      <Text style={styles.text}>{t('common.testEnvironment', { env: label })}</Text>
     </View>
   )
 }

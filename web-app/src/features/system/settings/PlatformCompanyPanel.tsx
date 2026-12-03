@@ -38,10 +38,10 @@ export function PlatformCompanyPanel({ settings }: { settings: TenantSettingsDto
       >
         <div className="r2">
           <Field name="customDomain" label={t('system.settings.company.domain')} help={t('system.settings.company.domainHelp')}>
-            <TextInput maxLength={253} className="mono" placeholder="logistica.miempresa.com" autoCapitalize="none" />
+            <TextInput maxLength={253} className="mono" placeholder={t('system.settings.company.domainPlaceholder')} autoCapitalize="none" />
           </Field>
           <Field name="subdomain" label={t('system.settings.company.subdomain')} help={t('system.settings.company.subdomainHelp')}>
-            <TextInput maxLength={63} className="mono" placeholder="miempresa" autoCapitalize="none" />
+            <TextInput maxLength={63} className="mono" placeholder={t('system.settings.company.subdomainPlaceholder')} autoCapitalize="none" />
           </Field>
         </div>
         <div className="set-actions">

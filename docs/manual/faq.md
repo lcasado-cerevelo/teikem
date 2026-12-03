@@ -14558,3 +14558,31 @@ Falta su versión en `docs/manual/en` o falta regenerar los índices. En `web-ap
 
 **Una pregunta de la FAQ en inglés no sale como opción de Kemi.**
 Para Kemi, una pregunta es una línea que está **entera en negritas y sola**. Si después de cerrar las negritas hay una glosa (por ejemplo «(the pattern is required)»), esa pregunta no se reconoce. Hoy esto pasa con 9 preguntas de la sección «Batches 250 to 253» de la FAQ en inglés (su índice tiene 3373 entradas de FAQ y el español 3382: 8 preguntas nuevas de esta sección en cada uno, así que la diferencia de 9 sigue igual). Está anotado como pendiente en [mensajes-f7-decisiones.md](../mensajes-f7-decisiones.md).
+
+## Mensajes bilingües (F8)
+
+Paridad de idiomas de las pantallas ([capítulo 66](66-paridad-de-idiomas-del-frontend.md)). No hay mensajes de error nuevos ni códigos HTTP nuevos: la fase no agrega endpoints, todo ocurre en el código de las pantallas y en sus pruebas.
+
+**Cambié la pantalla a inglés y veo un texto en español. ¿Es un error?**
+Depende de qué texto sea. Los **datos de la compañía** (nombres de clientes, productos, almacenes, lo que una persona escribió) se muestran como se guardaron. El nombre del idioma («Español») se escribe en español en las dos interfaces. Cualquier otro texto de la interfaz que salga en español con la pantalla en inglés es un hueco: avise a soporte con la pantalla y el texto.
+
+**La prueba de paridad dice que una clave falta en `en.json` (o en `es.json`).**
+Se agregó la clave en un solo idioma. Agréguela en el que falta, con los mismos marcadores (`{nombre}`; en la app móvil `{{nombre}}`).
+
+**La prueba dice que un texto en inglés es idéntico al español.**
+El inglés se dejó sin traducir. Tradúzcalo. Solo si el texto se escribe de verdad igual en los dos idiomas (solo marcadores, un nombre propio, un término de uso común) se agrega a la lista de excepciones de la prueba, con su porqué.
+
+**El escáner de literales reporta un archivo y un texto en español.**
+Ese texto está escrito directo en el código. Páselo al diccionario con `t('clave')` en los dos idiomas. Si es un dato que se guarda, un nombre propio o un espejo del validador del servidor, declare la excepción en la prueba con su porqué.
+
+**La prueba dice que una excepción «ya no hace falta».**
+La lista de excepciones se vigila sola: quite la entrada vieja.
+
+**¿Se tradujeron los encabezados de las plantillas de exportación y de las integraciones de salida?**
+No. Los define quien configura la plantilla y son un contrato con terceros (por ejemplo QuickBooks u otros sistemas): no se cambian ni se traducen.
+
+**¿Los textos que ya estaban guardados cambian de idioma?**
+Lo que la persona escribió o lo que se guardó antes se muestra como estaba. La fase F8 solo cubre los textos que la propia pantalla escribe.
+
+**Escribí un texto nuevo con `t('clave')` y la pantalla muestra la clave.**
+Falta la clave en el diccionario del idioma de la pantalla. Con la prueba de paridad corriendo, esto no debería llegar a producción: corra las pruebas de su app (capítulo 66, sección 2).

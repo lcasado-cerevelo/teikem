@@ -901,5 +901,15 @@
     "doneTitle": "Password changed",
     "done": "Done. You can now sign in with your new password. For security, this computer will be confirmed again next time.",
     "goLogin": "Go to sign in"
+  },
+  "runtime": {
+    "noChallenge": "There is no pending verification step.",
+    "noTokens": "The sign-in response had no tokens.",
+    "noSession": "There is no session.",
+    "logoRead": "The logo could not be read.",
+    "cannotShare": "This device cannot share files.",
+    "shareWebOnly": "Sharing files only exists in the installed app.",
+    "recoveryTitle": "Teikem — recovery codes",
+    "recoveryGenerated": "Generated: {date}"
   }
 }
