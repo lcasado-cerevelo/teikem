@@ -28,7 +28,7 @@ namespace Teikem.Infrastructure.Services;
 ///    (PulsePanelSetting propio + UserAnalyticsPreference.PulseSortOrder/ShowInPulse).
 /// </summary>
 public sealed class AnalyticsService(TeikemDbContext db, ITenantContext tenant, ILookupCache lookups, IDataSourceRegistry registry, AnalyticsEngine engine, PermissionService permissions,
-    ModuleService modules, ITenantClock? clock = null)
+    ModuleService modules, ITenantClock? clock = null, IMessageLocalizer? localizer = null)
 {
     /// <summary>Lote 15: reloj de la compañía; los rangos (LAST7, LAST30, THIS_MONTH, CUSTOM) son días LOCALES (hora de Puerto Rico).</summary>
     private readonly ITenantClock _clock = clock ?? TenantClock.Default;
@@ -404,7 +404,9 @@ public sealed class AnalyticsService(TeikemDbContext db, ITenantContext tenant, 
             CanEdit(r.IsSystem, r.OwnerUserId) || r.Shares.Any(s => s.CanEdit && s.UserId == tenant.UserId),
             AnalyticsEngine.ParseStringList(r.SecondaryJson), AnalyticsEngine.ParseStringList(r.ColumnsJson), r.FilterJson, r.SortJson, r.GroupJson,
             chartType, r.ScheduleCron, r.DeliveryEmails, r.Shares.Select(s => new ShareDto(s.UserId, s.RoleId, s.CanEdit)).ToList(), r.IsActive,
-            r.DeliveryRangeMode, r.LastDeliveryUtc, r.LastDeliveryStatus, r.LastDeliveryMessage);
+            r.DeliveryRangeMode, r.LastDeliveryUtc, r.LastDeliveryStatus,
+            // Mensajes bilingües F3 (G1): el resultado del último envío se guarda en español y se muestra en el idioma de quien lo ve
+            ReportDeliveryDisplay.Localize(r.LastDeliveryMessage, tenant.Lang, localizer));
     }
 
     private void EnsureEditable(bool isSystem, int? ownerUserId, bool sharedWithEdit)

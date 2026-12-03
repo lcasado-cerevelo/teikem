@@ -13,6 +13,7 @@ using Teikem.Infrastructure.Clients;
 using Teikem.Infrastructure.Contracts;
 using Teikem.Infrastructure.Exceptions;
 using Teikem.Infrastructure.Integrations;
+using Teikem.Infrastructure.Localization;
 using Teikem.Infrastructure.Persistence;
 using Teikem.Infrastructure.Security;
 
@@ -24,7 +25,8 @@ namespace Teikem.Infrastructure.Services;
 /// </summary>
 public sealed class IntegrationService(
     TeikemDbContext db, ITenantContext tenant, UserManager<ApplicationUser> users, PermissionService permissions, ModuleService modules, ILookupCache lookups,
-    ImportTemplateService templates, IntegrationNotifier notifier, ISecretProtector protector, IMailboxReader mailbox, IRemoteFileClient remote, Microsoft.Extensions.Options.IOptions<WebhookOptions> webhookOptions)
+    ImportTemplateService templates, IntegrationNotifier notifier, ISecretProtector protector, IMailboxReader mailbox, IRemoteFileClient remote, Microsoft.Extensions.Options.IOptions<WebhookOptions> webhookOptions,
+    IMessageLocalizer? localizer = null)
 {
     public const string NotFoundLabel = "Integración";
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
@@ -100,7 +102,7 @@ public sealed class IntegrationService(
                 r.ImportTemplate?.PublicId, r.ImportTemplate?.Name, r.ScheduleKind, r.IntervalSeconds, r.NextRunUtc, ParseStrings(r.ScopesJson),
                 r.ServiceUserId is int sid && people.TryGetValue(sid, out var su) ? su.FullName : null,
                 ParseIds(r.NotifyUserIdsJson).Where(people.ContainsKey).Select(id => new IntegrationNotifyUserDto(id, people[id].FullName ?? people[id].Email ?? "", people[id].Email)).ToList(),
-                r.RetentionDays, r.IsActive, r.LastStartedUtc, r.LastFinishedUtc, r.LastStatus, r.LastMessage, pending.GetValueOrDefault(r.IntegrationId), r.CreatedAtUtc,
+                r.RetentionDays, r.IsActive, r.LastStartedUtc, r.LastFinishedUtc, r.LastStatus, localizer.Show(r.LastMessage, tenant.Lang), pending.GetValueOrDefault(r.IntegrationId), r.CreatedAtUtc,
                 r.ConnectorKind == IntegrationConnectorKinds.Email ? ParseEmail(r.ConnectorConfigJson) : null, r.ConnectorKind == IntegrationConnectorKinds.Email && r.SecretEnc is not null,
                 IntegrationConnectorKinds.IsRemote(r.ConnectorKind) ? ParseRemote(r.ConnectorConfigJson) : null, IntegrationConnectorKinds.IsRemote(r.ConnectorKind) && r.SecretEnc is not null, ParseFormat(r.FormatJson),
                 r.Direction == IntegrationDirections.Outbound ? ParseOutput(r) : null, r.ConnectorKind == IntegrationConnectorKinds.Http && r.SecretEnc is not null, r.EntityKind);
@@ -560,8 +562,8 @@ public sealed class IntegrationService(
         var userIds = runs.Where(r => r.TriggeredByUserId != null).Select(r => r.TriggeredByUserId!.Value).Distinct().ToList();
         var names = await db.Users.AsNoTracking().Where(u => userIds.Contains(u.Id)).Select(u => new { u.Id, u.FullName, u.Email }).ToDictionaryAsync(u => u.Id, u => u.FullName ?? u.Email, ct);
         return runs.Select(r => new IntegrationRunDto(r.IntegrationRunId, integration.PublicId, integration.Name, r.StartedUtc, r.FinishedUtc, r.Status, r.TriggeredBy,
-            r.TriggeredByUserId is int u && names.TryGetValue(u, out var n) ? n : null, r.FilesRead, r.OrdersCreated, r.Rejected, r.Message,
-            files.Where(f => f.IntegrationRunId == r.IntegrationRunId).Select(f => new IntegrationFileDto(f.IntegrationFileLogId, f.FileName, f.Result, f.SizeBytes, f.OrdersCreated, f.Rejected, f.Message, f.ProcessedUtc, f.OcrConfidence, f.ReadDoubtful)).ToList())).ToList();
+            r.TriggeredByUserId is int u && names.TryGetValue(u, out var n) ? n : null, r.FilesRead, r.OrdersCreated, r.Rejected, localizer.Show(r.Message, tenant.Lang),
+            files.Where(f => f.IntegrationRunId == r.IntegrationRunId).Select(f => new IntegrationFileDto(f.IntegrationFileLogId, f.FileName, f.Result, f.SizeBytes, f.OrdersCreated, f.Rejected, localizer.Show(f.Message, tenant.Lang), f.ProcessedUtc, f.OcrConfidence, f.ReadDoubtful)).ToList())).ToList();
     }
 
     // ---------------------------------------------------------------- cuenta de servicio

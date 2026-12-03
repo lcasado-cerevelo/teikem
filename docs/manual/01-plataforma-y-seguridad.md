@@ -765,7 +765,7 @@ Una vista propia (no de sistema) se puede **programar** para que llegue por corr
 | Programación y destinatarios | Van juntos: no hay una sin la otra. | 400 `Una programación necesita al menos un correo destinatario.` · 400 `Los correos destinatarios necesitan una programación.` |
 | Período (`deliveryRangeMode`) | Últimos 7 días (por omisión), Últimos 30 días, Este mes o Todo el historial. | 400 `El período del informe enviado debe ser Últimos 7 días, Últimos 30 días, Este mes o Todo.` |
 
-**Cómo se envía.** El trabajo programado `REPORT_DELIVERY` (Sistema → Trabajos programados, cada 5 minutos, activo por omisión) revisa las vistas con programación. Cuando pasa la hora de una vista, la **corre como su dueño** —con los permisos, la visibilidad y el alcance de datos de almacenes y clientes del dueño— y manda a cada destinatario un correo con título `{Compañía} · {Vista} · {fecha}`, el período, la tabla (hasta **200 filas**, con una nota si hay más) y la fila de totales. Una vista se envía **una vez por ocurrencia**: si el servidor estuvo apagado y se perdieron varias, sale una sola con los datos de ahora. Al guardar o cambiar la programación, el contador empieza ese momento (no se dispara una hora que ya pasó).
+**Cómo se envía.** El trabajo programado `REPORT_DELIVERY` (Sistema → Trabajos programados, cada 5 minutos, activo por omisión) revisa las vistas con programación. Cuando pasa la hora de una vista, la **corre como su dueño** —con los permisos, la visibilidad y el alcance de datos de almacenes y clientes del dueño— y manda a cada destinatario un correo con título `{Compañía} · {Vista} · {fecha}`, el período, la tabla (hasta **200 filas**, con una nota si hay más) y la fila de totales. Una vista se envía **una vez por ocurrencia**: si el servidor estuvo apagado y se perdieron varias, sale una sola con los datos de ahora. **Idioma (F3):** cada destinatario recibe el correo en el idioma de su usuario (si su correo es el de alguien con usuario en Teikem) y un correo suelto, en el del dueño de la vista; ver el [capítulo 61](61-informes-csv-y-resultados-bilingues.md). Al guardar o cambiar la programación, el contador empieza ese momento (no se dispara una hora que ya pasó).
 
 **Resultado.** Cada vista guarda su último envío: **Enviado** (a cuántos y cuántas filas), **Omitido** (el correo no está configurado en la plataforma, o el dueño ya no está activo) o **Con error** (a quiénes no se pudo enviar, o por qué no se pudo correr). Se ve en el mismo bloque. Una vista que falla no impide las demás.
 
@@ -823,7 +823,7 @@ Cómo se usa:
 - `GET /api/v1/audit/changes?entityType=&entityId=&userId=&from=&to=&skip=&take=`
 - `GET /api/v1/audit/security-events?eventType=&userId=&from=&to=&skip=&take=`
 - `GET /api/v1/audit/activity?kind=all|changes|security&text=&from=&to=&skip=&take=`
-- `GET /api/v1/audit/activity/export.csv` (mismos filtros) — descarga `actividad-YYYYMMDD-HHmm.csv`
+- `GET /api/v1/audit/activity/export.csv` (mismos filtros) — descarga `actividad-YYYYMMDD-HHmm.csv` (con la pantalla en inglés, `activity-YYYYMMDD-HHmm.csv`; ver abajo)
 
 Cada fila de cambio trae `correlationId`: el mismo valor que trajo la cabecera `X-Correlation-Id` de la
 llamada que produjo el cambio, útil para reconstruir "qué pasó en esa petición".
@@ -861,8 +861,12 @@ Lote F10 — la vista "Actividad" (`GET /api/v1/audit/activity`), que usa la pan
   cambio). `/audit/changes` trae `actionCode` y `/audit/security-events` trae `eventTypeCode` y `outcomeCode`. La pantalla
   marca "Alerta" un evento fallido o bloqueado, un permiso denegado o un bloqueo de cuenta; "Evento" el resto; "Cambio" la
   bitácora de cambios.
-- `export.csv` del servidor no cambia (hasta 2000 filas, columnas `Cuando,Tipo,Usuario,Detalle,IP,Correlacion`); la pantalla
+- `export.csv` del servidor: hasta 2000 filas, columnas `Cuando,Tipo,Usuario,Detalle,IP,Correlacion`; la pantalla
   exporta su propio CSV con lo filtrado (ver el capítulo de pantallas F10).
+- **Idioma del `export.csv` (mensajes bilingües F3, 2026-12-02):** lo baja quien hace la petición, así que sale en el idioma de su
+  pantalla (`X-Lang`, `?lang=` o `Accept-Language`). En español, como siempre; en inglés, encabezados `When,Type,User,Detail,IP,Correlation`,
+  archivo `activity-YYYYMMDD-HHmm.csv` y el tipo de registro «Change»/«Security» (en español «Cambio»/«Seguridad»; antes salía el código
+  `change`/`security`). Las etiquetas de acción, entidad, evento y resultado ya salían en el idioma de la pantalla. El detalle (JSON) no se traduce.
 
 ### 9.1 Sesiones de toda la compañía (Lote F10)
 

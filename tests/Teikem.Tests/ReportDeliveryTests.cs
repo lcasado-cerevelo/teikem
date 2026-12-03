@@ -160,6 +160,7 @@ public sealed class ReportDeliveryTests
             s.AddSingleton<IDataSourceRegistry, DataSourceRegistry>();
             s.AddSingleton<AnalyticsEngine>();
             s.AddSingleton<AnalyticsService>();
+            s.AddSingleton<ILanguageResolver, Teikem.Infrastructure.Localization.LanguageResolver>();   // F3 (G1): el idioma de cada destinatario
             s.AddSingleton<ReportDeliveryService>();
         });
         f.SetModules(ModuleKeys.Billing);

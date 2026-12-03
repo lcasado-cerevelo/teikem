@@ -1,0 +1,18 @@
+{
+  "$comment": "Mensajes bilingües F3 (G1): resultado del envío de un informe programado (ReportDeliveryMessages: ReportDefinition.LastDeliveryMessage y la respuesta de «Enviar ahora») y motivos de omisión del Registro de avisos que no estaban traducidos (NotificationContextResolution.Empty en los *NoticeContent.cs). Se guardan en español y se traducen al mostrarlos. Llave = español exacto del código; {0}, {1}… = valores. Glosario: web-app/src/kernel/i18n/en.json.",
+  "El dueño del informe ya no está activo.": "The report owner is no longer active.",
+  "No se pudo correr el informe: {0}": "The report could not be run: {0}",
+  "Enviado a {0} destinatario(s) con {1} fila(s).": "Sent to {0} recipient(s) with {1} row(s).",
+  "No se pudo enviar a: {0}": "Could not send to: {0}",
+  "Manual: {0}": "Sent now: {0}",
+  "El cliente no tiene ruta de venta ni vendedor preferido con usuario activo.": "The client has no sales route or preferred seller with an active user.",
+  "La compañía no tiene encendido «Avisar al cliente» (Ajustes → Avisos de vencimiento).": "The company does not have «Notify the client» turned on (Settings → Expiry notices).",
+  "El cliente tiene apagado el aviso de documentos por vencer.": "The client has the expiring documents notice turned off.",
+  "El cliente no tiene correo principal ni contactos marcados «Recibe avisos por correo».": "The client has no main email and no contacts marked «Receives email notices».",
+  "La orden no tiene un encargado del almacén con usuario activo en la compañía.": "The order has no warehouse assignee with an active user in the company.",
+  "Quien registró la modificación ya no es una persona activa de la compañía.": "The person who registered the change is no longer an active member of the company.",
+  "La modificación se aplicó al registrarla: quien la registró ya lo sabe.": "The change was applied when it was registered: the person who registered it already knows.",
+  "La orden no tiene un vendedor con usuario activo en la compañía.": "The order has no seller with an active user in the company.",
+  "El cliente no tiene correo principal ni contactos marcados con correo.": "The client has no main email and no contacts marked with email.",
+  "Ningún cliente activo de la cadena tiene ruta de venta ni vendedor preferido con usuario activo.": "No active client of the chain has a sales route or preferred seller with an active user."
+}

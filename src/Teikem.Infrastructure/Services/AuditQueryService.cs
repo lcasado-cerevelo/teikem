@@ -3,6 +3,7 @@ using Teikem.Domain.Common;
 using Teikem.Domain.Constants;
 using Teikem.Infrastructure.Abstractions;
 using Teikem.Infrastructure.Contracts;
+using Teikem.Infrastructure.Localization;
 using Teikem.Infrastructure.Persistence;
 
 namespace Teikem.Infrastructure.Services;
@@ -214,20 +215,32 @@ public sealed class AuditQueryService(TeikemDbContext db, ITenantContext tenant,
         return items;
     }
 
-    public async Task<string> ExportActivityCsvAsync(string kind, string? text, DateTime? from, DateTime? to, CancellationToken ct)
+    /// <summary>
+    /// Mensajes bilingües F3: columnas fijas del CSV de «Actividad». Lo baja quien hace la petición: encabezados, nombre del archivo y el tipo de
+    /// registro salen en el idioma de su pantalla (TenantContext.Lang). En español quedan como siempre.
+    /// </summary>
+    public static readonly IReadOnlyList<CsvColumn> ActivityCsvColumns =
+    [
+        new("Cuando", "When"), new("Tipo", "Type"), new("Usuario", "User"), new("Detalle", "Detail"), new("IP", "IP"), new("Correlacion", "Correlation"),
+    ];
+
+    /// <summary>Etiqueta del tipo de registro de la actividad («change» / «security») en el idioma pedido.</summary>
+    public static string ActivityKindLabel(string kind, string? lang) => kind switch
+    {
+        "change" => LocalizedCsv.Pick(lang, "Cambio", "Change"),
+        "security" => LocalizedCsv.Pick(lang, "Seguridad", "Security"),
+        _ => kind,
+    };
+
+    public async Task<CsvDownload> ExportActivityCsvAsync(string kind, string? text, DateTime? from, DateTime? to, CancellationToken ct)
     {
         var page = await GetActivityAsync(kind, text, from, to, 0, 2000, ct);
+        var lang = tenant.Lang;
         var sb = new System.Text.StringBuilder();
-        sb.AppendLine("Cuando,Tipo,Usuario,Detalle,IP,Correlacion");
+        sb.AppendLine(LocalizedCsv.HeaderLine(lang, ActivityCsvColumns));
         foreach (var r in page.Items)
-            sb.AppendLine(string.Join(",", new[] { r.CreatedAtUtc.ToString("O"), r.Kind + " · " + r.Type, r.UserName, r.Detail, r.IpAddress, r.CorrelationId?.ToString() }.Select(Csv)));
-        return sb.ToString();
-    }
-
-    private static string Csv(string? v)
-    {
-        if (string.IsNullOrEmpty(v)) return "";
-        return v.Contains(',') || v.Contains('"') || v.Contains('\n') ? "\"" + v.Replace("\"", "\"\"") + "\"" : v;
+            sb.AppendLine(string.Join(",", new[] { r.CreatedAtUtc.ToString("O"), ActivityKindLabel(r.Kind, lang) + " · " + r.Type, r.UserName, r.Detail, r.IpAddress, r.CorrelationId?.ToString() }.Select(v => LocalizedCsv.Escape(v))));
+        return new CsvDownload(LocalizedCsv.FileName(lang, "actividad", "activity", DateTime.UtcNow), sb.ToString());
     }
 
     /// <summary>Nombres para los campos-llave de los detalles de una página de la bitácora (se piden todos juntos: una consulta por tipo de registro).</summary>

@@ -44,6 +44,10 @@ time and a summary or the error) and three actions: **Run now**, **Change schedu
 - **Change schedule**: *Every so often* (from 1 minute to 7 days; the interval counts from when the previous run **ends**) or
   *Every day at a time* (24 hours). On save, the next run is recalculated if the job is on.
 - **View history**: the latest runs (start, end, origin *Scheduled* or *Run now*, result and detail).
+- **Language of the summary and the error** (bilingual messages F3, 2026-12-02): the job stores them in Spanish (it runs with nobody signed
+  in); the screen and the API (`lastMessage`, `lastError` and the history) show them in the language of whoever is looking when the system
+  knows the message («3 enviados, 1 sin teléfono, 0 por reintentar.» → «3 sent, 1 without a phone, 0 to retry.»). A message the system does
+  not know (e.g. the text of an error from another program) is shown as is. What is already stored is not changed.
 
 ## 4. What happens if something fails or goes down
 

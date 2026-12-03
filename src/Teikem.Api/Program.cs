@@ -59,7 +59,8 @@ builder.Services.AddCors(o => o.AddDefaultPolicy(p => p
     // En desarrollo, la web y los portales de Expo salen en el puerto que esté libre (5173, 8081, 8083…): se acepta cualquier puerto de localhost. En producción solo lo configurado.
     .SetIsOriginAllowed(origin => (builder.Environment.IsDevelopment() && Uri.TryCreate(origin, UriKind.Absolute, out var u) && u.IsLoopback)
         || (builder.Configuration.GetSection("Cors:Origins").Get<string[]>() ?? Array.Empty<string>()).Contains(origin, StringComparer.OrdinalIgnoreCase))
-    .AllowAnyHeader().AllowAnyMethod().WithExposedHeaders(TenantContextMiddleware.CorrelationHeader, Teikem.Domain.Security.IdempotencyRules.ReplayedHeader)));
+    .AllowAnyHeader().AllowAnyMethod().WithExposedHeaders(TenantContextMiddleware.CorrelationHeader, Teikem.Domain.Security.IdempotencyRules.ReplayedHeader, "Content-Disposition")   // Content-Disposition: la web (otro origen) lee el nombre del archivo que manda el servidor en el idioma de la pantalla (mensajes bilingües F3)
+    ));
 
 // --- Autenticación JWT (access tokens cortos; el SecurityStamp invalida tokens vivos) ---
 var jwtKey = builder.Configuration["Jwt:SigningKey"] ?? throw new InvalidOperationException("Falta Jwt:SigningKey.");

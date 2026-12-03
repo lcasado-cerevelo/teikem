@@ -218,8 +218,9 @@ public sealed class IntegrationsController(IntegrationService integrations, Inte
     [HttpGet("inbox/export"), RequirePermission(PermissionCatalog.IntegrationsInbox)]
     public async Task<IActionResult> InboxExport([FromQuery] Guid? integration, CancellationToken ct)
     {
+        // Mensajes bilingües F3: encabezados, motivos y nombre del archivo en el idioma de la petición (bandeja-integraciones / integrations-inbox).
         var csv = await inbox.ExportPendingAsync(integration, ct);
-        return File(System.Text.Encoding.UTF8.GetPreamble().Concat(System.Text.Encoding.UTF8.GetBytes(csv)).ToArray(), "text/csv; charset=utf-8", "bandeja-integraciones.csv");
+        return File(Teikem.Infrastructure.Localization.LocalizedCsv.Utf8WithBom(csv.Content), "text/csv; charset=utf-8", csv.FileName);
     }
 
     /// <summary>Descarta todos los pendientes de la bandeja (de la integración dada, o de todas). Nunca borra: quedan DISCARDED con la nota. Devuelve cuántos descartó.</summary>

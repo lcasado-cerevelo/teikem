@@ -5,6 +5,7 @@ using Teikem.Infrastructure.Abstractions;
 using Teikem.Infrastructure.Contracts;
 using Teikem.Infrastructure.Exceptions;
 using Teikem.Infrastructure.Jobs;
+using Teikem.Infrastructure.Localization;
 using Teikem.Infrastructure.Persistence;
 
 namespace Teikem.Infrastructure.Services;
@@ -16,8 +17,9 @@ namespace Teikem.Infrastructure.Services;
 /// - «Ejecutar ahora» NO corre dentro de la petición: pide la corrida (ManualRequested) y el worker la toma en unos segundos
 ///   (también con el trabajo apagado). 409 si ya se está ejecutando.
 /// - Solo se ven y se tocan los trabajos que existen en esta versión del sistema (una fila huérfana se ignora).
+/// - Mensajes bilingües F3: el resultado y el error guardados (en español) se muestran en el idioma de la petición cuando el diccionario tiene su plantilla.
 /// </summary>
-public sealed class ScheduledJobService(TeikemDbContext db, ITenantContext tenant, ScheduledJobRunner runner)
+public sealed class ScheduledJobService(TeikemDbContext db, ITenantContext tenant, ScheduledJobRunner runner, IMessageLocalizer? localizer = null)
 {
     public async Task<IReadOnlyList<ScheduledJobDto>> ListAsync(CancellationToken ct)
     {
@@ -73,7 +75,7 @@ public sealed class ScheduledJobService(TeikemDbContext db, ITenantContext tenan
         take = Math.Clamp(take <= 0 ? 50 : take, 1, 100);
         var rows = await db.ScheduledJobRuns.AsNoTracking().Where(r => r.JobKey == key)
             .OrderByDescending(r => r.ScheduledJobRunId).Take(take).ToListAsync(ct);
-        return rows.Select(r => new ScheduledJobRunDto(r.ScheduledJobRunId, r.StartedUtc, r.FinishedUtc, r.Status, r.TriggeredBy, r.Message, r.Error)).ToList();
+        return rows.Select(r => new ScheduledJobRunDto(r.ScheduledJobRunId, r.StartedUtc, r.FinishedUtc, r.Status, r.TriggeredBy, localizer.Show(r.Message, tenant.Lang), localizer.Show(r.Error, tenant.Lang))).ToList();
     }
 
     private async Task<ScheduledJob> LoadAsync(string key, CancellationToken ct, bool track = true)
@@ -97,6 +99,6 @@ public sealed class ScheduledJobService(TeikemDbContext db, ITenantContext tenan
         var running = j.LockedBy is not null && j.LockedUntilUtc > DateTime.UtcNow;
         return new ScheduledJobDto(j.JobKey, def.NameEs, def.NameEn, def.DescriptionEs, def.DescriptionEn, j.IsEnabled, j.ScheduleKind,
             j.IntervalSeconds, j.DailyAt?.ToString(@"hh\:mm"), j.NextRunUtc, j.ManualRequested, j.LastStartedUtc, j.LastFinishedUtc,
-            j.LastStatus, j.LastMessage, j.LastError, j.ConsecutiveFailures, running, Convert.ToBase64String(j.RowVersion ?? Array.Empty<byte>()));
+            j.LastStatus, localizer.Show(j.LastMessage, tenant.Lang), localizer.Show(j.LastError, tenant.Lang), j.ConsecutiveFailures, running, Convert.ToBase64String(j.RowVersion ?? Array.Empty<byte>()));
     }
 }

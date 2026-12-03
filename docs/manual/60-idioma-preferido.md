@@ -10,7 +10,7 @@ Fases F2 y F2b del plan de mensajes bilingües (2026-12-02). El sistema **recuer
 
 > **Qué no cambió.** En pantalla manda siempre **lo que usted eligió en ese navegador o aparato**. Lo que el sistema recuerda no se lo cambia. Los errores del servidor ya salían en el idioma de la pantalla desde la fase F1: ver el [capítulo 59](59-idioma-de-los-mensajes.md).
 
-> **Qué no está en esta fase.** Informes programados, archivos CSV, avisos al chofer, anuncios, Kemi y los nombres sembrados de informes y roles siguen como estaban; el plan los trata en las fases F3 a F8. Los correos y avisos **ya guardados** se quedan en el idioma en que se escribieron.
+> **Qué no está en esta fase.** Avisos al chofer, anuncios, Kemi y los nombres sembrados de informes y roles siguen como estaban; el plan los trata en las fases F4 a F8. Los informes programados, los archivos CSV, los resultados de trabajos y los motivos de omisión de avisos se hicieron en la fase F3: ver el [capítulo 61](61-informes-csv-y-resultados-bilingues.md). Los correos y avisos **ya guardados** se quedan en el idioma en que se escribieron.
 
 Cada mensaje de error está en la [FAQ](faq.md#idioma-preferido-f2). Decisiones y pruebas del lote: [mensajes-f2-decisiones.md](../mensajes-f2-decisiones.md).
 

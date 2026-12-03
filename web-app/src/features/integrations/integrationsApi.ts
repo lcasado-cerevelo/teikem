@@ -2,6 +2,7 @@
 // Permisos: integrations.view / .create / .manage / .inbox. Mientras una integración corre la lista se vuelve a pedir cada 5 s.
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api, unwrap } from '../../kernel/api/client'
+import { getLang } from '../../kernel/i18n'
 import type { components } from '../../kernel/api/schema'
 
 type Schemas = components['schemas']
@@ -156,6 +157,17 @@ export function useInboxMutations() {
   }
 }
 
+/** Nombre del archivo del encabezado Content-Disposition (filename*=UTF-8''… o filename=…); null si no viene. */
+export function fileNameFromDisposition(header: string | null): string | null {
+  if (!header) return null
+  const star = /filename\*\s*=\s*(?:UTF-8|utf-8)''([^;]+)/.exec(header)
+  if (star?.[1]) {
+    try { return decodeURIComponent(star[1].trim()) } catch { /* cae al nombre simple */ }
+  }
+  const plain = /filename\s*=\s*"?([^";]+)"?/.exec(header)
+  return plain?.[1]?.trim() || null
+}
+
 /** Descarga el CSV de los pendientes (lo pide al API con la sesión y lo baja con un enlace temporal). */
 export async function downloadInboxCsv(integration: string): Promise<void> {
   const res = await api.GET('/api/v1/integrations/inbox/export', { params: { query: { integration: integration || undefined } }, parseAs: 'blob' })
@@ -163,7 +175,8 @@ export async function downloadInboxCsv(integration: string): Promise<void> {
   const url = URL.createObjectURL(res.data as Blob)
   const a = document.createElement('a')
   a.href = url
-  a.download = 'bandeja-integraciones.csv'
+  // El nombre lo manda el servidor (en el idioma de la pantalla); si no llega, uno neutro.
+  a.download = fileNameFromDisposition(res.response.headers.get('Content-Disposition')) ?? (getLang() === 'en' ? 'integrations-inbox.csv' : 'bandeja-integraciones.csv')
   a.click()
   URL.revokeObjectURL(url)
 }

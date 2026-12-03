@@ -44,6 +44,10 @@ hora y un resumen o el error) y tres acciones: **Ejecutar ahora**, **Cambiar hor
 - **Cambiar horario**: *Cada cierto tiempo* (de 1 minuto a 7 días; el intervalo se cuenta desde que **termina** la corrida anterior) o
   *Todos los días a una hora* (24 horas). Al guardar se recalcula la próxima corrida si el trabajo está encendido.
 - **Ver historial**: las últimas corridas (inicio, fin, origen *Por horario* o *Ejecutar ahora*, resultado y detalle).
+- **Idioma del resumen y del error** (mensajes bilingües F3, 2026-12-02): el trabajo los guarda en español (corre sin nadie conectado); la
+  pantalla y la API (`lastMessage`, `lastError` y el historial) los muestran en el idioma de quien mira cuando el sistema conoce el mensaje
+  («3 enviados, 1 sin teléfono, 0 por reintentar.» → «3 sent, 1 without a phone, 0 to retry.»). Un mensaje que el sistema no conoce
+  (p. ej. el texto de un error de otro programa) se muestra tal cual. Lo ya guardado no se cambia.
 
 ## 4. Qué pasa si algo falla o se cae
 

@@ -5,6 +5,7 @@ using Teikem.Domain.Integrations;
 using Teikem.Infrastructure.Abstractions;
 using Teikem.Infrastructure.Contracts;
 using Teikem.Infrastructure.Exceptions;
+using Teikem.Infrastructure.Localization;
 using Teikem.Infrastructure.Persistence;
 
 namespace Teikem.Infrastructure.Services;
@@ -14,7 +15,7 @@ namespace Teikem.Infrastructure.Services;
 /// (las mismas celdas del archivo), reprocesar (vuelve a pasar por el importador con la plantilla de la integración; si ya cuadra, nace la orden), descartar con nota y descargar en CSV.
 /// Una orden de la bandeja nunca crea una orden a medias; pasados los días de retención de la integración se purga el detalle y queda el motivo.
 /// </summary>
-public sealed class IntegrationInboxService(TeikemDbContext db, ITenantContext tenant, IntegrationRunner runner)
+public sealed class IntegrationInboxService(TeikemDbContext db, ITenantContext tenant, IntegrationRunner runner, IMessageLocalizer? localizer = null)
 {
     public const string NotFoundLabel = "Ítem de la bandeja";
     public const string NotPendingMessage = "Este ítem ya se resolvió (reprocesado o descartado).";
@@ -61,7 +62,7 @@ public sealed class IntegrationInboxService(TeikemDbContext db, ITenantContext t
             var data = withData ? IntegrationRunner.ParseData(i.DataJson) : null;
             var integration = integrations[i.IntegrationId];
             return new InboxItemDto(i.IntegrationInboxItemId, integration.PublicId, integration.Name, i.IntegrationRunId, i.IntegrationFileLogId is long f && files.TryGetValue(f, out var fn) ? fn : null,
-                i.SourceRow, i.ReferenceKey, i.Reason, i.Status, i.CreatedAtUtc, i.ResolvedAtUtc, i.ResolvedBy is int u && names.TryGetValue(u, out var n) ? n : null, i.Note, i.OrderPublicId,
+                i.SourceRow, i.ReferenceKey, localizer.Show(i.Reason, tenant.Lang) ?? i.Reason, i.Status, i.CreatedAtUtc, i.ResolvedAtUtc, i.ResolvedBy is int u && names.TryGetValue(u, out var n) ? n : null, i.Note, i.OrderPublicId,
                 !string.IsNullOrWhiteSpace(i.DataJson), data?.Header, data?.Rows);
         }).ToList();
     }
@@ -194,15 +195,24 @@ public sealed class IntegrationInboxService(TeikemDbContext db, ITenantContext t
         }
     }
 
+    /// <summary>
+    /// Mensajes bilingües F3: columnas fijas del CSV de la bandeja. Lo baja quien hace la petición: encabezados, motivos (con plantilla en el
+    /// diccionario) y nombre del archivo salen en el idioma de su pantalla. En español quedan como siempre.
+    /// </summary>
+    public static readonly IReadOnlyList<CsvColumn> PendingCsvColumns =
+    [
+        new("integracion", "integration"), new("archivo", "file"), new("fila", "row"), new("referencia", "reference"), new("motivo", "reason"), new("fecha", "date"),
+    ];
+
     /// <summary>CSV con los pendientes (integración, fila, referencia, motivo y fecha): para devolverlos al cliente.</summary>
-    public async Task<string> ExportPendingAsync(Guid? integrationPublicId, CancellationToken ct)
+    public async Task<CsvDownload> ExportPendingAsync(Guid? integrationPublicId, CancellationToken ct)
     {
         var page = await ListAsync(integrationPublicId, InboxStatuses.Pending, 0, 200, ct);
         static string Q(string? s) => "\"" + (s ?? string.Empty).Replace("\"", "\"\"") + "\"";
         var sb = new StringBuilder();
-        sb.AppendLine("integracion,archivo,fila,referencia,motivo,fecha");
+        sb.AppendLine(LocalizedCsv.HeaderLine(tenant.Lang, PendingCsvColumns));
         foreach (var i in page.Items) sb.AppendLine(string.Join(',', Q(i.IntegrationName), Q(i.FileName), i.SourceRow?.ToString() ?? "", Q(i.ReferenceKey), Q(i.Reason), i.CreatedAtUtc.ToString("yyyy-MM-dd HH:mm")));
-        return sb.ToString();
+        return new CsvDownload(LocalizedCsv.FileName(tenant.Lang, "bandeja-integraciones", "integrations-inbox"), sb.ToString());
     }
 
     /// <summary>Purga el detalle de los ítems más viejos que los días de retención de su integración (queda el motivo). Devuelve cuántos purgó.</summary>

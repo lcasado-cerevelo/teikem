@@ -14101,3 +14101,106 @@ Es lo esperado: lo toman solo las personas, choferes y clientes que se crean des
 
 **¿Cómo cambio el idioma de un chofer que no tiene usuario?**
 Todavía no hay pantalla ni endpoint: solo se da al crearlo (campo **Idioma** de «Nuevo chofer»). Si tiene usuario, manda el idioma de su usuario, que él cambia con su selector.
+
+## Mensajes bilingües (F3)
+<!-- kemi:staff -->
+
+Capítulo: [61 — Informes, CSV y resultados guardados](61-informes-csv-y-resultados-bilingues.md). El correo del informe programado, los CSV del servidor, los resultados guardados y los motivos del Registro de avisos salen en el idioma de quien los lee; lo ya guardado no se migra. Decisiones: [mensajes-f3-decisiones.md](../mensajes-f3-decisiones.md).
+
+### Informe programado por correo
+
+**Un destinatario recibió el informe en inglés y otro en español.**
+Es lo esperado: cada correo sale en el idioma de su destinatario si su correo es el de una persona con usuario en Teikem; un correo suelto recibe el idioma del dueño del informe. Una persona cambia su idioma con el selector de su pantalla (capítulo 60).
+
+**El asunto del informe no salió en inglés.**
+Es lo esperado: es `{Compañía} · {Informe} · {fecha}` y no lleva palabras del sistema. Cambian el período, el «Sí»/«Yes», el texto sin datos, la nota de filas y las etiquetas de las columnas.
+
+**¿Qué significa «Enviado a {n} destinatario(s) con {filas} fila(s).»?**
+No es un error: el informe salió a todos (`SENT`). Inglés: «Sent to {n} recipient(s) with {rows} row(s).»
+
+**¿Qué significa «El envío de correo no está configurado.»? (resultado Omitido)**
+La plataforma no tiene configurado el envío de correo, así que no salió ninguno. Pida al administrador de la plataforma que lo configure; el informe se intenta de nuevo en su siguiente ocurrencia o con **Enviar ahora**. Inglés: «Email sending is not configured.»
+
+**¿Qué significa «El dueño del informe ya no está activo.»? (resultado Omitido)**
+El informe se corre con los permisos de su dueño y ese usuario está desactivado. Reactive al dueño o guarde una copia del informe con un usuario activo. Inglés: «The report owner is no longer active.»
+
+**¿Qué significa «No se pudo correr el informe: {motivo}»? (resultado Con error)**
+El informe no se pudo armar y **no salió ningún correo**. El {motivo} dice por qué (por ejemplo, el dueño perdió el permiso de leer la fuente de datos). Corrija eso y use **Enviar ahora**. Inglés: «The report could not be run: {reason}»
+
+**¿Qué significa «No se pudo enviar a: {correos}»? (resultado Con error)**
+El informe se armó, pero a esos destinatarios no se les pudo mandar; los demás sí lo recibieron. Revise que los correos estén bien escritos y reintente con **Enviar ahora**. Inglés: «Could not send to: {emails}»
+
+**En el último envío veo «Manual: …». ¿Qué es?**
+El prefijo indica que lo mandó una persona con **Enviar ahora**, no el horario. Con la pantalla en inglés se muestra «Sent now: …».
+
+**¿Qué significa «Vista '{id}' no encontrado.»? (HTTP 404)**
+**Enviar ahora** se pidió para una vista que no existe o está desactivada. Recargue la lista de vistas. Inglés: «View '{id}' not found.»
+
+**¿Qué significa «Los informes de sistema no se programan; guarde una copia propia.»? (HTTP 400)**
+Las vistas de sistema no se envían por correo. Guarde una copia propia y programe la copia. Inglés: «System reports cannot be scheduled; save your own copy.»
+
+**¿Qué significa «No tiene permiso para enviar este informe.»? (HTTP 403)**
+Solo el dueño de la vista, o quien la tiene compartida con permiso de edición, puede usar **Enviar ahora**. Pídale al dueño que se la comparta con edición. Inglés: «You do not have permission to send this report.»
+
+**¿Qué significa «El informe no tiene dueño para correrlo.»? (HTTP 400)**
+La vista no tiene un dueño que pueda correrla. Guarde una copia propia y programe la copia. Inglés: «The report has no owner to run it.»
+
+**¿Qué significa «El informe no tiene programación ni correos destinatarios.»? (HTTP 400)**
+La vista no tiene destinatarios. Abra el bloque **Enviar por correo**, anote al menos uno y guarde antes de pulsar **Enviar ahora**. Inglés: «The report has no schedule or recipient emails.»
+
+### CSV del servidor
+
+**El CSV de Actividad ya no trae `change` o `security` en la columna Tipo.**
+Ahora trae la etiqueta en el idioma de la petición («Seguridad»/«Cambio» o «Security»/«Change»). Ajuste la lectura de la integración, o pida el archivo con `Accept-Language: es` si necesita las etiquetas en español.
+
+**¿Cómo pido el CSV de Actividad o el de la bandeja en inglés?**
+Mande `Accept-Language: en` (o `X-Lang: en`, o `?lang=en`). En español (por omisión) salen los encabezados y los nombres de archivo de siempre: `Cuando,Tipo,Usuario,Detalle,IP,Correlacion` / `actividad-AAAAMMDD-HHmm.csv` y `integracion,archivo,fila,referencia,motivo,fecha` / `bandeja-integraciones.csv`.
+
+**El botón «Exportar CSV» de Actividad no cambió.**
+Ese botón arma su propio archivo en el navegador, con el idioma de la pantalla desde antes de esta fase. El endpoint del servidor (`/api/v1/audit/activity/export.csv`) es el que cambió.
+
+### Resultados guardados y motivos del Registro de avisos
+
+**Puse la pantalla en inglés y un resultado de trabajo, de integración o de envío salió en español.**
+Es un texto que el sistema no conoce (viejo, recortado, o el error de otro programa): sale tal cual. Copie el mensaje completo, anote la pantalla y repórtelo a soporte; si es del sistema, se agrega al diccionario.
+
+**El motivo de la bandeja de integraciones sigue en español con la pantalla en inglés.**
+Si junta varios mensajes («… | Fila 3 · campo: …») o lleva el prefijo «Fila N · campo:», se muestra en español: es un límite conocido (capítulo 61, sección 3). Se corrige y reprocesa igual.
+
+**¿Qué significa «El cliente no tiene ruta de venta ni vendedor preferido con usuario activo.» en el Registro de avisos?**
+El aviso quedó «Omitido»: no había a quién mandárselo. Asigne una ruta de venta o un vendedor preferido con usuario activo al cliente, o ponga un rol fijo en la regla. Inglés: «The client has no sales route or preferred seller with an active user.»
+
+**¿Qué significa «La compañía no tiene encendido «Avisar al cliente» (Ajustes → Avisos de vencimiento).»?**
+El aviso al cliente está apagado para la compañía. Enciéndalo si lo quiere en Ajustes de la compañía → Operación → «Avisos de vencimiento» (el mensaje abrevia la ruta). Inglés: «The company does not have «Notify the client» turned on (Settings → Expiry notices).»
+
+**¿Qué significa «El cliente tiene apagado el aviso de documentos por vencer.»?**
+Ese cliente no quiere el aviso de documentos por vencer. Enciéndalo en su ficha (**Avisos al cliente** → «Documentos por vencer») si debe recibirlo. Inglés: «The client has the expiring documents notice turned off.»
+
+**¿Qué significa «El cliente no tiene correo principal ni contactos marcados «Recibe avisos por correo».»?**
+No hay a qué correo mandar el aviso. Anote el correo principal del cliente o marque un contacto con «Recibe avisos por correo». Inglés: «The client has no main email and no contacts marked «Receives email notices».»
+
+**¿Qué significa «El cliente no tiene correo principal ni contactos marcados con correo.»?**
+Igual que el anterior, para el aviso de otro evento: anote un correo principal o un contacto con correo. Inglés: «The client has no main email and no contacts marked with email.»
+
+**¿Qué significa «La orden no tiene un encargado del almacén con usuario activo en la compañía.»?**
+La orden no tiene encargado con usuario activo, así que el aviso no tuvo destinatario. Asigne un encargado activo. Inglés: «The order has no warehouse assignee with an active user in the company.»
+
+**¿Qué significa «La orden no tiene un vendedor con usuario activo en la compañía.»?**
+La orden no tiene vendedor con usuario activo. Asigne un vendedor activo a la orden. Inglés: «The order has no seller with an active user in the company.»
+
+**¿Qué significa «Quien registró la modificación ya no es una persona activa de la compañía.»?**
+Quien registró el cambio está desactivado, así que no se le avisa. No requiere acción. Inglés: «The person who registered the change is no longer an active member of the company.»
+
+**¿Qué significa «La modificación se aplicó al registrarla: quien la registró ya lo sabe.»?**
+No se avisa a quien registró el cambio cuando se aplicó en el momento. No requiere acción. Inglés: «The change was applied when it was registered: the person who registered it already knows.»
+
+**¿Qué significa «Ningún cliente activo de la cadena tiene ruta de venta ni vendedor preferido con usuario activo.»?**
+El precio especial es de una cadena y ninguno de sus clientes activos tiene a quién avisar. Asigne ruta de venta o vendedor preferido a algún cliente de la cadena. Inglés: «No active client of the chain has a sales route or preferred seller with an active user.»
+
+### Salidas de integración
+
+**La etiqueta del estatus de mi salida cambió de «Entregada» a «Delivered».**
+Es lo esperado si el idioma de la compañía es inglés: `statusLabel` (**Estatus (nombre)**) sigue al **Idioma por defecto** de la compañía; el código (`status`) no cambia. Los encabezados que usted escribió en las columnas no se tocan.
+
+**Cambié el idioma de la compañía y los envíos ya armados no cambiaron.**
+Es lo esperado: un envío guarda su contenido al armarse. Los siguientes salen con el idioma nuevo.

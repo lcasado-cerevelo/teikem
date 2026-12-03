@@ -14179,3 +14179,106 @@ That is expected: it is taken only by people, drivers and clients created afterw
 
 **How do I change the language of a driver who has no user?**
 There is no screen or endpoint yet: it is only given when creating them (**Language** field of «New driver»). If they have a user, the user's language rules, which they change with their selector.
+
+## Bilingual messages (F3)
+<!-- kemi:staff -->
+
+Chapter: [61 — Reports, CSV files and stored results](61-informes-csv-y-resultados-bilingues.md). The scheduled report email, the server CSV files, the stored results and the Notice log reasons come out in the language of whoever reads them; what is already stored is not migrated. Decisions: [mensajes-f3-decisiones.md](../../mensajes-f3-decisiones.md).
+
+### Scheduled report email
+
+**One recipient got the report in English and another in Spanish.**
+That is expected: each email comes out in its recipient's language if their email belongs to a person with a user in Teikem; a loose email gets the report owner's language. A person changes their language with the selector on their screen (chapter 60).
+
+**The report subject did not come out in English.**
+That is expected: it is `{Company} · {Report} · {date}` and carries no system words. What changes is the period, «Sí»/«Yes», the no-data text, the rows note and the column labels.
+
+**What does «Enviado a {n} destinatario(s) con {filas} fila(s).» mean?**
+It is not an error: the report went out to everyone (`SENT`). English: «Sent to {n} recipient(s) with {rows} row(s).»
+
+**What does «El envío de correo no está configurado.» mean? (Skipped result)**
+The platform has no email sending configured, so none went out. Ask the platform administrator to configure it; the report is tried again on its next occurrence or with **Send now**. English: «Email sending is not configured.»
+
+**What does «El dueño del informe ya no está activo.» mean? (Skipped result)**
+The report runs with its owner's permissions and that user is deactivated. Reactivate the owner or save a copy of the report with an active user. English: «The report owner is no longer active.»
+
+**What does «No se pudo correr el informe: {motivo}» mean? (Failed result)**
+The report could not be built and **no email went out**. The {reason} says why (for example, the owner lost the permission to read the data source). Fix that and use **Send now**. English: «The report could not be run: {reason}»
+
+**What does «No se pudo enviar a: {correos}» mean? (Failed result)**
+The report was built, but these recipients could not be reached; the others did receive it. Check that the emails are spelled correctly and retry with **Send now**. English: «Could not send to: {emails}»
+
+**In the last delivery I see «Manual: …». What is it?**
+The prefix means a person sent it with **Send now**, not the schedule. With the screen in English it is shown as «Sent now: …».
+
+**What does «Vista '{id}' no encontrado.» mean? (HTTP 404)**
+**Send now** was requested for a view that does not exist or is deactivated. Reload the list of views. English: «View '{id}' not found.»
+
+**What does «Los informes de sistema no se programan; guarde una copia propia.» mean? (HTTP 400)**
+System views are not sent by email. Save a copy of your own and schedule the copy. English: «System reports cannot be scheduled; save your own copy.»
+
+**What does «No tiene permiso para enviar este informe.» mean? (HTTP 403)**
+Only the owner of the view, or someone who has it shared with edit permission, can use **Send now**. Ask the owner to share it with edit permission. English: «You do not have permission to send this report.»
+
+**What does «El informe no tiene dueño para correrlo.» mean? (HTTP 400)**
+The view has no owner who can run it. Save a copy of your own and schedule the copy. English: «The report has no owner to run it.»
+
+**What does «El informe no tiene programación ni correos destinatarios.» mean? (HTTP 400)**
+The view has no recipients. Open the **Send by email** block, enter at least one and save before pressing **Send now**. English: «The report has no schedule or recipient emails.»
+
+### Server CSV files
+
+**The Activity CSV no longer has `change` or `security` in the Type column.**
+It now carries the label in the request's language («Seguridad»/«Cambio» or «Security»/«Change»). Adjust the integration's reading, or ask for the file with `Accept-Language: es` if you need the labels in Spanish.
+
+**How do I ask for the Activity CSV or the inbox CSV in English?**
+Send `Accept-Language: en` (or `X-Lang: en`, or `?lang=en`). In Spanish (the default) the usual headers and file names come out: `Cuando,Tipo,Usuario,Detalle,IP,Correlacion` / `actividad-YYYYMMDD-HHmm.csv` and `integracion,archivo,fila,referencia,motivo,fecha` / `bandeja-integraciones.csv`.
+
+**The Activity «Export CSV» button did not change.**
+That button builds its own file in the browser, with the screen's language since before this phase. The server endpoint (`/api/v1/audit/activity/export.csv`) is the one that changed.
+
+### Stored results and Notice log reasons
+
+**I put the screen in English and a job, integration or delivery result came out in Spanish.**
+It is a text the system does not know (old, cut, or another program's error): it comes out as is. Copy the full message, note the screen and report it to support; if it is the system's, it is added to the dictionary.
+
+**The integrations inbox reason is still in Spanish with the screen in English.**
+If it joins several messages («… | Fila 3 · field: …») or carries the «Fila N · field:» prefix, it is shown in Spanish: it is a known limit (chapter 61, section 3). It is fixed and reprocessed the same.
+
+**What does «El cliente no tiene ruta de venta ni vendedor preferido con usuario activo.» mean in the Notice log?**
+The notice stayed «Skipped»: there was nobody to send it to. Assign a sales route or a preferred seller with an active user to the client, or put a fixed role in the rule. English: «The client has no sales route or preferred seller with an active user.»
+
+**What does «La compañía no tiene encendido «Avisar al cliente» (Ajustes → Avisos de vencimiento).» mean?**
+The client notice is off for the company. Turn it on if you want it in Settings → Operation → «Expiry notices» (the message abbreviates the path). English: «The company does not have «Notify the client» turned on (Settings → Expiry notices).»
+
+**What does «El cliente tiene apagado el aviso de documentos por vencer.» mean?**
+That client does not want the expiring documents notice. Turn it on in their file (**Client notifications** → «Expiring documents») if they should receive it. English: «The client has the expiring documents notice turned off.»
+
+**What does «El cliente no tiene correo principal ni contactos marcados «Recibe avisos por correo».» mean?**
+There is no email to send the notice to. Enter the client's main email or mark a contact with «Receives email notices». English: «The client has no main email and no contacts marked «Receives email notices».»
+
+**What does «El cliente no tiene correo principal ni contactos marcados con correo.» mean?**
+Same as the previous one, for the notice of another event: enter a main email or a contact with email. English: «The client has no main email and no contacts marked with email.»
+
+**What does «La orden no tiene un encargado del almacén con usuario activo en la compañía.» mean?**
+The order has no assignee with an active user, so the notice had no recipient. Assign an active assignee. English: «The order has no warehouse assignee with an active user in the company.»
+
+**What does «La orden no tiene un vendedor con usuario activo en la compañía.» mean?**
+The order has no seller with an active user. Assign an active seller to the order. English: «The order has no seller with an active user in the company.»
+
+**What does «Quien registró la modificación ya no es una persona activa de la compañía.» mean?**
+The person who registered the change is deactivated, so they are not notified. No action is needed. English: «The person who registered the change is no longer an active member of the company.»
+
+**What does «La modificación se aplicó al registrarla: quien la registró ya lo sabe.» mean?**
+The person who registered the change is not notified when it was applied right away. No action is needed. English: «The change was applied when it was registered: the person who registered it already knows.»
+
+**What does «Ningún cliente activo de la cadena tiene ruta de venta ni vendedor preferido con usuario activo.» mean?**
+The special price belongs to a chain and none of its active clients has anyone to notify. Assign a sales route or preferred seller to some client of the chain. English: «No active client of the chain has a sales route or preferred seller with an active user.»
+
+### Integration outputs
+
+**My output's status label changed from «Entregada» to «Delivered».**
+That is expected if the company's language is English: `statusLabel` (**Status (name)**) follows the company's **Default language**; the code (`status`) does not change. The headers you wrote in the columns are not touched.
+
+**I changed the company's language and the deliveries already built did not change.**
+That is expected: a delivery keeps its content when it is built. The next ones come out in the new language.

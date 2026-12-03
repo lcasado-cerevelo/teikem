@@ -126,8 +126,9 @@ public sealed class AuditController(AuditQueryService audit, CompanySessionServi
     [HttpGet("activity/export.csv")]
     public async Task<IActionResult> Export([FromQuery] string kind = "all", [FromQuery] string? text = null, [FromQuery] DateTime? from = null, [FromQuery] DateTime? to = null, CancellationToken ct = default)
     {
+        // Mensajes bilingües F3: encabezados y nombre del archivo en el idioma de la petición (actividad-… / activity-…).
         var csv = await audit.ExportActivityCsvAsync(kind, text, from, to, ct);
-        return File(System.Text.Encoding.UTF8.GetPreamble().Concat(System.Text.Encoding.UTF8.GetBytes(csv)).ToArray(), "text/csv", $"actividad-{DateTime.UtcNow:yyyyMMdd-HHmm}.csv");
+        return File(Teikem.Infrastructure.Localization.LocalizedCsv.Utf8WithBom(csv.Content), "text/csv", csv.FileName);
     }
 
     /// <summary>Lote F10: sesiones activas de todos los usuarios de la compañía activa (admin.audit), la propia marcada.</summary>

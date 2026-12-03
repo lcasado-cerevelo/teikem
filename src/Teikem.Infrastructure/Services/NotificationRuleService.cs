@@ -243,8 +243,11 @@ public sealed class NotificationRuleService(
                           join r in db.NotificationRules.AsNoTracking() on l.NotificationRuleId equals r.NotificationRuleId
                           orderby l.NotificationLogId descending
                           select new { l, r.PublicId, r.Name }).Skip(skip).Take(take).ToListAsync(ct);
+        // Mensajes bilingües F3 (G1): el motivo (omitido o fallido) se guarda en español y se muestra en el idioma de la petición cuando tiene
+        // traducción; lo que no la tiene (p. ej. el texto de error del proveedor de correo) sale tal cual
+        var lang = tenant.Lang;
         return new PagedResult<NotificationLogDto>(rows.Select(x => new NotificationLogDto(x.l.NotificationLogId, x.l.NotificationOutboxId, x.PublicId, x.Name, x.l.EventCode, x.l.Channel,
-            x.l.Recipient, x.l.Status, x.l.Error, x.l.Attempts, x.l.CreatedAtUtc, x.l.SentAtUtc)).ToList(), total, skip, take);
+            x.l.Recipient, x.l.Status, x.l.Error is null ? null : Localize(x.l.Error, lang), x.l.Attempts, x.l.CreatedAtUtc, x.l.SentAtUtc)).ToList(), total, skip, take);
     }
 
     // ---------------------------------------------------------------- contenido (Lote 243)

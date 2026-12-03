@@ -765,7 +765,7 @@ A view of your own (not a system one) can be **scheduled** to arrive by email to
 | Schedule and recipients | They go together: there is no one without the other. | 400 `A schedule needs at least one recipient email.` · 400 `The recipient emails need a schedule.` |
 | Period (`deliveryRangeMode`) | Last 7 days (by default), Last 30 days, This month or All history. | 400 `The period of the sent report must be Last 7 days, Last 30 days, This month or All.` |
 
-**How it is sent.** The scheduled job `REPORT_DELIVERY` (System → Scheduled jobs, every 5 minutes, active by default) checks the views with a schedule. When a view's time passes, it **runs it as its owner** —with the owner's permissions, visibility and warehouse and client data scope— and sends each recipient an email titled `{Compañía} · {Vista} · {fecha}`, the period, the table (up to **200 rows**, with a note if there are more) and the totals row. A view is sent **once per occurrence**: if the server was off and several were missed, a single one goes out with the data as of now. When saving or changing the schedule, the counter starts at that moment (a time that already passed is not triggered).
+**How it is sent.** The scheduled job `REPORT_DELIVERY` (System → Scheduled jobs, every 5 minutes, active by default) checks the views with a schedule. When a view's time passes, it **runs it as its owner** —with the owner's permissions, visibility and warehouse and client data scope— and sends each recipient an email titled `{Compañía} · {Vista} · {fecha}`, the period, the table (up to **200 rows**, with a note if there are more) and the totals row. A view is sent **once per occurrence**: if the server was off and several were missed, a single one goes out with the data as of now. **Language (F3):** each recipient gets the email in the language of their user (if their email belongs to someone with a user in Teikem) and a loose email, in the view owner's; see [chapter 61](61-informes-csv-y-resultados-bilingues.md). When saving or changing the schedule, the counter starts at that moment (a time that already passed is not triggered).
 
 **Result.** Each view stores its last delivery: **Sent** (to how many and how many rows), **Skipped** (email is not configured on the platform, or the owner is no longer active) or **With errors** (who it could not be sent to, or why it could not be run). It is shown in the same block. A view that fails does not prevent the others.
 
@@ -823,7 +823,7 @@ How it is used:
 - `GET /api/v1/audit/changes?entityType=&entityId=&userId=&from=&to=&skip=&take=`
 - `GET /api/v1/audit/security-events?eventType=&userId=&from=&to=&skip=&take=`
 - `GET /api/v1/audit/activity?kind=all|changes|security&text=&from=&to=&skip=&take=`
-- `GET /api/v1/audit/activity/export.csv` (same filters) — downloads `actividad-YYYYMMDD-HHmm.csv`
+- `GET /api/v1/audit/activity/export.csv` (same filters) — downloads `actividad-YYYYMMDD-HHmm.csv` (with the screen in English, `activity-YYYYMMDD-HHmm.csv`; see below)
 
 Each change row carries `correlationId`: the same value the `X-Correlation-Id` header carried in the
 call that produced the change, useful to reconstruct “what happened in that request”.
@@ -861,8 +861,12 @@ Batch F10 — the “Activity” view (`GET /api/v1/audit/activity`), used by th
   change). `/audit/changes` carries `actionCode` and `/audit/security-events` carries `eventTypeCode` and `outcomeCode`. The screen
   marks a failed or blocked event, a denied permission or an account lockout as “Alert”; the rest as “Event”; the
   change log as “Change”.
-- The server's `export.csv` does not change (up to 2000 rows, columns `Cuando,Tipo,Usuario,Detalle,IP,Correlacion`); the screen
+- The server's `export.csv`: up to 2000 rows, columns `Cuando,Tipo,Usuario,Detalle,IP,Correlacion`; the screen
   exports its own CSV with what is filtered (see the F10 screens chapter).
+- **Language of `export.csv` (bilingual messages F3, 2026-12-02):** it is downloaded by whoever makes the request, so it comes in the
+  language of their screen (`X-Lang`, `?lang=` or `Accept-Language`). In Spanish, as always; in English, headers `When,Type,User,Detail,IP,Correlation`,
+  file `activity-YYYYMMDD-HHmm.csv` and the record type «Change»/«Security» (in Spanish «Cambio»/«Seguridad»; it used to show the code
+  `change`/`security`). The action, entity, event and outcome labels already came in the screen language. The detail (JSON) is not translated.
 
 ### 9.1 Sessions of the whole company (Batch F10)
 

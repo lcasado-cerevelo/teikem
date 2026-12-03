@@ -93,7 +93,8 @@ public sealed class MessageHarvester
     /// Sitios de mensaje que NO son excepciones pero cuyo texto llega a la pantalla (los «sitios parciales» de F1): el motivo de
     /// omisión de un aviso (<c>NotificationContent.Skip(razón)</c> o <c>SkipReason:</c>), el resultado de un canal en «Enviar prueba»
     /// (<c>SendOutcome.Skipped/Failed(motivo)</c>) y el mensaje de la estación de escaneo Outbound (<c>new ScanDecision(…, Message, …)</c>,
-    /// que viaja en <c>OutboundScanResultDto.Message</c> y en el 422 de <c>ReappearedOrderService</c>).
+    /// que viaja en <c>OutboundScanResultDto.Message</c> y en el 422 de <c>ReappearedOrderService</c>). F3 (G1): también el motivo de un destinatario del
+    /// evento que no dejó a nadie (<c>NotificationContextResolution.Empty(razón)</c>), que el Registro de avisos muestra traducido.
     /// <para><c>Factory</c> = método estático de la fábrica (null = el constructor); <c>Parameter</c> = parámetro que lleva el mensaje.
     /// La posición se lee del código (constructor primario, constructor explícito o firma de la fábrica). Las creaciones que viven
     /// DENTRO de una fábrica declarada aquí no son sitios propios: su texto llega por las llamadas a la fábrica.</para>
@@ -108,6 +109,9 @@ public sealed class MessageHarvester
         ("SendOutcome", "Failed", "why"),
         ("SendOutcome", null, "Message"),
         ("ScanDecision", null, "Message"),
+        // Mensajes bilingües F3 (G1): el motivo de un destinatario del evento que no resolvió (fila SKIPPED del Registro de avisos)
+        ("NotificationContextResolution", "Empty", "reason"),
+        ("NotificationContextResolution", null, "EmptyReason"),
     };
 
     private const int MaxDepth = 14;

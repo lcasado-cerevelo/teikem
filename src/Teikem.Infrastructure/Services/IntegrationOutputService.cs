@@ -12,6 +12,7 @@ using Teikem.Infrastructure.Abstractions;
 using Teikem.Infrastructure.Contracts;
 using Teikem.Infrastructure.Exceptions;
 using Teikem.Infrastructure.Integrations;
+using Teikem.Infrastructure.Localization;
 using Teikem.Infrastructure.Persistence;
 using Teikem.Infrastructure.Security;
 
@@ -58,10 +59,21 @@ public sealed class OutputOrderEffect(TeikemDbContext db, OutputRecorder recorde
     }
 }
 
-/// <summary>Lote 137b — arma, para unas órdenes, los valores de los campos de salida (el catálogo de <see cref="OutputRules.Fields"/>): de la orden, de su parada de entrega y de su comprobante de entrega.</summary>
-public sealed class OutputBuilder(TeikemDbContext db)
+/// <summary>
+/// Lote 137b — arma, para unas órdenes, los valores de los campos de salida (el catálogo de <see cref="OutputRules.Fields"/>): de la orden, de su parada de entrega y de su comprobante de entrega.
+/// Mensajes bilingües F3 (§6.2-6): la etiqueta del estatus (<c>statusLabel</c>) la lee otro sistema, sin nadie conectado: sale en el idioma de la integración; como la integración no tiene
+/// idioma propio, el de su compañía (<see cref="ILanguageResolver.ForTenantAsync"/>, Tenant.DefaultLangCode). Nunca «es» fijo ni el de quien mira la vista previa.
+/// </summary>
+public sealed class OutputBuilder(TeikemDbContext db, ILanguageResolver languages)
 {
-    public async Task<List<IReadOnlyDictionary<string, object?>>> BuildAsync(IReadOnlyCollection<int> orderIds, CancellationToken ct)
+    /// <summary>Idioma de lo que se manda por la integración: el de su compañía (la integración no guarda uno propio).</summary>
+    public Task<string> LangOfAsync(Integration integration, CancellationToken ct) => languages.ForTenantAsync(integration.TenantId, ct);
+
+    /// <summary>Las filas de la salida de una integración, con las etiquetas en el idioma de la integración (<see cref="LangOfAsync"/>).</summary>
+    public async Task<List<IReadOnlyDictionary<string, object?>>> BuildAsync(Integration integration, IReadOnlyCollection<int> orderIds, CancellationToken ct)
+        => await BuildAsync(orderIds, await LangOfAsync(integration, ct), ct);
+
+    public async Task<List<IReadOnlyDictionary<string, object?>>> BuildAsync(IReadOnlyCollection<int> orderIds, string lang, CancellationToken ct)
     {
         var orders = await db.TransportOrders.AsNoTracking().Include(o => o.Status).Where(o => orderIds.Contains(o.TransportOrderId)).OrderBy(o => o.TransportOrderId).ToListAsync(ct);
         var deliveryTypeId = await db.LookupCodes.AsNoTracking().Where(l => l.Entity == LookupDomains.StopType && l.InternalCode == StopTypes.Delivery).Select(l => l.LookupCodeId).FirstOrDefaultAsync(ct);
@@ -77,7 +89,7 @@ public sealed class OutputBuilder(TeikemDbContext db)
             rows.Add(new Dictionary<string, object?>
             {
                 ["orderNumber"] = o.OrderNumber, ["waybillNumber"] = NullIfEmpty(o.WaybillNumber), ["clientInvoiceNumber"] = NullIfEmpty(o.ClientInvoiceNumber),
-                ["status"] = o.Status?.InternalCode, ["statusLabel"] = o.Status is null ? null : MultilingualText.Resolve(o.Status.LabelJson, "es"),
+                ["status"] = o.Status?.InternalCode, ["statusLabel"] = o.Status is null ? null : MultilingualText.Resolve(o.Status.LabelJson, lang),
                 ["createdAt"] = o.CreatedAtUtc, ["promisedDate"] = o.PromisedDate, ["pieces"] = o.TotalPieces, ["weightKg"] = o.TotalWeightKg, ["codAmount"] = o.CodAmount, ["quotedAmount"] = o.QuotedAmount,
                 ["notes"] = NullIfEmpty(o.Notes),
                 ["consigneeName"] = NullIfEmpty(stop?.SnapName), ["consigneeAddress"] = stop is null ? null : NullIfEmpty(string.Join(", ", new[] { stop.SnapLine1, stop.SnapLine2 }.Where(x => !string.IsNullOrWhiteSpace(x)))),
@@ -157,7 +169,8 @@ public sealed class OutputSender(IHttpClientFactory http, ISecretProtector prote
 /// llegaron desde el anterior), lo manda por SFTP/FTP o por la API saliente HTTP y, si falla, lo reintenta con espera creciente (1 min, 5, 30, 2 h, 12 h); agotados, queda «no entregado» en la bandeja de
 /// salidas con «Reintentar» y «Descartar». También: vista previa, enviar ahora, probar la API y la lista de envíos.
 /// </summary>
-public sealed class IntegrationOutputService(TeikemDbContext db, ITenantContext tenant, OutputBuilder builder, OutputSender sender, IntegrationService integrations, ILogger<IntegrationOutputService> logger, IEnumerable<IExportEntityRows>? exporters = null)
+public sealed class IntegrationOutputService(TeikemDbContext db, ITenantContext tenant, OutputBuilder builder, OutputSender sender, IntegrationService integrations, ILogger<IntegrationOutputService> logger, IEnumerable<IExportEntityRows>? exporters = null,
+    IMessageLocalizer? localizer = null)
 {
     public const int ChunkSize = 1000;
     public const int MaxContentBytes = 2 * 1024 * 1024;
@@ -321,7 +334,7 @@ public sealed class IntegrationOutputService(TeikemDbContext db, ITenantContext 
         int created = 0, orders = 0;
         foreach (var chunk in perOrder ? queue.Select(q => new List<IntegrationOutputOrder> { q }) : queue.Chunk(ChunkSize).Select(c => c.ToList()))
         {
-            var rows = await builder.BuildAsync(chunk.Select(q => q.TransportOrderId).Distinct().ToList(), ct);
+            var rows = await builder.BuildAsync(integration, chunk.Select(q => q.TransportOrderId).Distinct().ToList(), ct);
             var content = OutputRules.Render(cfg, rows);
             var size = Encoding.UTF8.GetByteCount(content);
             var output = new IntegrationOutput
@@ -398,7 +411,7 @@ public sealed class IntegrationOutputService(TeikemDbContext db, ITenantContext 
         var ids = await db.TransportOrders.AsNoTracking().Where(o => o.ClientId == integration.ClientId && o.Status != null && statuses.Contains(o.Status.InternalCode)).OrderByDescending(o => o.TransportOrderId).Take(3).Select(o => o.TransportOrderId).ToListAsync(ct);
         var sample = ids.Count > 0;
         if (!sample) ids = await db.TransportOrders.AsNoTracking().Where(o => o.ClientId == integration.ClientId).OrderByDescending(o => o.TransportOrderId).Take(3).Select(o => o.TransportOrderId).ToListAsync(ct);
-        var rows = await builder.BuildAsync(ids, ct);
+        var rows = await builder.BuildAsync(integration, ids, ct);
         var content = OutputRules.Render(cfg, rows);
         return new OutputPreviewDto(OutputRules.ExpandFileName(cfg.FileName, cfg.Format, DateTime.UtcNow, 0), cfg.Format.ToUpperInvariant(), content, rows.Count, sample);
     }
@@ -472,7 +485,8 @@ public sealed class IntegrationOutputService(TeikemDbContext db, ITenantContext 
         return (o, i);
     }
 
-    private static OutputItemDto ToDto(IntegrationOutput o, Integration i)
-        => new(o.IntegrationOutputId, i.PublicId, i.Name, i.ConnectorKind, o.FileName, o.Format, o.OrderCount, o.SizeBytes, o.Status, o.AttemptCount, o.NextAttemptUtc, o.LastAttemptUtc, o.ResponseCode, o.Error, o.CreatedAtUtc, o.SentAtUtc,
+    /// <summary>Mensajes bilingües F3: el motivo guardado del último intento (en español) sale en el idioma de la petición si el diccionario tiene su plantilla.</summary>
+    private OutputItemDto ToDto(IntegrationOutput o, Integration i)
+        => new(o.IntegrationOutputId, i.PublicId, i.Name, i.ConnectorKind, o.FileName, o.Format, o.OrderCount, o.SizeBytes, o.Status, o.AttemptCount, o.NextAttemptUtc, o.LastAttemptUtc, o.ResponseCode, localizer.Show(o.Error, tenant.Lang), o.CreatedAtUtc, o.SentAtUtc,
             o.Content.Length <= 4000 ? o.Content : o.Content[..4000]);
 }
