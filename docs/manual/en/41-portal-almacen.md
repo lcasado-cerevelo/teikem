@@ -52,3 +52,6 @@ Errors: 403 “Your company does not allow you to create products from the porta
 | Change the quantity of a line | `PATCH /portal/warehouse/exits/{publicId}/lines/{lineId}` | readjusts the reservation (up: reserves whatever there is; down: releases the backorder first) |
 
 The same client creation flag is required; what belongs to others responds 404. In the app, each editable notice has the “Edit” button. When choosing a product in an exit notice, what is available is shown in parentheses.
+
+## Download inventory (stock report) — 2026-10-26
+In **My warehouse → Stock**, next to the search box (like “New product” next to the Products one), there is **“Download inventory”** with **Excel · CSV · PDF**. It downloads the **inventory report** with all the rows that meet the current search (not only the visible ones; up to 5000): SKU, product, warehouse, lot, expiry, on hand, reserved and available. The file title is “Inventory report” and the PDF says which search was applied. Without a search it downloads the entire inventory. Anyone who can see the stock sees it; on the phone the button appears above the list. The table footer keeps its usual “Export”. Tested end to end (`portal-reporte-inventario.spec.ts`: the CSV carries the product and its quantity and the Excel downloads).

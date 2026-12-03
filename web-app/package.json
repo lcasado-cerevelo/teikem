@@ -10,8 +10,9 @@
     "preview": "vite preview",
     "api:types": "openapi-typescript openapi.json -o src/kernel/api/schema.d.ts",
     "help:index": "node scripts/build-help-index.mjs",
+    "check:parity": "node scripts/check-manual-parity.mjs",
     "test": "vitest run --passWithNoTests",
-    "check": "npm run api:types && npm run help:index && tsc -b && npm run lint && npm run test && npm run build",
+    "check": "npm run api:types && npm run check:parity && npm run help:index && tsc -b && npm run lint && npm run test && npm run build",
     "e2e": "playwright test"
   },
   "dependencies": {

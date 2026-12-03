@@ -354,9 +354,13 @@ Screen warnings before sending (not from the server): «Choose the product or ki
 | Rule | Message (Spanish) | HTTP | Meaning |
 |---|---|---|---|
 | With active clients (checked first) | `La cadena tiene 1 cliente activo: quítelo de la cadena antes de desactivarla.` (or `… N clientes activos: quítelos …`) | 409 | The chain has active clients |
-| With published, in-effect price lists (including special prices) or `INCLUDE` offers | `La cadena tiene precios especiales u ofertas publicados y vigentes ({N} listas de precios y {M} ofertas): quítela de ellos antes de desactivarla.` | 409 | The chain still has special prices or offers |
+| With published, in-effect price lists (including special prices) or `INCLUDE` offers | `The chain has published, in-effect special prices or offers ({N} price lists and {M} offers): remove it from them before deactivating it.` | 409 | The chain still has special prices or offers |
 
 «In effect» here means: active, published and with an empty «to» or one of today or later (a **scheduled** one also blocks). `EXCLUDE` offers do not block; expired, draft or deactivated lists do not either. To clear the block: on the chain's page remove its special prices; in Prices and offers remove it from the lists and from the `INCLUDE` offers (or deactivate them).
+
+### Notices that are not errors
+
+`SPECIAL_ABOVE_GENERAL`: see the two texts of section 2. Code 200.
 
 ## 10. Data source «Special prices» (`SPECIAL_PRICE`)
 

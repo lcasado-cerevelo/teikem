@@ -51,6 +51,22 @@ describe('cerebro de búsqueda', () => {
     const second = await brain.ask({ text: 'aviso', lang: 'es', topics: [], exclude: new Set(first) })
     expect(second.some((e) => first.includes(e))).toBe(false)
   })
+  it('F7: busca en el índice del idioma de la pantalla y, si la persona cambia de idioma, la siguiente pregunta usa el otro (sin reiniciar; cada uno se carga una vez)', async () => {
+    const EN: HelpEntry[] = [
+      { k: 'm', t: 'Cancel an arrival notice', c: 'Warehouse', x: 'While the notice is still expected it can be cancelled from Arrivals with the Cancel notice button.' },
+      { k: 'm', t: 'Change the language', c: 'Settings', x: 'In Settings choose Spanish or English.' },
+    ]
+    const loads: string[] = []
+    const brain = createSearchBrain('staff', async (lang) => {
+      loads.push(lang)
+      return lang === 'en' ? EN : ENTRIES
+    })
+    expect((await brain.ask({ text: 'how do I cancel an arrival notice', lang: 'en', topics: [] }))[0]?.t).toBe('Cancel an arrival notice')
+    expect((await brain.ask({ text: 'cambiar idioma', lang: 'es', topics: [] }))[0]?.t).toBe('Cambiar el idioma')
+    expect((await brain.ask({ text: 'change the language', lang: 'en-US', topics: [] }))[0]?.t).toBe('Change the language')
+    expect((await brain.ask({ text: 'cómo cancelo un aviso de llegada', lang: 'es-PR', topics: [] }))[0]?.t).toBe('Cancelar un aviso de llegada')
+    expect(loads).toEqual(['en', 'es'])
+  })
   it('si el índice no carga, vuelve a intentar la próxima vez', async () => {
     let n = 0
     const brain = createSearchBrain('portal', async () => {
@@ -101,5 +117,11 @@ describe('temas por pantalla del portal', () => {
     expect(portalScreenTopics('/messages')).toContain('mensajes del portal')
     expect(portalScreenTopics('/pantalla-rara')).toEqual([])
     expect(portalScreenTopics('/warehouse/')).toContain('almacen')
+  })
+  it('en inglés, con los nombres del manual en inglés', () => {
+    expect(portalScreenTopics('/warehouse', 'en')).toContain('warehouse client portal')
+    expect(portalScreenTopics('/order/abc', 'en')).toContain('how is my shipment')
+    expect(portalScreenTopics('/messages', 'en')).toContain('portal messages')
+    expect(portalScreenTopics('/pantalla-rara', 'en')).toEqual([])
   })
 })

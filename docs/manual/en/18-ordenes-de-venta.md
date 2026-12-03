@@ -612,3 +612,36 @@ Luis's decision (2026-11-10). It applies to the **New order** window, the **guid
 |---|---|---|
 | `GET /api/v1/me/preferences/{key}` | session | Own preference of the person in the active company: `{ "key", "value" }` (`value` is null if never saved). `key`: `sales.entryMode` or `warehouse.last`. 404 if the key does not exist. |
 | `PUT /api/v1/me/preferences/{key}` | session | Saves `{ "value" }`. 400 «El valor de la preferencia no es válido.» (`sales.entryMode`: `wizard` or `full`; `warehouse.last`: the publicId of a warehouse). |
+
+## 28. Deleting a draft without products (Batch 239)
+
+<!-- kemi:staff -->
+
+**What it is.** An order in **draft** that has **no product** was a mistake (an order that was started and not finished), not a sale that was cancelled. That is why it is **deleted**: it disappears, with its status history, and does not stay in the list as “Cancelled”. An order with products, or one already requested, **is not deleted: it is cancelled** as always.
+
+**Where.** In the order window (form) and in the guided order (wizard), the red **“Delete order”** button appears only if the draft is saved and has no products. If it already has products, **“Cancel order”** appears instead. It asks for confirmation (“This cannot be undone”).
+
+**Who.** Whoever can create orders (**`sales.create`**), with the **SALES_ORDERS** module. Endpoint: **`DELETE /api/v1/sales-orders/{publicId}`** (204 on deleting).
+
+**What blocks it.** If the order has products or is no longer a draft, the API answers **409** with the exact message: “Only a draft order that has no products yet can be deleted; if it already has products or has been requested, cancel it.” An order that does not exist answers 404 “Sales order not found.”.
+
+**For support.** The deletion is final; the OV-##### number it had is not reused. The audit log keeps who deleted it.
+
+## 29. Email with the order when it is requested (Batch 243)
+
+<!-- kemi:staff -->
+
+**What it does.** When an order is requested, the company can send the complete order by email (like the one in the previous form): general data, lines with the pieces of the kits, subtotal, shipping, IVU per component, total, who authorized and the attached signature. There is a version for the **sales rep** (with a button to open the order) and a **copy to the client** (without link or internal marks).
+
+**Who can.** Setting up the rule: **`notifications.manage`** (System → Notification rules). Seeing the email of an order without sending it: **`sales.view`**, with the **SALES_ORDERS** module on. There are no new permissions.
+
+**How it is turned on.** There is no switch in Settings. In System → Settings → **Operations → Sales** a help line reminds you and leads to Notification rules (**“Open Notification rules”**; only seen by whoever has `notifications.manage`). The email is turned on in the rule of the event “Sales order requested”; the rule is born off and not seeded. Steps and validations: [14 §3.1 bis](14-avisos.md#31-bis-the-email-with-the-complete-sales-order-batch-243-2026-11-25).
+
+**Seeing the email of an order without sending it.** `GET /api/v1/sales-orders/{publicId}/email-preview?audience=STAFF|CUSTOMER&lang=es|en` returns subject, HTML and attachments with the template of the active rule (or the default one). `audience` defaults to `STAFF`; `lang` defaults to the company's. Messages: `Sales order not found.` (404), `Unknown preview recipient: 'X'. Use STAFF or CUSTOMER.` and `Invalid language: 'X'. Use es or en.` (400).
+
+**What to expect.**
+- It goes out **only once per order**, even if it is requested again.
+- It is built when sent: if the order changed since it was requested, the sales rep's email says so.
+- If the order was cancelled (or is still a draft) before being sent, it does not go out and the Log says so.
+- “Order's sales rep” = whoever requested it and the user of the client's representative (active and of the company). “Order's customer” = the main contact and the people marked “Receives email notices” ([02 §1.5](02-clientes-y-contratos.md#15-contact-persons)).
+- The sales order **does not change** because of this email: a failed notice never undoes the request.

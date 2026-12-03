@@ -101,6 +101,11 @@ Three **read-only** screens, **with signal** (with no signal they say “Could n
 - A “driver only” person does not see these entries. Whoever has only one of the permissions sees only that entry.
 - Endpoints (the web ones, no new server): `GET /api/v1/clients?search=`, `GET /api/v1/clients/{id}`, `GET /api/v1/locations?search=`, `GET /api/v1/locations/{id}`, `GET /api/v1/contacts/LOCATION/{id}`, `GET /api/v1/products?search=`, `GET /api/v1/products/by-barcode/{código}`, `GET /api/v1/inventory/balances`, `GET /api/v1/warehouses/bins/search` and `GET /api/v1/warehouses/{id}/bin-products`.
 
+## 2f. Password in the app (Batch 219)
+- The password field of sign-in and first sign-in carries the **eye** to see what is typed. The phone does not report whether Caps Lock is on, so there is no Caps Lock warning here.
+- Messages when sign-in fails: “The email or password is not correct…” (check Caps Lock, eye and lockout), “Too many attempts in a row…”, “The server had a problem…” and “No signal…”.
+- **“Forgot your password?”** (under “Login”) asks for the email and sends the single-use link (60 minutes); the link opens the **web** to choose the new password (with the two-step verification code if the person uses it: recovering does not skip the second factor). Afterwards you go back to the app to sign in.
+
 ## 2g. Orders — salespeople's sales orders (Batch 226)
 <!-- kemi:staff -->
 - **Home → Orders** (Spanish «Pedidos») shows with the `sales.create` permission (in some company) and the person is not «driver only». Inside: **My orders** (by status, with a search box; seeing the list also requires `sales.view`) and **New order**.

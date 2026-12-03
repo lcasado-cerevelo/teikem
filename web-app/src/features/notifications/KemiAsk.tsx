@@ -1,15 +1,18 @@
 // «Pregúntame cómo usar el sistema» (Lote 124): Kemi BUSCA, sin IA. Las palabras de la pregunta se buscan en el manual y en la FAQ (índice generado de docs/manual) y
 // Kemi trae las opciones sin decir de dónde salen; al abrir una muestra la respuesta y pregunta «¿Te contesté?». Si no, busca por otro lado con lo que todavía no mostró.
-// Si no hay nada por encima del suelo de calidad, lo dice. El índice (~1,4 MB) se baja solo la primera vez que alguien pregunta.
+// Si no hay nada por encima del suelo de calidad, lo dice. El índice (~2,3 MB) se baja solo la primera vez que alguien pregunta, y en el idioma de la pantalla (F7: español o inglés).
 import { useRef, useState, type FormEvent } from 'react'
 import { useLocation } from 'react-router-dom'
 import { useLang, useT } from '../../kernel/i18n'
 import { createSearchBrain } from '../../../../shared/kemi/brain'
-import { screenTopics, type HelpEntry } from './helpSearch'
+import { helpLang, screenTopics, type HelpEntry } from './helpSearch'
 import { useKemiVoice } from './useKemiVoice'
 
-/** El cerebro de Kemi para el personal (Lote 218): busca en el índice de TODO el manual y la FAQ. Es la misma interfaz que usa el portal del cliente con su propio índice; la IA futura entra aquí. El índice se baja la primera vez que alguien pregunta (un chunk aparte). */
-const brain = createSearchBrain('staff', async () => (await import('./helpIndex.json')).default as HelpEntry[])
+/**
+ * El cerebro de Kemi para el personal (Lote 218): busca en el índice de TODO el manual y la FAQ. Es la misma interfaz que usa el portal del cliente con su propio índice; la IA futura entra aquí.
+ * F7: un índice por idioma, cada uno en su propio chunk (import dinámico): se baja la primera vez que alguien pregunta con la pantalla en ese idioma; nunca entra al bundle principal.
+ */
+const brain = createSearchBrain('staff', async (lang) => (lang === 'en' ? (await import('./helpIndex.en.json')).default : (await import('./helpIndex.json')).default) as HelpEntry[])
 
 type Phase = 'ask' | 'results' | 'answer' | 'none' | 'thanks' | 'error'
 
@@ -29,7 +32,7 @@ export function KemiAsk({ onBack }: { onBack: () => void }) {
   const run = async (q: string, other: boolean) => {
     setBusy(true)
     try {
-      const found = await brain.ask({ text: q, lang, topics: screenTopics(pathname), exclude: other ? seen.current : undefined })
+      const found = await brain.ask({ text: q, lang, topics: screenTopics(pathname, helpLang(lang)), exclude: other ? seen.current : undefined })
       for (const e of found) seen.current.add(e)
       setHits(found)
       setRound(other ? round + 1 : 0)
@@ -72,7 +75,6 @@ export function KemiAsk({ onBack }: { onBack: () => void }) {
       {phase === 'ask' && (
         <form onSubmit={submit}>
           <p className="kemi-msg">{t('notifications.kemi.askIntro')}</p>
-          {lang === 'en' && <p className="kemi-msg kemi-note">{t('notifications.kemi.askSpanishNote')}</p>}
           <div className="kemi-askrow">
             <input type="text" value={draft} onChange={(e) => setDraft(e.target.value)} placeholder={voice.listening ? t('notifications.kemi.listening') : t('notifications.kemi.askPlaceholder')} aria-label={t('notifications.kemi.askLabel')} maxLength={300} autoFocus />
             {voice.supported && (

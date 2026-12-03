@@ -35,3 +35,39 @@ describe('índice de ayuda del portal', () => {
     expect(top('cómo creo un rol y le doy permisos a un usuario').every((e) => !/\broles?\b|permisos?\b/i.test(e.t))).toBe(true)
   })
 })
+
+// F7 (mensajes bilingües): el índice del portal EN INGLÉS (de docs/manual/en), con las mismas reglas: lo del cliente sí, lo interno del personal no.
+import portalEn from './helpIndex.en.json'
+
+const indexEn = buildIndex(portalEn as HelpEntry[], 'en')
+const topEn = (q: string, path = '/') => indexEn.search(q, 5, undefined, portalScreenTopics(path, 'en')).hits.map((h) => h.entry)
+
+describe('índice de ayuda del portal en inglés', () => {
+  it('trae solo lo marcado para el portal, sin marcas internas, y en inglés', () => {
+    expect(indexEn.size).toBeGreaterThan(80)
+    for (const e of portalEn as Array<HelpEntry & Record<string, unknown>>) {
+      expect(e.p).toBeUndefined()
+      expect(e.s).toBeUndefined()
+      expect(e.x).not.toMatch(/kemi:(portal|staff)/)
+    }
+    expect((portalEn as HelpEntry[]).some((e) => /^Client app/.test(e.c))).toBe(true)
+  })
+
+  it('el cliente encuentra cómo cancelar y cambiar un aviso (arrival / exit notice)', () => {
+    expect(topEn('how do I cancel an arrival notice', '/warehouse').some((e) => /cancel an arrival notice/i.test(e.t))).toBe(true)
+    expect(topEn('can I change an exit notice', '/warehouse').some((e) => /change an exit notice/i.test(e.t))).toBe(true)
+  })
+
+  it('encuentra el idioma, la huella y los mensajes', () => {
+    expect(topEn('how do I switch to English').some((e) => /English/.test(e.t))).toBe(true)
+    expect(topEn('open with fingerprint does not appear').some((e) => /fingerprint/i.test(e.t))).toBe(true)
+    expect(topEn('messages with the customer service team', '/messages').length).toBeGreaterThan(0)
+  })
+
+  it('lo interno del personal no está', () => {
+    const all = (portalEn as HelpEntry[]).map((e) => `${e.t} ${e.c}`).join('\n')
+    expect(all).not.toMatch(/driver settlement|roles and users|Endpoints|Who accepted|for the owner/i)
+    expect(topEn('driver settlement').every((e) => !/settlement/i.test(e.t))).toBe(true)
+    expect(topEn('how do I create a role and give permissions to a user').every((e) => !/\broles?\b|permissions?\b/i.test(e.t))).toBe(true)
+  })
+})

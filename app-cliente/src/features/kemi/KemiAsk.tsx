@@ -6,7 +6,7 @@ import { usePathname } from 'expo-router'
 import { useRef, useState } from 'react'
 import { Pressable, Text, TextInput, View } from 'react-native'
 
-import { portalScreenTopics, type HelpEntry } from '../../../../shared/kemi/helpSearch'
+import { helpLang, portalScreenTopics, type HelpEntry } from '../../../../shared/kemi/helpSearch'
 import { useT } from '../../kernel/i18n/useT'
 import { useColors } from '../../kernel/ui/theme'
 import { portalBrain } from './portalBrain'
@@ -48,7 +48,7 @@ export function KemiAsk({ onBack }: { onBack: () => void }) {
   const run = async (q: string, other: boolean) => {
     setBusy(true)
     try {
-      const found = await portalBrain.ask({ text: q, lang, topics: portalScreenTopics(pathname), exclude: other ? seen.current : undefined })
+      const found = await portalBrain.ask({ text: q, lang, topics: portalScreenTopics(pathname, helpLang(lang)), exclude: other ? seen.current : undefined })
       for (const e of found) seen.current.add(e)
       setHits(found)
       setRound(other ? round + 1 : 0)
@@ -89,7 +89,6 @@ export function KemiAsk({ onBack }: { onBack: () => void }) {
       {phase === 'ask' && (
         <View style={{ gap: 10 }}>
           <Msg>{t('kemi.askIntro')}</Msg>
-          {lang === 'en' && <Text style={{ color: colors.muted, fontSize: 12 }}>{t('kemi.askSpanishNote')}</Text>}
           <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
             <TextInput
               testID="kemi-input"

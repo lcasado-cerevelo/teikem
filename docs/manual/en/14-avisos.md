@@ -44,6 +44,114 @@ The first four go out **in the same operation** that causes them (if the operati
 (`SALES_BACKORDER_SCAN`, [chapter 13](13-trabajos-programados.md)) every 10 minutes: it covers **any way** inventory comes in (receipt, adjustment,
 transfer, releasing quarantine, cancelling another order), without touching those modules.
 
+### 3.1 bis The email with the complete sales order (Batch 243, 2026-11-25)
+
+**What it does.** When an order is requested, the “Sales order requested” notice can send the complete order by email: header (company, number and “URGENT”), date, seller, client with address and phone, delivery or pickup, payment method, table of lines (with the pieces of each kit), subtotal, shipping, one row per IVU component (state, municipal), total, who authorized and the signature as an attached file. There are two versions: the one for **staff** and the **copy to the client**. They can be seen in [L243 — screens](frontend/l243-correo-orden-venta.md).
+
+**Who can.**
+
+| Action | Permission | Module |
+|---|---|---|
+| Create and edit the rule, see the Log, “Preview” and “Send test” | `notifications.manage` | System (always on) |
+| “Preview” or “Send test” **with the number of a real order** | `notifications.manage` **and** `sales.view` | also **Sales orders** (`SALES_ORDERS`) on |
+| See the client's address, phone and merchant registration in the preview | also `clients.read` (without it that data does not appear) | — |
+| `GET /api/v1/sales-orders/{id}/email-preview` (from the order) | `sales.view` | Sales orders |
+
+**How it is used.**
+
+1. System → **Notification rules** → new rule for the event “Sales order requested”. The new rule already comes with:
+   - the **“Order's sales rep”** recipient (type “From the event”) set;
+   - in the email, the subject `Sales order {orderNumber} — {client}` and the text with the block variable `{orderDetail}`.
+   The other channels (bell, SMS, push notification) carry the usual text.
+2. **“Order's customer”** can be added (copy to the client; it does not come set) and any other recipient (role, user, loose email).
+3. Turn on the **EMAIL** channel and activate the rule. The rule is born **off**; without an active rule nothing goes out.
+4. **“Preview”** (button in the rule's window): shows subject, HTML and attachments as they would arrive, without sending or writing to the Log. Choose the language (Spanish, English) and for whom (Staff, Client). Without an order number it uses a sample order (“Farmacia Central”, with kit, state and municipal IVU and signature); with the number it uses the real data. It uses the text on screen even if it has not been saved.
+5. Each time an order is requested, the email goes out only once. The result stays in Notification rules → **Log**.
+
+API examples:
+
+```
+POST /api/v1/notifications/rules
+{ "eventCode": "SALES_ORDER_REQUESTED", "name": "Correo con la orden",
+  "channels": [ { "channel": "EMAIL", "isEnabled": true } ],
+  "recipients": [ { "kind": "CONTEXT", "value": "SELLER" }, { "kind": "CONTEXT", "value": "CLIENT" } ],
+  "isActive": true }
+
+POST /api/v1/notifications/preview
+{ "eventCode": "SALES_ORDER_REQUESTED", "channel": "EMAIL", "lang": "es", "audience": "CUSTOMER", "reference": "OV-00012" }
+
+GET /api/v1/sales-orders/{publicId}/email-preview?audience=STAFF&lang=en
+```
+
+The preview returns `channel`, `subject`, `bodyText`, `bodyHtml`, `attachments` (name, type and size, without the content), `usedSample` (it was built with the sample) and `templateSource` (`REQUEST` = the text sent, `RULE` = the active rule, `DEFAULT` = the event's default template). “Send test” (`POST /api/v1/notifications/rules/{id}/test`) also accepts `reference` and sends the email **to whoever asks for it**, not to the client.
+
+**Fields and rules.**
+
+| Field | Rule |
+|---|---|
+| Recipient of type `CONTEXT` (`value`) | A key the event declares: `SELLER` (Order's sales rep) or `CLIENT` (Order's customer). It is saved as the event declares it. |
+| Block variable `{orderDetail}` | It can only go in the **text**, never in the subject. In the email it comes out as the complete order; in the bell and SMS, as one line (“3 lines · Total $123.45 · Delivery · Credit 30 days”). |
+| Preview `audience` | `STAFF` (default) or `CUSTOMER`. |
+| Preview `lang` | `es` or `en`; without it, the company's language. |
+| `reference` | Number (`OV-00012`) or identifier of a company order. |
+
+New variables of the event (besides `{orderNumber}` `{client}` `{warehouse}` `{lineCount}` `{detail}`): `{orderDate}` order date, `{seller}` seller, `{total}`, `{deliveryMode}` (Delivery or Pickup), `{paymentMethod}` (e.g. “Credit 30 days”), `{orderLink}` (empty in the client copy or if no web address is configured), `{orderPublicId}` and the block `{orderDetail}`.
+
+**Who receives each recipient of the event.**
+
+| Recipient | Receives | Version |
+|---|---|---|
+| **Order's sales rep** (`SELLER`) | Whoever requested the order and the user of the client's sales representative, if it is another person. Only **active** users with an **active membership** in the company. | Staff, in the company's language |
+| **Order's customer** (`CLIENT`) | The main email of the client's main contact (if none, the email registered on the client itself) and each **active contact marked “Receives email notices”** with a valid email. No repeats. Only by email or SMS. | Client, in the client's notice language (if none, the company's) |
+
+**The client copy does not carry:** the “Open the order in Teikem” button, the notes, the “payment method changed” mark, “New client to approve”, the backorder shortage per line, how the seller re-authenticated, or the notice that the order changed.
+
+**Validations** (added to those of section 7):
+
+| Field | Rule | Exact message | HTTP |
+|---|---|---|---|
+| `recipients` | Valid recipient type | `Unknown recipient type: 'X'. Use ROLE, USER, EMAIL, PHONE or CONTEXT.` | 400 |
+| `recipients` | The `CONTEXT` key is declared by the event | `This event does not have the recipient 'X'.` | 400 |
+| `channels` | `{orderDetail}` does not go in the subject | `The variable {orderDetail} is a block and can only go in the text, not in the subject.` | 400 |
+| `reference` | The event supports a real document | `This event does not support a preview with a real document.` | 400 |
+| `reference` | The order is neither cancelled nor a draft | `Sales order OV-00012 was cancelled before the notice was sent.` / `Sales order OV-00012 is still a draft.` | 400 |
+| `audience` | `STAFF` or `CUSTOMER` | `Unknown preview recipient: 'X'. Use STAFF or CUSTOMER.` | 400 |
+| `lang` | `es` or `en` | `Invalid language: 'X'. Use es or en.` | 400 |
+| `eventCode` | Required and existing | `Enter the rule's event.` / `Unknown notice event: 'X'.` | 400 |
+| `channel` | Required and existing | `Enter the channel.` / `Unknown channel: 'X'. Use EMAIL, SMS, APP or PUSH.` | 400 |
+| Template | Only variables of the event | `The template uses a variable the event does not have: {zzz}.` | 400 |
+| Template | Subject ≤ 200 and text ≤ 1000 characters | `The subject for the EMAIL channel cannot be longer than 200 characters.` / `The text for the EMAIL channel cannot be longer than 1000 characters.` | 400 |
+| Order that does not exist, belongs to another company or is outside the scope of the person asking | — | `Sales order not found.` / `Sales order 'OV-X' not found.` | 404 |
+| Without the document permission | `sales.view` | `Missing permission 'sales.view'.` | 403 |
+| Module off | `SALES_ORDERS` | `The 'SALES_ORDERS' module is not enabled for this company.` | 403 |
+
+**Status: what determines whether the email goes out.** The email is built **at sending time** (up to a few seconds after requesting), with the data the order has at that moment.
+
+| Order status at sending | What happens | What stays in the Log |
+|---|---|---|
+| Requested or any later status | The email goes out with the current data. If the total or the lines changed since it was requested, the staff version adds “This order changed after it was requested; the email shows the current data.” | `SENT` |
+| Cancelled | It does not go out | `SKIPPED`: `Sales order OV-00012 was cancelled before the notice was sent.` |
+| Draft | It does not go out | `SKIPPED`: `Sales order OV-00012 is still a draft.` |
+| The order no longer exists | It goes out with the text and variables the notice carries, without the table | `SENT` |
+
+Notice status: the email goes out **only once per order** (key `REQ-{guid}`); requesting the same order again does not send another. If the content provider fails, the notice is retried at 1, 5 and 30 minutes like any other. Recipients that cannot be reached stay `SKIPPED` without stopping the others:
+
+| What is missing | Log row (recipient) | Reason |
+|---|---|---|
+| The order has no seller with an active user | `(Order's sales rep)` | `The order has no seller with an active user in the company.` |
+| The client has no email | `(Order's customer)` | `The client has no main email and no contacts marked with email.` |
+| Event recipient without email / without phone / without user | `(Order's sales rep)` or `(Order's customer)` | `«Order's sales rep» has no email.` / `… has no phone number.` / `… has no user in Teikem.` |
+
+**What is blocked or limited.** Nothing is blocked on the order: a notice never undoes or stops the operation. Limits: the table shows all the lines, with no cap (Gmail may clip on its own an email of more than about 102 KB and offers “View entire message”); attachments add up to at most 5 MB (a signature that does not fit or cannot be read is not attached and the email goes out anyway); the attachment only goes if the text uses `{orderDetail}`.
+
+**Frequently asked questions about the order email**
+
+- *Why did the email not arrive?* Check the Log (Notification rules → Log): the reason is in each row. The most common causes: the rule is off, the EMAIL channel is not turned on in the rule, the recipient has no email, the seller is inactive, or the order was cancelled before being sent.
+- *Does the client receive the button to open the order?* No: the client copy never carries the link.
+- *How do I make a client contact receive the copy?* In the client record → Contact persons, tick “Receives email notices” and give it an email ([02 §1.5](02-clientes-y-contratos.md#15-contact-persons)). And the rule must have “Order's customer”.
+- *Is the order attached as a PDF?* No. The email carries the order in the body and, if there is one, the signature as an attached image.
+- *In TEST the email arrived at another address.* It is by design: see the FAQ (“In TEST the e-mails are redirected to teikem@cerevelo.com. Is it an error?”).
+
 ### 3.2 Inventory events (Batch 141, 2026-10-20)
 
 Module **Lot and serial inventory** (`WMS_LOTSERIAL`). They are published by the scheduled job `INVENTORY_ALERT_SCAN` ([chapter 13](13-trabajos-programados.md)), **every

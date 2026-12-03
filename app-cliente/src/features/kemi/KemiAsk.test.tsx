@@ -72,10 +72,14 @@ describe('KemiAsk del portal', () => {
     expect(await screen.findByText('No pude cargar la ayuda. Intenta de nuevo.')).toBeTruthy()
   })
 
-  it('en inglés avisa que las respuestas salen en español', async () => {
+  it('en inglés pregunta con el idioma y los temas en inglés, sin avisar que responde en español (F7: hay índice en inglés)', async () => {
     setLang('en')
+    mockAsk.mockResolvedValue([A])
     await render(<KemiAsk onBack={jest.fn()} />)
-    expect(screen.getByText(/written in Spanish/)).toBeTruthy()
+    expect(screen.queryByText(/written in Spanish/)).toBeNull()
+    await ask('how do I cancel an arrival notice')
+    expect(await screen.findByText("Here's what I found:")).toBeTruthy()
+    expect(mockAsk).toHaveBeenCalledWith(expect.objectContaining({ lang: 'en', topics: expect.arrayContaining(['warehouse client portal']) }))
   })
 
   it('el micrófono solo se ofrece donde se sabe reconocer voz', async () => {

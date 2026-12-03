@@ -529,6 +529,17 @@ Microsoft 365 and Outlook.com **do not accept IMAP with a user and password**, s
 - **Database:** needs the new table in `Diseño/logistica-db-update.sql` (section 2026-10-24 (o)); run `db-update` before using this version.
 - If an earlier version already marked or moved e-mails to “Procesados”, Teikem's log starts empty: it does not read them again because they are no longer in the folder that is read. To have them read again, move them back to the inbox (they do not need to be marked unread).
 
+## 25b. The folder is the truth: what was processed is MOVED to “Procesados” (2026-10-25, owner's decision)
+
+**This replaces what section 25 says as the default way.** The integration's mailbox may be in use by a person or another system, so the only way to know that Teikem already processed an email is that **that email is no longer in the folder being read: Teikem moved it to “Procesados”**. There is no other hidden account (Teikem's log remains only as an explicit option, not recommended).
+
+- **What it reads:** ALL the emails in the folder (“Folder to read”), **read or not** (if someone opens an email it does not leave the queue; before, an email opened by a person was never processed), since “Read e-mails received since” if a date was set (recommended with a big mailbox: the first time, without a date, everything in the folder would be read). 50 per run, from the oldest to the newest.
+- **What it does to the mailbox:** one single thing: when each batch finishes it **moves** those emails to the processed folder (created if missing). It does **not** mark them as read, does **not** change any flag and **never deletes**. What remains in the folder is what is left to process.
+- **Processed folder required:** without it there would be no way to know what was handled. If left empty: 400 “Enter the folder processed emails are moved to (default «Procesados»): it is how you tell which ones were already handled.”
+- **If it cannot be moved** (the mailbox does not allow it, the Mail.ReadWrite permission is missing): the run says so (“The emails could not be moved…”), and what was already created is not duplicated because the content (file hash) is already recorded.
+- **“Test connection”** says “N e-mail(s) to handle in the folder (those already handled are moved to «Procesados»)”.
+- **Integrations already saved** without this option switch to this mode when saved or run; those explicitly saved with “In Teikem's log” stay as they are until the selector is changed.
+
 ## 26. List buttons while an integration is running (2026-10-24)
 
 - **While an integration is running** (the run is in progress, whether started from this screen, by another user or by the schedule), **all of its buttons are disabled** —“Run now” / “Send now”, “Upload file”, “Test connection”, keys, edit and the on/off switch— so the run is not broken. The other rows stay active. Only the **history** can be opened: looking does not get in the way. The buttons come back by themselves when it ends (the list refreshes every 5 seconds while a run is in progress).

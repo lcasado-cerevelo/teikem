@@ -8933,8 +8933,8 @@ These notices are for the client. Notifying the consignee (with their acceptance
 **The log says “No recipients”.**
 The client has no active users in the portal and no extra e-mails in that notice. The summary still goes to the portal inbox if that checkbox is on.
 
-<!-- kemi:portal -->
 ## Batch 99 — Legal document
+<!-- kemi:portal -->
 
 **`You must accept the privacy policy and the terms of use to continue.` (403 `legal_acceptance_required`)**
 The user of that session has not accepted the current version of the document. They must sign in to the web app, read it to the end and press “I accept”. With that, the rest of the API responds again.
@@ -8945,20 +8945,20 @@ The document changed while the person was reading it. Have them reload the scree
 **The “I accept” button does not get enabled.**
 You have to scroll the text to the end (on the phone, swipe inside the box down to the bottom). The button only gets enabled when you reach it.
 
-<!-- kemi:staff -->
 **How do I know who has accepted and who has not?**
+<!-- kemi:staff -->
 Security & audit → “Legal acceptance” tab (`admin.audit` permission). The pending ones come first; “Earlier version” is whoever accepted before a change of the document.
 
-<!-- kemi:staff -->
 **Bracketed marks ([RAZÓN SOCIAL DEL OPERADOR]) appear in the document.**
+<!-- kemi:staff -->
 The operator data is missing in the configuration (`Legal:OperatorName`, `Legal:OperatorAddress`, `Legal:ContactEmail`, `Legal:Jurisdiction`). They have to be filled in before production.
 
-<!-- kemi:staff -->
 **What happens with the users that already exist when going to production?**
+<!-- kemi:staff -->
 They have no saved acceptance, so they will see it on their next sign-in. When the document changes, everyone will see it again.
 
-<!-- kemi:portal -->
 ## Batch 100 — Secure access
+<!-- kemi:portal -->
 
 **“Confirm this computer” — it asks me to confirm by e-mail again.**
 You signed in from a browser that is not recognized: another browser, incognito mode, browser data cleared, 30 days without using that computer or a password change. Open the link in the e-mail (it can be from the phone), go back to the sign-in screen and sign in again.
@@ -8984,8 +8984,8 @@ That computer was already removed or does not belong to the session's user.
 **How do I remove a shared computer?**
 My account → Sessions → My trusted computers → Remove.
 
-<!-- kemi:portal -->
 ## Batch 101 — Client portal (access)
+<!-- kemi:portal -->
 
 **`The user has no active access to the portal.` (403)**
 The account exists but its portal user is not ACTIVE in any client (suspended, deactivated or the invitation not yet accepted). Check the client file → Portal users.
@@ -9008,8 +9008,8 @@ The code is remembered for 30 days per trusted computer. It asks again if it is 
 **“The invitation expired”.**
 They are valid for 48 hours and only once; ask the administrator to resend it (the previous link stops working).
 
-<!-- kemi:portal -->
 ## Batch 102 — Client app
+<!-- kemi:portal -->
 
 **“Cannot reach the server. Check your internet and try again.”**
 The app did not reach the server (no internet, or the API address is wrong in this build). With internet, contact support: the address comes from `EXPO_PUBLIC_API_URL` / `TEIKEM_API_URL`.
@@ -9061,8 +9061,8 @@ A lateral status (today, Failed attempt) does not advance the bar: it stays wher
 **My company's public tracking does not respond.**
 It comes off: the administrator turns it on in Tenant settings → General → Public tracking.
 
-<!-- kemi:portal -->
 ## Language and theme (client app and public page)
+<!-- kemi:portal -->
 
 **How do I switch to dark mode?**
 In the login, the “How is my order doing?” page, the legal document or Settings: **Automatic / Light / Dark**. Automatic follows the phone or the browser; Light and Dark override the system. It is remembered on that device.
@@ -9073,8 +9073,8 @@ In the same places: **Español / English**. Spanish is the default; the choice i
 **The app opened in dark mode and I did not ask for it.**
 It is on Automatic and the phone or the browser is in dark mode. Choose “Light” to fix it.
 
-<!-- kemi:portal -->
 ## Messages with the customer service team (Batch 104)
+<!-- kemi:portal -->
 
 **“Write the message.” (400)** — The message is empty or contains only spaces. Write the text and send again.
 
@@ -9094,8 +9094,8 @@ It is on Automatic and the phone or the browser is in dark mode. Choose “Light
 
 **Can files be attached?** No, for now only text.
 
-<!-- kemi:portal -->
 ## New client order (Batch 105)
+<!-- kemi:portal -->
 
 **I do not see “New order” in the app.** Your role is read-only (`CLIENT_READONLY`); through the API it gives 403 “Your user can only view…”. Ask the company to change your role.
 
@@ -9294,8 +9294,8 @@ The database update rewrote the saved order filters that named old statuses: `CO
 
 **The return fee did not appear on the invoice.** The order must be Returned with an amount greater than zero, not billed before, and the run must include freight and cover the date on which it became Returned.
 
-<!-- kemi:portal -->
 ## Consignee notices (Batch 116)
+<!-- kemi:portal -->
 
 **Who turns on the consignee notices?** The client, from the portal (administrator or operator); not the company. See chapter 34.
 
@@ -9363,8 +9363,8 @@ The database update rewrote the saved order filters that named old statuses: `CO
 
 **Can I attach photos to the delivery?** Not yet: where the files are stored is still to be decided.
 
-<!-- kemi:portal -->
 ## Client portal: invoices, my notices and proof of delivery (Batch 119)
+<!-- kemi:portal -->
 
 **Can I pay or mark an invoice as paid from the app?** No: invoices are read-only. The company records the payments; as soon as it does, the invoice shows the payment and the balance.
 
@@ -9382,8 +9382,8 @@ The database update rewrote the saved order filters that named old statuses: `CO
 
 **Who recorded the delivery?** The client's proof of delivery does not give the user's name: only “the company's staff”. The company does see it in its order record.
 
-<!-- kemi:portal -->
 ## Client portal: my profile and indicators (Batch 120)
+<!-- kemi:portal -->
 
 **Can I change my email from the portal?** No: the email is the one you sign in with and changing it requires verifying it. Ask the administrator of your business or of the company to change it. What you can change yourself is your name and your password (Settings → My profile and password).
 
@@ -9439,7 +9439,7 @@ The database update rewrote the saved order filters that named old statuses: `CO
 
 **I do not see the option to ask.** Kemi must be awake (if she is asleep, a click on the header icon wakes her up); the option is the first one in her list.
 
-**I typed the question in English.** Kemi understands common English words (order, invoice, password, driver, delivery…) and searches for their equivalent, but the manual and the FAQ are in Spanish: the answers come out in Spanish. If it finds nothing, try the word in Spanish.
+**I typed the question in English.** Since F7 (2026-12-03) Kemi searches in the language of the screen: with the screen in English she searches the manual and the FAQ **in English** and answers in English; with the screen in Spanish, the Spanish manual (there she still understands common English words: order, invoice, password…). If you type in English with the screen in Spanish, change the language of the screen and ask again; there is no need to reload.
 
 **I corrected the manual and Kemi still has the old text.** The index is regenerated with `npm run help:index` (or `npm run check`) and arrives with the next build of the web app.
 
@@ -9774,19 +9774,19 @@ No: it is an inventory issue without delivery (`Dispatch {number} belongs to an 
 
 **“The company requires receiving against an arrival notice, not a purchase order.” / “…against a purchase order, not an arrival notice.” (409).** The chosen document is not of the required type; use the right one or change the requirement.
 
-<!-- kemi:portal -->
 ## Warehouse client portal (Batch 153)
+<!-- kemi:portal -->
 
 **“Your access does not include viewing the inventory value.” (403).** Your portal access is read-only; the value is seen by the client's administrator and operator accesses. Ask your business's administrator for it.
 
 **I do not see Inventory in the portal.** The company of this access does not have the warehouse module; if you have another access in a company with a warehouse, switch to it with “Switch access”.
 
-<!-- kemi:staff -->
 **What does "Updating the product price requires the manage inventory permission." (403) mean?**
+<!-- kemi:staff -->
 You checked “Update the product price with this one” on an arrival notice without having `inventory.manage`. Uncheck the box (the notice is saved with its price and the product keeps its own) or ask your administrator for the permission.
 
-<!-- kemi:staff -->
 **The arrival notice shows me “The product has X on file; this price is different.” Is it an error?**
+<!-- kemi:staff -->
 No, it is informational only. The notice's price is used for that receiving; the product cost changes only if the product had no cost or if you check “Update the product price with this one”.
 
 **What does “Your company does not allow you to create products / arrival notices / exit notices from the portal.” (403) mean?**
@@ -9807,40 +9807,40 @@ Receiving against that notice has already started. Delete the open receipt to be
 **What does “An arrival notice born from a purchase order is changed in the purchase order.” (409) mean?**
 That notice was generated by a purchase order; edit the order, not the notice.
 
-<!-- kemi:staff -->
 **When saving an exit notice I get “Internal error.” (500)**
+<!-- kemi:staff -->
 It was a defect of the previous version (the SAL-##### counter was not recognized by the API) and it is already fixed. If you see it, update the API and try again; if it persists, tell support with the error's correlation code.
 
-<!-- kemi:staff -->
 **How are phone numbers stored and what is the prefix for? (Batch 162)**
+<!-- kemi:staff -->
 Every phone number is stored **with digits only** and with its **international prefix** separately (`1` for Puerto Rico and the United States, `593` for Ecuador…). In every phone form (contacts, client people, consignees, suppliers) there is a **Country code** field to the left of the number, which starts with the company's. The format in which the number is displayed is defined by each company in **Settings → Region & formats** (`Country code` and `Phone mask`); a number with another prefix is shown as “+593 991234567”.
 
-<!-- kemi:staff -->
 **What does “Invalid country code: use 1 to 4 digits, for example 1.” (400) mean?**
+<!-- kemi:staff -->
 The prefix must be 1 to 4 digits and not start with 0 (it is accepted with “+”: `+593`). Fix it in the Country code field.
 
-<!-- kemi:staff -->
 **What does “The phone number does not start with the given country code.” (400) mean?**
+<!-- kemi:staff -->
 The number was written with “+” and a prefix (for example `+593 …`) but the Country code field has another one (for example `+1`). Leave only one or make them match.
 
-<!-- kemi:staff -->
 **What does “A phone number with “+” needs the country code in its field.” (400) mean?**
+<!-- kemi:staff -->
 The number starts with “+” but the country could not be recognized. Type the prefix in its field and the number without the “+”.
 
-<!-- kemi:staff -->
 **After the change, an old phone number is shown without format or without prefix. What do I do?**
+<!-- kemi:staff -->
 The ones that had text (for example “787-555-1234 ext. 5”) or a “+” of a country other than the company's were not touched when cleaning the data. Open them with **Edit**, enter the correct number and prefix and save.
 
-<!-- kemi:staff -->
 **Why do claims now start with RCL- and not REC-? (Batch 164)**
+<!-- kemi:staff -->
 The receipt already used `REC-#####` and a `REC-00012` could be a receipt or a claim. Since Batch 164 claims are `RCL-#####` (existing ones were renamed automatically); the receipt keeps `REC-#####`.
 
-<!-- kemi:staff -->
 **What can I search for in “Search or run”? (Batch 167)**
+<!-- kemi:staff -->
 Besides the menu screens, it searches records by number or name: shipments (number, waybill, packing, client invoice, package), routes, claims (`RCL-`), clients, warehouses, zones, bins, products (SKU and name), receipts, pick batches and packings, exit notices, suppliers, purchase and sales orders, invoices, rentals and phone numbers. A single exact result opens by itself; if there are several, they are shown to choose from. Only the types your user can see appear. See chapter 42.
 
-<!-- kemi:staff -->
 **Where do I see the privacy policy and the terms of use while inside the application?**
+<!-- kemi:staff -->
 At the footer of the side menu, in small print: **Privacy** and **Terms of use** (they open the document in a new tab). With the menu collapsed the footer is not visible: expand it. On the phone, open the menu.
 
 **Where do I see the privacy policy and the terms of use in the client portal?**
@@ -10162,13 +10162,16 @@ Only notices that are expected and have no receipt are offered: one already rece
 **How do I load many products at once?**
 Products → Import. Choose (or create) a template that says which column is each field (at least sku and name), choose the CSV or Excel file and press “Review”: it saves nothing and tells you per row whether it is fine or why it is rejected. When you are satisfied, “Import N” creates the valid ones.
 
-**The product import rejected rows with “A product with that SKU already exists for that owner.”**
-Import only creates: it does not update what already exists. Remove those rows from the file, or edit the product from its screen.
+**I imported products twice: what happens with the ones that already existed? (since 2026-11-05)**
+New SKUs are created and the ones that already exist for that owner are **updated** (the review marks them “Will be updated”). An empty cell leaves the data as it is and the template's default values are not applied to what exists. A deactivated product is updated but not reactivated. Still rejected per row: the SKU repeated in the file and the barcode that another product already uses.
+
+**The product import rejected a row with “There is no active category with that name or path.” / “There are several categories with that name…”**
+The `category` column (the template's “Category” field) must carry the name of a category that already exists and is active, or its full path “Root / Child” (case-insensitive). Importing does not create categories: create it first in Products → Categories. If two categories have the same name, use the path.
 
 **“The template must include the sku column.” / “…the name column or a default value for name.”**
 Every product template needs the sku column and the name (in a column or as a default value). The sku and the barcode cannot have a default value.
 
-**“Owning client not found by that code.”**
+**“Owner client not found for that code.”**
 The ownerClientCode column must carry the code of an active client (the one you see in Clients); leave it empty if the product is the company's own.
 
 **How do I receive several documents together from the device?**
@@ -10683,9 +10686,9 @@ The value is read when the API starts: restart it (or the application pool). The
 **On the web, the scan field is locked and asks “Pick at least one option”.** You chose to scan **By route, By city or By driver** and have not checked any yet. Check one or several in the list (you can search by typing) or go back to **Everything** to scan without a filter.
 
 **On the web a piece that exists says “No… does not belong to the chosen drivers”.** You are filtering by route, city or driver and that piece belongs to another. It is not counted and nothing changes. Change the selection or use **Everything**.
-<!-- kemi:portal -->
 
 ## Batch 213 — Client portal: footer, date filter, New shipment same as the staff's, Messages and selecting several consignees
+<!-- kemi:portal -->
 
 **On the phone or tablet I don't get the quick entry for shipments.** It is on purpose: in the installed app, the tablet and the phone (also in their browser) only the **detailed** one exists. The quick one belongs to the web on a computer (window of 900 px or more). The form depends on the device, not only on the window width.
 
@@ -10748,9 +10751,9 @@ The value is read when the API starts: restart it (or the application pool). The
 **I changed the client with the form open and it disappeared.** The new consignee belongs to the order's client; when the client changes, the form closes so it is not created with the wrong owner. Type the name again with the right client.
 
 **I want to fill in more data (contact person, time window, notes).** Use the “+” button next to the field (it opens the full window) or edit the consignee later in Catalog → Consignees.
-<!-- kemi:portal -->
 
 ## Batch 213 (round 2) — Client portal: PDF and Excel with logo, new consignee on the same screen
+<!-- kemi:portal -->
 
 **Can I export to PDF and Excel from the portal?** Yes, on the web: “Export · Excel · CSV · PDF” at the foot of each table (My shipments, My invoices, My warehouse, My consignees). The whole filtered set is exported. On the phone there is only CSV.
 
@@ -10767,9 +10770,9 @@ The value is read when the API starts: restart it (or the application pool). The
 **I saved the consignee but the shipment gave an error.** The consignee is already saved (it is neither lost nor duplicated); fix what the shipment's error says and save it again.
 
 **The new consignee does not appear in “My consignees”.** It appears as soon as it is saved; reload the Notices/Consignees screen if you had it open.
-<!-- kemi:portal -->
 
 ## Batch 213 (round 3) — PDF colors and Teikem logo; quick entry columns
+<!-- kemi:portal -->
 
 **What color does the PDF come out in?** The company's color: the table header and the title use the color of the bar the company defined in Settings → Branding, and the line under the header, its accent color (with the default branding, navy blue and orange). It applies equally to the portal's and the company web's tables, grouped tables and reports.
 
@@ -10868,7 +10871,7 @@ She did not detect any voice. Speak after tapping the microphone, close to the d
 No. The audio is processed by the speech service of your browser or your phone and Teikem only receives the text of the question, exactly as if you had typed it.
 
 **Kemi answers in Spanish even though I have the screen in English.**
-The manual and the frequently asked questions are written in Spanish: in English Kemi understands your question, but the answers come out in Spanish.
+It should not any more (F7, 2026-12-03): Kemi loads the manual and the FAQ in the language of the screen and, if you change the language, the next question already uses the other one. If it still answers in Spanish, reload the page or the app to get the new version.
 
 **Kemi can't answer my question.**
 Try other words, tap “No” on “Did that answer your question?” so she searches elsewhere, or write to your contact at the company from the Messages tab. The portal's Kemi only knows what the client can do in the portal; she does not know the company staff's side.
@@ -10898,6 +10901,47 @@ Kemi appears for the client's people who are signed in, after accepting the lega
 **I have hundreds of pending items in the inbox with “No reader of the integration applies to this e-mail”: what do I do?** They are e-mails that are not for this integration. Choose the integration in the filter and press “Discard all pending (N)”: they stay as discarded, nothing is deleted. So they do not come back, set the domain of whoever sends the documents in “Allowed original senders” (for example `@axiscare.com`): other senders are skipped without going through the inbox.
 
 **What date does the arrival or exit notice carry?** The first one available: the document's date; if it has none, the e-mail's (in the company's time); if neither, today's.
+
+
+## Password: eye, Caps Lock, messages and “Forgot your password?” (Batch 219)
+<!-- kemi:portal -->
+
+**How do I see what I am typing in the password?**
+Tap the eye inside the field: the password is shown; tap it again to hide it. It is in every password and PIN field.
+
+**“Caps Lock is on.” appears.**
+You have Caps Lock on: passwords are case-sensitive. Turn it off and type again (use the eye to check). The warning appears as you type and goes away when you turn it off. On the phone the system does not report Caps Lock, so there only the eye is available.
+
+**“The email or password is not correct…” and I am sure they are.**
+For security the system answers the same if the email does not exist, the password is wrong or the account is locked. Check Caps Lock, that there is no space at the end of the email, and use the eye to see what you type. If it failed several times, the account is locked for a few minutes (1, 5, 15 or 60) and we email you: wait that time or use “Forgot your password?”.
+
+**“Too many attempts in a row. Wait a minute and try again.”**
+You made too many attempts in a short time from that connection. Wait a minute and try again.
+
+**“The server had a problem…” when signing in.**
+It is a failure of the service, not of your password. Try again in a few minutes; if it keeps happening, tell your contact in the company.
+
+**How do I recover my password if I forgot it?**
+On the sign-in screen tap “Forgot your password?”, type your email and tap “Send link”. You receive an email with a single-use link valid for 60 minutes: open it, choose your new password (at least 12 characters) and save it. Then sign in with it; the computer is confirmed again.
+
+**When choosing the new password it asks me for a verification code.**
+If you use two-step verification, changing the password with the link is NOT enough: type the code from your authenticator app (or one of your recovery codes). This way nobody can remove your protection just by having access to your email. If the code is wrong, the link still works and you can try again (failed attempts count toward locking the account).
+
+**The “Forgot your password?” email does not arrive.**
+The answer is the same whether or not the email exists, so if it does not arrive: check the junk folder, confirm that you typed the email you were invited with and wait a few minutes. If it still does not arrive, ask your contact in the company to check that your access is active and that the portal email is configured.
+
+**“The link is not valid or has expired. Ask for a new one.”**
+The link is valid for 60 minutes and is used only once (or you already asked for a newer one). Tap “Ask for another link” and repeat.
+
+**Why does another company's logo (or Teikem's) appear on the sign-in screen?**
+The screen shows the logo of the last company that phone or computer signed in with; if it is the first time, that of the company of the web address you opened the page with; if the installation has a single company, its own; and if it is not known, Teikem's. After signing in once, the next time your company's will appear.
+
+
+## Email integrations: how does Teikem know which email it already processed? (2026-10-25)
+- **Q: Does Teikem mark emails as read or keep its own account?** No. What was processed is **moved** to the “Procesados” folder and that is the only thing done to the mailbox; what remains in the folder is what is pending. It never deletes.
+- **Q: Someone opened an email in the mailbox and Teikem did not take it.** That no longer happens: the emails in the folder are read, read or not.
+- **Q: “Enter the folder processed emails are moved to…” (400).** Fill in “Folder for processed e-mails” (default “Procesados”).
+- **Q: I set up a new integration on an old mailbox and it read hundreds of emails.** Use “Read e-mails received since” with the start date; without a date everything in the folder is read.
 
 
 ## Company: phone, address, name, deactivate and new company (2026-10-26)
@@ -12346,6 +12390,40 @@ It ran in **simulation** (`@Aplicar = 0`, the file's value): it shows what it wo
 
 **I cannot find products exempt from IVU.**
 Until `11-impuesto-productos.sql` is run with `@Aplicar = 1`, all Advance Solutions products have **no tax category**, which Teikem treats as taxable. The script sets **Exempt** on the eleven QuickBooks «Non» products; afterwards the **Tax** field of the product editor (Warehouse → Products and inventory, Prices block) shows them as Exempt. See [Batch 237](#batch-237--client-exemption-by-components-and-the-tax-field-in-the-product-editor).
+
+## Batch 239 — Importing purchase orders and deleting empty drafts
+
+**Does importing purchase orders raise the inventory?**
+No. A purchase order only says that something was bought; inventory goes up with the receipt. “Completed” in the importer means **sent**, ready to receive against.
+
+**An order came out “Blocked: Product X is missing”.**
+The SKU in the file does not exist in Teikem (not even comparing without hyphens or spaces). Create the product with that SKU and import the same file again; what was already imported is not duplicated. “Download what is missing” downloads the list.
+
+**“Supplier … is missing” appeared.**
+Create the supplier with that name (Warehouse → Suppliers) and import again.
+
+**“Already imported (purchase order PO-…)”.**
+The order with that supplier and number already exists; it is not repeated. If it was deleted, the same file creates it again.
+
+**Some orders appear as “Skipped”.**
+In QuickBooks, item receipts (*Item Receipt*) and credits are not purchase orders and are not imported.
+
+**An empty draft sales order used to appear as “Cancelled”.**
+Now a draft **without products** is **deleted** (“Delete order”); only an order that already has products or was requested is cancelled. If you try to delete one that already has products: “Only a draft order that has no products yet can be deleted; if it already has products or has been requested, cancel it.” (409).
+
+## Batch 240 — Product photos: company setting, thumbnail and enlarge with one click
+
+**The product photos do not show / I cannot upload a photo.**
+Check Settings → Operations → **Photos** → “The company handles product photos”. When off, photos cannot be uploaded (422: “The company does not handle product photos; enable it in Settings → Operation to upload them.”) and no screen or app shows them. Photos already uploaded are not lost: they reappear when it is turned on again.
+
+**My warehouse does not handle photos, how do I remove them?**
+Turn that setting off. The photo column of the product list, the product's “Photo” block and the photo boxes of the order and of the offers disappear.
+
+**How do I see the photo larger?**
+A **click** (or a tap on the phone) on the photo opens it large right there, in the list, the record, the offers and the order. It is closed with the X, with a click outside or with Esc. It is not enlarged by hovering the mouse.
+
+**The photo in the list is small.**
+It is on purpose: the thumbnail has the height of the row. Click to see it large.
 
 ## Batch 241 — Sales analysis
 <!-- kemi:staff -->
@@ -14608,3 +14686,31 @@ The sender, in the “Sent notices” table (the English version appears below w
 
 **Was what was already stored translated?**
 No. Earlier notices stay as they were sent, with no English version.
+
+## Bilingual messages (F7)
+
+Kemi and the FAQ in full in English ([chapter 65](65-kemi-y-faq-en-ingles.md)). There are no new error messages or HTTP codes: the phase adds no endpoints, everything happens on the screen.
+
+**In which language does Kemi answer?**
+In the language of the screen, on every question: Spanish or English. Any other language searches in Spanish. If the language is changed with the selector, the next question already uses the other one, without reloading.
+
+**“I answer in Spanish” no longer appears with the screen in English. Is it a bug?**
+No. That notice was removed because the manual and the FAQ are now complete in English and Kemi answers in English.
+
+**I typed the question in Spanish with the screen in English and Kemi finds little or nothing.**
+Kemi searches the index of the language of the screen and does not translate what is typed. Ask in the language of the screen or change the language with the selector.
+
+**I changed the language and Kemi still answers in the previous one.**
+Ask again: each question reads the language of that moment and there is no need to reload. If it stays the same, tell support which language you see on the screen.
+
+**Does the client see staff things in English?**
+No. The English portal index is built the same way as the Spanish one: only what is marked for the portal, and never what is marked for staff. What is not marked does not reach the client, in any language.
+
+**How big is what Kemi downloads when asked?**
+The staff index weighs about 2.3 MB in English and 2.4 MB in Spanish (the portal one, about 80 KB). Only the index of the language of the screen is downloaded, the first time a question is asked.
+
+**I wrote a new chapter and Kemi does not find it in English.**
+Its version in `docs/manual/en` is missing or the indexes need regenerating. In `web-app`, run `npm run check:parity` and then `npm run help:index`, and keep the regenerated indexes together with the manual.
+
+**A question of the English FAQ does not come up as a Kemi option.**
+For Kemi, a question is a line that is **entirely in bold and alone**. If after closing the bold there is a gloss (for example “(the pattern is required)”), that question is not recognized. Today this happens with 9 questions of the “Batches 250 to 253” section of the English FAQ (its index has 3373 FAQ entries and the Spanish one 3382: 8 new questions from this section in each, so the difference of 9 stays the same). It is recorded as pending in [mensajes-f7-decisiones.md](../../mensajes-f7-decisiones.md).

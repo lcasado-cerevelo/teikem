@@ -19,3 +19,15 @@ be changed from the walkthroughs and need a software change (an English message 
 - Trusted-computer names such as "Chrome en Windows" (l100-lista, changed to "on" in the test database only), legal-text placeholders "[RAZÓN SOCIAL DEL OPERADOR]" (l102-legal, translated in the response during the capture only), "Invalid code." / PIN and process errors from the server (f1-mi-cuenta-mfa-activar, f8a-pin-trivial-rechazado, f18-proceso-avanzar-error).
 - The label key `warehouse.inventory.filters.zone` appears raw in the movement ledger filters (f6-inventario-saldos, f19-d-kardex, f7a-inventario-*): the key is missing in the app dictionaries.
 - Kemi's answers are in Spanish because the help index is built from the Spanish manual (l218-*).
+
+
+## Added on 2026-12-03 (parity of the English manual, plan F7 piece N1)
+
+The screen chapters L219, L243, L244, L245, L246, L247, L248, L249 and L253 were translated. Their screenshots are in English where the walkthrough
+produced an `-en-` variant (L247, L248, L249, L251, L252) and are an exact copy of the Spanish capture for the rest:
+**L219 (8 images), L243 (7), L244 (17), L245 (5 of 6) and L246 (15)**. They are listed here so they can be regenerated with the recipe in
+[translation-notes.md](translation-notes.md).
+
+Parity of this edition against the Spanish manual is checked by `web-app/scripts/check-manual-parity.mjs` (`npm run check:parity`, part of `npm run check`):
+same files, same number of headings, table rows, code blocks, images, `<!-- kemi:portal -->` / `<!-- kemi:staff -->` markers (and their position) and FAQ questions.
+The only files that exist just in `en/` are `translation-notes.md` and `captures-pending.md` (declared as exceptions in the script).

@@ -808,11 +808,11 @@ are currently set as categories, the products must be re-categorized (it can be 
 
 First entity of the generic template engine (dictated by Luis, 2026-10-19). **Who can:** `inventory.manage` (Inventory with lots and serials module); to see the templates, `inventory.view`.
 
-**How it is used:** Products → **Import**. Choose (or create with “New template” / “Create standard format”) the template, choose the file (CSV or .xlsx, up to 5,000 rows / 2 MB) and press **Review**: it saves nothing and says per row whether it is fine or why it is rejected. **Import N** creates the valid rows; a bad row does not stop the others. **It only creates**: a product that already exists is rejected, never updated.
+**How it is used:** Products → **Import**. Choose (or create with “New template” / “Create standard format”) the template, choose the file (CSV or .xlsx, up to 5,000 rows / 2 MB) and press **Review**: it saves nothing and says per row whether it is fine or why it is rejected. **Import N** saves the valid rows; a bad row does not stop the others. **It creates and updates (2026-11-05, Luis's request)**: a new SKU is created; a SKU that already exists for that owner **is updated**. In the review the row says “Will be updated” (`UPDATE`) and on confirming “Updated” (`UPDATED`). In an update: an **empty cell = no change**; the **template's default values are not applied** to what already exists (only to new ones); the SKU and the owner identify and are not changed; tracking, base unit and owner still cannot be changed after the first movement (error in that row); a deactivated product is updated but **not reactivated**; the product's own barcode does not count as a duplicate.
 
-**Template (Kind `PRODUCT`):** `GET/POST /api/v1/products/import-templates`, `GET/PATCH …/{publicId}`, `POST …/{publicId}/deactivate|reactivate`, `GET …/fields`. It is also managed in Integrations → Templates (Products tab). Fields: `sku` (required, always as a column), `name` (as a column or as a default value), `ownerClientCode`, `baseUom`, `trackingType`, `weightKg`, `volumeM3`, `barcode`, `purchaseCost`, `salePrice`, `minQty`, `minPickQty`, `maxPickQty`, `brand`, `model`, `packUom`, `packQty`, `rotationMethod`. `sku` and `barcode` do not accept a default value.
+**Template (Kind `PRODUCT`):** `GET/POST /api/v1/products/import-templates`, `GET/PATCH …/{publicId}`, `POST …/{publicId}/deactivate|reactivate`, `GET …/fields`. It is also managed in Integrations → Templates (Products tab). Fields: `sku` (required, always as a column), `name` (as a column or as a default value), `ownerClientCode`, `baseUom`, `trackingType`, `weightKg`, `volumeM3`, `barcode`, `purchaseCost`, `salePrice`, `minQty`, `minPickQty`, `maxPickQty`, `brand`, `model`, `packUom`, `packQty`, `rotationMethod`, `category` (name of an already created active category, or its path “Root / Child”; it does not create categories; if the name is repeated the path must be used). `sku` and `barcode` do not accept a default value.
 
-**Import:** `POST /api/v1/products/import` (multipart: `templatePublicId`, `file`, `commit` false = review / true = create). Each row brings `key` (the SKU), `label` (the name), `status` OK, CREATED or ERROR and its errors per field (`errors`).
+**Import:** `POST /api/v1/products/import` (multipart: `templatePublicId`, `file`, `commit` false = review / true = create). Each row brings `key` (the SKU), `label` (the name), `status` OK, UPDATE (updates), CREATED, UPDATED or ERROR and its errors per field (`errors`). The result also carries `created` and `updated`.
 
 **Generic engine:** products and suppliers use the same engine (`ImportEntities` + `EntityImportService`; see §8b for suppliers). A new entity only declares its fields and group rules and how to review and create a row.
 
@@ -825,12 +825,14 @@ First entity of the generic template engine (dictated by Luis, 2026-10-19). **Wh
 | “The field X does not accept a default value.” | 400, template | sku and barcode bring their value in each row. |
 | “Choose the file to import.” | 400 | No file was sent. |
 | “The file has no rows.” | 400 | It only has the header. |
-| “A product with that SKU already exists for that owner.” | row | The SKU already exists (compared case-insensitively); it is not updated. |
+| “A product with that SKU already exists for that owner.” | row | No longer appears when importing (the existing SKU is updated); it still appears when creating a product by hand. |
 | “The SKU is repeated in the file.” | row | The same SKU and owner twice in the file. |
-| “An active product with that barcode already exists.” | row | Repeated barcode (in the system or in the file). |
-| “Ese SKU es un kit de oferta: no se cambia por la importación de productos, sino en Contabilidad → Precios y ofertas.” (That SKU is an offer kit: it is not changed by the product import but in Accounting → Prices and offers.) | row, `sku` | The SKU belongs to an offer kit (Batch 231): it is changed in the offer, not by the import. |
+| “An active product with that barcode already exists.” | row | Barcode of ANOTHER active product, or repeated in the file. |
+| “There is no active category with that name or path.” | row, `category` | Write the name or the “Root / Child” path of a category that exists and is active. |
+| “There are several categories with that name: use the full path (Root / Child).” | row, `category` | The name is shared by several categories. |
+| “That SKU is an offer kit: it is not changed by the product import, but in Accounting → Prices and offers.” | row, `sku` | The SKU belongs to an offer kit (Batch 231): it is changed in the offer, not by the import. |
 | “Must be a number.” | row | Cost, price, weight, volume, minimums or pack quantity not numeric. |
-| “Owner client not found by that code.” | row | `ownerClientCode` is not the code of an active client. |
+| “Owner client not found for that code.” | row | `ownerClientCode` is not the code of an active client. |
 | “Unknown unit of measure: 'X'.” · “Unknown tracking type: 'X'.” · “Unknown pack unit: 'X'.” | row | Use a catalog code. |
 | (the manual create rules: SKU, name, barcode, brand, model, costs, measures…) | row | They are the same as the manual product create. |
 
@@ -3051,3 +3053,89 @@ The movement ledger has a **Zone** filter (between Warehouse and Bin; multi-sele
 ### Exit notices in Views, indicators and charts (2026-10-21)
 
 Exit notices are now one more **data source** (`EXIT_NOTICE`, “Exit notices”) for building views, indicators and charts (Analytics). One row per notice with: number, client, warehouse, reference, destination, status, **Open** (requested or partial), **With backorder** (some line is waiting for inventory), **Overdue** (open and with a required date before today), **Assigned**, dates, lines, units requested / reserved / dispatched / pending and **Fulfillment (%)** (only on fully dispatched notices). It is read with `inventory.view` and requires the warehouse module with lots/serials. No system view comes prebuilt: each company creates its own (for example, “Overdue notices” = Open and Overdue).
+
+## 8a. Importing purchase orders (Batch 239)
+
+<!-- kemi:staff -->
+
+**What it is.** Warehouse → **Purchase orders** → **“Import”** button (at the top, next to “New purchase order”). A **single importer** with a **source**: **Generic file (CSV or Excel)** or **QuickBooks**. New sources will be added to the same screen.
+
+**Underlying idea.** A purchase order says that something **was bought**; it **does not move inventory** (inventory goes up with the **receipt**, [chapter 44](44-recepcion-maestra.md)). That is why importing orders never touches inventory.
+
+**Who.** **`purchasing.manage`**, module **PURCHASING**. Endpoint: **`POST /api/v1/purchase-orders/import`** (multipart: `file`, `source` = `GENERIC` or `QUICKBOOKS`, `status` = `DRAFT` or `SENT`, `warehousePublicId` if the company has more than one warehouse, `commit`). File: CSV or .xlsx of up to 2 MB; at most 2000 orders.
+
+**How it is used.**
+1. Choose the **source** and the **status** of the imported orders: **Draft**, or **Completed** (= **sent**, ready to receive against; it **receives nothing**). With several warehouses, choose the warehouse.
+2. Choose the file and press **“Review”**: it saves nothing. It shows each order with its state and the reason.
+3. Press **“Import N”** to create the **Ready** orders.
+
+**State of each order in the result.**
+
+| State | Meaning |
+|---|---|
+| Ready / Created | All its products and its supplier exist; it is created (or was already created) with number PO-##### |
+| **Blocked** | A product or the supplier is missing (or a line does not pass the creation rules): it is **not created** and the reason appears in the row |
+| Already imported | An order with the same supplier and number was imported before; it is not duplicated |
+| Skipped | In QuickBooks, a type that is neither a purchase order nor a bill (item receipt, credit) |
+
+**Product and supplier rules.**
+- The product is looked up by **SKU** ignoring upper/lower case, spaces, hyphens and signs: QuickBooks' “NECH 1001” is Teikem's “NECH-1001”; “PD-23*36/15/10” is “PD-23-36/15/10”. A notice appears in the row (“The SKU … in the file was taken as … in Teikem”).
+- **Product that does not exist → the order is blocked.** A product is never created half-way (the file carries no unit of measure, tracking, tax or barcodes). Create the product with that SKU (Products and inventory, or its import) and **import the same file again**: what was already imported is not repeated.
+- **Supplier that does not exist → the order is blocked** by the same criterion (the name is compared ignoring upper/lower case and signs).
+- Similar SKUs are suggested in the message (“Similar SKUs in Teikem: 53310, 53350”). A combined QuickBooks SKU such as `53310/53350` has to be split.
+- A line with **quantity 0** is skipped (notice); a product that comes on several lines of the same order is **added up** into one (notice); an empty cost takes the product's purchase cost.
+- Only own and active products, whole quantity for serial-tracked products, cost with at most 4 decimals: the messages are those of the manual creation of the purchase order.
+- **“Download what is missing”** downloads a CSV with the missing SKUs (description, total quantity, last cost) and the missing suppliers, ready to be created.
+
+**QuickBooks file.** QuickBooks Desktop purchases export with the columns **Type, Date, Num, Name (or Source Name), Item, Qty and Cost Price** (the empty first column and the supplier and “Total …” rows are ignored). The **Item** cell carries “SKU (Description)”. The **Purchase Order** and **Bill** types are imported; **Item Receipt** and **Credit** are skipped. The date is the order's date; **Deliv Date** becomes the expected date (if it is earlier than the order date it is ignored with a notice).
+
+**Generic file.** One row per line with the columns **Supplier, Number, Date, SKU, Qty, Cost** (optional: **Expected Date**, **Description**; their Spanish names are also recognized). Rows with the same supplier and number form one order.
+
+**Importer errors (exact message).** 400 “The import source is not valid: use GENERIC, QUICKBOOKS or TEMPLATE.” · 400 “The status of the imported orders must be DRAFT or SENT.” · 400 “Choose the file to import.” · 400 “The file does not have the column 'X'.” · 400 “The order has no line with a quantity greater than zero.” (per order) · 400 “The file has more than 2000 orders; split it and import it in parts.” · 400 “Specify the warehouse: the company has more than one.”
+
+**Identity to avoid duplicates.** The created order keeps in its **notes** the mark `[QB:supplier|number]` (or `[IMP:…]` in the generic one). If the imported order is deleted, the same file creates it again.
+
+### 2.6 “The company handles product photos”, thumbnail in the list and enlargeable photo (Batch 240, 2026-11-12)
+
+<!-- kemi:staff -->
+
+**Company setting.** Settings → Operations → **Photos** → **“The company handles product photos”** (permission **`admin.tenant`**, warehouse module; **on by default**, as it used to be). It is saved instantly. It is per company: not every warehouse wants to handle photos.
+
+| With the setting **on** | With the setting **off** |
+|---|---|
+| The photo can be uploaded in the product record, in offers and in price lists | **It cannot be uploaded** (422: “The company does not handle product photos; enable it in Settings → Operation to upload them.”) |
+| The photo appears in the product list, the record, the guided order (web and phone) and the offers | **No screen or app shows them**: the photo column, the product's “Photo” block and the photo boxes of the order and of the offers disappear |
+
+Turning it off **does not delete** photos already uploaded: they are hidden and **reappear when it is turned on again**. The API stops returning the photo identifiers (`imagePublicId` and its equivalents), so no app, new or old, shows them; `GET /api/v1/tenant/settings` carries `productPhotosEnabled` and the sales catalog carries `photosEnabled`.
+
+**Thumbnail in “Products and inventory”.** With photos on, the list has a **first column** with the product thumbnail, **as tall as the row** (not a large photo). A product without a photo shows an empty box of the same size (rows do not change height). A kit without a photo shows the one of its first piece that has a photo.
+
+**Enlarge with one click.** **Everywhere a product photo is shown** (the list, the product record, offers and price lists, the guided order and the order) **one click on the photo opens it large right there**, over the screen; it is closed with the **X**, with a click outside or with **Esc**. It is a **click**, not hovering the mouse (hover gets in the way when scrolling a list). On the phone, a tap on the offer photo enlarges it.
+
+**For support.** If a user says “the photos do not show” or “I cannot upload the photo”, check this setting first. The setting lives in `Tenant.ProductPhotosEnabled` (BIT, 1 by default; section “2026-11-12 — Lote 240” of `Diseño/logistica-db-update.sql`). The cut-off is in a single place of the server (`PriceListQueries.FilePublicIdsAsync`) and in the three places that upload photos (product, offer and price-list row).
+
+### 7a. Dispatching a sales order or an exit notice from “Pick & pack” (Batch 242, 2026-11-12)
+
+<!-- kemi:staff -->
+
+**What it is.** In **Warehouse → Pick & pack**, **By document** panel, the record of a **sales order** or an **exit notice** with something **reserved to take out** has the **“Dispatch”** button (orange, bottom right). It is the **same dispatch** as Sales → the order → “Dispatch” ([chapter 18 §10](18-ordenes-de-venta.md)) and as Arrivals and exits → Exits → “Dispatch” (notice): it **consumes the reservation, takes the inventory out of the reserved bins and creates the `EMP-#####` pick batch linked to the document**. The warehouse no longer has to leave this screen to take the goods out.
+
+**Who.** **`warehouse.pick`**, module **WMS_LOTSERIAL** (and SALES_ORDERS for sales orders). Without that permission the button does not appear.
+
+**How it is used (sales order).**
+1. Open the document (click on its number): the record says **“What to collect”** (product, ordered, taken out, to take out, and the reserved bin and lot; a kit appears by its pieces).
+2. Press **“Dispatch”**: **“Dispatch order OV-#####”** opens, with what is reserved per line (it can be **dispatched in parts**: leave in each line the quantity that goes out now; optionally a note) → **“Dispatch”**.
+3. The inventory goes out and **“What next with the dispatched goods?”** appears: **“Pickup: the client collects it (done)”** (it ends there), **“Delivery: create the transport order…”** (opens **Pack** with the order's data) or **“Decide later”** (the delivery can also be created later, from the order's list of dispatches).
+4. When finished the record closes and the list updates by itself: the order becomes **Shipped** (“Taken out 5 of 5”) and the record shows its pick batch.
+
+**Exit notice.** The same: **“Dispatch”** opens **“Dispatch against SAL-#####”** (everything reserved with one click, or **“Adjust quantities”**).
+
+**“Dispatch” versus “Collect” (important).** They are different things and the record says so under the table:
+- **“Dispatch”** takes the goods out **against the order** and leaves it dispatched (it uses the reservation).
+- **“Collect”** (Batch 238) only **fills the “Picking” form on the left** with what is reserved so you can review it; that form creates a **manual pick batch**, which **does not use the order's reservation** or change its status. Use it for manual pick batches, not to take out an order.
+
+**And “Pack”.** Pack (action of each pick batch) **creates the transport order (the shipment)** from what was picked; it is only needed when the order goes to **delivery**. With **pickup** there is no packing.
+
+**What “Dispatch” does not offer.** An already packed shipment (“Shipment” type), a document with nothing reserved to take out, or someone without `warehouse.pick`. The errors are those of the usual dispatch (for example “Cannot dispatch more than what is reserved: {SKU} has {n} reserved.”, 409).
+
+**For support.** There is no new endpoint: the record uses `POST /api/v1/sales-orders/{publicId}/dispatch` and `POST /api/v1/exit-notices/{publicId}/dispatch`. The **manual issue without a document** (the “Manual issue (no delivery)” switch of the “Picking” panel, with reason and DMA document) remains the one on the left; the device has the three equivalent screens (manual issue, sales orders and exit notices).

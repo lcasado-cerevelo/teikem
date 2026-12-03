@@ -9438,7 +9438,7 @@ La actualización de la base reescribió los filtros guardados de órdenes que n
 
 **No veo la opción de preguntar.** Kemi debe estar despierta (si está dormida, un clic en el ícono de la cabecera la despierta); la opción es la primera de su lista.
 
-**Escribí la pregunta en inglés.** Kemi entiende las palabras comunes en inglés (order, invoice, password, driver, delivery…) y busca su equivalente, pero el manual y la FAQ están en español: las respuestas salen en español. Si no encuentra, pruebe con la palabra en español.
+**Escribí la pregunta en inglés.** Desde F7 (2026-12-03) Kemi busca en el idioma de la pantalla: con la pantalla en inglés busca en el manual y la FAQ **en inglés** y contesta en inglés; con la pantalla en español, en el manual en español (ahí todavía entiende las palabras comunes en inglés: order, invoice, password…). Si escribe en inglés con la pantalla en español, cambie el idioma de la pantalla y vuelva a preguntar; no hace falta recargar.
 
 **Corregí el manual y Kemi sigue con lo viejo.** El índice se regenera con `npm run help:index` (o `npm run check`) y llega con la siguiente compilación de la web.
 
@@ -10869,7 +10869,7 @@ No detectó voz. Hable después de tocar el micrófono, cerca del aparato y sin 
 No. El audio lo procesa el servicio de voz de su navegador o de su teléfono y a Teikem solo le llega el texto de la pregunta, igual que si la hubiera escrito.
 
 **Kemi contesta en español aunque tengo la pantalla en inglés.**
-El manual y las preguntas frecuentes están escritos en español: en inglés Kemi entiende su pregunta, pero las respuestas salen en español.
+Ya no debería (F7, 2026-12-03): Kemi carga el manual y la FAQ del idioma de la pantalla y, si cambia el idioma, la siguiente pregunta ya usa el otro. Si sigue saliendo en español, recargue la página o la app para traer la versión nueva.
 
 **Kemi no sabe contestar mi pregunta.**
 Pruebe con otras palabras, toque «No» en «¿Te contesté?» para que busque por otro lado, o escríbale a su contacto en la compañía desde la pestaña Mensajes. Kemi del portal solo conoce lo que el cliente puede hacer en el portal; lo del personal de la compañía no lo sabe.
@@ -14530,3 +14530,31 @@ Quien envía, en la tabla «Avisos enviados» (la versión en inglés sale debaj
 
 **¿Se tradujo lo que ya estaba guardado?**
 No. Los avisos anteriores se quedan como se enviaron, sin versión en inglés.
+
+## Mensajes bilingües (F7)
+
+Kemi y la FAQ completos en inglés ([capítulo 65](65-kemi-y-faq-en-ingles.md)). No hay mensajes de error nuevos ni códigos HTTP nuevos: la fase no agrega endpoints, todo ocurre en la pantalla.
+
+**¿En qué idioma responde Kemi?**
+En el de la pantalla, en cada pregunta: español o inglés. Cualquier otro idioma busca en español. Si se cambia el idioma con el selector, la siguiente pregunta ya usa el otro, sin recargar.
+
+**Ya no sale «Respondo en español» con la pantalla en inglés. ¿Es un error?**
+No. Ese aviso se quitó porque el manual y la FAQ ya están completos en inglés y Kemi responde en inglés.
+
+**Escribí la pregunta en español con la pantalla en inglés y Kemi encuentra poco o nada.**
+Kemi busca en el índice del idioma de la pantalla y no traduce lo que se escribe. Pregunte en el idioma de la pantalla o cambie el idioma con el selector.
+
+**Cambié el idioma y Kemi sigue contestando en el anterior.**
+Pregunte de nuevo: cada pregunta lee el idioma de ese momento y no hace falta recargar. Si sigue igual, avise a soporte con el idioma que ve en pantalla.
+
+**¿El cliente ve en inglés cosas del personal?**
+No. El índice del portal en inglés se arma igual que el de español: solo lo marcado para el portal, y nunca lo marcado para el personal. Lo que no se marca no le llega al cliente, en ningún idioma.
+
+**¿Cuánto pesa lo que baja Kemi al preguntar?**
+El índice del personal pesa unos 2.3 MB en inglés y 2.4 MB en español (el del portal, unos 80 KB). Solo se baja el del idioma de la pantalla, la primera vez que se pregunta.
+
+**Escribí un capítulo nuevo y Kemi no lo encuentra en inglés.**
+Falta su versión en `docs/manual/en` o falta regenerar los índices. En `web-app`, corra `npm run check:parity` y después `npm run help:index`, y guarde los índices regenerados junto con el manual.
+
+**Una pregunta de la FAQ en inglés no sale como opción de Kemi.**
+Para Kemi, una pregunta es una línea que está **entera en negritas y sola**. Si después de cerrar las negritas hay una glosa (por ejemplo «(the pattern is required)»), esa pregunta no se reconoce. Hoy esto pasa con 9 preguntas de la sección «Batches 250 to 253» de la FAQ en inglés (su índice tiene 3373 entradas de FAQ y el español 3382: 8 preguntas nuevas de esta sección en cada uno, así que la diferencia de 9 sigue igual). Está anotado como pendiente en [mensajes-f7-decisiones.md](../mensajes-f7-decisiones.md).

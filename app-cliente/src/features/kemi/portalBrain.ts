@@ -3,4 +3,5 @@
 import { createSearchBrain } from '../../../../shared/kemi/brain'
 import type { HelpEntry } from '../../../../shared/kemi/helpSearch'
 
-export const portalBrain = createSearchBrain('portal', async () => (await import('./helpIndex.json')).default as HelpEntry[])
+// F7: un índice por idioma (helpIndex.json en español, helpIndex.en.json en inglés), cada uno con import dinámico: se carga el del idioma de la pantalla la primera vez que se pregunta.
+export const portalBrain = createSearchBrain('portal', async (lang) => (lang === 'en' ? (await import('./helpIndex.en.json')).default : (await import('./helpIndex.json')).default) as HelpEntry[])
