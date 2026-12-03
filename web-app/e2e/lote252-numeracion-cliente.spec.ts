@@ -78,7 +78,7 @@ test('Numeración del cliente: comodines, siguiente número, {client} rechazado 
     await expect(order).toBeVisible()
     // la ayuda con los comodines ({client} no)
     await expect(panel.getByText('{consignee}', { exact: true })).toBeVisible()
-    await expect(panel.getByText(es ? '{client} no se usa aquí: el consecutivo ya es de este cliente.' : '{client} is not used here: the sequence already belongs to this client.')).toBeVisible()
+    await expect(panel.getByText(es ? 'En el número de envío y en la factura {client} no se usa: el consecutivo ya es de este cliente. El paquete sí lleva {client}.' : '{client} is not used in the shipment number or the invoice: the sequence already belongs to this client. The package does use {client}.')).toBeVisible()
     // la factura del cliente sin formato propio usa el de la compañía: FCL-
     await expect(panel.getByText('FCL-#####').first()).toBeVisible({ timeout: 30_000 })
     await expect(panel.locator('.cnum-val', { hasText: /^FCL-\d{5}$/ })).toBeVisible()

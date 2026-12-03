@@ -249,17 +249,32 @@ public static class NumberTemplate
     /// de <see cref="Parse"/> (con la lista de comodines del cliente); escrito hasta 40 caracteres (la columna); sin {client}; el peor caso
     /// resuelto (consignatario de 20, consecutivo 1) hasta 40. Un formato sin llaves vale exactamente lo mismo que con <see cref="NumberFormat.Validate"/>.
     /// </summary>
-    public static string? ValidateClientPattern(string? pattern, DateTime localNow)
+    public static string? ValidateClientPattern(string? pattern, DateTime localNow) => ValidateClientPattern(pattern, localNow, kind: null);
+
+    /// <summary>El formato propio del PAQUETE no lleva {client}: no se admite (400). Lote 254.</summary>
+    public const string PackageClientRequiredMessage = "El formato del paquete debe llevar {client}: es lo que evita que dos clientes repitan el mismo número de paquete.";
+
+    /// <summary>
+    /// Lote 254 — igual que la otra sobrecarga, pero para el PAQUETE el formato propio DEBE llevar {client} (el código del cliente, único en la
+    /// compañía): la etiqueta se escanea en almacén y en la calle sin saber de quién es, y el número del paquete no se puede repetir en toda la
+    /// compañía (UX_OrderPiece_Number). Con {client} dos clientes nunca generan el mismo número aunque usen el mismo formato. Para la orden y la
+    /// factura del cliente {client} sigue sin admitirse.
+    /// </summary>
+    public static string? ValidateClientPattern(string? pattern, DateTime localNow, string? kind)
     {
+        var requireClient = IsPackageKind(kind);
         var parsed = Parse(pattern);
         if (!parsed.Ok) return parsed.UnknownWildcard is string name ? ClientUnknownWildcardMessage(name) : parsed.Error;
         if (pattern!.Length > MaxClientPatternLength)
             return pattern.Contains('{', StringComparison.Ordinal) ? ClientPatternTooLongWrittenMessage : $"El patrón no puede exceder {NumberFormat.MaxLength} caracteres.";
-        if (parsed.UsesClient) return ClientPatternClientMessage;
+        if (requireClient ? !parsed.UsesClient : parsed.UsesClient) return requireClient ? PackageClientRequiredMessage : ClientPatternClientMessage;
         var worst = Render(parsed.Tokens, 1, WorstCase(localNow));
         if (worst.Length > MaxResolvedLength) return TooLongMessage(worst.Length, worst);
         return null;
     }
+
+    /// <summary>Lote 254: ¿la clave es la del número de paquete? (el único formato propio del cliente que lleva {client}).</summary>
+    public static bool IsPackageKind(string? kind) => string.Equals(kind, NumberDocumentCatalog.Package.Kind, StringComparison.Ordinal);
 
     /// <summary>Valores del peor caso de largo: cliente de 10 caracteres y consignatario de 20 (se ven como 'CCCCCCCCCC' y 'NNNN…').</summary>
     public static Values WorstCase(DateTime localNow) => new(localNow, new string('C', WorstClientLength), new string('N', WorstConsigneeLength));

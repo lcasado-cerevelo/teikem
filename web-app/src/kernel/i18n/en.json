@@ -834,7 +834,9 @@
         "ss": "second",
         "consignee": "consignee code (empty if it has none)"
       },
-      "noClient": "{client} is not used here: the sequence already belongs to this client."
+      "noClient": "{client} is not used in the shipment number or the invoice: the sequence already belongs to this client. The package does use {client}.",
+      "packageNeedsClient": "The package format must include {client} (the client code): that way two clients never repeat the same package number. E.g.: PQT-{client}-#####.",
+      "packageLegacy": "The saved package format does not include {client}. It keeps working as it is, but you should add it so another client cannot generate the same number."
     },
     "custom": {
       "title": "Custom fields"

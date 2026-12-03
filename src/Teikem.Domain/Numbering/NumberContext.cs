@@ -70,11 +70,13 @@ public static class CompanyNumbering
         if (doc.PerClient && !string.IsNullOrWhiteSpace(context.OwnPattern))
         {
             var own = NumberTemplate.Parse(context.OwnPattern.Trim());
-            if (own.Ok && !own.UsesClient)
+            // Lote 254: el formato propio del PAQUETE lleva {client} (obligatorio al guardar); uno anterior sin {client} se sigue respetando.
+            // En orden y factura {client} no se admite (el consecutivo ya es del cliente).
+            if (own.Ok && (NumberTemplate.IsPackageKind(doc.Kind) || !own.UsesClient))
             {
                 var ownReset = NumberResetPeriods.Covered(companyReset, own);
                 return new NumberPlan(own, ownReset, new NumberCounterScope(context.ClientId, NumberResetPeriods.PeriodKey(ownReset, localMoment)),
-                    true, false, own.UsesConsignee);
+                    true, own.UsesClient, own.UsesConsignee);
             }
         }
 

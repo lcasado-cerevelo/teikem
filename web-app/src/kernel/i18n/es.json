@@ -834,7 +834,9 @@
         "ss": "segundo",
         "consignee": "código del consignatario (vacío si no tiene)"
       },
-      "noClient": "{client} no se usa aquí: el consecutivo ya es de este cliente."
+      "noClient": "En el número de envío y en la factura {client} no se usa: el consecutivo ya es de este cliente. El paquete sí lleva {client}.",
+      "packageNeedsClient": "El formato del paquete tiene que llevar {client} (el código del cliente): así dos clientes nunca repiten el mismo número de paquete. Ej.: PQT-{client}-#####.",
+      "packageLegacy": "El formato de paquete guardado no lleva {client}. Se sigue usando tal cual, pero conviene agregarlo para que otro cliente no pueda generar el mismo número."
     },
     "custom": {
       "title": "Campos personalizados"

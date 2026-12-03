@@ -329,9 +329,9 @@ public sealed class ClientService(TeikemDbContext db, ITenantContext tenant, ILo
     {
         var client = await LoadForUpdateAsync(publicId, ct);
         var errors = new Dictionary<string, string[]>();
-        var order = NormalizePattern(req.OrderNumberFormat, "orderNumberFormat", errors);
-        var invoice = NormalizePattern(req.InvoiceNumberFormat, "invoiceNumberFormat", errors);
-        var package = NormalizePattern(req.PackageNumberFormat, "packageNumberFormat", errors);
+        var order = NormalizePattern(req.OrderNumberFormat, "orderNumberFormat", NumberKinds.Order, client.OrderNumberFormat, errors);
+        var invoice = NormalizePattern(req.InvoiceNumberFormat, "invoiceNumberFormat", NumberKinds.Invoice, client.InvoiceNumberFormat, errors);
+        var package = NormalizePattern(req.PackageNumberFormat, "packageNumberFormat", NumberKinds.Package, client.PackageNumberFormat, errors);
         if (errors.Count > 0) throw new ValidationException(errors);
 
         if (req.ClientAssignsOrderNumber.HasValue) client.ClientAssignsOrderNumber = req.ClientAssignsOrderNumber.Value;
@@ -371,7 +371,7 @@ public sealed class ClientService(TeikemDbContext db, ITenantContext tenant, ILo
         var client = await db.Clients.AsNoTracking().FirstOrDefaultAsync(c => c.PublicId == publicId, ct) ?? throw new NotFoundException("Cliente");
         var local = LocalNow();
         var typed = pattern?.Trim();
-        if (!string.IsNullOrEmpty(typed) && NumberTemplate.ValidateClientPattern(typed, local) is string error) throw new ValidationException("pattern", error);
+        if (!string.IsNullOrEmpty(typed) && NumberTemplate.ValidateClientPattern(typed, local, doc.Kind) is string error) throw new ValidationException("pattern", error);
         var saved = doc.Kind switch { NumberKinds.Order => client.OrderNumberFormat, NumberKinds.Invoice => client.InvoiceNumberFormat, _ => client.PackageNumberFormat };
         var own = string.IsNullOrEmpty(typed) ? (string.IsNullOrWhiteSpace(saved) ? null : saved.Trim()) : typed;
         var companyPattern = NumberDocumentCatalog.Contains(doc.Kind) ? await CompanyPatternAsync(doc, ct) : null;
@@ -394,7 +394,7 @@ public sealed class ClientService(TeikemDbContext db, ITenantContext tenant, ILo
         {
             // sin contador (pruebas que construyen el servicio a mano): el plan puro con el consecutivo 1 y el reinicio de fábrica
             var plan0 = CompanyNumbering.Plan(doc, companyPattern ?? doc.DefaultPattern, doc.DefaultReset, context, local);
-            var value0 = NumberTemplate.Render(plan0.Parsed.Tokens, 1, new NumberTemplate.Values(local, null, plan0.UsesConsigneeCode ? consigneeCode : null));
+            var value0 = NumberTemplate.Render(plan0.Parsed.Tokens, 1, new NumberTemplate.Values(local, plan0.UsesClientCode ? client.Code : null, plan0.UsesConsigneeCode ? consigneeCode : null));
             return new ClientNumberPreviewDto(doc.Kind, own, plan0.IsOwnPattern, companyPattern, plan0.ResetPeriod, 1, value0, plan0.UsesConsigneeCode ? consigneeCode : null, false);
         }
         var (plan, next, number) = await counters.PreviewNumberAsync(doc.Kind, context, ct);
@@ -402,12 +402,15 @@ public sealed class ClientService(TeikemDbContext db, ITenantContext tenant, ILo
     }
 
     /// <summary>null = sin cambio; "" = NULL (patrón de la compañía); otro = validado como formato propio del cliente (Lote 252: comodines de fecha y {consignee}; {client} no).</summary>
-    private string? NormalizePattern(string? value, string field, IDictionary<string, string[]> errors)
+    private string? NormalizePattern(string? value, string field, string kind, string? current, IDictionary<string, string[]> errors)
     {
         if (value is null) return null;
         var v = value.Trim();
         if (v.Length == 0) return null;
-        var error = NumberTemplate.ValidateClientPattern(v, LocalNow());
+        // Lote 254: un formato de paquete que el cliente ya tenía guardado sin {client} no se rechaza si no se toca (se respeta como estaba;
+        // la ficha avisa que conviene agregarlo). Solo el que se escribe o cambia tiene que llevarlo.
+        if (NumberTemplate.IsPackageKind(kind) && string.Equals(v, current?.Trim(), StringComparison.Ordinal) && NumberTemplate.ValidateClientPattern(v, LocalNow()) is null) return v;
+        var error = NumberTemplate.ValidateClientPattern(v, LocalNow(), kind);
         if (error is not null) errors[field] = new[] { error };
         return v;
     }

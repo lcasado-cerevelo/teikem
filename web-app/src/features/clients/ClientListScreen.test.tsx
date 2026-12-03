@@ -500,7 +500,7 @@ describe('Clientes — ficha', () => {
     expect(await screen.findByText('AX-00007')).toBeInTheDocument()
     // la ayuda lista los comodines que acepta ({client} no)
     expect(screen.getByText('{consignee}')).toBeInTheDocument()
-    expect(screen.getByText('{client} no se usa aquí: el consecutivo ya es de este cliente.')).toBeInTheDocument()
+    expect(screen.getByText('En el número de envío y en la factura {client} no se usa: el consecutivo ya es de este cliente. El paquete sí lleva {client}.')).toBeInTheDocument()
 
     await user.clear(orderPattern)
     await user.type(orderPattern, 'ZZ-###')

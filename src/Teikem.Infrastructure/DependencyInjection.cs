@@ -173,6 +173,7 @@ public static class DependencyInjection
         services.AddScoped<OrderQuoteService>();
         // Lote 39: única decisión de "ver precios de las órdenes" (orders.view_price)
         services.AddScoped<OrderPriceVisibility>();
+        services.AddScoped<INumberExistence, NumberExistence>();   // Lote 254: saltarse un número ya en uso
         services.AddScoped<INumberSequenceService, NumberSequenceService>();
         // Lote 250: numeración de los documentos de la compañía (patrón vigente con caché corta, contador y su configuración)
         services.AddScoped<INumberPatternProvider, NumberPatternProvider>();

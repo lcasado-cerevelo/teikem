@@ -177,6 +177,12 @@ export function ClientNumberingPanel({ client }: { client: ClientDetail }) {
             {patternField('package', t('clients.numbering.package'))}
           </div>
           <p className="help">{t('clients.numbering.emptyHelp')}</p>
+          <p className="help">{t('clients.numbering.packageNeedsClient')}</p>
+          {n?.packageNumberFormat && !n.packageNumberFormat.includes('{client}') && (
+            <p className="help cnum-legacy" role="note">
+              {t('clients.numbering.packageLegacy')}
+            </p>
+          )}
         </fieldset>
         <Can perm="clients.update">
           <div className="form-acts">

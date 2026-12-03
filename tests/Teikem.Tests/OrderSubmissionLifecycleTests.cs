@@ -621,7 +621,7 @@ public sealed class OrderSubmissionLifecycleTests
         var dto = await x.Orders.CreateAsync(ReqWith(x, new OrderPackageLineRequest("BOX", "Una", 1, null, null, "PQ-A"), new OrderPackageLineRequest("BOX", "Tres", 3, null, null, "PQ-B")), OrderScope.Any, null, default);
         var order = await OrderAsync(x, dto.PublicId);
         var numbers = (await PiecesAsync(x, order.TransportOrderId)).Select(p => p.PackageNumber).ToArray();
-        Assert.Equal(new[] { "PQ-A", "PQ-B1", "PQ-B2", "PQ-B3" }, numbers);   // una pieza: el mismo; varias: con el número de la pieza
+        Assert.Equal(new[] { "PQ-A", "PQ-B-1", "PQ-B-2", "PQ-B-3" }, numbers);   // una pieza: el mismo; varias: con un guion y el número de la pieza (Lote 254)
     }
 
     [Fact]
@@ -667,7 +667,7 @@ public sealed class OrderSubmissionLifecycleTests
         Assert.Equal("987", PieceNumbering.Part(null, 987));                  // sin Code, su ID
         Assert.Equal("987", PieceNumbering.Part("  ", 987));
         Assert.Equal("PQ-X", PieceNumbering.FromTyped("PQ-X", 1, 1));
-        Assert.Equal("PQ-X2", PieceNumbering.FromTyped("PQ-X", 2, 3));
+        Assert.Equal("PQ-X-2", PieceNumbering.FromTyped("PQ-X", 2, 3));
     }
 
     // ---------------------------------------------------------------- número de la orden (conduce) del Lote 110

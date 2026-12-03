@@ -14036,6 +14036,15 @@ The company's for that document («Numbering» tab: «Shipment number» and «Cl
 **The client has `AX-#####` and the company restarts every year, but the client does not restart.**
 On purpose: the client inherits the company's restart **reduced to what its format covers**. With no year in its format, it would repeat `AX-00001`. With `AX-{yyyy}-#####` it does restart every year.
 
+**What does «The package format must include {client}: it is what prevents two clients from repeating the same package number.» mean? (HTTP 400)**
+The client's own package format (client record → «Numbering» → «Package number») must include `{client}`, the client code. Type, for example, `PQT-{client}-#####`. That way two clients with the same format never generate the same number. An old format without `{client}` keeps working, but the record warns that you should add it.
+
+**What does «Package number … is already on shipment …» mean? (HTTP 409)**
+The package number the client typed is already on a piece of another shipment; the message says which one. Use another number. If the line has several pieces, each one gets a hyphen and its number (`A-1`, `A-2`…), and that number can also be in use.
+
+**What does «No free number was found for "…" after 25 attempts» mean? (HTTP 409)**
+The system skips numbers that are already in use, but it found 25 in a row. Raise the «Next number» in the numbering settings (the company document) or check why so many numbers are taken.
+
 **Why can I not configure the package number or the waybill in the company tab?**
 A package with no own format carries a system number unique across the company; with a per-client sequence numbers would repeat. The waybill is built from the client's and the consignee's codes, the date and a daily sequence of that consignee; wildcards cannot draw it the same way. See chapter 59, sections 8 and 9.
 
