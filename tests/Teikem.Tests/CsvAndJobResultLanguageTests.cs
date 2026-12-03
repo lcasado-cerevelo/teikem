@@ -303,6 +303,6 @@ public class StoredResultTextCompositeTests
         var l = new Teikem.Infrastructure.Localization.MessageLocalizer();
         var r = l.Show("Hay líneas con errores; revise el detalle del envío. | Fila 3 · x: algo sin plantilla", "en");
         Assert.StartsWith("There are lines with errors; review the shipment detail. | ", r);
-        Assert.EndsWith("Fila 3 · x: algo sin plantilla", r);
+        Assert.EndsWith("Row 3 · x: algo sin plantilla", r);   // F4 (H3): el prefijo de la fila se traduce; el detalle sin plantilla, tal cual
     }
 }

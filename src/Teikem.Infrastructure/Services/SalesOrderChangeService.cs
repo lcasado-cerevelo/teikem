@@ -314,7 +314,7 @@ public sealed class SalesOrderChangeService(
         bool creditOverride, string? approvedByName, CancellationToken ct)
     {
         var before = await sales.SnapshotAsync(locked.Order, ct);
-        var reopenReason = Trim500(stored.ReopenReason ?? $"{SalesOrderService.ChangeHistoryComment(changeNo)} de {locked.Order.Number}: {reason}");
+        var reopenReason = Trim500(stored.ReopenReason ?? SalesOrderService.ChangeReopenComment(changeNo, locked.Order.Number, reason));
         var reopened = new List<string>();
         var reversed = new List<string>();
 

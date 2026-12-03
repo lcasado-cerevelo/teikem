@@ -10,7 +10,7 @@ Fases F2 y F2b del plan de mensajes bilingües (2026-12-02). El sistema **recuer
 
 > **Qué no cambió.** En pantalla manda siempre **lo que usted eligió en ese navegador o aparato**. Lo que el sistema recuerda no se lo cambia. Los errores del servidor ya salían en el idioma de la pantalla desde la fase F1: ver el [capítulo 59](59-idioma-de-los-mensajes.md).
 
-> **Qué no está en esta fase.** Avisos al chofer, anuncios, Kemi y los nombres sembrados de informes y roles siguen como estaban; el plan los trata en las fases F4 a F8. Los informes programados, los archivos CSV, los resultados de trabajos y los motivos de omisión de avisos se hicieron en la fase F3: ver el [capítulo 61](61-informes-csv-y-resultados-bilingues.md). Los correos y avisos **ya guardados** se quedan en el idioma en que se escribieron.
+> **Qué no está en esta fase.** Anuncios, Kemi y los nombres sembrados de informes y roles siguen como estaban; el plan los trata en las fases F5 a F8. Los informes programados, los archivos CSV, los resultados de trabajos y los motivos de omisión de avisos se hicieron en la fase F3: ver el [capítulo 61](61-informes-csv-y-resultados-bilingues.md). Los avisos al chofer, los comentarios del historial de estatus y los resultados de importación se hicieron en la fase F4: ver el [capítulo 62](62-avisos-al-chofer-historial-e-importaciones-bilingues.md). Los correos y avisos **ya guardados** se quedan en el idioma en que se escribieron.
 
 Cada mensaje de error está en la [FAQ](faq.md#idioma-preferido-f2). Decisiones y pruebas del lote: [mensajes-f2-decisiones.md](../mensajes-f2-decisiones.md).
 
@@ -179,7 +179,7 @@ No hace falta hacer nada. Si un usuario existente recibe algo en un idioma que n
 
 ### El chofer sin usuario
 
-El idioma de un chofer sin cuenta se guarda en la ficha del chofer (`Driver.PreferredLang`, ahora siempre con valor). Se le da al crearlo en **Nuevo chofer** (campo **Idioma**; si no, el de la compañía). **Todavía no hay pantalla ni endpoint para cambiarlo después.** Los avisos al chofer se hacen en la fase F4.
+El idioma de un chofer sin cuenta se guarda en la ficha del chofer (`Driver.PreferredLang`, ahora siempre con valor). Se le da al crearlo en **Nuevo chofer** (campo **Idioma**; si no, el de la compañía). **Todavía no hay pantalla ni endpoint para cambiarlo después.** Los avisos al chofer (la bandeja de su app y el aviso emergente) salen en su idioma: el de su usuario, si no el de su ficha, si no el de la compañía ([capítulo 62](62-avisos-al-chofer-historial-e-importaciones-bilingues.md)).
 
 ### Cómo comprobar un caso
 

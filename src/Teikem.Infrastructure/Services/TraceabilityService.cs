@@ -5,6 +5,7 @@ using Teikem.Domain.Wms;
 using Teikem.Infrastructure.Abstractions;
 using Teikem.Infrastructure.Contracts;
 using Teikem.Infrastructure.Exceptions;
+using Teikem.Infrastructure.Localization;
 using Teikem.Infrastructure.Persistence;
 using Teikem.Infrastructure.Wms;
 
@@ -26,7 +27,7 @@ namespace Teikem.Infrastructure.Services;
 ///   descuadres persistidos y su resolución están en InventoryReconciliationService.
 /// </summary>
 public sealed class TraceabilityService(TeikemDbContext db, ITenantContext tenant, ILookupCache lookups, InventoryReadService reads,
-    InventoryReconciler reconciler)
+    InventoryReconciler reconciler, IMessageLocalizer? localizer = null)
 {
     /// <summary>Tope de movimientos que devuelve la genealogía (los totales se calculan sobre TODOS en SQL).</summary>
     public const int MaxGenealogyMovements = 1000;
@@ -219,7 +220,7 @@ public sealed class TraceabilityService(TeikemDbContext db, ITenantContext tenan
         return rows.Select(h => new StatusHistoryDto(h.EntityStatusHistoryId,
             h.FromStatus?.InternalCode, h.FromStatus is null ? null : MultilingualText.Resolve(h.FromStatus.LabelJson, tenant.Lang),
             h.ToStatus?.InternalCode ?? string.Empty, h.ToStatus is null ? string.Empty : MultilingualText.Resolve(h.ToStatus.LabelJson, tenant.Lang),
-            h.Comment, h.ChangedAtUtc, h.ChangedBy, h.ChangedBy is int u ? users.GetValueOrDefault(u) : null, h.IsSkipped)).ToList();
+            localizer.Show(h.Comment, tenant.Lang), h.ChangedAtUtc, h.ChangedBy, h.ChangedBy is int u ? users.GetValueOrDefault(u) : null, h.IsSkipped)).ToList();   // F4 (H2): en el idioma de la petición
     }
 
     // ================================================================ conciliación ledger ↔ saldo

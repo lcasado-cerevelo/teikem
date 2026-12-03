@@ -14243,7 +14243,7 @@ That button builds its own file in the browser, with the screen's language since
 It is a text the system does not know (old, cut, or another program's error): it comes out as is. Copy the full message, note the screen and report it to support; if it is the system's, it is added to the dictionary.
 
 **The integrations inbox reason is still in Spanish with the screen in English.**
-If it joins several messages («… | Fila 3 · field: …») or carries the «Fila N · field:» prefix, it is shown in Spanish: it is a known limit (chapter 61, section 3). It is fixed and reprocessed the same.
+Since F4, reasons made of several parts («… | Fila 3 · field: …») are translated part by part, «Fila N · field:» prefix included (chapter 61, section 3; chapter 62, section 2.5). If something still comes out in Spanish, it is a part the system does not know (an old text or one from another program): it comes out as is. Copy the full reason and report it to support.
 
 **What does «El cliente no tiene ruta de venta ni vendedor preferido con usuario activo.» mean in the Notice log?**
 The notice stayed «Skipped»: there was nobody to send it to. Assign a sales route or a preferred seller with an active user to the client, or put a fixed role in the rule. English: «The client has no sales route or preferred seller with an active user.»
@@ -14282,3 +14282,205 @@ That is expected if the company's language is English: `statusLabel` (**Status (
 
 **I changed the company's language and the deliveries already built did not change.**
 That is expected: a delivery keeps its content when it is built. The next ones come out in the new language.
+
+## Bilingual messages (F4)
+<!-- kemi:staff -->
+
+Chapter: [62 — Driver notices, status history and imports](62-avisos-al-chofer-historial-e-importaciones-bilingues.md). Driver notices, the system comments in the status history and the result of imports come out in the language of whoever reads them; what is already stored is not migrated and is translated when shown. Decisions: [mensajes-f4-decisiones.md](../../mensajes-f4-decisiones.md).
+
+### Driver notices and scan station
+
+**The driver sees their notices in Spanish and their screen is in English.**
+When the app sends no language while asking for the notices, the server uses the driver's saved language (their user's, otherwise their record's, otherwise the company's). Have them change the language with the app's selector: the server saves it and new and old notices come out in the new language.
+
+**I wrote a notice in English to a driver whose language is Spanish.**
+That is expected: the notice the office writes is free text and comes out as written. Write it in the driver's language.
+
+**The push notification came out in one language and the inbox in another.**
+The push always uses the driver's saved language; the inbox uses the request's if the app sends it. If the driver changed the language on the device, the server saves it when they change it (chapter 60).
+
+**What does «Indique el título del aviso.» mean? (HTTP 400)**
+A notice was sent to the driver without a title. Enter the title (up to 120 characters). English: «Specify the notice title.»
+
+**What does «El título no puede pasar de 120 caracteres.» mean? (HTTP 400)**
+The title of the notice to the driver is too long. Shorten it. English: «The title cannot exceed 120 characters.»
+
+**What does «El texto no puede pasar de 1000 caracteres.» mean? (HTTP 400)**
+The text of the notice to the driver is too long. Shorten it. English: «The text cannot exceed 1000 characters.»
+
+**What does «Chofer '{id}' no encontrado.» mean? (HTTP 404)**
+The notice's driver does not exist or is deactivated. Choose an active driver. English: «Driver '{id}' not found.»
+
+**What does «Va a cerrar el conteo del envío {0}.» mean?**
+It is not an error: it is the confirmation question when closing the count at the scan station; a sentence with the pieces that were not scanned follows. Confirm if you want to close. English: «You are about to close the count of shipment {0}.»
+
+**What does «No se escanearon {0} pieza(s) y quedarán «Por verificar»: {1}.» mean?**
+When closing the count, those pieces were not scanned and will be marked «To verify» (possible shortages). If they turn up later, they are scanned and stop being shortages. English: «{0} piece(s) were not scanned and will be "To verify": {1}.»
+
+**What does «Aparecieron {0} pieza(s) y se creará un envío nuevo con ellas (mismo cliente y consignatario, estatus «{1}»).» mean?**
+When closing the count, there are pieces of the shipment that were lost or claimed and have turned up. The system creates a new shipment with them, for the same client and consignee (with the same piece numbers). Confirm to create it. English: «{0} piece(s) turned up and a new shipment will be created with them (same client and consignee, status "{1}").»
+
+**What does «Conteo cerrado: el envío {0} está completo.» mean?**
+It is not an error: the count was closed and no piece was missing. English: «Count closed: shipment {0} is complete.»
+
+**What does «Conteo cerrado: al envío {0} le faltan {1} de {2} piezas («Por verificar»).» mean?**
+It is not an error: the count was closed with shortages; those pieces were left «To verify». English: «Count closed: shipment {0} is missing {1} of {2} pieces ("To verify").»
+
+**What does «(brincó {0} estatus)» at the end of «Asignado a la ruta …» mean?**
+It is not an error: when scanning, the shipment went through {0} intermediate statuses at once. English: «(skipped {0} status(es))».
+
+### Status history comments
+
+**The history shows a comment in Spanish with the screen in English.**
+Either a person wrote it (not translated), or it is a system comment the code no longer writes or the dictionary does not know. Copy the full text and report it to support: if it is the system's, it is added.
+
+**What does «Crédito excedido autorizado por {0} (límite {1}, en curso {2}, esta orden {3})» mean in an order's history?**
+It is not an error: someone with the `orders.credit_override` permission authorized the order to go over the client's credit. It states the limit, what was already outstanding and this order's amount. Whoever lacks `orders.view_price` sees it without the figures. English: «Credit limit exceeded, authorized by {0} (limit {1}, outstanding {2}, this order {3})»
+
+**An order's history does not show the credit figures.**
+That is expected if you do not have the `orders.view_price` permission: the comment comes out without figures («Crédito excedido autorizado por {0}»; English: «Credit limit exceeded, authorized by {0}»).
+
+### Import results
+
+**I changed the language and the import I already validated looks the same.**
+Reopen the batch or request `GET …/import/{batchPublicId}`: it is shown in the current language, without validating the file again. If the screen was already open, close it and open it again.
+
+**An import error is still in Spanish with the screen in English.**
+It is a message the system does not know: it comes out as is. Copy the full message and report it to support.
+
+**What does «Elija el archivo a importar.» mean? (HTTP 400)**
+The import (products, suppliers, warehouses, bins or purchase orders) was sent without a file. Choose the file. English: «Choose the file to import.»
+
+**What does «Indique el contenido del archivo CSV.» mean? (HTTP 400)**
+The shipments or consignees validation arrived with no content. Upload the file or send the CSV in `content`. English: «Provide the content of the CSV file.»
+
+**What does «El archivo supera el límite de 5.000 filas o 2 MB.» mean? (HTTP 400)**
+The file is too large for one import. Split it into several. English: «The file exceeds the limit of 5,000 rows or 2 MB.»
+
+**What does «El archivo no tiene filas de datos.» mean? (HTTP 400)**
+The shipments or consignees file only has the header or is empty. Check that it has rows. English: «The file has no data rows.»
+
+**What does «El archivo no trae filas.» mean? (HTTP 400)**
+The same, for products, suppliers, warehouses and bins. English: «The file has no rows.»
+
+**What does «El lote ya fue confirmado; valide un archivo nuevo para importar más envíos.» mean? (HTTP 409)**
+Someone tried to confirm again a batch that already created its shipments. A batch is confirmed only once; validate the file again if something is missing. With consignees it says «…más consignatarios.». English: «The batch has already been confirmed; validate a new file to import more shipments.»
+
+**What does «El lote fue descartado; valide el archivo de nuevo.» mean? (HTTP 409)**
+Someone tried to confirm a batch that was discarded. Upload the file and validate it again. English: «The batch was discarded; validate the file again.»
+
+**What does «El lote ya se está confirmando o fue confirmado; consulte su resultado.» mean? (HTTP 409)**
+Another person (or another tab) is confirming the same batch, or already confirmed it. Wait and read the batch to see the result. English: «The batch is already being confirmed or was confirmed; check its result.»
+
+**What does «Solo se descarta un lote pendiente de confirmar.» mean? (HTTP 422)**
+Only a batch that is still pending (validated) can be discarded. One already confirmed or discarded cannot. English: «Only a batch pending confirmation can be discarded.»
+
+**What does «La cantidad de piezas debe ser un número entero.» mean?** (field `pieces`)
+The pieces cell has text or decimals. Enter a whole number (1, 2, 3…) and validate again. English: «The number of pieces must be a whole number.»
+
+**What does «El peso debe ser un número.» mean?** (field `weightKg`)
+The weight cell cannot be read as a number. Fix it in the file. English: «The weight must be a number.»
+
+**What does «El volumen debe ser un número.» mean?** (field `volumeM3`)
+The volume cell cannot be read as a number. Fix it in the file. English: «The volume must be a number.»
+
+**What does «El monto COD debe ser un número.» mean?** (field `codAmount`)
+The cash-on-delivery (COD) amount cell cannot be read as a number. Fix it in the file. English: «The COD amount must be a number.»
+
+**What does «La fecha solicitada no es válida; use yyyy-MM-dd.» mean?** (field `requestedDate`)
+The date is not in year-month-day format (for example 2026-12-31). Fix it in the file. English: «The requested date is not valid; use yyyy-MM-dd.»
+
+**What does «Máximo 20 caracteres.» mean?** (several text fields)
+A text is over its field's limit (20 for ZIP codes). Shorten it. English: «Maximum 20 characters.»
+
+**What does «Máximo 100 caracteres.» mean?** (several text fields)
+A text is over its field's limit (100 for town and state). Shorten it. English: «Maximum 100 characters.»
+
+**What does «Máximo 200 caracteres.» mean?** (several text fields)
+A text is over its field's limit (200 for name and address lines). Shorten it. English: «Maximum 200 characters.»
+
+**What does «No existe un consignatario con el código '{0}' para este cliente.» mean?** (field `consigneeCode`)
+The consignee code is not in that client's directory. Fix the code or create the consignee first. English: «There is no consignee with code '{0}' for this client.»
+
+**What does «El consignatario '{0}' está inactivo; reactívelo o elija otro.» mean?** (field `consigneeCode`)
+The consignee exists but is deactivated. Reactivate it on its record or use another one. English: «Consignee '{0}' is inactive; reactivate it or choose another one.»
+
+**What does «La dirección (línea 1) es obligatoria para crear el consignatario.» mean?** (field `line1`)
+Since there is no consignee code, the importer creates it and needs the address. Fill in the address column. English: «The address (line 1) is required to create the consignee.»
+
+**What does «La ciudad es obligatoria para crear el consignatario.» mean?** (field `city`)
+The consignee is going to be created and the city (town) is missing. Fill in the column. English: «The city is required to create the consignee.»
+
+**What does «El número de envío {0} se repite en la fila {1} del archivo.» mean?** (field `orderNumber`)
+Two different rows carry the same shipment number. Keep only one or change its number. English: «Shipment number {0} is repeated in row {1} of the file.»
+
+**What does «El conduce {0} se repite en la fila {1} del archivo.» mean?** (field `waybill`)
+Two rows carry the same waybill. Fix one of them. English: «Waybill {0} is repeated in row {1} of the file.»
+
+**What does «La factura {0} se repite en la fila {1} del archivo para el mismo consignatario.» mean?** (warning)
+It is a warning: the same invoice appears twice for the same consignee. Check whether it is a typing mistake. English: «Invoice {0} is repeated in row {1} of the file for the same consignee.»
+
+**What does «El envío trae más de una factura; se usa la primera ({0}).» mean?** (warning)
+It is a warning: the shipment has several invoices in the file and the system keeps the first. If you need the others, add them afterwards on the shipment. English: «The shipment has more than one invoice; the first one is used ({0}).»
+
+**What does «El consignatario '{0}' ya tiene la factura {1} en el envío {2}; la fila se creará solo si confirma facturas repetidas (confirmDuplicateInvoice).» mean?** (warning)
+It is a warning: that invoice is already on another shipment of the consignee. To create the row anyway, turn on «Accept repeated invoices» («Aceptar facturas repetidas» in Spanish; in the API, `confirmDuplicateInvoice`) when confirming. English: «Consignee '{0}' already has invoice {1} on shipment {2}; the row will be created only if you confirm repeated invoices (confirmDuplicateInvoice).»
+
+**What does «El consignatario '{0}' ya tiene la factura {1}; la fila se creará solo si confirma facturas repetidas (confirmDuplicateInvoice).» mean?** (warning)
+Same as the previous one, but the invoice belongs to a shipment you cannot see (another client's), so it is not named. Confirm repeated invoices if appropriate. English: «Consignee '{0}' already has invoice {1}; the row will be created only if you confirm repeated invoices (confirmDuplicateInvoice).»
+
+**What does «Para crear el punto de recogida falta el nombre.» mean?** (field `pickupName`)
+The file carries data for a new pickup point and its name is missing. Fill in the column. English: «To create the pickup point, the name is missing.»
+
+**What does «Para crear el punto de recogida falta la dirección (línea 1).» mean?** (field `pickupLine1`)
+The address of the new pickup point is missing. Fill in the column. English: «To create the pickup point, the address (line 1) is missing.»
+
+**What does «Para crear el punto de recogida falta el pueblo.» mean?** (field `pickupCity`)
+The town of the new pickup point is missing. Fill in the column. English: «To create the pickup point, the town is missing.»
+
+**What does «El costo admite como máximo 4 decimales.» mean?** (product import and similar)
+The product cost has more than 4 decimals. Round it in the file. English: «The cost allows at most 4 decimals.»
+
+**What does «Pueblo tomado del código postal {0}: {1}.» mean?** (warning from the consignee importer)
+It is a warning: the row had no town and the system took it from the ZIP code. No action needed. English: «Town taken from ZIP code {0}: {1}.»
+
+**What does «Estado tomado de la lista de códigos postales: {0}.» mean?** (warning from the consignee importer)
+It is a warning: the state was filled in from the ZIP code list. No action needed. English: «State taken from the ZIP code list: {0}.»
+
+**What does «Código postal asignado: {0}, el primero de entrega de {1}.» mean?** (warning from the consignee importer)
+It is a warning: the row had no ZIP code and the first delivery ZIP code of the town was assigned. Check that it is the right one. English: «ZIP code assigned: {0}, the first delivery ZIP code of {1}.»
+
+**What does «Código postal ajustado: {0} es de {1}; se usó {2}, de entrega en {3}.» mean?** (warning from the consignee importer)
+It is a warning: the ZIP code in the file is not a delivery one (for example, P.O. Box or military mail) and it was replaced by a delivery ZIP code of the town. Check the address. English: «ZIP code adjusted: {0} is a {1} ZIP code; {2} was used, a delivery ZIP code in {3}.»
+
+**What does «Código postal ajustado: {0} es de apartados postales (P.O. Box); se usó {1}, de entrega en {2}.» mean?** (warning from the consignee importer)
+It is a warning: the ZIP code in the file is a P.O. Box one, not a delivery one, and it was replaced by a delivery ZIP code of the town. Check the street address. English: «ZIP code adjusted: {0} is a P.O. Box ZIP code; {1} was used, a delivery ZIP code in {2}.»
+
+**What does «Código postal ajustado: {0} es de correo militar (APO/FPO); se usó {1}, de entrega en {2}.» mean?** (warning from the consignee importer)
+It is a warning: the ZIP code in the file is a military mail (APO/FPO) one, not a delivery one, and it was replaced by a delivery ZIP code of the town. Check the street address. English: «ZIP code adjusted: {0} is a military mail (APO/FPO) ZIP code; {1} was used, a delivery ZIP code in {2}.»
+
+**What does «El código postal {0} es de {1}, no de {2}; se guardan los dos como vienen.» mean?** (warning from the consignee importer)
+It is a warning: the ZIP code and the town in the file do not match. Both are saved as they come; fix the wrong one. English: «The ZIP code {0} belongs to {1}, not to {2}; both are saved as they come.»
+
+**What does «El estado {0} no coincide con el del código postal ({1}); se guarda como viene.» mean?** (warning from the consignee importer)
+It is a warning: the state is not the ZIP code's. It is saved as it comes; fix the wrong one. English: «The state {0} does not match the ZIP code's state ({1}); it is saved as it comes.»
+
+**What does «La celda del teléfono trae más de un número; se tomó el primero ({0}).» mean?** (warning from the consignee importer)
+It is a warning: the phone cell has several numbers and the system kept the first. Add the others afterwards on the consignee. English: «The phone cell has more than one number; the first one was taken ({0}).»
+
+**What does the prefix «Fila {0} · {1}: {2}» mean in the inbox reason?**
+It says in which row of the file ({0}), in which field ({1}) and what the problem was ({2}). Fix that row and reprocess. English: «Row {0} · {1}: {2}»
+
+**What does the prefix «Archivo {0}: {1}» mean in the inbox reason?**
+The file {0} could not be read; {1} says why. Fix the file and reprocess. English: «File {0}: {1}»
+
+**What does «Variante {0}» mean in the consignee importer?**
+It is the name the system gives to a template variant you did not name. English: «Variant {0}»
+
+### Integrations inbox reason
+
+**The inbox reason has one part in Spanish and the others in English.**
+That part has no translation (an old text or one from another program); the others were translated separately (chapter 62, section 2.5). Copy the full reason and report it to support.
+
+**Was what was already stored translated?**
+It is shown translated if its text matches a known message. The database did not change: it stays in Spanish.

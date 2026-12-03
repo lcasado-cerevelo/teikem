@@ -96,6 +96,11 @@ public sealed partial class SalesOrderService
     public static string CancelWithOpenAdditions(string numbers) => $"La orden tiene adiciones abiertas ({numbers}): cancélelas o despáchelas antes de cancelar esta.";
     /// <summary>Comentario del historial de estatus de la orden cuando una modificación la mueve.</summary>
     public static string ChangeHistoryComment(int changeNo) => $"Modificación n.º {changeNo}";
+    /// <summary>
+    /// Motivo con que una modificación reabre el empaque de la orden (va dentro de «Empaque reabierto: …» en el historial). Mensajes bilingües F4 (H2): una
+    /// plantilla estable (antes se armaba pegando <see cref="ChangeHistoryComment"/>) para que el historial la traduzca al mostrarla; el texto es el mismo.
+    /// </summary>
+    public static string ChangeReopenComment(int changeNo, string orderNumber, string reason) => $"Modificación n.º {changeNo} de {orderNumber}: {reason}";
 
     // ---------------------------------------------------------------- carga y candados
 

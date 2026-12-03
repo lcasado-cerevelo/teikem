@@ -14165,7 +14165,7 @@ Ese botón arma su propio archivo en el navegador, con el idioma de la pantalla 
 Es un texto que el sistema no conoce (viejo, recortado, o el error de otro programa): sale tal cual. Copie el mensaje completo, anote la pantalla y repórtelo a soporte; si es del sistema, se agrega al diccionario.
 
 **El motivo de la bandeja de integraciones sigue en español con la pantalla en inglés.**
-Si junta varios mensajes («… | Fila 3 · campo: …») o lleva el prefijo «Fila N · campo:», se muestra en español: es un límite conocido (capítulo 61, sección 3). Se corrige y reprocesa igual.
+Desde la F4 los motivos de varias partes («… | Fila 3 · campo: …») se traducen por tramos, prefijo «Fila N · campo:» incluido (capítulo 61, sección 3; capítulo 62, sección 2.5). Si todavía sale algo en español, es un tramo que el sistema no conoce (un texto viejo o de otro programa): sale tal cual. Copie el motivo completo y repórtelo a soporte.
 
 **¿Qué significa «El cliente no tiene ruta de venta ni vendedor preferido con usuario activo.» en el Registro de avisos?**
 El aviso quedó «Omitido»: no había a quién mandárselo. Asigne una ruta de venta o un vendedor preferido con usuario activo al cliente, o ponga un rol fijo en la regla. Inglés: «The client has no sales route or preferred seller with an active user.»
@@ -14204,3 +14204,205 @@ Es lo esperado si el idioma de la compañía es inglés: `statusLabel` (**Estatu
 
 **Cambié el idioma de la compañía y los envíos ya armados no cambiaron.**
 Es lo esperado: un envío guarda su contenido al armarse. Los siguientes salen con el idioma nuevo.
+
+## Mensajes bilingües (F4)
+<!-- kemi:staff -->
+
+Capítulo: [62 — Avisos al chofer, historial de estatus e importaciones](62-avisos-al-chofer-historial-e-importaciones-bilingues.md). Los avisos al chofer, los comentarios del sistema en el historial de estatus y el resultado de las importaciones salen en el idioma de quien los lee; lo ya guardado no se migra y se traduce al mostrarlo. Decisiones: [mensajes-f4-decisiones.md](../mensajes-f4-decisiones.md).
+
+### Avisos al chofer y estación de escaneo
+
+**El chofer ve sus avisos en español y su pantalla está en inglés.**
+Cuando la app no manda idioma al pedir los avisos, el servidor usa el idioma guardado del chofer (su usuario, si no su ficha, si no la compañía). Que cambie el idioma con el selector de la app: el servidor lo guarda y los avisos nuevos y los viejos salen en el idioma nuevo.
+
+**Escribí un aviso en inglés a un chofer cuyo idioma es español.**
+Es lo esperado: el aviso que escribe la oficina es texto libre y sale como se escribió. Escríbalo en el idioma del chofer.
+
+**El aviso emergente salió en un idioma y la bandeja en otro.**
+El aviso emergente usa siempre el idioma guardado del chofer; la bandeja usa el de la petición si la app lo manda. Si el chofer cambió el idioma en el aparato, el servidor lo guarda al cambiarlo (capítulo 60).
+
+**¿Qué significa «Indique el título del aviso.»? (HTTP 400)**
+Se mandó un aviso al chofer sin título. Escriba el título (hasta 120 caracteres). Inglés: «Specify the notice title.»
+
+**¿Qué significa «El título no puede pasar de 120 caracteres.»? (HTTP 400)**
+El título del aviso al chofer es demasiado largo. Acórtelo. Inglés: «The title cannot exceed 120 characters.»
+
+**¿Qué significa «El texto no puede pasar de 1000 caracteres.»? (HTTP 400)**
+El texto del aviso al chofer es demasiado largo. Acórtelo. Inglés: «The text cannot exceed 1000 characters.»
+
+**¿Qué significa «Chofer '{id}' no encontrado.»? (HTTP 404)**
+El chofer del aviso no existe o está desactivado. Elija un chofer activo. Inglés: «Driver '{id}' not found.»
+
+**¿Qué significa «Va a cerrar el conteo del envío {0}.»?**
+No es un error: es la pregunta de confirmación al cerrar el conteo en la estación de escaneo; sigue una frase con las piezas que no se escanearon. Confirme si desea cerrar. Inglés: «You are about to close the count of shipment {0}.»
+
+**¿Qué significa «No se escanearon {0} pieza(s) y quedarán «Por verificar»: {1}.»?**
+Al cerrar el conteo, esas piezas no se escanearon y quedarán marcadas «Por verificar» (posibles faltantes). Si aparecen después, se escanean y dejan de ser faltantes. Inglés: «{0} piece(s) were not scanned and will be "To verify": {1}.»
+
+**¿Qué significa «Aparecieron {0} pieza(s) y se creará un envío nuevo con ellas (mismo cliente y consignatario, estatus «{1}»).»?**
+Al cerrar el conteo hay piezas del envío que estaban perdidas o reclamadas y aparecieron. El sistema crea un envío nuevo con ellas, del mismo cliente y consignatario (con los mismos números de pieza). Confirme para crearlo. Inglés: «{0} piece(s) turned up and a new shipment will be created with them (same client and consignee, status "{1}").»
+
+**¿Qué significa «Conteo cerrado: el envío {0} está completo.»?**
+No es un error: el conteo se cerró y no faltó ninguna pieza. Inglés: «Count closed: shipment {0} is complete.»
+
+**¿Qué significa «Conteo cerrado: al envío {0} le faltan {1} de {2} piezas («Por verificar»).»?**
+No es un error: el conteo se cerró con faltantes; esas piezas quedaron «Por verificar». Inglés: «Count closed: shipment {0} is missing {1} of {2} pieces ("To verify").»
+
+**¿Qué significa «(brincó {0} estatus)» al final de «Asignado a la ruta …»?**
+No es un error: al escanear, el envío pasó por {0} estatus intermedios de una vez. Inglés: «(skipped {0} status(es))».
+
+### Comentarios del historial de estatus
+
+**El historial muestra un comentario en español con la pantalla en inglés.**
+O lo escribió una persona (no se traduce), o es un comentario del sistema que el código ya no escribe o que el diccionario no conoce. Copie el texto completo y repórtelo a soporte: si es del sistema, se agrega.
+
+**¿Qué significa «Crédito excedido autorizado por {0} (límite {1}, en curso {2}, esta orden {3})» en el historial de una orden?**
+No es un error: alguien con el permiso `orders.credit_override` autorizó que la orden pasara del crédito del cliente. Dice el límite, lo que ya tenía en curso y el monto de esta orden. Quien no tiene `orders.view_price` lo ve sin las cifras. Inglés: «Credit limit exceeded, authorized by {0} (limit {1}, outstanding {2}, this order {3})»
+
+**El historial de una orden no muestra las cifras del crédito excedido.**
+Es lo esperado si no tiene el permiso `orders.view_price`: el comentario sale sin cifras («Crédito excedido autorizado por {0}»; inglés: «Credit limit exceeded, authorized by {0}»).
+
+### Resultado de las importaciones
+
+**Cambié el idioma y la importación que ya validé sigue igual.**
+Vuelva a abrir el lote o consulte `GET …/import/{batchPublicId}`: se muestra en el idioma actual, sin validar el archivo otra vez. Si la pantalla ya estaba abierta, ciérrela y ábrala de nuevo.
+
+**Un error de la importación sigue en español con la pantalla en inglés.**
+Es un mensaje que el sistema no conoce: sale tal cual. Copie el mensaje completo y repórtelo a soporte.
+
+**¿Qué significa «Elija el archivo a importar.»? (HTTP 400)**
+Se mandó la importación (productos, proveedores, almacenes, posiciones u órdenes de compra) sin archivo. Elija el archivo. Inglés: «Choose the file to import.»
+
+**¿Qué significa «Indique el contenido del archivo CSV.»? (HTTP 400)**
+La validación de envíos o de consignatarios llegó sin contenido. Suba el archivo o mande el CSV en `content`. Inglés: «Provide the content of the CSV file.»
+
+**¿Qué significa «El archivo supera el límite de 5.000 filas o 2 MB.»? (HTTP 400)**
+El archivo es demasiado grande para una importación. Pártalo en varios. Inglés: «The file exceeds the limit of 5,000 rows or 2 MB.»
+
+**¿Qué significa «El archivo no tiene filas de datos.»? (HTTP 400)**
+El archivo de envíos o de consignatarios solo trae el encabezado o está vacío. Revise que tenga filas. Inglés: «The file has no data rows.»
+
+**¿Qué significa «El archivo no trae filas.»? (HTTP 400)**
+Lo mismo, para productos, proveedores, almacenes y posiciones. Inglés: «The file has no rows.»
+
+**¿Qué significa «El lote ya fue confirmado; valide un archivo nuevo para importar más envíos.»? (HTTP 409)**
+Se quiso confirmar otra vez un lote que ya creó sus envíos. Un lote se confirma una sola vez; valide el archivo de nuevo si falta algo. Con consignatarios dice «…más consignatarios.». Inglés: «The batch has already been confirmed; validate a new file to import more shipments.»
+
+**¿Qué significa «El lote fue descartado; valide el archivo de nuevo.»? (HTTP 409)**
+Se quiso confirmar un lote que se descartó. Suba el archivo y valídelo otra vez. Inglés: «The batch was discarded; validate the file again.»
+
+**¿Qué significa «El lote ya se está confirmando o fue confirmado; consulte su resultado.»? (HTTP 409)**
+Otra persona (u otra pestaña) está confirmando el mismo lote, o ya lo confirmó. Espere y consulte el lote para ver el resultado. Inglés: «The batch is already being confirmed or was confirmed; check its result.»
+
+**¿Qué significa «Solo se descarta un lote pendiente de confirmar.»? (HTTP 422)**
+Solo se puede descartar un lote que sigue pendiente (validado). Uno ya confirmado o descartado no se descarta. Inglés: «Only a batch pending confirmation can be discarded.»
+
+**¿Qué significa «La cantidad de piezas debe ser un número entero.»?** (campo `pieces`)
+La celda de piezas trae texto o decimales. Escriba un número entero (1, 2, 3…) y vuelva a validar. Inglés: «The number of pieces must be a whole number.»
+
+**¿Qué significa «El peso debe ser un número.»?** (campo `weightKg`)
+La celda del peso no se lee como número. Corríjala en el archivo. Inglés: «The weight must be a number.»
+
+**¿Qué significa «El volumen debe ser un número.»?** (campo `volumeM3`)
+La celda del volumen no se lee como número. Corríjala en el archivo. Inglés: «The volume must be a number.»
+
+**¿Qué significa «El monto COD debe ser un número.»?** (campo `codAmount`)
+La celda del monto a cobrar (COD) no se lee como número. Corríjala en el archivo. Inglés: «The COD amount must be a number.»
+
+**¿Qué significa «La fecha solicitada no es válida; use yyyy-MM-dd.»?** (campo `requestedDate`)
+La fecha no tiene el formato año-mes-día (por ejemplo 2026-12-31). Corríjala en el archivo. Inglés: «The requested date is not valid; use yyyy-MM-dd.»
+
+**¿Qué significa «Máximo 20 caracteres.»?** (varios campos de texto)
+Un texto pasa del límite de su campo (20 para códigos postales). Acórtelo. Inglés: «Maximum 20 characters.»
+
+**¿Qué significa «Máximo 100 caracteres.»?** (varios campos de texto)
+Un texto pasa del límite de su campo (100 para pueblo y estado). Acórtelo. Inglés: «Maximum 100 characters.»
+
+**¿Qué significa «Máximo 200 caracteres.»?** (varios campos de texto)
+Un texto pasa del límite de su campo (200 para nombre y líneas de dirección). Acórtelo. Inglés: «Maximum 200 characters.»
+
+**¿Qué significa «No existe un consignatario con el código '{0}' para este cliente.»?** (campo `consigneeCode`)
+El código del consignatario no está en el directorio de ese cliente. Corrija el código o cree el consignatario primero. Inglés: «There is no consignee with code '{0}' for this client.»
+
+**¿Qué significa «El consignatario '{0}' está inactivo; reactívelo o elija otro.»?** (campo `consigneeCode`)
+El consignatario existe pero está desactivado. Reactívelo en su ficha o use otro. Inglés: «Consignee '{0}' is inactive; reactivate it or choose another one.»
+
+**¿Qué significa «La dirección (línea 1) es obligatoria para crear el consignatario.»?** (campo `line1`)
+Como no hay código de consignatario, el importador lo crea y necesita la dirección. Llene la columna de dirección. Inglés: «The address (line 1) is required to create the consignee.»
+
+**¿Qué significa «La ciudad es obligatoria para crear el consignatario.»?** (campo `city`)
+El consignatario se va a crear y falta la ciudad (el pueblo). Llene la columna. Inglés: «The city is required to create the consignee.»
+
+**¿Qué significa «El número de envío {0} se repite en la fila {1} del archivo.»?** (campo `orderNumber`)
+Dos filas distintas traen el mismo número de envío. Deje solo una o cámbiele el número. Inglés: «Shipment number {0} is repeated in row {1} of the file.»
+
+**¿Qué significa «El conduce {0} se repite en la fila {1} del archivo.»?** (campo `waybill`)
+Dos filas traen el mismo conduce. Corrija una de las dos. Inglés: «Waybill {0} is repeated in row {1} of the file.»
+
+**¿Qué significa «La factura {0} se repite en la fila {1} del archivo para el mismo consignatario.»?** (aviso)
+Es un aviso: la misma factura sale dos veces para el mismo consignatario. Revise si es un error de captura. Inglés: «Invoice {0} is repeated in row {1} of the file for the same consignee.»
+
+**¿Qué significa «El envío trae más de una factura; se usa la primera ({0}).»?** (aviso)
+Es un aviso: el envío tiene varias facturas en el archivo y el sistema guarda la primera. Si necesita las otras, agréguelas después en el envío. Inglés: «The shipment has more than one invoice; the first one is used ({0}).»
+
+**¿Qué significa «El consignatario '{0}' ya tiene la factura {1} en el envío {2}; la fila se creará solo si confirma facturas repetidas (confirmDuplicateInvoice).»?** (aviso)
+Es un aviso: esa factura ya está en otro envío del consignatario. Para crear la fila de todos modos, active «Aceptar facturas repetidas» («Accept repeated invoices» en inglés; en el API, `confirmDuplicateInvoice`) al confirmar. Inglés: «Consignee '{0}' already has invoice {1} on shipment {2}; the row will be created only if you confirm repeated invoices (confirmDuplicateInvoice).»
+
+**¿Qué significa «El consignatario '{0}' ya tiene la factura {1}; la fila se creará solo si confirma facturas repetidas (confirmDuplicateInvoice).»?** (aviso)
+Igual que el anterior, pero la factura es de un envío que usted no puede ver (de otro cliente), así que no se nombra. Confirme facturas repetidas si procede. Inglés: «Consignee '{0}' already has invoice {1}; the row will be created only if you confirm repeated invoices (confirmDuplicateInvoice).»
+
+**¿Qué significa «Para crear el punto de recogida falta el nombre.»?** (campo `pickupName`)
+El archivo trae datos de un punto de recogida nuevo y falta su nombre. Llene la columna. Inglés: «To create the pickup point, the name is missing.»
+
+**¿Qué significa «Para crear el punto de recogida falta la dirección (línea 1).»?** (campo `pickupLine1`)
+Falta la dirección del punto de recogida nuevo. Llene la columna. Inglés: «To create the pickup point, the address (line 1) is missing.»
+
+**¿Qué significa «Para crear el punto de recogida falta el pueblo.»?** (campo `pickupCity`)
+Falta el pueblo del punto de recogida nuevo. Llene la columna. Inglés: «To create the pickup point, the town is missing.»
+
+**¿Qué significa «El costo admite como máximo 4 decimales.»?** (importación de productos y similares)
+El costo del producto tiene más de 4 decimales. Redondéelo en el archivo. Inglés: «The cost allows at most 4 decimals.»
+
+**¿Qué significa «Pueblo tomado del código postal {0}: {1}.»?** (aviso del importador de consignatarios)
+Es un aviso: la fila no traía pueblo y el sistema lo sacó del código postal. No requiere acción. Inglés: «Town taken from ZIP code {0}: {1}.»
+
+**¿Qué significa «Estado tomado de la lista de códigos postales: {0}.»?** (aviso del importador de consignatarios)
+Es un aviso: el estado se completó con la lista de códigos postales. No requiere acción. Inglés: «State taken from the ZIP code list: {0}.»
+
+**¿Qué significa «Código postal asignado: {0}, el primero de entrega de {1}.»?** (aviso del importador de consignatarios)
+Es un aviso: la fila no traía código postal y se le puso el primero de entrega del pueblo. Verifique que sea el correcto. Inglés: «ZIP code assigned: {0}, the first delivery ZIP code of {1}.»
+
+**¿Qué significa «Código postal ajustado: {0} es de {1}; se usó {2}, de entrega en {3}.»?** (aviso del importador de consignatarios)
+Es un aviso: el código postal del archivo no es de entrega (por ejemplo, apartados postales o correo militar) y se cambió por uno de entrega del pueblo. Verifique la dirección. Inglés: «ZIP code adjusted: {0} is a {1} ZIP code; {2} was used, a delivery ZIP code in {3}.»
+
+**¿Qué significa «Código postal ajustado: {0} es de apartados postales (P.O. Box); se usó {1}, de entrega en {2}.»?** (aviso del importador de consignatarios)
+Es un aviso: el código postal del archivo es de apartados postales (P.O. Box), no de entrega, y se cambió por uno de entrega del pueblo. Verifique la dirección física. Inglés: «ZIP code adjusted: {0} is a P.O. Box ZIP code; {1} was used, a delivery ZIP code in {2}.»
+
+**¿Qué significa «Código postal ajustado: {0} es de correo militar (APO/FPO); se usó {1}, de entrega en {2}.»?** (aviso del importador de consignatarios)
+Es un aviso: el código postal del archivo es de correo militar (APO/FPO), no de entrega, y se cambió por uno de entrega del pueblo. Verifique la dirección física. Inglés: «ZIP code adjusted: {0} is a military mail (APO/FPO) ZIP code; {1} was used, a delivery ZIP code in {2}.»
+
+**¿Qué significa «El código postal {0} es de {1}, no de {2}; se guardan los dos como vienen.»?** (aviso del importador de consignatarios)
+Es un aviso: el código postal y el pueblo del archivo no coinciden. Se guardan tal cual; corrija el que esté mal. Inglés: «The ZIP code {0} belongs to {1}, not to {2}; both are saved as they come.»
+
+**¿Qué significa «El estado {0} no coincide con el del código postal ({1}); se guarda como viene.»?** (aviso del importador de consignatarios)
+Es un aviso: el estado no es el del código postal. Se guarda como viene; corrija el que esté mal. Inglés: «The state {0} does not match the ZIP code's state ({1}); it is saved as it comes.»
+
+**¿Qué significa «La celda del teléfono trae más de un número; se tomó el primero ({0}).»?** (aviso del importador de consignatarios)
+Es un aviso: la celda del teléfono trae varios números y el sistema guardó el primero. Agregue los demás después en el consignatario. Inglés: «The phone cell has more than one number; the first one was taken ({0}).»
+
+**¿Qué significa el prefijo «Fila {0} · {1}: {2}» en el motivo de la bandeja?**
+Dice en qué fila del archivo ({0}), en qué campo ({1}) y cuál fue el problema ({2}). Corrija esa fila y reprocese. Inglés: «Row {0} · {1}: {2}»
+
+**¿Qué significa el prefijo «Archivo {0}: {1}» en el motivo de la bandeja?**
+El archivo {0} no se pudo leer; {1} dice por qué. Corrija el archivo y reprocese. Inglés: «File {0}: {1}»
+
+**¿Qué significa «Variante {0}» en el importador de consignatarios?**
+Es el nombre que el sistema le pone a una variante de la plantilla a la que usted no le puso nombre. Inglés: «Variant {0}»
+
+### Motivo de la bandeja de integraciones
+
+**El motivo de la bandeja trae un tramo en español y los demás en inglés.**
+Ese tramo no tiene traducción (un texto viejo o de otro programa); los demás se tradujeron por separado (capítulo 62, sección 2.5). Copie el motivo completo y repórtelo a soporte.
+
+**¿Se tradujo lo que ya estaba guardado?**
+Se muestra traducido si su texto coincide con un mensaje conocido. La base no cambió: sigue en español.

@@ -22,7 +22,7 @@ namespace Teikem.Infrastructure.Services;
 /// Cada operación es una transacción: o queda todo o no queda nada.
 /// </summary>
 public sealed class StreetAssignService(TeikemDbContext db, ITenantContext tenant, StatusService statuses, RouteWriter writer, TripService trips, TripOrderService tripOrders, TripDispatchService dispatch,
-    ILookupCache lookups, ITenantClock? clock = null)
+    ILookupCache lookups, ITenantClock? clock = null, IMessageLocalizer? localizer = null)
 {
     private readonly ITenantClock _clock = clock ?? TenantClock.Default;
 
@@ -95,7 +95,8 @@ public sealed class StreetAssignService(TeikemDbContext db, ITenantContext tenan
             .Select(d => new StreetDriverDto(d.PublicId, d.FullName, openDrivers.Contains(d.DriverId))).ToList();
         var vehicles = await db.Vehicles.AsNoTracking().Where(v => v.IsActive).OrderBy(v => v.Code).Select(v => new StreetVehicleDto(v.PublicId, v.Code, v.PlateNumber)).ToListAsync(ct);
 
-        return new StreetTargetsDto(order.PublicId, order.Number, kind, order.StatusCode, order.StatusLabel, reason is null, reason, current?.PublicId, current?.Code, lat, lng, list, drivers, vehicles);
+        // Mensajes bilingües F4 (H1): el motivo lo lee quien pregunta (la app): en el idioma de su petición
+        return new StreetTargetsDto(order.PublicId, order.Number, kind, order.StatusCode, order.StatusLabel, reason is null, reason is null || localizer is null ? reason : localizer.Localize(reason, tenant.Lang), current?.PublicId, current?.Code, lat, lng, list, drivers, vehicles);
     }
 
     // ================================================================ POST assign (asignar o mover)

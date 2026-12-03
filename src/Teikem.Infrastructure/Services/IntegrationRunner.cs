@@ -11,6 +11,7 @@ using Teikem.Infrastructure.Abstractions;
 using Teikem.Infrastructure.Contracts;
 using Teikem.Infrastructure.Exceptions;
 using Teikem.Infrastructure.Integrations;
+using Teikem.Infrastructure.Localization;
 using Teikem.Infrastructure.Persistence;
 using Teikem.Infrastructure.Security;
 
@@ -673,7 +674,7 @@ public sealed class IntegrationRunner(
             db.ChangeTracker.Clear();
             log.Result = IntegrationFileResults.Failed;
             log.Message = Truncate(ex.Message, 1000);
-            rejected.Add(new RejectedOrder(null, null, $"Archivo {fileName}: {ex.Message}", null));
+            rejected.Add(new RejectedOrder(null, null, ImportResultText.FileReason(fileName, ex.Message), null));   // F4 (H3): se guarda en español; se traduce al mostrarlo
         }
         return new FileOutcome(log, created, rejected);
     }
@@ -683,7 +684,7 @@ public sealed class IntegrationRunner(
         var log = NewLog(integration, run, fileName, sha.Length == 64 ? sha : new string('0', 64), size);
         log.Result = IntegrationFileResults.Failed;
         log.Message = message;
-        return new FileOutcome(log, Array.Empty<Guid>(), new[] { new RejectedOrder(null, null, $"Archivo {fileName}: {message}", null) });
+        return new FileOutcome(log, Array.Empty<Guid>(), new[] { new RejectedOrder(null, null, ImportResultText.FileReason(fileName, message), null) });
     }
 
     private static IntegrationFileLog NewLog(Integration integration, IntegrationRun run, string fileName, string sha, long size)
@@ -695,7 +696,7 @@ public sealed class IntegrationRunner(
     public static string ReasonOf(ImportRowDto r)
     {
         var parts = r.Errors.Select(e => e.Key == "lines" ? e.Value : $"{e.Key}: {e.Value}").ToList();
-        foreach (var l in r.Lines ?? Array.Empty<ImportLineDto>()) parts.AddRange(l.Errors.Select(e => $"Fila {l.Row} · {e.Key}: {e.Value}"));
+        foreach (var l in r.Lines ?? Array.Empty<ImportLineDto>()) parts.AddRange(l.Errors.Select(e => ImportResultText.RowFieldReason(l.Row, e.Key, e.Value)));   // F4 (H3): se traduce por partes al mostrarlo (ImportResultText.Reason)
         if (!string.IsNullOrWhiteSpace(r.Error)) parts.Add(r.Error!);
         return parts.Count == 0 ? "El envío no se pudo procesar." : string.Join(" | ", parts);
     }

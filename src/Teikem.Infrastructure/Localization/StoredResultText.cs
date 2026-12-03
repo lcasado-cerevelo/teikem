@@ -13,9 +13,9 @@ public static class StoredResultText
     public static string? Show(this IMessageLocalizer? localizer, string? stored, string? lang)
     {
         if (localizer is null || string.IsNullOrEmpty(stored) || string.IsNullOrEmpty(lang)) return stored;
-        var whole = localizer.Localize(stored, lang);
-        if (!string.Equals(whole, stored, StringComparison.Ordinal) || !stored.Contains(" | ", StringComparison.Ordinal)) return whole;
-        // motivo compuesto (p. ej. «encabezado | Fila 3 · campo: detalle»): se traduce cada tramo que tenga plantilla; el detalle por fila de una importación es de la fase F4
-        return string.Join(" | ", stored.Split(" | ").Select(part => localizer.Localize(part, lang)));
+        // motivo compuesto (p. ej. «encabezado | Fila 3 · campo: detalle»): tramo por tramo, con el detalle por fila traducido por partes (F4, H3: ImportResultText.Reason).
+        // Ninguna plantilla lleva « | »: probar antes el texto completo solo dejaría que una plantilla que termina en un valor se tragara los tramos siguientes.
+        if (stored.Contains(ImportResultText.PartSeparator, StringComparison.Ordinal)) return ImportResultText.Reason(localizer, stored, lang);
+        return localizer.Localize(stored, lang);
     }
 }

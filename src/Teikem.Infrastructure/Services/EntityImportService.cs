@@ -1,5 +1,7 @@
 using Teikem.Domain.Orders;
+using Teikem.Infrastructure.Abstractions;
 using Teikem.Infrastructure.Exceptions;
+using Teikem.Infrastructure.Localization;
 
 namespace Teikem.Infrastructure.Services;
 
@@ -42,8 +44,9 @@ public interface IImportEntityRows
 /// 2026-10-21 — Importador genérico de entidades con plantilla (dictado de Luis, 2026-10-19; decisiones del 2026-10-21): lee el archivo (CSV o .xlsx, hasta 5.000 filas / 2 MB), aplica la plantilla
 /// (columnas → campos, valores por defecto), revisa cada fila con la entidad y, con <c>commit</c>, guarda las válidas. Por omisión solo CREA (lo repetido se rechaza por fila);
 /// los productos (2026-11-05, pedido de Luis) además ACTUALIZAN el que ya existe por SKU y dueño: ver <c>ProductImportRows</c>.
+/// Mensajes bilingües F4 (H3): el resultado no se guarda; lo lee quien hizo la petición, así que los errores por fila salen en su idioma (ImportResultText).
 /// </summary>
-public sealed class EntityImportService(ImportTemplateService templates, IEnumerable<IImportEntityRows> entities)
+public sealed class EntityImportService(ImportTemplateService templates, IEnumerable<IImportEntityRows> entities, IMessageLocalizer? localizer = null, ITenantContext? tenant = null)
 {
     public const string NoFileMessage = "Elija el archivo a importar.";
     public const string NoRowsMessage = "El archivo no trae filas.";
@@ -99,6 +102,6 @@ public sealed class EntityImportService(ImportTemplateService templates, IEnumer
             }
         }
         var valid = rows.Count(r => r.Status is "OK" or "CREATED" or "UPDATE" or "UPDATED");
-        return new EntityImportResultDto(commit, rows.Count, valid, rows.Count - valid, created, rows, updated);
+        return localizer.ShowImport(new EntityImportResultDto(commit, rows.Count, valid, rows.Count - valid, created, rows, updated), tenant?.Lang);
     }
 }

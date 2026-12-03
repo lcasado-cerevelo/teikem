@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react';
 import { Platform } from 'react-native';
 import * as Notifications from 'expo-notifications';
 import Constants from 'expo-constants';
+import { t as translate } from 'i18next';
 import { useRouter } from 'expo-router';
 import { useQueryClient } from '@tanstack/react-query';
 import { api, getCompanyTenantIds } from '@config/axios';
@@ -29,7 +30,7 @@ export function usePushRegistration() {
     void (async () => {
       try {
         if (Platform.OS === 'android') {
-          await Notifications.setNotificationChannelAsync('avisos', { name: 'Avisos', importance: Notifications.AndroidImportance.HIGH });
+          await Notifications.setNotificationChannelAsync('avisos', { name: translate('NOTICES.CHANNEL'), importance: Notifications.AndroidImportance.HIGH });
         }
         let perm = await Notifications.getPermissionsAsync();
         if (!perm.granted) perm = await Notifications.requestPermissionsAsync();

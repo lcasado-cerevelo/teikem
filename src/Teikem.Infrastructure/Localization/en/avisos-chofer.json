@@ -1,0 +1,9 @@
+{
+  "$comment": "Mensajes bilingües F4 (H1): avisos al chofer y resultados de la estación de escaneo. Los avisos (DriverNoticeRules) ya estaban en fleet-trips.json y los mensajes del escaneo por pieza en wms-a/wms-b/orders-clients; aquí solo lo nuevo: la nota de estatus brincados que se agrega al mensaje de la ruta y las frases del cierre del conteo (ScanActionService). Llave = español exacto del código; {0}, {1}… = valores. Glosario: web-app/src/kernel/i18n/en.json (Shipment, Piece, To verify, Close count).",
+  "(brincó {0} estatus)": "(skipped {0} status(es))",
+  "Va a cerrar el conteo del envío {0}.": "You are about to close the count of shipment {0}.",
+  "No se escanearon {0} pieza(s) y quedarán «Por verificar»: {1}.": "{0} piece(s) were not scanned and will be \"To verify\": {1}.",
+  "Aparecieron {0} pieza(s) y se creará un envío nuevo con ellas (mismo cliente y consignatario, estatus «{1}»).": "{0} piece(s) turned up and a new shipment will be created with them (same client and consignee, status \"{1}\").",
+  "Conteo cerrado: el envío {0} está completo.": "Count closed: shipment {0} is complete.",
+  "Conteo cerrado: al envío {0} le faltan {1} de {2} piezas («Por verificar»).": "Count closed: shipment {0} is missing {1} of {2} pieces (\"To verify\")."
+}

@@ -62,7 +62,7 @@ public sealed class IntegrationInboxService(TeikemDbContext db, ITenantContext t
             var data = withData ? IntegrationRunner.ParseData(i.DataJson) : null;
             var integration = integrations[i.IntegrationId];
             return new InboxItemDto(i.IntegrationInboxItemId, integration.PublicId, integration.Name, i.IntegrationRunId, i.IntegrationFileLogId is long f && files.TryGetValue(f, out var fn) ? fn : null,
-                i.SourceRow, i.ReferenceKey, localizer.Show(i.Reason, tenant.Lang) ?? i.Reason, i.Status, i.CreatedAtUtc, i.ResolvedAtUtc, i.ResolvedBy is int u && names.TryGetValue(u, out var n) ? n : null, i.Note, i.OrderPublicId,
+                i.SourceRow, i.ReferenceKey, ImportResultText.Reason(localizer, i.Reason, tenant.Lang) ?? i.Reason, i.Status, i.CreatedAtUtc, i.ResolvedAtUtc, i.ResolvedBy is int u && names.TryGetValue(u, out var n) ? n : null, i.Note, i.OrderPublicId,
                 !string.IsNullOrWhiteSpace(i.DataJson), data?.Header, data?.Rows);
         }).ToList();
     }

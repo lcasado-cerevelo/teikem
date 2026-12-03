@@ -19,8 +19,11 @@ namespace Teikem.Infrastructure.Services;
 /// - Enrutar además pone la orden en la ruta abierta de su zona (el escaneo Outbound de siempre); si no hay ruta que la reciba no cambia nada (NO_ROUTE).
 /// - Faltantes: cuando la orden pasa a la acción siguiente sin alguna pieza (o al cerrar el conteo), esa pieza queda «Por verificar». Si aparece (se escanea después) deja de ser faltante.
 /// Nada de esto revisa tarifa, crédito ni cliente: eso se revisó al someter la orden. Silencioso: nunca pregunta ni interrumpe; cada escaneo contesta con su resultado y su palabra (Sí / No / Ok).
+/// Mensajes bilingües F4 (H1): el mensaje del resultado (escaneo y cierre del conteo) lo lee quien escanea, así que sale en el idioma de su petición; cada frase se arma
+/// en español (la llave del traductor) y se traduce por partes (<see cref="L"/>) antes de juntarla, para que una frase compuesta no quede medio en español.
 /// </summary>
-public sealed class ScanActionService(TeikemDbContext db, ITenantContext tenant, StatusService statuses, OutboundScanService outbound, ReappearedOrderService reappeared, ReturnOrderService returns, PermissionService? permissions = null, Teikem.Infrastructure.Trips.RouteWriter? writer = null)
+public sealed class ScanActionService(TeikemDbContext db, ITenantContext tenant, StatusService statuses, OutboundScanService outbound, ReappearedOrderService reappeared, ReturnOrderService returns, PermissionService? permissions = null, Teikem.Infrastructure.Trips.RouteWriter? writer = null,
+    IMessageLocalizer? localizer = null)
 {
     private readonly Dictionary<string, string> labels = new(StringComparer.OrdinalIgnoreCase);
 
@@ -153,6 +156,7 @@ public sealed class ScanActionService(TeikemDbContext db, ITenantContext tenant,
             string? toCode = null;
             IReadOnlyList<string>? skipped = null;
             var message = CountedMessage(piece.PackageNumber, LabelOf(targetForOrder));
+            var skippedNote = 0;   // F4 (H1): «(brincó N estatus)» detrás del mensaje de la ruta; se traduce aparte
 
             // Lote 216: el envío ya va MÁS ADELANTE que lo que se escanea (no es que ya esté en ese estatus): el sistema PARA y advierte; solo sigue si quien escanea lo confirma (ConfirmBeyond).
             if (steps.Count == 0 && !countsAtWarehouse && current.Code != targetForOrder && req?.ConfirmBeyond != true)
@@ -241,8 +245,9 @@ public sealed class ScanActionService(TeikemDbContext db, ITenantContext tenant,
                 toCode = to.InternalCode;
                 skipped = steps.Take(steps.Count - 1).ToList();
                 message = route is not null
-                    ? route.Message + (steps.Count > 1 ? $" (brincó {steps.Count - 1} estatus)" : string.Empty)   // «Asignada a la ruta 2026-0001.»
+                    ? route.Message   // «Asignada a la ruta 2026-0001.» y, si brincó estatus, « (brincó N estatus)» (lo agrega ResultAsync, traducido aparte)
                     : AppliedMessage(orderFacts.OrderNumber, LabelOf(to.InternalCode), steps.Count - 1);
+                if (route is not null && steps.Count > 1) skippedNote = steps.Count - 1;
             }
 
             // la pieza queda escaneada con esta acción; si estaba como faltante, apareció
@@ -251,7 +256,7 @@ public sealed class ScanActionService(TeikemDbContext db, ITenantContext tenant,
             if (tracked.MissingStatus == PieceMissing.ToVerify) { tracked.MissingStatus = null; tracked.MissingAtUtc = null; }
             await db.SaveChangesAsync(ct2);
 
-            done = await ResultAsync(action, steps.Count > 0 || movedBack ? ScanActionOutcomes.Applied : ScanActionOutcomes.Counted, message, orderFacts, current, toCode, skipped, route, piece.PackageNumber, orderId, ct2);
+            done = await ResultAsync(action, steps.Count > 0 || movedBack ? ScanActionOutcomes.Applied : ScanActionOutcomes.Counted, message, orderFacts, current, toCode, skipped, route, piece.PackageNumber, orderId, ct2, skippedNote);
         }, ct);
         return done!;
     }
@@ -344,9 +349,10 @@ public sealed class ScanActionService(TeikemDbContext db, ITenantContext tenant,
             if (req.Confirm != true)
             {
                 var clientName = preview?.ClientName ?? await db.Clients.AsNoTracking().Where(c => c.ClientId == order.ClientId).Select(c => c.Name).FirstOrDefaultAsync(ct) ?? string.Empty;
-                var text = $"Va a cerrar el conteo del envío {order.OrderNumber}.";
-                if (notScanned.Count > 0) text += $" No se escanearon {notScanned.Count} pieza(s) y quedarán «Por verificar»: {string.Join(", ", notScanned)}.";
-                if (preview is not null) text += $" Aparecieron {preview.Numbers.Count} pieza(s) y se creará un envío nuevo con ellas (mismo cliente y consignatario, estatus «{preview.StatusLabel}»).";
+                var parts = new List<string> { CloseCountIntroMessage(order.OrderNumber) };
+                if (notScanned.Count > 0) parts.Add(CloseCountNotScannedMessage(notScanned.Count, string.Join(", ", notScanned)));
+                if (preview is not null) parts.Add(CloseCountReappearedMessage(preview.Numbers.Count, preview.StatusLabel));
+                var text = Sentences(parts);
                 return new ScanCloseCountResultDto(text, order.PublicId, order.OrderNumber, 0, 0, notScanned.Count, notScanned, true,
                     new ScanClosePreviewDto(order.OrderNumber, clientName, preview?.ConsigneeName, preview?.StatusLabel, preview?.Numbers ?? Array.Empty<string>(), notScanned));
             }
@@ -362,8 +368,9 @@ public sealed class ScanActionService(TeikemDbContext db, ITenantContext tenant,
             var action = ScanActions.ForStatus(order.Status.InternalCode);
             var ids = pieces.Select(p => p.OrderPieceId).ToList();
             var scanned = action is null ? 0 : await db.OrderPieceScans.AsNoTracking().CountAsync(s => ids.Contains(s.OrderPieceId) && s.Action == action, ct2);
-            var message = missing.Count == 0 ? $"Conteo cerrado: el envío {order.OrderNumber} está completo." : $"Conteo cerrado: al envío {order.OrderNumber} le faltan {missing.Count} de {pieces.Count} piezas («Por verificar»).";
-            if (created is not null) message += " " + string.Format(ReappearedOrderService.CreatedMessageFormat, created.OrderNumber, created.WaybillNumber, created.Pieces, created.OriginalOrderNumber);
+            var parts = new List<string> { missing.Count == 0 ? CountClosedCompleteMessage(order.OrderNumber) : CountClosedMissingMessage(order.OrderNumber, missing.Count, pieces.Count) };
+            if (created is not null) parts.Add(string.Format(ReappearedOrderService.CreatedMessageFormat, created.OrderNumber, created.WaybillNumber, created.Pieces, created.OriginalOrderNumber));
+            var message = Sentences(parts);
             done = new ScanCloseCountResultDto(message, order.PublicId, order.OrderNumber, scanned, pieces.Count, missing.Count, missing, false, null, created?.PublicId, created?.OrderNumber, created?.WaybillNumber);
         }, ct);
         return done!;
@@ -372,7 +379,7 @@ public sealed class ScanActionService(TeikemDbContext db, ITenantContext tenant,
     // ================================================================ resultado
 
     private ScanActionResultDto Plain(string action, string outcome, string message)
-        => new(action, outcome, VoiceOf(outcome), message, null, null, null, null, null, null, null, Array.Empty<string>(), null, null, null, null);
+        => new(action, outcome, VoiceOf(outcome), L(message), null, null, null, null, null, null, null, Array.Empty<string>(), null, null, null, null);
 
     private static string VoiceOf(string outcome) => outcome switch
     {
@@ -382,20 +389,29 @@ public sealed class ScanActionService(TeikemDbContext db, ITenantContext tenant,
         _ => ScanVoices.NotFound,                                                                      // «No»
     };
 
-    private async Task<ScanActionResultDto> ResultAsync(string action, string outcome, string message, OrderFacts order, StatusDto? from, string? toCode, IReadOnlyList<string>? skipped, OutboundScanResultDto? route, string pieceNumber, int orderId, CancellationToken ct)
+    private async Task<ScanActionResultDto> ResultAsync(string action, string outcome, string message, OrderFacts order, StatusDto? from, string? toCode, IReadOnlyList<string>? skipped, OutboundScanResultDto? route, string pieceNumber, int orderId, CancellationToken ct,
+        int skippedNote = 0)
     {
+        message = L(message);   // F4 (H1): el mensaje (en español) en el idioma de quien escanea; lo que se le agrega va traducido aparte
+        if (skippedNote > 0) message += " " + L(SkippedNoteMessage(skippedNote));
         var pieces = await db.OrderPieces.AsNoTracking().Where(p => p.TransportOrderId == orderId && p.IsActive).Select(p => new { p.OrderPieceId, p.MissingStatus }).ToListAsync(ct);
         var ids = pieces.Select(p => p.OrderPieceId).ToList();
         var scanned = await db.OrderPieceScans.AsNoTracking().CountAsync(s => ids.Contains(s.OrderPieceId) && s.Action == action, ct);
         var missing = pieces.Count(p => p.MissingStatus == PieceMissing.ToVerify);
         // Lote 113: la sugerencia de devolver tras N intentos fallidos (solo un aviso; no cambia lo que hizo el escaneo)
         var (attempts, suggest) = await ReturnSuggestionService.EvaluateAsync(db, tenant.TenantId ?? 0, orderId, toCode ?? from?.Code, ct);
-        if (suggest && action != ScanActions.Return) message += " " + ReturnSuggestionRules.Message(attempts);
+        if (suggest && action != ScanActions.Return) message += " " + L(ReturnSuggestionRules.Message(attempts));
         return new ScanActionResultDto(action, outcome, VoiceOf(outcome), message, order.PublicId, order.OrderNumber, order.PackBatchNumber, from?.Code, from?.Label, toCode, toCode is null ? null : LabelOf(toCode),
             skipped ?? Array.Empty<string>(), route?.ZoneCode, route?.TripPublicId, route?.TripCode, route?.ReasonCode, "PIECE", scanned, pieces.Count, missing, pieceNumber, attempts, suggest);
     }
 
     private string LabelOf(string statusCode) => labels.TryGetValue(statusCode, out var l) ? l : statusCode;
+
+    /// <summary>F4 (H1): una frase en español en el idioma de la petición (sin traductor o sin plantilla, tal cual).</summary>
+    private string L(string spanish) => localizer is null ? spanish : localizer.Localize(spanish, tenant.Lang);
+
+    /// <summary>F4 (H1): frases sueltas, cada una traducida, separadas por un espacio (en español queda igual que antes).</summary>
+    private string Sentences(IEnumerable<string> spanish) => string.Join(" ", spanish.Select(L));
 
     public const string FinalMessageFormat = "El envío {0} está en un estatus final ({1}): no se cambia.";
     public static string FinalMessage(string orderNumber, string label) => string.Format(FinalMessageFormat, orderNumber, label);
@@ -405,4 +421,11 @@ public sealed class ScanActionService(TeikemDbContext db, ITenantContext tenant,
     public static string CountedMessage(string pieceNumber, string statusLabel) => $"La pieza {pieceNumber} se contó ({statusLabel}).";
     public static string AppliedMessage(string orderNumber, string toLabel, int skipped)
         => skipped > 0 ? $"El envío {orderNumber} pasó a {toLabel} (brincó {skipped} estatus)." : $"El envío {orderNumber} pasó a {toLabel}.";
+    /// <summary>Lo que se agrega detrás del mensaje de la ruta cuando el escaneo brincó estatus.</summary>
+    public static string SkippedNoteMessage(int skipped) => $"(brincó {skipped} estatus)";
+    public static string CloseCountIntroMessage(string orderNumber) => $"Va a cerrar el conteo del envío {orderNumber}.";
+    public static string CloseCountNotScannedMessage(int count, string pieces) => $"No se escanearon {count} pieza(s) y quedarán «Por verificar»: {pieces}.";
+    public static string CloseCountReappearedMessage(int count, string? statusLabel) => $"Aparecieron {count} pieza(s) y se creará un envío nuevo con ellas (mismo cliente y consignatario, estatus «{statusLabel}»).";
+    public static string CountClosedCompleteMessage(string orderNumber) => $"Conteo cerrado: el envío {orderNumber} está completo.";
+    public static string CountClosedMissingMessage(string orderNumber, int missing, int total) => $"Conteo cerrado: al envío {orderNumber} le faltan {missing} de {total} piezas («Por verificar»).";
 }

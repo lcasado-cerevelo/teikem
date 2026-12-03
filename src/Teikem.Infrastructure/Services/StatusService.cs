@@ -5,6 +5,7 @@ using Teikem.Domain.Constants;
 using Teikem.Infrastructure.Abstractions;
 using Teikem.Infrastructure.Contracts;
 using Teikem.Infrastructure.Exceptions;
+using Teikem.Infrastructure.Localization;
 using Teikem.Infrastructure.Orders;
 using Teikem.Infrastructure.Persistence;
 
@@ -24,7 +25,8 @@ public sealed record StatusTransitionContext(string StatusDomain, string EntityT
 /// clasificado por StageKind. El servicio valida etapa-activa + reglas de entrada lateral, registra EntityStatusHistory
 /// y dispara los efectos en código. StatusCapability = regla de negocio; Permission = seguridad. Ambas tienen que pasar.
 /// </summary>
-public sealed class StatusService(TeikemDbContext db, ITenantContext tenant, ILookupCache lookups, IEnumerable<IStatusTransitionEffect> effects, PermissionService permissions)
+public sealed class StatusService(TeikemDbContext db, ITenantContext tenant, ILookupCache lookups, IEnumerable<IStatusTransitionEffect> effects, PermissionService permissions,
+    IMessageLocalizer? localizer = null)
 {
     // ---------------- Consulta ----------------
 
@@ -412,12 +414,14 @@ public sealed class StatusService(TeikemDbContext db, ITenantContext tenant, ILo
         var userIds = rows.Where(r => r.ChangedBy.HasValue).Select(r => r.ChangedBy!.Value).Distinct().ToList();
         var users = await db.Users.AsNoTracking().Where(u => userIds.Contains(u.Id)).ToDictionaryAsync(u => u.Id, u => u.FullName ?? u.Email, ct);
         // Lote 39: en una orden, el comentario del override de crédito pierde sus cifras para quien no tiene orders.view_price.
+        // Mensajes bilingües F4 (H2): el comentario que escribió el sistema se guarda en español y se muestra en el idioma de la petición
+        // (StoredResultText.Show: con plantilla en Localization/en, traducido; sin ella —texto libre de una persona o viejo—, tal cual).
         var canViewPrice = !string.Equals(entityTypeCode, EntityTypes.TransportOrder, StringComparison.OrdinalIgnoreCase)
                            || await new OrderPriceVisibility(permissions).CanViewAsync(ct);
         return rows.Select(h => new StatusHistoryDto(h.EntityStatusHistoryId,
             h.FromStatus?.InternalCode, h.FromStatus is null ? null : MultilingualText.Resolve(h.FromStatus.LabelJson, tenant.Lang),
             h.ToStatus!.InternalCode, MultilingualText.Resolve(h.ToStatus.LabelJson, tenant.Lang),
-            OrderPriceRules.RedactHistoryComment(h.Comment, canViewPrice), h.ChangedAtUtc, h.ChangedBy,
+            localizer.Show(OrderPriceRules.RedactHistoryComment(h.Comment, canViewPrice), tenant.Lang), h.ChangedAtUtc, h.ChangedBy,
             h.ChangedBy.HasValue ? users.GetValueOrDefault(h.ChangedBy.Value) : null, h.IsSkipped)).ToList();
     }
 

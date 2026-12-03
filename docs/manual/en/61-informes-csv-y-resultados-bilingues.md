@@ -24,7 +24,7 @@ There is a single rule: **who is going to read this?**
 
 > **What did not change.** The **codes** (`SENT`, `SKIPPED`, `FAILED`, `PENDING`…) and the `code` field of errors are the same in both languages. With the screen in Spanish everything comes out as always, except what each section says. **What is already stored is not migrated**: it stays in Spanish in the database and is translated when shown.
 
-> **What is not in this phase.** Driver notices, history comments and import results stored with a key (F4), the seeded names of reports and roles (F5), announcements (F6), Kemi and the FAQ in English (F7) and the es/en parity of the screens (F8) stay as they were. Inbox reasons built from several parts are not translated either (section 3).
+> **What is not in this phase.** Driver notices, status history comments and import results were done in phase F4 ([chapter 62](62-avisos-al-chofer-historial-e-importaciones-bilingues.md)); with it, inbox reasons built from several parts are now translated part by part (section 3). The seeded names of reports and roles (F5), announcements (F6), Kemi and the FAQ in English (F7) and the es/en parity of the screens (F8) stay as they were.
 
 Every message in this chapter is in the [FAQ](faq.md#bilingual-messages-f3). Decisions and tests of the batch: [mensajes-f3-decisiones.md](../../mensajes-f3-decisiones.md). How a request's language is resolved: [chapter 59](59-idioma-de-los-mensajes.md). Each person's saved language: [chapter 60](60-idioma-preferido.md).
 
@@ -143,7 +143,7 @@ A delivery that was already built keeps its content as it was built: it is not r
 | The results and reasons the system knows (template in the dictionary) | **A reason the system does not know**: an old text the code no longer writes, or the error text of another program (for example «550 mailbox unavailable» from an email provider). It comes out as is |
 | The status label of an output, in the company's language | Column headers defined by the user |
 
-**Known limit: inbox reasons built from several parts.** A reason that joins several messages («Hay líneas con errores; revise el detalle del envío. | Fila 3 · pieceNumber: El número de pieza PCS-1 se repite en la fila 1 del archivo.») or that carries the «Fila N · field:» prefix **is shown in Spanish** even if the screen is in English: the whole text is not a known message. It looks like this in the capture of the inbox in English (`frontend/img/f3-bandeja-en.png`). A single-part reason that is in the dictionary (for example «El envío no trae ninguna pieza…» or «El envío no se pudo procesar.») is translated. The detail of each row is fixed and reprocessed the same in both languages.
+**Inbox reasons built from several parts (an F3 limit, solved in F4).** A reason that joins several messages («Hay líneas con errores; revise el detalle del envío. | Fila 3 · pieceNumber: El número de pieza PCS-1 se repite en la fila 1 del archivo.») is translated **part by part** (the parts are separated by « | »), including the «Fila N · field:» prefix («Row N · field:»). In F3 it came out entirely in Spanish (capture `frontend/img/f3-bandeja-en.png`); with F4 it comes out in English (capture `frontend/img/f4-bandeja-en.png`). What **is still not translated** is a part whose message the system does not know, which comes out as is, and the field and file names (`pieceNumber`, `pedidos.csv`). Full detail in [chapter 62](62-avisos-al-chofer-historial-e-importaciones-bilingues.md), section 2.5.
 
 **Known limit: the recipient's name inside a Notice log reason.** The name between « » (for example, in `«Vendedor de la orden» has no email.` the name is «Vendedor de la orden») comes out in the **company's** language, not the request's: the rest of the sentence does follow the screen.
 
@@ -207,7 +207,7 @@ That is expected: only the text changes; the format of amounts and dates is the 
 If it is a text the system does not know (old, cut to 400 characters or from another program), it comes out as is. Note the full message and report it to support: if it is the system's, it is added to the dictionary.
 
 **The inbox reason is still in Spanish with the screen in English.**
-If it joins several messages or carries «Fila N · field:», it is the known limit in section 3. It is understood the same and fixed the same.
+Since F4, reasons made of several parts are translated part by part (section 3). If something still comes out in Spanish, it is a part the system does not know (an old text or one from another program): it comes out as is. Write down the full reason and report it to support.
 
 **The Activity CSV no longer has `change` or `security` in the Type column.**
 It now carries the label in the request's language. Adjust the integration's reading, or ask for the CSV with the `Accept-Language: es` header if you need the labels in Spanish.

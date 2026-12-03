@@ -6,7 +6,7 @@ Fase F1 del plan de mensajes bilingües (2026-12-02). Todo error que el servidor
 
 > **Qué no cambió.** El campo `code` de cada error (`validation`, `not_found`, `forbidden`…) es el mismo en los dos idiomas: es el contrato con la web y con las integraciones. Lo que cambia es el texto (`title` y los mensajes de cada campo en `errors`).
 
-> **Qué no está en esta fase.** Esto es solo para los **errores del servidor**. Los correos de autenticación, el resumen al cliente y los avisos en el idioma de quien los lee se hicieron en la fase F2 (ver el [capítulo 60](60-idioma-preferido.md)). Los informes programados, los CSV, los resultados de trabajos y los motivos de omisión de avisos se hicieron en la fase F3 (ver el [capítulo 61](61-informes-csv-y-resultados-bilingues.md)). Los avisos al chofer, los resultados de importación y lo que ya se guardó en español **siguen como estaban**; el plan los trata en las fases F4 a F8. Ver la sección 6.
+> **Qué no está en esta fase.** Esto es solo para los **errores del servidor**. Los correos de autenticación, el resumen al cliente y los avisos en el idioma de quien los lee se hicieron en la fase F2 (ver el [capítulo 60](60-idioma-preferido.md)). Los informes programados, los CSV, los resultados de trabajos y los motivos de omisión de avisos se hicieron en la fase F3 (ver el [capítulo 61](61-informes-csv-y-resultados-bilingues.md)). Los avisos al chofer, los comentarios del historial de estatus y los resultados de importación se hicieron en la fase F4 (ver el [capítulo 62](62-avisos-al-chofer-historial-e-importaciones-bilingues.md)). Lo que ya se guardó en español **sigue como estaba** (se traduce al mostrarlo cuando el sistema lo conoce); el plan trata lo demás en las fases F5 a F8. Ver la sección 6.
 
 Cada mensaje de error está en la [FAQ](faq.md#mensajes-bilingües-f1). Decisiones y pruebas del lote: [mensajes-f1-decisiones.md](../mensajes-f1-decisiones.md).
 
@@ -120,7 +120,7 @@ Una petición con `Idempotency-Key` que el servidor rechaza por negocio se **gua
 |---|---|
 | Correos de autenticación, resumen al cliente, idioma guardado por usuario, chofer y portal | F2 (**hecha**: ver el [capítulo 60](60-idioma-preferido.md)) |
 | Informes programados, CSV, motivos de omisión de avisos, resultados de jobs | F3 (**hecha**: ver el [capítulo 61](61-informes-csv-y-resultados-bilingues.md)) |
-| Avisos al chofer, comentarios del historial y resultados de importación guardados con clave | F4 |
+| Avisos al chofer, comentarios del historial de estatus y resultados de importación | F4 (**hecha**: ver el [capítulo 62](62-avisos-al-chofer-historial-e-importaciones-bilingues.md)) |
 | Nombres sembrados de informes y roles | F5 |
 | Anuncios en español e inglés | F6 |
 | Kemi y la FAQ en inglés | F7 |

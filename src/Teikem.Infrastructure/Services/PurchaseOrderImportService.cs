@@ -5,6 +5,7 @@ using Teikem.Domain.Wms;
 using Teikem.Infrastructure.Abstractions;
 using Teikem.Infrastructure.Contracts;
 using Teikem.Infrastructure.Exceptions;
+using Teikem.Infrastructure.Localization;
 using Teikem.Infrastructure.Migration;
 using Teikem.Infrastructure.Persistence;
 using Teikem.Infrastructure.Wms;
@@ -43,8 +44,10 @@ public sealed record PurchaseOrderImportResultDto(bool Committed, string Source,
 ///   documento: una crea y la otra sale DUPLICATE. Con origen QUICKBOOKS, lo que nació en Teikem y ya se pasó a QuickBooks tampoco se vuelve a crear.
 /// - Cada orden guarda su origen (QUICKBOOKS o EXCEL) y nace SENT, si se pide, en la misma transacción que el alta (CreateImportedAsync).
 /// - Con origen QUICKBOOKS, el proveedor cuyo nombre es exactamente el del archivo queda como ya mandado a QuickBooks (Supplier.QuickBooksSentAt).
+/// Mensajes bilingües F4 (H3): el resultado no se guarda; lo lee quien hizo la petición, así que los avisos de cada orden salen en su idioma (ImportResultText).
 /// </summary>
-public sealed class PurchaseOrderImportService(TeikemDbContext db, PurchaseOrderService purchaseOrders, ILookupCache lookups, ImportTemplateService templates)
+public sealed class PurchaseOrderImportService(TeikemDbContext db, PurchaseOrderService purchaseOrders, ILookupCache lookups, ImportTemplateService templates,
+    IMessageLocalizer? localizer = null, ITenantContext? tenant = null)
 {
     /// <summary>Comentario del historial DRAFT → SENT de las órdenes importadas como enviadas.</summary>
     public const string SentComment = "Importada: se marca como enviada al importar.";
@@ -286,10 +289,10 @@ public sealed class PurchaseOrderImportService(TeikemDbContext db, PurchaseOrder
         var ready = result.Count(d => d.Status is PurchaseOrderImportRules.DocReady);
         var missingList = missing.Select(kv => new PurchaseOrderImportMissingProductDto(kv.Key, kv.Value.Description, kv.Value.Qty, kv.Value.Cost, kv.Value.Docs.Count))
             .OrderBy(m => m.Sku, StringComparer.OrdinalIgnoreCase).ToList();
-        return new PurchaseOrderImportResultDto(commit, src, target, result.Count,
+        return localizer.ShowImport(new PurchaseOrderImportResultDto(commit, src, target, result.Count,
             ready + created, result.Count(d => d.Status == PurchaseOrderImportRules.DocBlocked || d.Status == PurchaseOrderImportRules.DocError),
             result.Count(d => d.Status == PurchaseOrderImportRules.DocDuplicate), result.Count(d => d.Status == PurchaseOrderImportRules.DocSkipped),
-            created, failed, result, missingList, missingSuppliers.ToList(), template?.PublicId, template?.Name);
+            created, failed, result, missingList, missingSuppliers.ToList(), template?.PublicId, template?.Name), tenant?.Lang);
     }
 
     // ---------------------------------------------------------------- lectura de los orígenes

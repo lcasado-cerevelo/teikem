@@ -70,7 +70,7 @@ public sealed class WorkOrderStatusEffect(TeikemDbContext db, IServiceProvider s
                                                                            && w.StatusCodeId == inProgressId && w.WorkOrderId != wo.WorkOrderId, ct);
         if (otherInProgress) return;
         var back = await statuses.TransitionAsync(StatusDomains.VehicleStatus, EntityTypes.Vehicle, vehicle.VehicleId, vehicle.StatusCodeId,
-            VehicleStatuses.Active, $"{wo.Number} {(closing ? "cerrada" : "cancelada")}", ct);
+            VehicleStatuses.Active, closing ? $"{wo.Number} cerrada" : $"{wo.Number} cancelada", ct);   // F4 (H2): una plantilla por caso, para traducirla al mostrarla
         vehicle.StatusCodeId = back.StatusCodeId;
     }
 

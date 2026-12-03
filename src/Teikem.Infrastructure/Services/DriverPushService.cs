@@ -5,6 +5,7 @@ using Teikem.Domain.Trips;
 using Teikem.Infrastructure.Abstractions;
 using Teikem.Infrastructure.Contracts;
 using Teikem.Infrastructure.Exceptions;
+using Teikem.Infrastructure.Localization;
 using Teikem.Infrastructure.Persistence;
 
 namespace Teikem.Infrastructure.Services;
@@ -13,8 +14,10 @@ namespace Teikem.Infrastructure.Services;
 /// Avisos emergentes al teléfono del chofer (2026-10-23). La app registra su token de FCM por compañía (un teléfono por chofer y compañía; el mismo token en otro chofer del teléfono se pasa al nuevo);
 /// un trabajo programado cada minuto manda los avisos de la bandeja que todavía no salieron (DriverNotice.PushedAtUtc nulo, de las últimas 24 horas). Si FCM no está configurado, no hace nada
 /// y el aviso queda solo en la bandeja. Un token que FCM rechaza (la app se desinstaló) se desactiva.
+/// Mensajes bilingües F4 (H1): el aviso se guarda en español; el push sale en el idioma del chofer (<see cref="ILanguageResolver.ForDriverAsync"/>: su usuario →
+/// su ficha → su compañía), traducido con <see cref="DriverNoticeText"/>. El aviso que escribe la oficina (texto libre) sale tal cual.
 /// </summary>
-public sealed class DriverPushService(TeikemDbContext db, ITenantContext tenant, IPushSender push, ITenantClock? clock = null)
+public sealed class DriverPushService(TeikemDbContext db, ITenantContext tenant, IPushSender push, ITenantClock? clock = null, IMessageLocalizer? localizer = null, ILanguageResolver? languages = null)
 {
     public const string TokenRequiredMessage = "Falta el token del teléfono.";
     public const string PlatformInvalidMessage = "La plataforma debe ser ANDROID o IOS.";
@@ -111,15 +114,19 @@ public sealed class DriverPushService(TeikemDbContext db, ITenantContext tenant,
         var since = _clock.UtcNow.AddHours(-24);
         var pending = await db.DriverNotices.AsTracking().Where(n => n.PushedAtUtc == null && n.CreatedAtUtc >= since).OrderBy(n => n.DriverNoticeId).Take(200).ToListAsync(ct);
         int sent = 0, noDevice = 0, retry = 0;
+        var langs = new Dictionary<int, string>();   // F4 (H1): el idioma de cada chofer, una vez por corrida
         foreach (var n in pending)
         {
             var devices = await db.DriverDevices.AsTracking().Where(d => d.DriverId == n.DriverId && d.IsActive && d.PushToken != null).ToListAsync(ct);
             if (devices.Count == 0) { n.PushedAtUtc = _clock.UtcNow; noDevice++; continue; }
             var data = new Dictionary<string, string> { ["kind"] = n.Kind, ["notice"] = n.PublicId.ToString() };
+            if (!langs.TryGetValue(n.DriverId, out var lang))
+                langs[n.DriverId] = lang = languages is null ? tenant.Lang : await languages.ForDriverAsync(n.DriverId, ct);
+            var (title, body) = DriverNoticeText.Show(localizer, n.Kind, n.Title, n.Body, lang);
             var anyFailed = false;
             foreach (var d in devices)
             {
-                var r = await push.SendAsync(d.PushToken!, n.Title, n.Body, data, ct);
+                var r = await push.SendAsync(d.PushToken!, title, body, data, ct);
                 if (r == PushOutcome.InvalidToken) d.IsActive = false;
                 else if (r == PushOutcome.Failed) anyFailed = true;
             }

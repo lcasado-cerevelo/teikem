@@ -22,7 +22,7 @@ La regla es una sola: **¿quién va a leer esto?**
 
 > **Qué no cambió.** Los **códigos** (`SENT`, `SKIPPED`, `FAILED`, `PENDING`…) y el campo `code` de los errores son iguales en los dos idiomas. Con la pantalla en español todo sale como siempre, salvo lo que se dice en cada sección. **Lo ya guardado no se migra**: sigue en la base en español y se traduce al mostrarlo.
 
-> **Qué no está en esta fase.** Los avisos al chofer, los comentarios de historial y los resultados de importación guardados con clave (F4), los nombres sembrados de informes y roles (F5), los anuncios (F6), Kemi y la FAQ en inglés (F7) y la paridad es/en de las pantallas (F8) siguen como estaban. Los motivos de la bandeja armados con varias partes tampoco se traducen (sección 3).
+> **Qué no está en esta fase.** Los avisos al chofer, los comentarios del historial de estatus y los resultados de importación se hicieron en la fase F4 ([capítulo 62](62-avisos-al-chofer-historial-e-importaciones-bilingues.md)); con ella, los motivos de la bandeja armados con varias partes ya se traducen por tramos (sección 3). Los nombres sembrados de informes y roles (F5), los anuncios (F6), Kemi y la FAQ en inglés (F7) y la paridad es/en de las pantallas (F8) siguen como estaban.
 
 Cada mensaje de este capítulo está en la [FAQ](faq.md#mensajes-bilingües-f3). Decisiones y pruebas del lote: [mensajes-f3-decisiones.md](../mensajes-f3-decisiones.md). Cómo se resuelve el idioma de una petición: [capítulo 59](59-idioma-de-los-mensajes.md). El idioma guardado de cada persona: [capítulo 60](60-idioma-preferido.md).
 
@@ -141,7 +141,7 @@ Un envío que ya se armó guarda su contenido tal como se armó: no se vuelve a 
 | Los resultados y motivos que el sistema conoce (plantilla en el diccionario) | **Un motivo que el sistema no conoce**: un texto viejo que el código ya no escribe, o el texto de error de otro programa (por ejemplo «550 mailbox unavailable» de un proveedor de correo). Sale tal cual |
 | La etiqueta del estatus de una salida, en el idioma de la compañía | Los encabezados de columna definidos por el usuario |
 
-**Límite conocido: motivos de la bandeja armados con varias partes.** Un motivo que junta varios mensajes («Hay líneas con errores; revise el detalle del envío. | Fila 3 · pieceNumber: El número de pieza PCS-1 se repite en la fila 1 del archivo.») o que lleva el prefijo «Fila N · campo:» **se muestra en español** aunque la pantalla esté en inglés: el texto completo no es un mensaje conocido. Se ve así en la captura de la bandeja en inglés (`frontend/img/f3-bandeja-en.png`). El motivo de una sola parte que sí está en el diccionario (por ejemplo «El envío no trae ninguna pieza…» o «El envío no se pudo procesar.») sí se traduce. El detalle de cada fila se corrige y reprocesa igual en los dos idiomas.
+**Motivos de la bandeja armados con varias partes (límite de la F3, resuelto en la F4).** Un motivo que junta varios mensajes («Hay líneas con errores; revise el detalle del envío. | Fila 3 · pieceNumber: El número de pieza PCS-1 se repite en la fila 1 del archivo.») se traduce **tramo por tramo** (los tramos van separados por « | »), incluido el prefijo «Fila N · campo:» («Row N · campo:»). En la F3 salía entero en español (captura `frontend/img/f3-bandeja-en.png`); con la F4 sale en inglés (captura `frontend/img/f4-bandeja-en.png`). Lo que **sigue sin traducirse** es el tramo cuyo mensaje el sistema no conoce, que sale tal cual, y los nombres de campo y de archivo (`pieceNumber`, `pedidos.csv`). El detalle completo está en el [capítulo 62](62-avisos-al-chofer-historial-e-importaciones-bilingues.md), sección 2.5.
 
 **Límite conocido: el nombre del destinatario dentro de un motivo del Registro de avisos.** El nombre que va entre « » (por ejemplo, en `«Vendedor de la orden» has no email.` el nombre es «Vendedor de la orden») sale en el idioma de la **compañía**, no en el de la petición: el resto de la frase sí sigue a la pantalla.
 
@@ -205,7 +205,7 @@ Es lo esperado: solo cambia el texto; el formato de importes y fechas es el mism
 Si es un texto que el sistema no conoce (viejo, recortado a 400 caracteres o de otro programa), sale tal cual. Anote el mensaje completo y repórtelo a soporte: si es del sistema, se agrega al diccionario.
 
 **El motivo de la bandeja sigue en español con la pantalla en inglés.**
-Si junta varios mensajes o lleva «Fila N · campo:», es el límite conocido de la sección 3. Se entiende igual y se corrige igual.
+Desde la F4 los motivos de varias partes se traducen por tramos (sección 3). Si todavía sale algo en español, es un tramo que el sistema no conoce (un texto viejo o de otro programa): sale tal cual. Anote el motivo completo y repórtelo a soporte.
 
 **El CSV de Actividad ya no trae `change` o `security` en la columna Tipo.**
 Ahora trae la etiqueta en el idioma de la petición. Ajuste la lectura de la integración, o pida el CSV con la cabecera `Accept-Language: es` si necesita las etiquetas en español.

@@ -358,7 +358,8 @@
     "NOTICES": {
       "TITLE": "Avisos",
       "EMPTY": "No tiene avisos.",
-      "MARK_ALL": "Marcar todo como leído"
+      "MARK_ALL": "Marcar todo como leído",
+      "CHANNEL": "Avisos"
     },
     "ATTENTION": {
       "TITLE": "Necesita tu atención",

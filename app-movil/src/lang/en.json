@@ -358,7 +358,8 @@
     "NOTICES": {
       "TITLE": "Notices",
       "EMPTY": "You have no notices.",
-      "MARK_ALL": "Mark all as read"
+      "MARK_ALL": "Mark all as read",
+      "CHANNEL": "Notices"
     },
     "ATTENTION": {
       "TITLE": "Needs your attention",

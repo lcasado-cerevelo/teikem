@@ -1,3 +1,4 @@
+using System.Globalization;
 using Microsoft.EntityFrameworkCore;
 using Teikem.Domain.Clients;
 using Teikem.Domain.Constants;
@@ -86,9 +87,12 @@ public sealed partial class SalesOrderService
             }
             await permissions.EnsureAsync(OrderStatusService.CreditOverridePermission, ct);
             overridden = true;
-            comment = OrderStatusService.CreditOverrideCommentPrefix + await CurrentUserNameAsync(ct)
-                      + $" (límite {CreditRules.Format(check.Limit ?? 0m)}, en curso {CreditRules.Format(CreditRules.Exposure(check))}, esta orden {CreditRules.Format(check.NewAmount)})"
-                      + (comment is null ? string.Empty : " — " + comment);
+            // F4 (H2): plantilla estable (el historial la traduce al mostrarla); el texto en español es el mismo de antes
+            var approver = await CurrentUserNameAsync(ct);
+            var (limit, exposure, amount) = (CreditRules.Format(check.Limit ?? 0m), CreditRules.Format(CreditRules.Exposure(check)), CreditRules.Format(check.NewAmount));
+            comment = comment is null
+                ? string.Format(CultureInfo.InvariantCulture, OrderStatusService.CreditOverrideCommentFormat, approver, limit, exposure, amount)
+                : string.Format(CultureInfo.InvariantCulture, OrderStatusService.CreditOverrideCommentWithNoteFormat, approver, limit, exposure, amount, comment);
         }
 
         for (var attempt = 1; ; attempt++)

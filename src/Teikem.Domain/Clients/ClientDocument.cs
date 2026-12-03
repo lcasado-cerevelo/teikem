@@ -100,11 +100,24 @@ public static class ClientProspectRules
     }
 
     /// <summary>El comentario que deja constancia de la aprobación: el límite de crédito y el término con que quedó, y lo que escribió quien aprueba.</summary>
+    /// <remarks>Mensajes bilingües F4 (H2): una frase completa por caso (con o sin límite, término y comentario) para que el historial la traduzca al
+    /// mostrarla; el texto en español es el mismo de antes («límite de crédito sin límite», «término sin término»).</remarks>
     public static string ApprovalComment(string approver, decimal? creditLimit, string? termLabel, string? comment)
     {
-        var limit = creditLimit is decimal l ? l.ToString("$#,##0.00", System.Globalization.CultureInfo.InvariantCulture) : "sin límite";
-        var text = $"Aprobado por {approver}: límite de crédito {limit}, término {(string.IsNullOrWhiteSpace(termLabel) ? "sin término" : termLabel)}.";
-        return string.IsNullOrWhiteSpace(comment) ? text : $"{text} {comment.Trim()}";
+        var limit = creditLimit is decimal l ? l.ToString("$#,##0.00", System.Globalization.CultureInfo.InvariantCulture) : null;
+        var term = string.IsNullOrWhiteSpace(termLabel) ? null : termLabel;
+        var note = string.IsNullOrWhiteSpace(comment) ? null : comment.Trim();
+        return (limit is null, term is null, note is null) switch
+        {
+            (false, false, true) => $"Aprobado por {approver}: límite de crédito {limit}, término {term}.",
+            (true, false, true) => $"Aprobado por {approver}: límite de crédito sin límite, término {term}.",
+            (false, true, true) => $"Aprobado por {approver}: límite de crédito {limit}, término sin término.",
+            (true, true, true) => $"Aprobado por {approver}: límite de crédito sin límite, término sin término.",
+            (false, false, false) => $"Aprobado por {approver}: límite de crédito {limit}, término {term}. {note}",
+            (true, false, false) => $"Aprobado por {approver}: límite de crédito sin límite, término {term}. {note}",
+            (false, true, false) => $"Aprobado por {approver}: límite de crédito {limit}, término sin término. {note}",
+            (true, true, false) => $"Aprobado por {approver}: límite de crédito sin límite, término sin término. {note}",
+        };
     }
 
     public static string RejectionComment(string rejecter, int cancelledOrders, string comment)

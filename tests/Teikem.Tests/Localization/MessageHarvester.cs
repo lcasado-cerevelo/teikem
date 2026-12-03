@@ -422,7 +422,7 @@ public sealed class MessageHarvester
         {
             foreach (var node in nodes)
             {
-                if (!IsMessageMember(type, member, node)) continue;
+                if (!IsMessageMember(type, member, node) && !IsStatusCommentMember(member, node)) continue;   // F4 (H2): ver su región
                 var ev = EvaluateMember(node, Ctx.Def, null);
                 foreach (var t in ev.Templates) collected.Add(t.Render(), "member", t.Origin ?? OriginOf(node));
             }
@@ -531,6 +531,9 @@ public sealed class MessageHarvester
                 }
             }
         }
+        result.AddRange(StatusCommentSinkSites());   // Mensajes bilingües F4 (H2): ver su región
+        result.AddRange(DriverNoticeAndScanSinkSites());   // Mensajes bilingües F4 (H1): ver su región
+        result.AddRange(ImportResultSinkSites());   // Mensajes bilingües F4 (H3): ver su región
         return _sinkSites = result;
     }
 
@@ -2562,6 +2565,240 @@ public sealed class MessageHarvester
         }
         return null;
     }
+
+    #region Mensajes bilingües F4 (H2): comentarios del historial de estatus
+
+    /// <summary>
+    /// F4 (H2, plan §6.2-8): el comentario que el SISTEMA escribe en <c>EntityStatusHistory.Comment</c> se guarda en español y se traduce al
+    /// mostrarlo (<c>StoredResultText.Show</c> en <c>StatusService.GetHistoryAsync</c> y <c>TraceabilityService</c>). Todo comentario llega por el parámetro <c>comment</c> de estos métodos de <c>StatusService</c>; cada
+    /// llamada (sobre una variable, con el número de argumentos de alguna sobrecarga del método) es un sitio, y su argumento se resuelve como el
+    /// de una excepción: constante, ayudante <c>Rules.XxxComment(…)</c>, <c>?? Rules.DefaultXxx</c> o el parámetro de un envoltorio (se sigue
+    /// hasta quien lo llama). El texto libre de una persona (<c>req.Comment</c>) no da plantilla y no se exige.
+    /// </summary>
+    public static readonly (string Type, string Method, string Parameter)[] StatusCommentSinks =
+    {
+        ("StatusService", "TransitionAsync", "comment"),
+        ("StatusService", "StartAtAsync", "comment"),
+        ("StatusService", "AdvanceSkippingAsync", "comment"),
+        ("StatusService", "StepBackAsync", "comment"),
+    };
+
+    private IEnumerable<SinkSite> StatusCommentSinkSites()
+    {
+        foreach (var (type, method, parameter) in StatusCommentSinks)
+        {
+            if (!_types.TryGetValue(type, out var decls) || !_invocations.TryGetValue(method, out var calls)) continue;
+            // número de argumentos de cada sobrecarga → posición del comentario
+            var overloads = new Dictionary<int, int>();
+            foreach (var m in decls.SelectMany(d => d.Members.OfType<MethodDeclarationSyntax>()).Where(m => m.Identifier.ValueText == method))
+            {
+                var index = m.ParameterList.Parameters.IndexOf(p => p.Identifier.ValueText == parameter);
+                if (index >= 0) overloads[m.ParameterList.Parameters.Count] = index;
+            }
+            foreach (var inv in calls)
+            {
+                // statuses.TransitionAsync(…): llamada de instancia sobre otra variable (no un método propio con el mismo nombre)
+                if (inv.Expression is not MemberAccessExpressionSyntax ma || ma.Expression is ThisExpressionSyntax or BaseExpressionSyntax) continue;
+                if (!overloads.TryGetValue(inv.ArgumentList.Arguments.Count, out var position)) continue;
+                if (Arg(inv.ArgumentList.Arguments, parameter, position) is not { } msg || IsNullish(msg)) continue;
+                yield return new SinkSite(inv, type, $"sink:{type}.{method}", msg);
+            }
+        }
+    }
+
+    /// <summary>
+    /// F4 (H2): además de los sitios, todo miembro de texto cuyo nombre lleva «Comment» (<c>XxxComment</c>, <c>CommentFor</c>, <c>CommentFormat</c>), en
+    /// cualquier clase, se cosecha como un miembro de mensajes aunque su clase no sea <c>…Rules</c>: así un comentario que llega a TransitionAsync por una
+    /// variable o un envoltorio que el evaluador no sigue (p. ej. <c>PurchaseOrderImportService.SentComment</c> → <c>PurchasingSupport.Comment(…)</c>)
+    /// también exige su versión en inglés. Lo que solo pasa el texto de una persona (<c>Comment(req.Comment)</c>) no deja plantilla.
+    /// </summary>
+    private static bool IsStatusCommentMember(string member, SyntaxNode node)
+    {
+        if (!member.Contains("Comment", StringComparison.Ordinal)) return false;
+        var typeSyntax = node switch
+        {
+            VariableDeclaratorSyntax v => (v.Parent as VariableDeclarationSyntax)?.Type,
+            PropertyDeclarationSyntax p => p.Type,
+            MethodDeclarationSyntax m => m.ReturnType,
+            _ => null,
+        };
+        return typeSyntax?.ToString().Replace("?", "", StringComparison.Ordinal) is "string" or "String";
+    }
+
+    #endregion
+
+    #region Mensajes bilingües F4 (H1): avisos al chofer y resultados del escaneo
+
+    /// <summary>
+    /// F4 (H1, plan §6.2-3): el título y el texto de un aviso al chofer (<c>new DriverNotice { Title = …, Body = … }</c>) se guardan en español y se
+    /// traducen al listarlos y al mandarlos por push (<c>DriverNoticeText</c>). Cada asignación en el inicializador es un sitio; su valor se resuelve
+    /// como el de una excepción (ayudante <c>DriverNoticeRules.Xxx(…)</c>, o el parámetro de un envoltorio, que se sigue hasta quien lo llama). El texto
+    /// libre que escribe la oficina (<c>req.Title</c>) no da plantilla y no se exige.
+    /// </summary>
+    public static readonly (string Type, string Member)[] DriverNoticeInitializerSinks =
+    {
+        ("DriverNotice", "Title"),
+        ("DriverNotice", "Body"),
+    };
+
+    /// <summary>
+    /// F4 (H1): el mensaje del resultado de la estación de escaneo por pieza (<c>ScanActionResultDto.Message</c>) llega por el parámetro <c>message</c>
+    /// de estos métodos propios del servicio, que lo traducen al idioma de la petición. Cada llamada dentro del tipo es un sitio.
+    /// </summary>
+    public static readonly (string Type, string Method, string Parameter)[] ScanResultSinks =
+    {
+        ("ScanActionService", "Plain", "message"),
+        ("ScanActionService", "ResultAsync", "message"),
+    };
+
+    private IEnumerable<SinkSite> DriverNoticeAndScanSinkSites()
+    {
+        foreach (var (type, member) in DriverNoticeInitializerSinks)
+        {
+            if (!_creations.TryGetValue(type, out var creations)) continue;
+            foreach (var c in creations)
+            {
+                if (c.Initializer is null) continue;
+                foreach (var e in c.Initializer.Expressions)
+                    if (e is AssignmentExpressionSyntax { Left: IdentifierNameSyntax left } asg && left.Identifier.ValueText == member && !IsNullish(asg.Right))
+                        yield return new SinkSite(c, type, $"sink:new {type}.{member}", asg.Right);
+            }
+        }
+        foreach (var (type, method, parameter) in ScanResultSinks)
+        {
+            if (!_types.TryGetValue(type, out var decls) || !_invocations.TryGetValue(method, out var calls)) continue;
+            var index = decls.SelectMany(d => d.Members.OfType<MethodDeclarationSyntax>()).Where(m => m.Identifier.ValueText == method)
+                .Select(m => m.ParameterList.Parameters.IndexOf(p => p.Identifier.ValueText == parameter)).FirstOrDefault(i => i >= 0, -1);
+            if (index < 0) continue;
+            foreach (var inv in calls)
+            {
+                // Plain(…) o this.Plain(…) dentro del mismo tipo (no un método de otro con el mismo nombre)
+                var own = inv.Expression is IdentifierNameSyntax || inv.Expression is MemberAccessExpressionSyntax { Expression: ThisExpressionSyntax };
+                if (!own || !EnclosingTypeNames(inv).Contains(type)) continue;
+                if (Arg(inv.ArgumentList.Arguments, parameter, index) is not { } msg || IsNullish(msg)) continue;
+                yield return new SinkSite(inv, type, $"sink:{type}.{method}", msg);
+            }
+        }
+    }
+
+    #endregion
+
+    #region Mensajes bilingües F4 (H3): resultados de importación
+
+    /// <summary>
+    /// F4 (H3, plan §6.2-9): los errores y avisos por fila de una importación (<c>ImportBatch.RowsJson</c> de órdenes y consignatarios, y el resultado de
+    /// las importaciones sin lote) se guardan en español y se traducen al mostrarlos (<c>ImportResultText</c>). Dentro de estos tipos es un sitio: la
+    /// asignación <c>x.Errors[campo] = …</c> (o <c>errors[…]</c>), <c>x.Errors.TryAdd(campo, …)</c>, <c>x.Warnings.Add(…)</c> (o <c>warnings.Add</c>),
+    /// <c>x.Error = …</c> y la llamada a un método propio o función local con un parámetro <c>message</c> (<c>Error(campo, "…")</c>,
+    /// <c>ParseDecimal(rec, campo, "…")</c>, <c>Reject(campo, …)</c>). Lo que llega por ese parámetro dentro del cuerpo no es otro sitio (lo son sus llamadas).
+    /// </summary>
+    public static readonly string[] ImportResultTypes =
+    {
+        "OrderImportService", "ConsigneeImportService", "ConsigneeImportMapping", "ConsigneeDirectory", "ImportMapping", "PostalInference",
+        "EntityImportService", "ProductImportRows", "SupplierImportRows", "WarehouseImportRows", "BinImportRows", "PurchaseOrderImportService",
+    };
+
+    /// <summary>F4 (H3): mensajes que viajan dentro de un objeto del resultado (el hallazgo de repetidos de consignatarios y el aviso de una orden de compra importada).</summary>
+    public static readonly (string Type, string Parameter)[] ImportResultCreationSinks =
+    {
+        ("DuplicateFinding", "Message"),
+        ("PurchaseOrderImportIssueDto", "Message"),
+    };
+
+    private static readonly HashSet<string> ImportErrorCollections = new(StringComparer.Ordinal) { "Errors", "errors" };
+    private static readonly HashSet<string> ImportWarningCollections = new(StringComparer.Ordinal) { "Warnings", "warnings" };
+
+    private IEnumerable<SinkSite> ImportResultSinkSites()
+    {
+        foreach (var type in ImportResultTypes)
+        {
+            if (!_types.TryGetValue(type, out var decls)) continue;
+            foreach (var decl in decls)
+            {
+                foreach (var node in decl.DescendantNodes())
+                {
+                    switch (node)
+                    {
+                        case AssignmentExpressionSyntax asg when asg.IsKind(SyntaxKind.SimpleAssignmentExpression):
+                        {
+                            var isError = asg.Left switch
+                            {
+                                ElementAccessExpressionSyntax ea => CollectionName(ea.Expression) is { } c && ImportErrorCollections.Contains(c),
+                                MemberAccessExpressionSyntax { Name.Identifier.ValueText: "Error" } => true,
+                                _ => false,
+                            };
+                            if (isError && IsImportMessage(asg.Right)) yield return new SinkSite(asg, type, $"sink:{type}.Errors", asg.Right);
+                            break;
+                        }
+                        case InvocationExpressionSyntax inv when inv.Expression is MemberAccessExpressionSyntax ma && CollectionName(ma.Expression) is { } coll:
+                        {
+                            var method = ma.Name.Identifier.ValueText;
+                            var args = inv.ArgumentList.Arguments;
+                            if (method == "TryAdd" && ImportErrorCollections.Contains(coll) && args.Count == 2 && IsImportMessage(args[1].Expression))
+                                yield return new SinkSite(inv, type, $"sink:{type}.Errors", args[1].Expression);
+                            else if (method == "Add" && ImportWarningCollections.Contains(coll) && args.Count == 1 && IsImportMessage(args[0].Expression))
+                                yield return new SinkSite(inv, type, $"sink:{type}.Warnings", args[0].Expression);
+                            break;
+                        }
+                        case InvocationExpressionSyntax inv when inv.Expression is IdentifierNameSyntax id:
+                        {
+                            var index = OwnMessageParameterIndex(inv, id.Identifier.ValueText, decl);
+                            if (index < 0 || Arg(inv.ArgumentList.Arguments, "message", index) is not { } msg || !IsImportMessage(msg)) break;
+                            yield return new SinkSite(inv, type, $"sink:{type}.{id.Identifier.ValueText}", msg);
+                            break;
+                        }
+                    }
+                }
+            }
+        }
+        foreach (var (type, parameter) in ImportResultCreationSinks)
+        {
+            var index = SinkParameterIndex(type, null, parameter);
+            if (index < 0 || !_creations.TryGetValue(type, out var creations)) continue;
+            foreach (var c in creations)
+            {
+                if (c.ArgumentList is null || SinkArgument(c.ArgumentList.Arguments, parameter, index) is not { } msg || !IsImportMessage(msg)) continue;
+                yield return new SinkSite(c, type, $"sink:new {type}", msg);
+            }
+        }
+    }
+
+    /// <summary>Nombre de la colección de <c>rec.Errors</c>, <c>errors</c> o <c>line.Warnings</c>; null si es otra cosa.</summary>
+    private static string? CollectionName(ExpressionSyntax e) => e switch
+    {
+        IdentifierNameSyntax id => id.Identifier.ValueText,
+        MemberAccessExpressionSyntax ma => ma.Name.Identifier.ValueText,
+        _ => null,
+    };
+
+    /// <summary>¿El valor puede ser un mensaje? No: nulo, un arreglo (errores de un 400, ya cosechados por la excepción) ni el parámetro del ayudante que lo recibe.</summary>
+    private static bool IsImportMessage(ExpressionSyntax e)
+    {
+        if (IsNullish(e) || e is ArrayCreationExpressionSyntax or ImplicitArrayCreationExpressionSyntax or CollectionExpressionSyntax) return false;
+        if (e is not IdentifierNameSyntax id) return true;
+        var name = id.Identifier.ValueText;
+        return !e.Ancestors().Any(a => a switch
+        {
+            LocalFunctionStatementSyntax lf => lf.ParameterList.Parameters.Any(p => p.Identifier.ValueText == name),
+            BaseMethodDeclarationSyntax m => m.ParameterList.Parameters.Any(p => p.Identifier.ValueText == name),
+            _ => false,
+        });
+    }
+
+    /// <summary>Posición del parámetro <c>message</c> de la función local (en el mismo miembro) o del método propio del tipo que se llama; -1 si no tiene.</summary>
+    private static int OwnMessageParameterIndex(InvocationExpressionSyntax inv, string name, TypeDeclarationSyntax decl)
+    {
+        static int IndexOf(ParameterListSyntax pl) => pl.Parameters.IndexOf(p => p.Identifier.ValueText == "message");
+        var member = inv.Ancestors().OfType<MemberDeclarationSyntax>().FirstOrDefault(m => m is BaseMethodDeclarationSyntax or PropertyDeclarationSyntax);
+        if (member is not null)
+            foreach (var lf in member.DescendantNodes().OfType<LocalFunctionStatementSyntax>().Where(l => l.Identifier.ValueText == name))
+                if (IndexOf(lf.ParameterList) is var i and >= 0) return i;
+        foreach (var m in decl.Members.OfType<MethodDeclarationSyntax>().Where(m => m.Identifier.ValueText == name))
+            if (IndexOf(m.ParameterList) is var j and >= 0) return j;
+        return -1;
+    }
+
+    #endregion
 
     // ───────────────────────────── Utilidades ─────────────────────────────
 

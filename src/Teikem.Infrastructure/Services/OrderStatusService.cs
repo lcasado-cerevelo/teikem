@@ -40,6 +40,12 @@ public sealed class OrderStatusService(
     /// <summary>Permiso del ajuste C (sembrado por P0 en PermissionCatalog y en el seed).</summary>
     public const string CreditOverridePermission = "orders.credit_override";
     public const string CreditOverrideCommentPrefix = "Crédito excedido autorizado por ";
+    /// <summary>
+    /// Mensajes bilingües F4 (H2): el comentario del override de crédito con plantilla estable ({0} quién, {1} límite, {2} en curso, {3} esta orden;
+    /// {4} lo que escribió quien pidió), para que el historial lo traduzca al mostrarlo. El texto es el mismo de siempre (empieza con el prefijo).
+    /// </summary>
+    public const string CreditOverrideCommentFormat = CreditOverrideCommentPrefix + "{0} (límite {1}, en curso {2}, esta orden {3})";
+    public const string CreditOverrideCommentWithNoteFormat = CreditOverrideCommentPrefix + "{0} (límite {1}, en curso {2}, esta orden {3}) — {4}";
 
     public const string NoNextStageMessage = "El pipeline de envíos no tiene una etapa siguiente a la inicial.";
     public const string NotInitialMessage = "Solo se confirma un envío en su estatus inicial.";
