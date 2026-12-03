@@ -1,0 +1,6 @@
+{
+  "El formato del paquete debe llevar {client}: es lo que evita que dos clientes repitan el mismo número de paquete.": "The package format must include {client}: it is what prevents two clients from repeating the same package number.",
+  "El número de paquete {0} ya está en el envío {1}.": "Package number {0} is already on shipment {1}.",
+  "El número de paquete {0} se repite en este envío.": "Package number {0} is repeated in this shipment.",
+  "No se encontró un número libre para «{0}» después de {1} intentos: ya están en uso. Suba el «Siguiente número» en la configuración de numeración.": "No free number was found for \"{0}\" after {1} attempts: they are already in use. Raise the \"Next number\" in the numbering settings."
+}

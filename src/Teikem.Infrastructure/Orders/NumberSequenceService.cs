@@ -27,7 +27,7 @@ namespace Teikem.Infrastructure.Orders
     ///    la fila) y, por si acaso, la violación del único se atrapa en el propio SQL y se vuelve al UPDATE: nunca se pierde ni se repite un número
     ///    ni queda un error de sentencia que invalide la transacción.
     /// </summary>
-    public sealed class NumberSequenceService(TeikemDbContext db, ITenantContext tenant, INumberPatternProvider? patterns = null, ITenantClock? clock = null)
+    public sealed class NumberSequenceService(TeikemDbContext db, ITenantContext tenant, INumberPatternProvider? patterns = null, ITenantClock? clock = null, INumberExistence? existence = null)
         : INumberSequenceService
     {
         private const string EnsureSql = """
@@ -142,16 +142,29 @@ namespace Teikem.Infrastructure.Orders
                     ? await db.Locations.AsNoTracking().Where(x => x.LocationId == lid).Select(x => x.Code).FirstOrDefaultAsync(ct)
                     : null);
 
-            var seq = await DrawAsync(tenantId, kind, plan.Scope.ClientId, plan.Scope.PeriodKey, ct);
-            var number = NumberTemplate.Render(plan.Parsed.Tokens, seq, new NumberTemplate.Values(local, clientCode, consigneeCode));
-            if (number.Length > doc.MaxLength)
+            // Lote 254: si el número dibujado ya está en uso (tecleado a mano, importado, contador movido hacia atrás) se SALTA y se toma el siguiente,
+            // hasta MaxSkips veces; el índice único sigue siendo la red de seguridad si dos altas simultáneas llegan al mismo número.
+            for (var skipped = 0; ; skipped++)
             {
-                // el formato propio del cliente que desborda sin código de consignatario: el 409 de siempre («acorte el patrón en la ficha del cliente»)
-                if (plan.IsOwnPattern && string.IsNullOrWhiteSpace(consigneeCode)) throw new ConflictException(NumberingRules.GeneratedTooLongMessage(kind));
-                throw new StatusRuleException(NumberTemplate.ResolvedTooLongMessage);
+                var seq = await DrawAsync(tenantId, kind, plan.Scope.ClientId, plan.Scope.PeriodKey, ct);
+                var number = NumberTemplate.Render(plan.Parsed.Tokens, seq, new NumberTemplate.Values(local, clientCode, consigneeCode));
+                if (number.Length > doc.MaxLength)
+                {
+                    // el formato propio del cliente que desborda sin código de consignatario: el 409 de siempre («acorte el patrón en la ficha del cliente»)
+                    if (plan.IsOwnPattern && string.IsNullOrWhiteSpace(consigneeCode)) throw new ConflictException(NumberingRules.GeneratedTooLongMessage(kind));
+                    throw new StatusRuleException(NumberTemplate.ResolvedTooLongMessage);
+                }
+                if (existence is null || !await existence.ExistsAsync(tenantId, kind, number, context.ClientId, ct)) return number;
+                if (skipped >= MaxSkips) throw new ConflictException(NoFreeNumberMessage(doc.NameEs, MaxSkips));
             }
-            return number;
         }
+
+        /// <summary>Lote 254: cuántos números en uso se saltan seguidos antes de rendirse (un hueco más largo de lo normal: revisar «Siguiente número»).</summary>
+        public const int MaxSkips = 25;
+
+        /// <summary>Lote 254: se agotaron los intentos de encontrar un número libre (409).</summary>
+        public static string NoFreeNumberMessage(string documentName, int attempts)
+            => $"No se encontró un número libre para «{documentName}» después de {attempts} intentos: ya están en uso. Suba el «Siguiente número» en la configuración de numeración.";
 
         /// <summary>
         /// Lote 252 — vista previa del siguiente número de un documento (sin consumir el contador): el plan con el patrón indicado (o el vigente),

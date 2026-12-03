@@ -58,8 +58,11 @@ public static class PieceNumbering
         => string.Concat(clientPart, consigneePart, localNow.ToString("yyMMdd", CultureInfo.InvariantCulture), localNow.ToString("HHmmssfff", CultureInfo.InvariantCulture),
             sequence.ToString(CultureInfo.InvariantCulture));
 
-    /// <summary>Número de una pieza de una línea con número tecleado: el mismo si la línea tiene una sola pieza; con más, el tecleado más el número de la pieza (1 la primera).</summary>
-    public static string FromTyped(string typed, int index, int count) => count <= 1 ? typed : string.Concat(typed, index.ToString(CultureInfo.InvariantCulture));
+    /// <summary>
+    /// Número de una pieza de una línea con número tecleado: el mismo si la línea tiene una sola pieza; con más, el tecleado, un guion y el número de
+    /// la pieza (1 la primera): «A» ×3 → A-1, A-2, A-3. Lote 254: con el guion «A» ×11 ya no choca con un «A1» tecleado en otro envío (antes A1…A11).
+    /// </summary>
+    public static string FromTyped(string typed, int index, int count) => count <= 1 ? typed : string.Concat(typed, "-", index.ToString(CultureInfo.InvariantCulture));
 }
 
 /// <summary>Estados de un faltante: «Por verificar» (Lote 110), «Perdido», «Reclamada» y «Resuelta» (Lote 111).</summary>

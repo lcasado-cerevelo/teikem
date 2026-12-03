@@ -13880,6 +13880,15 @@ El de la compañía para ese documento (pestaña «Numeración»: «Número de e
 **El cliente tiene `AX-#####` y la compañía reinicia cada año, pero el cliente no se reinicia.**
 Es a propósito: el cliente hereda el reinicio de la compañía **reducido a lo que su formato cubre**. Sin año en su formato, repetiría `AX-00001`. Con `AX-{yyyy}-#####` sí se reinicia cada año.
 
+**¿Qué significa «El formato del paquete debe llevar {client}: es lo que evita que dos clientes repitan el mismo número de paquete.»? (HTTP 400)**
+El formato propio de paquete del cliente (ficha del cliente → «Numeración» → «Número de paquete») tiene que incluir `{client}`, el código del cliente. Escriba, por ejemplo, `PQT-{client}-#####`. Así dos clientes con el mismo formato nunca generan el mismo número. Un formato antiguo sin `{client}` sigue funcionando, pero la ficha avisa que conviene agregarlo.
+
+**¿Qué significa «El número de paquete … ya está en el envío …»? (HTTP 409)**
+El número de paquete que tecleó el cliente ya lo tiene una pieza de otro envío; el mensaje dice cuál. Use otro número. Si la línea tiene varias piezas, cada una lleva un guion y su número (`A-1`, `A-2`…), y ese número también puede estar en uso.
+
+**¿Qué significa «No se encontró un número libre para «…» después de 25 intentos»? (HTTP 409)**
+El sistema se salta los números que ya están en uso, pero encontró 25 seguidos. Suba el «Siguiente número» en la configuración de numeración (el documento de la compañía) o revise por qué hay tantos números ocupados.
+
 **¿Por qué no puedo configurar el número de paquete ni la carta de porte (conduce) en la pestaña de la compañía?**
 El paquete sin formato propio lleva un número del sistema único en toda la compañía; con un consecutivo por cliente se repetirían números. El conduce se arma con los códigos del cliente y del consignatario, la fecha y un secuencial del día de ese consignatario; los comodines no pueden dibujarlo igual. Ver el capítulo 59, secciones 8 y 9.
 

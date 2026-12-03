@@ -56,6 +56,10 @@ public sealed class OrderService(
     public const string SpecialServiceNotCurrentMessage = "El servicio especial no está vigente para este cliente.";
     /// <summary>Lote 4 (P7): driverPublicId solo acompaña a isSpecialDelivery.</summary>
     public const string PieceNumberTakenMessage = "Ya existe una pieza con ese número de paquete.";
+    /// <summary>Lote 254: el número de paquete tecleado ya lo tiene una pieza activa de otro envío; dice cuál.</summary>
+    public static string PieceNumberInOrderMessage(string number, string orderNumber) => $"El número de paquete {number} ya está en el envío {orderNumber}.";
+    /// <summary>Lote 254: el mismo número de paquete tecleado en dos líneas del mismo envío.</summary>
+    public static string PieceNumberRepeatedMessage(string number) => $"El número de paquete {number} se repite en este envío.";
     public const string DriverOnlySpecialMessage = "El chofer solo se asigna en una entrega especial.";
 
     /// <summary>Savepoint de cada intento de alta cuando CreateAsync corre dentro de una transacción ambiente (importador).</summary>
@@ -84,6 +88,7 @@ public sealed class OrderService(
         var localNow = TimeZoneInfo.ConvertTimeFromUtc(_clock.UtcNow, _clock.Zone);
         var configured = !string.IsNullOrWhiteSpace(settings.PackageNumberFormat);
         var sequence = 0;
+        await EnsureTypedPieceNumbersFreeAsync(lines, ct);
         foreach (var (line, typed) in lines)
         {
             var count = Math.Max(1, (int)Math.Round(line.Quantity));
@@ -102,6 +107,29 @@ public sealed class OrderService(
             line.PackageNumber ??= first;
         }
         await db.SaveGuardedAsync(PieceNumberTakenMessage, ct);
+    }
+
+    /// <summary>
+    /// Lote 254: antes de crear las piezas, los números TECLEADOS (con su sufijo si la línea tiene varias piezas) no pueden repetirse dentro del envío
+    /// ni existir ya en otro envío activo de la compañía: el error dice cuál número y en qué envío está (antes era el genérico del índice único).
+    /// </summary>
+    private async Task EnsureTypedPieceNumbersFreeAsync(IReadOnlyList<(CargoLine Line, string? Typed)> lines, CancellationToken ct)
+    {
+        var numbers = new List<string>();
+        foreach (var (line, typed) in lines)
+        {
+            if (typed is null) continue;
+            var count = Math.Max(1, (int)Math.Round(line.Quantity));
+            for (var i = 1; i <= count; i++) numbers.Add(PieceNumbering.FromTyped(typed, i, count));
+        }
+        if (numbers.Count == 0) return;
+        var repeated = numbers.GroupBy(n => n, StringComparer.Ordinal).FirstOrDefault(g => g.Count() > 1);
+        if (repeated is not null) throw new ConflictException(PieceNumberRepeatedMessage(repeated.Key));
+        var taken = await (from p in db.OrderPieces.AsNoTracking()
+                           join o in db.TransportOrders.AsNoTracking() on p.TransportOrderId equals o.TransportOrderId
+                           where p.IsActive && numbers.Contains(p.PackageNumber)
+                           select new { p.PackageNumber, o.OrderNumber }).FirstOrDefaultAsync(ct);
+        if (taken is not null) throw new ConflictException(PieceNumberInOrderMessage(taken.PackageNumber, taken.OrderNumber));
     }
 
     // ================================================================ CREAR
