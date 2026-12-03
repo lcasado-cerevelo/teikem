@@ -12,7 +12,7 @@ Phases F2 and F2b of the bilingual messages plan (2026-12-02). The system **reme
 
 > **What did not change.** On screen, **what you chose in that browser or device** always rules. What the system remembers does not override it. Server errors already came out in the language of the screen since phase F1: see [chapter 59](59-idioma-de-los-mensajes.md).
 
-> **What is not in this phase.** Announcements, Kemi and the seeded names of reports and roles stay as they were; the plan covers them in phases F5 to F8. Scheduled reports, CSV files, job results and notice skip reasons were done in phase F3: see [chapter 61](61-informes-csv-y-resultados-bilingues.md). Driver notices, status history comments and import results were done in phase F4: see [chapter 62](62-avisos-al-chofer-historial-e-importaciones-bilingues.md). Emails and notices **already saved** stay in the language in which they were written.
+> **What is not in this phase.** Announcements and Kemi stay as they were; the plan covers them in phases F6 to F8. The seeded names of reports, indicators, charts and roles were done in phase F5: see [chapter 63](63-nombres-de-sistema-bilingues.md). Scheduled reports, CSV files, job results and notice skip reasons were done in phase F3: see [chapter 61](61-informes-csv-y-resultados-bilingues.md). Driver notices, status history comments and import results were done in phase F4: see [chapter 62](62-avisos-al-chofer-historial-e-importaciones-bilingues.md). Emails and notices **already saved** stay in the language in which they were written.
 
 Every error message is in the [FAQ](faq.md#preferred-language-f2). Decisions and tests of the batch: [mensajes-f2-decisiones.md](../../mensajes-f2-decisiones.md) (Spanish).
 

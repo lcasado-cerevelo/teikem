@@ -5,6 +5,7 @@ using Teikem.Infrastructure.Contracts;
 using Teikem.Infrastructure.Exceptions;
 using Teikem.Infrastructure.Messaging;
 using Teikem.Infrastructure.Persistence;
+using Teikem.Infrastructure.Localization;
 
 namespace Teikem.Infrastructure.Services;
 
@@ -80,7 +81,7 @@ public sealed class AnnouncementService(TeikemDbContext db, ITenantContext tenan
             recipients = new HashSet<int>();
             var roles = await db.AppRoles.AsNoTracking().Where(r => roleIds.Contains(r.RoleId) && r.TenantId == tenantId && r.IsActive).Select(r => new { r.RoleId, r.Name }).ToListAsync(ct);
             if (roles.Count != roleIds.Count) throw new ValidationException("roleIds", RoleNotFoundMessage);
-            foreach (var r in roles.OrderBy(r => r.Name)) labels.Add(r.Name);
+            foreach (var r in roles.OrderBy(r => r.Name)) labels.Add(TemplateNameText.Role(r.Name, T.Lang));   // F5 (K2): la plantilla sin renombrar, en el idioma de quien envía (es quien lee su historial)
             if (roleIds.Count > 0)
             {
                 var holders = await db.AppUserRoles.AsNoTracking().Where(ur => roleIds.Contains(ur.RoleId)).Select(ur => ur.UserId).Distinct().ToListAsync(ct);

@@ -23,9 +23,9 @@ La regla es la de siempre: **¿quién va a leer esto?**
 
 > **Cómo funciona.** El sistema sigue **guardando** estos textos en español y los **traduce al mostrarlos** (o al mandar el push) cuando conoce el mensaje. Por eso sirve también para lo que ya estaba guardado antes de esta fase: **no se migró nada**. Un texto que el sistema no conoce sale **tal cual**, nunca vacío ni con error.
 
-> **Qué no cambió.** Los **códigos** (`MANIFEST_DISPATCHED`, `STOP_ADDED`, `VALIDATED`…) y el campo `code` de los errores son iguales en los dos idiomas. No hay `db-update`, ni permisos, módulos o estatus nuevos. Los nombres de campo del archivo (`pieceNumber`) y los valores que usted escribió no se traducen.
+> **Qué no cambió.** Los **códigos** (`MANIFEST_DISPATCHED`, `STOP_ADDED`, `VALIDATED`…) y el campo `code` de los errores son iguales en los dos idiomas. No hay `db-update`, ni permisos, módulos o estatus nuevos. Los valores que usted escribió y los nombres de archivo no se traducen. El nombre de campo del motivo de la bandeja sale con su etiqueta (corrección posterior a la F4; sección 2.5), pero lo guardado en la base sigue con la llave.
 
-> **Qué no está en esta fase.** Los nombres sembrados de informes y roles (F5), los anuncios (F6), Kemi y la FAQ en inglés (F7) y la paridad es/en de las pantallas (F8) siguen como estaban. Ver «Qué queda fuera» en [mensajes-f4-decisiones.md](../mensajes-f4-decisiones.md).
+> **Qué no está en esta fase.** Los nombres sembrados de informes y roles se hicieron en la fase F5 ([capítulo 63](63-nombres-de-sistema-bilingues.md)); los anuncios (F6), Kemi y la FAQ en inglés (F7) y la paridad es/en de las pantallas (F8) siguen como estaban. Ver «Qué queda fuera» en [mensajes-f4-decisiones.md](../mensajes-f4-decisiones.md).
 
 Los nombres de menús y botones se citan como los ve quien tiene la interfaz en inglés; el nombre en español va entre paréntesis la primera vez. Cada mensaje de este capítulo está en la [FAQ](faq.md#mensajes-bilingües-f4). Decisiones y pruebas del lote: [mensajes-f4-decisiones.md](../mensajes-f4-decisiones.md). Cómo se resuelve el idioma de una petición: [capítulo 59](59-idioma-de-los-mensajes.md). El idioma guardado de cada persona: [capítulo 60](60-idioma-preferido.md). Lo mismo para informes, CSV y resultados de trabajos: [capítulo 61](61-informes-csv-y-resultados-bilingues.md).
 
@@ -122,7 +122,7 @@ Qué se traduce:
 - El nombre que el sistema le pone a una variante sin nombre en el importador de consignatarios: «Variante 2» → «Variant 2». Una variante a la que usted le puso nombre se queda con su nombre.
 - El resultado de las importaciones que no guardan lote (productos, proveedores, almacenes, posiciones y órdenes de compra): errores por fila y avisos de cada orden de compra.
 
-El lote **se guarda en español** (`ImportBatch.RowsJson`). Cambiar el idioma de la pantalla y volver a abrir el mismo lote (`GET …/import/{batchPublicId}`) lo muestra en el idioma nuevo, sin volver a validar el archivo. Los **valores del archivo** (lo que usted escribió en cada celda) y los nombres de campo no se tocan.
+El lote **se guarda en español** (`ImportBatch.RowsJson`). Cambiar el idioma de la pantalla y volver a abrir el mismo lote (`GET …/import/{batchPublicId}`) lo muestra en el idioma nuevo, sin volver a validar el archivo. Los **valores del archivo** (lo que usted escribió en cada celda) no se tocan. El nombre de campo del motivo de la bandeja sí sale con su etiqueta (sección 2.5).
 
 Los mensajes de esta fase están en la sección 4.3 y, uno por uno, en la [FAQ](faq.md#mensajes-bilingües-f4).
 
@@ -133,11 +133,47 @@ Cuando una integración lee un archivo con envíos que no se pudieron crear, dej
 | Forma del tramo | Ejemplo guardado | Con la pantalla en inglés |
 |---|---|---|
 | Un mensaje solo | El envío no se pudo procesar. | The shipment could not be processed. |
-| Fila y campo | Fila 3 · pieceNumber: El número de pieza PCS-1 se repite en la fila 1 del archivo. | Row 3 · pieceNumber: Piece number PCS-1 is repeated in row 1 of the file. |
-| Campo | consigneeCode: No existe un consignatario con el código 'X9' para este cliente. | consigneeCode: There is no consignee with code 'X9' for this client. |
+| Fila y campo | Fila 3 · pieceNumber: El número de pieza PCS-1 se repite en la fila 1 del archivo. | Row 3 · Piece no. (label): Piece number PCS-1 is repeated in row 1 of the file. |
+| Campo | consigneeCode: No existe un consignatario con el código 'X9' para este cliente. | Consignee (number): There is no consignee with code 'X9' for this client. |
 | Archivo | Archivo pedidos.csv: El archivo no tiene filas de datos. | File pedidos.csv: The file has no data rows. |
 
-Un motivo completo queda así: «There are lines with errors; review the shipment detail. | Row 3 · pieceNumber: Piece number PCS-1 is repeated in row 1 of the file.» (captura `frontend/img/f4-bandeja-en.png`). Los nombres de campo (`pieceNumber`) y de archivo (`pedidos.csv`) no se traducen. Un tramo cuyo mensaje el sistema no conoce sale tal cual, pero su prefijo («Row N ·», «File X:») sí se traduce.
+Un motivo completo queda así: «There are lines with errors; review the shipment detail. | Row 3 · Piece no. (label): Piece number PCS-1 is repeated in row 1 of the file.» (captura `frontend/img/f4-bandeja-en.png`; con la pantalla en español sale «Fila 3 · N.º de pieza (label): …», captura `frontend/img/f4-bandeja-es.png`). **Desde la corrección posterior a la F4** el nombre del campo sale con su etiqueta, la misma de «Mapeo» en la pantalla de importar (`pieceNumber` → «N.º de pieza (label)» en español y «Piece no. (label)» en inglés; el campo que el sistema no conoce sale como está). **Lo guardado en la base sigue con la llave** (`pieceNumber`); la etiqueta se pone al mostrar. Los nombres de archivo (`pedidos.csv`) no se traducen. Un tramo cuyo mensaje el sistema no conoce sale tal cual, pero su prefijo («Row N ·», «File X:») y el nombre del campo sí se traducen.
+
+**Llave y etiqueta de cada campo** (`ImportResultText.FieldLabel`; la misma palabra que en «Mapeo» de la pantalla de importar):
+
+| Llave (lo guardado) | Español | Inglés |
+|---|---|---|
+| `orderNumber` | N.º de envío | Shipment no. |
+| `waybillNumber` | Conduce (número de envío) | Waybill (shipment number) |
+| `clientInvoiceNumber` | N.º de factura | Invoice no. |
+| `serviceType` | Servicio | Service |
+| `consigneeName` | Consignatario (nombre) | Consignee (name) |
+| `consigneeCode` | Consignatario (número) | Consignee (number) |
+| `line1` | Dirección | Address |
+| `line2` | Dirección (línea 2) | Address (line 2) |
+| `city` | Pueblo | Town |
+| `state` | Estado o región | State or region |
+| `postalCode` | ZIP | ZIP |
+| `country` | País | Country |
+| `contactPhone` | Teléfono de contacto | Contact phone |
+| `packageType` | Tipo de paquete | Package type |
+| `pieces` | Piezas | Pieces |
+| `weightKg` | Peso (kg) | Weight (kg) |
+| `volumeM3` | Volumen (m³) | Volume (m³) |
+| `description` | Descripción | Description |
+| `codAmount` | Monto COD | COD amount |
+| `requestedDate` | Fecha solicitada | Requested date |
+| `notes` | Notas | Notes |
+| `reference` | Referencia | Reference |
+| `pieceNumber` | N.º de pieza (label) | Piece no. (label) |
+| `pickupName` | Recogida (nombre) | Pickup (name) |
+| `pickupLine1` | Recogida (dirección) | Pickup (address) |
+| `pickupLine2` | Recogida (línea 2) | Pickup (line 2) |
+| `pickupCity` | Recogida (pueblo) | Pickup (city) |
+| `pickupState` | Recogida (estado o región) | Pickup (state or region) |
+| `pickupPostalCode` | Recogida (ZIP) | Pickup (ZIP) |
+| `zone` | Zona o ruta | Zone or route |
+| `lines` | Líneas | Lines |
 
 Esto resuelve el límite que la F3 dejó anotado en el [capítulo 61](61-informes-csv-y-resultados-bilingues.md#3-qué-se-traduce-y-qué-no).
 
@@ -148,7 +184,7 @@ Esto resuelve el límite que la F3 dejó anotado en el [capítulo 61](61-informe
 | Título y texto de los avisos que escribe el sistema al chofer (bandeja y push) | El aviso que escribe la oficina |
 | Los mensajes de la estación de escaneo y del cierre del conteo, frase por frase | Los números de envío y de pieza, los nombres de consignatario |
 | Los comentarios que el sistema escribe en el historial de estatus | El comentario que escribe una persona; un comentario viejo que el sistema no conoce |
-| Errores y avisos por fila de las importaciones, y el prefijo «Fila N · campo:» / «Archivo X:» | Los valores de las celdas, los nombres de campo (`pieceNumber`) y de archivo |
+| Errores y avisos por fila de las importaciones, y el prefijo «Fila N · campo:» / «Archivo X:» | Los valores de las celdas y los nombres de archivo (el nombre de campo del motivo de la bandeja sale con su etiqueta) |
 | El nombre «Variante N» de una variante sin nombre | El nombre de variante que escribió el usuario |
 | Cada tramo del motivo de la bandeja que el sistema conoce | El tramo que no conoce (sale tal cual) |
 
@@ -183,31 +219,31 @@ Esta fase **no agrega validaciones nuevas**: no hay campos nuevos ni reglas nuev
 
 ### 4.3 Resultado por fila (no son errores HTTP: el API responde 200)
 
-El servidor revisa el archivo fila por fila y devuelve, por cada una, sus errores (`errors`, por campo) y avisos (`warnings`). Las filas con errores no se crean. Estos son los mensajes que esta fase tradujo; los demás de cada importador ya tenían traducción desde la F1. El prefijo de un tramo de la bandeja y el nombre de variante son los tres últimos.
+El servidor revisa el archivo fila por fila y devuelve, por cada una, sus errores (`errors`, por campo) y avisos (`warnings`). Las filas con errores no se crean. En la primera columna va la llave del campo y, tras el «·», su etiqueta en español / inglés (la de «Mapeo» de la pantalla de importar). Estos son los mensajes que esta fase tradujo; los demás de cada importador ya tenían traducción desde la F1. El prefijo de un tramo de la bandeja y el nombre de variante son los tres últimos.
 
 | Campo | Mensaje en español | Inglés |
 |---|---|---|
-| `pieces` | La cantidad de piezas debe ser un número entero. | The number of pieces must be a whole number. |
-| `weightKg` | El peso debe ser un número. | The weight must be a number. |
-| `volumeM3` | El volumen debe ser un número. | The volume must be a number. |
-| `codAmount` | El monto COD debe ser un número. | The COD amount must be a number. |
-| `requestedDate` | La fecha solicitada no es válida; use yyyy-MM-dd. | The requested date is not valid; use yyyy-MM-dd. |
+| `pieces` · Piezas / Pieces | La cantidad de piezas debe ser un número entero. | The number of pieces must be a whole number. |
+| `weightKg` · Peso (kg) / Weight (kg) | El peso debe ser un número. | The weight must be a number. |
+| `volumeM3` · Volumen (m³) / Volume (m³) | El volumen debe ser un número. | The volume must be a number. |
+| `codAmount` · Monto COD / COD amount | El monto COD debe ser un número. | The COD amount must be a number. |
+| `requestedDate` · Fecha solicitada / Requested date | La fecha solicitada no es válida; use yyyy-MM-dd. | The requested date is not valid; use yyyy-MM-dd. |
 | (varios campos de texto) | Máximo 20 caracteres. | Maximum 20 characters. |
 | (varios campos de texto) | Máximo 100 caracteres. | Maximum 100 characters. |
 | (varios campos de texto) | Máximo 200 caracteres. | Maximum 200 characters. |
-| `consigneeCode` | No existe un consignatario con el código '{0}' para este cliente. | There is no consignee with code '{0}' for this client. |
-| `consigneeCode` | El consignatario '{0}' está inactivo; reactívelo o elija otro. | Consignee '{0}' is inactive; reactivate it or choose another one. |
-| `line1` | La dirección (línea 1) es obligatoria para crear el consignatario. | The address (line 1) is required to create the consignee. |
-| `city` | La ciudad es obligatoria para crear el consignatario. | The city is required to create the consignee. |
-| `orderNumber` | El número de envío {0} se repite en la fila {1} del archivo. | Shipment number {0} is repeated in row {1} of the file. |
-| `waybill` | El conduce {0} se repite en la fila {1} del archivo. | Waybill {0} is repeated in row {1} of the file. |
+| `consigneeCode` · Consignatario (número) / Consignee (number) | No existe un consignatario con el código '{0}' para este cliente. | There is no consignee with code '{0}' for this client. |
+| `consigneeCode` · Consignatario (número) / Consignee (number) | El consignatario '{0}' está inactivo; reactívelo o elija otro. | Consignee '{0}' is inactive; reactivate it or choose another one. |
+| `line1` · Dirección / Address | La dirección (línea 1) es obligatoria para crear el consignatario. | The address (line 1) is required to create the consignee. |
+| `city` · Pueblo / Town | La ciudad es obligatoria para crear el consignatario. | The city is required to create the consignee. |
+| `orderNumber` · N.º de envío / Shipment no. | El número de envío {0} se repite en la fila {1} del archivo. | Shipment number {0} is repeated in row {1} of the file. |
+| `waybill` (sale como está: sin etiqueta) | El conduce {0} se repite en la fila {1} del archivo. | Waybill {0} is repeated in row {1} of the file. |
 | (aviso) | La factura {0} se repite en la fila {1} del archivo para el mismo consignatario. | Invoice {0} is repeated in row {1} of the file for the same consignee. |
 | (aviso) | El envío trae más de una factura; se usa la primera ({0}). | The shipment has more than one invoice; the first one is used ({0}). |
 | (aviso) | El consignatario '{0}' ya tiene la factura {1} en el envío {2}; la fila se creará solo si confirma facturas repetidas (confirmDuplicateInvoice). | Consignee '{0}' already has invoice {1} on shipment {2}; the row will be created only if you confirm repeated invoices (confirmDuplicateInvoice). |
 | (aviso) | El consignatario '{0}' ya tiene la factura {1}; la fila se creará solo si confirma facturas repetidas (confirmDuplicateInvoice). | Consignee '{0}' already has invoice {1}; the row will be created only if you confirm repeated invoices (confirmDuplicateInvoice). |
-| `pickupName` | Para crear el punto de recogida falta el nombre. | To create the pickup point, the name is missing. |
-| `pickupLine1` | Para crear el punto de recogida falta la dirección (línea 1). | To create the pickup point, the address (line 1) is missing. |
-| `pickupCity` | Para crear el punto de recogida falta el pueblo. | To create the pickup point, the town is missing. |
+| `pickupName` · Recogida (nombre) / Pickup (name) | Para crear el punto de recogida falta el nombre. | To create the pickup point, the name is missing. |
+| `pickupLine1` · Recogida (dirección) / Pickup (address) | Para crear el punto de recogida falta la dirección (línea 1). | To create the pickup point, the address (line 1) is missing. |
+| `pickupCity` · Recogida (pueblo) / Pickup (city) | Para crear el punto de recogida falta el pueblo. | To create the pickup point, the town is missing. |
 | (productos y similares) | El costo admite como máximo 4 decimales. | The cost allows at most 4 decimals. |
 | (aviso, consignatarios) | Pueblo tomado del código postal {0}: {1}. | Town taken from ZIP code {0}: {1}. |
 | (aviso, consignatarios) | Estado tomado de la lista de códigos postales: {0}. | State taken from the ZIP code list: {0}. |
@@ -264,6 +300,9 @@ Vuelva a abrir el lote o consulte `GET …/import/{batchPublicId}`: se muestra e
 
 **Un error de la importación sigue en español con la pantalla en inglés.**
 Es un mensaje que el sistema no conoce: sale tal cual. Copie el mensaje completo y repórtelo a soporte.
+
+**El motivo de la bandeja dice «N.º de pieza (label)» en vez de `pieceNumber`.**
+Es lo esperado: el nombre del campo sale con su etiqueta de la pantalla de importar, en su idioma («Piece no. (label)» en inglés). La base guarda la llave; solo cambia lo que usted lee. Un campo que no está en la tabla de la sección 2.5 (por ejemplo `waybill`) sale con su llave.
 
 **El motivo de la bandeja trae un tramo en español y los demás en inglés.**
 Ese tramo no tiene traducción (un texto viejo o de otro programa). Los demás se tradujeron por separado (sección 2.5).

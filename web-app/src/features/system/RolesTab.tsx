@@ -75,7 +75,8 @@ function RoleEditorModal({
   )
   const form = useForm({
     resolver: zodResolver(schema),
-    values: { name: role?.name ?? '', descriptionEs: role?.descriptions?.es ?? '', descriptionEn: role?.descriptions?.en ?? '' },
+    // F5 (K2): el nombre se muestra traducido (`displayName`) si el rol es una plantilla sin renombrar
+    values: { name: role?.displayName || role?.name || '', descriptionEs: role?.descriptions?.es ?? '', descriptionEn: role?.descriptions?.en ?? '' },
   })
   const formId = 'role-editor'
 
@@ -117,7 +118,9 @@ function RoleEditorModal({
         form={form}
         onSubmit={async (v) => {
           const descriptions = v.descriptionEs || v.descriptionEn ? { es: v.descriptionEs, en: v.descriptionEn } : null
-          await save.mutateAsync({ id: role?.id ?? null, body: { name: v.name, descriptions, permissions: selected } })
+          // si no se tocó el nombre traducido, se manda el guardado (la clave de la plantilla no cambia)
+          const name = role && v.name.trim() === (role.displayName || role.name || '') ? (role.name ?? v.name) : v.name
+          await save.mutateAsync({ id: role?.id ?? null, body: { name, descriptions, permissions: selected } })
           toast.success(isEdit ? t('system.users.roles.saved') : t('system.users.roles.created'))
           close()
         }}
@@ -182,9 +185,9 @@ export function RolesTab({ creating = false, onCreateClose }: RolesTabProps) {
   const rows = roles ?? []
   const totalPermissions = permissions.length
   // `GET /roles` sin `includeTemplates` solo trae los roles de la compañía (nunca `isTemplate`): los que "vienen ya armados"
-  // son las plantillas de sistema de las que se clonaron. Se nombran por su descripción (traducida; el nombre es la clave
-  // interna, p. ej. 'TenantAdmin'). Sin plantillas legibles, la nota sale sin la lista.
-  const templateNames = templates.map((r) => r.description || r.name).filter((n): n is string => !!n)
+  // son las plantillas de sistema de las que se clonaron. Se nombran por su nombre para mostrar (F5, K2: traducido por el
+  // servidor; el nombre guardado es la clave interna, p. ej. 'TenantAdmin'). Sin plantillas legibles, la nota sale sin la lista.
+  const templateNames = templates.map((r) => r.displayName || r.description || r.name).filter((n): n is string => !!n)
 
   const columns = useMemo<DataColumn<RoleDto>[]>(
     () => [
@@ -192,10 +195,10 @@ export function RolesTab({ creating = false, onCreateClose }: RolesTabProps) {
         id: 'name',
         header: t('system.users.roles.colName'),
         card: 'title',
-        sortValue: (r) => r.name,
+        sortValue: (r) => r.displayName || r.name,
         cell: (r) => (
           <>
-            <b>{r.name}</b>{' '}
+            <b>{r.displayName || r.name}</b>{' '}
             {r.isSystem && <Chip tone="cap">{t('system.users.roles.system')}</Chip>}{' '}
             {r.isTemplate && <Chip tone="cap">{t('system.users.roles.template')}</Chip>}
           </>
@@ -267,7 +270,7 @@ export function RolesTab({ creating = false, onCreateClose }: RolesTabProps) {
         open={toDelete !== null}
         tone="danger"
         title={t('system.users.roles.deleteTitle')}
-        message={t('system.users.roles.deleteBody', { name: toDelete?.name ?? '' })}
+        message={t('system.users.roles.deleteBody', { name: toDelete?.displayName || toDelete?.name || '' })}
         confirmLabel={t('system.users.roles.delete')}
         onConfirm={async () => {
           if (!toDelete?.id) return

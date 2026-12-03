@@ -6,6 +6,7 @@ using Teikem.Infrastructure.Exceptions;
 using Teikem.Infrastructure.Files;
 using Teikem.Infrastructure.Messaging;
 using Teikem.Infrastructure.Persistence;
+using Teikem.Infrastructure.Localization;
 
 namespace Teikem.Infrastructure.Services;
 
@@ -92,7 +93,8 @@ public sealed class MessagingService(TeikemDbContext db, ITenantContext tenant, 
                             where u.IsActive && memberIds.Contains(u.Id)
                             group ur by ur.RoleId into g
                             select new { RoleId = g.Key, N = g.Select(x => x.UserId).Distinct().Count() }).ToListAsync(ct);
-        return roles.Select(r => new MessageRoleDto(r.RoleId, r.Name, counts.FirstOrDefault(c => c.RoleId == r.RoleId)?.N ?? 0)).ToList();
+        // F5 (K2): el nombre de una plantilla de rol sin renombrar sale en el idioma de la petición
+        return roles.Select(r => new MessageRoleDto(r.RoleId, TemplateNameText.Role(r.Name, T.Lang), counts.FirstOrDefault(c => c.RoleId == r.RoleId)?.N ?? 0)).ToList();
     }
 
     // ---------------------------------------------------------------- lista y lectura
@@ -194,7 +196,7 @@ public sealed class MessagingService(TeikemDbContext db, ITenantContext tenant, 
         {
             var role = await db.AppRoles.AsNoTracking().FirstOrDefaultAsync(r => r.RoleId == roleId && r.TenantId == tenantId && r.IsActive, ct)
                 ?? throw new ValidationException("roleId", MessagingRules.RoleNotFoundMessage);
-            roleName = role.Name;
+            roleName = TemplateNameText.Role(role.Name, T.Lang);   // F5 (K2): título del grupo por omisión; la plantilla sin renombrar, en el idioma de quien lo crea
             var holders = await db.AppUserRoles.AsNoTracking().Where(ur => ur.RoleId == roleId).Select(ur => ur.UserId).Distinct().ToListAsync(ct);
             foreach (var id in await ActivePeopleAsync(holders.Where(id => id != me).ToList(), ct)) { recipients.Add(id); roleHolders.Add(id); }
             if (recipients.Count == 0) throw new ValidationException("roleId", MessagingRules.RoleEmptyMessage);

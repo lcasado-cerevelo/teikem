@@ -292,7 +292,7 @@ export function OrderDetailPanel({ order, editable, lockReason = 'advanced' }: O
           <>
             <div className="od-sub">
               <span className="od-subt">{t('orders.detail.packagesTitle')}</span>
-              <span className="od-subr">{t('orders.detail.piecesCount', { count: pieces })}</span>
+              <span className="od-subr">{t(pieces === 1 ? 'orders.detail.piecesCountOne' : 'orders.detail.piecesCount', { count: pieces })}</span>
             </div>
             {editable ? (
               <>

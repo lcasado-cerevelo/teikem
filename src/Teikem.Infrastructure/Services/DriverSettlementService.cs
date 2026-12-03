@@ -315,7 +315,7 @@ public sealed class DriverSettlementService(TeikemDbContext db, ITenantContext t
             });
         }
         var file = ExportEngine.Render(ExportCodes.ScopeDriverSettlement, template.Format, template.Delimiter, template.DateFormat, template.IncludeHeader, ExportRules.ParseColumns(template.ColumnsJson), rows, $"liquidacion-{r.Number}");
-        return new ExportFileDto(file.FileName, file.ContentType, file.Text, file.RowCount, template.Name);
+        return new ExportFileDto(file.FileName, file.ContentType, file.Text, file.RowCount, templates.DisplayName(template));   // F5 (K2): «Formato estándar» en el idioma de la petición
     }
 
     /// <summary>Arma el archivo y, si la liquidación estaba aprobada, la pasa a EXPORTADA (quién y cuándo). Una exportada se puede volver a exportar (otra plantilla, otra copia).</summary>

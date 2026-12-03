@@ -199,8 +199,19 @@ public sealed class AuditQueryService(TeikemDbContext db, ITenantContext tenant,
         if (pr.Count > 0) foreach (var p in await db.Set<Domain.Wms.Product>().AsNoTracking().Where(p => pr.Contains(p.ProductId)).Select(p => new { p.ProductId, p.Sku, p.Name }).ToListAsync(ct)) names[(EntityTypes.Product, p.ProductId)] = $"{p.Sku} · {p.Name}";
         var su = Ids(EntityTypes.Supplier);
         if (su.Count > 0) foreach (var s in await db.Set<Domain.Wms.Supplier>().AsNoTracking().Where(s => su.Contains(s.SupplierId)).Select(s => new { s.SupplierId, s.Name }).ToListAsync(ct)) names[(EntityTypes.Supplier, s.SupplierId)] = s.Name;
-
         foreach (var t in typed) if (names.TryGetValue((t.Type, t.Id), out var n)) result[t.LogId] = n;
+
+        // F5 (K2): el renglón de un rol lo nombra; la plantilla sin renombrar, en el idioma de la petición. Solo los renglones del rol mismo: los de
+        // sus permisos (RolePermission) se guardan con el mismo tipo ROLE pero su id es el de la asignación, no el del rol.
+        var roleLogs = typed.Where(t => t.Type == EntityTypes.Role).Select(t => (t.LogId, t.Id))
+            .Where(t => rows.First(r => r.AuditLogId == t.LogId).ChangesJson?.Contains("\"RolePermissionId\"", StringComparison.Ordinal) != true).ToList();
+        if (roleLogs.Count > 0)
+        {
+            var ro = roleLogs.Select(t => t.Id).Distinct().ToList();
+            var roleNames = await db.AppRoles.AsNoTracking().Where(r => ro.Contains(r.RoleId)).ToDictionaryAsync(r => r.RoleId, r => r.Name, ct);
+            foreach (var (logId, id) in roleLogs)
+                if (roleNames.TryGetValue(id, out var rn)) result[logId] = TemplateNameText.Role(rn, tenant.Lang);
+        }
         return result;
     }
 

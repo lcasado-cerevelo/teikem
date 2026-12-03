@@ -35,10 +35,13 @@ public sealed class ImportResultLanguageTests
 
         Assert.Equal("Hay líneas con errores; revise el detalle del envío. | Fila 3 · pieceNumber: El número de pieza P-1 ya existe en otro envío. | "
                      + "Fila 4 · packageType: Tipo de paquete desconocido: CAJA. | consigneeCode: No existe un consignatario con el código 'X9' para este cliente.", stored);
-        Assert.Equal("There are lines with errors; review the shipment detail. | Row 3 · pieceNumber: Piece number P-1 already exists on another shipment. | "
-                     + "Row 4 · packageType: Unknown package type: CAJA. | consigneeCode: There is no consignee with code 'X9' for this client.",
+        Assert.Equal("There are lines with errors; review the shipment detail. | Row 3 · Piece no. (label): Piece number P-1 already exists on another shipment. | "
+                     + "Row 4 · Package type: Unknown package type: CAJA. | Consignee (number): There is no consignee with code 'X9' for this client.",
             ImportResultText.Reason(Localizer, stored, "en"));
-        Assert.Equal(stored, ImportResultText.Reason(Localizer, stored, "es"));   // en español, tal cual
+        // en español el texto es el mismo, pero la llave del campo sale con su etiqueta (como en la pantalla de importar)
+        Assert.Equal("Hay líneas con errores; revise el detalle del envío. | Fila 3 · N.º de pieza (label): El número de pieza P-1 ya existe en otro envío. | "
+                     + "Fila 4 · Tipo de paquete: Tipo de paquete desconocido: CAJA. | Consignatario (número): No existe un consignatario con el código 'X9' para este cliente.",
+            ImportResultText.Reason(Localizer, stored, "es"));
     }
 
     [Fact]
@@ -47,7 +50,7 @@ public sealed class ImportResultLanguageTests
         Assert.Equal("File pedidos.csv: The file has no data rows.", ImportResultText.Reason(Localizer, ImportResultText.FileReason("pedidos.csv", OrderImportService.NoRowsMessage), "en"));
         Assert.Equal("Archivo pedidos.csv: El archivo no tiene filas de datos.", ImportResultText.FileReason("pedidos.csv", OrderImportService.NoRowsMessage));
         Assert.Equal("The shipment could not be processed.", ImportResultText.Reason(Localizer, "El envío no se pudo procesar.", "en"));
-        Assert.Equal("Row 2 · weightKg: Un detalle que nadie tradujo.", ImportResultText.Reason(Localizer, "Fila 2 · weightKg: Un detalle que nadie tradujo.", "en"));
+        Assert.Equal("Row 2 · Weight (kg): Un detalle que nadie tradujo.", ImportResultText.Reason(Localizer, "Fila 2 · weightKg: Un detalle que nadie tradujo.", "en"));
         Assert.Equal("Un motivo viejo sin plantilla.", ImportResultText.Reason(Localizer, "Un motivo viejo sin plantilla.", "en"));
         Assert.Equal("Fila 2 · weightKg: El peso debe ser un número.", ImportResultText.Reason(null, "Fila 2 · weightKg: El peso debe ser un número.", "en"));
         Assert.Null(ImportResultText.Reason(Localizer, null, "en"));
@@ -64,7 +67,7 @@ public sealed class ImportResultLanguageTests
         var reason = IntegrationRunner.ReasonOf(row);
 
         Assert.Equal("Hay líneas con errores; revise el detalle del envío. | line1: La dirección (línea 1) es obligatoria para crear el consignatario. | Fila 2 · weightKg: El peso debe ser un número.", reason);
-        Assert.Equal("There are lines with errors; review the shipment detail. | line1: The address (line 1) is required to create the consignee. | Row 2 · weightKg: The weight must be a number.",
+        Assert.Equal("There are lines with errors; review the shipment detail. | Address: The address (line 1) is required to create the consignee. | Row 2 · Weight (kg): The weight must be a number.",
             ImportResultText.Reason(Localizer, reason, "en"));
     }
 
@@ -275,12 +278,12 @@ public sealed class ImportResultLanguageSqlTests(NotificationSqlFixture fx) : IC
             var ctx = Ctx(w.TenantId, "en");
             var inbox = new IntegrationInboxService(db, ctx, null!, new MessageLocalizer());
             var page = await inbox.ListAsync(null, null, 0, 50, default);
-            Assert.Equal("There are lines with errors; review the shipment detail. | Row 1 · weightKg: The weight must be a number. | Row 2 · packageType: Unknown package type: CAJA.",
+            Assert.Equal("There are lines with errors; review the shipment detail. | Row 1 · Weight (kg): The weight must be a number. | Row 2 · Package type: Unknown package type: CAJA.",
                 page.Items.Single(i => i.ReferenceKey == "E-1").Reason);
             Assert.Equal("File pedidos.csv: The file has no data rows.", page.Items.Single(i => i.ReferenceKey is null).Reason);
 
             var csv = await inbox.ExportPendingAsync(null, default);
-            Assert.Contains("\"There are lines with errors; review the shipment detail. | Row 1 · weightKg: The weight must be a number. | Row 2 · packageType: Unknown package type: CAJA.\"", csv.Content);
+            Assert.Contains("\"There are lines with errors; review the shipment detail. | Row 1 · Weight (kg): The weight must be a number. | Row 2 · Package type: Unknown package type: CAJA.\"", csv.Content);
             Assert.DoesNotContain("Fila ", csv.Content);
 
             // la base no cambia
@@ -290,7 +293,9 @@ public sealed class ImportResultLanguageSqlTests(NotificationSqlFixture fx) : IC
         await using (var db = fx.NewDb(Ctx(w.TenantId, "es")))
         {
             var page = await new IntegrationInboxService(db, Ctx(w.TenantId, "es"), null!, new MessageLocalizer()).ListAsync(null, null, 0, 50, default);
-            Assert.Equal(reason, page.Items.Single(i => i.ReferenceKey == "E-1").Reason);
+            // en español el texto es el guardado, pero la llave del campo sale con su etiqueta
+            Assert.Equal("Hay líneas con errores; revise el detalle del envío. | Fila 1 · Peso (kg): El peso debe ser un número. | Fila 2 · Tipo de paquete: Tipo de paquete desconocido: CAJA.",
+                page.Items.Single(i => i.ReferenceKey == "E-1").Reason);
         }
     }
 }

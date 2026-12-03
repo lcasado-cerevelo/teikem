@@ -7,6 +7,7 @@ using Teikem.Infrastructure.Contracts;
 using Teikem.Infrastructure.Exceptions;
 using Teikem.Infrastructure.Notifications;
 using Teikem.Infrastructure.Persistence;
+using Teikem.Infrastructure.Localization;
 
 namespace Teikem.Infrastructure.Services;
 
@@ -447,7 +448,7 @@ public sealed class NotificationRuleService(
         var labels = new Dictionary<(string, int), string>();
         if (roleIds.Count > 0)
             foreach (var r in await db.AppRoles.AsNoTracking().IgnoreQueryFilters().Where(r => roleIds.Contains(r.RoleId)).Select(r => new { r.RoleId, r.Name }).ToListAsync(ct))
-                labels[(NotificationRecipientKinds.Role, r.RoleId)] = r.Name;
+                labels[(NotificationRecipientKinds.Role, r.RoleId)] = TemplateNameText.Role(r.Name, tenant.Lang);   // F5 (K2): la plantilla sin renombrar, traducida
         if (userIds.Count > 0)
             foreach (var u in await db.Users.AsNoTracking().Where(u => userIds.Contains(u.Id)).Select(u => new { u.Id, u.FullName, u.Email }).ToListAsync(ct))
                 labels[(NotificationRecipientKinds.User, u.Id)] = string.IsNullOrWhiteSpace(u.FullName) ? (u.Email ?? $"#{u.Id}") : $"{u.FullName} ({u.Email})";

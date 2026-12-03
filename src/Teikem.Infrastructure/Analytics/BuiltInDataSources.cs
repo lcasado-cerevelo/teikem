@@ -3,6 +3,7 @@ using Teikem.Domain.Common;
 using Teikem.Domain.Constants;
 using Teikem.Infrastructure.Abstractions;
 using Teikem.Infrastructure.Persistence;
+using Teikem.Infrastructure.Localization;
 
 namespace Teikem.Infrastructure.Analytics;
 
@@ -146,7 +147,7 @@ public sealed class UserDataSource(TeikemDbContext db, ITenantContext tenant) : 
             .Select(u => new { u.Id, u.FullName, u.Email, u.IsActive, u.LastLoginUtc, u.TwoFactorEnabled }).ToListAsync(ct);
         var roles = await db.AppUserRoles.AsNoTracking().Where(r => r.TenantId == tenantId && ids.Contains(r.UserId))
             .Select(r => new { r.UserId, r.Role!.Name }).ToListAsync(ct);
-        var rolesBy = roles.ToLookup(r => r.UserId, r => r.Name);
+        var rolesBy = roles.ToLookup(r => r.UserId, r => TemplateNameText.Role(r.Name, tenant.Lang));   // F5 (K2): la plantilla sin renombrar, traducida
         var statusBy = memberships.ToDictionary(m => m.UserId, m => m.Status);
         return users.Select(u => new DataRow
         {

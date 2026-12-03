@@ -6,6 +6,7 @@ using Teikem.Infrastructure.Contracts;
 using Teikem.Infrastructure.Exceptions;
 using Teikem.Infrastructure.Messaging;
 using Teikem.Infrastructure.Persistence;
+using Teikem.Infrastructure.Localization;
 
 namespace Teikem.Infrastructure.Services;
 
@@ -77,7 +78,7 @@ public sealed class MessageSuggestionService(TeikemDbContext db, ITenantContext 
         foreach (var role in dispatchRoles.OrderBy(r => r.Name))
         {
             var holders = await db.AppUserRoles.AsNoTracking().Where(ur => ur.RoleId == role.RoleId).Select(ur => ur.UserId).Distinct().ToListAsync(ct);
-            if (holders.Any(Visible)) roleSuggestions.Add(new MessageSuggestionDto("ROLE", "Despachadores", null, role.RoleId, role.Name, false));
+            if (holders.Any(Visible)) roleSuggestions.Add(new MessageSuggestionDto("ROLE", "Despachadores", null, role.RoleId, TemplateNameText.Role(role.Name, T.Lang), false));   // F5 (K2)
         }
 
         // con quien se habló hace poco (hilos entre dos)

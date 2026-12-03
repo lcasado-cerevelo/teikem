@@ -339,6 +339,6 @@ public sealed class CodRemittanceService(TeikemDbContext db, ITenantContext tena
             });
         }
         var file = ExportEngine.Render(ExportCodes.ScopeCodRemittance, template.Format, template.Delimiter, template.DateFormat, template.IncludeHeader, ExportRules.ParseColumns(template.ColumnsJson), rows, $"remesa-{r.Number}");
-        return new ExportFileDto(file.FileName, file.ContentType, file.Text, file.RowCount, template.Name);
+        return new ExportFileDto(file.FileName, file.ContentType, file.Text, file.RowCount, templates.DisplayName(template));   // F5 (K2): «Formato estándar» en el idioma de la petición
     }
 }

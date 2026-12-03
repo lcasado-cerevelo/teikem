@@ -1,0 +1,4 @@
+{
+  "$comment": "Mensajes bilingües F5 (K2): nombres sembrados que se guardan en español y se traducen al mostrarlos (TemplateNameText), solo si el nombre guardado es exactamente el sembrado; uno renombrado sale tal cual. Plantilla de exportación «Formato estándar» (ExportCodes.DefaultTemplateName). Los roles de plantilla no van aquí: su etiqueta es+en vive en PermissionCatalog.RoleTemplateLabels. Glosario: web-app/src/kernel/i18n/en.json (billing.exp.standardName).",
+  "Formato estándar": "Standard format"
+}

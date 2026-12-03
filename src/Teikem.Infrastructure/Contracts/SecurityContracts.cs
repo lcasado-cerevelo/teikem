@@ -1,12 +1,18 @@
 namespace Teikem.Infrastructure.Contracts;
 
 public sealed record PermissionDto(int Id, string Code, string Category, string Label);
-public sealed record RoleDto(int Id, string Name, string? Description, IDictionary<string, string> Descriptions, bool IsSystem, bool IsTemplate, bool IsActive, IReadOnlyList<string> Permissions, int UserCount);
+/// <summary>DisplayName (Mensajes bilingües F5, K2): el nombre para mostrar en el idioma de la petición. `Name` sigue siendo el nombre guardado (la clave interna
+/// de una plantilla, p. ej. «Dispatcher») y es el que se manda al asignar roles; `DisplayName` es su etiqueta («Despachador» / «Dispatcher») si el rol es una
+/// plantilla sin renombrar; si no, igual a `Name`.</summary>
+public sealed record RoleDto(int Id, string Name, string? Description, IDictionary<string, string> Descriptions, bool IsSystem, bool IsTemplate, bool IsActive, IReadOnlyList<string> Permissions, int UserCount,
+    string DisplayName);
 public sealed record RoleUpsertRequest(string Name, IDictionary<string, string>? Descriptions, IList<string> Permissions);
 
 /// <summary>HasPin (Lote 8A): el usuario tiene PIN para los aparatos de almacén en la compañía activa.</summary>
+/// <remarks>RoleLabels (Mensajes bilingües F5, K2): los nombres de `Roles` para mostrar, en el mismo orden y en el idioma de la petición (la plantilla sin renombrar,
+/// traducida; los demás, tal cual). `Roles` sigue llevando el nombre guardado, que es el que se manda en `PUT /users/{id}/roles`.</remarks>
 public sealed record UserSummaryDto(int Id, string? FullName, string? Email, string? UserKind, bool IsActive, string MembershipStatus, bool MfaEnabled, DateTime? LastLoginUtc, IReadOnlyList<string> Roles, IReadOnlyList<string> ExtraPermissions, bool IsPlatformAdmin,
-    bool HasPin = false, bool MfaRequired = false, bool? CountSeeExpected = null);
+    bool HasPin = false, bool MfaRequired = false, bool? CountSeeExpected = null, IReadOnlyList<string>? RoleLabels = null);
 /// <remarks>2026-10-01: AlsoTenantIds = otras compañías (de GET /users/assignable-companies) a las que se agrega también al usuario,
 /// con los mismos roles por nombre en cada una.</remarks>
 /// <summary>PreferredLang (2026-12-02): idioma de la persona nueva («es»/«en»; null o vacío = el de la compañía activa; otro valor → 400). Si el correo ya

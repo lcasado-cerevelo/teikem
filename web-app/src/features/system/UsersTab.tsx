@@ -125,8 +125,17 @@ function EditUserModal({ open, user, onClose }: { open: boolean; user: UserSumma
   )
 }
 
+/** Un rol en un selector: `value` = nombre guardado (lo que se manda), `label` = nombre para mostrar (F5, K2). */
+type RoleOption = { value: string; label: string }
+
+/** F5 (K2): los roles del usuario para mostrar (plantilla traducida por el servidor en `roleLabels`, en el mismo orden que `roles`). */
+function userRoleLabels(u: Pick<UserSummaryDto, 'roles' | 'roleLabels'>): string[] {
+  const names = u.roles ?? []
+  return names.map((n, i) => u.roleLabels?.[i] || n)
+}
+
 /** Alta de usuario interno: correo, nombre, roles y contraseña opcional. Portal solo muestra un aviso (Lote 2). */
-function CreateUserModal({ open, roleNames, onClose }: { open: boolean; roleNames: string[]; onClose: () => void }) {
+function CreateUserModal({ open, roleOptions, onClose }: { open: boolean; roleOptions: RoleOption[]; onClose: () => void }) {
   const t = useT()
   const create = useCreateUser()
   const { data: tenant } = useTenantSettings()
@@ -259,7 +268,7 @@ function CreateUserModal({ open, roleNames, onClose }: { open: boolean; roleName
             <LangChoice id="user-create-lang" label={t('system.users.users.langLabel')} value={lang.value} onChange={lang.setChosen} help={t('system.users.users.langHelp')} />
             <div className="f">
               <label id="user-create-roles-lbl" htmlFor="user-create-roles">{t('system.users.roles.title')}</label>
-              <SearchMultiSelect id="user-create-roles" labelledBy="user-create-roles-lbl" options={roleNames.map((r) => ({ value: r, label: r }))} value={selectedRoles} onChange={setSelectedRoles} />
+              <SearchMultiSelect id="user-create-roles" labelledBy="user-create-roles-lbl" options={roleOptions} value={selectedRoles} onChange={setSelectedRoles} />
             </div>
             {companies.length > 0 && (
               <div className="f" data-testid="also-companies">
@@ -283,7 +292,7 @@ function CreateUserModal({ open, roleNames, onClose }: { open: boolean; roleName
 
 /** Multi-selección de roles asignados a un usuario. `PUT /users/{id}/roles` (AAL2: el cliente del API pide
  *  reautenticación sola si el servidor responde 403 `aal2_required`, y reintenta — no hace falta pedirla aquí). */
-function RolesModal({ open, user, roleNames, onClose }: { open: boolean; user: UserSummaryDto | null; roleNames: string[]; onClose: () => void }) {
+function RolesModal({ open, user, roleOptions, onClose }: { open: boolean; user: UserSummaryDto | null; roleOptions: RoleOption[]; onClose: () => void }) {
   const t = useT()
   const setRoles = useSetUserRoles()
   const [selected, setSelected] = useState<string[]>([])
@@ -332,7 +341,7 @@ function RolesModal({ open, user, roleNames, onClose }: { open: boolean; user: U
         </>
       }
     >
-      <SearchMultiSelect options={roleNames.map((r) => ({ value: r, label: r }))} value={selected} onChange={setSelected} />
+      <SearchMultiSelect options={roleOptions} value={selected} onChange={setSelected} />
     </Modal>
   )
 }
@@ -476,7 +485,8 @@ export function UsersTab({ creating = false, onCreateClose }: UsersTabProps) {
   const [resettingMfaFor, setResettingMfaFor] = useState<UserSummaryDto | null>(null)
   const [tempPasswordFor, setTempPasswordFor] = useState<UserSummaryDto | null>(null)
 
-  const roleNames = useMemo(() => roles.map((r) => r.name ?? '').filter(Boolean), [roles])
+  // F5 (K2): el valor es el nombre guardado (el que se manda al servidor); la etiqueta, el nombre para mostrar (plantilla traducida)
+  const roleOptions = useMemo<RoleOption[]>(() => roles.filter((r) => !!r.name).map((r) => ({ value: r.name ?? '', label: r.displayName || r.name || '' })), [roles])
 
   const rows = useMemo(() => {
     const all = users ?? []
@@ -501,11 +511,11 @@ export function UsersTab({ creating = false, onCreateClose }: UsersTabProps) {
       {
         id: 'roles',
         header: t('system.users.users.colRoles'),
-        sortValue: (u) => (u.roles ?? []).join(', '),
+        sortValue: (u) => userRoleLabels(u).join(', '),
         // Multi-rol: los roles del usuario como píldoras; clic abre la selección múltiple (no un <select> de uno solo).
         cell: (u) => (
           <button type="button" className="linklike" onClick={() => setRolesFor(u)}>
-            {(u.roles ?? []).length ? (u.roles ?? []).map((r) => <Chip key={r} tone="wh">{r}</Chip>) : t('system.users.users.roles')}
+            {(u.roles ?? []).length ? userRoleLabels(u).map((label, i) => <Chip key={(u.roles ?? [])[i] ?? label} tone="wh">{label}</Chip>) : t('system.users.users.roles')}
           </button>
         ),
       },
@@ -756,9 +766,9 @@ export function UsersTab({ creating = false, onCreateClose }: UsersTabProps) {
         {t('system.users.users.note')}
       </p>
 
-      <CreateUserModal open={creating} roleNames={roleNames} onClose={() => onCreateClose?.()} />
+      <CreateUserModal open={creating} roleOptions={roleOptions} onClose={() => onCreateClose?.()} />
       <EditUserModal open={editing !== null} user={editing} onClose={() => setEditing(null)} />
-      <RolesModal open={rolesFor !== null} user={rolesFor} roleNames={roleNames} onClose={() => setRolesFor(null)} />
+      <RolesModal open={rolesFor !== null} user={rolesFor} roleOptions={roleOptions} onClose={() => setRolesFor(null)} />
       <ExtraPermissionsModal open={permsFor !== null} user={permsFor} roles={roles} permissions={permissions} onClose={() => setPermsFor(null)} />
       <PinModal open={pinFor !== null} user={pinFor} onClose={() => setPinFor(null)} />
 

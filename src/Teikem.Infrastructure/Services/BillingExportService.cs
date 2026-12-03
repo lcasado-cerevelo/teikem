@@ -92,6 +92,6 @@ public sealed class BillingExportService(TeikemDbContext db, ITenantContext tena
         }
         var file = ExportEngine.Render(ExportCodes.ScopeBilling, template.Format, template.Delimiter, template.DateFormat, template.IncludeHeader, ExportRules.ParseColumns(template.ColumnsJson), rows,
             $"facturacion-corrida-{run.BillingRunId}");
-        return new ExportFileDto(file.FileName, file.ContentType, file.Text, file.RowCount, template.Name);
+        return new ExportFileDto(file.FileName, file.ContentType, file.Text, file.RowCount, templates.DisplayName(template));   // F5 (K2): «Formato estándar» en el idioma de la petición
     }
 }

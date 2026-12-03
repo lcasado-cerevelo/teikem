@@ -14479,8 +14479,84 @@ It is the name the system gives to a template variant you did not name. English:
 
 ### Integrations inbox reason
 
+**The inbox reason says «Piece no. (label)» instead of `pieceNumber`.**
+That is expected: the field name comes out with its label from the import screen, in your language («N.º de pieza (label)» in Spanish). The database stores the key; only what you read changes (chapter 62, section 2.5).
+
 **The inbox reason has one part in Spanish and the others in English.**
 That part has no translation (an old text or one from another program); the others were translated separately (chapter 62, section 2.5). Copy the full reason and report it to support.
 
 **Was what was already stored translated?**
 It is shown translated if its text matches a known message. The database did not change: it stays in Spanish.
+
+## Bilingual messages (F5)
+<!-- kemi:staff -->
+
+Chapter: [63 — System names](63-nombres-de-sistema-bilingues.md). The factory reports, indicators and charts, the template roles and the «Formato estándar» template are shown in the language of the screen; the database still stores them in Spanish and they are only translated when shown. Decisions: [mensajes-f5-decisiones.md](../../mensajes-f5-decisiones.md) (Spanish).
+
+### Reports, indicators and charts
+
+**With the screen in English, a report, indicator or chart is still in Spanish.**
+Either a person created it (it is not translated), or someone renamed the factory one, or its name is not in the dictionary. Copy the full name and report it to support: if it is a factory one, it gets added.
+
+**I opened and saved a factory chart in English. Did it end up with another name?**
+No. If you do not touch the name, the stored Spanish one is kept and keeps being translated. If you type another, it is renamed and from then on it comes out as is in both languages.
+
+**In English, the indicators are not in alphabetical order.**
+It is expected: the indicator and chart lists keep their usual order (the list order and, within it, the name stored in Spanish). Only the report list is sorted by the name you see.
+
+**With the screen in English there are two indicators (or views, or charts) with the same name.**
+You created an own one with the English name of a factory one. The system compares with the stored name, which is in Spanish, and does not warn. Rename the own one.
+
+### Roles
+
+**The role shows as «Despachador» but in the database and when assigning it says `Dispatcher`.**
+It is expected: `Dispatcher` is the stored key and the screen shows its label in the language you use. What is sent when assigning roles is always the key.
+
+**I renamed a template role and now it shows with my name in both languages.**
+It is expected: what is renamed is not translated. If you open the editor and save without touching the name, it is not renamed.
+
+**I created a role «Despachador» and now there are two equal ones.**
+Creating a role compares with the stored name (`Dispatcher`), so it does not warn. Rename the own role.
+
+**What does «Ya existe el rol '{0}'.» mean? (HTTP 409)**
+There is already a role with that stored name in the company. Pick another name. English: «The role '{0}' already exists.»
+
+**What does «El rol tiene usuarios asignados; reasígnelos antes de eliminarlo.» mean? (HTTP 409)**
+A role is not deleted while someone has it. Change their role and try again. English: «The role has assigned users; reassign them before deleting it.»
+
+**What does «El nombre es obligatorio.» mean? (HTTP 400)**
+An attempt was made to save a role, view, indicator or chart without a name. Type it. English: «The name is required.»
+
+**What does «Ya existe una vista '{0}' para {1}.» mean? (HTTP 409)**
+There is already an active view with that stored name for the same data source. Pick another name. English: «A view '{0}' already exists for {1}.»
+
+**What does «Ya existe el indicador '{0}'.» mean? (HTTP 409)**
+There is already an active indicator with that stored name. Pick another name. English: «The indicator '{0}' already exists.»
+
+**What does «Ya existe el gráfico '{0}'.» mean? (HTTP 409)**
+There is already an active chart with that stored name. Pick another name. English: «The chart '{0}' already exists.»
+
+**What does «Los elementos por default de la plataforma no se editan ni se eliminan.» mean? (HTTP 403)**
+An attempt was made to edit or delete a factory report, indicator or chart. It cannot be done. English: «Platform default items cannot be edited or deleted.»
+
+### Export template «Formato estándar»
+
+**I saved the «Standard format» template and the file came out with the same headers as always.**
+It is expected: the name is translated, the column headers are not (they are a contract with QuickBooks or other systems) and files come out the same in both languages.
+
+**What does «Ya existe una plantilla con ese nombre.» mean? (HTTP 409)**
+There is already another active template of the same scope with that name (ignoring case and accents). Since F5 it also counts the name the unrenamed «Formato estándar» is shown with: with the screen in English you cannot create «Standard format» next to it. Pick another name. English: «A template with that name already exists.»
+
+**What does «Plantilla de exportación no encontrada.» mean? (HTTP 404)**
+The template does not exist, or it is deactivated. Refresh the list and pick another. English: «Export template not found.»
+
+**The template name returned by the export comes out in one language and the list's in another.**
+It should not: both use the language of the request. If you see it, report it with the scope and a screenshot.
+
+### In general
+
+**Was what was already stored translated?**
+It is shown translated; the database did not change: it stays in Spanish (roles, with their internal key).
+
+**I sent a scheduled system report and the title's language did not change.**
+A system report cannot be scheduled or sent. Own reports come out with the name you gave them.

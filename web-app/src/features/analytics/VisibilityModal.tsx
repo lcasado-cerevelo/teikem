@@ -37,7 +37,7 @@ export function VisibilityModal({ kind, id, name, visibility, shares: initialSha
   const roleValue = shares.filter((s) => s.roleId != null).map((s) => String(s.roleId))
   const roleOptions = (shareRoles.data ?? [])
     .filter((r) => r.id != null && (r.isActive !== false || roleValue.includes(String(r.id))))
-    .map((r) => ({ value: String(r.id), label: r.name ?? String(r.id) }))
+    .map((r) => ({ value: String(r.id), label: r.displayName || r.name || String(r.id) }))
   // Cada selector reemplaza solo su tipo de compartición: el de personas conserva las de rol y viceversa.
   const setUsers = (value: string[]) => setShares((prev) => [...prev.filter((s) => s.userId == null), ...value.map((v) => ({ userId: Number(v), roleId: null, canEdit: false }))])
   const setRoles = (value: string[]) => setShares((prev) => [...prev.filter((s) => s.roleId == null), ...value.map((v) => ({ userId: null, roleId: Number(v), canEdit: false }))])

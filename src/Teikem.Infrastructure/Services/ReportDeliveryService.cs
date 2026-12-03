@@ -8,6 +8,7 @@ using Teikem.Infrastructure.Abstractions;
 using Teikem.Infrastructure.Analytics;
 using Teikem.Infrastructure.Contracts;
 using Teikem.Infrastructure.Exceptions;
+using Teikem.Infrastructure.Localization;
 using Teikem.Infrastructure.Persistence;
 
 namespace Teikem.Infrastructure.Services;
@@ -264,11 +265,13 @@ public sealed class ReportDeliveryService(TeikemDbContext db, ITenantContext ten
             }
         }
 
-        var subject = ReportEmailBuilder.Subject(company, r.Name, clock.Today);
         var failed = new List<string>();
         foreach (var (lang, to, result) in runs)
         {
-            var html = ReportEmailBuilder.Html(company, r.Name, mode, result, clock.Zone, lang);
+            // Mensajes bilingües F5 (K1): asunto y título con el nombre en el idioma del grupo (solo cambia si el informe es de sistema; uno propio, tal cual)
+            var name = localizer.ShowName(r, lang);
+            var subject = ReportEmailBuilder.Subject(company, name, clock.Today);
+            var html = ReportEmailBuilder.Html(company, name, mode, result, clock.Zone, lang);
             foreach (var address in to)
             {
                 try { await email.SendAsync(address, null, subject, html, ct, company); }

@@ -7,6 +7,7 @@ using Teikem.Infrastructure.Abstractions;
 using Teikem.Infrastructure.Analytics;
 using Teikem.Infrastructure.Contracts;
 using Teikem.Infrastructure.Exceptions;
+using Teikem.Infrastructure.Localization;
 using Teikem.Infrastructure.Persistence;
 
 namespace Teikem.Infrastructure.Services;
@@ -205,6 +206,9 @@ public sealed class AnalyticsService(TeikemDbContext db, ITenantContext tenant, 
         foreach (var r in list.Where(r => IsVisible(r.IsSystem, r.OwnerUserId, r.Visibility!.InternalCode, r.Shares.Select(s => (s.UserId, s.RoleId)), myRoles)
                      && CanReadSource(r.BaseEntityType!.InternalCode, access)))
             result.Add(await ToDtoAsync(r, ct));
+        // Mensajes bilingües F5 (K1): en inglés los nombres de sistema salen traducidos; se ordena por el nombre que se ve (de sistema primero, como en la consulta)
+        if (MessageLocalizer.IsEnglish(tenant.Lang))
+            result = result.OrderByDescending(r => r.IsSystem).ThenBy(r => r.Name, StringComparer.Create(System.Globalization.CultureInfo.InvariantCulture, ignoreCase: true)).ToList();
         return result;
     }
 
@@ -243,7 +247,8 @@ public sealed class AnalyticsService(TeikemDbContext db, ITenantContext tenant, 
         EnsureEditable(r.IsSystem, r.OwnerUserId, r.Shares.Any(s => s.CanEdit && s.UserId == tenant.UserId));
         var source = registry.Get(r.BaseEntityType!.InternalCode);
         ValidateReportSpec(source, req);
-        if (!string.IsNullOrWhiteSpace(req.Name) && req.Name.Trim() != r.Name)
+        // Mensajes bilingües F5 (K1): el nombre traducido que se mostró no renombra la vista
+        if (!string.IsNullOrWhiteSpace(req.Name) && localizer.KeepStoredIfShown(r.Name, SeededNameText.IsSeeded(r), req.Name.Trim(), tenant.Lang) != r.Name)
         {
             var newName = req.Name.Trim();
             if (await db.ReportDefinitions.AnyAsync(x => x.ReportDefinitionId != id && x.BaseEntityTypeLookupId == r.BaseEntityTypeLookupId && x.Name == newName && x.IsActive, ct))
@@ -399,7 +404,8 @@ public sealed class AnalyticsService(TeikemDbContext db, ITenantContext tenant, 
     private async Task<ReportDto> ToDtoAsync(ReportDefinition r, CancellationToken ct)
     {
         var chartType = r.ChartTypeLookupId is null ? null : (await lookups.GetAsync(r.ChartTypeLookupId.Value, ct))?.InternalCode;
-        return new ReportDto(r.ReportDefinitionId, r.PublicId, r.BaseEntityType?.InternalCode ?? "", r.Name, MultilingualText.Resolve(r.DescriptionJson, tenant.Lang),
+        // Mensajes bilingües F5 (K1): el nombre de una vista de sistema se muestra en el idioma de la petición (en la base sigue en español)
+        return new ReportDto(r.ReportDefinitionId, r.PublicId, r.BaseEntityType?.InternalCode ?? "", localizer.ShowName(r, tenant.Lang), MultilingualText.Resolve(r.DescriptionJson, tenant.Lang),
             MultilingualText.Parse(r.DescriptionJson), r.Visibility?.InternalCode ?? "", r.OwnerUserId, await UserNameAsync(r.OwnerUserId, ct), r.IsSystem,
             CanEdit(r.IsSystem, r.OwnerUserId) || r.Shares.Any(s => s.CanEdit && s.UserId == tenant.UserId),
             AnalyticsEngine.ParseStringList(r.SecondaryJson), AnalyticsEngine.ParseStringList(r.ColumnsJson), r.FilterJson, r.SortJson, r.GroupJson,
@@ -514,7 +520,7 @@ public sealed class AnalyticsService(TeikemDbContext db, ITenantContext tenant, 
         EnsureEditable(i.IsSystem, i.OwnerUserId, false);
         var source = registry.Get(req.DataSource);
         await EnsureSourceReadableAsync(source, ct);
-        if (!string.IsNullOrWhiteSpace(req.Name)) i.Name = req.Name.Trim();
+        if (!string.IsNullOrWhiteSpace(req.Name)) i.Name = localizer.KeepStoredIfShown(i.Name, SeededNameText.IsSeeded(i), req.Name.Trim(), tenant.Lang);   // F5 (K1)
         await ApplyAsync(i, source, req.Descriptions, req.Field, req.AggregateFn, req.FilterJson, req.BusinessModule, req.IsMoney, req.Visibility, req.DateRangeMode, req.DateFrom, req.DateTo, req.ShowInPulse, req.SortOrder, ct);
         if (req.Shares is not null) { db.IndicatorShares.RemoveRange(i.Shares); i.Shares.Clear(); await ApplySharesAsync(i.Shares, req.Shares, (u, ro, _) => new IndicatorShare { UserId = u, RoleId = ro }, ct); }
         await db.SaveChangesAsync(ct);
@@ -599,7 +605,7 @@ public sealed class AnalyticsService(TeikemDbContext db, ITenantContext tenant, 
         }
         var (visible, sort, origin) = PulsePanels.ResolveItem(pref?.PulseSortOrder, pref?.ShowInPulse, i.SortOrder, i.ShowInPulse);
         var module = (await lookups.GetAsync(i.BusinessModuleLookupId, ct))?.InternalCode ?? "";
-        return new IndicatorValueDto(i.IndicatorDefinitionId, i.Name, value, i.IsMoney, source.DateField is null ? null : mode ?? DateRangeModes.Last7, fromUtc, toUtc,
+        return new IndicatorValueDto(i.IndicatorDefinitionId, localizer.ShowName(i, tenant.Lang), value, i.IsMoney, source.DateField is null ? null : mode ?? DateRangeModes.Last7, fromUtc, toUtc,
             module, sort, visible, origin);
     }
 
@@ -672,7 +678,7 @@ public sealed class AnalyticsService(TeikemDbContext db, ITenantContext tenant, 
         EnsureEditable(c.IsSystem, c.OwnerUserId, false);
         var source = registry.Get(req.DataSource);
         await EnsureSourceReadableAsync(source, ct);
-        if (!string.IsNullOrWhiteSpace(req.Name)) c.Name = req.Name.Trim();
+        if (!string.IsNullOrWhiteSpace(req.Name)) c.Name = localizer.KeepStoredIfShown(c.Name, SeededNameText.IsSeeded(c), req.Name.Trim(), tenant.Lang);   // F5 (K1): abrir y guardar en inglés no renombra el gráfico sembrado
         await ApplyChartAsync(c, source, req, ct);
         await ApplyAsync(c, source, req.Descriptions, req.Field, req.AggregateFn, req.FilterJson, req.BusinessModule, req.IsMoney, req.Visibility, req.DateRangeMode, req.DateFrom, req.DateTo, req.ShowInPulse, req.SortOrder, ct);
         if (req.Shares is not null) { db.ChartShares.RemoveRange(c.Shares); c.Shares.Clear(); await ApplySharesAsync(c.Shares, req.Shares, (u, ro, _) => new ChartShare { UserId = u, RoleId = ro }, ct); }
@@ -755,7 +761,7 @@ public sealed class AnalyticsService(TeikemDbContext db, ITenantContext tenant, 
         }
         var (visible, sort, origin) = PulsePanels.ResolveItem(pref?.PulseSortOrder, pref?.ShowInPulse, c.SortOrder, c.ShowInPulse);
         var module = (await lookups.GetAsync(c.BusinessModuleLookupId, ct))?.InternalCode ?? "";
-        return new ChartDataDto(c.ChartDefinitionId, c.Name, type, c.IsMoney, points, source.DateField is null ? null : mode ?? DateRangeModes.Last7, fromUtc, toUtc,
+        return new ChartDataDto(c.ChartDefinitionId, localizer.ShowName(c, tenant.Lang), type, c.IsMoney, points, source.DateField is null ? null : mode ?? DateRangeModes.Last7, fromUtc, toUtc,
             module, sort, visible, origin);
     }
 
@@ -834,7 +840,8 @@ public sealed class AnalyticsService(TeikemDbContext db, ITenantContext tenant, 
         var pref = await PrefAsync(isIndicator ? id : null, isIndicator ? null : id, false, ct);
         var (mode, from, to, pulse) = await EffectiveAsync(d, pref, ct);
         registry.TryGet(d.DataSourceKey, out var source);
-        return new AnalyticsDefinitionDto(id, d.PublicId, d.Name, MultilingualText.Resolve(d.DescriptionJson, tenant.Lang), MultilingualText.Parse(d.DescriptionJson), d.DataSourceKey, d.FieldKey,
+        // Mensajes bilingües F5 (K1): nombre de sistema (o gráfico sembrado sin renombrar) en el idioma de la petición
+        return new AnalyticsDefinitionDto(id, d.PublicId, localizer.ShowName(d, tenant.Lang), MultilingualText.Resolve(d.DescriptionJson, tenant.Lang), MultilingualText.Parse(d.DescriptionJson), d.DataSourceKey, d.FieldKey,
             (await lookups.GetAsync(d.AggregateFnLookupId, ct))?.InternalCode ?? "", d.FilterJson,
             (await lookups.GetAsync(d.BusinessModuleLookupId, ct))?.InternalCode ?? "", d.IsMoney, d.IsSystem, d.OwnerUserId, await UserNameAsync(d.OwnerUserId, ct),
             (await lookups.GetAsync(d.VisibilityLookupId, ct))?.InternalCode ?? "",

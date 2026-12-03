@@ -4295,6 +4295,7 @@
       "references": "References",
       "packagesTitle": "Packages",
       "piecesCount": "{count} pieces",
+      "piecesCountOne": "{count} piece",
       "noPackages": "This shipment has no packages registered.",
       "comment": "Comment",
       "window": "Window",

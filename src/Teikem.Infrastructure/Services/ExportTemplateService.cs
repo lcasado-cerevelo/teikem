@@ -4,6 +4,7 @@ using Teikem.Domain.Export;
 using Teikem.Infrastructure.Abstractions;
 using Teikem.Infrastructure.Contracts;
 using Teikem.Infrastructure.Exceptions;
+using Teikem.Infrastructure.Localization;
 using Teikem.Infrastructure.Persistence;
 
 namespace Teikem.Infrastructure.Services;
@@ -12,8 +13,10 @@ namespace Teikem.Infrastructure.Services;
 /// Lote 77 (P5) — plantillas de exportación a contabilidad (formato, delimitador, fecha, encabezado y columnas) por compañía y alcance. Cada compañía arranca con «Formato estándar» (todas las columnas)
 /// la primera vez que se consulta un alcance, para que el mecanismo se vea sin configurar nada. El nombre no se repite entre las activas (sin distinguir mayúsculas ni acentos). Una plantilla no se
 /// borra: se desactiva, y no se puede desactivar la última del alcance.
+/// <para>Mensajes bilingües F5 (K2): el nombre guardado de «Formato estándar» sigue en español y se traduce al mostrarlo (lista, detalle y el nombre de la
+/// plantilla en el archivo exportado) si no se renombró (<see cref="TemplateNameText"/>). Los encabezados de columna no se traducen.</para>
 /// </summary>
-public sealed class ExportTemplateService(TeikemDbContext db, ITenantContext tenant)
+public sealed class ExportTemplateService(TeikemDbContext db, ITenantContext tenant, IMessageLocalizer? localizer = null)
 {
     public const string Concurrency = "La plantilla cambió mientras se guardaba. Vuelva a abrirla e intente de nuevo.";
     private TenantContext T => (TenantContext)tenant;
@@ -37,11 +40,11 @@ public sealed class ExportTemplateService(TeikemDbContext db, ITenantContext ten
         var s = RequireScope(scope);
         await EnsureDefaultAsync(s, ct);
         var rows = await db.ExportTemplates.AsNoTracking().Where(t => t.Scope == s && t.IsActive).ToListAsync(ct);
-        return rows.OrderBy(t => t.Name, StringComparer.OrdinalIgnoreCase).Select(ToDto).ToList();
+        return rows.OrderBy(t => t.Name, StringComparer.OrdinalIgnoreCase).Select(Show).ToList();
     }
 
     public async Task<ExportTemplateDto> GetAsync(Guid publicId, CancellationToken ct)
-        => ToDto(await db.ExportTemplates.AsNoTracking().FirstOrDefaultAsync(t => t.PublicId == publicId && t.IsActive, ct) ?? throw new NotFoundException("Plantilla de exportación", feminine: true));
+        => Show(await db.ExportTemplates.AsNoTracking().FirstOrDefaultAsync(t => t.PublicId == publicId && t.IsActive, ct) ?? throw new NotFoundException("Plantilla de exportación", feminine: true));
 
     public async Task<ExportTemplateDto> CreateAsync(ExportTemplateRequest? req, CancellationToken ct)
     {
@@ -56,18 +59,20 @@ public sealed class ExportTemplateService(TeikemDbContext db, ITenantContext ten
         };
         db.ExportTemplates.Add(t);
         await db.SaveGuardedAsync(Concurrency, ct);
-        return ToDto(t);
+        return Show(t);
     }
 
     public async Task<ExportTemplateDto> UpdateAsync(Guid publicId, ExportTemplateRequest? req, CancellationToken ct)
     {
         if (req is null) throw new ValidationException("body", "El cuerpo de la solicitud es obligatorio.");
         var t = await db.ExportTemplates.AsTracking().FirstOrDefaultAsync(x => x.PublicId == publicId && x.IsActive, ct) ?? throw new NotFoundException("Plantilla de exportación", feminine: true);
+        // F5 (K2): el editor muestra «Standard format» en inglés; si vuelve igual, no es un cambio de nombre y se conserva el guardado.
+        if (TemplateNameText.IsShownExportTemplateName(localizer, t.Name, req.Name)) req = req with { Name = t.Name };
         var v = Validate(req, t);
         await EnsureNameFreeAsync(t.Scope, v.Name, t.ExportTemplateId, ct);
         (t.Name, t.Format, t.Delimiter, t.DateFormat, t.IncludeHeader, t.ColumnsJson) = (v.Name, v.Format, v.Delimiter, v.DateFormat, v.IncludeHeader, ExportRules.SerializeColumns(v.Columns));
         await db.SaveGuardedAsync(Concurrency, ct);
-        return ToDto(t);
+        return Show(t);
     }
 
     public async Task DeactivateAsync(Guid publicId, CancellationToken ct)
@@ -108,7 +113,9 @@ public sealed class ExportTemplateService(TeikemDbContext db, ITenantContext ten
     {
         var key = ExportRules.NormalizeName(name);
         var names = await db.ExportTemplates.AsNoTracking().Where(t => t.Scope == scope && t.IsActive && t.ExportTemplateId != exceptId).Select(t => t.Name).ToListAsync(ct);
-        if (names.Any(n => ExportRules.NormalizeName(n) == key)) throw new ConflictException(ExportRules.NameTaken);
+        // F5 (K2): tampoco el nombre con el que se MUESTRA otra plantilla (crear «Standard format» junto a «Formato estándar» dejaría dos iguales en la lista en inglés)
+        if (names.Any(n => ExportRules.NormalizeName(n) == key || ExportRules.NormalizeName(TemplateNameText.ExportTemplate(localizer, n, MessageLocalizer.English)) == key))
+            throw new ConflictException(ExportRules.NameTaken);
     }
 
     private sealed record Valid(string Name, string Format, string Delimiter, string DateFormat, bool IncludeHeader, IReadOnlyList<ExportColumn> Columns);
@@ -139,6 +146,15 @@ public sealed class ExportTemplateService(TeikemDbContext db, ITenantContext ten
         return new Valid(name, format, delimiter, dateFormat, req.IncludeHeader ?? current?.IncludeHeader ?? true, columns);
     }
 
-    public static ExportTemplateDto ToDto(ExportTemplate t)
-        => new(t.PublicId, t.Scope, t.Name, t.Format, t.Delimiter, t.DateFormat, t.IncludeHeader, ExportRules.ParseColumns(t.ColumnsJson).Select(c => new ExportColumnDto(c.Field, c.Header)).ToList());
+    public static ExportTemplateDto ToDto(ExportTemplate t) => ToDto(t, t.Name);
+
+    private static ExportTemplateDto ToDto(ExportTemplate t, string name)
+        => new(t.PublicId, t.Scope, name, t.Format, t.Delimiter, t.DateFormat, t.IncludeHeader, ExportRules.ParseColumns(t.ColumnsJson).Select(c => new ExportColumnDto(c.Field, c.Header)).ToList());
+
+    /// <summary>La plantilla para mostrar: el nombre en el idioma de la petición (F5, K2); las columnas y sus encabezados, tal cual.</summary>
+    private ExportTemplateDto Show(ExportTemplate t) => ToDto(t, DisplayName(t));
+
+    /// <summary>F5 (K2): el nombre de la plantilla en el idioma de la petición («Formato estándar» → «Standard format»); una renombrada o propia, tal cual.
+    /// Lo usan los servicios de exportación para el nombre de la plantilla que devuelven con el archivo.</summary>
+    public string DisplayName(ExportTemplate t) => TemplateNameText.ExportTemplate(localizer, t.Name, T.Lang);
 }

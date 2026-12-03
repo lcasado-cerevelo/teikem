@@ -8,6 +8,7 @@ using Teikem.Domain.Security;
 using Teikem.Infrastructure.Abstractions;
 using Teikem.Infrastructure.Contracts;
 using Teikem.Infrastructure.Exceptions;
+using Teikem.Infrastructure.Localization;
 using Teikem.Infrastructure.Persistence;
 
 namespace Teikem.Infrastructure.Services;
@@ -29,11 +30,15 @@ public sealed class UserAdminService(TeikemDbContext db, UserManager<Application
         var extras = await db.UserPermissions.AsNoTracking().Where(p => ids.Contains(p.UserId)).Select(p => new { p.UserId, p.Permission!.Code }).ToListAsync(ct);
         // Lote 8A: PIN de aparato definido en la compañía activa (UserPin lleva filtro de tenant).
         var withPin = (await db.Set<UserPin>().AsNoTracking().Where(p => ids.Contains(p.UserId)).Select(p => p.UserId).ToListAsync(ct)).ToHashSet();
-        return memberships.OrderBy(m => m.User!.FullName).Select(m => new UserSummaryDto(m.UserId, m.User!.FullName, m.User.Email, m.User.UserKind?.InternalCode, m.User.IsActive,
-            m.Status?.InternalCode ?? "", m.User.TwoFactorEnabled, m.User.LastLoginUtc,
-            roles.Where(r => r.UserId == m.UserId).Select(r => r.Name).OrderBy(n => n).ToList(),
-            extras.Where(e => e.UserId == m.UserId).Select(e => e.Code).OrderBy(c => c).ToList(), m.User.IsPlatformAdmin,
-            withPin.Contains(m.UserId), m.MfaRequired, m.CountSeeExpected)).ToList();
+        return memberships.OrderBy(m => m.User!.FullName).Select(m =>
+        {
+            var names = roles.Where(r => r.UserId == m.UserId).Select(r => r.Name).OrderBy(n => n).ToList();
+            return new UserSummaryDto(m.UserId, m.User!.FullName, m.User.Email, m.User.UserKind?.InternalCode, m.User.IsActive,
+                m.Status?.InternalCode ?? "", m.User.TwoFactorEnabled, m.User.LastLoginUtc, names,
+                extras.Where(e => e.UserId == m.UserId).Select(e => e.Code).OrderBy(c => c).ToList(), m.User.IsPlatformAdmin,
+                withPin.Contains(m.UserId), m.MfaRequired, m.CountSeeExpected,
+                names.Select(n => TemplateNameText.Role(n, tenant.Lang)).ToList());   // F5 (K2): los chips muestran la plantilla traducida
+        }).ToList();
     }
 
     public async Task<UserSummaryDto> GetUserAsync(int userId, CancellationToken ct)

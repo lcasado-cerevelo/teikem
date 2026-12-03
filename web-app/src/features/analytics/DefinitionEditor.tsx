@@ -167,7 +167,7 @@ export function DefinitionEditor({ kind, definition, onClose }: DefinitionEditor
   // Roles activos, más los ya elegidos aunque se hayan desactivado (para poder verlos y quitarlos).
   const roleOptions = (shareRoles.data ?? [])
     .filter((r) => r.id != null && (r.isActive !== false || shareRoleValue.includes(String(r.id))))
-    .map((r) => ({ value: String(r.id), label: r.name ?? String(r.id) }))
+    .map((r) => ({ value: String(r.id), label: r.displayName || r.name || String(r.id) }))
   const setShareRoleValue = (value: string[]) =>
     setShares((prev) => [...prev.filter((s) => s.roleId == null), ...value.map((id) => ({ userId: null, roleId: Number(id), canEdit: false }))])
 

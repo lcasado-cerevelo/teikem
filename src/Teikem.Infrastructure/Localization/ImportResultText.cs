@@ -36,6 +36,49 @@ public static class ImportResultText
     private static readonly Regex FieldPart = new(@"\A(?<field>[A-Za-z][A-Za-z0-9_.\[\]]*): (?<msg>.+)\z", RegexOptions.Singleline | RegexOptions.CultureInvariant, Timeout);
     private static readonly Regex DefaultVariant = new(@"\AVariante (?<n>\d+)\z", RegexOptions.CultureInvariant, Timeout);
 
+    /// <summary>
+    /// Etiqueta legible de cada campo de importación de envíos (las mismas palabras que «Mapeo» en la pantalla de importar; web-app <c>orders.import.fields</c>).
+    /// En el motivo guardado va la llave («pieceNumber»); al mostrarlo sale la etiqueta en el idioma de quien lo lee. Una llave desconocida sale como está.
+    /// </summary>
+    private static readonly Dictionary<string, (string Es, string En)> FieldLabels = new(StringComparer.Ordinal)
+    {
+        ["orderNumber"] = ("N.º de envío", "Shipment no."),
+        ["waybillNumber"] = ("Conduce (número de envío)", "Waybill (shipment number)"),
+        ["clientInvoiceNumber"] = ("N.º de factura", "Invoice no."),
+        ["serviceType"] = ("Servicio", "Service"),
+        ["consigneeName"] = ("Consignatario (nombre)", "Consignee (name)"),
+        ["consigneeCode"] = ("Consignatario (número)", "Consignee (number)"),
+        ["line1"] = ("Dirección", "Address"),
+        ["line2"] = ("Dirección (línea 2)", "Address (line 2)"),
+        ["city"] = ("Pueblo", "Town"),
+        ["state"] = ("Estado o región", "State or region"),
+        ["postalCode"] = ("ZIP", "ZIP"),
+        ["country"] = ("País", "Country"),
+        ["contactPhone"] = ("Teléfono de contacto", "Contact phone"),
+        ["packageType"] = ("Tipo de paquete", "Package type"),
+        ["pieces"] = ("Piezas", "Pieces"),
+        ["weightKg"] = ("Peso (kg)", "Weight (kg)"),
+        ["volumeM3"] = ("Volumen (m³)", "Volume (m³)"),
+        ["description"] = ("Descripción", "Description"),
+        ["codAmount"] = ("Monto COD", "COD amount"),
+        ["requestedDate"] = ("Fecha solicitada", "Requested date"),
+        ["notes"] = ("Notas", "Notes"),
+        ["reference"] = ("Referencia", "Reference"),
+        ["pieceNumber"] = ("N.º de pieza (label)", "Piece no. (label)"),
+        ["pickupName"] = ("Recogida (nombre)", "Pickup (name)"),
+        ["pickupLine1"] = ("Recogida (dirección)", "Pickup (address)"),
+        ["pickupLine2"] = ("Recogida (línea 2)", "Pickup (line 2)"),
+        ["pickupCity"] = ("Recogida (pueblo)", "Pickup (city)"),
+        ["pickupState"] = ("Recogida (estado o región)", "Pickup (state or region)"),
+        ["pickupPostalCode"] = ("Recogida (ZIP)", "Pickup (ZIP)"),
+        ["zone"] = ("Zona o ruta", "Zone or route"),
+        ["lines"] = ("Líneas", "Lines")
+    };
+
+    /// <summary>La etiqueta del campo en el idioma pedido; si no es un campo conocido, la llave tal cual.</summary>
+    public static string FieldLabel(string field, string lang)
+        => FieldLabels.TryGetValue(field, out var l) ? (string.Equals(lang, "en", StringComparison.OrdinalIgnoreCase) ? l.En : l.Es) : field;
+
     // ---------------------------------------------------------------- armar (en español, como se guarda)
 
     /// <summary>«Fila N · campo: mensaje» (en español: así se guarda).</summary>
@@ -69,13 +112,13 @@ public static class ImportResultText
         try
         {
             if (RowFieldPart.Match(part) is { Success: true } row)
-                return Format(localizer.Localize(RowFieldReasonMessage, lang), row.Groups["row"].Value, row.Groups["field"].Value, localizer.Localize(row.Groups["msg"].Value, lang)) ?? part;
+                return Format(localizer.Localize(RowFieldReasonMessage, lang), row.Groups["row"].Value, FieldLabel(row.Groups["field"].Value, lang), localizer.Localize(row.Groups["msg"].Value, lang)) ?? part;
             if (FilePart.Match(part) is { Success: true } file)
                 return Format(localizer.Localize(FileReasonMessage, lang), file.Groups["file"].Value, localizer.Localize(file.Groups["msg"].Value, lang)) ?? part;
             var whole = localizer.Localize(part, lang);
             if (!string.Equals(whole, part, StringComparison.Ordinal)) return whole;
             if (FieldPart.Match(part) is { Success: true } field)
-                return field.Groups["field"].Value + ": " + localizer.Localize(field.Groups["msg"].Value, lang);
+                return FieldLabel(field.Groups["field"].Value, lang) + ": " + localizer.Localize(field.Groups["msg"].Value, lang);
         }
         catch (RegexMatchTimeoutException) { }
         return part;

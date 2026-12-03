@@ -287,7 +287,7 @@ export function RuleModal({ rule, onClose }: { rule: NotificationRuleDto | null;
                       value=""
                       onChange={(e) => {
                         const r = (roles.data ?? []).find((x) => String(x.id) === e.target.value)
-                        if (r) addRecipient({ kind: 'ROLE', roleId: r.id, label: r.name ?? '' })
+                        if (r) addRecipient({ kind: 'ROLE', roleId: r.id, label: r.displayName || r.name || '' })
                       }}
                     >
                       <option value="">{t('notifications.rules.form.pickRole')}</option>
@@ -295,7 +295,7 @@ export function RuleModal({ rule, onClose }: { rule: NotificationRuleDto | null;
                         .filter((r) => r.isActive !== false && !r.isTemplate && !taken.has(`R${r.id}`))
                         .map((r) => (
                           <option key={r.id} value={String(r.id)}>
-                            {r.name}
+                            {r.displayName || r.name}
                           </option>
                         ))}
                     </select>

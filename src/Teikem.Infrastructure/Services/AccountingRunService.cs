@@ -254,7 +254,7 @@ public sealed class AccountingRunService(TeikemDbContext db, ITenantContext tena
         }
         var baseName = (r.Kind == AccountingCodes.KindDispatches ? "contabilizacion-despachos-" : "contabilizacion-compras-") + r.Number;
         var file = ExportEngine.Render(scope, template.Format, template.Delimiter, template.DateFormat, template.IncludeHeader, ExportRules.ParseColumns(template.ColumnsJson), rows, baseName);
-        return new ExportFileDto(file.FileName, file.ContentType, file.Text, file.RowCount, template.Name);
+        return new ExportFileDto(file.FileName, file.ContentType, file.Text, file.RowCount, templates.DisplayName(template));   // F5 (K2): «Formato estándar» en el idioma de la petición
     }
 
     /// <summary>Arma el archivo y, si la corrida estaba aceptada, la pasa a EXPORTADA (quién y cuándo). Una exportada se puede volver a exportar (otra plantilla, otra copia).</summary>

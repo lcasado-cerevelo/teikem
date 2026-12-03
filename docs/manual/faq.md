@@ -14401,8 +14401,84 @@ Es el nombre que el sistema le pone a una variante de la plantilla a la que uste
 
 ### Motivo de la bandeja de integraciones
 
+**El motivo de la bandeja dice «N.º de pieza (label)» en vez de `pieceNumber`.**
+Es lo esperado: el nombre del campo sale con su etiqueta de la pantalla de importar, en su idioma («Piece no. (label)» en inglés). La base guarda la llave; solo cambia lo que usted lee (capítulo 62, sección 2.5).
+
 **El motivo de la bandeja trae un tramo en español y los demás en inglés.**
 Ese tramo no tiene traducción (un texto viejo o de otro programa); los demás se tradujeron por separado (capítulo 62, sección 2.5). Copie el motivo completo y repórtelo a soporte.
 
 **¿Se tradujo lo que ya estaba guardado?**
 Se muestra traducido si su texto coincide con un mensaje conocido. La base no cambió: sigue en español.
+
+## Mensajes bilingües (F5)
+<!-- kemi:staff -->
+
+Capítulo: [63 — Nombres de sistema](63-nombres-de-sistema-bilingues.md). Los informes, indicadores y gráficos de fábrica, los roles de plantilla y la plantilla «Formato estándar» se muestran en el idioma de la pantalla; la base los sigue guardando en español y solo se traducen al mostrarlos. Decisiones: [mensajes-f5-decisiones.md](../mensajes-f5-decisiones.md).
+
+### Informes, indicadores y gráficos
+
+**Con la pantalla en inglés, un informe, indicador o gráfico sigue en español.**
+O lo creó una persona (no se traduce), o alguien renombró el de fábrica, o su nombre no está en el diccionario. Copie el nombre completo y repórtelo a soporte: si es de fábrica, se agrega.
+
+**Abrí y guardé un gráfico de fábrica en inglés. ¿Quedó con otro nombre?**
+No. Si usted no toca el nombre, se conserva el guardado en español y sigue traduciéndose. Si escribe otro, se renombra y desde ahí sale tal cual en los dos idiomas.
+
+**En inglés, los indicadores no quedan en orden alfabético.**
+Es lo esperado: las listas de indicadores y de gráficos conservan su orden de siempre (el de la lista y, dentro de él, el nombre guardado en español). Solo la lista de informes se ordena por el nombre que se ve.
+
+**Con la pantalla en inglés hay dos indicadores (o vistas, o gráficos) con el mismo nombre.**
+Creó uno propio con el nombre en inglés de uno de fábrica. El sistema compara con el nombre guardado, que está en español, y no avisa. Renombre el propio.
+
+### Roles
+
+**El rol se ve «Despachador» pero en la base y al asignarlo dice `Dispatcher`.**
+Es lo esperado: `Dispatcher` es la clave guardada y la pantalla muestra su etiqueta en el idioma que usted usa. Lo que se manda al asignar roles es siempre la clave.
+
+**Renombré un rol de plantilla y ahora sale con mi nombre en los dos idiomas.**
+Es lo esperado: lo renombrado no se traduce. Si abre el editor y guarda sin tocar el nombre, no se renombra.
+
+**Creé un rol «Despachador» y ahora hay dos iguales.**
+Crear un rol compara con el nombre guardado (`Dispatcher`), así que no avisa. Renombre el rol propio.
+
+**¿Qué significa «Ya existe el rol '{0}'.»? (HTTP 409)**
+Ya hay un rol con ese nombre guardado en la compañía. Elija otro nombre. Inglés: «The role '{0}' already exists.»
+
+**¿Qué significa «El rol tiene usuarios asignados; reasígnelos antes de eliminarlo.»? (HTTP 409)**
+No se borra un rol mientras alguien lo tenga. Cámbieles el rol y vuelva a intentar. Inglés: «The role has assigned users; reassign them before deleting it.»
+
+**¿Qué significa «El nombre es obligatorio.»? (HTTP 400)**
+Se intentó guardar un rol, una vista, un indicador o un gráfico sin nombre. Escríbalo. Inglés: «The name is required.»
+
+**¿Qué significa «Ya existe una vista '{0}' para {1}.»? (HTTP 409)**
+Ya hay una vista activa con ese nombre guardado para la misma fuente de datos. Elija otro nombre. Inglés: «A view '{0}' already exists for {1}.»
+
+**¿Qué significa «Ya existe el indicador '{0}'.»? (HTTP 409)**
+Ya hay un indicador activo con ese nombre guardado. Elija otro nombre. Inglés: «The indicator '{0}' already exists.»
+
+**¿Qué significa «Ya existe el gráfico '{0}'.»? (HTTP 409)**
+Ya hay un gráfico activo con ese nombre guardado. Elija otro nombre. Inglés: «The chart '{0}' already exists.»
+
+**¿Qué significa «Los elementos por default de la plataforma no se editan ni se eliminan.»? (HTTP 403)**
+Se intentó editar o eliminar un informe, indicador o gráfico de fábrica. No se puede. Inglés: «Platform default items cannot be edited or deleted.»
+
+### Plantilla de exportación «Formato estándar»
+
+**Guardé la plantilla «Standard format» y el archivo salió con los mismos encabezados de siempre.**
+Es lo esperado: el nombre se traduce, los encabezados de columna no (son contrato con QuickBooks u otros sistemas) y los archivos salen igual en los dos idiomas.
+
+**¿Qué significa «Ya existe una plantilla con ese nombre.»? (HTTP 409)**
+Ya hay otra plantilla activa del mismo alcance con ese nombre (sin distinguir mayúsculas ni acentos). Desde la F5 cuenta también el nombre con que se muestra «Formato estándar» sin renombrar: con la pantalla en inglés no se puede crear «Standard format» junto a ella. Elija otro nombre. Inglés: «A template with that name already exists.»
+
+**¿Qué significa «Plantilla de exportación no encontrada.»? (HTTP 404)**
+La plantilla no existe, o está desactivada. Actualice la lista y elija otra. Inglés: «Export template not found.»
+
+**El nombre de la plantilla que devuelve la exportación sale en un idioma y el de la lista en otro.**
+No debería: los dos usan el idioma de la petición. Si lo ve, repórtelo con el alcance y la captura.
+
+### En general
+
+**¿Se tradujo lo que ya estaba guardado?**
+Se muestra traducido; la base no cambió: sigue en español (los roles, con su clave interna).
+
+**Mandé un informe programado de sistema y no cambió el idioma del título.**
+Un informe de sistema no se puede programar ni enviar. Los informes propios salen con el nombre que usted les puso.

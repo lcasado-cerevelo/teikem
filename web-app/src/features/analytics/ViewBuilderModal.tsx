@@ -126,7 +126,7 @@ export function ViewBuilderModal({ source, report, reports, onClose, onSaved }: 
   const shareRoleValue = draft.shares.filter((s) => s.roleId != null).map((s) => String(s.roleId))
   const roleOptions = (shareRoles.data ?? [])
     .filter((r) => r.id != null && (r.isActive !== false || shareRoleValue.includes(String(r.id))))
-    .map((r) => ({ value: String(r.id), label: r.name ?? String(r.id) }))
+    .map((r) => ({ value: String(r.id), label: r.displayName || r.name || String(r.id) }))
   const setShareUsers = (value: string[]) =>
     update({
       shares: [

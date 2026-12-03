@@ -58512,6 +58512,7 @@ export interface components {
             permissions?: string[] | null;
             /** Format: int32 */
             userCount?: number;
+            displayName?: string | null;
         };
         RoleUpsertRequest: {
             name?: string | null;
@@ -62819,6 +62820,7 @@ export interface components {
             hasPin?: boolean;
             mfaRequired?: boolean;
             countSeeExpected?: boolean | null;
+            roleLabels?: string[] | null;
         };
         UserUpdateRequest: {
             fullName?: string | null;

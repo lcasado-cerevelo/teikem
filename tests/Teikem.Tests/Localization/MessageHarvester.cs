@@ -534,6 +534,7 @@ public sealed class MessageHarvester
         result.AddRange(StatusCommentSinkSites());   // Mensajes bilingües F4 (H2): ver su región
         result.AddRange(DriverNoticeAndScanSinkSites());   // Mensajes bilingües F4 (H1): ver su región
         result.AddRange(ImportResultSinkSites());   // Mensajes bilingües F4 (H3): ver su región
+        result.AddRange(SeededNameSinkSites());   // Mensajes bilingües F5 (K1): ver su región
         return _sinkSites = result;
     }
 
@@ -2796,6 +2797,41 @@ public sealed class MessageHarvester
         foreach (var m in decl.Members.OfType<MethodDeclarationSyntax>().Where(m => m.Identifier.ValueText == name))
             if (IndexOf(m.ParameterList) is var j and >= 0) return j;
         return -1;
+    }
+
+    #endregion
+
+    #region Mensajes bilingües F5 (K1): nombres sembrados de vistas, indicadores y gráficos
+
+    /// <summary>
+    /// F5 (K1, plan §6.2-7): el nombre de cada vista, indicador y gráfico que la plataforma siembra en una compañía se guarda en español y se traduce al
+    /// mostrarlo (<c>SeededNameText</c>). Los nombres llegan por el parámetro <c>name</c> de las funciones locales <c>Report</c>, <c>Indicator</c> y
+    /// <c>Chart</c> de <c>SystemAnalyticsSeeder.SeedForTenantAsync</c>; cada llamada dentro del tipo es un sitio y su argumento (literal o constante
+    /// como <c>SalesAnalyticsRules.OrdersReportName</c>) se resuelve como el de una excepción.
+    /// </summary>
+    public static readonly (string Type, string Function, string Parameter)[] SeededNameSinks =
+    {
+        ("SystemAnalyticsSeeder", "Report", "name"),
+        ("SystemAnalyticsSeeder", "Indicator", "name"),
+        ("SystemAnalyticsSeeder", "Chart", "name"),
+    };
+
+    private IEnumerable<SinkSite> SeededNameSinkSites()
+    {
+        foreach (var (type, function, parameter) in SeededNameSinks)
+        {
+            if (!_types.TryGetValue(type, out var decls) || !_invocations.TryGetValue(function, out var calls)) continue;
+            var index = decls.SelectMany(d => d.DescendantNodes().OfType<LocalFunctionStatementSyntax>()).Where(l => l.Identifier.ValueText == function)
+                .Select(l => l.ParameterList.Parameters.IndexOf(p => p.Identifier.ValueText == parameter)).FirstOrDefault(i => i >= 0, -1);
+            if (index < 0) continue;
+            foreach (var inv in calls)
+            {
+                // Report(…) dentro del mismo tipo (la función local; no un método de otro con el mismo nombre)
+                if (inv.Expression is not IdentifierNameSyntax || !EnclosingTypeNames(inv).Contains(type)) continue;
+                if (Arg(inv.ArgumentList.Arguments, parameter, index) is not { } msg || IsNullish(msg)) continue;
+                yield return new SinkSite(inv, type, $"sink:{type}.{function}", msg);
+            }
+        }
     }
 
     #endregion

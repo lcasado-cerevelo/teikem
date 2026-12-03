@@ -6,6 +6,7 @@ using Teikem.Domain.Security;
 using Teikem.Infrastructure.Abstractions;
 using Teikem.Infrastructure.Contracts;
 using Teikem.Infrastructure.Exceptions;
+using Teikem.Infrastructure.Localization;
 using Teikem.Infrastructure.Persistence;
 
 namespace Teikem.Infrastructure.Services;
@@ -104,7 +105,9 @@ public sealed class PermissionService(TeikemDbContext db, ITenantContext tenant,
         var tenantId = ((TenantContext)tenant).RequireTenantId();
         var role = await db.AppRoles.Include(r => r.Permissions).FirstOrDefaultAsync(r => r.RoleId == roleId && r.TenantId == tenantId, ct)
                    ?? throw new NotFoundException("Rol", roleId);
-        if (!string.IsNullOrWhiteSpace(req.Name)) role.Name = req.Name.Trim();
+        // F5 (K2): el editor muestra la etiqueta traducida de una plantilla («Despachador»); si vuelve igual, no es un cambio de nombre y se conserva la clave
+        // interna («Dispatcher»), de la que dependen la propagación de permisos nuevos y el SQL de actualización.
+        if (!string.IsNullOrWhiteSpace(req.Name) && !TemplateNameText.IsShownRoleName(role.Name, req.Name)) role.Name = req.Name.Trim();
         if (req.Descriptions is not null) role.DescriptionJson = req.Descriptions.Count == 0 ? null : MultilingualText.Serialize(req.Descriptions);
         await ApplyPermissionsAsync(role, req.Permissions, ct);
         await db.SaveChangesAsync(ct);
@@ -141,7 +144,8 @@ public sealed class PermissionService(TeikemDbContext db, ITenantContext tenant,
 
     private RoleDto ToDto(Role r, int userCount) => new(r.RoleId, r.Name, MultilingualText.Resolve(r.DescriptionJson, tenant.Lang),
         MultilingualText.Parse(r.DescriptionJson), r.IsSystem, r.TenantId is null, r.IsActive,
-        r.Permissions.Select(rp => rp.Permission?.Code ?? "").Where(c => c.Length > 0).OrderBy(c => c).ToList(), userCount);
+        r.Permissions.Select(rp => rp.Permission?.Code ?? "").Where(c => c.Length > 0).OrderBy(c => c).ToList(), userCount,
+        TemplateNameText.Role(r.Name, tenant.Lang));
 
     /// <summary>Clona las 6 plantillas de sistema (TenantId NULL) a un tenant recién aprovisionado.</summary>
     public async Task CloneTemplatesAsync(int tenantId, CancellationToken ct)

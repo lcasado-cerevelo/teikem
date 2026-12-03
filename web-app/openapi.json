@@ -96799,6 +96799,10 @@
           "userCount": {
             "type": "integer",
             "format": "int32"
+          },
+          "displayName": {
+            "type": "string",
+            "nullable": true
           }
         },
         "additionalProperties": false
@@ -109937,6 +109941,13 @@
           },
           "countSeeExpected": {
             "type": "boolean",
+            "nullable": true
+          },
+          "roleLabels": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
             "nullable": true
           }
         },
