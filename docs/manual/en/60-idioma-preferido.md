@@ -181,7 +181,7 @@ Nothing needs to be done. If an existing user receives something in a language t
 
 ### A driver without a user
 
-The language of a driver without an account is stored on the driver record (`Driver.PreferredLang`, now always with a value). It is given when creating them in **New driver** (**Language** field; otherwise the company's). **There is still no screen or endpoint to change it afterwards.** Driver notices (the inbox in their app and the push notification) come out in their language: their user's, otherwise their record's, otherwise the company's ([chapter 62](62-avisos-al-chofer-historial-e-importaciones-bilingues.md)).
+The language of a driver without an account is stored on the driver record (`Driver.PreferredLang`, now always with a value). It is given when creating them in **New driver** (**Language** field; otherwise the company's) and changed afterwards in the **Driver profile** (**Language** field, with **Save changes**; requires `fleet.manage`; API: `PATCH /api/v1/drivers/{publicId}` with `preferredLang` "es" or "en"; any other value answers 400 and it cannot be cleared). A removed driver is read-only. Driver notices (the inbox in their app and the push notification) come out in their language: their user's, otherwise their record's, otherwise the company's ([chapter 62](62-avisos-al-chofer-historial-e-importaciones-bilingues.md)).
 
 ### How to check a case
 

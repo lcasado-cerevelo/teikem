@@ -104,7 +104,9 @@ public static class ImportResultText
     public static string? Reason(IMessageLocalizer? localizer, string? stored, string? lang)
     {
         if (localizer is null || string.IsNullOrEmpty(stored) || string.IsNullOrEmpty(lang)) return stored;
-        return string.Join(PartSeparator, stored.Split(PartSeparator).Select(part => Part(localizer, part, lang)));
+        // sin separador colgado al final (un motivo cortado por el tope de largo, o con un tramo vacío, dejaba « |» sobrando en la pantalla)
+        var clean = stored.TrimEnd().TrimEnd('|').TrimEnd();
+        return string.Join(PartSeparator, clean.Split(PartSeparator).Where(part => !string.IsNullOrWhiteSpace(part)).Select(part => Part(localizer, part, lang)));
     }
 
     private static string Part(IMessageLocalizer localizer, string part, string lang)

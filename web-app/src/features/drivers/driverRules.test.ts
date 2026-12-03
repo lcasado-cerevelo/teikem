@@ -92,7 +92,7 @@ describe('driverSchema — mensajes exactos del manual 04 §2.1', () => {
 
 describe('buildDriverCreate', () => {
   it('código en mayúsculas y recortado, nombre recortado, vacíos → null', () => {
-    expect(buildDriverCreate({ code: ' d-001 ', fullName: ' Ana ', dispatchZoneId: '', maxStopsPerRoute: null, hireDate: '', userId: '' }, { canLinkUser: false })).toEqual({
+    expect(buildDriverCreate({ code: ' d-001 ', fullName: ' Ana ', dispatchZoneId: '', maxStopsPerRoute: null, hireDate: '', userId: '', preferredLang: '' }, { canLinkUser: false })).toEqual({
       code: 'D-001',
       fullName: 'Ana',
       dispatchZoneId: null,
@@ -102,7 +102,7 @@ describe('buildDriverCreate', () => {
   })
 
   it('zona y tope como números; el usuario solo se manda con admin.users', () => {
-    const v = { code: 'D1', fullName: 'Ana', dispatchZoneId: '4', maxStopsPerRoute: 18, hireDate: '2026-10-01', userId: '9' }
+    const v = { code: 'D1', fullName: 'Ana', dispatchZoneId: '4', maxStopsPerRoute: 18, hireDate: '2026-10-01', userId: '9', preferredLang: '' }
     expect(buildDriverCreate(v, { canLinkUser: false })).not.toHaveProperty('userId')
     expect(buildDriverCreate(v, { canLinkUser: true })).toMatchObject({ dispatchZoneId: 4, maxStopsPerRoute: 18, hireDate: '2026-10-01', userId: 9 })
   })
@@ -134,6 +134,12 @@ describe('buildDriverPatch — solo lo cambiado + rowVersion', () => {
   it('fecha de alta nueva viaja; vaciarla no manda nada (el esquema ya lo impide)', () => {
     expect(buildDriverPatch(values({ hireDate: '2025-01-02' }), base, { canLinkUser: true }).request).toEqual({ hireDate: '2025-01-02', rowVersion: 'AAA=' })
     expect(buildDriverPatch(values({ hireDate: '' }), base, { canLinkUser: true }).changed).toBe(false)
+  })
+
+  it('idioma de los avisos: uno distinto viaja como preferredLang; el mismo o vacío no manda nada (no se puede borrar)', () => {
+    expect(buildDriverPatch(values({ preferredLang: 'en' }), { ...base, preferredLang: 'es' }, { canLinkUser: true }).request).toEqual({ preferredLang: 'en', rowVersion: 'AAA=' })
+    expect(buildDriverPatch(values({ preferredLang: 'es' }), { ...base, preferredLang: 'es' }, { canLinkUser: true }).changed).toBe(false)
+    expect(buildDriverPatch(values({ preferredLang: '' }), { ...base, preferredLang: 'es' }, { canLinkUser: true }).changed).toBe(false)
   })
 
   it('usuario: vincular otro manda userId, quitarlo clearUser, y sin admin.users no se toca', () => {

@@ -226,6 +226,19 @@ describe('Choferes — ficha', () => {
     expect(await within(await list()).findByText('Ramón D.')).toBeInTheDocument()
   })
 
+  it('idioma de los avisos: se muestra el guardado y cambiarlo manda solo preferredLang', async () => {
+    const user = userEvent.setup()
+    wrap(ALL)
+    const ficha = within((await screen.findByRole('heading', { name: 'Ficha del chofer' })).closest('section') as HTMLElement)
+    await ficha.findByDisplayValue('Ramón Díaz')
+    expect(ficha.getByLabelText('Idioma')).toHaveValue('es')
+    await user.selectOptions(ficha.getByLabelText('Idioma'), 'en')
+    await user.click(ficha.getByRole('button', { name: 'Guardar cambios' }))
+    await waitFor(() => expect(callsTo('PATCH', '/api/v1/drivers/d-1')).toHaveLength(1))
+    expect(callsTo('PATCH', '/api/v1/drivers/d-1')[0].body).toEqual({ preferredLang: 'en', rowVersion: 'AAA=' })
+    await waitFor(() => expect(ficha.getByLabelText('Idioma')).toHaveValue('en'))
+  })
+
   it('cambiar la zona manda el id (el «Área» sigue a la zona elegida); quitarla manda clearZone, no null', async () => {
     const user = userEvent.setup()
     wrap(ALL)

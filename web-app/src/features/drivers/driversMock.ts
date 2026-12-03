@@ -51,6 +51,7 @@ export const D1: Rec = {
   certifications: CERTIFICATIONS,
   devices: DEVICES,
   createdAtUtc: '2026-01-01T00:00:00',
+  preferredLang: 'es',
   rowVersion: 'AAA=',
 }
 export const D2: Rec = {
@@ -261,6 +262,7 @@ export function route({ method, url, body }: Call): unknown {
     if (method === 'PATCH') {
       const patch: Rec = { ...d, rowVersion: 'ZZZ=' }
       if (body?.fullName !== undefined) patch.fullName = body.fullName
+      if (body?.preferredLang !== undefined) patch.preferredLang = body.preferredLang
       if (body?.maxStopsPerRoute !== undefined) patch.maxStopsPerRoute = body.maxStopsPerRoute
       if (body?.clearMaxStopsPerRoute) delete patch.maxStopsPerRoute
       if (body?.dispatchZoneId !== undefined) {

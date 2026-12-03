@@ -179,7 +179,7 @@ No hace falta hacer nada. Si un usuario existente recibe algo en un idioma que n
 
 ### El chofer sin usuario
 
-El idioma de un chofer sin cuenta se guarda en la ficha del chofer (`Driver.PreferredLang`, ahora siempre con valor). Se le da al crearlo en **Nuevo chofer** (campo **Idioma**; si no, el de la compañía). **Todavía no hay pantalla ni endpoint para cambiarlo después.** Los avisos al chofer (la bandeja de su app y el aviso emergente) salen en su idioma: el de su usuario, si no el de su ficha, si no el de la compañía ([capítulo 62](62-avisos-al-chofer-historial-e-importaciones-bilingues.md)).
+El idioma de un chofer sin cuenta se guarda en la ficha del chofer (`Driver.PreferredLang`, ahora siempre con valor). Se le da al crearlo en **Nuevo chofer** (campo **Idioma**; si no, el de la compañía) y se cambia después en la **Ficha del chofer** (campo **Idioma**, con **Guardar cambios**; requiere `fleet.manage`; API: `PATCH /api/v1/drivers/{publicId}` con `preferredLang` «es» o «en»; cualquier otro valor responde 400 «El idioma debe ser «es» (español) o «en» (inglés).» y no se puede borrar). Un chofer eliminado no se edita. Los avisos al chofer (la bandeja de su app y el aviso emergente) salen en su idioma: el de su usuario, si no el de su ficha, si no el de la compañía ([capítulo 62](62-avisos-al-chofer-historial-e-importaciones-bilingues.md)).
 
 ### Cómo comprobar un caso
 

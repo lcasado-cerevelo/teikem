@@ -316,6 +316,25 @@ public sealed class LanguageForEveryoneSqlTests(RealOrdersFixture fx)
     }
 
     [SqlServerFact]
+    public async Task The_driver_language_can_be_changed_with_the_patch_and_the_detail_returns_it()
+    {
+        var w = await fx.NewWorldAsync("Idioma cambio chofer", products: 1);
+        await using var s = w.Scope();
+        var drivers = s.Get<DriverService>();
+        var d = await drivers.CreateAsync(new DriverCreateRequest("LANG-9", "Chofer Nueve"), default);
+        Assert.Equal("es", d.PreferredLang);
+        var changed = await drivers.UpdateAsync(d.PublicId, new DriverPatchRequest(PreferredLang: " EN ", RowVersion: d.RowVersion), default);
+        Assert.Equal("en", changed.PreferredLang);
+        Assert.Equal("en", await w.ScalarAsync<string>($"SELECT PreferredLang FROM dbo.Driver WHERE DriverId = {d.Id}"));
+        Assert.Equal("en", await s.Get<ILanguageResolver>().ForDriverAsync(d.Id));
+        // sin idioma en el cuerpo no cambia; uno inválido es 400 y no toca nada
+        var same = await drivers.UpdateAsync(d.PublicId, new DriverPatchRequest(FullName: "Chofer Nueve B", RowVersion: changed.RowVersion), default);
+        Assert.Equal("en", same.PreferredLang);
+        AssertInvalidLanguage(await Assert.ThrowsAsync<ValidationException>(() => drivers.UpdateAsync(d.PublicId, new DriverPatchRequest(PreferredLang: "fr", RowVersion: same.RowVersion), default)), "preferredLang");
+        Assert.Equal("en", await w.ScalarAsync<string>($"SELECT PreferredLang FROM dbo.Driver WHERE DriverId = {d.Id}"));
+    }
+
+    [SqlServerFact]
     public async Task A_new_portal_account_takes_the_client_language_unless_one_is_given()
     {
         var w = await fx.NewWorldAsync("Idioma alta portal", products: 1);

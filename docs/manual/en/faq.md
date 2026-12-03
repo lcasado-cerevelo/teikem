@@ -14256,7 +14256,7 @@ That is expected: the «Your Teikem two-step verification was reset» email is o
 That is expected: it is taken only by people, drivers and clients created afterwards. What already exists keeps its language.
 
 **How do I change the language of a driver who has no user?**
-There is no screen or endpoint yet: it is only given when creating them (**Language** field of «New driver»). If they have a user, the user's language rules, which they change with their selector.
+Open their **Driver profile**, change the **Language** field and press **Save changes** (requires `fleet.manage`; also `PATCH /api/v1/drivers/{publicId}` with `preferredLang`). If they have a user, the user's language rules, which they change with their selector.
 
 ## Bilingual messages (F3)
 <!-- kemi:staff -->

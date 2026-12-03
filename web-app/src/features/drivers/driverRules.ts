@@ -3,6 +3,7 @@
 // estado visible del chofer, usuarios vinculables y reglas de licencias y certificaciones. Sin React ni red.
 import { z } from 'zod'
 import type { TParams } from '../../kernel/i18n'
+import { asLangCode } from '../../kernel/ui/LangChoice'
 import type {
   DriverCertification,
   DriverCertificationRequest,
@@ -64,10 +65,12 @@ export interface DriverValues {
   hireDate: string
   /** Id del usuario vinculado; '' = ninguno. */
   userId: string
+  /** Idioma de los avisos del chofer: 'es' o 'en' ('' solo en el alta, donde lo elige el selector del formulario). */
+  preferredLang: string
 }
 
 export function emptyDriverValues(): DriverValues {
-  return { code: '', fullName: '', dispatchZoneId: '', maxStopsPerRoute: null, hireDate: '', userId: '' }
+  return { code: '', fullName: '', dispatchZoneId: '', maxStopsPerRoute: null, hireDate: '', userId: '', preferredLang: '' }
 }
 
 export function driverValuesOf(d: DriverDetail): DriverValues {
@@ -78,6 +81,7 @@ export function driverValuesOf(d: DriverDetail): DriverValues {
     maxStopsPerRoute: d.maxStopsPerRoute ?? null,
     hireDate: d.hireDate ?? '',
     userId: d.user?.userId != null ? String(d.user.userId) : '',
+    preferredLang: asLangCode(d.preferredLang) ?? '',
   }
 }
 
@@ -101,6 +105,7 @@ export function driverSchema(t: TFn, opts: DriverSchemaOptions) {
         .nullable(),
       hireDate: z.string(),
       userId: z.string(),
+      preferredLang: z.string(),
     })
     .superRefine((v, ctx) => {
       if (opts.creating) {
@@ -156,6 +161,12 @@ export function buildDriverPatch(v: DriverValues, driver: DriverDetail, opts: { 
   }
   if (v.hireDate !== original.hireDate && v.hireDate) {
     request.hireDate = v.hireDate
+    changed = true
+  }
+  // el idioma nunca se borra (todo chofer tiene uno): solo se manda si eligieron uno válido y distinto
+  const lang = asLangCode(v.preferredLang)
+  if (lang && lang !== original.preferredLang) {
+    request.preferredLang = lang
     changed = true
   }
   if (opts.canLinkUser && v.userId !== original.userId) {

@@ -51126,6 +51126,7 @@ export interface components {
             /** Format: date-time */
             updatedAtUtc?: string | null;
             rowVersion?: string | null;
+            preferredLang?: string | null;
         };
         DriverDeviceDto: {
             /** Format: int32 */
@@ -51282,6 +51283,7 @@ export interface components {
             userId?: number | null;
             clearUser?: boolean | null;
             rowVersion?: string | null;
+            preferredLang?: string | null;
         } & {
             [key: string]: unknown;
         };

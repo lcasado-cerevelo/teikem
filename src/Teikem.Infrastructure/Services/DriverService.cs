@@ -100,7 +100,7 @@ public sealed class DriverService(TeikemDbContext db, ITenantContext tenant, ILo
         return new DriverDetailDto(driver.DriverId, driver.PublicId, driver.EmployeeCode, driver.FullName,
             zone?.DispatchZoneId, zone?.Code, zone?.Name, driver.MaxStopsPerRoute, FleetRules.EffectiveMaxStops(driver.MaxStopsPerRoute, tenantDefault),
             driver.HireDate, user, status?.Code ?? "", status?.Label ?? "", status?.IsTerminal ?? false, driver.IsActive,
-            licenses, certifications, devices, driver.CreatedAtUtc, driver.UpdatedAtUtc, RowVersionOf(driver.RowVersion));
+            licenses, certifications, devices, driver.CreatedAtUtc, driver.UpdatedAtUtc, RowVersionOf(driver.RowVersion), driver.PreferredLang);
     }
 
     // ---------------- Alta ----------------
@@ -170,6 +170,8 @@ public sealed class DriverService(TeikemDbContext db, ITenantContext tenant, ILo
             if (stopsError is not null) throw new ValidationException("maxStopsPerRoute", stopsError);
         }
 
+        var newLang = PreferredLanguageService.Optional(req.PreferredLang, "preferredLang");   // 2026-12-03: cambiar el idioma de los avisos del chofer; solo «es»/«en»
+
         var current = await db.ResolveDriverAsync(publicId, false, ct);
         if (await db.IsTerminalAsync(current.StatusCodeId, ct)) throw new ConflictException(DriverRules.RetiredReadOnlyMessage);
 
@@ -191,6 +193,7 @@ public sealed class DriverService(TeikemDbContext db, ITenantContext tenant, ILo
             if (req.ClearMaxStopsPerRoute == true) driver.MaxStopsPerRoute = null;
             else if (req.MaxStopsPerRoute.HasValue) driver.MaxStopsPerRoute = req.MaxStopsPerRoute.Value;
             if (req.HireDate.HasValue) driver.HireDate = req.HireDate.Value;
+            if (newLang is not null) driver.PreferredLang = newLang;
             if (clearUser) driver.UserId = null;
             else if (linkUser) { driver.UserId = req.UserId!.Value; await MarkOfficeOnlyAsync(req.UserId.Value, ct2); }
 

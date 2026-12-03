@@ -74234,6 +74234,10 @@
           "rowVersion": {
             "type": "string",
             "nullable": true
+          },
+          "preferredLang": {
+            "type": "string",
+            "nullable": true
           }
         },
         "additionalProperties": false
@@ -74714,6 +74718,10 @@
             "nullable": true
           },
           "rowVersion": {
+            "type": "string",
+            "nullable": true
+          },
+          "preferredLang": {
             "type": "string",
             "nullable": true
           }
@@ -112302,7 +112310,7 @@
   },
   "security": [
     {
-      "Bearer": [ ]
+      "Bearer": []
     }
   ]
 }

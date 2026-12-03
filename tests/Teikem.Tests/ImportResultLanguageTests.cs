@@ -50,6 +50,9 @@ public sealed class ImportResultLanguageTests
         Assert.Equal("File pedidos.csv: The file has no data rows.", ImportResultText.Reason(Localizer, ImportResultText.FileReason("pedidos.csv", OrderImportService.NoRowsMessage), "en"));
         Assert.Equal("Archivo pedidos.csv: El archivo no tiene filas de datos.", ImportResultText.FileReason("pedidos.csv", OrderImportService.NoRowsMessage));
         Assert.Equal("The shipment could not be processed.", ImportResultText.Reason(Localizer, "El envío no se pudo procesar.", "en"));
+        // sin « |» colgado al final ni tramos vacíos
+        Assert.Equal("The shipment could not be processed.", ImportResultText.Reason(Localizer, "El envío no se pudo procesar. | ", "en"));
+        Assert.Equal("The shipment could not be processed. | The shipment could not be processed.", ImportResultText.Reason(Localizer, "El envío no se pudo procesar. |  | El envío no se pudo procesar. |", "en"));
         Assert.Equal("Row 2 · Weight (kg): Un detalle que nadie tradujo.", ImportResultText.Reason(Localizer, "Fila 2 · weightKg: Un detalle que nadie tradujo.", "en"));
         Assert.Equal("Un motivo viejo sin plantilla.", ImportResultText.Reason(Localizer, "Un motivo viejo sin plantilla.", "en"));
         Assert.Equal("Fila 2 · weightKg: El peso debe ser un número.", ImportResultText.Reason(null, "Fila 2 · weightKg: El peso debe ser un número.", "en"));

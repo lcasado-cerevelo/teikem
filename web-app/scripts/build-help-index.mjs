@@ -72,7 +72,8 @@ export function limpiar(md) {
       .replace(/^#{1,6}\s+/, '')
     out.push(l.trimEnd())
   }
-  return out.join('\n').replace(/\n{3,}/g, '\n\n').trim()
+  // lo que deja quitar varias rutas seguidas, a veces partido en dos líneas: «(, , and\n, whose …)» → «(whose …)»
+  return out.join('\n').replace(/\(\s*(?:[,;]\s*)*(?:(?:and|y)\s*)?[,;]\s*(?=\w)/g, '(').replace(/\n{3,}/g, '\n\n').trim()
 }
 
 function recortar(s) {

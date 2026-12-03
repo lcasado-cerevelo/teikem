@@ -1814,7 +1814,8 @@
       "bodyMax": "Maximum {max} characters."
     },
     "langLabel": "Language",
-    "langHelp": "If you do not change it, the driver takes the company language."
+    "langHelp": "If you do not change it, the driver takes the company language.",
+    "langEditHelp": "The language of the notices the driver receives. If the driver has a linked user, that user's language is used."
   },
   "fleet": {
     "title": "Fleet and maintenance",

@@ -1814,7 +1814,8 @@
       "bodyMax": "Máximo {max} caracteres."
     },
     "langLabel": "Idioma",
-    "langHelp": "Si no lo cambia, el chofer toma el idioma de la compañía."
+    "langHelp": "Si no lo cambia, el chofer toma el idioma de la compañía.",
+    "langEditHelp": "El idioma de los avisos que recibe el chofer. Si tiene un usuario vinculado, manda el idioma de ese usuario."
   },
   "fleet": {
     "title": "Flota y mantenimiento",

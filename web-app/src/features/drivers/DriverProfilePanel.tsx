@@ -127,6 +127,15 @@ export function DriverProfilePanel({ driver }: { driver: DriverDetail }) {
           <Field name="hireDate" label={t('drivers.hireDate')}>
             <DateInput disabled={!editable} />
           </Field>
+          <Field name="preferredLang" label={t('drivers.langLabel')} help={t('drivers.langEditHelp')}>
+            <Select
+              disabled={!editable}
+              options={[
+                { value: 'es', label: t('ui.lang.es') },
+                { value: 'en', label: t('ui.lang.en') },
+              ]}
+            />
+          </Field>
           {canLinkUser && editable ? (
             <Field name="userId" label={t('drivers.user')} help={t('drivers.userHelp')} className="wide">
               <Select options={linkableUsers(users.data, driver.user)} placeholder={t('drivers.noUser')} />

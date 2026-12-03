@@ -14100,7 +14100,7 @@ Es lo esperado: el correo «Su verificación en dos pasos de Teikem fue reinicia
 Es lo esperado: lo toman solo las personas, choferes y clientes que se crean después. Lo que ya existe conserva su idioma.
 
 **¿Cómo cambio el idioma de un chofer que no tiene usuario?**
-Todavía no hay pantalla ni endpoint: solo se da al crearlo (campo **Idioma** de «Nuevo chofer»). Si tiene usuario, manda el idioma de su usuario, que él cambia con su selector.
+Abra su **Ficha del chofer**, cambie el campo **Idioma** y pulse **Guardar cambios** (requiere `fleet.manage`; también `PATCH /api/v1/drivers/{publicId}` con `preferredLang`). Si tiene usuario, manda el idioma de su usuario, que él cambia con su selector.
 
 ## Mensajes bilingües (F3)
 <!-- kemi:staff -->

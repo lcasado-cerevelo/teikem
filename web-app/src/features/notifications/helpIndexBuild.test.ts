@@ -63,6 +63,10 @@ describe('generador en inglés', () => {
     expect(all.some((e) => /Translation notes|Captures pending/i.test(e.c))).toBe(false)
   })
 
+  it('limpiar no deja paréntesis con comas sueltas al quitar varias rutas seguidas', () => {
+    expect(limpiar('Routes (`/api/v1/auth`, `/api/v1/me`, and\n`/api/v1/users`, whose create returns it) are excluded.')).toBe('Routes (whose create returns it) are excluded.')
+  })
+
   it('limpiar quita el formato igual en inglés: código, JSON, endpoints, comentarios y tablas', () => {
     const md = [
       '<!-- kemi:portal -->',

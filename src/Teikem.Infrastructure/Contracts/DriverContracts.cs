@@ -106,7 +106,8 @@ public sealed record DriverDetailDto(
     IReadOnlyList<DriverDeviceDto> Devices,
     DateTime CreatedAtUtc,
     DateTime? UpdatedAtUtc,
-    string RowVersion);
+    string RowVersion,
+    string? PreferredLang = null);
 
 /// <summary>POST /drivers. Code (EmployeeCode) obligatorio e inmutable; UserId exige además admin.users. PreferredLang (2026-12-02): idioma de los
 /// avisos al chofer («es»/«en»; null o vacío = el de la compañía; otro valor → 400).</summary>
@@ -119,7 +120,7 @@ public sealed record DriverCreateRequest(
     int? UserId = null,
     string? PreferredLang = null);
 
-/// <summary>PATCH /drivers/{publicId}: null = sin cambio; Clear* borra. 'code'/'employeeCode' llegan en Extra y responden 400.</summary>
+/// <summary>PATCH /drivers/{publicId}: null = sin cambio; Clear* borra. PreferredLang (2026-12-03): idioma de los avisos al chofer («es»/«en»; otro valor → 400; no se puede borrar: todo chofer tiene idioma). 'code'/'employeeCode' llegan en Extra y responden 400.</summary>
 public sealed record DriverPatchRequest(
     string? FullName = null,
     int? DispatchZoneId = null,
@@ -129,7 +130,8 @@ public sealed record DriverPatchRequest(
     DateOnly? HireDate = null,
     int? UserId = null,
     bool? ClearUser = null,
-    string? RowVersion = null)
+    string? RowVersion = null,
+    string? PreferredLang = null)
 {
     /// <summary>Llaves del JSON que no corresponden a ninguna propiedad (el servicio rechaza las prohibidas con 400).</summary>
     [JsonExtensionData]
