@@ -115,8 +115,12 @@ if (-not (Test-Path $llave)) {
     & $keytool -genkeypair -v -keystore $llave -alias $alias -keyalg RSA -keysize 2048 -validity 10000 -dname 'CN=Teikem Almacen, O=Advance Logistics, C=PR'
     if ($LASTEXITCODE -ne 0 -or -not (Test-Path $llave)) { Fallar 'No se creó la llave.' }
 }
-$seguro = Read-Host 'Contraseña de la llave de firma' -AsSecureString
-$clave = [Runtime.InteropServices.Marshal]::PtrToStringAuto([Runtime.InteropServices.Marshal]::SecureStringToBSTR($seguro))
+# construir-apks-test.ps1 pide la contraseña UNA vez y la pasa a los tres procesos por esta variable (solo vive en esa sesión y se borra al final).
+if ($env:TEIKEM_FIRMA_CLAVE_LOTE) { $clave = $env:TEIKEM_FIRMA_CLAVE_LOTE }
+else {
+    $seguro = Read-Host 'Contraseña de la llave de firma' -AsSecureString
+    $clave = [Runtime.InteropServices.Marshal]::PtrToStringAuto([Runtime.InteropServices.Marshal]::SecureStringToBSTR($seguro))
+}
 $env:TEIKEM_RELEASE_KEYSTORE = $llave
 $env:TEIKEM_RELEASE_KEYSTORE_PASSWORD = $clave
 $env:TEIKEM_RELEASE_KEY_ALIAS = $alias
