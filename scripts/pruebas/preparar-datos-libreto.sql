@@ -3,8 +3,10 @@
 --   docs/pruebas/libreto-solutions-proceso-y-nuevo.md  (sección 1 «Preparación» y anexo H)
 --
 -- ⚠ USUARIOS CON CONTRASEÑA CONOCIDA: SOLO TEST O COPIAS DE DESARROLLO. ESTE SCRIPT JAMÁS SE CORRE EN PRODUCCIÓN.
---   Crea nueve usuarios teikem+prueba-<papel>@cerevelo.com con una contraseña genérica que está escrita en el libreto.
+--   Crea nueve usuarios del personal teikem+prueba-<papel>@cerevelo.com y cuatro usuarios de PORTAL DEL CLIENTE
+--   teikem+prueba-portal-<…>@cerevelo.com, todos con una contraseña genérica que está escrita en el libreto.
 --   Además cambia los correos de TODOS los clientes de la base a teikem+cliente-<nombre>@cerevelo.com.
+--   Es solo para pruebas: JAMÁS en producción.
 --
 -- Orden de uso (lo corre el dueño):
 --   1. Restaurar la base de PRODUCCIÓN sobre la base de pruebas (la local de desarrollo o la de TEST).
@@ -18,15 +20,20 @@
 -- NUNCA en producción: crea usuarios con contraseña conocida y cambia los correos de los clientes.
 --
 -- Idempotente: se puede correr las veces que haga falta; no duplica. Cada corrida RESTABLECE la contraseña genérica,
--- el rol y los permisos extra de los nueve usuarios teikem+prueba-* (solo de esos). Todo va en una transacción.
+-- el rol y los permisos extra de los nueve usuarios teikem+prueba-* del personal y la contraseña, el acceso y el estatus de los
+-- cuatro usuarios de portal teikem+prueba-portal-* (solo de esos). Todo va en una transacción. NO manda ningún correo.
 --
 -- Qué hace, en la compañía «Advance Solutions» (se busca por nombre):
---   A. Módulos del anexo H.2 encendidos.
+--   A. Módulos del anexo H.2 encendidos (más CLIENT_PORTAL, que el portal del cliente necesita).
 --   B. Roles: usa los de la compañía (TenantAdmin, SalesSupervisor, Sales, SalesOffice, WarehouseOperator; si alguno no
 --      está clonado en la compañía, lo clona de la plantilla igual que hace el sistema) y crea los tres roles
 --      «PRUEBA Consulta», «PRUEBA Editor de clientes» y «PRUEBA Solo avisos» con sus permisos exactos.
---   C. Los nueve usuarios de prueba (H.3), sin MFA, activos, miembros solo de Advance Solutions.
+--   C. Los nueve usuarios de prueba (H.3), sin MFA, activos, miembros solo de Advance Solutions. Para la APP MÓVIL del personal
+--      (Advance App) cada uno recibe `mobile.use` y los permisos de las pantallas que el libreto 18 prueba (ver #Req).
 --   D. Los siete clientes PRUEBA-* (H.1) y los dos proveedores PRUEBA-PROVEEDOR (H.2).
+--   P. Cuatro usuarios de PORTAL del cliente (H.5), ya ACTIVOS (sin invitación por correo), con la contraseña genérica y los términos
+--      aceptados. El segundo paso (MFA) y la confirmación de la computadora nueva NO se pueden saltar en el portal: se hacen a mano
+--      la primera vez que entra cada uno (el libreto 17 lo dice; el correo de confirmación lo manda el propio sistema al entrar).
 --   E. Correos de TODOS los clientes de TODAS las compañías → teikem+cliente-<nombre>@cerevelo.com.
 --   F. Informe: usuarios, permisos contra H.3, clientes, proveedores, almacén, IVU, facturación, reglas de aviso.
 -- No crea productos (los crea el libreto 1) ni almacén (se usa el de Advance Solutions).
@@ -47,7 +54,7 @@ BEGIN
 END
 GO
 
-DROP TABLE IF EXISTS #Usuarios, #Req, #No, #Imp, #Eff, #Slug, #CpOwner, #Src, #Map, #UserNew, #Tok;
+DROP TABLE IF EXISTS #Usuarios, #Req, #No, #Imp, #Eff, #Slug, #CpOwner, #Src, #Map, #UserNew, #Tok, #Portal, #PortalAcc;
 
 BEGIN TRY
 BEGIN TRAN;
@@ -88,7 +95,7 @@ DECLARE @HashGenerico NVARCHAR(200) = N'AQAAAAIACSfAAAAAEPtNDwGiq+bS9hT3V/yP7QOj
 -- A. Módulos (H.2)
 -- ---------------------------------------------------------------------------------------------------------------------
 DECLARE @Modulos TABLE (ModuleKey VARCHAR(40) PRIMARY KEY);
-INSERT @Modulos VALUES ('SALES_ORDERS'), ('PURCHASING'), ('BILLING'), ('TAX'), ('CATALOG'), ('WMS_LOTSERIAL'), ('INTEGRATIONS');
+INSERT @Modulos VALUES ('SALES_ORDERS'), ('PURCHASING'), ('BILLING'), ('TAX'), ('CATALOG'), ('WMS_LOTSERIAL'), ('INTEGRATIONS'), ('CLIENT_PORTAL');
 IF EXISTS (SELECT 1 FROM @Modulos m WHERE NOT EXISTS (SELECT 1 FROM dbo.ModuleDefinition d WHERE d.ModuleKey = m.ModuleKey))
     THROW 51003, N'Falta algún módulo del anexo H.2 en ModuleDefinition. ¿Se corrió db-update? No se tocó nada.', 1;
 DECLARE @ModEncendidos INT = 0;
@@ -135,13 +142,23 @@ INSERT #Req (Papel, Code) VALUES
  (N'consulta', N'kardex.view'), (N'consulta', N'sales.view'), (N'consulta', N'clients.read'), (N'consulta', N'purchasing.view'),
  (N'consulta', N'billing.view'), (N'consulta', N'sales.analysis.view'),
  (N'editor-clientes', N'clients.read'), (N'editor-clientes', N'clients.update'), (N'editor-clientes', N'sales.view'),
- (N'solo-avisos', N'notifications.manage');
+ (N'solo-avisos', N'notifications.manage'),
+ -- APP MÓVIL del personal (Advance App, libreto 18): entra quien tiene mobile.use; cada pantalla pide su permiso.
+ --   Pedidos = sales.create (+ sales.view para «Mis pedidos»), Clientes = clients.read, Consignatarios = locations.read,
+ --   Almacén (consulta) = inventory.view, «Pulso del día» = analytics.view y «Necesita tu atención» = pulse.attention.
+ (N'admin', N'mobile.use'),
+ (N'supervisor', N'mobile.use'), (N'supervisor', N'pulse.attention'), (N'supervisor', N'analytics.view'),
+ (N'ventas1', N'mobile.use'), (N'ventas1', N'locations.read'), (N'ventas1', N'inventory.view'),
+ (N'ventas2', N'mobile.use'), (N'ventas2', N'inventory.view'),
+ (N'oficina', N'mobile.use'), (N'oficina', N'sales.create'),
+ (N'almacen', N'mobile.use'), (N'almacen', N'pulse.attention'), (N'almacen', N'analytics.view'),
+ (N'consulta', N'mobile.use');
 
 -- Permisos que cada papel NO debe tener (columna «Lo que NO debe tener» de H.3). Solo se comprueba y se avisa.
 CREATE TABLE #No (Papel NVARCHAR(30) COLLATE DATABASE_DEFAULT NOT NULL, Code NVARCHAR(160) COLLATE DATABASE_DEFAULT NOT NULL, PRIMARY KEY (Papel, Code));
 INSERT #No (Papel, Code) VALUES
  (N'ventas1', N'sales.modify'),
- (N'ventas2', N'sales.price'), (N'ventas2', N'sales.chain'),
+ (N'ventas2', N'sales.price'), (N'ventas2', N'sales.chain'), (N'ventas2', N'locations.read'),
  (N'oficina', N'sales.tax'), (N'oficina', N'sales.modify.approve'), (N'oficina', N'warehouse.reopen-pack'), (N'oficina', N'billing.approve'),
  (N'almacen', N'purchasing.receive'), (N'almacen', N'orders.create'), (N'almacen', N'warehouse.reopen-pack'),
  (N'editor-clientes', N'tax.manage'),
@@ -390,6 +407,91 @@ SELECT @TenantId, p.Name, 1 FROM @Proveedores p
 DECLARE @ProveedoresCreados INT = @@ROWCOUNT;
 
 -- ---------------------------------------------------------------------------------------------------------------------
+-- P. Usuarios de PORTAL del cliente (H.5). Se dejan ya ACTIVOS, como los dejaría aceptar la invitación, pero sin mandar ningún
+--    correo: cuenta de tipo PORTAL (sin UserTenant, igual que PortalUserService.InviteAsync), contraseña genérica, correo
+--    confirmado, sin primer ingreso ni cambio de contraseña, y un PortalUser (compañía + cliente + rol) por cada acceso.
+--    Lo que el script NO puede dejar hecho (lo exige el portal siempre): confirmar la computadora nueva (llega un correo al
+--    entrar) y el segundo paso MFA (se inscribe al primer ingreso). Una cuenta con segundo paso ya inscrito lo conserva.
+--    Cuatro usuarios: FARM 1 (administrador), INT 1 (administrador), solo lectura de FARM 1 y una persona con DOS clientes
+--    (FARM 1 e INT 1, operador). No hay usuario de consignatario: Advance Solutions no tiene entrega ni consignatarios.
+-- ---------------------------------------------------------------------------------------------------------------------
+DECLARE @PsActive INT = (SELECT TOP 1 StatusCodeId FROM dbo.StatusCode WHERE Entity = N'PortalUserStatus' AND InternalCode = N'ACTIVE');
+DECLARE @PsInvited INT = (SELECT TOP 1 StatusCodeId FROM dbo.StatusCode WHERE Entity = N'PortalUserStatus' AND InternalCode = N'INVITED');
+IF @PsActive IS NULL OR @PsInvited IS NULL OR @EtPortalUser IS NULL
+    THROW 51011, N'Falta algún valor de catálogo del portal (PortalUserStatus ACTIVE/INVITED, EntityType PORTAL_USER). Corra db-update antes. No se tocó nada.', 1;
+
+CREATE TABLE #Portal (Orden INT NOT NULL, Email NVARCHAR(256) COLLATE DATABASE_DEFAULT NOT NULL PRIMARY KEY, FullName NVARCHAR(150) COLLATE DATABASE_DEFAULT NOT NULL, UserId INT NULL);
+INSERT #Portal (Orden, Email, FullName) VALUES
+ (1, N'teikem+prueba-portal-farm1@cerevelo.com',        N'PRUEBA Portal FARM 1'),
+ (2, N'teikem+prueba-portal-int1@cerevelo.com',         N'PRUEBA Portal INT 1'),
+ (3, N'teikem+prueba-portal-lectura@cerevelo.com',      N'PRUEBA Portal Lectura FARM 1'),
+ (4, N'teikem+prueba-portal-dos-clientes@cerevelo.com', N'PRUEBA Portal Dos clientes');
+CREATE TABLE #PortalAcc (Email NVARCHAR(256) COLLATE DATABASE_DEFAULT NOT NULL, ClientName NVARCHAR(100) COLLATE DATABASE_DEFAULT NOT NULL, RoleCode NVARCHAR(40) COLLATE DATABASE_DEFAULT NOT NULL,
+                         ClientId INT NULL, RoleId INT NULL, PortalUserId INT NULL, PRIMARY KEY (Email, ClientName));
+INSERT #PortalAcc (Email, ClientName, RoleCode) VALUES
+ (N'teikem+prueba-portal-farm1@cerevelo.com',        N'PRUEBA-FARM 1', N'CLIENT_ADMIN'),
+ (N'teikem+prueba-portal-int1@cerevelo.com',         N'PRUEBA-INT 1',  N'CLIENT_ADMIN'),
+ (N'teikem+prueba-portal-lectura@cerevelo.com',      N'PRUEBA-FARM 1', N'CLIENT_READONLY'),
+ (N'teikem+prueba-portal-dos-clientes@cerevelo.com', N'PRUEBA-FARM 1', N'CLIENT_OPERATOR'),
+ (N'teikem+prueba-portal-dos-clientes@cerevelo.com', N'PRUEBA-INT 1',  N'CLIENT_OPERATOR');
+UPDATE a SET ClientId = c.ClientId, RoleId = r.LookupCodeId
+  FROM #PortalAcc a LEFT JOIN dbo.Client c ON c.TenantId = @TenantId AND c.Name = a.ClientName
+  LEFT JOIN dbo.LookupCode r ON r.Entity = N'PortalRole' AND r.InternalCode = a.RoleCode AND r.TenantId IS NULL;
+IF EXISTS (SELECT 1 FROM #PortalAcc WHERE ClientId IS NULL OR RoleId IS NULL)
+    THROW 51012, N'Falta un cliente PRUEBA-* o un rol de portal (CLIENT_ADMIN/CLIENT_OPERATOR/CLIENT_READONLY). No se tocó nada.', 1;
+
+-- Un correo teikem+prueba-portal-* que ya sea de personal, de servicio o de chofer: se detiene (no se le cambia el tipo a nadie).
+IF EXISTS (SELECT 1 FROM #Portal p JOIN dbo.AspNetUsers a ON a.NormalizedEmail = UPPER(p.Email) OR a.NormalizedUserName = UPPER(p.Email)
+            WHERE ISNULL(a.UserKindLookupId, 0) <> @KindPortal)
+    THROW 51010, N'Uno de los correos teikem+prueba-portal-* ya existe como usuario del personal, de servicio o chofer. Revíselo a mano. No se tocó nada.', 1;
+
+INSERT dbo.AspNetUsers (UserName, NormalizedUserName, Email, NormalizedEmail, EmailConfirmed, PasswordHash, SecurityStamp, ConcurrencyStamp,
+                        PhoneNumberConfirmed, TwoFactorEnabled, LockoutEnabled, AccessFailedCount, FullName, DefaultTenantId, UserKindLookupId,
+                        IsActive, CreatedAtUtc, IsPlatformAdmin, OnboardingRequired, MustChangePassword, EmailVerifiedUtc, LockoutLevel)
+SELECT p.Email, UPPER(p.Email), p.Email, UPPER(p.Email), 1, @HashGenerico, UPPER(REPLACE(CAST(NEWID() AS NVARCHAR(36)), N'-', N'')), CAST(NEWID() AS NVARCHAR(36)),
+       0, 0, 1, 0, p.FullName, @TenantId, @KindPortal, 1, @Ahora, 0, 0, 0, @Ahora, 0
+  FROM #Portal p
+ WHERE NOT EXISTS (SELECT 1 FROM dbo.AspNetUsers a WHERE a.NormalizedEmail = UPPER(p.Email) OR a.NormalizedUserName = UPPER(p.Email));
+DECLARE @PortalCuentasCreadas INT = @@ROWCOUNT;
+UPDATE p SET UserId = a.Id FROM #Portal p JOIN dbo.AspNetUsers a ON a.NormalizedEmail = UPPER(p.Email);
+
+-- Cada corrida los deja igual: contraseña genérica, activos, sin bloqueo, sin primer ingreso, sin cambio de contraseña.
+-- (TwoFactorEnabled y la inscripción del segundo paso NO se tocan: lo que la persona ya inscribió se conserva.)
+UPDATE a SET UserName = p.Email, NormalizedUserName = UPPER(p.Email), Email = p.Email, NormalizedEmail = UPPER(p.Email),
+             FullName = p.FullName, EmailConfirmed = 1, EmailVerifiedUtc = ISNULL(a.EmailVerifiedUtc, @Ahora),
+             PasswordHash = @HashGenerico, PreviousPasswordHash = NULL, TempPasswordExpiresUtc = NULL,
+             PreviousOnboardingRequired = NULL, PreviousMustChangePassword = NULL,
+             SecurityStamp = CASE WHEN ISNULL(a.PasswordHash, N'') = @HashGenerico THEN a.SecurityStamp ELSE UPPER(REPLACE(CAST(NEWID() AS NVARCHAR(36)), N'-', N'')) END,
+             LockoutEnabled = 1, LockoutEnd = NULL, AccessFailedCount = 0, LockoutLevel = 0, LockoutLevelAtUtc = NULL,
+             IsActive = 1, IsPlatformAdmin = 0, OnboardingRequired = 0, MustChangePassword = 0,
+             DefaultTenantId = @TenantId, UserKindLookupId = @KindPortal
+  FROM dbo.AspNetUsers a JOIN #Portal p ON p.UserId = a.Id;
+-- Una cuenta de portal nunca lleva membresía de personal (UserTenant): si alguien se la dio a mano, se avisa en el informe.
+
+-- Un acceso (PortalUser) por cliente: ACTIVO, con su rol, sin consignatario (LocationId NULL)
+INSERT dbo.PortalUser (TenantId, ClientId, UserId, Email, FullName, RoleLookupId, StatusCodeId, IsActive, LocationId)
+SELECT @TenantId, a.ClientId, p.UserId, p.Email, p.FullName, a.RoleId, @PsActive, 1, NULL
+  FROM #PortalAcc a JOIN #Portal p ON p.Email = a.Email
+ WHERE NOT EXISTS (SELECT 1 FROM dbo.PortalUser x WHERE x.TenantId = @TenantId AND x.ClientId = a.ClientId AND x.Email = a.Email);
+DECLARE @PortalAccesosCreados INT = @@ROWCOUNT;
+UPDATE a SET PortalUserId = x.PortalUserId FROM #PortalAcc a JOIN dbo.PortalUser x ON x.TenantId = @TenantId AND x.ClientId = a.ClientId AND x.Email = a.Email;
+-- historial de estatus como lo escribe StatusService: sin estatus → INVITED → ACTIVE (solo a los accesos que no lo tienen); y los que no están ACTIVOS pasan a ACTIVO
+INSERT dbo.EntityStatusHistory (TenantId, EntityTypeLookupId, EntityId, FromStatusCodeId, ToStatusCodeId, Comment, ChangedAtUtc, ChangedBy)
+SELECT @TenantId, @EtPortalUser, a.PortalUserId, NULL, @PsInvited, N'Script de datos de prueba', @Ahora, @AdminPruebaId FROM #PortalAcc a
+ WHERE NOT EXISTS (SELECT 1 FROM dbo.EntityStatusHistory h WHERE h.TenantId = @TenantId AND h.EntityTypeLookupId = @EtPortalUser AND h.EntityId = a.PortalUserId);
+INSERT dbo.EntityStatusHistory (TenantId, EntityTypeLookupId, EntityId, FromStatusCodeId, ToStatusCodeId, Comment, ChangedAtUtc, ChangedBy)
+SELECT @TenantId, @EtPortalUser, x.PortalUserId, x.StatusCodeId, @PsActive, N'Script de datos de prueba', DATEADD(MILLISECOND, 1, @Ahora), @AdminPruebaId
+  FROM #PortalAcc a JOIN dbo.PortalUser x ON x.PortalUserId = a.PortalUserId WHERE x.StatusCodeId <> @PsActive OR x.IsActive = 0
+UNION ALL
+SELECT @TenantId, @EtPortalUser, a.PortalUserId, @PsInvited, @PsActive, N'Script de datos de prueba', DATEADD(MILLISECOND, 1, @Ahora), @AdminPruebaId
+  FROM #PortalAcc a JOIN dbo.PortalUser x ON x.PortalUserId = a.PortalUserId
+ WHERE x.StatusCodeId = @PsActive AND x.IsActive = 1
+   AND NOT EXISTS (SELECT 1 FROM dbo.EntityStatusHistory h WHERE h.TenantId = @TenantId AND h.EntityTypeLookupId = @EtPortalUser AND h.EntityId = a.PortalUserId AND h.ToStatusCodeId = @PsActive);
+-- cada corrida los deja con el rol de la tabla, activos y sin consignatario
+UPDATE x SET RoleLookupId = a.RoleId, StatusCodeId = @PsActive, IsActive = 1, LocationId = NULL, FullName = p.FullName, UserId = p.UserId
+  FROM dbo.PortalUser x JOIN #PortalAcc a ON a.PortalUserId = x.PortalUserId JOIN #Portal p ON p.Email = a.Email;
+
+-- ---------------------------------------------------------------------------------------------------------------------
 -- E. Correos de TODOS los clientes (todas las compañías) → teikem+cliente-<nombre>@cerevelo.com
 --    <nombre> = nombre del cliente en minúsculas, sin acentos, solo letras, números y guiones. Si el cliente tiene varios
 --    correos: -2, -3…; si dos clientes dan el mismo resultado: se agrega el id del cliente. Lo que ya termina en
@@ -607,14 +709,15 @@ PRINT N'Tasa de IVU: ' + CASE WHEN @IvuCreada = 1 THEN N'se creó «IVU» (10.5 
 -- ---------------------------------------------------------------------------------------------------------------------
 -- L. Términos de uso aceptados por los usuarios de prueba (si no, el API responde 403 «legal_acceptance_required» a todo
 --    hasta que cada uno los acepte en pantalla). Se deja aceptada la versión vigente: la más reciente que ya aceptó alguien
---    en esta base (si nadie ha aceptado ninguna, 2026-10-21.1). Solo para los usuarios teikem+prueba-*.
+--    en esta base (si nadie ha aceptado ninguna, 2026-10-21.1). Solo para los usuarios teikem+prueba-* (personal y portal).
 -- ---------------------------------------------------------------------------------------------------------------------
 DECLARE @VerLegal NVARCHAR(40) = ISNULL((SELECT TOP 1 Version FROM dbo.LegalAcceptance ORDER BY AcceptedAtUtc DESC), N'2026-10-21.1');
 INSERT dbo.LegalAcceptance (UserId, Version, Lang, IpAddress, UserAgent, AcceptedAtUtc)
-SELECT u.UserId, @VerLegal, N'es', NULL, N'script de datos de prueba', @Ahora FROM #Usuarios u
- WHERE NOT EXISTS (SELECT 1 FROM dbo.LegalAcceptance l WHERE l.UserId = u.UserId AND l.Version = @VerLegal);
-DECLARE @NUsuariosLegal INT = (SELECT COUNT(*) FROM #Usuarios);
-PRINT N'Términos de uso: aceptados (versión ' + @VerLegal + N') para ' + CAST(@NUsuariosLegal AS NVARCHAR(12)) + N' usuarios de prueba.';
+SELECT x.UserId, @VerLegal, N'es', NULL, N'script de datos de prueba', @Ahora
+  FROM (SELECT UserId FROM #Usuarios UNION SELECT UserId FROM #Portal) x
+ WHERE NOT EXISTS (SELECT 1 FROM dbo.LegalAcceptance l WHERE l.UserId = x.UserId AND l.Version = @VerLegal);
+DECLARE @NUsuariosLegal INT = (SELECT COUNT(*) FROM #Usuarios) + (SELECT COUNT(*) FROM #Portal);
+PRINT N'Términos de uso: aceptados (versión ' + @VerLegal + N') para ' + CAST(@NUsuariosLegal AS NVARCHAR(12)) + N' usuarios de prueba (personal y portal).';
 
 COMMIT;
 
@@ -623,11 +726,12 @@ COMMIT;
 -- ---------------------------------------------------------------------------------------------------------------------
 PRINT N'';
 PRINT N'=== preparar-datos-libreto: LISTO en la base ' + DB_NAME() + N' (compañía Advance Solutions, TenantId ' + CAST(@TenantId AS NVARCHAR(12)) + N') ===';
-PRINT N'Usuarios de prueba: ' + CAST(@UsuariosCreados AS NVARCHAR(12)) + N' creados, ' + CAST(9 - @UsuariosCreados AS NVARCHAR(12)) + N' ya existían (contraseña genérica restablecida en los 9).';
+PRINT N'Usuarios de prueba del personal: ' + CAST(@UsuariosCreados AS NVARCHAR(12)) + N' creados, ' + CAST(9 - @UsuariosCreados AS NVARCHAR(12)) + N' ya existían (contraseña genérica restablecida en los 9).';
+PRINT N'Usuarios de prueba del PORTAL: ' + CAST(@PortalCuentasCreadas AS NVARCHAR(12)) + N' cuentas creadas, ' + CAST(4 - @PortalCuentasCreadas AS NVARCHAR(12)) + N' ya existían; ' + CAST(@PortalAccesosCreados AS NVARCHAR(12)) + N' accesos (cliente + rol) creados de 5 (contraseña genérica restablecida en los 4).';
 PRINT N'Roles: ' + CAST(@RolesClonados AS NVARCHAR(12)) + N' clonados de plantilla, ' + CAST(@RolesPruebaCreados AS NVARCHAR(12)) + N' roles PRUEBA creados (de 3).';
 PRINT N'Clientes PRUEBA-*: ' + CAST(@ClientesCreados AS NVARCHAR(12)) + N' creados, ' + CAST(7 - @ClientesCreados AS NVARCHAR(12)) + N' ya existían.';
 PRINT N'Proveedores PRUEBA-*: ' + CAST(@ProveedoresCreados AS NVARCHAR(12)) + N' creados, ' + CAST(2 - @ProveedoresCreados AS NVARCHAR(12)) + N' ya existían.';
-PRINT N'Módulos encendidos en esta corrida: ' + CAST(@ModEncendidos AS NVARCHAR(12)) + N' (de 7 del anexo H.2).';
+PRINT N'Módulos encendidos en esta corrida: ' + CAST(@ModEncendidos AS NVARCHAR(12)) + N' (de 8: los 7 del anexo H.2 y CLIENT_PORTAL).';
 PRINT N'Correos de clientes cambiados a teikem+cliente-…@cerevelo.com en esta corrida:';
 PRINT N'   puntos de contacto (cliente, contactos, direcciones, portal): ' + CAST(@cCp AS NVARCHAR(12));
 PRINT N'   accesos al portal (PortalUser.Email):                         ' + CAST(@cPortal AS NVARCHAR(12));
@@ -708,6 +812,25 @@ SELECT s.Name AS Proveedor, CASE WHEN s.IsActive = 1 THEN N'activo' ELSE N'INACT
 
 SELECT m.ModuleKey AS [Módulo], CASE WHEN tm.IsEnabled = 1 THEN N'encendido' ELSE N'APAGADO' END AS Estado
   FROM @Modulos m LEFT JOIN dbo.TenantModule tm ON tm.TenantId = @TenantId AND tm.ModuleKey = m.ModuleKey ORDER BY m.ModuleKey;
+
+-- Usuarios del portal del cliente (H.5)
+SELECT p.Orden AS [#], p.Email AS Correo, p.FullName AS Nombre, c.Name AS Cliente, r.InternalCode AS [Rol de portal], s.InternalCode AS Estatus,
+       CASE WHEN EXISTS (SELECT 1 FROM dbo.UserMfaFactor f WHERE f.UserId = p.UserId AND f.IsActive = 1) THEN N'ya inscrito' ELSE N'se inscribe al entrar' END AS [Segundo paso (MFA)],
+       CASE WHEN EXISTS (SELECT 1 FROM dbo.UserTenant ut WHERE ut.UserId = p.UserId) THEN N'OJO: tiene membresía de personal' ELSE N'—' END AS [Observación]
+  FROM #Portal p JOIN #PortalAcc a ON a.Email = p.Email JOIN dbo.PortalUser x ON x.PortalUserId = a.PortalUserId
+  JOIN dbo.Client c ON c.ClientId = x.ClientId JOIN dbo.LookupCode r ON r.LookupCodeId = x.RoleLookupId JOIN dbo.StatusCode s ON s.StatusCodeId = x.StatusCodeId
+ ORDER BY p.Orden, c.Name;
+
+-- App móvil del personal (Advance App, libreto 18): qué puerta ve cada usuario según sus permisos efectivos
+SELECT u.Orden AS [#], u.Papel,
+       CASE WHEN EXISTS (SELECT 1 FROM #Eff e WHERE e.Papel = u.Papel AND e.Code = N'mobile.use') THEN N'SÍ' ELSE N'NO ENTRA' END AS [Entra (mobile.use)],
+       CASE WHEN EXISTS (SELECT 1 FROM #Eff e WHERE e.Papel = u.Papel AND e.Code = N'sales.create') THEN N'Pedidos' ELSE N'—' END AS Pedidos,
+       CASE WHEN EXISTS (SELECT 1 FROM #Eff e WHERE e.Papel = u.Papel AND e.Code = N'clients.read') THEN N'Clientes' ELSE N'—' END AS Clientes,
+       CASE WHEN EXISTS (SELECT 1 FROM #Eff e WHERE e.Papel = u.Papel AND e.Code = N'locations.read') THEN N'Consignatarios' ELSE N'—' END AS Consignatarios,
+       CASE WHEN EXISTS (SELECT 1 FROM #Eff e WHERE e.Papel = u.Papel AND e.Code = N'inventory.view') THEN N'Almacén' ELSE N'—' END AS [Almacén (consulta)],
+       CASE WHEN EXISTS (SELECT 1 FROM #Eff e WHERE e.Papel = u.Papel AND e.Code = N'analytics.view') THEN N'Pulso' ELSE N'—' END AS [Pulso del día],
+       CASE WHEN EXISTS (SELECT 1 FROM #Eff e WHERE e.Papel = u.Papel AND e.Code = N'pulse.attention') THEN N'Atención' ELSE N'—' END AS [Necesita tu atención]
+  FROM #Usuarios u ORDER BY u.Orden;
 
 END TRY
 BEGIN CATCH
