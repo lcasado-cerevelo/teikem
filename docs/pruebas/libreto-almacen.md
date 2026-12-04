@@ -1,9 +1,9 @@
 # Libreto de pruebas manuales — Almacén
 
 **Para quién es:** cualquier persona que vaya a probar el almacén de Teikem, aunque no haya visto el sistema antes.
-**Qué cubre:** avisos de llegada y de salida, recibir (web y aparato móvil), recibir por partes y acomodar, recibir varios avisos juntos, **asignar y reasignar tareas entre varios operadores**, despachar (web y aparato) y recolección y empaque.
+**Qué cubre:** avisos de llegada y de salida, recibir (web y aparato móvil), recibir por partes y acomodar, recibir varios avisos juntos, **asignar y reasignar tareas entre varios operadores**, despachar (web y aparato), recolección y empaque, y —libretos 13 a 19— **consultar existencias, transferir, ajustar, daños, despacho manual, recolectar y empacar en el aparato y conteo cíclico**, cada uno probado **en la web y en el aparato**. La **«Matriz de cobertura web ↔ aparato»** (antes del anexo A) dice, función por función, dónde se prueba y qué existe en una sola plataforma y por qué.
 **Dónde se prueba:** en el ambiente de **pruebas** (`https://test.advancelogisticspr.com`) o en staging. **Nunca en producción**: estos libretos crean, reciben y despachan mercancía de verdad.
-**Fecha del libreto:** 2026-10-22 (usuarios de prueba y script de datos: 2026-12-01; libreto 12 de numeración: 2026-12-02). Los nombres de pantallas y botones salen del código y del manual de esa fecha; si en pantalla ves otro texto, anótalo como hallazgo (anexo C).
+**Fecha del libreto:** 2026-10-22 (usuarios de prueba y script de datos: 2026-12-01; libreto 12 de numeración: 2026-12-02; libretos 13 a 19 y matriz de cobertura web ↔ aparato: 2026-12-04). Los nombres de pantallas y botones salen del código y del manual de esa fecha; si en pantalla ves otro texto, anótalo como hallazgo (anexo C).
 
 ---
 
@@ -41,6 +41,13 @@
 | 10 | Despachar | Aparato | Un aviso, parcial, varios juntos, sin documento |
 | 11 | Recolección y empaque | Web | Recolectar, empacar, eliminar, recolectar juntos |
 | 12 | Numeración de documentos | Web | Patrón de avisos de llegada y de EMP con fecha, errores, siguiente número, restablecer, formato propio del cliente con `{consignee}`, factura del cliente `FCL-` |
+| 13 | Consultar existencias y posiciones | Web y aparato | La misma existencia en Saldos / Posiciones y en Consultar |
+| 14 | Transferir entre posiciones | Web y aparato | Transferir (web), Consultar → Mover (aparato), errores, el mismo movimiento en las dos |
+| 15 | Ajustar la cantidad de una posición | Web y aparato | Subir y bajar con motivo y nota obligatoria; el mosaico Ajustar solo del Supervisor |
+| 16 | Daños | Web y aparato | Reportar (aparato y web), cuarentena, recuperar y dar salida (solo web) |
+| 17 | Despacho manual sin documento | Web y aparato | Motivo obligatorio, DMA-, filtro «Solo manuales», eliminar |
+| 18 | Recolectar y empacar con el aparato | Aparato y web | Gemelo del libreto 11: Empacar crea el envío; permisos |
+| 19 | Conteo cíclico | Web y aparato | Crear en la web, contar en el aparato, confirmar en la web, «lo cambiado», por producto |
 
 ---
 
@@ -71,7 +78,7 @@ sqlcmd -S "localhost,1433" -E -C -f 65001 -b -d Teikem -i scripts\pruebas\prepar
 | PIN del aparato | Supervisor, Operador 1 y Operador 2 usan **el mismo PIN genérico**: `2846`. Ya está puesto por el script; no hay que definirlo en **Mi cuenta**. |
 | Roles | Los dos roles `PRUEBA` los crea el script con los permisos de la sección 1.2. Los roles reales de la compañía **no se tocan**. |
 | Aparatos | Idealmente **dos aparatos** (uno por operador); si solo hay uno, se alternan cerrando sesión y entrando con el otro nombre (el aparato se bloquea con **Bloquear**). |
-| Almacén | **ALM-DEPOT** (Advance Depot): modo de recepción **con acomodo**, con una posición de recepción en una zona de staging: **R1**. |
+| Almacén | **ALM-DEPOT** (Advance Depot): modo de recepción **con acomodo**, con una posición de recepción en una zona de staging: **R1**. El script de datos agrega las posiciones vacías **PRUEBA-B2** y **PRUEBA-B3** (zona «PRUEBA») y, si el almacén no tuviera ninguna de cuarentena, **PRUEBA-Q1** (zona «PRUEBA-Q»), que usan los libretos 13 a 19. |
 | Cliente dueño de la mercancía | **AxisCare** (el mismo que aparece en los recibos de Advance Depot). Si tu base de pruebas no lo tiene, usa cualquier cliente con tres productos y anótalo en 1.3. |
 
 > Estos usuarios y su contraseña conocida existen **solo** en bases de prueba. Las contraseñas y los PIN reales nunca se anotan en un libreto.
@@ -171,6 +178,11 @@ Todos deben ser **del mismo cliente dueño** y **sin lote ni serie** (si tienen,
 | NL0, G1 a G4 | Libreto 12: siguiente aviso antes del cambio y avisos con el patrón nuevo (G1 a G3) y ya restablecido (G4) | LLE-_____ ×5 |
 | G5 | Libreto 12: recolección con `EMP-{yy}{MM}{dd}-###` | EMP-_____ |
 | G6, G6F | Libreto 12: envío con el formato propio del cliente y su factura del cliente | _____ · FCL-_____ |
+| B1, B3 | Libretos 13 a 15 y 19: posición con más P1 (B1) y posición donde está P3 (B3) | _____ · _____ |
+| D1, D2, D3 | Libreto 16: daños | DAN-_____ ×3 |
+| DM1, DM2 | Libreto 17: despachos manuales | DMA-_____ ×2 |
+| E4 | Libreto 18: recolección empacada desde el aparato | EMP-_____ |
+| C1 | Libreto 19: conteo creado en la web | CC-_____ |
 
 ---
 
@@ -629,6 +641,219 @@ El resto lo hace el **Operador 1** en la web.
 | 12.26 | **[Administrador]** Vuelve al panel «Numeración» de AxisCare, **vacía** «Número de envío» y guarda. Luego abre **Sistema → Ajustes de la compañía → «Numeración» → grupo Transporte** (si el módulo de transporte está encendido). | — | El campo vuelve a decir «Usa el patrón de la compañía: ORD-#####» (con el consecutivo que seguía). En Transporte: **«Número de envío»** («De fábrica: ORD-##### · admite {consignee}») y **«Factura del cliente (del envío)»** («De fábrica: FCL-##### · admite {consignee}»); en «Siguiente número» ambos dicen **«Por cliente: cada cliente lleva su cuenta.»** y **no se pueden editar**. Los envíos ya creados (G6) conservan su número. | |
 | 12.27 | **[Administrador]** **Revisión de idioma, tema y ancho:** inglés, oscuro y 360 px en la pestaña «Numeración» y en el panel del cliente. | — | Inglés: «Numbering», «Document, Pattern, Example, Restart the sequence, Next number, Actions», «Factory: LLE-#####», «Custom», «Restore»; en el cliente «Shipment number», «Client invoice», «Package number», «Accepted wildcards:». Los mensajes de error del servidor siguen en español (por diseño). 360 px: tarjetas, **sin scroll horizontal**. | |
 
+## Libreto 13 — Consultar existencias y posiciones (web y aparato)
+
+**Objetivo:** comprobar que **la misma existencia se ve igual** en la web y en el aparato: por producto (saldo por posición) y por posición (qué hay en ella), con lo que sale de «Sincronizar ahora» y sin señal.
+**Pantallas:** web **Almacén → Kárdex de movimientos → pestaña Saldos** y **Almacén → Posiciones**; aparato **Consultar**.
+**Requisito:** haber hecho los libretos 2 a 8 (hay P1, P2 y P3 acomodados) y haber corrido el script de datos (existen las posiciones **PRUEBA-B2** y **PRUEBA-B3**, vacías).
+**Quién:** Supervisor (web) y Operador 1 (aparato; ve las cantidades porque su rol tiene `warehouse.count`).
+
+| # | Qué haces | Datos | Resultado esperado | ✔/✘ |
+|---|---|---|---|---|
+| 13.1 | **[Supervisor]** En la web, **Almacén → Kárdex de movimientos → Saldos**. Filtra por **Producto** = P1. | P1 | Una fila por posición con columnas **Posición, En mano, Reservado, Disponible**. **Anota B1** = la posición con más P1 y sus tres cantidades (**En mano B1**, **Reservado B1**, **Disponible B1**). | |
+| 13.2 | **[Supervisor]** **Almacén → Posiciones**: ubica la fila de B1. | B1 | En las columnas «Cantidad» y «Producto» sale P1 con la misma cantidad **En mano** de 13.1. En una posición con **varios** productos (por ejemplo `PRUEBA-B2` después del libreto 14) la columna dice «N productos» y ese enlace abre la ventana «Productos en {posición}» con SKU, Producto, Lote, En mano y Disponible. Una posición sin existencia sale «Vacía». | |
+| 13.3 | **[Operador 1]** En el aparato toca **Sincronizar ahora** y luego **Consultar**. Toca **⌨**, escribe el SKU de P1 y **Aceptar**. | SKU de P1 | Título «Saldo por posición». Una fila por posición con **En mano** y **Disponible**; las cifras de B1 coinciden con 13.1. Abajo se ve «Al día». | |
+| 13.4 | **[Operador 1]** Toca **Volver**, **Consultar** otra vez y escribe el código de **B1**. | B1 | Título «Qué hay en {B1}» con «N producto(s) en esta posición» y P1 con sus cantidades iguales a 13.2. | |
+| 13.5 | **[Operador 1]** En «Buscar producto o lote» escribe un texto que no exista (por ejemplo `ZZZ`). | `ZZZ` | «Ningún producto coincide con «ZZZ».» | |
+| 13.6 | **[Operador 1]** Consulta una posición **vacía**: `PRUEBA-B2`. | PRUEBA-B2 | «No hay productos en esta posición.» (en la web, **Almacén → Posiciones** la muestra «Vacía»; si abres sus productos: «Esta posición no tiene existencia ahora.») | |
+| 13.7 | **[Operador 1]** Consulta un código que no existe. | `NOEXISTE-99` | «No hay un producto ni una posición con ese código.» | |
+| 13.8 | **[Operador 1]** *(solo con aparato físico)* Pon el aparato en **modo avión** y consulta P1 otra vez. Quita el modo avión. | — | Sale la nota «Sin conexión o con señal débil: se muestran los datos del aparato.» con la hora de los datos («Datos del aparato de las {hora} (hace {n} min)»). | |
+| 13.9 | **[Supervisor]** Después de los libretos 14 y 15, vuelve a repetir 13.1 y 13.3. | — | Web y aparato siguen coincidiendo con los movimientos nuevos (el aparato tras **Sincronizar ahora**). | |
+
+---
+
+## Libreto 14 — Transferir entre posiciones (web y aparato)
+
+**Objetivo:** mover mercancía de una posición a otra **dentro del mismo almacén**, una vez desde la web y otra desde el aparato, y ver el mismo movimiento en las dos.
+**Pantallas:** web **Almacén → Transferencias y ajustes → pestaña Transferencias → Transferir** (permiso `inventory.adjust`); aparato **Consultar → posición → Mover** (permiso `warehouse.transfer`, que el rol «PRUEBA Operador de almacén» sí trae).
+**Datos:** producto **P1**, origen **B1** (libreto 13), destino **PRUEBA-B2** (vacía). Al final P1 queda como estaba (se mueve y se regresa).
+**Quién:** Operador 1 (web y aparato).
+
+### 14A. En la web
+
+| # | Qué haces | Datos | Resultado esperado | ✔/✘ |
+|---|---|---|---|---|
+| 14.1 | **[Operador 1]** En la web, **Almacén → Transferencias y ajustes**. | — | Título «Transferencias y ajustes», pestañas «Ajustes» y «Transferencias» y los botones **Ajustar** y **Transferir**. | |
+| 14.2 | **[Operador 1]** Pestaña **Transferencias** → **Transferir**. | — | Ventana «Transferencia de inventario» con, en este orden, Almacén de origen, Posición de origen, **Ítem** (el producto y lote que hay en esa posición; se busca por SKU, nombre o lote), Almacén de destino, Posición de destino, Cantidad y Notas. | |
+| 14.3 | **[Operador 1]** Pulsa **Transferir** con todo vacío. | — | Bajo cada campo: «Seleccione el almacén de origen.», «Seleccione la posición de origen.», «Elija el ítem a transferir.», «Seleccione el almacén de destino.», «Seleccione la posición de destino.» y «La cantidad debe ser mayor que cero.» No se guarda. | |
+| 14.4 | **[Operador 1]** Origen **ALM-DEPOT / B1**, ítem **P1**, destino **ALM-DEPOT / B1** (la misma), cantidad **2**. | misma posición | «El origen y el destino no pueden ser la misma posición.» (si el formulario lo dejara pasar, el servidor responde 400 «La posición de origen y la de destino son la misma.») | |
+| 14.5 | **[Operador 1]** Cambia el destino a **PRUEBA-B2** y la cantidad a una mayor que lo disponible (**Disponible B1** + 1). | cantidad = Disponible B1 + 1 | «No puede transferir más de lo disponible en la posición ({qty}).» (el servidor, si llegara: 409 «Inventario insuficiente de {sku} en {posición}: disponible …, solicitado ….») | |
+| 14.6 | **[Operador 1]** Cantidad **2**. **Transferir**. | 2 | «Transferencia registrada.» La fila nueva sale en la pestaña **Transferencias** (origen B1, destino PRUEBA-B2, 2). | |
+| 14.7 | **[Supervisor]** **Kárdex de movimientos → Saldos**, producto P1. | — | B1 bajó en 2 y **PRUEBA-B2** tiene 2 (En mano y Disponible). El total de P1 no cambió. | |
+
+### 14B. En el aparato
+
+| # | Qué haces | Datos | Resultado esperado | ✔/✘ |
+|---|---|---|---|---|
+| 14.8 | **[Operador 1]** En el aparato, **Sincronizar ahora** → **Consultar** → escribe `PRUEBA-B2`. | PRUEBA-B2 | «Qué hay en PRUEBA-B2»: P1 con 2, y en la fila el botón **Mover**. | |
+| 14.9 | **[Operador 1]** Toca **Mover**. | — | Pantalla «Transferir» con «Origen: PRUEBA-B2», el producto ya elegido y «Se puede mover: 2». | |
+| 14.10 | **[Operador 1]** Escribe cantidad **3** (más de lo que hay). | 3 | «Solo se pueden mover 2 (lo reservado no se mueve).» | |
+| 14.11 | **[Operador 1]** Cantidad **1** → **Siguiente**. Escanea (⌨) la posición de destino **PRUEBA-B2** (la misma). | 1 · PRUEBA-B2 | «El destino es la misma posición de origen.» | |
+| 14.12 | **[Operador 1]** Escanea el destino **B1**. | B1 | Resumen «Mover 1 de {SKU de P1} de PRUEBA-B2 a B1» y el botón **Transferir**. | |
+| 14.13 | **[Operador 1]** Toca **Transferir**. | — | Vuelve a Consultar; el movimiento se guarda en el aparato y se envía solo («Guardado en el aparato. Se envía solo en cuanto haya señal.»). **Sincronizar ahora**. Si el servidor lo rechazara saldría «El servidor no aceptó la operación». | |
+| 14.14 | **[Operador 1]** Desde la web (**Transferencias y ajustes → Transferencias**) mira la lista. | — | Aparecen las dos transferencias: la de 14.6 (B1 → PRUEBA-B2, 2) y la del aparato (PRUEBA-B2 → B1, 1), esta última con el usuario **PRUEBA Operador 1**. | |
+| 14.15 | **[Operador 1]** Deja P1 como estaba: en el aparato **Consultar → PRUEBA-B2 → Mover** el 1 que queda a B1. | 1 | Al sincronizar, PRUEBA-B2 queda vacía otra vez y B1 tiene lo de 13.1. | |
+| 14.16 | **[Operador 1]** *(lo que el aparato no deja)* **Consultar** una posición de **cuarentena** (por ejemplo `PRUEBA-Q1`). Luego, desde otra posición con P1, **Mover** y elige como destino esa posición de cuarentena. | PRUEBA-Q1 | Las filas de una posición de cuarentena **no** traen el botón **Mover**. Al mandar el movimiento hacia ella, el servidor lo rechaza (422): «La posición {bin} es de cuarentena, en renta o de cross-dock: no se transfiere desde aquí (use Daño, Rentas o Cross-dock).» y el aparato muestra «El servidor no aceptó la operación» (la transferencia se deshace en el aparato). | |
+
+---
+
+## Libreto 15 — Ajustar la cantidad de una posición (web y aparato)
+
+**Objetivo:** corregir la existencia de una posición con **motivo y nota obligatoria**, desde la web (`inventory.adjust`) y desde el aparato (`warehouse.adjust`, solo el Supervisor), y ver el mismo ajuste en el Kárdex.
+**Pantallas:** web **Almacén → Transferencias y ajustes → Ajustes → Ajustar**; aparato **Ajustar** (mosaico del menú) o el botón **Ajustar** de una fila de **Consultar**.
+**Datos:** producto **P3** en **B3** = la posición donde está P3 (anótala). El libreto sube y baja las mismas unidades: P3 queda como estaba.
+**Quién:** Operador 1 (web), Supervisor (aparato). El Operador 1 **no** ve el mosaico «Ajustar» ni el botón de la fila (no tiene `warehouse.adjust`).
+
+| # | Qué haces | Datos | Resultado esperado | ✔/✘ |
+|---|---|---|---|---|
+| 15.1 | **[Operador 1]** En el aparato mira el menú y **Consultar** una posición con P3. | — | **No** hay mosaico «Ajustar» y las filas traen **Mover** pero no **Ajustar**. | |
+| 15.2 | **[Operador 1]** En la web, **Transferencias y ajustes → Ajustes → Ajustar**. | — | Ventana «Ajuste de inventario» con, en este orden, **Tipo de ajuste** (Subir / Bajar), Producto, Almacén, Posición, Cantidad, Motivo y Notas (obligatoria). | |
+| 15.3 | **[Operador 1]** Con todo vacío, **Aplicar ajuste**. | — | «Elija si el ajuste sube o baja el inventario.», «Seleccione un producto.», «Seleccione un almacén.», «Seleccione una posición.», «Indique la cantidad del ajuste.», «Seleccione un motivo.» y «Escriba una nota que explique el ajuste.» No se guarda. Llena Producto P3, ALM-DEPOT, posición B3. | |
+| 15.4 | **[Operador 1]** Tipo **Bajar**. Mira la ayuda y el motivo. | — | «Disponible en la posición: {n}». Los motivos que ofrece al bajar son Daño, Pérdida, Vencido, Faltante de compra y Otro (**Encontrado** no sale al bajar). **Defecto conocido (2026-12-04):** la lista ofrece también «Inventario físico», «Armado de kit» y «Desarmado de kit», motivos que asigna el sistema; si eliges uno, el servidor responde 400 «El motivo KIT_ASSEMBLY lo asigna el sistema.» Anótalo en el anexo C (gravedad: molesta). | |
+| 15.5 | **[Operador 1]** Cantidad = disponible + 1. | — | «No puede bajar más de lo disponible en la posición ({qty}).» | |
+| 15.6 | **[Operador 1]** Cantidad **1**, motivo **Pérdida**, **sin nota**, **Aplicar ajuste**. | 1 | «Escriba una nota que explique el ajuste.» | |
+| 15.7 | **[Operador 1]** Nota «Prueba libreto 15». **Aplicar ajuste**. | — | «Ajuste registrado (-1).» La fila aparece en la pestaña **Ajustes**. P3 en B3 bajó en 1. | |
+| 15.8 | **[Supervisor]** En el aparato, **Ajustar** (menú) → escanea B3 → escanea el SKU de P3. | B3 · P3 | Muestra «Posición {B3}», el SKU y «En el sistema: {n} · Disponible: {n}», con los botones **Subir (hay más)** y **Bajar (hay menos)**. | |
+| 15.9 | **[Supervisor]** Toca **Subir (hay más)**, cantidad **1**, motivo **Encontrado**, **sin nota**, **Ajustar**. | 1 | «Escribe una nota que explique el ajuste.» | |
+| 15.10 | **[Supervisor]** Escribe la nota «Prueba libreto 15 aparato» y toca **Ajustar**. | — | Diálogo «¿Ajustar la cantidad?»: «Subir 1 de {SKU} en {B3}: de {n} pasa a {n+1}.» Toca **Ajustar**. Sale «Listo: Subir 1 de {SKU} en {B3}.» y el aparato queda listo para otra posición. **Sincronizar ahora.** | |
+| 15.11 | **[Supervisor]** Prueba bajar de más: otra vez **Bajar**, cantidad = disponible + 1. | — | «Solo se puede bajar hasta {qty} (lo reservado no sale).» | |
+| 15.12 | **[Supervisor]** En la web, **Kárdex de movimientos → Kárdex**, producto P3, tipo Ajuste. | — | Dos movimientos de ajuste: −1 (motivo Pérdida, nota de 15.7, usuario PRUEBA Operador 1) y +1 (motivo Encontrado, nota de 15.10, usuario PRUEBA Supervisor de almacén). El saldo de P3 en B3 es el de antes de empezar. | |
+
+---
+
+## Libreto 16 — Daños (web y aparato)
+
+**Objetivo:** reportar un daño desde el aparato y desde la web, mandarlo a **cuarentena**, y **resolverlo en la web** (dar salida o recuperar). Resolver un daño existe **solo en la web** (por diseño; ver la matriz).
+**Pantallas:** web **Almacén → Productos e inventario → pestaña Daños**; aparato mosaico **Daño** (permiso `warehouse.damage`, que el Operador trae).
+**Requisito:** el almacén tiene una posición de cuarentena (el script de datos crea **PRUEBA-Q1** si faltara). Producto **P2** con existencia en **B2'** (anota la posición donde está P2).
+**Quién:** Operador 1 reporta; Supervisor resuelve. En la web la pestaña **Daños** vive dentro de **Almacén → Productos e inventario** (pestañas Productos, Categorías y Daños).
+
+| # | Qué haces | Datos | Resultado esperado | ✔/✘ |
+|---|---|---|---|---|
+| 16.1 | **[Operador 1]** En el aparato toca **Daño**. | — | «¿Dónde se detectó el daño?» con **Se dañó en el almacén** y **Llegó dañado en un recibo**. | |
+| 16.2 | **[Operador 1]** **Se dañó en el almacén** → escanea la posición de P2 → escanea P2. | posición de P2 · P2 | Pide «Cantidad dañada», «Causa» (Vino así, Accidente en el camino, Accidente en el almacén, Otra) y el destino (**Mandar a cuarentena** o **Dar salida**). | |
+| 16.3 | **[Operador 1]** Cantidad **0** y avanza. | 0 | «Escribe una cantidad mayor que 0.» (si llegara al servidor: 400 «La cantidad dañada debe ser mayor que 0.») | |
+| 16.4 | **[Operador 1]** Cantidad **1**, causa **Accidente en el almacén**, **Mandar a cuarentena**. | 1 | «{DAN-…}: enviado a cuarentena.» (anótalo como **D1**). | |
+| 16.5 | **[Supervisor]** En la web: **Productos e inventario → pestaña Daños**. | — | D1 en la lista: Producto P2, Cantidad 1, Origen «Se dañó en el almacén», Estatus **En cuarentena**, Por **PRUEBA Operador 1**. En P2 la posición de origen bajó 1 y la de cuarentena tiene 1. | |
+| 16.6 | **[Operador 1]** En el aparato, daño que **llegó en un recibo**: **Llegó dañado en un recibo** → número del recibo del libreto 5 (REC-…) → P1 → cantidad 1 → causa **Vino así** → **Dar salida**. | REC de N1 | Primero «¿A dónde va?» («Escoja el destino de lo que sale.»: Tirado, Devuelto al proveedor, Donado, Vendido como saldo): elige **Tirado**. Luego la confirmación «¿Dar salida de una vez?» / «Salen del inventario 1 de {sku}. No se puede deshacer.» Al confirmar: «{DAN-…}: salida registrada.» (anótalo como **D2**; esas unidades nunca entraron como buenas). | |
+| 16.7 | **[Supervisor]** En la web, **Reportar daño**: origen **Se dañó en el almacén**, almacén ALM-DEPOT, producto P2, posición de P2, cantidad **1**, causa **Accidente en el almacén**, **Mandar a cuarentena**, «Posición donde queda» vacía. | 1 | «{DAN-…}: enviado a cuarentena.» (**D3**). Sin cuarentena en el almacén el servidor responde «El almacén no tiene una posición de cuarentena activa; cree una en una zona de tipo Cuarentena.» | |
+| 16.8 | **[Supervisor]** En D1 pulsa **Recuperar** y elige una posición de **guardado** (PRUEBA-B2). | PRUEBA-B2 | «{DAN-…} recuperado.» Estatus **Recuperado**; PRUEBA-B2 tiene 1 de P2. Si eliges la de cuarentena o recepción: «La posición {código} está en una zona {tipo}; lo recuperado vuelve a una posición de guardado.» | |
+| 16.9 | **[Supervisor]** En D3 pulsa **Dar salida** sin elegir destino. | — | «Indique a dónde va lo que sale (tirado, devuelto al proveedor, donado…).» | |
+| 16.10 | **[Supervisor]** Elige destino **Tirado** y confirma. | Tirado | «{DAN-…}: salida registrada.» Estatus **Con salida**. P2 total bajó 1 (único cambio neto de este libreto). | |
+| 16.11 | **[Supervisor]** Intenta resolver otra vez D1 (ya recuperado). | — | No hay botones de resolver; por API: «Solo se resuelve un daño que está en cuarentena.» (422). | |
+
+---
+
+## Libreto 17 — Despacho manual, sin documento (web y aparato)
+
+**Objetivo:** sacar inventario **sin entrega** (muestra, uso interno…) con **motivo obligatorio**, desde el aparato y desde la web, y ver los dos documentos **DMA-** en la misma lista.
+**Requisito:** en **Ajustes de la compañía → Operación**, «El despacho exige documento» en **Libre**. Si exige documento, la web muestra «La compañía exige despachar contra un documento…» con el enlace «Ir a Avisos de salida», y el aparato oculta **Despachar sin documento**: anota «no aplica» y pasa al libreto 18.
+**Pantallas:** web **Almacén → Recolección y empaque** (interruptor «Despacho manual (sin entrega)» en el panel «Recolección»); aparato **Despacho → Despachar sin documento** (permiso `warehouse.issue`; el paso a paso del aparato es el 10D).
+**Datos:** P1 × 1 y P2 × 1. **Efecto neto:** P1 baja 2 (DM1 se queda; DM2 se elimina). **Quién:** Operador 1.
+
+| # | Qué haces | Datos | Resultado esperado | ✔/✘ |
+|---|---|---|---|---|
+| 17.1 | **[Operador 1]** Haz el 10D en el aparato (P1 × 2, motivo **Muestra**). | — | Despacho manual **DMA-…** (anótalo como **DM1**) tras sincronizar. | |
+| 17.2 | **[Operador 1]** En la web, **Almacén → Recolección y empaque**; en el panel «Recolección» elige ALM-DEPOT y enciende **Despacho manual (sin entrega)**. | — | Ayuda «Baja el inventario sin entrega ni empaque: pide un motivo y genera un documento DMA.» Aparecen **Motivo** y **Nota**; el botón dice **Despachar (bajar de inventario)**. | |
+| 17.3 | **[Operador 1]** Línea P2 × **1** y **sin motivo**. **Despachar (bajar de inventario)**. | — | «Indique el motivo del despacho manual.» | |
+| 17.4 | **[Operador 1]** Motivo **Uso interno**, nota «Prueba libreto 17». **Despachar**. | — | «Despacho manual DMA-… registrado.» (**DM2**). En la lista sale con estatus **Despachado** y tipo «Despacho manual · Uso interno»; no tiene botón **Empacar**. | |
+| 17.5 | **[Operador 1]** En la web, vista **Por movimiento** de la lista de recolecciones, filtro **Tipo** = «Despachos manuales». | — | DM1 («Despacho manual · Muestra», P1 ×2, hecho en el aparato) y DM2 («Despacho manual · Uso interno», P2 ×1). Las existencias de P1 y P2 bajaron en 2 y 1. **Defecto conocido (2026-12-04):** la columna «Cliente» dice «Propio» aunque el producto es de AxisCare (la ficha por API sí trae el dueño AxisCare); anótalo en el anexo C (gravedad: texto). | |
+| 17.6 | **[Operador 1]** En el aparato, **Sincronizar ahora** y **Consultar** P2. | — | La existencia de P2 ya refleja el DM2 hecho en la web. | |
+| 17.7 | **[Operador 1]** Elimina **DM2** en la web (icono de eliminar en su fila). | — | Diálogo «Eliminar despacho manual» / «¿Eliminar el despacho manual DMA-…? El inventario vuelve a su posición original.» Al confirmar: «Despacho manual DMA-… eliminado.» P2 vuelve a subir en 1. | |
+| 17.8 | **[Operador 1]** Prueba pasarse: P1 × 99999 en el despacho manual de la web. | 99999 | «Inventario insuficiente de {sku} en {posición o almacén}: disponible …, solicitado 99999.» (409; no se consume número DMA). | |
+
+---
+
+## Libreto 18 — Recolectar y empacar con el aparato (gemelo del libreto 11)
+
+**Objetivo:** hacer en el aparato lo que el libreto 11 hace en la web: recolectar y **empacar** (crea un envío) y verlo en **Recolección y empaque** y **Envíos**.
+**Pantalla:** aparato **Despacho → Despachar sin documento → Empacar**. Exige `warehouse.pick` y `orders.create`: lo hace el **Supervisor** (el Operador 1 no tiene `orders.create`).
+**Requisito:** el despacho no exige documento (libreto 17) y AxisCare tiene su contrato `PRUEBA-TARIFA-…` y al menos un consignatario con dirección (libreto 11).
+**Datos:** P1 × 1.
+
+| # | Qué haces | Datos | Resultado esperado | ✔/✘ |
+|---|---|---|---|---|
+| 18.1 | **[Supervisor]** En el aparato, **Despacho → Despachar sin documento**. Cantidad **1**, escanea P1 y su posición. | P1 × 1 | La línea sale en «Líneas recolectadas». Aparecen **Completar despacho** y **Empacar**. | |
+| 18.2 | **[Supervisor]** Toca **Empacar**. | — | «¿A qué cliente se despacha?» con **Inventario propio** y los clientes. Elige **AxisCare**. | |
+| 18.3 | **[Supervisor]** Elige el consignatario (la lista sale de lo ya sincronizado en el aparato). | uno del directorio | Pide los **Bultos** (por omisión 1) y muestra **Confirmar despacho**. Sin señal: «No se pudo consultar los consignatarios (necesita señal).» | |
+| 18.4 | **[Supervisor]** **Confirmar despacho** y **Sincronizar ahora**. | — | «Despacho enviado a la cola». | |
+| 18.5 | **[Supervisor]** En la web, **Recolección y empaque**. | — | Hay una recolección **EMP-…** nueva (anótala como **E4**) en estatus **Empacada**, con P1 × 1. | |
+| 18.6 | **[Supervisor]** Abre **Envíos** y busca el envío de E4. | — | ORD-… estatus **Sometido**, con su factura **FCL-…**, el consignatario y 1 paquete. | |
+| 18.7 | **[Operador 1]** Repite 18.1 a 18.4 en el aparato con su usuario. | — | Al sincronizar el servidor rechaza el empaque: Sincronización muestra el error «Falta el permiso 'orders.create'.» (403) y no se crea ni recolección ni envío; el inventario no se mueve. | |
+| 18.8 | **[Supervisor]** Deja todo como estaba: elimina E4 en la web (**Eliminar**, libreto 11.13). | — | La mercancía vuelve a su posición; el envío se da de baja. | |
+
+---
+
+## Libreto 19 — Conteo cíclico (web y aparato)
+
+**Objetivo:** abrir un conteo en la web, **contarlo con el aparato**, y **confirmarlo en la web** (el ajuste sale en el Kárdex); y a la inversa: un conteo abierto desde el aparato aparece en la web para revisarlo.
+**Pantallas:** web **Almacén → Conteo cíclico** (permisos `warehouse.count.capture` y `warehouse.count`); aparato **Conteo**.
+**Datos:** posición **B1** con P1 (libreto 13). Se cuenta una unidad **menos** de P1 y se confirma; luego se sube de nuevo con un ajuste para dejar P1 como estaba.
+**Quién:** Supervisor crea y confirma (web); Operador 1 cuenta (aparato).
+
+### 19A. Crear en la web, contar en el aparato, confirmar en la web
+
+| # | Qué haces | Datos | Resultado esperado | ✔/✘ |
+|---|---|---|---|---|
+| 19.1 | **[Supervisor]** Web: **Almacén → Conteo cíclico → Nuevo conteo → Por posiciones**. Almacén ALM-DEPOT, **Posiciones** = B1. **Crear conteo**. | B1 | «Conteo {CC-…} creado con 1 línea(s).» (anótalo como **C1**). Estatus **Pendiente**, «0 de 1 líneas contadas», posición B1. | |
+| 19.2 | **[Supervisor]** Intenta **Confirmar conteo y ajustar** sin contar. | — | El botón está apagado con «Faltan 1 línea(s) por contar.» | |
+| 19.3 | **[Operador 1]** Aparato: **Sincronizar ahora** → **Conteo**. | — | Pantalla «Conteo» con «¿Cómo vas a contar?» (**Por posición** / **Por producto**) y el campo «Escanea la posición a contar». | |
+| 19.4 | **[Operador 1]** Escanea (⌨) la posición **B1** (modo **Por posición**). | B1 | Se **retoma** el conteo que abrió el Supervisor y queda a nombre del Operador 1: «Retomaste el conteo {CC-…} de {B1}: ya llevas 0 de 1 contados.» Sale «Lo que se espera aquí» con P1 y su cantidad (el Operador 1 ve lo esperado porque su rol tiene `warehouse.count`; sin ese permiso el conteo es **a ciegas**: «Conteo a ciegas: no se muestran las cantidades del sistema.»). | |
+| 19.5 | **[Operador 1]** Escanea P1; «Cantidad encontrada» = **Disponible B1 − 1**; **Agregar**. | menos 1 | Sale en «Contado aquí (1)» y la línea muestra «Esperado: {n}». | |
+| 19.6 | **[Operador 1]** Toca **Terminar esta posición**. | — | «Conteo enviado. Puedes contar otra cosa; «Volver» te lleva a Inicio.» **Sincronizar ahora**. | |
+| 19.7 | **[Supervisor]** En la web abre C1 (**Conteo cíclico**, pestaña **Por revisar**). | — | C1 con estatus **Contado**, «1 de 1 líneas contadas», línea P1: **Esperado** n, **Contado** n−1, **Varianza** −1, y «Cuenta: PRUEBA Operador 1». | |
+| 19.8 | **[Supervisor]** Pulsa **Confirmar conteo y ajustar** → confirma. | — | «Conteo {CC-…}: Diferencia, 1 ajuste(s) en el Kárdex.» Estatus **Diferencia**. **Ver los ajustes en el Kárdex** muestra el ajuste −1 de P1 en B1 (tipo Ajuste, motivo «Diferencia de conteo», nota «Conteo {CC-…}»). Si intentas confirmar un conteo con menos de lo reservado: 409 «El conteo de {sku} en {bin} ({contado}) es menor que lo reservado ({reservado}); libere la reserva antes de reconciliar.» | |
+| 19.9 | **[Supervisor]** Con el aparato (libreto 15, **Ajustar → Subir 1, Encontrado**) o la web (Ajustar → Subir) devuelve la unidad. | +1 | P1 en B1 vuelve a la cifra de 13.1. | |
+
+### 19B. Conteo «de lo cambiado» y conteo por producto
+
+| # | Qué haces | Datos | Resultado esperado | ✔/✘ |
+|---|---|---|---|---|
+| 19.10 | **[Supervisor]** Web: **Conteo cíclico → Conteo de lo cambiado**. | — | Ventana «Conteo de lo cambiado» con Almacén, Desde, Hasta, Zonas, «Incluir posiciones vacías» y la **Vista previa** («Ventana: … → …», «{n} movimiento(s) en la ventana», «Se crearán {n} conteo(s), uno por posición, con {lines} línea(s)»). | |
+| 19.11 | **[Supervisor]** Elige ALM-DEPOT, deja la ventana por omisión y pulsa **Crear {n} conteo(s)**. | — | «Se crearon {n} conteo(s) de lo cambiado.» (una por cada posición que tuvo movimientos hoy: las de los libretos 13 a 18). Si lo repites enseguida: 400 «No hubo movimientos en ALM-DEPOT entre {desde} y {hasta}; no hay posiciones que contar.» (o «Las {n} posiciones con cambios ya tienen un conteo pendiente.»). | |
+| 19.12 | **[Operador 1]** Aparato: **Sincronizar ahora** → **Conteo** → escanea la posición de uno de esos conteos (B1). | B1 | Se retoma ese conteo («Retomaste el conteo {CC-…} de {B1}…»). Cuenta lo mismo que dice «Esperado» y **Terminar esta posición**. | |
+| 19.13 | **[Supervisor]** Los conteos de «lo cambiado» que no vas a contar se **eliminan** (para dejar libres las posiciones): en la lista de la web, icono **Eliminar el conteo {CC-…}**. | — | Diálogo «Eliminar conteo»: «¿Eliminar el conteo pendiente {CC-…}? Su tarea de conteo se cancela y la baja queda en la auditoría.» Al confirmar: «Conteo {CC-…} eliminado.» (un conteo ya terminado no se elimina: «Solo se elimina un conteo abierto; este ya se terminó de contar.», 422). El del 19.12 se confirma como en 19.8: estatus **Concordancia** («Conteo {CC-…}: Concordancia, sin ajustes.»). | |
+| 19.14 | **[Operador 1]** Aparato: **Conteo → Por producto**; escanea P3. | P3 | «Escanea los productos uno por uno; todos van al mismo conteo.» Lista las posiciones donde el sistema dice que hay P3, cada una con un espacio para la cantidad (en blanco se toma como 0: «{n} posiciones en blanco se toman como 0.»). | |
+| 19.15 | **[Operador 1]** Escribe en cada posición la misma cifra que el sistema y toca **Confirmar**. | — | El conteo se envía. En la web, **Conteo cíclico → Por revisar** muestra un conteo de origen **Por producto** en estatus **Contado** que el Supervisor confirma: **Concordancia** (sin ajustes). | |
+
+---
+
+## Matriz de cobertura web ↔ aparato
+
+Cada función de almacén, en qué plataforma existe y en qué libreto se prueba. «—» = no existe en esa plataforma (por diseño, con su porqué en la nota). «Pasos» son los de la tabla del libreto.
+
+| Función | Web (libreto) | Aparato (libreto) | Nota |
+|---|---|---|---|
+| Avisos de llegada: crear, editar, cancelar | 1 | — | Solo web: el aparato no crea ni edita avisos, los recibe. |
+| Asignar y «Tomar» avisos de llegada y de salida | 1.10–1.11, 8A–8B, 9.11 | 8B (Tomar) | La web asigna, el aparato toma. |
+| Reasignar | 8C (se comprueba en la web, 8.18) | 8C | Reasignar solo desde el aparato con permiso; en la web es «Asignar». |
+| Recibir completo | 2 | 5 | Pareja completa. |
+| Recibir por partes (tandas) | 3 | 6 | Pareja completa. |
+| Recibir varios juntos (Cargas) | 4 | 7 | Pareja completa. |
+| Acomodar (putaway) | 2.8–2.11, 3.7, 4.11 | 5.13–5.18, 6.7, 7.7, 8F | Pareja completa; 8F reparte entre dos operadores. |
+| Recibo directo a posición | — (anexo D) | — (anexo D) | Necesita un almacén en modo «Directo» (Advance Solutions). |
+| Avisos de salida: crear, cambiar cantidad, cancelar | 9 | — | Solo web: el aparato los despacha, no los crea. |
+| Despachar un aviso de salida | 9.12–9.15 | 10A–10C | Pareja completa. |
+| Recolección y empaque (crea envío) | 11 | 18 | Pareja completa. |
+| Recolectar juntos (recolección maestra) | 11.15–11.18 | 10C | Pareja completa. |
+| Despacho manual sin documento (DMA) | 17 | 10D, 17 | Pareja completa. |
+| Consultar existencias y posiciones | 13 | 13 | Pareja completa. |
+| Transferir entre posiciones | 14A | 14B | Pareja completa. |
+| Ajustar cantidad | 15 | 15 | Web con `inventory.adjust`, aparato con `warehouse.adjust`. |
+| Conteo cíclico | 19 | 19 | La web crea y confirma; el aparato cuenta. |
+| Daños: reportar | 16 | 16 | Pareja completa. |
+| Daños: dar salida y recuperar | 16.8–16.11 | — | Solo web: el aparato reporta; resolver es decisión de un supervisor. |
+| Numeración de documentos | 12 | — | Solo web (configuración de la compañía). |
+| Kits armados y de oferta | — | — | Solo web, sin libreto: se arma y desarma en la ficha del producto; el aparato no tiene kits. Pendiente de un libreto web propio. |
+| Cruce de plataforma (cross-dock) | — | — | Solo web, sin libreto: citas y planes; el aparato no lo usa. Pendiente de un libreto web propio. |
+| Almacenes, zonas y posiciones (alta, cupos, hojas) | 6 (cupo de R1), 13 | — | Solo web: es administración. |
+| Órdenes de venta: despachar en el aparato | — | — | Necesita el módulo de Órdenes de venta; Advance Depot no lo trae. **No probado**, decisión de Luis. |
+| Devoluciones de venta en el aparato | — | — | Necesita el módulo de Órdenes de venta y una devolución autorizada. **No probado.** |
+| Recibir contra orden de compra | — | — | Necesita Compras y `purchasing.receive` (anexo D). **No probado.** |
+| Registrar el aparato, PIN, compañía, almacén, bloquear, sincronizar | 1.4 (código de registro) | 1.4, 8 | El aparato es de uso exclusivo; la web solo crea el código. |
+
+---
+
 ## Anexo A — Estatus que debes ver (referencia rápida)
 
 | Qué | Estatus (en pantalla) | Cuándo |
@@ -689,7 +914,8 @@ El resto lo hace el **Operador 1** en la web.
 - **Recibos contra orden de compra**: exigen el módulo de Compras y el permiso `purchasing.receive`; el rol «Operador de almacén» no los tiene.
 - **Recibo directo a posición** (almacenes de modo «Directo», como Advance Solutions): cada línea lleva su posición destino y no hay tareas de acomodo ni tandas. Si quieres probarlo, usa un almacén en ese modo.
 - **Recibo y despacho exigiendo documento**: en **Ajustes de la compañía → Operación** puedes cambiar «El recibo exige documento» y «El despacho exige documento»; con eso cambian los botones «Recibo ciego» y «Despachar sin documento».
-- **Conteo cíclico, transferencias y ajustes**: otra área del almacén.
+- **Conteo a ciegas** (sin el permiso `warehouse.count`): los dos roles de prueba lo traen, así que el libreto 19 cuenta «informado». Para probar a ciegas hay que darle a un usuario un rol sin `warehouse.count`; en ese caso el aparato avisa «Conteo a ciegas: no se muestran las cantidades del sistema.» y pide recontar si no coincide («No coincide con lo esperado. Vuelve a contar y acepta de nuevo.»).
+- **Productos con lote o serie** en transferencias, ajustes, daños y conteos (el aparato los rechaza con «lleva número de serie: por ahora se hace desde la web»).
 - **Asignación de órdenes de venta y de compra** en el aparato: el libreto 8 usa avisos de llegada y de salida; las órdenes siguen la misma lógica pero no se prueban aquí.
 
 ## Anexo E — Si algo no sale como dice el libreto

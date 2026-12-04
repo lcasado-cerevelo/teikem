@@ -29,7 +29,8 @@
 --      Supervisor, Operador 1 y Operador 2.
 --   C. PIN del aparato para Supervisor, Operador 1 y Operador 2.
 --   D. Informe: usuarios, permisos, almacén, módulo, cliente y producto de la prueba.
--- No crea productos, clientes, almacén ni aparatos.
+--   P. Posiciones vacías PRUEBA-B2 y PRUEBA-B3 (y PRUEBA-Q1 de cuarentena si el almacén no tiene) para los libretos 13 a 19.
+-- No crea productos, clientes, almacén, aparatos ni existencias.
 -- =====================================================================================================================
 SET NOCOUNT ON;
 SET XACT_ABORT ON;
@@ -231,6 +232,46 @@ SELECT u.UserId, @VerLegal, N'es', NULL, N'script de datos de prueba', @Ahora FR
  WHERE NOT EXISTS (SELECT 1 FROM dbo.LegalAcceptance l WHERE l.UserId = u.UserId AND l.Version = @VerLegal);
 DECLARE @NUsuariosLegal INT = (SELECT COUNT(*) FROM #Usuarios);
 PRINT N'Términos de uso: aceptados (versión ' + @VerLegal + N') para ' + CAST(@NUsuariosLegal AS NVARCHAR(12)) + N' usuarios de prueba.';
+
+-- ---------------------------------------------------------------------------------------------------------------------
+-- P. Posiciones de prueba para los libretos 13 a 19 (transferir, ajustar, daños y conteo; docs/pruebas/libreto-almacen.md).
+--    En el almacén ALM-DEPOT: zona «PRUEBA» (tipo Reserva) con las posiciones PRUEBA-B2 y PRUEBA-B3 (vacías, para mover y recuperar mercancía), y,
+--    SOLO si el almacén no tiene ninguna posición de cuarentena activa, la zona «PRUEBA-Q» (tipo Cuarentena) con PRUEBA-Q1 (la que usa el libreto de daños).
+--    No se tocan zonas ni posiciones que ya existan (si PRUEBA-Bn ya está, se deja; si estaba inactiva, se reactiva). No crea existencias.
+-- ---------------------------------------------------------------------------------------------------------------------
+DECLARE @WhPrueba INT = (SELECT TOP 1 WarehouseId FROM dbo.Warehouse WHERE TenantId = @TenantId AND Code = N'ALM-DEPOT' AND IsActive = 1);
+DECLARE @PosCreadas INT = 0;
+IF @WhPrueba IS NOT NULL
+BEGIN
+    DECLARE @ZtReserva INT = (SELECT TOP 1 LookupCodeId FROM dbo.LookupCode WHERE Entity = N'ZoneType' AND InternalCode = N'RESERVE' AND TenantId IS NULL);
+    DECLARE @ZtCuarentena INT = (SELECT TOP 1 LookupCodeId FROM dbo.LookupCode WHERE Entity = N'ZoneType' AND InternalCode = N'QUARANTINE' AND TenantId IS NULL);
+    IF @ZtReserva IS NULL OR @ZtCuarentena IS NULL
+        THROW 52030, N'Falta el tipo de zona RESERVE o QUARANTINE (catálogo ZoneType). Corra db-update antes. No se tocó nada.', 1;
+
+    IF NOT EXISTS (SELECT 1 FROM dbo.WarehouseZone WHERE WarehouseId = @WhPrueba AND Code = N'PRUEBA')
+        INSERT dbo.WarehouseZone (WarehouseId, Code, Name, ZoneTypeLookupId, IsActive) VALUES (@WhPrueba, N'PRUEBA', N'Posiciones de prueba', @ZtReserva, 1);
+    UPDATE dbo.WarehouseZone SET IsActive = 1 WHERE WarehouseId = @WhPrueba AND Code = N'PRUEBA' AND IsActive = 0;
+    DECLARE @ZonaPrueba INT = (SELECT WarehouseZoneId FROM dbo.WarehouseZone WHERE WarehouseId = @WhPrueba AND Code = N'PRUEBA');
+    INSERT dbo.WarehouseBin (WarehouseZoneId, WarehouseId, Code, IsActive)
+    SELECT @ZonaPrueba, @WhPrueba, v.Code, 1 FROM (VALUES (N'PRUEBA-B2'), (N'PRUEBA-B3')) v (Code)
+     WHERE NOT EXISTS (SELECT 1 FROM dbo.WarehouseBin b WHERE b.WarehouseId = @WhPrueba AND b.Code = v.Code AND b.IsRemoved = 0);
+    SET @PosCreadas = @@ROWCOUNT;
+    UPDATE dbo.WarehouseBin SET IsActive = 1 WHERE WarehouseId = @WhPrueba AND Code IN (N'PRUEBA-B2', N'PRUEBA-B3') AND IsRemoved = 0 AND IsActive = 0;
+
+    IF NOT EXISTS (SELECT 1 FROM dbo.WarehouseBin b JOIN dbo.WarehouseZone z ON z.WarehouseZoneId = b.WarehouseZoneId
+                    WHERE b.WarehouseId = @WhPrueba AND b.IsActive = 1 AND z.IsActive = 1 AND z.ZoneTypeLookupId = @ZtCuarentena)
+    BEGIN
+        IF NOT EXISTS (SELECT 1 FROM dbo.WarehouseZone WHERE WarehouseId = @WhPrueba AND Code = N'PRUEBA-Q')
+            INSERT dbo.WarehouseZone (WarehouseId, Code, Name, ZoneTypeLookupId, IsActive) VALUES (@WhPrueba, N'PRUEBA-Q', N'Cuarentena de prueba', @ZtCuarentena, 1);
+        UPDATE dbo.WarehouseZone SET IsActive = 1 WHERE WarehouseId = @WhPrueba AND Code = N'PRUEBA-Q' AND IsActive = 0;
+        INSERT dbo.WarehouseBin (WarehouseZoneId, WarehouseId, Code, IsActive)
+        SELECT z.WarehouseZoneId, @WhPrueba, N'PRUEBA-Q1', 1 FROM dbo.WarehouseZone z WHERE z.WarehouseId = @WhPrueba AND z.Code = N'PRUEBA-Q'
+           AND NOT EXISTS (SELECT 1 FROM dbo.WarehouseBin b WHERE b.WarehouseId = @WhPrueba AND b.Code = N'PRUEBA-Q1' AND b.IsRemoved = 0);
+        SET @PosCreadas = @PosCreadas + @@ROWCOUNT;
+    END
+END
+PRINT N'Posiciones de prueba (PRUEBA-B2, PRUEBA-B3 y, si faltaba cuarentena, PRUEBA-Q1): ' + CAST(@PosCreadas AS NVARCHAR(12)) + N' creadas en esta corrida.'
+    + CASE WHEN @WhPrueba IS NULL THEN N' (no hay almacén ALM-DEPOT activo: no se creó ninguna).' ELSE N'' END;
 
 COMMIT;
 
