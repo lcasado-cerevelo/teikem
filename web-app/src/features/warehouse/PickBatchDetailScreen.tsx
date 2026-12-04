@@ -15,6 +15,7 @@ import { DeletePickBatchDialog } from './DeletePickBatchDialog'
 import { PackModal } from './PackModal'
 import { PickBatchDetailActions, PickBatchDetailBody } from './PickBatchDetailBody'
 import { PickBatchStatusChip } from './PickBatchStatusChip'
+import { batchClientName } from './pickBatchView'
 
 export default function PickBatchDetailScreen() {
   const t = useT()
@@ -54,7 +55,7 @@ export default function PickBatchDetailScreen() {
                 <Chip tone="fail">{t('warehouse.pickBatches.deletedChip')}</Chip>
               </>
             )}{' '}
-            {batch.clientName ?? t('warehouse.pickBatches.own')}
+            {batchClientName(batch) ?? t('warehouse.pickBatches.own')}
           </p>
         </div>
         <div className="act">

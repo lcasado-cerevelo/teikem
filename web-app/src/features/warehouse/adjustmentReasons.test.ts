@@ -10,10 +10,14 @@ describe('selectableAdjustmentReasons', () => {
       { code: 'PICK_BATCH_REVERSAL', label: 'Reversa de recolección' },
       { code: 'OPENING_BALANCE', label: 'Saldo inicial (migración)' },
       { code: 'TRACKING_CONVERSION', label: 'Conversión a serie' },
+      { code: 'PHYSICAL_COUNT', label: 'Inventario físico' },
+      { code: 'KIT_ASSEMBLY', label: 'Armado de kit' },
+      { code: 'KIT_DISASSEMBLY', label: 'Desarmado de kit' },
     ]
     const visible = selectableAdjustmentReasons(reasons)
     expect(visible.map((r) => r.code)).toEqual(['DAMAGE'])
     expect(visible.map((r) => r.label)).not.toContain('Saldo inicial (migración)')
+    expect(visible.map((r) => r.label)).not.toContain('Armado de kit')
   })
 })
 

@@ -1,7 +1,7 @@
 // Lote 13 — piezas puras de la lista de recolecciones: texto "SKU ×cant", sugerencias del filtro "No. de orden" y la guarda
 // de Eliminar (la empacada exige además orders.cancel).
 import { describe, expect, it } from 'vitest'
-import { batchProductsText, canDeletePickBatch, orderNumberSuggestions } from './pickBatchView'
+import { batchClientName, batchProductsText, canDeletePickBatch, orderNumberSuggestions } from './pickBatchView'
 
 describe('batchProductsText', () => {
   it('suma por SKU en el orden de aparición (una línea por serie o por posición)', () => {
@@ -33,5 +33,17 @@ describe('canDeletePickBatch', () => {
   it('un despacho manual exige warehouse.issue (no warehouse.pick)', () => {
     expect(canDeletePickBatch({ canDelete: true, statusCode: 'COLLECTED', isManual: true }, pick)).toBe(false)
     expect(canDeletePickBatch({ canDelete: true, statusCode: 'COLLECTED', isManual: true }, { ...pick, canPick: false, canIssue: true })).toBe(true)
+  })
+})
+
+describe('batchClientName', () => {
+  it('usa el cliente del documento y, en un despacho manual sin documento, el dueño de los productos', () => {
+    expect(batchClientName({ clientName: 'AxisCare', ownerClientName: null })).toBe('AxisCare')
+    expect(batchClientName({ clientName: null, ownerClientName: 'AxisCare' })).toBe('AxisCare')
+    expect(batchClientName({ clientName: 'Cliente del documento', ownerClientName: 'AxisCare' })).toBe('Cliente del documento')
+  })
+  it('sin ninguno es mercancía propia (null: la pantalla escribe «Propio»)', () => {
+    expect(batchClientName({ clientName: null, ownerClientName: null })).toBeNull()
+    expect(batchClientName({})).toBeNull()
   })
 })

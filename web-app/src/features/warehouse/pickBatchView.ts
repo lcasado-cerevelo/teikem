@@ -32,6 +32,14 @@ export function usePickBatchCanDelete() {
 }
 
 /** "SKU ×cant, SKU ×cant" de las líneas (como la maqueta): una línea por serie o por posición, sumadas por SKU en orden. */
+/**
+ * Cliente que se muestra de una recolección: el del documento o, en un despacho manual (que no tiene documento), el dueño de los productos
+ * (ownerClientName). null = mercancía propia de la compañía (la pantalla escribe «Propio»).
+ */
+export function batchClientName(batch: Pick<PickBatchDto, 'clientName' | 'ownerClientName'>): string | null {
+  return batch.clientName ?? batch.ownerClientName ?? null
+}
+
 export function batchProductsText(batch: Pick<PickBatchDto, 'lines'>, lang: string): string {
   const bySku = new Map<string, number>()
   for (const l of batch.lines ?? []) {

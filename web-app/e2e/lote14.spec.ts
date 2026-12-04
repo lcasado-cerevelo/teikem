@@ -190,6 +190,10 @@ test.describe('Lote 14 — escritorio', () => {
     await reason.click()
     await expect(dialog.getByRole('option', { name: 'Daño' })).toBeVisible()
     await expect(dialog.getByRole('option', { name: 'Encontrado' })).toHaveCount(0)
+    // los motivos que solo asigna el sistema nunca se ofrecen (el servidor los rechazaría con 400)
+    for (const reservado of ['Inventario físico', 'Armado de kit', 'Desarmado de kit']) {
+      await expect(dialog.getByRole('option', { name: reservado })).toHaveCount(0)
+    }
     await reason.press('Escape')
 
     // al pasar a Subir sí aparece

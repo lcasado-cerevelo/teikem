@@ -11,6 +11,7 @@ import { DeletePickBatchDialog } from './DeletePickBatchDialog'
 import { PackModal } from './PackModal'
 import { PickBatchDetailActions, PickBatchDetailBody } from './PickBatchDetailBody'
 import { PickBatchStatusChip } from './PickBatchStatusChip'
+import { batchClientName } from './pickBatchView'
 
 export interface PickBatchDetailModalProps {
   /** publicId de la recolección (null = cerrado). */
@@ -61,7 +62,7 @@ export function PickBatchDetailModal({ publicId, onClose }: PickBatchDetailModal
           <EmptyState title={notFound ? t('warehouse.pickBatches.notFound') : (error?.message ?? t('errors.generic'))} />
         ) : (
           <>
-            <p className="collect-dsub">{batch.clientName ?? t('warehouse.pickBatches.own')}</p>
+            <p className="collect-dsub">{batchClientName(batch) ?? t('warehouse.pickBatches.own')}</p>
             <PickBatchDetailBody batch={batch} variant="modal" />
           </>
         )}

@@ -37,7 +37,7 @@ import { OrderNumberFilter } from './OrderNumberFilter'
 import { PackModal } from './PackModal'
 import { PickBatchStatusChip } from './PickBatchStatusChip'
 import { PickBatchDetailModal } from './PickBatchDetailModal'
-import { batchProductsText, PICK_BATCH_STATUS_DOMAIN, usePickBatchCanDelete } from './pickBatchView'
+import { batchClientName, batchProductsText, PICK_BATCH_STATUS_DOMAIN, usePickBatchCanDelete } from './pickBatchView'
 import { ProductSearchSelect, type ProductFilterItem } from './pickers'
 import './warehouse.css'
 
@@ -145,9 +145,9 @@ export function PickBatchesPanel({ highlight }: PickBatchesPanelProps) {
       {
         id: 'client',
         header: t('warehouse.pickBatches.columns.client'),
-        cell: (b) => b.clientName ?? <span className="inv-own">{t('warehouse.pickBatches.own')}</span>,
-        sortValue: (b) => b.clientName ?? t('warehouse.pickBatches.own'),
-        exportValue: (b) => b.clientName ?? t('warehouse.pickBatches.own'),
+        cell: (b) => batchClientName(b) ?? <span className="inv-own">{t('warehouse.pickBatches.own')}</span>,
+        sortValue: (b) => batchClientName(b) ?? t('warehouse.pickBatches.own'),
+        exportValue: (b) => batchClientName(b) ?? t('warehouse.pickBatches.own'),
       },
       {
         id: 'collectedAt',

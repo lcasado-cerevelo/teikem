@@ -4,7 +4,7 @@
 
 /**
  * Motivos reservados al sistema: los genera el propio proceso (recepción, conteo, reversa de recolección, saldo inicial de
- * la migración, conversión a serie), nunca a mano. Espejo de `AdjustmentRules.SystemReasons` del API, que responde 400 si
+ * la migración, conversión a serie, ajuste múltiple, armado y desarmado de kits), nunca a mano. Espejo de `AdjustmentRules.SystemReasons` del API, que responde 400 si
  * llegan en un ajuste manual.
  */
 export const SYSTEM_RESERVED_REASONS: ReadonlySet<string> = new Set([
@@ -13,6 +13,9 @@ export const SYSTEM_RESERVED_REASONS: ReadonlySet<string> = new Set([
   'PICK_BATCH_REVERSAL',
   'OPENING_BALANCE',
   'TRACKING_CONVERSION',
+  'PHYSICAL_COUNT', // ajuste múltiple («Inventario físico»)
+  'KIT_ASSEMBLY', // armado de kits (Lote 232)
+  'KIT_DISASSEMBLY', // desarmado de kits (Lote 232)
 ])
 
 /** Dirección de un ajuste manual: sube (entra) o baja (sale) el inventario de la posición. */
