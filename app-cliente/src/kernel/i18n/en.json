@@ -17,7 +17,8 @@
     "notices": "Notices",
     "messages": "Messages",
     "settings": "Settings",
-    "reports": "Reports"
+    "reports": "Reports",
+    "salesOrders": "Orders"
   },
   "warehouse": {
     "title": "My warehouse",
@@ -609,6 +610,59 @@
       "balance": "Balance",
       "status": "Status"
     }
+  },
+  "salesOrders": {
+    "title": "My orders",
+    "detailTitle": "Order",
+    "readOnly": "You can only view them here. The company handles the orders.",
+    "count": "{n} orders",
+    "search": "Search",
+    "searchPlaceholder": "Order number or product",
+    "empty": "There are no orders yet.",
+    "noMatches": "No orders match that filter.",
+    "filter": {
+      "all": "All",
+      "REQUESTED": "Requested",
+      "PARTIAL": "Partially shipped",
+      "SHIPPED": "Shipped",
+      "CANCELLED": "Cancelled"
+    },
+    "lineCount": {
+      "one": "{n} line",
+      "many": "{n} lines"
+    },
+    "col": {
+      "number": "Order",
+      "date": "Date",
+      "required": "Required",
+      "lines": "Lines",
+      "total": "Total",
+      "status": "Status"
+    },
+    "backorder": "Items on backorder",
+    "requestedLabel": "Order date",
+    "requiredLabel": "Required date",
+    "consigneeLabel": "Deliver to",
+    "parentLabel": "Addition to",
+    "parentValue": "order {number}",
+    "lines": "Products",
+    "line": {
+      "sku": "SKU",
+      "product": "Product",
+      "ordered": "Ordered",
+      "shipped": "Shipped",
+      "pending": "To ship",
+      "price": "Price",
+      "amount": "Amount",
+      "summary": "Ordered {ordered} · Shipped {shipped} · To ship {pending}"
+    },
+    "subtotal": "Subtotal",
+    "tax": "Tax",
+    "shipping": "Shipping (with its tax)",
+    "total": "Total",
+    "timeline": "Order history",
+    "noTimeline": "There is no activity yet.",
+    "invoices": "Invoices for this order"
   },
   "noticePrefs": {
     "title": "My notices",

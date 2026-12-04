@@ -14751,3 +14751,44 @@ What the person typed, or what was stored before, is shown as it was. Phase F8 o
 
 **I wrote a new text with `t('key')` and the screen shows the key.**
 The key is missing from the dictionary of the screen language. With the parity test running this should not reach production: run the tests of your app (chapter 66, section 2).
+
+## Batch 255 — My orders in the client portal
+<!-- kemi:portal -->
+
+The **My orders** section of the portal ([chapter 67](67-portal-mis-pedidos.md)): the client's sales orders, read-only.
+
+**Where do I see my orders?**
+In the portal, under **My orders** (on the phone, the **Orders** tab). It shows your client's orders with their status, dates and total; tapping one opens it with its products, what has shipped and what is missing, the history and the invoices.
+
+**I do not see «My orders» in the menu.**
+The section only shows if your company has sales orders turned on. A consignee with their own access does not see it either. If you think it should be there, ask the company through Messages.
+
+**`The 'SALES_ORDERS' module is not enabled for this company.` (403 `module_disabled`)**
+The company does not have the sales orders module turned on, or it was turned off while you had the screen open. Open the portal again: the section no longer appears. If you need it, ask the company to turn it on.
+
+**`Sales order not found.` (404)**
+The order does not exist, is not your client's, is a draft the company is still putting together or is no longer available. It is the same answer in all four cases, on purpose. Go back to the list and open it from there.
+
+**`The user does not have active access to the portal.` (403)**
+Your access to that client is suspended or does not exist. Ask the company or your own company's administrator to reactivate it.
+
+**I just placed an order and it is not on the list.**
+Until the salesperson **requests** it, the order is a draft and the client does not see it. Once requested it appears as «Requested».
+
+**Can I change or cancel an order from the portal?**
+No. «My orders» is for viewing only. For a change or a cancellation, write to the team through Messages with the order number.
+
+**Why does «To ship» say 0 if I am missing goods?**
+The line was closed short: the company considered what was missing finished. Ask the team through Messages.
+
+**Which statuses can my order have?**
+Requested (validated and reserved; the warehouse is preparing it), Partially shipped (a part has left), Shipped (everything left) or Cancelled. The company makes the changes.
+
+**Does the invoice of my order show in «My orders»?**
+Yes, in the order detail, under «Invoices for this order», once the company has issued it and has the billing module. Tapping it opens it in My invoices.
+
+**Can I export my orders?**
+Yes: Export (Excel, CSV or PDF on the web; CSV on the phone) downloads every order that meets the filter and the search, not just the ones on screen.
+
+**Do I see who the salesperson was or the internal comments?**
+No. The client only sees the order, its products, its totals, its status and the status history, without comments or staff names.

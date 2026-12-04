@@ -14595,3 +14595,44 @@ Lo que la persona escribió o lo que se guardó antes se muestra como estaba. La
 
 **Escribí un texto nuevo con `t('clave')` y la pantalla muestra la clave.**
 Falta la clave en el diccionario del idioma de la pantalla. Con la prueba de paridad corriendo, esto no debería llegar a producción: corra las pruebas de su app (capítulo 66, sección 2).
+
+## Lote 255 — Mis pedidos en el portal del cliente
+<!-- kemi:portal -->
+
+Sección **Mis pedidos** del portal ([capítulo 67](67-portal-mis-pedidos.md)): las órdenes de venta del cliente, solo lectura.
+
+**¿Dónde veo mis pedidos?**
+En el portal, en **Mis pedidos** (en el celular, la pestaña **Pedidos**). Muestra los pedidos de su cliente con su estatus, fechas y total; al tocar uno se abre con sus productos, lo despachado y lo que falta, el historial y las facturas.
+
+**No veo «Mis pedidos» en el menú.**
+La sección sale solo si su compañía tiene encendidas las órdenes de venta. Tampoco la ve un consignatario con acceso propio. Si cree que le corresponde, pregunte a la compañía por Mensajes.
+
+**`El módulo 'SALES_ORDERS' no está habilitado para esta compañía.` (403 `module_disabled`)**
+La compañía no tiene encendido el módulo de órdenes de venta, o lo apagaron mientras usted tenía la pantalla abierta. Vuelva a abrir el portal: la sección ya no aparece. Si la necesita, pida a la compañía que lo encienda.
+
+**`Orden de venta no encontrada.` (404)**
+El pedido no existe, no es de su cliente, es un borrador que la compañía todavía arma o ya no está disponible. Es la misma respuesta en los cuatro casos, a propósito. Vuelva a la lista y ábralo desde ahí.
+
+**`El usuario no tiene acceso activo al portal.` (403)**
+Su acceso a ese cliente está suspendido o no existe. Pida a la compañía o al administrador de su empresa que lo reactive.
+
+**Acabo de hacer un pedido y no sale en la lista.**
+Hasta que el vendedor lo **solicita**, el pedido es un borrador y el cliente no lo ve. Cuando se solicita aparece como «Solicitada».
+
+**¿Puedo cambiar o cancelar un pedido desde el portal?**
+No. «Mis pedidos» es solo para consultar. Para un cambio o una cancelación, escriba al equipo por Mensajes con el número del pedido.
+
+**¿Por qué «Por despachar» dice 0 si me falta mercancía?**
+La línea se cerró con faltante: la compañía dio por terminado lo que faltaba. Pregunte al equipo por Mensajes.
+
+**¿Qué estatus puede tener mi pedido?**
+Solicitada (validado y reservado; el almacén lo prepara), Despachada parcial (ya salió una parte), Despachada (salió todo) o Cancelada. Los cambios los hace la compañía.
+
+**¿La factura de mi pedido sale en «Mis pedidos»?**
+Sí, en la ficha del pedido, en «Facturas de este pedido», cuando la compañía ya la emitió y tiene el módulo de facturación. Al tocarla se abre en Mis facturas.
+
+**¿Puedo exportar mis pedidos?**
+Sí: Exportar (Excel, CSV o PDF en la web; CSV en el teléfono) baja todos los pedidos que cumplen el filtro y la búsqueda, no solo los que se ven.
+
+**¿Veo quién fue el vendedor o los comentarios internos?**
+No. El cliente solo ve el pedido, sus productos, sus totales, su estatus y el historial de estatus, sin comentarios ni nombres del personal.

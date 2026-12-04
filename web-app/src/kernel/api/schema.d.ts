@@ -27980,6 +27980,91 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/portal/sales-orders": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: {
+                    search?: string;
+                    status?: string;
+                    from?: string;
+                    to?: string;
+                    sort?: string;
+                    desc?: boolean;
+                    skip?: number;
+                    take?: number;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["PortalSalesOrderListItemDtoPagedResult"];
+                        "application/json": components["schemas"]["PortalSalesOrderListItemDtoPagedResult"];
+                        "text/json": components["schemas"]["PortalSalesOrderListItemDtoPagedResult"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/portal/sales-orders/{publicId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    publicId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["PortalSalesOrderDto"];
+                        "application/json": components["schemas"]["PortalSalesOrderDto"];
+                        "text/json": components["schemas"]["PortalSalesOrderDto"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/portal-users": {
         parameters: {
             query?: never;
@@ -55355,6 +55440,7 @@ export interface components {
             canCreateProducts?: boolean;
             canCreateArrivals?: boolean;
             canCreateExits?: boolean;
+            salesOrders?: boolean;
         };
         PortalCatalogItemDto: {
             code?: string | null;
@@ -55912,6 +55998,100 @@ export interface components {
             statusLabel?: string | null;
             /** Format: int32 */
             failedAttempts?: number;
+        };
+        PortalSalesOrderDto: {
+            /** Format: uuid */
+            publicId?: string;
+            number?: string | null;
+            status?: string | null;
+            statusLabel?: string | null;
+            /** Format: date */
+            requestedDate?: string;
+            /** Format: date */
+            requiredDate?: string | null;
+            /** Format: date-time */
+            requestedAtUtc?: string | null;
+            consigneeName?: string | null;
+            currency?: string | null;
+            /** Format: double */
+            subtotal?: number;
+            /** Format: double */
+            taxAmount?: number;
+            /** Format: double */
+            shippingCharge?: number;
+            /** Format: double */
+            shippingTaxAmount?: number;
+            /** Format: double */
+            total?: number;
+            hasBackorder?: boolean;
+            parentNumber?: string | null;
+            lines?: components["schemas"]["PortalSalesOrderLineDto"][] | null;
+            timeline?: components["schemas"]["PortalSalesOrderEventDto"][] | null;
+            invoices?: components["schemas"]["PortalSalesOrderInvoiceRefDto"][] | null;
+        };
+        PortalSalesOrderEventDto: {
+            status?: string | null;
+            statusLabel?: string | null;
+            /** Format: date-time */
+            changedAtUtc?: string;
+        };
+        PortalSalesOrderInvoiceRefDto: {
+            /** Format: uuid */
+            publicId?: string;
+            number?: string | null;
+            status?: string | null;
+            statusLabel?: string | null;
+        };
+        PortalSalesOrderLineDto: {
+            /** Format: int32 */
+            lineNo?: number;
+            sku?: string | null;
+            productName?: string | null;
+            /** Format: double */
+            qtyOrdered?: number;
+            /** Format: double */
+            qtyShipped?: number;
+            /** Format: double */
+            qtyPending?: number;
+            isClosed?: boolean;
+            /** Format: double */
+            unitPrice?: number;
+            /** Format: double */
+            lineSubtotal?: number;
+            /** Format: double */
+            taxAmount?: number;
+        };
+        PortalSalesOrderListItemDto: {
+            /** Format: uuid */
+            publicId?: string;
+            number?: string | null;
+            status?: string | null;
+            statusLabel?: string | null;
+            /** Format: date */
+            requestedDate?: string;
+            /** Format: date */
+            requiredDate?: string | null;
+            /** Format: int32 */
+            lineCount?: number;
+            /** Format: double */
+            subtotal?: number;
+            /** Format: double */
+            taxAmount?: number;
+            /** Format: double */
+            shippingCharge?: number;
+            /** Format: double */
+            total?: number;
+            currency?: string | null;
+            hasBackorder?: boolean;
+        };
+        PortalSalesOrderListItemDtoPagedResult: {
+            items?: components["schemas"]["PortalSalesOrderListItemDto"][] | null;
+            /** Format: int32 */
+            total?: number;
+            /** Format: int32 */
+            skip?: number;
+            /** Format: int32 */
+            take?: number;
         };
         PortalStatusCountDto: {
             status?: string | null;

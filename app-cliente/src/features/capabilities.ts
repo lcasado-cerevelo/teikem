@@ -14,26 +14,30 @@ export interface Offer {
   canCreateProducts: boolean
   canCreateArrivals: boolean
   canCreateExits: boolean
+  /** Lote 255: la compañía tiene órdenes de venta: aparece «Mis pedidos». */
+  salesOrders: boolean
   companyName: string
   known: boolean
 }
 
-export const DEFAULT_OFFER: Offer = { transport: true, warehouse: false, canSeeValue: false, canCreateProducts: false, canCreateArrivals: false, canCreateExits: false, companyName: '', known: false }
+export const DEFAULT_OFFER: Offer = { transport: true, warehouse: false, canSeeValue: false, canCreateProducts: false, canCreateArrivals: false, canCreateExits: false, salesOrders: false, companyName: '', known: false }
 
 export function offerOf(caps: PortalCapabilitiesDto | null | undefined): Offer {
   if (!caps) return DEFAULT_OFFER
-  return { transport: !!caps.transport, warehouse: !!caps.warehouse, canSeeValue: !!caps.canSeeValue, canCreateProducts: !!caps.canCreateProducts, canCreateArrivals: !!caps.canCreateArrivals, canCreateExits: !!caps.canCreateExits, companyName: caps.companyName ?? '', known: true }
+  return { transport: !!caps.transport, warehouse: !!caps.warehouse, canSeeValue: !!caps.canSeeValue, canCreateProducts: !!caps.canCreateProducts, canCreateArrivals: !!caps.canCreateArrivals, canCreateExits: !!caps.canCreateExits, salesOrders: !!caps.salesOrders, companyName: caps.companyName ?? '', known: true }
 }
 
-/** Qué pestañas lleva la barra: el consignatario solo Envíos/Avisos/Mensajes/Ajustes; el cliente, Inicio y Órdenes con transporte y Almacén con almacén. */
-export function visibleTabs(offer: Offer, consignee: boolean): { home: boolean; orders: boolean; warehouse: boolean } {
-  if (consignee) return { home: false, orders: true, warehouse: false }
-  return { home: offer.transport, orders: offer.transport, warehouse: offer.warehouse }
+/** Qué pestañas lleva la barra: el consignatario solo Envíos/Avisos/Mensajes/Ajustes; el cliente, Inicio y Órdenes con transporte y Almacén con almacén y «Mis pedidos» con órdenes de venta (de cualquier compañía). */
+export function visibleTabs(offer: Offer, consignee: boolean): { home: boolean; orders: boolean; warehouse: boolean; salesOrders: boolean } {
+  if (consignee) return { home: false, orders: true, warehouse: false, salesOrders: false }
+  return { home: offer.transport, orders: offer.transport, warehouse: offer.warehouse, salesOrders: offer.salesOrders }
 }
 
-/** La pestaña a la que se entra: Inicio con transporte; si no, Almacén. */
-export function landingTab(offer: Offer): 'home' | 'warehouse' {
-  return offer.transport || !offer.warehouse ? 'home' : 'warehouse'
+/** La pestaña a la que se entra: Inicio con transporte; si no, Almacén; y sin ninguno de los dos, «Mis pedidos» si hay órdenes de venta. */
+export function landingTab(offer: Offer): 'home' | 'warehouse' | 'sales-orders' {
+  if (offer.transport) return 'home'
+  if (offer.warehouse) return 'warehouse'
+  return offer.salesOrders ? 'sales-orders' : 'home'
 }
 
 export function useOffer(): Offer {

@@ -216,3 +216,10 @@ export async function forgotPassword(email: string): Promise<{ message: string; 
 export async function resetPassword(email: string, token: string, newPassword: string, mfaCode?: string): Promise<void> {
   await unwrap(api.POST('/api/v1/auth/reset-password', { body: { email, token, newPassword, mfaCode: mfaCode || null } }))
 }
+
+// ---------------------------------------------------------------- «Mis pedidos» (Lote 255): las órdenes de venta del cliente, solo lectura (con el módulo de órdenes de venta de la compañía)
+export type PortalSalesOrderListItemDto = Schemas['PortalSalesOrderListItemDto']
+export type PortalSalesOrderDto = Schemas['PortalSalesOrderDto']
+export const listSalesOrders = (p: { search?: string; status?: string; range?: { from: string; to: string }; skip?: number; take?: number }) =>
+  unwrap(api.GET('/api/v1/portal/sales-orders', { params: { query: { search: p.search || undefined, status: p.status || undefined, ...dayParams(p.range), skip: p.skip ?? 0, take: p.take ?? PAGE_SIZE } } }))
+export const getSalesOrder = (publicId: string) => unwrap(api.GET('/api/v1/portal/sales-orders/{publicId}', { params: { path: { publicId } } }))

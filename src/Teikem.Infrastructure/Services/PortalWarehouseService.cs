@@ -36,7 +36,8 @@ public sealed class PortalWarehouseService(TeikemDbContext db, ITenantContext te
             ? await db.Set<Client>().AsNoTracking().Where(c => c.ClientId == cid).Select(c => new { c.PortalCanCreateProducts, c.PortalCanCreateArrivals, c.PortalCanCreateExits }).FirstOrDefaultAsync(ct)
             : null;
         return new PortalCapabilitiesDto(company, wms, enabled.Contains(ModuleKeys.LtlGround), role is PortalRoles.ClientAdmin or PortalRoles.ClientOperator,
-            flags?.PortalCanCreateProducts ?? false, flags?.PortalCanCreateArrivals ?? false, flags?.PortalCanCreateExits ?? false);
+            flags?.PortalCanCreateProducts ?? false, flags?.PortalCanCreateArrivals ?? false, flags?.PortalCanCreateExits ?? false,
+            enabled.Contains(ModuleKeys.SalesOrders));   // Lote 255: «Mis pedidos» aparece en el portal de cualquier compañía con órdenes de venta
     }
 
     /// <summary>Rol del acceso (ADMIN, OPERADOR, solo lectura…) en el cliente de la sesión; null si no hay acceso activo.</summary>

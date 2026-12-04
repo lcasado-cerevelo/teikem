@@ -10,5 +10,6 @@ export default function Home() {
   const offer = useOffer()
   if (consignee) return <Redirect href="/notices" />
   if (offer.known && landingTab(offer) === 'warehouse') return <Redirect href="/warehouse" />
+  if (offer.known && landingTab(offer) === 'sales-orders') return <Redirect href="/sales-orders" />
   return <HomeScreen />
 }

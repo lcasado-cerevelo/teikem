@@ -5,7 +5,7 @@ import { Pressable, Text } from 'react-native'
 import { useT } from '../../kernel/i18n/useT'
 import { useColors } from '../../kernel/ui/theme'
 
-const SECTIONS = ['/home', '/orders', '/warehouse', '/reports', '/notices', '/messages', '/settings', '/login', '/mfa', '/lock', '/legal', '/confirm-browser', '/accept-invite']
+const SECTIONS = ['/home', '/orders', '/sales-orders', '/warehouse', '/reports', '/notices', '/messages', '/settings', '/login', '/mfa', '/lock', '/legal', '/confirm-browser', '/accept-invite']
 
 export const isSectionPath = (pathname: string) => pathname === '/' || SECTIONS.includes(pathname)
 

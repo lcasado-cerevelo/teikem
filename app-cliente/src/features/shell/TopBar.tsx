@@ -14,7 +14,7 @@ import { useUnreadMessages } from '../messages/unread'
 
 interface Item {
   key: string
-  route: '/home' | '/orders' | '/warehouse' | '/reports' | '/notices' | '/messages' | '/settings'
+  route: '/home' | '/orders' | '/sales-orders' | '/warehouse' | '/reports' | '/notices' | '/messages' | '/settings'
   label: string
   /** Rutas que cuentan como esta sección (detalles de envío, facturas…). */
   also?: string[]
@@ -41,8 +41,9 @@ export function TopBar() {
   const items: Item[] = [
     ...(show.home ? [{ key: 'home', route: '/home' as const, label: t('tabs.home'), also: ['/invoices', '/invoice'] }] : []),
     ...(show.orders ? [{ key: 'orders', route: '/orders' as const, label: consignee ? t('tabs.shipments') : t('tabs.orders'), also: ['/order', '/consignee-orders'] }] : []),
+    ...(show.salesOrders ? [{ key: 'sales-orders', route: '/sales-orders' as const, label: t('salesOrders.title'), also: ['/sales-order'] }] : []),
     ...(show.warehouse ? [{ key: 'warehouse', route: '/warehouse' as const, label: t('tabs.warehouse') }] : []),
-    ...(!consignee && (show.orders || show.warehouse) ? [{ key: 'reports', route: '/reports' as const, label: t('tabs.reports') }] : []),
+    ...(!consignee && (show.orders || show.warehouse || show.salesOrders) ? [{ key: 'reports', route: '/reports' as const, label: t('tabs.reports') }] : []),
     { key: 'notices', route: '/notices' as const, label: t('tabs.notices'), also: ['/notice-prefs', '/consignee-notices'] },
     { key: 'messages', route: '/messages' as const, label: t('tabs.messages'), also: ['/consignee-messages'], badge: unread },
     { key: 'settings', route: '/settings' as const, label: t('tabs.settings'), also: ['/profile'] },

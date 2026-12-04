@@ -17,7 +17,8 @@
     "notices": "Avisos",
     "messages": "Mensajes",
     "settings": "Ajustes",
-    "reports": "Informes"
+    "reports": "Informes",
+    "salesOrders": "Pedidos"
   },
   "warehouse": {
     "title": "Mi almacén",
@@ -609,6 +610,59 @@
       "balance": "Saldo",
       "status": "Estatus"
     }
+  },
+  "salesOrders": {
+    "title": "Mis pedidos",
+    "detailTitle": "Pedido",
+    "readOnly": "Aquí solo puede consultarlos. Los pedidos los maneja la compañía.",
+    "count": "{n} pedidos",
+    "search": "Buscar",
+    "searchPlaceholder": "Número de pedido o producto",
+    "empty": "Todavía no hay pedidos.",
+    "noMatches": "No hay pedidos con ese filtro.",
+    "filter": {
+      "all": "Todos",
+      "REQUESTED": "Solicitadas",
+      "PARTIAL": "Despachadas parcial",
+      "SHIPPED": "Despachadas",
+      "CANCELLED": "Canceladas"
+    },
+    "lineCount": {
+      "one": "{n} línea",
+      "many": "{n} líneas"
+    },
+    "col": {
+      "number": "Pedido",
+      "date": "Fecha",
+      "required": "Requerido",
+      "lines": "Líneas",
+      "total": "Total",
+      "status": "Estatus"
+    },
+    "backorder": "Con faltante por surtir",
+    "requestedLabel": "Fecha del pedido",
+    "requiredLabel": "Fecha requerida",
+    "consigneeLabel": "Entrega a",
+    "parentLabel": "Adición de",
+    "parentValue": "pedido {number}",
+    "lines": "Productos",
+    "line": {
+      "sku": "SKU",
+      "product": "Producto",
+      "ordered": "Pedido",
+      "shipped": "Despachado",
+      "pending": "Por despachar",
+      "price": "Precio",
+      "amount": "Importe",
+      "summary": "Pedido {ordered} · Despachado {shipped} · Por despachar {pending}"
+    },
+    "subtotal": "Subtotal",
+    "tax": "Impuesto",
+    "shipping": "Envío (con su impuesto)",
+    "total": "Total",
+    "timeline": "Historial del pedido",
+    "noTimeline": "Todavía no hay movimientos.",
+    "invoices": "Facturas de este pedido"
   },
   "noticePrefs": {
     "title": "Mis avisos",
