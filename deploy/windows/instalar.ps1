@@ -139,6 +139,10 @@ if ($escribirCfg) {
     $bytes = New-Object byte[] 48
     $rng = New-Object Security.Cryptography.RNGCryptoServiceProvider; $rng.GetBytes($bytes); $rng.Dispose()
     $jwt = [Convert]::ToBase64String($bytes)
+    # Llave maestra del almacén de archivos (2026-12-04): sin ella el API no acepta fotos ni documentos. 32 bytes al azar; de ella salen las llaves por compañía.
+    $bytesArchivos = New-Object byte[] 32
+    $rng2 = New-Object Security.Cryptography.RNGCryptoServiceProvider; $rng2.GetBytes($bytesArchivos); $rng2.Dispose()
+    $llaveArchivos = [Convert]::ToBase64String($bytesArchivos)
 
     $cfg = [ordered]@{
         ConnectionStrings = @{ Teikem = "Server=$dbServidor;Database=$dbNombre;User Id=$dbUsuario;Password=$dbClave;TrustServerCertificate=True;Encrypt=True;MultipleActiveResultSets=True" }
@@ -147,6 +151,7 @@ if ($escribirCfg) {
         Seed = @{ Demo = @{ Enabled = $false } }
         Auth = @{ Onboarding = @{ ReturnEmailCodeInResponse = $false } }
         Hosting = @{ RedirectToHttps = $false; Dominio = $dominio }
+        Files = @{ MasterKey = $llaveArchivos }
     }
     if ($brevo) { $cfg['Brevo'] = $brevo }
 } else {
@@ -251,6 +256,25 @@ $cambiado = $false
 if (-not $jc.DataProtection) {
     $jc | Add-Member -NotePropertyName DataProtection -NotePropertyValue ([pscustomobject]@{ KeysPath = $llaves })
     $cambiado = $true
+}
+# Carpeta del almacén de archivos (2026-12-04; fotos de productos, documentos, firmas). Sin Files:Root el API guarda en App_Data\files DENTRO de la carpeta del sitio:
+# el grupo de aplicaciones solo puede leerla (cada foto daba «Error interno» 500) y cada actualización la vaciaría. Una carpeta por sitio, fuera del sitio, con permiso
+# de escritura para su grupo de aplicaciones. Si la configuración ya trae una carpeta absoluta (la de producción) NO se cambia: solo se comprueba que exista y que se pueda escribir.
+$archivosDefecto = if ($Sitio -eq 'Teikem') { 'C:\ProgramData\Teikem\files' } else { "C:\ProgramData\Teikem\files-$Sitio" }
+if (-not $jc.Files) { $jc | Add-Member -NotePropertyName Files -NotePropertyValue ([pscustomobject]@{}) }
+$archivosRaiz = [string]$jc.Files.Root
+if (-not $archivosRaiz -or -not [IO.Path]::IsPathRooted($archivosRaiz)) {
+    $archivosRaiz = $archivosDefecto
+    $jc.Files | Add-Member -NotePropertyName Root -NotePropertyValue $archivosRaiz -Force
+    $cambiado = $true
+    Aviso "La configuración no trae una carpeta de archivos (Files:Root); se usa $archivosRaiz (fuera de la carpeta del sitio, para que no se pierda al actualizar)."
+}
+New-Item -ItemType Directory -Force $archivosRaiz | Out-Null
+if (-not (Permisos @($archivosRaiz, '/grant', "IIS AppPool\${Sitio}:(OI)(CI)M"))) {
+    Fallar "No pude dar permiso de escritura sobre la carpeta de archivos $archivosRaiz al grupo de aplicaciones '$Sitio'."
+}
+if (-not $jc.Files.MasterKey -and -not [Environment]::GetEnvironmentVariable('Files__MasterKey', 'Machine')) {
+    Aviso 'Falta Files:MasterKey (llave maestra de archivos): el API NO aceptará fotos ni documentos hasta que se agregue (32 bytes en base64) a appsettings.Production.local.json. No se genera sola en una configuración existente porque cambiaría la de los datos ya cifrados.'
 }
 # Cinta de ambiente (2026-10-12): un sitio que no es «Teikem» (producción) se identifica como STAGING en la web (cinta roja en todas las pantallas;
 # la lee de /health). Se puede cambiar el texto editando Hosting:EnvironmentLabel en appsettings.Production.local.json o con -Etiqueta (2026-10-19: TEST).

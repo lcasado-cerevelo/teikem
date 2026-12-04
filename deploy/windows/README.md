@@ -177,3 +177,11 @@ La lista de IPs preferidas (Seguridad y auditoría → Sesiones y MFA) está **a
 - La IP del cliente se toma de la conexión real. Si algún día se pone un proxy o CDN delante del sitio, configure primero los proxies de confianza (si no, todas las conexiones se verían con la IP del proxy) **antes** de encenderlo.
 - La base se actualiza con el instalador (`db-update`: la tabla `TenantTrustedNetwork`, la columna `Tenant.TrustedNetworkMaxEntries` y el tipo de evento `TRUSTED_NETWORK`).
 - Los avisos por correo a los administradores usan el mismo proveedor (Brevo) que el resto de los correos.
+
+## Carpeta de archivos (fotos de productos, documentos, firmas) — 2026-12-04
+
+El API guarda los archivos cifrados en la carpeta `Files:Root` (y necesita `Files:MasterKey`). Sin `Files:Root` los dejaba en `App_Data\files` DENTRO de la carpeta del sitio: el grupo de aplicaciones solo tiene lectura ahí (cada foto daba «Error interno», 500) y cada actualización vaciaba la carpeta. Por eso el instalador ahora:
+- usa una carpeta **fuera del sitio**: `C:\ProgramData\Teikem\files` (sitio `Teikem`) o `C:\ProgramData\Teikem\files-<Sitio>` (los demás), y se la agrega a `appsettings.Production.local.json` si falta o es relativa;
+- le da permiso de **escritura** al grupo de aplicaciones sobre esa carpeta;
+- **no cambia** una carpeta absoluta que la configuración ya traiga (solo comprueba que exista y que se pueda escribir);
+- en una configuración **nueva** genera la llave maestra (`Files:MasterKey`, 32 bytes al azar); en una existente que no la tenga solo **avisa** (generarla sola cambiaría la de lo que ya esté cifrado).
