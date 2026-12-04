@@ -4,7 +4,7 @@
 
 ## 1. Quién entra
 - Entra quien tiene el permiso **«App móvil: usarla»** (`mobile.use`) **o es chofer activo** en alguna compañía. Sin ninguna de las dos: «Su usuario no tiene acceso a la app móvil en ninguna compañía.» (403).
-- `mobile.use` lo traen las plantillas **Chofer** y **Despachador** (y TenantAdmin). El administrador se lo da a quien quiera en Sistema → Roles.
+- `mobile.use` lo traen las plantillas **Chofer**, **Despachador**, **Ventas**, **Supervisor de ventas**, **Oficina de ventas** y **Operador de almacén** (y TenantAdmin). A los roles de ventas y de almacén ya creados en cada compañía se les agregó con la actualización del 2026-12-04 (`db-update`, o `scripts/mobile-use-roles.sql` a mano); lo demás se lo da el administrador a quien quiera en Sistema → Roles. El permiso solo abre la puerta: cada pantalla de la app sigue pidiendo sus propios permisos (por ejemplo, hacer un pedido exige `sales.create`).
 - **Una sesión, todas sus compañías**: igual que el chofer, la persona entra una vez y la app trabaja con cada compañía donde tiene acceso (una compañía que exige MFA lo exige en el ingreso).
 - **Usuario «Chofer (solo app)»**: ve únicamente lo del chofer, aunque su rol tuviera otros permisos. Un empleado que también maneja es un usuario normal con permisos de chofer: ve las dos cosas.
 

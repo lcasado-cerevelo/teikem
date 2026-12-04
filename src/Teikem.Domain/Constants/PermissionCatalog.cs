@@ -1264,7 +1264,7 @@ public static class PermissionCatalog
 
         // no recibe contra órdenes de compra) y con ajustar/administrar inventario y administrar almacenes.
 
-        ["WarehouseOperator"] = new[] { WarehouseReceive, WarehousePick, WarehousePickAny, WarehouseCount, WarehouseCountCapture, WarehouseDamage, WarehouseTransfer, WarehouseIssue, WarehouseCrossdock, RentalView, RentalManage, RentalMaintenance, InventoryView,
+        ["WarehouseOperator"] = new[] { MobileUse, WarehouseReceive, WarehousePick, WarehousePickAny, WarehouseCount, WarehouseCountCapture, WarehouseDamage, WarehouseTransfer, WarehouseIssue, WarehouseCrossdock, RentalView, RentalManage, RentalMaintenance, InventoryView,
 
             InventoryAdjust, InventoryManage, WarehouseManage,
 
@@ -1286,17 +1286,17 @@ public static class PermissionCatalog
 
         // Lote 57: quien arma las ventas (sin precio ni backorder: eso lo da el administrador)
 
-        ["Sales"] = new[] { SalesView, SalesCreate, SalesCancel, SalesReturn, InventoryView, ClientsRead,
+        ["Sales"] = new[] { MobileUse, SalesView, SalesCreate, SalesCancel, SalesReturn, InventoryView, ClientsRead,
             ClientsCreateBasic, PulseSales },   // Lote 222: el vendedor da de alta al cliente nuevo desde el pedido (nace prospecto) y ve el panel Ventas
 
         // Lote 222 (pedido de vendedores): el supervisor de ventas fija las listas de precios y aprueba o rechaza los clientes nuevos;
         // la oficina de ventas captura pedidos (los permisos de QuickBooks y de consignación los suma su propio lote).
-        ["SalesSupervisor"] = new[] { SalesPricelist, SalesApproveClient, SalesView, ClientsRead, ClientsUpdate, PulseSales,
+        ["SalesSupervisor"] = new[] { MobileUse, SalesPricelist, SalesApproveClient, SalesView, ClientsRead, ClientsUpdate, PulseSales,
             SalesAnalysisView, SalesAnalysisManage,   // Lote 238: ve y administra el análisis de ventas (rutas, representantes, cuotas)
             SalesChain,   // Lote 245: administra las cadenas de clientes
             SalesModify, SalesTax, SalesModifyApprove },   // Lote 249: modifica órdenes ya solicitadas, cambia el IVU de una línea y da la segunda aprobación
 
-        ["SalesOffice"] = new[] { SalesView, SalesCreate, PulseSales,
+        ["SalesOffice"] = new[] { MobileUse, SalesView, SalesCreate, PulseSales,
             SalesQuickBooksView, SalesQuickBooksMark, SalesQuickBooksExport,   // Lote 225: la oficina pasa las facturas a QuickBooks
             BillingConsignmentPay,   // Lote 224: y registra los pagos de consignación
             SalesAnalysisView,   // Lote 238: ve el análisis de ventas

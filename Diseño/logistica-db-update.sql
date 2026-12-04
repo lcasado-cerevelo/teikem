@@ -9449,3 +9449,23 @@ GO
 IF COL_LENGTH(N'dbo.Announcement', N'BodyEn') IS NULL
     ALTER TABLE dbo.Announcement ADD BodyEn NVARCHAR(1000) NULL;
 GO
+
+/* ----------------------------------------------------------------------------
+   2026-12-04 — App móvil (Advance App) para el personal de ventas y de almacén (pedido de Luis).
+   - Permiso mobile.use a las plantillas de rol Sales, SalesSupervisor, SalesOffice y WarehouseOperator: se agrega a esos roles YA clonados en cada
+     compañía (por nombre). Las plantillas de código (PermissionCatalog.RoleTemplates) ya lo traen para las compañías nuevas.
+   - Solo AGREGA y se aplica UNA sola vez (AppliedMigration): si después un administrador se lo quita a un rol, no se le vuelve a poner.
+   - El mismo bloque, sin la marca de una sola vez, está en scripts/mobile-use-roles.sql para correrlo a mano.
+   ---------------------------------------------------------------------------- */
+IF NOT EXISTS (SELECT 1 FROM dbo.AppliedMigration WHERE Code = 'MOBILE_USE_VENTAS_ALMACEN_20261204')
+BEGIN
+    INSERT INTO dbo.RolePermission (RoleId, PermissionId)
+    SELECT DISTINCT r.RoleId, pm.PermissionId
+    FROM dbo.Role r
+    JOIN dbo.Permission pm ON pm.Code = 'mobile.use'
+    WHERE r.IsActive = 1
+      AND r.Name IN ('Sales', 'SalesSupervisor', 'SalesOffice', 'WarehouseOperator')
+      AND NOT EXISTS (SELECT 1 FROM dbo.RolePermission x WHERE x.RoleId = r.RoleId AND x.PermissionId = pm.PermissionId);
+    INSERT INTO dbo.AppliedMigration (Code) VALUES ('MOBILE_USE_VENTAS_ALMACEN_20261204');
+END
+GO

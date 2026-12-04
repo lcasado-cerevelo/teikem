@@ -4,7 +4,7 @@
 
 ## 1. Who signs in
 - Whoever has the **“Mobile app: use it”** permission (`mobile.use`) **or is an active driver** in some company signs in. With neither of the two: “Your user has no access to the mobile app in any company.” (403).
-- `mobile.use` comes with the **Driver** and **Dispatcher** templates (and TenantAdmin). The administrator gives it to whomever they want in System → Roles.
+- `mobile.use` comes with the **Driver**, **Dispatcher**, **Sales**, **Sales supervisor**, **Sales office** and **Warehouse operator** templates (and TenantAdmin). It was added to the sales and warehouse roles already created in each company by the 2026-12-04 update (`db-update`, or `scripts/mobile-use-roles.sql` by hand); the administrator gives it to anyone else in System → Roles. The permission only opens the door: each screen of the app still asks for its own permissions (for example, placing an order needs `sales.create`).
 - **One session, all their companies**: just like the driver, the person signs in once and the app works with every company where they have access (a company that requires MFA requires it at sign-in).
 - **“Driver (app only)” user**: sees only the driver's things, even if their role had other permissions. An employee who also drives is a normal user with driver permissions: they see both.
 

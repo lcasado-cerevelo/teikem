@@ -26,7 +26,10 @@ public sealed partial class SqlScriptRunner(string connectionString, ILogger log
         // Si la base ya existe y el usuario entra a ella, no hace falta tocar master (un usuario de una sola base no tiene por qué verlo).
         try
         {
-            await using var probe = new SqlConnection(connectionString);
+            // Sin pool: si la base no existe, el intento fallido NO debe quedar guardado en el pool (SqlClient espera unos segundos antes de
+            // volver a intentar esa misma cadena, y justo después se crea la base y se conecta a ella).
+            var probeCs = new SqlConnectionStringBuilder(connectionString) { Pooling = false, ConnectTimeout = 10 };
+            await using var probe = new SqlConnection(probeCs.ConnectionString);
             await probe.OpenAsync(ct);
             logger.LogInformation("Base de datos '{Db}' disponible.", dbName);
             return;
