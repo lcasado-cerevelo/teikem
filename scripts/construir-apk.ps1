@@ -46,6 +46,7 @@ param(
     [switch]$PermitirBajar,
     [switch]$Staging,
     [switch]$Test,
+    [switch]$SoloProbarClave,   # solo comprueba que la contraseña abra la llave de firma (no compila nada)
     [ValidateSet('almacen', 'cliente', 'movil')][string]$App = 'almacen'
 )
 
@@ -121,6 +122,29 @@ else {
     $seguro = Read-Host 'Contraseña de la llave de firma' -AsSecureString
     $clave = [Runtime.InteropServices.Marshal]::PtrToStringAuto([Runtime.InteropServices.Marshal]::SecureStringToBSTR($seguro))
 }
+# Comprueba la contraseña ANTES de compilar: si no abre la llave, Gradle lo descubre al final de la compilación (4 minutos después, ya firmando).
+# Abre la llave en un archivo temporal (valida la contraseña del almacén y la de la llave). La contraseña nunca se muestra ni se guarda.
+function Probar-Clave([string]$archivo, [string]$k) {
+    $tmp = Join-Path $env:TEMP ('clave-prueba-' + [guid]::NewGuid().ToString('N') + '.p12')
+    $antes = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
+    try {
+        & $keytool -importkeystore -srckeystore $archivo -srcalias $alias -srcstorepass $k -srckeypass $k -destkeystore $tmp -deststoretype PKCS12 -deststorepass 'prueba-temporal' -destkeypass 'prueba-temporal' -noprompt *> $null
+        return ($LASTEXITCODE -eq 0)
+    } finally { $ErrorActionPreference = $antes; Remove-Item $tmp -Force -ErrorAction SilentlyContinue }
+}
+$intentosClave = 1
+while (-not (Probar-Clave $llave $clave)) {
+    $vieja = Get-ChildItem $dirLlave -Filter 'teikem-release.OLD*.jks' -ErrorAction SilentlyContinue | Where-Object { Probar-Clave $_.FullName $clave } | Select-Object -First 1
+    $msg = "La contraseña NO abre la llave de firma $llave (alias $alias)."
+    if ($vieja) { $msg += " Esa contraseña sí abre la llave ANTERIOR ($($vieja.Name)), que no es la que firma los APK actuales." }
+    if ($env:TEIKEM_FIRMA_CLAVE_LOTE -or $intentosClave -ge 3) { Fallar $msg }
+    Write-Host $msg -ForegroundColor Yellow
+    $intentosClave++
+    $seguro = Read-Host 'Contraseña de la llave de firma (otra vez)' -AsSecureString
+    $clave = [Runtime.InteropServices.Marshal]::PtrToStringAuto([Runtime.InteropServices.Marshal]::SecureStringToBSTR($seguro))
+}
+Write-Host 'La contraseña abre la llave de firma.' -ForegroundColor Green
+if ($SoloProbarClave) { exit 0 }
 $env:TEIKEM_RELEASE_KEYSTORE = $llave
 $env:TEIKEM_RELEASE_KEYSTORE_PASSWORD = $clave
 $env:TEIKEM_RELEASE_KEY_ALIAS = $alias

@@ -9,6 +9,14 @@ $ErrorActionPreference = 'Stop'
 $aqui = $PSScriptRoot
 $seguro = Read-Host 'Contraseña de la llave de firma (se pide una sola vez para los tres APK)' -AsSecureString
 $env:TEIKEM_FIRMA_CLAVE_LOTE = [Runtime.InteropServices.Marshal]::PtrToStringAuto([Runtime.InteropServices.Marshal]::SecureStringToBSTR($seguro))
+# Antes de compilar nada (cada APK tarda minutos), comprueba que la contraseña abra la llave; si no, la vuelve a pedir (hasta 3 veces).
+for ($i = 1; ; $i++) {
+    & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $aqui 'construir-apk.ps1') -Test -SoloProbarClave
+    if ($LASTEXITCODE -eq 0) { break }
+    if ($i -ge 3) { Remove-Item Env:TEIKEM_FIRMA_CLAVE_LOTE -ErrorAction SilentlyContinue; throw 'La contraseña no abrió la llave de firma en tres intentos. No se compiló nada.' }
+    $seguro = Read-Host 'Contraseña de la llave de firma (otra vez)' -AsSecureString
+    $env:TEIKEM_FIRMA_CLAVE_LOTE = [Runtime.InteropServices.Marshal]::PtrToStringAuto([Runtime.InteropServices.Marshal]::SecureStringToBSTR($seguro))
+}
 try {
     foreach ($app in @(@(), @('-App', 'cliente'), @('-App', 'movil'))) {
         $nombre = if ($app.Count -eq 0) { 'almacén' } else { $app[1] }
