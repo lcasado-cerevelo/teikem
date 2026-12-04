@@ -36,12 +36,4 @@ Sin cambio de esquema ni de contrato del API.
 
 ## Decisiones a revisar
 
-1. **Permisos del usuario SQL**: la comparación crea y borra una base temporal en el servidor; el usuario de la cadena de conexión necesita `CREATE DATABASE` además de DDL.
-   Si no los tiene, `db-update` falla sin tocar nada (usar `-SinBase` o un usuario con más permisos).
-2. **Por qué comparar en vez de «migraciones» o scripts con guardas:** CLAUDE.md pide un solo set de scripts y nada de migraciones; envolver 150 `CREATE TABLE` en guardas habría
-   cambiado el script de todo el proyecto. La comparación deja el script como está y sirve para cualquier cambio futuro sin tocar nada más.
-3. **Límites conocidos**: un cambio de tipo que no sea ensanchar, o pasar a `NOT NULL`, queda en «REVISAR A MANO»; una restricción única o índice **renombrados** se detectan como
-   nuevos (se crean sin quitar el viejo); datos que migrar (poblar una columna nueva con valores calculados) siguen requiriendo un script propio.
-4. **Respaldo**: el instalador lo exige como confirmación, no lo hace por sí mismo (la ruta de respaldo vive en el servidor de SQL, que puede ser otro equipo).
-5. Tablas sobrantes de la capa anterior de Rentas (`RentalAsset`, `RentalContract`, `RentalAssetMaintenance`, `RentalBillingRule`) quedan en la base (vacías, sin uso); se pueden
-   borrar a mano cuando se confirme que no tienen datos.
+1. **Permisos del usuario SQL (corregido 2026-12-04, pedido de Luis):** `db-update` ya **no crea ninguna base temporal ni toca `master`**: el usuario de la base de producción o de test es de una sola base y no necesita `CREATE DATABASE`. Aplica `logistica-db-update.sql` (estructura y datos posteriores a la congelada), el seed y los seeders de código. La comparación de esquema contra una base temporal descrita arriba queda solo como opción manual de desarrollo: `db-update --comparar-esquema`. Se probó con un usuario sin ningún permiso de servidor (solo dueño de su base): simulación y corrida real terminan con código 0 y no queda ninguna base `_shadow_`.

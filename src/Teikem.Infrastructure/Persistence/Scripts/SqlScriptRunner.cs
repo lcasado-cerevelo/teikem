@@ -23,6 +23,18 @@ public sealed partial class SqlScriptRunner(string connectionString, ILogger log
         var csb = new SqlConnectionStringBuilder(connectionString);
         var dbName = csb.InitialCatalog;
         if (string.IsNullOrWhiteSpace(dbName)) throw new InvalidOperationException("La cadena de conexión no indica Initial Catalog/Database.");
+        // Si la base ya existe y el usuario entra a ella, no hace falta tocar master (un usuario de una sola base no tiene por qué verlo).
+        try
+        {
+            await using var probe = new SqlConnection(connectionString);
+            await probe.OpenAsync(ct);
+            logger.LogInformation("Base de datos '{Db}' disponible.", dbName);
+            return;
+        }
+        catch (SqlException)
+        {
+            // no existe (o no se puede abrir): se intenta crearla desde master, como siempre
+        }
         csb.InitialCatalog = "master";
         await using var conn = new SqlConnection(csb.ConnectionString);
         await conn.OpenAsync(ct);

@@ -65,7 +65,7 @@ public sealed class DatabaseInitializer(IServiceProvider services, IConfiguratio
     /// Si la base no existe o está vacía equivale a db-init. Con dryRun solo muestra el plan (no cambia la base real). Devuelve el
     /// código de salida: 0 bien (también «nada que hacer»), 2 si quedaron diferencias que exigen revisión manual (se aplicó el resto).
     /// </summary>
-    public async Task<int> UpdateAsync(bool dryRun, CancellationToken ct = default)
+    public async Task<int> UpdateAsync(bool dryRun, bool compareSchema = false, CancellationToken ct = default)
     {
         var connectionString = config.GetConnectionString("Teikem")
             ?? throw new InvalidOperationException("Falta ConnectionStrings:Teikem.");
@@ -86,21 +86,29 @@ public sealed class DatabaseInitializer(IServiceProvider services, IConfiguratio
             return 0;
         }
 
+        // 2026-12-04 (pedido de Luis): db-update NO crea ninguna base temporal ni toca master: el usuario de la base de producción o de test es de UNA
+        // sola base y no tiene (ni debe tener) permiso de crear bases. Todo cambio de estructura y de datos posterior a la estructura congelada vive en
+        // Diseño/logistica-db-update.sql (idempotente), que es lo que se aplica. La comparación de esquema contra una base temporal queda solo como
+        // opción manual de desarrollo (--comparar-esquema), nunca por omisión.
         var sync = new SchemaSync(connectionString, logger);
-        // Orden (2026-10-21): en la corrida real el update.sql va PRIMERO. Sus secciones agregan columnas NOT NULL por pasos
-        // (columna anulable, relleno, NOT NULL); si el diff las agregara antes, fallaría en tablas con datos («cannot be added to non-empty table»).
-        // El diff después solo completa lo que el script no cubra. En simulación no se toca la base: el plan es el de siempre.
+        SchemaDiffResult plan = new();
         if (!dryRun) await runner.ApplyAsync([UpdateScript(designDir)], ct);
-        var plan = await sync.PlanAsync(structure.Path, [seed, UpdateScript(designDir)], ct);
-        Console.WriteLine($"db-update: {plan.Changes.Count} cambio(s) de esquema por aplicar.");
-        foreach (var c in plan.Changes) Console.WriteLine($"  + {c.Description}");
-        foreach (var w in plan.Warnings) Console.WriteLine($"  ! REVISAR A MANO: {w}");
-        if (plan.Extras.Count > 0)
-            Console.WriteLine($"  (en la base y ya no en el script, se dejan como están: {string.Join("; ", plan.Extras.Take(15))}{(plan.Extras.Count > 15 ? $"; y {plan.Extras.Count - 15} más" : "")})");
+        if (compareSchema)
+        {
+            // Orden (2026-10-21): el update.sql va PRIMERO (sus secciones agregan columnas NOT NULL por pasos); el diff después solo completa lo que no cubra.
+            plan = await sync.PlanAsync(structure.Path, [seed, UpdateScript(designDir)], ct);
+            Console.WriteLine($"db-update: {plan.Changes.Count} cambio(s) de esquema por aplicar (comparación con una base temporal, a petición).");
+            foreach (var c in plan.Changes) Console.WriteLine($"  + {c.Description}");
+            foreach (var w in plan.Warnings) Console.WriteLine($"  ! REVISAR A MANO: {w}");
+            if (plan.Extras.Count > 0)
+                Console.WriteLine($"  (en la base y ya no en el script, se dejan como están: {string.Join("; ", plan.Extras.Take(15))}{(plan.Extras.Count > 15 ? $"; y {plan.Extras.Count - 15} más" : "")})");
+        }
+        else
+            Console.WriteLine("db-update: se aplican logistica-db-update.sql (estructura y datos posteriores a la congelada), el seed y los seeders de código; no se crea ninguna base temporal.");
         if (dryRun)
         {
             Console.WriteLine("db-update (simulación): no se cambió nada.");
-            if (config.GetValue<bool>("Database:ShowSql")) foreach (var c in plan.Changes) Console.WriteLine($"-- {c.Description}\n{c.Sql};\nGO");
+            if (config.GetValue<bool>("Database:ShowSql")) foreach (var c in plan.Changes) Console.WriteLine($"-- {c.Description}" + Environment.NewLine + $"{c.Sql};" + Environment.NewLine + "GO");
             return plan.Warnings.Count > 0 ? 2 : 0;
         }
 
