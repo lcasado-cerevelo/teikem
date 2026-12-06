@@ -60,3 +60,7 @@ build-apk.ps1
 ~$*
 *.zip
 package-lock.json
+
+# verificación visual (Playwright, API simulado)
+dist-visual/
+visual-shots/

@@ -66,8 +66,9 @@
     "web": "expo start --web",
     "lint": "expo lint",
     "typecheck": "tsc --noEmit",
-    "test": "npm run test:tracking && npm run test:chat && npm run test:staff && npm run test:street && npm run test:scan && npm run test:lookup && npm run test:login && npm run test:sales && npm run test:language && npm run test:i18n",
+    "test": "npm run test:tracking && npm run test:fieldroute && npm run test:chat && npm run test:staff && npm run test:street && npm run test:scan && npm run test:lookup && npm run test:login && npm run test:sales && npm run test:language && npm run test:i18n",
     "test:tracking": "node --experimental-strip-types scripts/test-tracking-core.mjs",
+    "test:fieldroute": "node --experimental-strip-types scripts/test-fieldroute.mjs",
     "test:chat": "node --experimental-strip-types scripts/test-chat-core.mjs",
     "test:staff": "node --experimental-strip-types scripts/test-staff-orders.mjs",
     "test:lookup": "node --experimental-strip-types scripts/test-lookup.mjs",
@@ -76,7 +77,9 @@
     "test:login": "node --experimental-strip-types scripts/test-login-errors.mjs",
     "test:sales": "node --experimental-strip-types scripts/test-sales-order.mjs",
     "test:language": "node --experimental-strip-types scripts/test-language-sync.mjs",
-    "test:i18n": "node --experimental-strip-types scripts/test-i18n.mjs"
+    "test:i18n": "node --experimental-strip-types scripts/test-i18n.mjs",
+    "export:visual": "expo export --platform web --output-dir dist-visual",
+    "visual": "node scripts/visual-check.cjs"
   },
   "private": true
 }

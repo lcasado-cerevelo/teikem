@@ -5,6 +5,7 @@ import { useAuthSync, useAutoSync } from '@hooks/queries';
 import { useAppStore } from '@/stores';
 import { usePushRegistration } from '@/push/usePushRegistration';
 import { useRouteTracking } from '@/tracking/useRouteTracking';
+import { useSalesFieldRoute } from '@/fieldroute/useSalesFieldRoute';
 import LockScreen from '@components/LockScreen';
 import Legal from './Legal';
 
@@ -28,6 +29,8 @@ export default function AuthLayout() {
     void hydrateTrackingEnabled();
   }, [hydrateTrackingEnabled]);
   useRouteTracking();
+  // Lote 256: la ruta del vendedor (solo con una jornada abierta; sin ella no hace nada)
+  useSalesFieldRoute();
   usePushRegistration();
 
   if (!isLoggedIn) return <Redirect href="/(no-auth)/Login" />;
@@ -51,6 +54,7 @@ export default function AuthLayout() {
       <Stack.Screen name="Stock/index" />
       <Stack.Screen name="SalesOrders/index" />
       <Stack.Screen name="NewSalesOrder/index" />
+      <Stack.Screen name="FieldRoute/index" />
       <Stack.Screen name="AcceptManifest/index" />
       <Stack.Screen name="ShipmentDetails/index" options={{ presentation: 'modal' }} />
       <Stack.Screen name="Chat/index" />

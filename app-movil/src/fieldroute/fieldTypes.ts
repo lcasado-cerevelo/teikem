@@ -1,0 +1,202 @@
+// Lote 256 — Ruta del vendedor en campo: el CONTRATO con el servidor (`api/v1/sales-field/*`, ver docs/lote256-diseno.md) en UN solo archivo.
+// La app no usa tipos generados: aquí están las rutas, los nombres de los campos del JSON (camelCase de los DTO del servidor) y los normalizadores que
+// convierten la respuesta en los tipos de la app. Si el servidor nombra distinto un campo, se ajusta SOLO aquí (los normalizadores ya aceptan las variantes
+// probables: `publicId`/`id`, cliente plano o anidado, lista sola o `{ items }`).
+// Sin imports de valores (solo lógica pura): lo prueba scripts/test-fieldroute.mjs con node.
+
+export type FieldMode = 'TRACK' | 'CHECKIN';
+export type VisitSource = 'MANUAL' | 'SUGGESTED';
+
+/** GET /sales-field/config (SalesFieldConfigDto, de `SalesField` en appsettings). */
+export interface FieldConfig {
+  pingEverySeconds: number;
+  minDistanceMeters: number;
+  uploadEverySeconds: number;
+  nearbyRadiusMeters: number;
+  stopMinutes: number;
+  stopRadiusMeters: number;
+  /** A los cuántos minutos se vuelve a preguntar por un cliente al que dijo «No» (2 h). */
+  suggestCooldownMinutes: number;
+  /** Máximo de puntos por envío (200). */
+  maxPointsPerBatch: number;
+  /** Días que el servidor guarda los puntos del camino (60; se dice en el aviso de privacidad). */
+  retentionDays: number;
+}
+
+export interface FieldVisit {
+  publicId: string;
+  clientPublicId: string;
+  clientCode: string;
+  clientName: string;
+  arrivedAtUtc: string;
+  leftAtUtc: string | null;
+  source: VisitSource;
+  /** Distancia (m) a la ubicación que tenía el cliente antes de la visita (null = no tenía). */
+  distanceToClientM: number | null;
+  /** El servidor actualizó la ubicación del cliente con el punto de la visita (solo en las llegadas manuales). */
+  clientLocationUpdated: boolean;
+  note: string | null;
+}
+
+export interface FieldSession {
+  publicId: string;
+  mode: FieldMode;
+  startedAtUtc: string;
+  endedAtUtc: string | null;
+  /** Las visitas de hoy de la jornada. */
+  visits: FieldVisit[];
+}
+
+/** GET /sales-field/sessions/current. */
+export interface FieldCurrent {
+  active: boolean;
+  session: FieldSession | null;
+}
+
+/** GET /sales-field/nearby: hasta 5 clientes con ubicación conocida dentro del radio. */
+export interface NearbyClient {
+  publicId: string;
+  code: string;
+  name: string;
+  distanceM: number;
+}
+
+/** Un punto del camino como lo manda la app (cuerpo de POST /sessions/{id}/pings). */
+export interface PingDto {
+  capturedAtUtc: string;
+  lat: number;
+  lng: number;
+  accuracyM: number | null;
+  speedMps: number | null;
+}
+
+// ---------------------------------------------------------------- rutas
+
+const enc = (s: string) => encodeURIComponent(s);
+export const FIELD_API = {
+  config: 'sales-field/config',
+  current: 'sales-field/sessions/current',
+  sessions: 'sales-field/sessions',
+  pings: (sessionId: string) => `sales-field/sessions/${enc(sessionId)}/pings`,
+  visits: (sessionId: string) => `sales-field/sessions/${enc(sessionId)}/visits`,
+  leave: (sessionId: string, visitId: string) => `sales-field/sessions/${enc(sessionId)}/visits/${enc(visitId)}/leave`,
+  end: (sessionId: string) => `sales-field/sessions/${enc(sessionId)}/end`,
+  nearby: 'sales-field/nearby',
+} as const;
+
+/** Máximo de puntos por envío (lo exige el servidor). */
+export const MAX_PINGS_PER_POST = 200;
+
+/** Permiso del servidor para registrar la ruta desde la app. */
+export const FIELD_PERMISSION = 'sales.fieldtrack';
+
+// ---------------------------------------------------------------- normalizadores (respuesta -> tipos de la app)
+
+type Raw = Record<string, unknown>;
+const obj = (v: unknown): Raw => (v && typeof v === 'object' ? (v as Raw) : {});
+const str = (v: unknown): string | null => (typeof v === 'string' && v !== '' ? v : typeof v === 'number' ? String(v) : null);
+const num = (v: unknown): number | null => {
+  const n = typeof v === 'number' ? v : typeof v === 'string' && v.trim() !== '' ? Number(v) : NaN;
+  return Number.isFinite(n) ? n : null;
+};
+const list = (v: unknown): unknown[] => (Array.isArray(v) ? v : Array.isArray(obj(v).items) ? (obj(v).items as unknown[]) : []);
+
+export const DEFAULT_FIELD_CONFIG: FieldConfig = {
+  pingEverySeconds: 300, minDistanceMeters: 100, uploadEverySeconds: 300, nearbyRadiusMeters: 75, stopMinutes: 3, stopRadiusMeters: 50,
+  suggestCooldownMinutes: 120, maxPointsPerBatch: MAX_PINGS_PER_POST, retentionDays: 60,
+};
+
+/** La configuración del servidor; un valor que falte o no sea positivo toma el de antes (o el de omisión). */
+export function toConfig(raw: unknown, previous: FieldConfig = DEFAULT_FIELD_CONFIG): FieldConfig {
+  const r = obj(raw);
+  const pick = (k: keyof FieldConfig) => {
+    const n = num(r[k]);
+    return n != null && n > 0 ? n : previous[k];
+  };
+  return {
+    pingEverySeconds: pick('pingEverySeconds'),
+    minDistanceMeters: pick('minDistanceMeters'),
+    uploadEverySeconds: pick('uploadEverySeconds'),
+    nearbyRadiusMeters: pick('nearbyRadiusMeters'),
+    stopMinutes: pick('stopMinutes'),
+    stopRadiusMeters: pick('stopRadiusMeters'),
+    suggestCooldownMinutes: pick('suggestCooldownMinutes'),
+    maxPointsPerBatch: Math.min(pick('maxPointsPerBatch'), MAX_PINGS_PER_POST),
+    retentionDays: pick('retentionDays'),
+  };
+}
+
+export function toMode(v: unknown): FieldMode {
+  return String(v ?? '').toUpperCase() === 'CHECKIN' ? 'CHECKIN' : 'TRACK';
+}
+
+export function toVisit(raw: unknown): FieldVisit {
+  const r = obj(raw);
+  const c = obj(r.client);
+  return {
+    publicId: str(r.publicId) ?? str(r.visitPublicId) ?? str(r.id) ?? '',
+    clientPublicId: str(r.clientPublicId) ?? str(c.publicId) ?? str(r.clientId) ?? '',
+    clientCode: str(r.clientCode) ?? str(c.code) ?? '',
+    clientName: str(r.clientName) ?? str(c.name) ?? '',
+    arrivedAtUtc: str(r.arrivedAtUtc) ?? '',
+    leftAtUtc: str(r.leftAtUtc),
+    source: String(r.source ?? '').toUpperCase() === 'SUGGESTED' ? 'SUGGESTED' : 'MANUAL',
+    distanceToClientM: num(r.distanceToClientM),
+    clientLocationUpdated: r.clientLocationUpdated === true,
+    note: str(r.note),
+  };
+}
+
+export function toSession(raw: unknown): FieldSession | null {
+  const r = obj(raw);
+  const publicId = str(r.publicId) ?? str(r.sessionPublicId) ?? str(r.id);
+  if (!publicId) return null;
+  return {
+    publicId,
+    mode: toMode(r.mode),
+    startedAtUtc: str(r.startedAtUtc) ?? '',
+    endedAtUtc: str(r.endedAtUtc),
+    visits: list(r.visits).map(toVisit).filter((v) => v.publicId !== ''),
+  };
+}
+
+/** `{active, session}`; también acepta la jornada sola (sin el sobre) o una respuesta vacía (= sin jornada). */
+export function toCurrent(raw: unknown): FieldCurrent {
+  const r = obj(raw);
+  const session = 'session' in r ? toSession(r.session) : toSession(r);
+  const open = session != null && !session.endedAtUtc;
+  const active = typeof r.active === 'boolean' ? r.active && session != null : open;
+  return { active, session: active ? session : null };
+}
+
+export function toNearby(raw: unknown): NearbyClient[] {
+  return list(raw)
+    .map((x) => {
+      const r = obj(x);
+      return { publicId: str(r.publicId) ?? str(r.clientPublicId) ?? '', code: str(r.code) ?? str(r.clientCode) ?? '', name: str(r.name) ?? str(r.clientName) ?? '', distanceM: num(r.distanceM) ?? num(r.distanceMeters) ?? Number.POSITIVE_INFINITY };
+    })
+    .filter((c) => c.publicId !== '');
+}
+
+// ---------------------------------------------------------------- cuerpos de las llamadas
+
+export interface Fix {
+  lat: number;
+  lng: number;
+  accuracyM?: number | null;
+}
+
+export const startBody = (mode: FieldMode, fix: Fix | null) => ({ mode, lat: fix?.lat ?? null, lng: fix?.lng ?? null });
+export const endBody = (fix: Fix | null) => ({ lat: fix?.lat ?? null, lng: fix?.lng ?? null });
+export const pingsBody = (points: PingDto[]) => ({ points: points.map((p) => ({ capturedAtUtc: p.capturedAtUtc, lat: p.lat, lng: p.lng, accuracyM: p.accuracyM, speedMps: p.speedMps })) });
+export const visitBody = (clientPublicId: string, fix: Fix, source: VisitSource, arrivedAtUtc?: string | null, note?: string | null) => ({
+  clientId: clientPublicId,
+  lat: fix.lat,
+  lng: fix.lng,
+  accuracyM: fix.accuracyM ?? null,
+  source,
+  arrivedAtUtc: arrivedAtUtc ?? null,
+  note: note?.trim() ? note.trim() : null,
+});
+export const leaveBody = (leftAtUtc?: string | null) => ({ leftAtUtc: leftAtUtc ?? null });
+export const nearbyParams = (lat: number, lng: number) => ({ lat, lng });

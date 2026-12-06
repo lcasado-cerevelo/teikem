@@ -7,6 +7,7 @@ import { ThemeProvider, useTheme } from '@hooks/ThemeContext';
 import { OfflineProvider } from '@/offline';
 import '@/lang/i18n'; // inicializa i18n (ES/EN)
 import '@/tracking/trackingTask'; // define la tarea de ubicación en segundo plano (debe cargarse con la app)
+import '@/fieldroute/fieldTask'; // Lote 256: la tarea de la ruta del vendedor (otra tarea, otro almacén)
 
 // gcTime must be long for the persisted cache to be useful offline (a day's route).
 // networkMode 'offlineFirst' makes queries serve cached data when there's no signal.

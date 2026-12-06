@@ -99,7 +99,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     bundleIdentifier: brand.iosBundleId,
     infoPlist: {
       NSLocationWhenInUseUsageDescription:
-        `${brand.name} uses your location to geotag deliveries and show shipments on the map.`,
+        `${brand.name} uses your location to geotag deliveries and customer visits and show shipments on the map.`,
       NSCameraUsageDescription:
         `${brand.name} uses the camera to photograph proof of delivery.`,
       NSPhotoLibraryUsageDescription:
@@ -157,8 +157,9 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     [
       'expo-location',
       {
-        locationWhenInUsePermission: `${brand.name} uses your location to geotag deliveries.`,
-        locationAlwaysAndWhenInUsePermission: `${brand.name} records your route while a route is in progress.`,
+        locationWhenInUsePermission: `${brand.name} uses your location to geotag deliveries and customer visits.`,
+        // Lote 256: también la jornada de visitas del vendedor (solo con la jornada abierta)
+        locationAlwaysAndWhenInUsePermission: `${brand.name} records your route while a delivery route or a sales visit workday is in progress.`,
         isAndroidBackgroundLocationEnabled: true,
         isAndroidForegroundServiceEnabled: true,
       },

@@ -92,6 +92,8 @@ export default function Home() {
     ...(access.staff && access.can('locations.read') ? [{ key: 'staff-consignees', label: t('LOOKUP.CONSIGNEES'), counter: '›', loading: false, href: '/(auth)/Consignees' as Href }] : []),
     // Lote 226: el pedido del vendedor (Mis pedidos y Nuevo pedido)
     ...(access.staff && access.can('sales.create') ? [{ key: 'staff-sales', label: t('SALES_ORDER.TITLE'), counter: '›', loading: false, href: '/(auth)/SalesOrders' as Href }] : []),
+    // Lote 256: la ruta de visitas del vendedor (con sales.fieldtrack)
+    ...(access.staff && access.can('sales.fieldtrack') ? [{ key: 'staff-field-route', label: t('FIELD_ROUTE.TITLE'), counter: '›', loading: false, href: '/(auth)/FieldRoute' as Href }] : []),
     ...(access.staff && access.can('inventory.view') ? [{ key: 'staff-stock', label: t('LOOKUP.STOCK'), counter: '›', loading: false, href: '/(auth)/Stock' as Href }] : []),
   ];
   const items = [...staffItems, ...driverItems];

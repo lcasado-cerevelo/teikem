@@ -7,6 +7,7 @@ import { useRouter } from 'expo-router';
 import { useQueryClient } from '@tanstack/react-query';
 import { api, getCompanyTenantIds } from '@config/axios';
 import { useAuth } from '@hooks/AuthContext';
+import { FIELD_SUGGESTION_KIND } from '@/fieldroute/fieldSuggest';
 
 // Avisos emergentes (Firebase). Con la app abierta el aviso se muestra igual; al tocarlo abre la pestaña de avisos (o la conversación, si es un mensaje del chat).
 Notifications.setNotificationHandler({
@@ -58,9 +59,10 @@ export function usePushRegistration() {
     const tapped = Notifications.addNotificationResponseReceivedListener((response) => {
       void qc.invalidateQueries({ queryKey: ['notices'] });
       void qc.invalidateQueries({ queryKey: ['threads'] });
-      // un mensaje del chat abre su conversación; cualquier otro aviso, la bandeja de avisos
+      // un mensaje del chat abre su conversación; la sugerencia de visita (Lote 256), «Ruta de visitas»; cualquier otro aviso, la bandeja de avisos
       const data = response.notification.request.content.data as { kind?: string; thread?: string; tenant?: string } | undefined;
-      if (data?.kind === 'MESSAGE' && data.thread && data.tenant) router.push({ pathname: '/(auth)/Chat', params: { tenantId: data.tenant, threadId: data.thread } });
+      if (data?.kind === FIELD_SUGGESTION_KIND) router.push('/(auth)/FieldRoute');
+      else if (data?.kind === 'MESSAGE' && data.thread && data.tenant) router.push({ pathname: '/(auth)/Chat', params: { tenantId: data.tenant, threadId: data.thread } });
       else if (data?.kind === 'MESSAGE') router.push('/(auth)/(tabs)/messages');
       else router.push('/(auth)/(tabs)/notices');
     });

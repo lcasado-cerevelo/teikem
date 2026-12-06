@@ -8,6 +8,7 @@ import { clearOfflineData, drainOutbox } from '@/offline';
 import { useAppStore } from '@/stores';
 import { applyServerLanguage } from '@/lang/i18n';
 import { resetTracking } from '@/tracking/trackingControl';
+import { closeFieldRouteForLogout, resetFieldRoute } from '@/fieldroute/fieldControl';
 import { sessionStorage, type AuthUser, type CompanyAccess, type StoredSession } from '@services/auth/tokenStorage';
 import {
   confirmMfa as apiConfirmMfa,
@@ -178,6 +179,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     } catch {
       /* sin red: lo que no salió se pierde (el Perfil avisa antes) */
     }
+    // Lote 256: la ruta del vendedor sube lo pendiente y cierra la jornada abierta mientras todavía hay tokens (sin red no bloquea)
+    await closeFieldRouteForLogout().catch(() => undefined);
     const current = sessionRef.current;
     if (current) await serverLogout(current.refreshToken);
     setSession(null);
@@ -190,6 +193,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setCompanies([]);
     await sessionStorage.clear();
     await resetTracking();
+    await resetFieldRoute();
     useAppStore.setState({ shipmentIds: [], shipment: null });
     queryClient.clear();
     await clearOfflineData();
