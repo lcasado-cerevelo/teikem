@@ -14792,3 +14792,154 @@ Yes: Export (Excel, CSV or PDF on the web; CSV on the phone) downloads every ord
 
 **Do I see who the salesperson was or the internal comments?**
 No. The client only sees the order, its products, its totals, its status and the status history, without comments or staff names.
+
+## Lote 256 — Seller field route
+Chapter [67 — Seller field route](68-ruta-del-vendedor.md): the seller's workday in the app and the «Seller route» report in Sales analysis. Staff only.
+
+**Why won't it let me start the workday?**
+<!-- kemi:staff -->
+It is almost always one of these four: (1) you have not accepted the privacy notice («The workday does not start unless you accept the privacy notice.»); (2) the phone has no location permission («Without location permission the workday cannot be recorded. Turn it on in the phone settings.»); (3) there is no signal («No signal. Try again when you have a connection.»); (4) you are missing the `sales.fieldtrack` permission («You are not allowed to record the visit route in this company.»), in which case the **Visit route** door does not even appear on the Home screen. Ask the administrator for the permission.
+
+**«Visit route» does not appear on the app Home screen.**
+<!-- kemi:staff -->
+The `sales.fieldtrack` or `mobile.use` permission is missing, or the company does not have the sales orders module. It is given in System → Roles and users. After changing it, sign out and back in to the app.
+
+**The «Seller route» tab does not appear in Sales analysis.**
+<!-- kemi:staff -->
+The `sales.analysis.view` (or `sales.analysis.manage`) permission is missing or the company does not have the sales orders module. If you open the direct link without the permission, the screen says «Your user can't see the seller route report. Ask your administrator (permission "Sales analysis: view").»
+
+**I forgot to end the workday.**
+<!-- kemi:staff -->
+Nothing is lost, but the workday stays «Open»: in Follow me the phone keeps recording and the minutes in the field keep running. Go into **Visit route** and tap **End workday**. If you open another workday, the previous one closes by itself («Closed automatically») at the time you opened the new one, and the forgotten one's minutes run up to that moment. Signing out of the app also ends the workday.
+
+**I picked the wrong customer when tapping «I arrived at a customer».**
+<!-- kemi:staff -->
+Today the visit cannot be deleted or corrected from the app or from the web. What happened: the visit was recorded with that customer and that customer's location changed to the spot where the seller was. The location it had before is saved in the visit («Distance to the previous location» in the workday detail). Tell your manager so that visit is not counted and the technical team so the customer's location is restored.
+
+**Why does the report say «estimated» in the duration or the departure?**
+<!-- kemi:staff -->
+Because the seller did not tap **Mark departure**. The system estimates the departure: with a path (Follow me), the last consecutive point within 150 m of the visit point; without a path, the arrival time of the next visit or the end of the workday. It is an estimate: for exact times, the seller must mark the departure.
+
+**Why are the km approximate («approx.»)?**
+<!-- kemi:staff -->
+Because the workday has no recorded path (it is «Arrivals only» or the app sent no points). In that case the km are the straight line between the start, each visit and the end; the real route through the streets is longer. With Follow me and recorded points, the km are those of the path, not counting GPS jumps above 150 km/h.
+
+**How long are the points kept?**
+<!-- kemi:staff -->
+Path points are deleted after 60 days. Workdays and visits stay, because they are the record behind the report; so, after 60 days, the detail of a Follow me workday says «This workday has no path points: the app didn't send them or they were already deleted (they are kept 60 days).» and the map only shows the visits.
+
+**Does the app follow me when I don't have the workday open?**
+<!-- kemi:staff -->
+No. The app only records the location with the workday open; when you end it or sign out, it stops recording. In «Arrivals only» it only takes the location at the moment of each arrival.
+
+**The Follow me workday doesn't save the path with the screen off.**
+<!-- kemi:staff -->
+The phone must be given the location permission **«Allow all the time»** (the app warns «Without “Allow all the time”, your path is recorded only while the app is open.»). If you withdrew it with the workday open, tap **Grant permission**. On iPhone background recording is pending.
+
+**The app says «Saved points waiting to be sent».**
+<!-- kemi:staff -->
+These are points the phone saved because there was no signal. They upload by themselves every 5 minutes when there is signal, when the app is opened again and when the workday ends; the server accepts them up to 24 hours after the workday closed.
+
+**The app did not ask «Record the visit?» when I reached a customer.**
+<!-- kemi:staff -->
+The question only appears in Follow me, if the seller stayed at least 3 minutes within about 50 m and the customer **already has a location** 75 m or less away. The first visit to a new customer is always manual with **I arrived at a customer** (that gives it its location). If you said «No», it does not ask again about that customer for 2 hours.
+
+**What do «Yes, record» and «I arrived at a customer» do to the customer's location?**
+<!-- kemi:staff -->
+«I arrived at a customer» (source «Manual») updates the customer's location with the spot where the seller is and saves the previous one in the visit. «Yes, record» (source «Suggested») records the visit without changing the customer's location.
+
+**Why doesn't the report's total sold match Sales?**
+<!-- kemi:staff -->
+The report adds up the sales orders that seller captured on the same day as the workday, without drafts or cancelled ones, with tax and shipping. An order made by another person (even for the customer visited) or captured another day does not count. It does not prove the order was made during the visit.
+
+**Why does a seller show clients as «Missing» in the coverage?**
+<!-- kemi:staff -->
+Coverage compares the clients assigned to their sales rep with the ones they visited in the period. The ones they did not visit appear in «Clients not visited» with their last visit. If the seller has no sales rep linked to their user, they have no assigned clients («No assigned clients»).
+
+**`El modo de la jornada debe ser TRACK (persígueme) o CHECKIN (solo llegadas).` (400)**
+<!-- kemi:staff -->
+A mode that is neither of the two was sent. The app only sends «Follow me» (TRACK) or «Arrivals only» (CHECKIN): if you see this, update the app.
+
+**`La ubicación no es válida: la latitud va de -90 a 90 y la longitud de -180 a 180.` (400)**
+<!-- kemi:staff -->
+The coordinates are out of range or are (0, 0), which some phones send when they have no GPS signal. Step into an open area, wait for the phone to get a fix and repeat.
+
+**`La ubicación es obligatoria (latitud y longitud).` (400)**
+<!-- kemi:staff -->
+Latitude or longitude was missing, or only one of the two came. Repeat the action with GPS on («Your location could not be obtained. Step into an open area and try again.»).
+
+**`Máximo 200 puntos por envío.` (400)**
+<!-- kemi:staff -->
+An upload of points had more than 200. The app sends them in batches of up to 200; if you see this, update the app.
+
+**`El origen de la visita debe ser MANUAL o SUGGESTED.` (400)**
+<!-- kemi:staff -->
+The visit arrived with an unknown source. Update the app and record it again.
+
+**`La nota de la visita admite hasta 500 caracteres.` (400)**
+<!-- kemi:staff -->
+The visit note is longer than 500 characters. Shorten it.
+
+**`Escoge el cliente de la visita.` (400)**
+<!-- kemi:staff -->
+The visit arrived without a customer. Tap **I arrived at a customer** and tap the customer in the list.
+
+**`La hora de llegada no puede ser futura.` (400)**
+<!-- kemi:staff -->
+The phone clock is more than 5 minutes ahead. Set the phone time to automatic and repeat.
+
+**`La hora de llegada debe caer dentro de la jornada.` (400)**
+<!-- kemi:staff -->
+The arrival is before the start of the workday or after its end. Check the phone clock; if the visit was from another workday, record it in that one.
+
+**`La hora de salida no puede ser anterior a la llegada.` (400)**
+<!-- kemi:staff -->
+The marked departure is earlier than that visit's arrival. It is almost always the phone clock set wrong.
+
+**`La hora de salida no puede ser futura.` (400)**
+<!-- kemi:staff -->
+The phone clock is more than 5 minutes ahead. Set it to automatic and repeat **Mark departure**.
+
+**`La jornada ya está cerrada.` (409)**
+<!-- kemi:staff -->
+An arrival «now» was attempted in a workday already ended. Open a new workday with **Start workday**.
+
+**`La jornada se cerró hace más de 24 horas: ya no recibe puntos ni visitas.` (409)**
+<!-- kemi:staff -->
+The phone tried to upload points, visits or departures of a workday closed more than 24 hours ago. They are no longer accepted: what was saved on the phone is discarded. In the future, open the app with signal before 24 hours pass after the close.
+
+**`Ya se marcó la salida de esta visita.` (409)**
+<!-- kemi:staff -->
+The visit already has a departure (perhaps it was marked twice or from another phone). Nothing needs to be done: the first departure is the one that counts.
+
+**`Ya tienes una jornada abierta. Vuelve a intentarlo.` (409)**
+<!-- kemi:staff -->
+Two phones (or two taps in a row) opened the workday at once. Repeat **Start workday**; only one stays open and the previous one closes by itself.
+
+**`Jornada '…' no encontrada.` (404)**
+<!-- kemi:staff -->
+The workday does not exist, belongs to another person or to another company (on purpose the answer is the same in all three cases). In the app, go back to **Visit route**; in the report, go back to the workdays table and open it from there.
+
+**`Visita '…' no encontrada.` (404)**
+<!-- kemi:staff -->
+The visit does not exist in that workday. Reopen **Visit route** to refresh the list.
+
+**`Cliente '…' no encontrado.` (404)**
+<!-- kemi:staff -->
+The visit's customer no longer exists or was deactivated. Pick another in **I arrived at a customer**.
+
+**`La fecha «desde» no puede ser posterior a «hasta».` (400)**
+<!-- kemi:staff -->
+In the report, the period is reversed. Change the dates in **Period**.
+
+**`El período del informe puede ser de hasta 366 días.` (400)**
+<!-- kemi:staff -->
+You picked more than 366 days. Shorten the period or do it in two parts.
+
+**`No tiene permiso para esta acción.` (403) in the seller route**
+<!-- kemi:staff -->
+`sales.fieldtrack` (app) or `sales.analysis.view` (report) is missing. Ask the administrator for it.
+
+**`El módulo 'SALES_ORDERS' no está habilitado para esta compañía.` (403 `module_disabled`) in the seller route**
+<!-- kemi:staff -->
+The company does not have the sales orders module turned on (or it was turned off with the screen open). It is turned on in the company administration; if you cannot, write to the Teikem team.

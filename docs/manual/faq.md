@@ -14636,3 +14636,154 @@ Sí: Exportar (Excel, CSV o PDF en la web; CSV en el teléfono) baja todos los p
 
 **¿Veo quién fue el vendedor o los comentarios internos?**
 No. El cliente solo ve el pedido, sus productos, sus totales, su estatus y el historial de estatus, sin comentarios ni nombres del personal.
+
+## Lote 256 — Ruta del vendedor en campo
+Capítulo [67 — Ruta del vendedor en campo](68-ruta-del-vendedor.md): la jornada del vendedor en la app y el informe «Ruta del vendedor» de Análisis de ventas. Solo del personal.
+
+**¿Por qué no me deja iniciar la jornada?**
+<!-- kemi:staff -->
+Casi siempre es una de estas cuatro: (1) no aceptó el aviso de privacidad («Sin aceptar el aviso de privacidad no se inicia la jornada.»); (2) el teléfono no tiene permiso de ubicación («Sin permiso de ubicación no se puede registrar la jornada. Actívelo en los ajustes del teléfono.»); (3) no tiene señal («Sin señal. Intente de nuevo cuando tenga conexión.»); (4) le falta el permiso `sales.fieldtrack` («No tiene permiso para registrar la ruta de visitas en esta compañía.»), caso en que ni siquiera sale la puerta **Ruta de visitas** en el Inicio. Pida el permiso al administrador.
+
+**No sale «Ruta de visitas» en el Inicio de la app.**
+<!-- kemi:staff -->
+Falta el permiso `sales.fieldtrack` o `mobile.use`, o la compañía no tiene el módulo de órdenes de venta. Se da en Sistema → Roles y usuarios. Después de cambiarlo, cierre sesión y vuelva a entrar en la app.
+
+**No aparece la pestaña «Ruta del vendedor» en Análisis de ventas.**
+<!-- kemi:staff -->
+Falta el permiso `sales.analysis.view` (o `sales.analysis.manage`) o la compañía no tiene el módulo de órdenes de venta. Si abre el enlace directo sin el permiso, la pantalla dice «Su usuario no tiene acceso al informe de la ruta del vendedor. Pídalo a su administrador (permiso «Análisis de ventas: ver»).»
+
+**Se me olvidó terminar la jornada.**
+<!-- kemi:staff -->
+No se pierde nada, pero la jornada sigue «Abierta»: en Persígueme el teléfono sigue registrando y los minutos en campo siguen corriendo. Entre a **Ruta de visitas** y pulse **Terminar jornada**. Si abre otra jornada, la anterior se cierra sola («Se cerró sola») con la hora en que abrió la nueva, y los minutos de la olvidada llegan hasta ese momento. Cerrar sesión en la app también cierra la jornada.
+
+**Me equivoqué de cliente al marcar «Llegué a un cliente».**
+<!-- kemi:staff -->
+Hoy la visita no se puede borrar ni corregir desde la app ni desde la web. Lo que ocurrió: la visita quedó registrada con ese cliente y la ubicación de ese cliente cambió al punto donde estaba el vendedor. La ubicación que tenía antes está guardada en la visita («Distancia a la ubicación anterior» en el detalle de la jornada). Avise a su gerente para que no cuente esa visita y al equipo técnico para que restaure la ubicación del cliente.
+
+**¿Por qué el informe dice «estimada» en la duración o en la salida?**
+<!-- kemi:staff -->
+Porque el vendedor no pulsó **Marcar salida**. El sistema estima la salida: con camino (Persígueme), el último punto seguido a 150 m o menos del punto de la visita; sin camino, la hora de llegada de la siguiente visita o el cierre de la jornada. Es una estimación: para tiempos exactos, el vendedor debe marcar la salida.
+
+**¿Por qué los km salen aproximados («aprox.»)?**
+<!-- kemi:staff -->
+Porque la jornada no tiene camino registrado (es «Solo llegadas» o la app no mandó puntos). En ese caso los km son la línea recta entre el inicio, cada visita y el cierre; el recorrido real por las calles es mayor. Con Persígueme y puntos registrados, los km son los del camino, sin contar los saltos del GPS de más de 150 km/h.
+
+**¿Cuánto tiempo se guardan los puntos?**
+<!-- kemi:staff -->
+Los puntos del camino se borran a los 60 días. Las jornadas y las visitas se quedan, porque son el registro del informe; por eso, pasados 60 días, el detalle de una jornada de Persígueme dice «Esta jornada no tiene puntos del camino: la app no los mandó o ya se borraron (se guardan 60 días).» y el mapa solo muestra las visitas.
+
+**¿La app me sigue cuando no tengo la jornada abierta?**
+<!-- kemi:staff -->
+No. La app solo registra la ubicación con la jornada abierta; al terminarla o al cerrar sesión, deja de registrar. En «Solo llegadas» únicamente toma la ubicación en el momento de cada llegada.
+
+**La jornada en Persígueme no guarda el camino con la pantalla apagada.**
+<!-- kemi:staff -->
+Hay que dar al teléfono el permiso de ubicación **«Permitir todo el tiempo»** (la app avisa «Sin «Permitir todo el tiempo», su camino se registra solo mientras la app esté abierta.»). Si lo retiró con la jornada abierta, pulse **Dar permiso**. En iPhone el registro en segundo plano está pendiente.
+
+**La app dice «Puntos guardados por enviar».**
+<!-- kemi:staff -->
+Son puntos que el teléfono guardó porque no había señal. Se suben solos cada 5 minutos con señal, al volver a abrir la app y al terminar la jornada; el servidor los acepta hasta 24 horas después de que la jornada se cerró.
+
+**La app no me preguntó «¿Registrar la visita?» al llegar a un cliente.**
+<!-- kemi:staff -->
+La pregunta sale solo en Persígueme, si el vendedor estuvo al menos 3 minutos dentro de unos 50 m y el cliente **ya tiene ubicación** a 75 m o menos. La primera visita a un cliente nuevo siempre es manual con **Llegué a un cliente** (esa le da su ubicación). Si dijo «No», no vuelve a preguntar por ese cliente durante 2 horas.
+
+**¿Qué hace «Sí, registrar» y qué hace «Llegué a un cliente» con la ubicación del cliente?**
+<!-- kemi:staff -->
+«Llegué a un cliente» (origen «Manual») actualiza la ubicación del cliente con el punto donde está el vendedor y guarda la anterior en la visita. «Sí, registrar» (origen «Sugerida») registra la visita sin cambiar la ubicación del cliente.
+
+**¿Por qué el total vendido del informe no cuadra con Ventas?**
+<!-- kemi:staff -->
+El informe suma las órdenes de venta que ese vendedor capturó el mismo día de la jornada, sin borradores ni canceladas, con impuesto y envío. Una orden hecha por otra persona (aunque sea del cliente que visitó) o capturada otro día no cuenta. No prueba que la orden se hiciera durante la visita.
+
+**¿Por qué un vendedor sale con clientes «Faltan» en la cobertura?**
+<!-- kemi:staff -->
+La cobertura compara los clientes asignados a su representante de ventas con los que visitó en el período. Los que no visitó salen en «Clientes sin visita» con su última visita. Si el vendedor no tiene un representante ligado a su usuario, no tiene clientes asignados («Sin clientes asignados»).
+
+**`El modo de la jornada debe ser TRACK (persígueme) o CHECKIN (solo llegadas).` (400)**
+<!-- kemi:staff -->
+Se mandó un modo que no es ninguno de los dos. La app solo manda «Persígueme» (TRACK) o «Solo llegadas» (CHECKIN): si lo ve, actualice la app.
+
+**`La ubicación no es válida: la latitud va de -90 a 90 y la longitud de -180 a 180.` (400)**
+<!-- kemi:staff -->
+Las coordenadas están fuera de rango o son (0, 0), que algunos teléfonos mandan cuando no tienen señal de GPS. Salga a un lugar abierto, espere a que el teléfono ubique y repita.
+
+**`La ubicación es obligatoria (latitud y longitud).` (400)**
+<!-- kemi:staff -->
+Faltó la latitud o la longitud, o solo vino una de las dos. Repita la acción con el GPS encendido («No se pudo obtener su ubicación. Salga a un lugar abierto e intente de nuevo.»).
+
+**`Máximo 200 puntos por envío.` (400)**
+<!-- kemi:staff -->
+Un envío de puntos traía más de 200. La app los manda en lotes de hasta 200; si lo ve, actualice la app.
+
+**`El origen de la visita debe ser MANUAL o SUGGESTED.` (400)**
+<!-- kemi:staff -->
+La visita llegó con un origen desconocido. Actualice la app y vuelva a registrarla.
+
+**`La nota de la visita admite hasta 500 caracteres.` (400)**
+<!-- kemi:staff -->
+La nota de la visita es más larga que 500 caracteres. Acórtela.
+
+**`Escoge el cliente de la visita.` (400)**
+<!-- kemi:staff -->
+La visita llegó sin cliente. Pulse **Llegué a un cliente** y toque el cliente en la lista.
+
+**`La hora de llegada no puede ser futura.` (400)**
+<!-- kemi:staff -->
+La hora del teléfono está adelantada más de 5 minutos. Ponga la hora del teléfono en automático y repita.
+
+**`La hora de llegada debe caer dentro de la jornada.` (400)**
+<!-- kemi:staff -->
+La llegada es anterior al inicio de la jornada o posterior a su cierre. Revise la hora del teléfono; si la visita fue de otra jornada, regístrela en esa.
+
+**`La hora de salida no puede ser anterior a la llegada.` (400)**
+<!-- kemi:staff -->
+La salida marcada es anterior a la llegada de esa visita. Casi siempre es la hora del teléfono mal puesta.
+
+**`La hora de salida no puede ser futura.` (400)**
+<!-- kemi:staff -->
+La hora del teléfono está adelantada más de 5 minutos. Póngala en automático y repita **Marcar salida**.
+
+**`La jornada ya está cerrada.` (409)**
+<!-- kemi:staff -->
+Se intentó registrar una llegada «ahora» en una jornada ya terminada. Abra una jornada nueva con **Iniciar jornada**.
+
+**`La jornada se cerró hace más de 24 horas: ya no recibe puntos ni visitas.` (409)**
+<!-- kemi:staff -->
+El teléfono intentó subir puntos, visitas o salidas de una jornada cerrada hace más de 24 horas. Ya no se aceptan: lo que quedó guardado en el teléfono se descarta. Para el futuro, abra la app con señal antes de que pasen 24 horas del cierre.
+
+**`Ya se marcó la salida de esta visita.` (409)**
+<!-- kemi:staff -->
+La visita ya tiene salida (quizá se marcó dos veces o desde otro teléfono). No hay que hacer nada: la primera salida es la que vale.
+
+**`Ya tienes una jornada abierta. Vuelve a intentarlo.` (409)**
+<!-- kemi:staff -->
+Dos teléfonos (o dos toques seguidos) abrieron la jornada a la vez. Repita **Iniciar jornada**; solo queda una abierta y la anterior se cierra sola.
+
+**`Jornada '…' no encontrada.` (404)**
+<!-- kemi:staff -->
+La jornada no existe, es de otra persona o de otra compañía (a propósito la respuesta es la misma en los tres casos). En la app, vuelva a **Ruta de visitas**; en el informe, vuelva a la tabla de jornadas y ábrala desde ahí.
+
+**`Visita '…' no encontrada.` (404)**
+<!-- kemi:staff -->
+La visita no existe en esa jornada. Vuelva a abrir **Ruta de visitas** para refrescar la lista.
+
+**`Cliente '…' no encontrado.` (404)**
+<!-- kemi:staff -->
+El cliente de la visita ya no existe o fue dado de baja. Escoja otro en **Llegué a un cliente**.
+
+**`La fecha «desde» no puede ser posterior a «hasta».` (400)**
+<!-- kemi:staff -->
+En el informe, el período está al revés. Cambie las fechas de **Período**.
+
+**`El período del informe puede ser de hasta 366 días.` (400)**
+<!-- kemi:staff -->
+Escogió más de 366 días. Acorte el período o hágalo en dos partes.
+
+**`No tiene permiso para esta acción.` (403) en la ruta del vendedor**
+<!-- kemi:staff -->
+Falta `sales.fieldtrack` (app) o `sales.analysis.view` (informe). Pídaselo al administrador.
+
+**`El módulo 'SALES_ORDERS' no está habilitado para esta compañía.` (403 `module_disabled`) en la ruta del vendedor**
+<!-- kemi:staff -->
+La compañía no tiene encendido el módulo de órdenes de venta (o lo apagaron con la pantalla abierta). Se enciende en la administración de la compañía; si no puede, escríbale al equipo de Teikem.
