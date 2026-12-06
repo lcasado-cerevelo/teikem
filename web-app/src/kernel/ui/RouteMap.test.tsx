@@ -152,6 +152,17 @@ describe('RouteMap', () => {
     expect(screen.getByText(/OpenStreetMap/)).toBeInTheDocument()
   })
 
+  it('Lote 256: con plainPins el tooltip es solo el nombre y la leyenda no lista precisión ni estado; legendExtra va antes del crédito', () => {
+    const { container } = render(
+      <RouteMap {...props} stops={[{ ...C }]} plainPins track={[{ lat: 18.44, lng: -66.21 }, { lat: 18.45, lng: -66.2 }]} legendExtra={<span className="lp">Visita del vendedor</span>} />,
+    )
+    expect(within(plane()).getByRole('img', { name: C.label }).querySelector('title')).toHaveTextContent(/^Parada 3 · Taller Díaz · Toa Baja$/)
+    expect(screen.queryByText('Pin exacto')).toBeNull()
+    expect(screen.queryByText('Entregada')).toBeNull()
+    expect(screen.getByText('Visita del vendedor')).toBeInTheDocument()
+    expect(container.querySelector('path.rmap-track')).not.toBeNull()
+  })
+
   it('mide su alto (300 por omisión) y las únicas imágenes son las teselas del mapa de OpenStreetMap', () => {
     const { container } = render(<RouteMap {...props} stops={[A, B]} />)
     const svg = container.querySelector('svg.rmap-svg')!

@@ -286,7 +286,7 @@ public sealed class SalesFieldReportService(TeikemDbContext db, ITenantContext t
             rows.Add(new RowCalc(s, new SalesFieldDayRowDto(s.PublicId, clock.DayOf(s.StartedAtUtc), s.UserId, names.GetValueOrDefault(s.UserId) ?? string.Empty,
                 routeId, routeName, s.Mode, s.StartedAtUtc, s.EndedAtUtc, s.EndedAtUtc is null, s.EndReason, mine.Count, mine.Select(v => v.V.ClientId).Distinct().Count(),
                 mine.Count(v => v.V.ClientLocationUpdated), km, kmEstimated, field, visitMinutes, Math.Max(0, field - visitMinutes),
-                mine.Any(v => v.Exit.Estimated), orderCount, orderTotal)));
+                mine.Any(v => v.Exit.LeftAtUtc is not null && v.Exit.Estimated), orderCount, orderTotal)));
         }
         return new Computation(rows, visitCalcs, pings);
     }

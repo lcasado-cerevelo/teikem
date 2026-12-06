@@ -167,4 +167,19 @@ describe('DateRangeFilter compacto', () => {
       'Personalizado',
     ])
   })
+
+  it('Lote 256: «presets» da una lista propia (sin «Todas las fechas»); «Personalizado» va al final aunque no se pida y unas fechas vacías quedan en él', async () => {
+    const user = userEvent.setup()
+    const onValue = vi.fn()
+    const { container } = render(<DateRangeFilter label="Período" value={{ from: '2026-10-06', to: '2026-10-12' }} presets={['today', 'yesterday', 'last7', 'thisWeek', 'thisMonth']} onChange={onValue} />)
+    expect(within(container).getAllByRole('option').map((o) => o.textContent)).toEqual(['Hoy', 'Ayer', 'Últimos 7 días', 'Esta semana', 'Este mes', 'Personalizado'])
+    expect(screen.getByRole('combobox', { name: 'Período' })).toHaveValue('last7')
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Período' }), 'yesterday')
+    expect(onValue).toHaveBeenLastCalledWith({ from: '2026-10-11', to: '2026-10-11' })
+  })
+
+  it('Lote 256: sin «all» en la lista, unas fechas vacías se muestran como «Personalizado»', () => {
+    render(<DateRangeFilter label="Período" value={EMPTY_RANGE} presets={['today', 'custom']} onChange={() => {}} />)
+    expect(screen.getByRole('combobox', { name: 'Período' })).toHaveValue('custom')
+  })
 })

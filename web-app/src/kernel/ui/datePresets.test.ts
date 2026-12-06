@@ -105,4 +105,12 @@ describe('datePresets · juegos y reconocimiento', () => {
     const sat: DatePresetContext = { today: '2026-10-17', weekStartDay: 0 }
     expect(matchPreset({ from: '2026-10-11', to: '2026-10-17' }, sat, 'past')).toBe('last7')
   })
+
+  it('Lote 256: con una lista propia solo reconoce sus opciones; sin «all», vacío = personalizado', () => {
+    const list: DatePresetId[] = ['today', 'thisMonth', 'custom']
+    expect(matchPreset({ from: '2026-10-01', to: '2026-10-31' }, SUN, 'past', list)).toBe('thisMonth')
+    expect(matchPreset({ from: '2026-10-06', to: '2026-10-12' }, SUN, 'past', list)).toBe('custom') // «Últimos 7 días» no está en la lista
+    expect(matchPreset({ from: '', to: '' }, SUN, 'past', list)).toBe('custom')
+    expect(matchPreset({ from: '', to: '' }, SUN, 'past', ['all', ...list])).toBe('all')
+  })
 })

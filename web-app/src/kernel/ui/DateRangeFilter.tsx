@@ -21,22 +21,28 @@ export interface DateRangeFilterProps {
   mode?: DatePresetMode
   /** Arranca con «Personalizado» abierto (los dos campos a la vista): para pantallas que ya eligieron «fechas» en otro control. */
   startCustom?: boolean
+  /**
+   * Lote 256 — opciones propias del desplegable, en ese orden (en vez del juego de `mode`), p. ej. un informe con período obligatorio que no
+   * ofrece «Todas las fechas». «Personalizado» se agrega al final si falta.
+   */
+  presets?: readonly DatePresetId[]
 }
 
 const sameRange = (a: DateRange | null, b: DateRange): boolean => a !== null && a.from === b.from && a.to === b.to
 
-export function DateRangeFilter({ label, value, onChange, mode = 'past', startCustom = false }: DateRangeFilterProps) {
+export function DateRangeFilter({ label, value, onChange, mode = 'past', startCustom = false, presets }: DateRangeFilterProps) {
   const t = useT()
   const lang = useLang()
   const id = useId()
   const ref = useRef<HTMLDivElement>(null)
   const ctx: DatePresetContext = { today: todayIso(), weekStartDay: getFormatSettings().weekStartDay }
+  const list: readonly DatePresetId[] = presets ? (presets.includes('custom') ? presets : [...presets, 'custom']) : DATE_PRESETS[mode]
 
   // «Personalizado» se recuerda con las fechas que tenía al escogerlo o al editarlas: mientras el valor siga siendo ese se muestran los
   // dos campos (aunque las fechas coincidan con un rango: no se cambia el desplegable mientras se escribe); si el valor cambia desde
   // afuera («Limpiar», un enlace) vuelve a deducirse.
   const [customFor, setCustomFor] = useState<DateRange | null>(startCustom ? value : null)
-  const selected: DatePresetId = sameRange(customFor, value) ? 'custom' : matchPreset(value, ctx, mode)
+  const selected: DatePresetId = sameRange(customFor, value) ? 'custom' : matchPreset(value, ctx, mode, list)
 
   const choose = (next: DatePresetId) => {
     if (next === 'custom') {
@@ -65,7 +71,7 @@ export function DateRangeFilter({ label, value, onChange, mode = 'past', startCu
             {label}
           </label>
           <select id={`${id}-preset`} value={selected} onChange={(e) => choose(e.target.value as DatePresetId)}>
-            {DATE_PRESETS[mode].map((p) => (
+            {list.map((p) => (
               <option key={p} value={p}>
                 {t(`ui.filters.range.${p}`)}
               </option>

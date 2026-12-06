@@ -1,7 +1,7 @@
 // Lote F-E2b — Plano de ruta ESQUEMÁTICO en SVG propio (sin librerías, sin teselas, sin llamadas a servidores externos). Pinta paradas con punto
 // (pin numerado según la secuencia; exacto = círculo sólido, aproximado = círculo punteado con halo, manual = rombo), la línea que las une en orden,
 // un punto vivo opcional (monitoreo) y, si el servidor lo da, el origen. No conoce el despacho: recibe paradas ya traducidas (ver KIT.md «RouteMap»).
-import { useId, useMemo, useRef, type KeyboardEvent, type MouseEvent } from 'react'
+import { useId, useMemo, useRef, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react'
 import { useFormat } from '../format'
 import { useT } from '../i18n/useT'
 import { fitProjection, isGeoPoint, niceScale, scaleParts, spreadOverlaps, tilesFor, type GeoPoint, type PinAccuracy, type PinState } from './routeMapRules'
@@ -45,6 +45,13 @@ export interface RouteMapProps {
   /** Texto del plano vacío (sin ninguna parada con punto); por omisión el de `routeMap.*`. */
   emptyHint?: string
   showLegend?: boolean
+  /**
+   * Lote 256 — pines «simples» (puntos que no son paradas de una ruta, p. ej. las visitas de un vendedor): el tooltip es solo el `label` (sin
+   * «Pin exacto · Entregada») y la leyenda no lista precisión ni estado; solo `legendExtra` y el crédito del mapa.
+   */
+  plainPins?: boolean
+  /** Entradas propias de la leyenda (`<span className="lp">…</span>`), antes del crédito del mapa. */
+  legendExtra?: ReactNode
   className?: string
 }
 
@@ -60,7 +67,7 @@ function pinColor(accuracy: PinAccuracy, state: PinState): string {
   return COLORS[state]
 }
 
-export function RouteMap({ stops, selectedId = null, onSelect, live = null, track, origin = null, draft = null, onPick, height = 300, label, emptyHint, showLegend = true, className }: RouteMapProps) {
+export function RouteMap({ stops, selectedId = null, onSelect, live = null, track, origin = null, draft = null, onPick, height = 300, label, emptyHint, showLegend = true, plainPins = false, legendExtra, className }: RouteMapProps) {
   const t = useT()
   const f = useFormat()
   const wrapRef = useRef<HTMLDivElement>(null)
@@ -172,7 +179,7 @@ export function RouteMap({ stops, selectedId = null, onSelect, live = null, trac
             const state = s.state ?? 'pending'
             const color = pinColor(accuracy, state)
             const selected = String(s.id) === String(selectedId)
-            const tip = `${s.label} · ${accuracyText(accuracy)}${state === 'pending' ? '' : ` · ${stateText(state)}`}`
+            const tip = plainPins ? s.label : `${s.label} · ${accuracyText(accuracy)}${state === 'pending' ? '' : ` · ${stateText(state)}`}`
             return (
               <g
                 key={s.id}
@@ -241,42 +248,47 @@ export function RouteMap({ stops, selectedId = null, onSelect, live = null, trac
       )}
       {showLegend && (
         <div className="rmap-legend">
-          <span className="lp">
-            <i className="sw ex" />
-            {t('routeMap.legend.exact')}
-          </span>
-          <span className="lp">
-            <i className="sw ap" />
-            {t('routeMap.legend.approximate')}
-          </span>
-          <span className="lp">
-            <i className="sw ma" />
-            {t('routeMap.legend.manual')}
-          </span>
-          {legendStates.has('done') && (
-            <span className="lp">
-              <i className="sw st done" />
-              {t('routeMap.state.done')}
-            </span>
+          {!plainPins && (
+            <>
+              <span className="lp">
+                <i className="sw ex" />
+                {t('routeMap.legend.exact')}
+              </span>
+              <span className="lp">
+                <i className="sw ap" />
+                {t('routeMap.legend.approximate')}
+              </span>
+              <span className="lp">
+                <i className="sw ma" />
+                {t('routeMap.legend.manual')}
+              </span>
+              {legendStates.has('done') && (
+                <span className="lp">
+                  <i className="sw st done" />
+                  {t('routeMap.state.done')}
+                </span>
+              )}
+              {legendStates.has('failed') && (
+                <span className="lp">
+                  <i className="sw st failed" />
+                  {t('routeMap.state.failed')}
+                </span>
+              )}
+              {legendStates.has('current') && (
+                <span className="lp">
+                  <i className="sw st current" />
+                  {t('routeMap.state.current')}
+                </span>
+              )}
+              {hasLive && (
+                <span className="lp">
+                  <i className="sw live" />
+                  {t('routeMap.legend.live')}
+                </span>
+              )}
+            </>
           )}
-          {legendStates.has('failed') && (
-            <span className="lp">
-              <i className="sw st failed" />
-              {t('routeMap.state.failed')}
-            </span>
-          )}
-          {legendStates.has('current') && (
-            <span className="lp">
-              <i className="sw st current" />
-              {t('routeMap.state.current')}
-            </span>
-          )}
-          {hasLive && (
-            <span className="lp">
-              <i className="sw live" />
-              {t('routeMap.legend.live')}
-            </span>
-          )}
+          {legendExtra}
           <span className="lp hint">{tiles.length > 0 ? t('routeMap.attribution') : t('routeMap.schematic')}</span>
         </div>
       )}

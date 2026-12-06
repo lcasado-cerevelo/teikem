@@ -122,11 +122,12 @@ export function presetRange(id: DatePresetId, ctx: DatePresetContext): DateRange
 
 /**
  * Qué opción describe estas fechas: vacías → `all`; iguales a las de una opción del juego → esa (la primera de la lista si dos coinciden
- * el mismo día); cualquier otra cosa (incluida una fecha sola) → `custom`.
+ * el mismo día); cualquier otra cosa (incluida una fecha sola) → `custom`. `list` = opciones propias (en vez del juego de `mode`).
  */
-export function matchPreset(range: DateRange, ctx: DatePresetContext, mode: DatePresetMode): DatePresetId {
-  if (!range.from && !range.to) return 'all'
-  for (const id of DATE_PRESETS[mode]) {
+export function matchPreset(range: DateRange, ctx: DatePresetContext, mode: DatePresetMode, list: readonly DatePresetId[] = DATE_PRESETS[mode]): DatePresetId {
+  // con una lista propia sin «Todas las fechas» (Lote 256), las fechas vacías no tienen opción: quedan en «Personalizado»
+  if (!range.from && !range.to) return list.includes('all') ? 'all' : 'custom'
+  for (const id of list) {
     if (id === 'all' || id === 'custom') continue
     const r = presetRange(id, ctx)
     if (r && r.from === range.from && r.to === range.to) return id
