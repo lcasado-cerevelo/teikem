@@ -109,6 +109,7 @@ public static class MenuPermissions
         [PermissionCatalog.SalesQuickBooksView] = new[] { PermissionCatalog.SalesView },     // Lote 225
         [PermissionCatalog.SalesAnalysisView] = new[] { PermissionCatalog.SalesView },       // Lote 238: el análisis de ventas vive en Órdenes de venta
         [PermissionCatalog.SalesAnalysisManage] = new[] { PermissionCatalog.SalesView },     // Lote 238
+        [PermissionCatalog.SalesFieldTrack] = new[] { PermissionCatalog.ClientsRead },     // Lote 256: «Llegué a un cliente» busca entre los clientes
         [PermissionCatalog.BillingGenerate] = new[] { PermissionCatalog.BillingView, "dispatchaccounting.view" },   // Lote 181: quien genera corridas de despachos entra a su pantalla
         [PermissionCatalog.BillingApprove] = new[] { PermissionCatalog.BillingView },
         [PermissionCatalog.BillingExport] = new[] { PermissionCatalog.BillingView, "dispatchaccounting.view" },

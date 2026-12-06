@@ -118,6 +118,17 @@ public class Client : ITenantScoped, ISoftDeletable, IHasStatus, IAuditStamped
     public decimal? SalesChangeApprovalAmount { get; set; }
     public bool? SalesChangeAttachmentRequired { get; set; }
 
+    // --- Lote 256 (ruta del vendedor en campo) ---
+    /// <summary>
+    /// Ubicación conocida del cliente (grados, 6 decimales). La pone la llegada MANUAL de un vendedor («Llegué a un cliente»; GeoSource FIELD_VISIT); la visita
+    /// guarda la anterior. NULL = sin ubicación. No es el GeoPoint de Location (direcciones de recogida y entrega).
+    /// </summary>
+    public decimal? GeoLatitude { get; set; }
+    public decimal? GeoLongitude { get; set; }
+    [NotAudited] public DateTime? GeoUpdatedAtUtc { get; set; }
+    public int? GeoUpdatedBy { get; set; }
+    public string? GeoSource { get; set; }
+
     public StatusCode? Status { get; set; }
     public LookupCode? PaymentTerm { get; set; }
     public LookupCode? Currency { get; set; }

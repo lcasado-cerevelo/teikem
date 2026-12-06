@@ -9469,3 +9469,148 @@ BEGIN
     INSERT INTO dbo.AppliedMigration (Code) VALUES ('MOBILE_USE_VENTAS_ALMACEN_20261204');
 END
 GO
+
+/* ----------------------------------------------------------------------------
+   2026-12-04 — Lote 256: Ruta del vendedor en campo (docs/lote256-diseno.md, docs/lote256-decisiones.md).
+   - dbo.Client: ubicación conocida del cliente (GeoLatitude/GeoLongitude DECIMAL(9,6), GeoUpdatedAtUtc, GeoUpdatedBy, GeoSource 'FIELD_VISIT'). La llena la
+     llegada MANUAL del vendedor a un cliente («Llegué a un cliente»). No es el GeoPoint de dbo.Location (direcciones de recogida/entrega). Todo NULL al empezar.
+   - dbo.SalesFieldSession: la jornada del vendedor (TRACK = persígueme, CHECKIN = solo llegadas), una sola ABIERTA por usuario y compañía
+     (UX_SalesFieldSession_Open filtrado); EndReason USER o AUTO_CLOSED (abrir otra cierra la anterior).
+   - dbo.SalesFieldPing: puntos del camino (BIGINT; se borran a los 60 días, SalesField:RetentionDays). Índice por (jornada, hora). Sin auditoría.
+   - dbo.SalesFieldVisit: visitas a clientes (MANUAL o SUGGESTED), distancia a la ubicación que tenía el cliente y la ubicación anterior si se actualizó.
+   - EntityType SALES_FIELD (bitácora de jornadas y visitas).
+   - Permiso sales.fieldtrack (BILLING) a los roles YA clonados de cada compañía que tienen sales.create o sales.analysis.manage, y a TenantAdmin (una sola vez,
+     marca L256_SALES_FIELDTRACK_PERMS; solo agrega). Las plantillas las pone el sembrador de permisos (PermissionCatalog).
+   Solo AGREGA. Idempotente.
+   ---------------------------------------------------------------------------- */
+IF COL_LENGTH(N'dbo.Client', N'GeoLatitude') IS NULL
+    ALTER TABLE dbo.Client ADD GeoLatitude DECIMAL(9,6) NULL;
+GO
+IF COL_LENGTH(N'dbo.Client', N'GeoLongitude') IS NULL
+    ALTER TABLE dbo.Client ADD GeoLongitude DECIMAL(9,6) NULL;
+GO
+IF COL_LENGTH(N'dbo.Client', N'GeoUpdatedAtUtc') IS NULL
+    ALTER TABLE dbo.Client ADD GeoUpdatedAtUtc DATETIME2 NULL;
+GO
+IF COL_LENGTH(N'dbo.Client', N'GeoUpdatedBy') IS NULL
+    ALTER TABLE dbo.Client ADD GeoUpdatedBy INT NULL;
+GO
+IF COL_LENGTH(N'dbo.Client', N'GeoSource') IS NULL
+    ALTER TABLE dbo.Client ADD GeoSource NVARCHAR(20) NULL;
+GO
+IF OBJECT_ID(N'dbo.CK_Client_Geo', N'C') IS NULL
+    ALTER TABLE dbo.Client ADD CONSTRAINT CK_Client_Geo CHECK ((GeoLatitude IS NULL AND GeoLongitude IS NULL)
+        OR (GeoLatitude IS NOT NULL AND GeoLongitude IS NOT NULL AND GeoLatitude BETWEEN -90 AND 90 AND GeoLongitude BETWEEN -180 AND 180));
+GO
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'IX_Client_Geo' AND object_id = OBJECT_ID('dbo.Client'))
+    CREATE INDEX IX_Client_Geo ON dbo.Client(TenantId, GeoLatitude, GeoLongitude) WHERE GeoLatitude IS NOT NULL;
+GO
+IF OBJECT_ID(N'dbo.SalesFieldSession', N'U') IS NULL CREATE TABLE dbo.SalesFieldSession (
+    SalesFieldSessionId INT IDENTITY(1,1) CONSTRAINT PK_SalesFieldSession PRIMARY KEY,
+    PublicId            UNIQUEIDENTIFIER NOT NULL CONSTRAINT DF_SalesFieldSession_PublicId DEFAULT NEWID(),
+    TenantId            INT NOT NULL CONSTRAINT FK_SalesFieldSession_Tenant REFERENCES dbo.Tenant(TenantId),
+    UserId              INT NOT NULL CONSTRAINT FK_SalesFieldSession_User REFERENCES dbo.AspNetUsers(Id),
+    SalesRepId          INT NULL CONSTRAINT FK_SalesFieldSession_Rep REFERENCES dbo.SalesRep(SalesRepId),
+    Mode                NVARCHAR(10) NOT NULL,
+    StartedAtUtc        DATETIME2 NOT NULL,
+    EndedAtUtc          DATETIME2 NULL,
+    EndReason           NVARCHAR(20) NULL,
+    StartLat            DECIMAL(9,6) NULL,
+    StartLng            DECIMAL(9,6) NULL,
+    EndLat              DECIMAL(9,6) NULL,
+    EndLng              DECIMAL(9,6) NULL,
+    IsActive            BIT NOT NULL CONSTRAINT DF_SalesFieldSession_IsActive DEFAULT 1,
+    CONSTRAINT CK_SalesFieldSession_Mode CHECK (Mode IN (N'TRACK', N'CHECKIN')),
+    CONSTRAINT CK_SalesFieldSession_EndReason CHECK (EndReason IS NULL OR EndReason IN (N'USER', N'AUTO_CLOSED')),
+    CONSTRAINT CK_SalesFieldSession_End CHECK ((EndedAtUtc IS NULL AND EndReason IS NULL) OR (EndedAtUtc IS NOT NULL AND EndReason IS NOT NULL AND EndedAtUtc >= StartedAtUtc))
+);
+GO
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'UX_SalesFieldSession_PublicId' AND object_id = OBJECT_ID('dbo.SalesFieldSession'))
+    CREATE UNIQUE INDEX UX_SalesFieldSession_PublicId ON dbo.SalesFieldSession(PublicId);
+GO
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'UX_SalesFieldSession_Open' AND object_id = OBJECT_ID('dbo.SalesFieldSession'))
+    CREATE UNIQUE INDEX UX_SalesFieldSession_Open ON dbo.SalesFieldSession(TenantId, UserId) WHERE EndedAtUtc IS NULL AND IsActive = 1;
+GO
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'IX_SalesFieldSession_Started' AND object_id = OBJECT_ID('dbo.SalesFieldSession'))
+    CREATE INDEX IX_SalesFieldSession_Started ON dbo.SalesFieldSession(TenantId, StartedAtUtc) INCLUDE (UserId);
+GO
+IF OBJECT_ID(N'dbo.SalesFieldPing', N'U') IS NULL CREATE TABLE dbo.SalesFieldPing (
+    SalesFieldPingId    BIGINT IDENTITY(1,1) CONSTRAINT PK_SalesFieldPing PRIMARY KEY,
+    TenantId            INT NOT NULL CONSTRAINT FK_SalesFieldPing_Tenant REFERENCES dbo.Tenant(TenantId),
+    SalesFieldSessionId INT NOT NULL CONSTRAINT FK_SalesFieldPing_Session REFERENCES dbo.SalesFieldSession(SalesFieldSessionId),
+    CapturedAtUtc       DATETIME2 NOT NULL,
+    Latitude            DECIMAL(9,6) NOT NULL,
+    Longitude           DECIMAL(9,6) NOT NULL,
+    AccuracyM           DECIMAL(8,1) NULL,
+    SpeedMps            DECIMAL(8,2) NULL,
+    CONSTRAINT CK_SalesFieldPing_Coords CHECK (Latitude BETWEEN -90 AND 90 AND Longitude BETWEEN -180 AND 180)
+);
+GO
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'IX_SalesFieldPing_Session' AND object_id = OBJECT_ID('dbo.SalesFieldPing'))
+    CREATE INDEX IX_SalesFieldPing_Session ON dbo.SalesFieldPing(SalesFieldSessionId, CapturedAtUtc);
+GO
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'IX_SalesFieldPing_Captured' AND object_id = OBJECT_ID('dbo.SalesFieldPing'))
+    CREATE INDEX IX_SalesFieldPing_Captured ON dbo.SalesFieldPing(TenantId, CapturedAtUtc);
+GO
+IF OBJECT_ID(N'dbo.SalesFieldVisit', N'U') IS NULL CREATE TABLE dbo.SalesFieldVisit (
+    SalesFieldVisitId     INT IDENTITY(1,1) CONSTRAINT PK_SalesFieldVisit PRIMARY KEY,
+    PublicId              UNIQUEIDENTIFIER NOT NULL CONSTRAINT DF_SalesFieldVisit_PublicId DEFAULT NEWID(),
+    TenantId              INT NOT NULL CONSTRAINT FK_SalesFieldVisit_Tenant REFERENCES dbo.Tenant(TenantId),
+    SalesFieldSessionId   INT NOT NULL CONSTRAINT FK_SalesFieldVisit_Session REFERENCES dbo.SalesFieldSession(SalesFieldSessionId),
+    ClientId              INT NOT NULL CONSTRAINT FK_SalesFieldVisit_Client REFERENCES dbo.Client(ClientId),
+    ArrivedAtUtc          DATETIME2 NOT NULL,
+    LeftAtUtc             DATETIME2 NULL,
+    Latitude              DECIMAL(9,6) NOT NULL,
+    Longitude             DECIMAL(9,6) NOT NULL,
+    AccuracyM             DECIMAL(8,1) NULL,
+    Source                NVARCHAR(10) NOT NULL,
+    DistanceToClientM     INT NULL,
+    ClientLocationUpdated BIT NOT NULL CONSTRAINT DF_SalesFieldVisit_ClientLocationUpdated DEFAULT 0,
+    PrevClientLat         DECIMAL(9,6) NULL,
+    PrevClientLng         DECIMAL(9,6) NULL,
+    Note                  NVARCHAR(500) NULL,
+    IsActive              BIT NOT NULL CONSTRAINT DF_SalesFieldVisit_IsActive DEFAULT 1,
+    CONSTRAINT CK_SalesFieldVisit_Source CHECK (Source IN (N'MANUAL', N'SUGGESTED')),
+    CONSTRAINT CK_SalesFieldVisit_Coords CHECK (Latitude BETWEEN -90 AND 90 AND Longitude BETWEEN -180 AND 180),
+    CONSTRAINT CK_SalesFieldVisit_Left CHECK (LeftAtUtc IS NULL OR LeftAtUtc >= ArrivedAtUtc)
+);
+GO
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'UX_SalesFieldVisit_PublicId' AND object_id = OBJECT_ID('dbo.SalesFieldVisit'))
+    CREATE UNIQUE INDEX UX_SalesFieldVisit_PublicId ON dbo.SalesFieldVisit(PublicId);
+GO
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'IX_SalesFieldVisit_Session' AND object_id = OBJECT_ID('dbo.SalesFieldVisit'))
+    CREATE INDEX IX_SalesFieldVisit_Session ON dbo.SalesFieldVisit(SalesFieldSessionId, ArrivedAtUtc);
+GO
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'IX_SalesFieldVisit_Client' AND object_id = OBJECT_ID('dbo.SalesFieldVisit'))
+    CREATE INDEX IX_SalesFieldVisit_Client ON dbo.SalesFieldVisit(TenantId, ClientId, ArrivedAtUtc);
+GO
+MERGE dbo.LookupCode AS t
+USING (VALUES
+    (N'SALES_FIELD', N'{"es":"Ruta del vendedor en campo","en":"Sales rep field route"}', 203)
+) AS s (Code, LabelJson, Srt)
+ON t.Entity = N'EntityType' AND t.InternalCode = s.Code
+WHEN NOT MATCHED THEN
+    INSERT (Entity, InternalCode, LabelJson, SortOrder, IsSystem, IsActive)
+    VALUES (N'EntityType', s.Code, s.LabelJson, s.Srt, 1, 1);
+GO
+IF NOT EXISTS (SELECT 1 FROM dbo.Permission WHERE Code = 'sales.fieldtrack')
+    INSERT INTO dbo.Permission (Code, CategoryLookupId, LabelJson, IsSystem)
+    VALUES ('sales.fieldtrack', (SELECT LookupCodeId FROM dbo.LookupCode WHERE Entity = 'PermissionCategory' AND InternalCode = 'BILLING'),
+            N'{"es":"Registrar la ruta de visitas desde la app","en":"Record the visit route from the app"}', 1);
+GO
+IF NOT EXISTS (SELECT 1 FROM dbo.AppliedMigration WHERE Code = 'L256_SALES_FIELDTRACK_PERMS')
+BEGIN
+    -- a los roles YA clonados de cada compañía que capturan ventas (sales.create) o administran el análisis (sales.analysis.manage), y al administrador
+    -- de la compañía (solo agrega, nunca quita)
+    INSERT INTO dbo.RolePermission (RoleId, PermissionId)
+    SELECT DISTINCT r.RoleId, pm.PermissionId
+    FROM dbo.Role r
+    JOIN dbo.Permission pm ON pm.Code = 'sales.fieldtrack'
+    WHERE r.IsActive = 1 AND r.TenantId IS NOT NULL
+      AND (r.Name = 'TenantAdmin'
+           OR EXISTS (SELECT 1 FROM dbo.RolePermission rp JOIN dbo.Permission p2 ON p2.PermissionId = rp.PermissionId
+                      WHERE rp.RoleId = r.RoleId AND p2.Code IN ('sales.create', 'sales.analysis.manage')))
+      AND NOT EXISTS (SELECT 1 FROM dbo.RolePermission x WHERE x.RoleId = r.RoleId AND x.PermissionId = pm.PermissionId);
+    INSERT INTO dbo.AppliedMigration (Code) VALUES ('L256_SALES_FIELDTRACK_PERMS');
+END
+GO

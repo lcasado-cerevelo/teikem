@@ -494,6 +494,9 @@ public static class PermissionCatalog
     /// <summary>Lote 249: reabrir un empaque (PickBatch PACKED → COLLECTED): da de baja su envío mientras sigue en la etapa inicial. Lo trae TenantAdmin.</summary>
     public const string WarehouseReopenPack = "warehouse.reopen-pack";
 
+    /// <summary>Lote 256: registrar la ruta de visitas desde la app móvil (abrir y cerrar la jornada, puntos del camino, «Llegué a un cliente», clientes cercanos). Solo sus jornadas; el informe usa sales.analysis.view.</summary>
+    public const string SalesFieldTrack = "sales.fieldtrack";
+
     /// <summary>Lote 143 (2026-10-20): crear, modificar y cancelar avisos de salida y atender su pendiente (ver usa inventory.view y despachar warehouse.pick).</summary>
 
     public const string ExitNoticeCreate = "exitnotice.create";
@@ -806,6 +809,9 @@ public static class PermissionCatalog
         new(SalesModifyApprove, "BILLING", "Dar la segunda aprobación a modificaciones de órdenes de venta", "Give the second approval to sales order changes"),
 
         new(WarehouseReopenPack, "WAREHOUSE", "Reabrir un empaque (anula su envío en la etapa inicial)", "Reopen a pack (voids its shipment in the initial stage)"),
+
+        // Lote 256 — ruta del vendedor en campo
+        new(SalesFieldTrack, "BILLING", "Registrar la ruta de visitas desde la app", "Record the visit route from the app"),
 
         new(ExitNoticeCreate, "WAREHOUSE", "Crear, modificar y cancelar avisos de salida y atender su pendiente", "Create, edit and cancel exit notices and handle their backorder"),
 
@@ -1287,20 +1293,23 @@ public static class PermissionCatalog
         // Lote 57: quien arma las ventas (sin precio ni backorder: eso lo da el administrador)
 
         ["Sales"] = new[] { MobileUse, SalesView, SalesCreate, SalesCancel, SalesReturn, InventoryView, ClientsRead,
-            ClientsCreateBasic, PulseSales },   // Lote 222: el vendedor da de alta al cliente nuevo desde el pedido (nace prospecto) y ve el panel Ventas
+            ClientsCreateBasic, PulseSales,   // Lote 222: el vendedor da de alta al cliente nuevo desde el pedido (nace prospecto) y ve el panel Ventas
+            SalesFieldTrack },   // Lote 256: registra su ruta de visitas desde la app
 
         // Lote 222 (pedido de vendedores): el supervisor de ventas fija las listas de precios y aprueba o rechaza los clientes nuevos;
         // la oficina de ventas captura pedidos (los permisos de QuickBooks y de consignación los suma su propio lote).
         ["SalesSupervisor"] = new[] { MobileUse, SalesPricelist, SalesApproveClient, SalesView, ClientsRead, ClientsUpdate, PulseSales,
             SalesAnalysisView, SalesAnalysisManage,   // Lote 238: ve y administra el análisis de ventas (rutas, representantes, cuotas)
             SalesChain,   // Lote 245: administra las cadenas de clientes
-            SalesModify, SalesTax, SalesModifyApprove },   // Lote 249: modifica órdenes ya solicitadas, cambia el IVU de una línea y da la segunda aprobación
+            SalesModify, SalesTax, SalesModifyApprove,   // Lote 249: modifica órdenes ya solicitadas, cambia el IVU de una línea y da la segunda aprobación
+            SalesFieldTrack },   // Lote 256: también sale a campo con la ruta de visitas
 
         ["SalesOffice"] = new[] { MobileUse, SalesView, SalesCreate, PulseSales,
             SalesQuickBooksView, SalesQuickBooksMark, SalesQuickBooksExport,   // Lote 225: la oficina pasa las facturas a QuickBooks
             BillingConsignmentPay,   // Lote 224: y registra los pagos de consignación
             SalesAnalysisView,   // Lote 238: ve el análisis de ventas
-            SalesModify },   // Lote 249: modifica órdenes ya solicitadas (con quién autorizó y cómo)
+            SalesModify,   // Lote 249: modifica órdenes ya solicitadas (con quién autorizó y cómo)
+            SalesFieldTrack },   // Lote 256: captura ventas (sales.create), así que también puede registrar su ruta de visitas
 
         // Lote 104: el rol «Servicio al cliente» atiende los mensajes de los clientes (si un cliente no tiene equipo designado, lo atiende quien tenga ClientMessagesReply)
 

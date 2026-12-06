@@ -651,6 +651,9 @@ public static class DependencyInjection
         services.AddScoped<IDataSource, SalesAnalysisLineDataSource>();
         services.AddScoped<IDataSource, PurchaseOrderDataSource>();   // Lote 246 (Lote F): órdenes de compra con su origen y estado en QuickBooks
         services.AddScoped<SalesRouteService>();   // Lote 244: personas de la ruta (titular y apoyo) y ventas del cliente
+        services.Configure<SalesFieldOptions>(config.GetSection("SalesField"));   // Lote 256: valores globales de la ruta del vendedor en campo
+        services.AddScoped<SalesFieldService>();   // Lote 256: la app del vendedor (jornada, puntos, visitas, clientes cercanos)
+        services.AddScoped<SalesFieldReportService>();   // Lote 256: informe «Ruta del vendedor» de Análisis de ventas
         services.AddScoped<IAttentionItemProvider, SalesQuickBooksAttentionProvider>();   // Lote 225: facturas por pasar a QuickBooks (sales.quickbooks.view)
         services.AddScoped<IAttentionItemProvider, ExitNoticeBackorderAttentionProvider>();   // Lote 194: avisos de salida con pendiente
         services.AddScoped<IAttentionItemProvider, SalesRouteNoPrimaryAttentionProvider>();   // Lote 244: ruta de venta sin titular

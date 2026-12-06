@@ -1,0 +1,22 @@
+{
+  "Jornada": "Field session",
+  "Visita": "Visit",
+  "El modo de la jornada debe ser TRACK (persígueme) o CHECKIN (solo llegadas).": "The session mode must be TRACK (follow me) or CHECKIN (arrivals only).",
+  "La ubicación no es válida: la latitud va de -90 a 90 y la longitud de -180 a 180.": "The location is not valid: latitude goes from -90 to 90 and longitude from -180 to 180.",
+  "La ubicación es obligatoria (latitud y longitud).": "The location is required (latitude and longitude).",
+  "Máximo 200 puntos por envío.": "At most 200 points per upload.",
+  "El origen de la visita debe ser MANUAL o SUGGESTED.": "The visit source must be MANUAL or SUGGESTED.",
+  "La nota de la visita admite hasta 500 caracteres.": "The visit note allows up to 500 characters.",
+  "Escoge el cliente de la visita.": "Choose the client of the visit.",
+  "La jornada ya está cerrada.": "The field session is already closed.",
+  "La jornada se cerró hace más de 24 horas: ya no recibe puntos ni visitas.": "The field session was closed more than 24 hours ago: it no longer accepts points or visits.",
+  "La hora de llegada no puede ser futura.": "The arrival time cannot be in the future.",
+  "La hora de llegada debe caer dentro de la jornada.": "The arrival time must fall within the field session.",
+  "La hora de salida no puede ser anterior a la llegada.": "The departure time cannot be earlier than the arrival.",
+  "La hora de salida no puede ser futura.": "The departure time cannot be in the future.",
+  "Ya se marcó la salida de esta visita.": "The departure of this visit was already recorded.",
+  "Ya tienes una jornada abierta. Vuelve a intentarlo.": "You already have an open field session. Try again.",
+  "La fecha «desde» no puede ser posterior a «hasta».": "The \"from\" date cannot be later than \"to\".",
+  "El período del informe puede ser de hasta 366 días.": "The report period can be up to 366 days.",
+  "{0} puntos, {1} avisos de seguimiento, {2} avisos de choferes y {3} puntos de vendedores borrados.": "{0} points, {1} tracking notices, {2} driver notices and {3} sales rep points deleted."
+}

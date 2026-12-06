@@ -104,7 +104,10 @@ public sealed class DriverTrackingService(TeikemDbContext db, ITenantContext ten
     }
 }
 
-/// <summary>Trabajo programado: purga los puntos y avisos del seguimiento más viejos que la retención (10 días por omisión). Cada noche a las 03:30 (hora local).</summary>
+/// <summary>
+/// Trabajo programado: purga los puntos y avisos del seguimiento más viejos que la retención (10 días por omisión) y, desde el Lote 256, los puntos del camino de
+/// los vendedores en campo más viejos que SalesField:RetentionDays (60). Cada noche a las 03:30 (hora local).
+/// </summary>
 public sealed class DriverTrackingPurgeJob : Jobs.IScheduledJob
 {
     public string Key => Jobs.JobKeys.DriverTrackingPurge;
@@ -123,6 +126,9 @@ public sealed class DriverTrackingPurgeJob : Jobs.IScheduledJob
         var svc = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<DriverTrackingService>(context.Services);
         var (points, events) = await svc.PurgeAsync(ct);
         var notices = await Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<DriverNoticeService>(context.Services).PurgeAsync(ct);
-        return points + events + notices == 0 ? "Nada que limpiar." : $"{points} puntos, {events} avisos de seguimiento y {notices} avisos de choferes borrados.";
+        // Lote 256: también los puntos del camino de los vendedores en campo (SalesField:RetentionDays, 60 días); sus jornadas y visitas se quedan
+        var fieldPoints = await Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<SalesFieldService>(context.Services).PurgeAsync(ct);
+        return points + events + notices + fieldPoints == 0 ? "Nada que limpiar."
+            : $"{points} puntos, {events} avisos de seguimiento, {notices} avisos de choferes y {fieldPoints} puntos de vendedores borrados.";
     }
 }
