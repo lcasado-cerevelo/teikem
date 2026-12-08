@@ -41,6 +41,7 @@ import { useCapabilities, useSaveTenantSettings, useSetCapabilities, type Tenant
 import { SettingsQuickBooksSection } from './SettingsQuickBooksSection'
 import { SettingsDocumentExpirySection } from './SettingsDocumentExpirySection'
 import { SettingsSalesSection } from './SettingsSalesSection'
+import { SettingsOverdueSection } from './SettingsOverdueSection'
 import { capabilityAllowed, ORDER_CAPABILITIES, recvSummaryRows, type RecvRow } from './operations'
 
 // ------------------------------------------------------------------ valores por defecto
@@ -787,6 +788,8 @@ export function OperationsTab({ settings, canEdit }: { settings: TenantSettingsD
       {wms && <CountRevealPanel settings={settings} canEdit={canEdit} />}
       {wms && <RecvSummaryPanel />}
       {sales && <SettingsSalesSection canEdit={canEdit} />}
+      {/* Lote 257: clientes con facturas vencidas (bloqueo de órdenes de venta nuevas) */}
+      {sales && <SettingsOverdueSection settings={settings} canEdit={canEdit} />}
       {sales && quickBooks && <SettingsQuickBooksSection canEdit={canEdit} />}
       {catalog && <SettingsDocumentExpirySection settings={settings} canEdit={canEdit} />}
     </>

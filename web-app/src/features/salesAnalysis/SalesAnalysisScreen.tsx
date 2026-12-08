@@ -1,7 +1,8 @@
 // Lote 241 — Análisis → Análisis de ventas (`/analytics/sales`, `sales.analysis.view|manage` + módulo SALES_ORDERS). Pestañas en
 // `?tab=` (route = sin parámetro, rep, chain, movement, field, charts, setup; la sección de Configuración en `?sec=`): «Por ruta» (la vista por
 // omisión, Lote 244), «Por representante» (el libro mensual del dueño), «Movimiento de productos» (su segundo libro), «Ruta del vendedor» (Lote 256: las
-// jornadas de la app móvil; la jornada abierta en `?session=`), «Gráficos» (para presentar) y «Configuración». Arriba, el
+// jornadas de la app móvil; la jornada abierta en `?session=`), «Morosidad» (Lote 257: cuentas por cobrar del reporte de QuickBooks; sub-sección en `?sec=` y
+// el cliente abierto en `?arClient=`), «Gráficos» (para presentar) y «Configuración». Arriba, el
 // aviso del ESTADO del análisis (clientes sin representante, marcas sin línea, historial sin emparejar, sin fecha de corte o
 // traslape, sin historial) con enlaces a la sección donde se arregla.
 import { Link, useSearchParams } from 'react-router-dom'
@@ -13,12 +14,13 @@ import { ChainSalesTab } from '../chains/ChainSalesTab'
 import { ChartsTab } from './ChartsTab'
 import { FieldRouteTab } from './FieldRouteTab'
 import { MovementTab } from './MovementTab'
+import { ReceivablesTab } from './ReceivablesTab'
 import { SetupTab } from './SetupTab'
 import { useSalesStatus } from './salesAnalysisApi'
 import { statusIssues } from './salesAnalysisRules'
 import './salesAnalysis.css'
 
-const SA_TABS = ['route', 'rep', 'chain', 'movement', 'field', 'charts', 'setup'] as const
+const SA_TABS = ['route', 'rep', 'chain', 'movement', 'field', 'receivables', 'charts', 'setup'] as const
 type SaTab = (typeof SA_TABS)[number]
 
 export default function SalesAnalysisScreen() {
@@ -32,6 +34,7 @@ export default function SalesAnalysisScreen() {
         const next = new URLSearchParams(prev)
         next.delete('sec')
         next.delete('session')
+        next.delete('arClient')
         if (k === 'route') next.delete('tab')
         else next.set('tab', k)
         return next
@@ -55,7 +58,7 @@ export default function SalesAnalysisScreen() {
           tabs={SA_TABS.map((k) => ({ key: k, label: t(`salesAnalysis.tabs.${k}`) }))}
         />
       </div>
-      {tab === 'route' ? <ByRouteTab /> : tab === 'rep' ? <ByRepTab /> : tab === 'chain' ? <ChainSalesTab /> : tab === 'movement' ? <MovementTab /> : tab === 'field' ? <FieldRouteTab /> : tab === 'charts' ? <ChartsTab /> : <SetupTab />}
+      {tab === 'route' ? <ByRouteTab /> : tab === 'rep' ? <ByRepTab /> : tab === 'chain' ? <ChainSalesTab /> : tab === 'movement' ? <MovementTab /> : tab === 'field' ? <FieldRouteTab /> : tab === 'receivables' ? <ReceivablesTab /> : tab === 'charts' ? <ChartsTab /> : <SetupTab />}
     </div>
   )
 }

@@ -433,7 +433,7 @@ export function resumeStep(dto: DraftInput): WizardStep {
 
 // ---------------------------------------------------------------- enviar: qué pasó
 
-export type SubmitOutcome = 'shortage' | 'credit' | 'password' | 'mfa' | 'reauth' | 'other'
+export type SubmitOutcome = 'shortage' | 'credit' | 'overdue' | 'password' | 'mfa' | 'reauth' | 'other'
 
 /** Clasifica el error de «Enviar pedido» (status, code y campos del ProblemDetails). */
 export function submitOutcome(err: { status?: number; code?: string; errors?: Record<string, string[]> } | null | undefined): SubmitOutcome {
@@ -441,6 +441,7 @@ export function submitOutcome(err: { status?: number; code?: string; errors?: Re
   // 409 del inventario (insufficient_stock); otro 409 (orden cancelada) no es un faltante
   if (err.code === 'insufficient_stock' || (err.status === 409 && !err.code)) return 'shortage'
   if (err.code === 'credit_exceeded') return 'credit'
+  if (err.code === 'overdue_blocked') return 'overdue'   // Lote 257: facturas vencidas del cliente (se autoriza con orders.overdue_override)
   if (err.code === 'aal2_required') return 'reauth'
   const fields = Object.keys(err.errors ?? {}).map((k) => k.replace(/^\$\./, '').toLowerCase())
   if (err.status === 400 && fields.includes('mfacode')) return 'mfa'

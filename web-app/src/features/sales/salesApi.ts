@@ -151,8 +151,9 @@ export function useSalesMutations() {
     }),
     check: useMutation({ mutationFn: (id: string) => unwrap(api.GET('/api/v1/sales-orders/{publicId}/availability', { params: { path: { publicId: id } } })) }),
     request: useMutation({
-      mutationFn: (v: { id: string; allowBackorder?: boolean; overrideCredit?: boolean }) =>
-        unwrap(api.POST('/api/v1/sales-orders/{publicId}/request', { params: { path: { publicId: v.id } }, body: { allowBackorder: v.allowBackorder, overrideCredit: v.overrideCredit } })),
+      // Lote 257: overrideOverdue = autorizar el vencido del cliente (orders.overdue_override)
+      mutationFn: (v: { id: string; allowBackorder?: boolean; overrideCredit?: boolean; overrideOverdue?: boolean }) =>
+        unwrap(api.POST('/api/v1/sales-orders/{publicId}/request', { params: { path: { publicId: v.id } }, body: { allowBackorder: v.allowBackorder, overrideCredit: v.overrideCredit, overrideOverdue: v.overrideOverdue } })),
       onSettled: refresh,
     }),
     cancel: useMutation({

@@ -29,6 +29,9 @@ const placeholders = (s: string) => [...new Set([...s.matchAll(/\{(\w+)\}/g)].ma
 const SAME_IN_BOTH: Record<string, string> = {
   // Solo marcadores y signos: no hay palabras que traducir.
   'shell.legal.rights': 'solo marcadores',
+  'salesAnalysis.ar.detailTitle': 'solo marcadores (Lote 257: código · nombre del cliente)',
+  'salesAnalysis.ar.imp.conflictWho': 'solo marcadores (Lote 257: total · quién · cuándo)',
+  'salesAnalysis.ar.dueDiffHelp': 'nombres propios (Teikem, QuickBooks) y marcadores de fecha (Lote 257)',
   'consignees.import.conditionSummary': 'solo marcadores',
   'analytics.charts.ariaLabel': 'solo marcadores',
   'orders.quick.summary.line': 'solo marcadores',

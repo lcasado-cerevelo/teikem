@@ -6,7 +6,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useEntryMode, wizardPath } from './entryMode'
 import { Can, useCan } from '../../kernel/access'
-import { applyProblemDetails } from '../../kernel/api/problem'
+import { applyProblemDetails, toApiError } from '../../kernel/api/problem'
 import { useFormat } from '../../kernel/format'
 import { useT } from '../../kernel/i18n'
 import { useLookups } from '../../kernel/catalogs'
@@ -21,6 +21,8 @@ import { useEditOptions } from './changes/changesApi'
 import { PackModal } from '../warehouse/PackModal'
 import { ProductPicker, WarehousePicker } from '../warehouse/pickers'
 import { OrderBadges } from './OrderBadges'
+import { OverdueBlockedNotice, OverdueClientNotice, OverdueWarnNotice } from './overdue/OverdueNotice'
+import { overdueBlockFromCheck, overdueBlockOf, overdueWarning, type OverdueBlock } from './overdue/overdueRules'
 import { offerKitOptions } from './offerKitOptions'
 import { usePriceNoticeText } from './priceText'
 import { LinePriceOrigin, PriceNoticeList } from './wizard/PriceNotices'
@@ -62,39 +64,62 @@ function draftOf(order: SalesOrderDto | null): OrderDraft {
 // ---------------------------------------------------------------- diálogo de faltante y crédito
 
 /**
- * Lote 223: exportado para el pedido guiado, que solicita con «Enviar pedido» (contraseña) en vez de `/request`: `onRequest(allowBackorder, overrideCredit)` reemplaza la
- * solicitud de siempre (si lanza, el diálogo muestra el error y no se cierra).
+ * Lote 223: exportado para el pedido guiado, que solicita con «Enviar pedido» (contraseña) en vez de `/request`: `onRequest(allowBackorder, overrideCredit, overrideOverdue)`
+ * reemplaza la solicitud de siempre (si lanza, el diálogo muestra el error y no se cierra).
+ * Lote 257: la disponibilidad trae el vencido del cliente (`check.overdue`): WARN = aviso y se sigue; BLOCK = no se solicita, salvo «Autorizar y solicitar» con
+ * orders.overdue_override (reenvía con overrideOverdue). Un 422 overdue_blocked al solicitar (la foto cambió entre la vista y la solicitud) muestra el mismo aviso.
  */
 export function AvailabilityDialog({ order, check, onClose, onDone, onRequest }: {
   order: SalesOrderDto
   check: SalesAvailabilityDto
   onClose: () => void
   onDone: () => void
-  onRequest?: (allowBackorder: boolean, overrideCredit: boolean) => Promise<unknown>
+  onRequest?: (allowBackorder: boolean, overrideCredit: boolean, overrideOverdue: boolean) => Promise<unknown>
 }) {
   const t = useT()
   const f = useFormat()
   const { request } = useSalesMutations()
   const canOverride = useCan('orders.credit_override')
+  const canOverrideOverdue = useCan('orders.overdue_override')
   const [override, setOverride] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [sending, setSending] = useState(false)
+  const [blockedByServer, setBlockedByServer] = useState<OverdueBlock | null>(null)
   const credit = check.credit
   const exceeded = !!credit?.exceeded
   const shortLines = (check.lines ?? []).filter((l) => (l.shortage ?? 0) > 0)
   const blockedByCredit = exceeded && !(override && canOverride)
+  const overdueBlock = blockedByServer ?? overdueBlockFromCheck(check.overdue)
+  const overdueWarn = overdueBlock ? null : overdueWarning(check.overdue)
   const busy = request.isPending || sending
+
+  const send = async (allowBackorder: boolean, overrideOverdue: boolean) => {
+    if (onRequest) await onRequest(allowBackorder, exceeded && override, overrideOverdue)
+    else await request.mutateAsync({ id: order.publicId!, allowBackorder, overrideCredit: exceeded && override ? true : undefined, overrideOverdue: overrideOverdue || undefined })
+    toast.success(t('sales.requested', { number: order.number ?? '' }))
+    onDone()
+  }
 
   const go = async (allowBackorder: boolean) => {
     setError(null)
     try {
       setSending(true)
-      if (onRequest) await onRequest(allowBackorder, exceeded && override)
-      else await request.mutateAsync({ id: order.publicId!, allowBackorder, overrideCredit: exceeded && override ? true : undefined })
-      toast.success(t('sales.requested', { number: order.number ?? '' }))
-      onDone()
+      await send(allowBackorder, false)
     } catch (e) {
-      setError(applyProblemDetails(e).title)
+      const block = overdueBlockOf(toApiError(e))
+      if (block) setBlockedByServer(block)
+      else setError(applyProblemDetails(e).title)
+    } finally {
+      setSending(false)
+    }
+  }
+
+  /** «Autorizar y solicitar»: si falla, la confirmación muestra el error del servidor y no se cierra. */
+  const authorize = async () => {
+    setError(null)
+    setSending(true)
+    try {
+      await send(shortLines.length > 0, true)
     } finally {
       setSending(false)
     }
@@ -111,9 +136,9 @@ export function AvailabilityDialog({ order, check, onClose, onDone, onRequest }:
         <>
           <button type="button" className="btn" onClick={onClose} disabled={busy}>{t('sales.check.back')}</button>
           {shortLines.length > 0 ? (
-            <button type="button" className="btn flow" disabled={busy || blockedByCredit} onClick={() => void go(true)}>{t('sales.check.backorder')}</button>
+            <button type="button" className="btn flow" disabled={busy || blockedByCredit || !!overdueBlock} onClick={() => void go(true)}>{t('sales.check.backorder')}</button>
           ) : (
-            <button type="button" className="btn flow" disabled={busy || blockedByCredit} onClick={() => void go(false)}>{t('sales.check.request')}</button>
+            <button type="button" className="btn flow" disabled={busy || blockedByCredit || !!overdueBlock} onClick={() => void go(false)}>{t('sales.check.request')}</button>
           )}
         </>
       }
@@ -159,7 +184,9 @@ export function AvailabilityDialog({ order, check, onClose, onDone, onRequest }:
             )}
           </div>
         )}
-        {shortLines.length === 0 && !exceeded && <p>{t('sales.check.ok')}</p>}
+        {overdueBlock && <OverdueBlockedNotice block={overdueBlock} canOverride={canOverrideOverdue} onAuthorize={authorize} disabled={busy || blockedByCredit} />}
+        {overdueWarn && <OverdueWarnNotice overdue={overdueWarn} />}
+        {shortLines.length === 0 && !exceeded && !overdueBlock && <p>{t('sales.check.ok')}</p>}
         {error && <p className="ferr" role="alert">{error}</p>}
       </div>
     </Modal>
@@ -338,6 +365,7 @@ function DraftEditor({ order, onClose }: { order: SalesOrderDto | null; onClose:
             <label htmlFor="so-client">{t('sales.client')}</label>
             <ClientPicker id="so-client" value={draft.clientPublicId} onChange={(id) => set({ clientPublicId: id })} />
             <TaxNoticeBanner clientPublicId={draft.clientPublicId} />
+            <OverdueClientNotice clientPublicId={draft.clientPublicId} />
           </div>
           {stock.isPending ? null : stock.data ? (
             showWarehouseField(stock.data) && (

@@ -4,6 +4,8 @@
 // venta como borrador y al volver a abrir la dirección se retoma donde iba. «Enviar pedido» sube la firma dibujada, pide la contraseña (y el código MFA si la
 // cuenta lo tiene) y solicita con POST /submit; si falta inventario (409) o se pasa del crédito (422) abre el diálogo de faltante de siempre, que repite el
 // envío con la misma contraseña. Al final, la pantalla con el número OV-#####, el total y «Nuevo pedido».
+// Lote 257: si el cliente tiene facturas vencidas y la regla bloquea (422 overdue_blocked) se abre el mismo diálogo, con el aviso y, para quien tiene
+// orders.overdue_override, «Autorizar y solicitar» (reenvía con overrideOverdue). Un aviso que deja seguir (WARN) sale en la pantalla final.
 import { useContext, useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { Can } from '../../../kernel/access'
@@ -15,6 +17,8 @@ import { useT } from '../../../kernel/i18n'
 import { ConfirmDialog, hasInk, signatureToPng, Spinner, toast, type SignatureStroke } from '../../../kernel/ui'
 import { useClient } from '../../clients/api'
 import { AvailabilityDialog } from '../OrderModal'
+import { OverdueWarnNotice } from '../overdue/OverdueNotice'
+import { overdueWarning } from '../overdue/overdueRules'
 import { useSalesMutations, useSalesOrder, useSalesStock, type SalesAvailabilityDto, type SalesOrderDto, type SalesOrderRequest } from '../salesApi'
 import { anyBackorder, orderKitPieces, orderWarehouseId, showWarehouseField, stockWarehouses } from '../stockRules'
 import { AuthorizationStep, SubmitPasswordModal } from './AuthorizationStep'
@@ -227,7 +231,7 @@ export default function NewOrderScreen() {
   }
 
   /** POST /submit con la contraseña que se tiene en memoria; lanza el error tal cual (el diálogo de faltante lo muestra). */
-  const send = async (allowBackorder: boolean, overrideCredit: boolean) => {
+  const send = async (allowBackorder: boolean, overrideCredit: boolean, overrideOverdue = false) => {
     const id = state.orderPublicId!
     const c = credentials.current ?? { password: '', mfaCode: '' }
     const dto = await submit.mutateAsync({
@@ -238,6 +242,7 @@ export default function NewOrderScreen() {
         mfaCode: mfa && c.mfaCode ? c.mfaCode : undefined,
         allowBackorder: allowBackorder || undefined,
         overrideCredit: overrideCredit || undefined,
+        overrideOverdue: overrideOverdue || undefined,
       },
     })
     credentials.current = null
@@ -256,8 +261,8 @@ export default function NewOrderScreen() {
       const err = toApiError(e)
       const outcome = submitOutcome(err)
       if (outcome === 'password' || outcome === 'mfa') return setSubmitErr({ message: err.title, field: outcome === 'mfa' ? 'mfaCode' : 'password' })
-      if (outcome === 'shortage' || outcome === 'credit') {
-        // la contraseña ya se verificó: el diálogo de faltante repite con ella (backorder o crédito autorizado)
+      if (outcome === 'shortage' || outcome === 'credit' || outcome === 'overdue') {
+        // la contraseña ya se verificó: el diálogo de faltante repite con ella (backorder, crédito o vencido autorizado)
         try {
           const check = await availability.mutateAsync(state.orderPublicId!)
           setPasswordOpen(false)
@@ -342,6 +347,7 @@ export default function NewOrderScreen() {
             </dl>
             {done.terms?.awaitingClientApproval && <p className="note" role="status">{t('salesWizard.done.awaiting')}</p>}
             {done.hasBackorder && <p className="note" role="status">{t('salesWizard.done.backorder')}</p>}
+            {overdueWarning(done.overdue) && <OverdueWarnNotice overdue={overdueWarning(done.overdue)!} />}
             <div className="wz-done-actions">
               <button type="button" className="btn flow" onClick={startOver}>{t('salesWizard.done.newOrder')}</button>
               <Link className="btn" to={`/sales-orders?order=${done.publicId ?? ''}`}>{t('salesWizard.done.view')}</Link>
@@ -442,7 +448,7 @@ export default function NewOrderScreen() {
         <AvailabilityDialog
           order={checking.order}
           check={checking.check}
-          onRequest={(allowBackorder, overrideCredit) => send(allowBackorder, overrideCredit)}
+          onRequest={(allowBackorder, overrideCredit, overrideOverdue) => send(allowBackorder, overrideCredit, overrideOverdue)}
           onClose={() => {
             credentials.current = null
             setChecking(null)

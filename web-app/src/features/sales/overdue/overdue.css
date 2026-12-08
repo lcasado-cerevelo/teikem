@@ -1,0 +1,10 @@
+/* Lote 257: avisos de vencido en la orden de venta (prefijo odu-). Solo colores del tema (claro y oscuro); a 360 px el texto parte y el chip no se sale. */
+.odu-banner{margin:8px 0;padding:8px 12px;border-left:3px solid var(--neutral-fg);background:var(--panel-2);color:var(--text);border-radius:6px;font-size:13px;line-height:1.45;overflow-wrap:anywhere;min-width:0;display:flex;flex-direction:column;gap:4px}
+p.odu-banner{display:block}
+.odu-banner.odu-warn{border-left-color:var(--warn);background:var(--warnbg)}
+.odu-banner.odu-block{border-left-color:var(--danger);background:var(--dangerbg)}
+.odu-line{margin:0;min-width:0}
+.odu-label{font-weight:700}
+.odu-muted{color:var(--muted)}
+.odu-days{overflow-wrap:anywhere}
+.odu-acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:2px}
