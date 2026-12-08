@@ -96,6 +96,46 @@ export interface SalesOrder {
   terms?: SalesOrderTerms | null;
   /** Lote 257: solo en la respuesta de enviar: el aviso de vencido (WARN) o el vencido autorizado (overridden). */
   overdue?: SalesOverdue | null;
+  /** Lote 258: la orden espera autorización por facturas vencidas (sigue en borrador, no se edita y no reserva). */
+  awaitingAuthorization?: boolean;
+  /** Lote 258: la solicitud de autorización más reciente de la orden (cualquier estado; null = nunca se pidió). */
+  authorization?: SalesOrderAuthState | null;
+}
+
+/** Lote 258 — SalesOrderAuthStateDto: la solicitud de autorización más reciente de la orden (con REJECTED, el motivo en decisionNote). */
+export interface SalesOrderAuthState {
+  publicId?: string;
+  status?: string;
+  requestedAtUtc?: string;
+  expiresAtUtc?: string;
+  requestedByName?: string | null;
+  requestNote?: string | null;
+  orderTotal?: number;
+  decidedAtUtc?: string | null;
+  decidedByName?: string | null;
+  decisionNote?: string | null;
+}
+
+/** Lote 258 — SalesAuthRequestListItemDto: una solicitud de autorización (las del vendedor: GET /sales-orders/authorizations?mine=true). */
+export interface SalesAuthRequestItem {
+  publicId: string;
+  status: string;
+  orderPublicId?: string;
+  orderNumber?: string;
+  orderStatus?: string;
+  clientName?: string;
+  orderTotal?: number;
+  overdueAmount?: number;
+  oldestDaysOverdue?: number | null;
+  requestNote?: string | null;
+  requestedByName?: string | null;
+  requestedAtUtc?: string;
+  expiresAtUtc?: string;
+  decidedByName?: string | null;
+  decidedAtUtc?: string | null;
+  decisionNote?: string | null;
+  isMine?: boolean;
+  canWithdraw?: boolean;
 }
 
 /** Lote 257 — SalesOverdueDto: el vencido del cliente frente a la orden (decision NONE | WARN | BLOCK). */
@@ -148,6 +188,8 @@ export interface SalesOrderRow {
   isConsignment?: boolean;
   paymentChanged?: boolean;
   deliveryMode?: string | null;
+  /** Lote 258: chip «Pendiente de autorización». */
+  awaitingAuthorization?: boolean;
 }
 
 export interface SalesAvailability {
@@ -341,6 +383,36 @@ export async function checkAvailability(tenantId: number, publicId: string): Pro
 export async function submitOrder(tenantId: number, publicId: string, body: object): Promise<SalesOrder> {
   const { data } = await api.post<SalesOrder>(`sales-orders/${publicId}/submit`, body, opts(tenantId));
   return data;
+}
+
+// ---------------------------------------------------------------- Lote 258: pedir autorización por facturas vencidas (sales.create)
+
+/**
+ * «Pedir autorización» tras el 422 overdue_blocked (canRequestAuthorization = true): la orden sigue en borrador, queda bloqueada para editar y no reserva. La nota es
+ * opcional (hasta 500 caracteres). 409 si ya hay una pendiente, si el cliente ya no está bloqueado o si la orden no es borrador (el mensaje lo trae el servidor).
+ */
+export async function requestAuthorization(tenantId: number, orderPublicId: string, body: { note?: string }): Promise<SalesAuthRequestItem> {
+  const { data } = await api.post<SalesAuthRequestItem>(`sales-orders/${orderPublicId}/request-authorization`, body, opts(tenantId));
+  return data;
+}
+
+/** «Retirar solicitud»: la orden vuelve a ser editable (409 si ya no estaba pendiente). */
+export async function withdrawAuthorization(tenantId: number, orderPublicId: string): Promise<SalesAuthRequestItem> {
+  const { data } = await api.post<SalesAuthRequestItem>(`sales-orders/${orderPublicId}/request-authorization/withdraw`, {}, opts(tenantId));
+  return data;
+}
+
+/**
+ * Las solicitudes de autorización que pidió la persona (pendientes primero, la más reciente primero): de ahí salen «Vence en N h», el motivo del rechazo y «Venció»
+ * en «Mis pedidos». Es un complemento de la lista: si falla (sin señal, sin el módulo) responde vacío y la lista sigue con el chip de awaitingAuthorization.
+ */
+export async function listMyAuthRequests(tenantId: number): Promise<SalesAuthRequestItem[]> {
+  try {
+    const { data } = await api.get<{ items?: SalesAuthRequestItem[] }>('sales-orders/authorizations', { ...opts(tenantId), params: { mine: true, skip: 0, take: 200 } });
+    return data?.items ?? [];
+  } catch {
+    return [];
+  }
 }
 
 // ---------------------------------------------------------------- cliente nuevo

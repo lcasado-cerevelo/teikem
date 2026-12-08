@@ -2,24 +2,29 @@ import { useCallback, useMemo, useState } from 'react';
 import { ActivityIndicator, FlatList, Modal, Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { MaterialIcons } from '@expo/vector-icons';
 import { useTranslation } from 'react-i18next';
 import { Text, TextInput } from '@components/Text';
 import ScreenHeader from '@components/ScreenHeader';
 import CompanyChips from '@components/CompanyChips';
 import { Badge, Button, Help, SumRow } from '@components/sales/ui';
+import { AuthChip, AuthPanel, authChipText } from '@components/sales/AuthStatus';
 import { useAccess } from '@hooks/access';
 import { useAuth } from '@hooks/AuthContext';
 import { useDebounced } from '@hooks/useDebounced';
 import { useStyles, useTheme } from '@hooks/ThemeContext';
 import type { Colors } from '@constants/theme';
-import { fetchSalesOrder, listSalesOrders, type SalesOrderRow } from '@services/salesApi';
-import { MY_ORDER_STATUSES, money, myOrders, opensWizard, orderBadges, orderSummary, type MyOrderStatus } from '@utils/salesOrderRules';
+import { fetchSalesOrder, listMyAuthRequests, listSalesOrders, withdrawAuthorization, type SalesAuthRequestItem, type SalesOrderRow } from '@services/salesApi';
+import { MY_ORDER_STATUSES, errorMessage, money, myOrders, orderBadges, orderSummary, toApiError, type MyOrderStatus } from '@utils/salesOrderRules';
+import { latestByOrder, orderAuthView, rowOpens } from '@utils/authRequestRules';
 
 // Lote 226 (P4 del pedido de vendedores) — PEDIDOS en la app del personal (Home → Pedidos, con sales.create): «Mis pedidos» (los que capturé yo, por estatus y
 // con buscador por número, cliente o producto) y «Nuevo pedido». Un borrador se abre en el pedido donde se quedó; lo demás se mira en una hoja (líneas y totales).
 // La lista es en vivo (sin señal no hay resultados). Ver la lista exige además sales.view (lo trae el rol Ventas).
+// Lote 258: chip «Pendiente de autorización · Vence en N h» (la orden pendiente abre su detalle, no el pedido: no se edita; ahí se retira la solicitud), y en los
+// borradores rechazados o vencidos el motivo o «Venció» (se siguen en el pedido). La caducidad y el motivo salen de GET /sales-orders/authorizations?mine=true.
+// Al volver de «Pedir autorización» (params.requested = número) se ve «Solicitud enviada; le avisaremos cuando la autoricen».
 export default function SalesOrders() {
   const { t } = useTranslation();
   const { colors } = useTheme();
@@ -27,7 +32,8 @@ export default function SalesOrders() {
   const router = useRouter();
   const access = useAccess();
   const { user } = useAuth();
-  const params = useLocalSearchParams<{ tenantId?: string }>();
+  const params = useLocalSearchParams<{ tenantId?: string; requested?: string }>();
+  const [sentNumber, setSentNumber] = useState<string | null>(typeof params.requested === 'string' && params.requested ? params.requested : null);
   const companies = useMemo(() => access.companiesWith('sales.create'), [access]);
   const [tenantId, setTenantId] = useState<number | null>(params.tenantId ? Number(params.tenantId) : null);
   const company = companies.find((c) => c.tenantId === tenantId) ?? companies[0] ?? null;
@@ -43,17 +49,38 @@ export default function SalesOrders() {
     enabled: canList,
     staleTime: 15_000,
   });
+  // Lote 258: las solicitudes de autorización de la persona (caducidad, motivo del rechazo); si fallan, queda el chip de awaitingAuthorization
+  const myAuth = useQuery({
+    queryKey: ['my-sales-auth', company?.tenantId ?? 0],
+    queryFn: () => listMyAuthRequests(company!.tenantId),
+    enabled: canList,
+    staleTime: 15_000,
+  });
   // al volver del pedido, la lista se actualiza
-  useFocusEffect(useCallback(() => { if (canList) void list.refetch(); }, [canList])); // eslint-disable-line react-hooks/exhaustive-deps
+  useFocusEffect(useCallback(() => { if (canList) { void list.refetch(); void myAuth.refetch(); } }, [canList])); // eslint-disable-line react-hooks/exhaustive-deps
   const mine = useMemo(() => myOrders(list.data ?? [], user), [list.data, user]);
+  const authByOrder = useMemo(() => latestByOrder(myAuth.data ?? []), [myAuth.data]);
+  // «Vence en N h» se cuenta desde que llegaron los datos (se vuelven a pedir al volver a la pantalla y al jalar para actualizar)
+  const now = myAuth.dataUpdatedAt || list.dataUpdatedAt;
 
+  const edit = (publicId: string) => router.push({ pathname: '/(auth)/NewSalesOrder', params: { tenantId: String(company!.tenantId), order: publicId } });
   const open = (row: SalesOrderRow) => {
-    if (opensWizard(row)) router.push({ pathname: '/(auth)/NewSalesOrder', params: { tenantId: String(company!.tenantId), order: row.publicId } });
+    if (rowOpens(row) === 'WIZARD') edit(row.publicId);
     else setOpenId(row.publicId);
   };
 
   const header = (
     <View style={styles.head}>
+      {sentNumber !== null ? (
+        <View style={styles.sent} testID="auth-sent" accessibilityRole="alert" accessibilityLiveRegion="polite">
+          <View style={styles.sentHead}>
+            <MaterialIcons name="check-circle" size={20} color={colors.primary} />
+            <Text style={styles.sentTitle}>{t('SALES_AUTH.SENT_TITLE')}</Text>
+          </View>
+          {sentNumber ? <Text style={styles.sentBody}>{t('SALES_AUTH.SENT_BODY', { number: sentNumber })}</Text> : null}
+          <Button kind="outline" label={t('SALES_AUTH.SENT_OK')} onPress={() => setSentNumber(null)} />
+        </View>
+      ) : null}
       <Button label={t('SALES_ORDER.NEW')} onPress={() => router.push({ pathname: '/(auth)/NewSalesOrder', params: { tenantId: String(company?.tenantId ?? '') } })} disabled={!company} testID="sales-new" />
       {canList ? (
         <>
@@ -96,7 +123,7 @@ export default function SalesOrders() {
         ListHeaderComponent={header}
         keyboardShouldPersistTaps="handled"
         contentContainerStyle={styles.listBody}
-        refreshControl={canList ? <RefreshControl refreshing={list.isRefetching} onRefresh={() => void list.refetch()} /> : undefined}
+        refreshControl={canList ? <RefreshControl refreshing={list.isRefetching} onRefresh={() => { void list.refetch(); void myAuth.refetch(); }} /> : undefined}
         ListEmptyComponent={
           !canList ? null : list.isPending ? (
             <ActivityIndicator color={colors.primary} />
@@ -106,8 +133,17 @@ export default function SalesOrders() {
             <Text style={styles.empty}>{t('SALES_ORDER.NONE')}</Text>
           )
         }
-        renderItem={({ item }) => (
-          <Pressable style={styles.row} onPress={() => open(item)} accessibilityRole="button" accessibilityLabel={`${item.number}, ${item.clientName ?? ''}, ${item.statusLabel ?? item.status}, ${money(item.total)}`}>
+        renderItem={({ item }) => {
+          const authView = orderAuthView(item, now, authByOrder.get(item.publicId));
+          const opens = rowOpens(item);
+          return (
+          <Pressable
+            style={[styles.row, authView?.status === 'PENDING' ? { borderColor: colors.warning } : null]}
+            onPress={() => open(item)}
+            accessibilityRole="button"
+            accessibilityLabel={[item.number, item.clientName ?? '', item.statusLabel ?? item.status, money(item.total), authView ? authChipText(t, authView) : ''].filter(Boolean).join(', ')}
+            testID={`sales-row-${item.number}`}
+          >
             <View style={styles.rowTop}>
               <Text style={styles.number}>{item.number}</Text>
               <Text style={styles.statusLabel}>{item.statusLabel ?? item.status}</Text>
@@ -119,23 +155,76 @@ export default function SalesOrders() {
                 {orderBadges(item).map((b) => <Badge key={b} tone={b === 'URGENT' || b === 'AWAITING' ? 'warn' : 'info'} label={t(`SALES_ORDER.BADGE.${b}`)} />)}
               </View>
             ) : null}
-            {opensWizard(item) ? <Text style={styles.continue}>{t('SALES_ORDER.CONTINUE')}</Text> : null}
+            {authView ? <AuthChip view={authView} /> : null}
+            {authView?.status === 'REJECTED' ? (
+              <Text style={styles.authNote} numberOfLines={3}>{authView.reason ? t('SALES_AUTH.REJECTED_REASON', { reason: authView.reason }) : t('SALES_AUTH.REJECTED_NO_REASON')}</Text>
+            ) : null}
+            {authView?.status === 'EXPIRED' ? <Text style={styles.authNote}>{t('SALES_AUTH.EXPIRED_TEXT')}</Text> : null}
+            {authView?.status === 'PENDING' ? (
+              <Text style={styles.continue}>{t('SALES_AUTH.VIEW_REQUEST')}</Text>
+            ) : opens === 'WIZARD' ? (
+              <Text style={styles.continue}>{t('SALES_ORDER.CONTINUE')}</Text>
+            ) : null}
           </Pressable>
-        )}
+          );
+        }}
       />
-      {company && openId ? <OrderSheet tenantId={company.tenantId} publicId={openId} onClose={() => setOpenId(null)} /> : null}
+      {company && openId ? (
+        <OrderSheet
+          tenantId={company.tenantId}
+          publicId={openId}
+          authReq={authByOrder.get(openId) ?? null}
+          onClose={() => setOpenId(null)}
+          onEdit={(id) => { setOpenId(null); edit(id); }}
+        />
+      ) : null}
     </SafeAreaView>
   );
 }
 
-/** Una orden ya enviada, para mirarla: estatus, distintivos, líneas y totales (cambiarla se hace en la web). */
-function OrderSheet({ tenantId, publicId, onClose }: { tenantId: number; publicId: string; onClose: () => void }) {
+/**
+ * Una orden ya enviada, para mirarla: estatus, distintivos, líneas y totales (cambiarla se hace en la web). Lote 258: también la orden que espera autorización
+ * (borrador que no se edita): el chip con «Vence en N h», por qué no se edita, la nota y «Retirar solicitud» (con confirmación); al retirarla, «Editar pedido».
+ */
+function OrderSheet({ tenantId, publicId, authReq, onClose, onEdit }: {
+  tenantId: number;
+  publicId: string;
+  authReq: SalesAuthRequestItem | null;
+  onClose: () => void;
+  onEdit: (publicId: string) => void;
+}) {
   const { t } = useTranslation();
   const { colors } = useTheme();
   const styles = useStyles(createStyles);
+  const qc = useQueryClient();
   const order = useQuery({ queryKey: ['sales-order', tenantId, publicId], queryFn: () => fetchSalesOrder(tenantId, publicId) });
   const o = order.data;
   const sum = orderSummary(o);
+  const [withdrawing, setWithdrawing] = useState(false);
+  const [withdrawErr, setWithdrawErr] = useState<string | null>(null);
+  const [withdrawn, setWithdrawn] = useState(false);
+  // la solicitud de la orden manda sobre la de la lista si es más nueva (la orden se acaba de leer)
+  const authView = o ? orderAuthView(o, order.dataUpdatedAt, o.authorization ?? authReq) : null;
+  const pendingReq = authView?.status === 'PENDING' && authReq && (authReq.status ?? '').toUpperCase() === 'PENDING' ? authReq : null;
+  const shownView = authView?.status === 'PENDING' && pendingReq ? { ...authView, canWithdraw: pendingReq.canWithdraw ?? authView.canWithdraw } : authView;
+
+  const withdraw = async () => {
+    setWithdrawing(true);
+    setWithdrawErr(null);
+    try {
+      await withdrawAuthorization(tenantId, publicId);
+      setWithdrawn(true);
+      void qc.invalidateQueries({ queryKey: ['my-sales-orders'] });
+      void qc.invalidateQueries({ queryKey: ['my-sales-auth'] });
+      await order.refetch();
+    } catch (e) {
+      const api = toApiError(e);
+      setWithdrawErr(api.network ? t('SALES_ORDER.NO_SIGNAL') : errorMessage(api) ?? t('SALES_ORDER.ERROR'));
+    } finally {
+      setWithdrawing(false);
+    }
+  };
+  const canEdit = !!o && (o.status ?? '').toUpperCase() === 'DRAFT' && !o.awaitingAuthorization;
   return (
     <Modal visible animationType="slide" onRequestClose={onClose}>
       <SafeAreaView style={styles.container}>
@@ -145,6 +234,8 @@ function OrderSheet({ tenantId, publicId, onClose }: { tenantId: number; publicI
               <Text style={styles.sheetTitle} accessibilityRole="header">{o.number}</Text>
               <Text style={styles.client}>{o.clientName}</Text>
               <Text style={styles.statusLabel}>{o.statusLabel ?? o.status}</Text>
+              {withdrawn ? <Text style={styles.okText} accessibilityRole="alert" testID="auth-withdrawn">{t('SALES_AUTH.WITHDRAWN')}</Text> : null}
+              {shownView ? <AuthPanel view={shownView} number={o.number} busy={withdrawing} error={withdrawErr} onWithdraw={() => void withdraw()} /> : null}
               <View style={styles.badges}>
                 {o.terms?.isUrgent ? <Badge tone="warn" label={t('SALES_ORDER.BADGE.URGENT')} /> : null}
                 {o.terms?.awaitingClientApproval ? <Badge tone="warn" label={t('SALES_ORDER.BADGE.AWAITING')} /> : null}
@@ -173,7 +264,8 @@ function OrderSheet({ tenantId, publicId, onClose }: { tenantId: number; publicI
           )}
         </ScrollView>
         <View style={styles.sheetFoot}>
-          <Button label={t('SALES_ORDER.CLOSE')} onPress={onClose} />
+          {canEdit ? <Button label={t('SALES_AUTH.EDIT')} onPress={() => onEdit(publicId)} testID="auth-edit" /> : null}
+          <Button kind={canEdit ? 'outline' : 'primary'} label={t('SALES_ORDER.CLOSE')} onPress={onClose} />
         </View>
       </SafeAreaView>
     </Modal>
@@ -204,5 +296,11 @@ const createStyles = (colors: Colors) => StyleSheet.create({
   sheetTitle: { fontSize: 22, fontWeight: '700', color: colors.text },
   line: { flexDirection: 'row', alignItems: 'center', gap: 10, borderBottomWidth: 1, borderBottomColor: colors.gray, paddingVertical: 8 },
   sumBox: { borderWidth: 1, borderColor: colors.gray, borderRadius: 12, padding: 12, backgroundColor: colors.backgroundSecondary, marginTop: 6 },
-  sheetFoot: { padding: 16, borderTopWidth: 1, borderTopColor: colors.gray },
+  sheetFoot: { padding: 16, gap: 10, borderTopWidth: 1, borderTopColor: colors.gray },
+  authNote: { fontSize: 13, color: colors.text },
+  okText: { fontSize: 14, fontWeight: '700', color: colors.primary },
+  sent: { borderWidth: 1, borderColor: colors.primary, borderRadius: 12, padding: 12, gap: 8, backgroundColor: colors.backgroundSecondary },
+  sentHead: { flexDirection: 'row', alignItems: 'flex-start', gap: 8 },
+  sentTitle: { fontSize: 15, fontWeight: '700', color: colors.text, flex: 1, minWidth: 0 },
+  sentBody: { fontSize: 13, color: colors.text },
 });

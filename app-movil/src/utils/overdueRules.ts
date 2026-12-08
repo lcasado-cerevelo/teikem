@@ -4,7 +4,7 @@
 //    WARN = chip ámbar (no detiene), NONE = nada. Si el último reporte de cobros está desactualizado (stale) nunca bloquea: el servidor responde WARN y se avisa.
 //  - Al enviar: 422 overdue_blocked con title = el mensaje exacto («El cliente tiene {monto} vencido (la factura más vieja lleva {n} días).», traducido por el
 //    servidor) y errors {overdue: ["1234.56"], oldestDays: ["45"]}. Con orders.overdue_override se ofrece «Autorizar y solicitar» (reenvía overrideOverdue = true);
-//    sin él, solo el mensaje (la solicitud de autorización llega en el Lote 258).
+//    sin él, el mensaje y, desde el Lote 258, «Pedir autorización» (utils/authRequestRules.ts).
 //  - La respuesta de enviar trae overdue {decision WARN, o BLOCK con overridden} para la pantalla final.
 
 export const OVERDUE_OVERRIDE_PERMISSION = 'orders.overdue_override';

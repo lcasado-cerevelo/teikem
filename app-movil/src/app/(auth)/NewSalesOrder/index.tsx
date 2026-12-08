@@ -15,14 +15,16 @@ import { AuthorizationStep, SignatureBlock } from '@components/sales/Authorizati
 import { PasswordSheet, ShortageSheet } from '@components/sales/SubmitSheets';
 import OverdueChip from '@components/sales/OverdueChip';
 import OverdueBlockedNotice from '@components/sales/OverdueBlockedNotice';
+import AuthRequestSlot from '@components/sales/AuthRequestSlot';
+import { AuthPanel } from '@components/sales/AuthStatus';
 import { Badge, Button, ErrorText, Help, SumRow } from '@components/sales/ui';
 import { useAccess } from '@hooks/access';
 import { useStyles, useTheme } from '@hooks/ThemeContext';
 import type { Colors } from '@constants/theme';
 import { authenticate, isBiometricAvailable } from '@services/auth/biometricAuth';
 import {
-  checkAvailability, createDraft, fetchClientForOrder, fetchClientReceivable, fetchLookups, fetchMfaEnabled, fetchSalesOrder, fetchSalesStock, removeSignature, submitOrder,
-  updateDraft, uploadSignature, type ClientForOrder, type SalesAvailability, type SalesOrder,
+  checkAvailability, createDraft, fetchClientForOrder, fetchClientReceivable, fetchLookups, fetchMfaEnabled, fetchSalesOrder, fetchSalesStock, removeSignature,
+  requestAuthorization, submitOrder, updateDraft, uploadSignature, type ClientForOrder, type SalesAvailability, type SalesOrder,
 } from '@services/salesApi';
 import {
   afterBiometric, emptyWizard, errorMessage, firstAuthStep, firstInvalidStep, isPaymentChanged, money, orderSummary, requiredDateValid, resumeStep,
@@ -30,6 +32,7 @@ import {
   withClientPayment, withServerPrices, type StepContext, type SubmitAuth, type WizardErrorKey, type WizardState, type WizardStep,
 } from '@utils/salesOrderRules';
 import { doneOverdueNote, overdueBlockedAction, overdueBlockFrom, overdueChip, OVERDUE_OVERRIDE_PERMISSION, type OverdueBlock } from '@utils/overdueRules';
+import { authBlockExtras, authRequestBody, blockedOffer, orderAuthView, promiseKey, type AuthBlockExtras, type AuthView } from '@utils/authRequestRules';
 
 // Lote 226 (P4 del pedido de vendedores) — NUEVO PEDIDO en la app del personal (sales.create): los mismos cuatro pasos del pedido guiado de la web (Cliente →
 // Productos → Entrega → Autorización) con su barra de progreso. «Siguiente» guarda el BORRADOR de la orden de venta en el servidor con el paso (POST la primera
@@ -40,6 +43,9 @@ import { doneOverdueNote, overdueBlockedAction, overdueBlockFrom, overdueChip, O
 // Lote 257: al escoger el cliente se consulta su vencido (GET /clients/{id}/receivable) y se ve el chip «Vencido $X · la más vieja N días» (rojo = se detendrá,
 // ámbar = solo avisa); se repite antes de enviar. Si el envío responde 422 overdue_blocked, el aviso OverdueBlockedNotice muestra el mensaje del servidor y, con
 // orders.overdue_override, «Autorizar y solicitar» (reenvía con overrideOverdue = true, conservando el backorder y el crédito ya autorizados en este envío).
+// Lote 258: sin el permiso, el mismo aviso ofrece «Pedir autorización» (nota opcional) → POST request-authorization y vuelve a «Mis pedidos» con «Solicitud
+// enviada; le avisaremos cuando la autoricen». Si la orden ya tiene una solicitud pendiente, lo dice. Un borrador pendiente no se retoma aquí (no se edita); uno
+// rechazado o vencido se retoma con el motivo o «Venció» arriba de los pasos.
 
 type StepErr = WizardErrorKey | 'requiredDate';
 type PasswordReason = 'NO_BIOMETRIC' | 'BIOMETRIC_FAILED' | 'EXPIRED';
@@ -73,7 +79,9 @@ export default function NewSalesOrder() {
   const [password, setPassword] = useState<{ reason: PasswordReason; error: string | null; field: 'password' | 'mfaCode' | null } | null>(null);
   const [shortage, setShortage] = useState<{ check: SalesAvailability; error: string | null } | null>(null);
   const [done, setDone] = useState<SalesOrder | null>(null);
-  const [overdue, setOverdue] = useState<{ block: OverdueBlock; authorized: boolean; error: string | null } | null>(null);
+  const [overdue, setOverdue] = useState<{ block: OverdueBlock; extras: AuthBlockExtras | null; authorized: boolean; error: string | null } | null>(null);
+  // Lote 258: el borrador retomado fue rechazado o venció (se muestra el motivo o «Venció» hasta que se envíe o se empiece otro)
+  const [resumedAuth, setResumedAuth] = useState<AuthView | null>(null);
   const auth = useRef<SubmitAuth | null>(null);
   // Lote 257: lo que ya se decidió en ESTE envío (se conserva al repetirlo desde cualquier hoja); se limpia al empezar a enviar otra vez
   const overrideOverdue = useRef(false);
@@ -117,10 +125,15 @@ export default function NewSalesOrder() {
   if (!resumeDone && resumed.data) {
     const dto = resumed.data;
     setResumeDone(true);
-    if ((dto.status ?? '').toUpperCase() === 'DRAFT') {
+    const authView = orderAuthView(dto, resumed.dataUpdatedAt);
+    if (authView?.status === 'PENDING') {
+      // Lote 258: espera autorización: no se edita (el servidor respondería 409); se cambia retirando la solicitud en «Mis pedidos»
+      setServerErr(t('SALES_AUTH.RESUME_PENDING', { number: dto.number ?? '' }));
+    } else if ((dto.status ?? '').toUpperCase() === 'DRAFT') {
       setState(stateFromDraft(dto));
       setSaved(dto);
       setStep(resumeStep(dto));
+      setResumedAuth(authView);
     } else {
       setServerErr(t('SALES_ORDER.RESUME_NOT_DRAFT', { number: dto.number ?? '' }));
     }
@@ -253,7 +266,8 @@ export default function NewSalesOrder() {
       const hadSheet = !!password || !!shortage;
       setPassword(null);
       setShortage(null);
-      const open = () => setOverdue({ block, authorized: overrideOverdue.current, error: null });
+      const extras = authBlockExtras(api);
+      const open = () => setOverdue({ block, extras, authorized: overrideOverdue.current, error: null });
       if (hadSheet) setTimeout(open, 400);
       else open();
       return;
@@ -304,6 +318,24 @@ export default function NewSalesOrder() {
     await trySend(lastFlags.current.allowBackorder, lastFlags.current.overrideCredit);
   };
 
+  /** Lote 258: «Pedir autorización» con la nota → la orden queda pendiente (borrador sin editar ni reservar) y se vuelve a «Mis pedidos» con el aviso de enviada. */
+  const sendAuthRequest = async (note: string) => {
+    if (!overdue || !state.orderPublicId) return;
+    setBusy(true);
+    try {
+      await requestAuthorization(tenantId, state.orderPublicId, authRequestBody(note));
+      auth.current = null;
+      setOverdue(null);
+      void qc.invalidateQueries({ queryKey: ['my-sales-orders'] });
+      void qc.invalidateQueries({ queryKey: ['my-sales-auth'] });
+      router.replace({ pathname: '/(auth)/SalesOrders', params: { tenantId: String(tenantId), requested: state.number ?? '' } });
+    } catch (e) {
+      setOverdue((o) => (o ? { ...o, error: problem(e) } : o));
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const startSubmit = async () => {
     setServerErr(null);
     overrideOverdue.current = false;
@@ -347,6 +379,7 @@ export default function NewSalesOrder() {
     setDone(null);
     setShortage(null);
     setOverdue(null);
+    setResumedAuth(null);
     overrideOverdue.current = false;
     setStep('CLIENT');
   };
@@ -393,6 +426,10 @@ export default function NewSalesOrder() {
   }
 
   const last = step === 'AUTHORIZATION';
+  // Lote 258: qué ofrece el aviso del bloqueo (autorizar, pedir autorización, ya pendiente o nada) y la promesa de pago que no alcanza
+  const offer = blockedOffer(overdue?.extras, overdueBlockedAction(companyPerms, overdue?.authorized ?? false) === 'AUTHORIZE');
+  const promise = overdue?.extras?.activePromise ?? null;
+  const promiseNote = promise ? t(`SALES_AUTH.${promiseKey(promise)}`, { date: promise.validUntil ?? '', remaining: money(promise.remaining) }) : null;
   const pct = ((idx + 1) / WIZARD_STEPS.length) * 100;
   return (
     <SafeAreaView style={styles.container} edges={['top']}>
@@ -410,6 +447,7 @@ export default function NewSalesOrder() {
 
       <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <ScrollView ref={scrollRef} style={styles.scroll} contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
+          {resumedAuth ? <AuthPanel view={resumedAuth} number={state.number ?? ''} /> : null}
           {step === 'CLIENT' ? (
             <ClientStep
               tenantId={tenantId}
@@ -491,11 +529,13 @@ export default function NewSalesOrder() {
         visible={!!overdue}
         block={overdue?.block ?? null}
         number={state.number ?? ''}
-        canAuthorize={overdueBlockedAction(companyPerms, overdue?.authorized ?? false) === 'AUTHORIZE'}
+        canAuthorize={offer === 'AUTHORIZE'}
         busy={busy}
         error={overdue?.error ?? null}
         onCancel={() => { auth.current = null; setOverdue(null); }}
         onAuthorize={() => void authorizeOverdue()}
+        requestSlot={offer === 'REQUEST' || offer === 'PENDING' ? <AuthRequestSlot offer={offer} busy={busy} onSend={(note) => void sendAuthRequest(note)} /> : undefined}
+        promiseNote={promiseNote}
       />
     </SafeAreaView>
   );

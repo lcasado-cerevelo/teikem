@@ -55,6 +55,9 @@ export function usePushRegistration() {
     const received = Notifications.addNotificationReceivedListener(() => {
       void qc.invalidateQueries({ queryKey: ['notices'] });
       void qc.invalidateQueries({ queryKey: ['threads'] });
+      // Lote 258: el aviso de autorizada / rechazada / caducada cambia «Mis pedidos» (chip y motivo)
+      void qc.invalidateQueries({ queryKey: ['my-sales-orders'] });
+      void qc.invalidateQueries({ queryKey: ['my-sales-auth'] });
     });
     const tapped = Notifications.addNotificationResponseReceivedListener((response) => {
       void qc.invalidateQueries({ queryKey: ['notices'] });
