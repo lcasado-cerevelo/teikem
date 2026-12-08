@@ -61,7 +61,7 @@ Lote 225 (2026-11-07) — pedido de vendedores, parte P5. La oficina pasa a **Qu
 Texto con **tabuladores** y renglones CRLF, en **Windows-1252** (lo que no cabe en esa página sale como «?»), fechas MM/DD/AAAA y montos con punto. En este orden: **productos nuevos** (`!INVITEM`), **clientes nuevos** (`!CUST`) y **facturas** (`!TRNS` / `!SPL` / `!ENDTRNS`).
 
 - **Cada factura cuadra a cero**: la línea principal lleva el total a cuentas por cobrar y cada renglón de venta el ingreso en negativo.
-- **El IVU va como una sola línea por factura** (el IVU total de Teikem) con el ítem de impuesto de Ajustes, a la cuenta de impuesto; QuickBooks no lo recalcula. Cada línea lleva su Y/N de gravable.
+- **El IVU va por componente, si así se configura** (Lote 259): con el mapa **Ítem de impuesto por componente** de Ajustes ([§5](#5-ajustes--operación--quickbooks)), cada factura lleva **una línea de impuesto por ítem de QuickBooks** (p. ej. «Sales Tax Estatal» y «Sales Tax Municipal»), cada una con el monto exacto de su componente, a la cuenta de impuesto. **Sin el mapa** (o para un componente sin ítem) el IVU va como siempre: **una sola línea por factura** con el ítem del IVU de Ajustes. En los dos casos la suma de las líneas de impuesto es **exactamente** el IVU de la factura en Teikem y QuickBooks no lo recalcula. Detalle en [§4.1](#41-el-ivu-por-componente-lote-259). Cada línea lleva su Y/N de gravable.
 - **El cargo de envío** sale con el ítem de envío de Ajustes.
 - **Los kits no viajan como ítem**: cada línea de kit sale **desglosada por componente** (la foto de componentes de la orden; si no la tiene, la receta del catálogo), con el monto **prorrateado** por precio de lista × cantidad por kit y **cerrado al centavo** (ejemplo: OFERTA1 × 2 = 83.88 → 70.46 + 13.42). Sin precios de lista, a partes iguales.
 - **Nombres limpios**: tabuladores y saltos de línea → espacio; comillas dobles → simples; en nombres de cliente e ítem, los dos puntos → guion (en QuickBooks «A:B» es un subcliente o subítem); las cuentas conservan los dos puntos («Sales:Monitors»).
@@ -74,6 +74,21 @@ Texto con **tabuladores** y renglones CRLF, en **Windows-1252** (lo que no cabe 
 - `El nombre del cliente «{nombre}» pasa de 41 caracteres: QuickBooks no lo acepta como nombre de cliente.`
 - `El SKU «{sku}» pasa de 31 caracteres: QuickBooks no lo acepta como nombre de ítem.`
 - `El término «{código}» no tiene nombre en QuickBooks (Ajustes → Operación → QuickBooks): esas facturas salen sin término.`
+- `La factura {número} lleva IVU sin desglose por componente (IVU manual o sin tasa conocida): ese IVU sale completo con el ítem «{ítem}».` (solo con el mapa por componente; ver §4.1)
+
+### 4.1 El IVU por componente (Lote 259)
+
+Teikem guarda en cada línea de la factura su tasa (p. ej. `IVU` 11.5 % = estatal `STATE` 10.5 % + municipal `CITY` 1 %), el porcentaje que de verdad cobró y su IVU. Con el mapa de Ajustes, al exportar se reparte el IVU de cada factura así:
+
+- **Las líneas con IVU se agrupan por tasa y porcentaje cobrado.** Si cobró la tasa completa, el IVU se reparte entre todos sus componentes según su porcentaje (10.5 / 11.5 al estatal, 1 / 11.5 al municipal). Si cobró menos (cliente con exención parcial, p. ej. del municipal), se deduce qué componentes quedaron exentos y el IVU va solo a los demás.
+- **El IVU del envío** (la línea del envío no guarda tasa) se reparte con la tasa de los productos **cuando todas las líneas de producto con IVU usan la misma tasa y el mismo porcentaje** (lo normal). Si la factura mezcla tasas o porcentajes, el IVU del envío va completo con el ítem del IVU.
+- **Cada componente va a su ítem**; si dos componentes tienen el **mismo ítem**, salen en **una sola línea** con la suma. Un componente **sin ítem** va en la línea del ítem del IVU. Un componente al 0 % (p. ej. «Out of State») no lleva monto y **no genera línea**.
+- **Centavos**: el reparto se hace con 6 decimales y se redondea a centavos sobre el IVU de la factura (los centavos que sobran van a los componentes con mayor fracción): no se pierde ni se inventa un centavo. Ejemplo: 30.00 de producto + 5.00 de envío al 11.5 % = IVU 3.45 + 0.58 = **4.03** → «Sales Tax Estatal» **3.68** y «Sales Tax Municipal» **0.35**.
+- **Sin desglose**: el IVU que no se puede repartir por componente sale **completo con el ítem del IVU** (y la lista avisa con el mensaje de arriba): una línea con **IVU manual** (modificación de la orden), una línea **sin tasa** o con una tasa sin componentes, una exención parcial que no se puede deducir, o una factura cuyas líneas no suman su IVU (factura vieja o armada a mano).
+- **IVU 0** (factura exenta): no hay líneas de impuesto, como siempre.
+- **Quitar el mapa** (dejar vacíos todos los ítems) devuelve el archivo a como era antes, byte por byte.
+
+En QuickBooks tienen que existir los ítems de impuesto con **el mismo nombre** (p. ej. «Sales Tax Estatal» 10.5 % y «Sales Tax Municipal» 1 %). Pendiente: probar la importación de una factura con dos líneas de impuesto contra el QuickBooks Desktop real de la compañía (anotado en las decisiones del Lote 259).
 
 ## 5. Ajustes → Operación → QuickBooks
 
@@ -89,10 +104,17 @@ Vacío = valor por omisión.
 | Ítem del IVU | Nombre del ítem de impuesto | `IVU` | 31 |
 | Ítem del envío | Nombre del ítem del cargo de envío | `Shipping` | 31 |
 | Términos de pago | Tabla: término de Teikem → nombre en QuickBooks (un nombre vacío quita el término del mapa) | — | 31 |
+| Ítem de impuesto por componente | Tabla (Lote 259): cada componente de IVU de las tasas de la compañía (nombre, porcentaje y código, p. ej. «IVU estatal 10.5 % `STATE`») → nombre exacto del ítem de impuesto en QuickBooks. Un nombre vacío quita la fila (ese componente va en la línea del ítem del IVU). Sin componentes, la tabla no sale | — (sin mapa: una sola línea de IVU) | 31 |
 
 El aviso diario «Facturas por pasar a QuickBooks» sale a las **07:00** de la compañía por el trabajo programado `SALES_QUICKBOOKS_PENDING` (la hora se cambia en Sistema → Trabajos programados), **uno al día y solo si hay algo**. A quién y por qué canal (campana, correo) lo dice una **regla de aviso** que arma el administrador en Sistema → Reglas de aviso: no se siembra ninguna. En el Pulso, la cifra «Facturas por pasar a QuickBooks» del panel Ventas y la fila de «Necesita tu atención» (en rojo si la más vieja pasa de 7 días) salen solas para quien tiene `sales.quickbooks.view`.
 
 ![Ajustes → Operación → QuickBooks](frontend/img/l228-ajustes-quickbooks.png)
+
+![Ítem de impuesto por componente (Lote 259): cada componente de IVU con su ítem de impuesto en QuickBooks](frontend/img/l259-ajustes-qb-ivu.png)
+
+![Ítem de impuesto por componente en el tema oscuro](frontend/img/l259-ajustes-qb-ivu-es-oscuro.png)
+
+![Ítem de impuesto por componente en el teléfono (360 px)](frontend/img/l259-ajustes-qb-ivu-movil.png)
 
 ## 6. Antes de la primera exportación
 
@@ -100,6 +122,7 @@ El aviso diario «Facturas por pasar a QuickBooks» sale a las **07:00** de la c
 - **Renombrar ítems en QuickBooks**: los ítems de QuickBooks que no se llamen como el SKU de Teikem hay que renombrarlos antes (confirmar contra la lista de ítems de QuickBooks y los SKU reales). Ejemplos del análisis, por confirmar: `NECH 1001` (y `NECH 1002` a `1004`, si aplica), `24081028` → `24-081028`, `24083225` → `24-083225`, `PD-23-36-45gms15/10` → `PD-23-36/15/10`, y los ítems `PD-23-36-45gms3/50` y `Boost Immune` al SKU que tengan en Teikem.
 - Recomendación: la **primera exportación sin «Incluir los clientes y productos nuevos»** (`includeNew: false`) hasta confirmar los nombres.
 - Ajustes → QuickBooks con las **cuentas reales**, el ítem de IVU y los **términos** (`NET15`, `NET20`, `NET30`, `NET45`, `COD`…).
+- Para que la factura en QuickBooks muestre el **IVU estatal y el municipal por separado**: cree en QuickBooks un ítem de impuesto por componente (p. ej. «Sales Tax Estatal» 10.5 % y «Sales Tax Municipal» 1 %) y escriba esos nombres en **Ítem de impuesto por componente** (§5).
 
 ## 7. Validaciones y mensajes
 
@@ -115,6 +138,9 @@ El aviso diario «Facturas por pasar a QuickBooks» sale a las **07:00** de la c
 | Ajustes: ítem largo | Hasta 31 | `El nombre de un ítem de QuickBooks no puede pasar de 31 caracteres.` | 400 |
 | Ajustes: término largo | Hasta 31 | `El nombre de un término de QuickBooks no puede pasar de 31 caracteres.` | 400 |
 | Ajustes: término que no existe | Del catálogo de términos de pago | `El término de pago «{código}» no existe en el catálogo de términos de pago.` | 400 (`terms`) |
+| Ajustes: componente de IVU que no existe (Lote 259) | De los componentes de las tasas de la compañía | `El componente de IVU «{código}» no existe en las tasas de impuesto de la compañía (Contabilidad → Impuestos → Tasas).` | 400 (`taxComponentItems`) |
+| Ajustes: ítem de impuesto por componente largo (Lote 259) | Hasta 31 | `El nombre de un ítem de QuickBooks no puede pasar de 31 caracteres.` | 400 (`taxComponentItems`) |
+| Ajustes: el mapa por componente no cabe (Lote 259) | Hasta 2000 caracteres guardados | `El mapa de ítems de impuesto por componente es demasiado largo: quite algún componente o acorte los nombres.` | 400 (`taxComponentItems`) |
 | Ver, exportar o marcar sin el permiso | — | `Falta el permiso 'sales.quickbooks.view'.` (o `export` / `mark` / `admin.tenant`) | 403 |
 | Módulo apagado | — | `El módulo 'SALES_ORDERS' no está habilitado para esta compañía.` | 403 |
 
@@ -139,11 +165,14 @@ Una factura **Anulada** o en **Borrador** no aparece; una **Pagada** o **Vencida
 - **Una factura que ya pasé me volvió a salir como «ya salió el …».** Salió en un archivo y no se confirmó. Si ya está en QuickBooks, márquela.
 - **El cliente sale como «nuevo» y ya existe en QuickBooks.** Llénele el campo «Código QuickBooks» con el nombre exacto del cliente en QuickBooks (los clientes con ese campo nunca son nuevos) o desmarque «Incluir los clientes y productos nuevos».
 - **La factura salió sin término.** El término del cliente no tiene nombre en QuickBooks: agréguelo en Ajustes → QuickBooks → Términos de pago.
+- **En QuickBooks el IVU sale en una sola línea y quiero el estatal y el municipal separados.** Llene **Ítem de impuesto por componente** en Ajustes → QuickBooks con los nombres exactos de los ítems de impuesto de QuickBooks (Lote 259). Las facturas que ya se importaron no cambian: aplica a los próximos archivos.
+- **Configuré el mapa y una factura salió con la línea del ítem del IVU.** Esa factura trae IVU manual, una línea sin tasa o mezcla tasas en el envío (la lista lo avisa), o un componente sin ítem en el mapa. El total de impuestos sigue siendo el de Teikem.
 
 Los mensajes están en la [FAQ](faq.md#lote-225--quickbooks-archivo-iif).
 
 ## 10. Para soporte
 
 - Columnas `Invoice.QuickBooksAt`, `QuickBooksBy`, `QuickBooksExportedAt` (índice filtrado `IX_Invoice_QuickBooksPending`), `Client.QuickBooksSentAt`, `Product.QuickBooksSentAt` y las de `Tenant` (`QuickBooksReceivableAccount`, `…SalesAccount`, `…CostAccount`, `…InventoryAccount`, `…TaxAccount`, `QuickBooksTaxItem`, `QuickBooksShippingItem`, `QuickBooksTermsJson`) y los tres permisos: sección «2026-11-07 — Lote 225» de `Diseño/logistica-db-update.sql` (marca `L225_SALES_QUICKBOOKS` para los roles clonados de Admin de compañía y Oficina de ventas).
+- Lote 259: `Tenant.QuickBooksTaxItemsJson` (`NVARCHAR(2000)`, JSON código del componente → ítem de impuesto, p. ej. `{"CITY":"Sales Tax Municipal","STATE":"Sales Tax Estatal"}`; NULL = sin mapa), sección «2026-12-08 — Lote 259» de `Diseño/logistica-db-update.sql`. API: `GET`/`PATCH /api/v1/sales-orders/quickbooks/settings`, campo `taxComponentItems` (en la respuesta, lista de `{ code, name, percent, quickBooksItem }`; en el cambio, objeto `{ "STATE": "Sales Tax Estatal", "CITY": "" }`, los que no vienen no cambian). El reparto vive en `QuickBooksTaxSplitRules` (Infrastructure/Tax) y las líneas en `QuickBooksIifWriter.TaxLines`.
 - El archivo viaja en JSON (base64) junto con la lista para «¿Ya importaste estas N?»; exportar anota `QuickBooksExportedAt` y nunca marca.
 - «Ver datos» muestra el cliente y el producto **como saldrán en el archivo** (`quickBooksCustomer`, `quickBooksName`). La marca «cliente nuevo / producto nuevo» está en la lista de QuickBooks (por factura), no en la orden de venta.

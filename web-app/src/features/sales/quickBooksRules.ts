@@ -77,6 +77,8 @@ export interface QuickBooksSettingsDraft {
   fields: Record<QbTextField, string>
   /** código del término de pago → nombre en QuickBooks ('' = sin nombre). */
   terms: Record<string, string>
+  /** Lote 259: código del componente de IVU (STATE, CITY…) → ítem de impuesto en QuickBooks ('' = sin ítem: va en la línea del «Ítem del IVU»). */
+  taxItems: Record<string, string>
 }
 
 const ALL_FIELDS: readonly QbTextField[] = [...QB_ACCOUNT_FIELDS, ...QB_ITEM_FIELDS]
@@ -84,7 +86,8 @@ const ALL_FIELDS: readonly QbTextField[] = [...QB_ACCOUNT_FIELDS, ...QB_ITEM_FIE
 export function quickBooksDraftOf(dto: SettingsDto | undefined): QuickBooksSettingsDraft {
   const fields = Object.fromEntries(ALL_FIELDS.map((k) => [k, dto?.[k] ?? ''])) as Record<QbTextField, string>
   const terms = Object.fromEntries((dto?.terms ?? []).filter((x) => x.code).map((x) => [x.code!, x.quickBooksName ?? '']))
-  return { fields, terms }
+  const taxItems = Object.fromEntries((dto?.taxComponentItems ?? []).filter((x) => x.code).map((x) => [x.code!, x.quickBooksItem ?? '']))
+  return { fields, terms, taxItems }
 }
 
 export function maxLengthOf(field: QbTextField): number {
@@ -96,12 +99,14 @@ export function quickBooksDraftError(d: QuickBooksSettingsDraft): 'account' | 'i
   if (QB_ACCOUNT_FIELDS.some((k) => d.fields[k].trim().length > QB_ACCOUNT_MAX)) return 'account'
   if (QB_ITEM_FIELDS.some((k) => d.fields[k].trim().length > QB_ITEM_MAX)) return 'item'
   if (Object.values(d.terms).some((v) => v.trim().length > QB_TERM_MAX)) return 'term'
+  if (Object.values(d.taxItems).some((v) => v.trim().length > QB_ITEM_MAX)) return 'item'
   return null
 }
 
 /**
  * Cuerpo del PATCH con SOLO lo que cambió (null = sin cambio para el servidor). Un campo vaciado va como '' (= el valor por omisión de QuickBooks);
- * un término vaciado va como '' (= se quita del mapa: esas facturas salen sin término). Sin cambios → null.
+ * un término vaciado va como '' (= se quita del mapa: esas facturas salen sin término). Lote 259: igual con el ítem de impuesto por componente (vaciado = '' = se quita:
+ * ese componente va en la línea del «Ítem del IVU»). Sin cambios → null.
  */
 export function quickBooksSettingsRequest(draft: QuickBooksSettingsDraft, original: QuickBooksSettingsDraft): SettingsRequest | null {
   const body: SettingsRequest = {}
@@ -120,6 +125,15 @@ export function quickBooksSettingsRequest(draft: QuickBooksSettingsDraft, origin
   }
   if (Object.keys(terms).length > 0) {
     body.terms = terms
+    changed = true
+  }
+  const taxItems: Record<string, string> = {}
+  for (const [code, name] of Object.entries(draft.taxItems)) {
+    const v = name.trim()
+    if (v !== (original.taxItems[code] ?? '').trim()) taxItems[code] = v
+  }
+  if (Object.keys(taxItems).length > 0) {
+    body.taxComponentItems = taxItems
     changed = true
   }
   return changed ? body : null

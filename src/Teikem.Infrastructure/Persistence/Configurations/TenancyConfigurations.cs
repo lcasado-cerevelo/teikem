@@ -37,6 +37,7 @@ public sealed class TenantConfiguration : IEntityTypeConfiguration<Tenant>
         b.Property(t => t.QuickBooksShippingItem).HasMaxLength(31);
         b.Property(t => t.QuickBooksTermsJson).HasMaxLength(2000);
         b.Property(t => t.QuickBooksPurchaseOrderAccount).HasMaxLength(159);   // Lote 246
+        b.Property(t => t.QuickBooksTaxItemsJson).HasMaxLength(2000);   // Lote 259: ítem de impuesto por componente
         b.Property(t => t.DocExpiryThresholdDays).HasMaxLength(60).IsRequired();   // Lote 248 (CHECK CK_Tenant_DocExpiryThresholdDays en el SQL)
         b.Property(t => t.SalesChangeApprovalMode).HasMaxLength(12).IsRequired();   // Lote 249 (CHECK CK_Tenant_SalesChangeApproval en el SQL)
         b.Property(t => t.SalesChangeApprovalAmount).HasColumnType("decimal(18,2)");

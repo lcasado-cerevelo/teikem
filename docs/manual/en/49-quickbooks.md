@@ -63,7 +63,7 @@ Batch 225 (2026-11-07) — salespeople's order, part P5. The office passes the *
 Text with **tabs** and CRLF rows, in **Windows-1252** (what does not fit that code page comes out as «?»), dates MM/DD/YYYY and amounts with a period. In this order: **new products** (`!INVITEM`), **new clients** (`!CUST`) and **invoices** (`!TRNS` / `!SPL` / `!ENDTRNS`).
 
 - **Each invoice balances to zero**: the main line carries the total to accounts receivable and each sales row the income as a negative.
-- **IVU goes as a single line per invoice** (Teikem's total IVU) with the tax item from Settings, to the tax account; QuickBooks does not recompute it. Each line carries its taxable Y/N.
+- **IVU goes by component, if configured** (Batch 259): with the **Tax item by component** map in Settings ([§5](#5-settings--operations--quickbooks)), each invoice carries **one tax line per QuickBooks item** (e.g. «Sales Tax Estatal» and «Sales Tax Municipal»), each with the exact amount of its component, to the tax account. **Without the map** (or for a component without an item) IVU goes as always: **a single line per invoice** with the IVU item from Settings. In both cases the sum of the tax lines is **exactly** the invoice's IVU in Teikem and QuickBooks does not recompute it. Details in [§4.1](#41-sales-tax-by-component-batch-259). Each line carries its taxable Y/N.
 - **The shipping charge** goes out with the shipping item from Settings.
 - **Kits do not travel as an item**: each kit line goes out **broken down by component** (the order's component snapshot; if it has none, the catalog recipe), with the amount **prorated** by list price × quantity per kit and **closed to the cent** (example: OFFER1 × 2 = 83.88 → 70.46 + 13.42). Without list prices, in equal parts.
 - **Clean names**: tabs and line breaks → space; double quotes → single; in client and item names, colons → hyphen (in QuickBooks «A:B» is a sub-client or sub-item); accounts keep their colons («Sales:Monitors»).
@@ -76,6 +76,21 @@ Text with **tabs** and CRLF rows, in **Windows-1252** (what does not fit that co
 - `El nombre del cliente «{nombre}» pasa de 41 caracteres: QuickBooks no lo acepta como nombre de cliente.` — The client name exceeds 41 characters: QuickBooks does not accept it as a client name.
 - `El SKU «{sku}» pasa de 31 caracteres: QuickBooks no lo acepta como nombre de ítem.` — The SKU exceeds 31 characters: QuickBooks does not accept it as an item name.
 - `El término «{código}» no tiene nombre en QuickBooks (Ajustes → Operación → QuickBooks): esas facturas salen sin término.` — The term has no name in QuickBooks: those invoices go out without terms.
+- `La factura {número} lleva IVU sin desglose por componente (IVU manual o sin tasa conocida): ese IVU sale completo con el ítem «{ítem}».` — The invoice has sales tax that cannot be itemized by component (manual sales tax or no known rate): that tax goes out in full with the IVU item (only with the by-component map; see §4.1).
+
+### 4.1 Sales tax by component (Batch 259)
+
+Teikem stores on each invoice line its rate (e.g. `IVU` 11.5 % = state `STATE` 10.5 % + municipal `CITY` 1 %), the percentage it actually charged and its IVU. With the map from Settings, when exporting the IVU of each invoice is split like this:
+
+- **Lines with IVU are grouped by rate and charged percentage.** If the full rate was charged, the IVU is split among all its components by their percentage (10.5 / 11.5 to state, 1 / 11.5 to municipal). If less was charged (client with a partial exemption, e.g. from the municipal one), the exempt components are deduced and the IVU goes only to the others.
+- **The shipping IVU** (the shipping line stores no rate) is split with the products' rate **when all product lines with IVU use the same rate and the same percentage** (the usual case). If the invoice mixes rates or percentages, the shipping IVU goes in full with the IVU item.
+- **Each component goes to its item**; if two components have the **same item**, they go out in **a single line** with the sum. A component **without an item** goes on the IVU item line. A 0 % component (e.g. «Out of State») carries no amount and **creates no line**.
+- **Cents**: the split is done with 6 decimals and rounded to cents against the invoice's IVU (leftover cents go to the components with the largest fraction): not a cent is lost or invented. Example: 30.00 of product + 5.00 of shipping at 11.5 % = IVU 3.45 + 0.58 = **4.03** → «Sales Tax Estatal» **3.68** and «Sales Tax Municipal» **0.35**.
+- **Not itemized**: IVU that cannot be split by component goes out **in full with the IVU item** (and the list warns with the message above): a line with **manual IVU** (order modification), a line **without a rate** or with a rate without components, a partial exemption that cannot be deduced, or an invoice whose lines do not add up to its IVU (an old or hand-built invoice).
+- **IVU 0** (exempt invoice): there are no tax lines, as always.
+- **Removing the map** (leaving all items empty) returns the file to how it was before, byte for byte.
+
+The tax items must exist in QuickBooks with **the same name** (e.g. «Sales Tax Estatal» 10.5 % and «Sales Tax Municipal» 1 %). Pending: test importing an invoice with two tax lines against the company's real QuickBooks Desktop (noted in the Batch 259 decisions).
 
 ## 5. Settings → Operations → QuickBooks
 
@@ -91,10 +106,17 @@ Empty = default value.
 | IVU item | Name of the tax item | `IVU` | 31 |
 | Shipping item | Name of the shipping charge item | `Shipping` | 31 |
 | Payment terms | Table: Teikem term → name in QuickBooks (an empty name removes the term from the map) | — | 31 |
+| Tax item by component | Table (Batch 259): each sales tax component of the company's rates (name, percentage and code, e.g. «IVU estatal 10.5% `STATE`») → exact name of the tax item in QuickBooks. An empty name removes the row (that component goes on the IVU item line). Without components, the table does not show | — (no map: a single IVU line) | 31 |
 
 The daily «Invoices to pass to QuickBooks» notice goes out at **07:00** company time through the scheduled job `SALES_QUICKBOOKS_PENDING` (the time is changed in System → Scheduled jobs), **one a day and only if there is something**. Who gets it and through which channel (bell, email) is set by a **notification rule** that the administrator creates in System → Notification rules: none is seeded. In the Pulse, the «Invoices to send to QuickBooks» figure of the Sales panel and the «Needs your attention» row (red if the oldest is over 7 days) show up on their own for whoever has `sales.quickbooks.view`.
 
 ![Settings → Operations → QuickBooks](frontend/img/l228-ajustes-quickbooks.png)
+
+![Tax item by component (Batch 259): each sales tax component with its tax item in QuickBooks](frontend/img/l259-ajustes-qb-ivu-en-claro.png)
+
+![Tax item by component in the dark theme](frontend/img/l259-ajustes-qb-ivu-en-oscuro.png)
+
+![Tax item by component on the phone (360 px)](frontend/img/l259-ajustes-qb-ivu-movil.png)
 
 ## 6. Before the first export
 
@@ -102,6 +124,7 @@ The daily «Invoices to pass to QuickBooks» notice goes out at **07:00** compan
 - **Renaming items in QuickBooks**: QuickBooks items not named like Teikem's SKU must be renamed first (check against the QuickBooks item list and the real SKUs). Examples from the analysis, to be confirmed: `NECH 1001` (and `NECH 1002` to `1004`, if applicable), `24081028` → `24-081028`, `24083225` → `24-083225`, `PD-23-36-45gms15/10` → `PD-23-36/15/10`, and the items `PD-23-36-45gms3/50` and `Boost Immune` to the SKU they have in Teikem.
 - Recommendation: the **first export without «Include the new clients and products»** (`includeNew: false`) until the names are confirmed.
 - Settings → QuickBooks with the **real accounts**, the IVU item and the **terms** (`NET15`, `NET20`, `NET30`, `NET45`, `COD`…).
+- For the invoice in QuickBooks to show **state and municipal IVU separately**: create in QuickBooks one tax item per component (e.g. «Sales Tax Estatal» 10.5 % and «Sales Tax Municipal» 1 %) and type those names in **Tax item by component** (§5).
 
 ## 7. Validations and messages
 
@@ -117,6 +140,9 @@ The daily «Invoices to pass to QuickBooks» notice goes out at **07:00** compan
 | Settings: long item | Up to 31 | `El nombre de un ítem de QuickBooks no puede pasar de 31 caracteres.` | A QuickBooks item name cannot exceed 31 characters. | 400 |
 | Settings: long term | Up to 31 | `El nombre de un término de QuickBooks no puede pasar de 31 caracteres.` | A QuickBooks term name cannot exceed 31 characters. | 400 |
 | Settings: term that does not exist | From the payment terms catalog | `El término de pago «{código}» no existe en el catálogo de términos de pago.` | Payment term «{code}» does not exist in the payment terms catalog. | 400 (`terms`) |
+| Settings: sales tax component that does not exist (Batch 259) | From the components of the company's rates | `El componente de IVU «{código}» no existe en las tasas de impuesto de la compañía (Contabilidad → Impuestos → Tasas).` | The sales tax component «{code}» does not exist in the company's tax rates (Accounting → Taxes → Rates). | 400 (`taxComponentItems`) |
+| Settings: long tax item by component (Batch 259) | Up to 31 | `El nombre de un ítem de QuickBooks no puede pasar de 31 caracteres.` | A QuickBooks item name cannot exceed 31 characters. | 400 (`taxComponentItems`) |
+| Settings: the by-component map does not fit (Batch 259) | Up to 2000 stored characters | `El mapa de ítems de impuesto por componente es demasiado largo: quite algún componente o acorte los nombres.` | The tax item by component map is too long: remove a component or shorten the names. | 400 (`taxComponentItems`) |
 | View, export or mark without the permission | — | `Falta el permiso 'sales.quickbooks.view'.` (or `export` / `mark` / `admin.tenant`) | The permission is missing. | 403 |
 | Module off | — | `El módulo 'SALES_ORDERS' no está habilitado para esta compañía.` | Module 'SALES_ORDERS' is not enabled for this company. | 403 |
 
@@ -141,11 +167,14 @@ A **Voided** or **Draft** invoice does not appear; a **Paid** or **Overdue** one
 - **An invoice I already passed came out again as «went out on …».** It went out in a file and was not confirmed. If it is already in QuickBooks, mark it.
 - **The client shows as «new» and already exists in QuickBooks.** Fill its «QuickBooks code» field with the exact client name in QuickBooks (clients with that field are never new) or uncheck «Include the new clients and products».
 - **The invoice went out without terms.** The client's term has no name in QuickBooks: add it in Settings → QuickBooks → Payment terms.
+- **In QuickBooks the IVU shows on a single line and I want state and municipal separately.** Fill **Tax item by component** in Settings → QuickBooks with the exact names of the QuickBooks tax items (Batch 259). Invoices already imported do not change: it applies to the next files.
+- **I set up the map and an invoice went out with the IVU item line.** That invoice has manual IVU, a line without a rate or mixes rates with shipping (the list warns), or a component without an item in the map. The tax total is still Teikem's.
 
 The messages are in the [FAQ](faq.md#batch-225--quickbooks-iif-file).
 
 ## 10. For support
 
 - Columns `Invoice.QuickBooksAt`, `QuickBooksBy`, `QuickBooksExportedAt` (filtered index `IX_Invoice_QuickBooksPending`), `Client.QuickBooksSentAt`, `Product.QuickBooksSentAt` and those of `Tenant` (`QuickBooksReceivableAccount`, `…SalesAccount`, `…CostAccount`, `…InventoryAccount`, `…TaxAccount`, `QuickBooksTaxItem`, `QuickBooksShippingItem`, `QuickBooksTermsJson`) and the three permissions: section «2026-11-07 — Lote 225» of `Diseño/logistica-db-update.sql` (mark `L225_SALES_QUICKBOOKS` for the cloned Company admin and Sales office roles).
+- Batch 259: `Tenant.QuickBooksTaxItemsJson` (`NVARCHAR(2000)`, JSON component code → tax item, e.g. `{"CITY":"Sales Tax Municipal","STATE":"Sales Tax Estatal"}`; NULL = no map), section «2026-12-08 — Lote 259» of `Diseño/logistica-db-update.sql`. API: `GET`/`PATCH /api/v1/sales-orders/quickbooks/settings`, field `taxComponentItems` (in the response, a list of `{ code, name, percent, quickBooksItem }`; in the change, an object `{ "STATE": "Sales Tax Estatal", "CITY": "" }`, those not sent do not change). The split lives in `QuickBooksTaxSplitRules` (Infrastructure/Tax) and the lines in `QuickBooksIifWriter.TaxLines`.
 - The file travels in JSON (base64) together with the list for «Did you already import these N?»; exporting writes `QuickBooksExportedAt` and never marks.
 - «See data» shows the client and the product **as they will go out in the file** (`quickBooksCustomer`, `quickBooksName`). The «new client / new product» mark is in the QuickBooks list (per invoice), not on the sales order.

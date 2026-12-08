@@ -59724,6 +59724,7 @@ export interface components {
             shippingItem?: string | null;
             terms?: components["schemas"]["QuickBooksTermMapDto"][] | null;
             purchaseOrderAccount?: string | null;
+            taxComponentItems?: components["schemas"]["QuickBooksTaxComponentItemDto"][] | null;
         };
         QuickBooksSettingsRequest: {
             receivableAccount?: string | null;
@@ -59737,6 +59738,16 @@ export interface components {
                 [key: string]: string | null;
             } | null;
             purchaseOrderAccount?: string | null;
+            taxComponentItems?: {
+                [key: string]: string | null;
+            } | null;
+        };
+        QuickBooksTaxComponentItemDto: {
+            code?: string | null;
+            name?: string | null;
+            /** Format: double */
+            percent?: number;
+            quickBooksItem?: string | null;
         };
         QuickBooksTermMapDto: {
             code?: string | null;

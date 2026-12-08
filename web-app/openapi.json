@@ -97409,6 +97409,13 @@
           "purchaseOrderAccount": {
             "type": "string",
             "nullable": true
+          },
+          "taxComponentItems": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/QuickBooksTaxComponentItemDto"
+            },
+            "nullable": true
           }
         },
         "additionalProperties": false
@@ -97453,6 +97460,36 @@
             "nullable": true
           },
           "purchaseOrderAccount": {
+            "type": "string",
+            "nullable": true
+          },
+          "taxComponentItems": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string",
+              "nullable": true
+            },
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "QuickBooksTaxComponentItemDto": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "nullable": true
+          },
+          "name": {
+            "type": "string",
+            "nullable": true
+          },
+          "percent": {
+            "type": "number",
+            "format": "double"
+          },
+          "quickBooksItem": {
             "type": "string",
             "nullable": true
           }

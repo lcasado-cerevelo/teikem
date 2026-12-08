@@ -9908,3 +9908,15 @@ WHEN NOT MATCHED THEN
     INSERT (Entity, InternalCode, LabelJson, SortOrder, IsSystem, IsActive)
     VALUES (N'EntityType', s.Code, s.LabelJson, s.Srt, 1, 1);
 GO
+
+/* ----------------------------------------------------------------------------
+   2026-12-08 — Lote 259: IIF de QuickBooks con el IVU por componente (docs/lote259-decisiones.md).
+   - dbo.Tenant.QuickBooksTaxItemsJson (Ajustes → Operación → QuickBooks, «Ítem de impuesto por componente»): código del componente de IVU de las tasas de la compañía
+     (STATE, CITY…) → nombre del ítem de impuesto en QuickBooks, en JSON ({"CITY":"Sales Tax Municipal","STATE":"Sales Tax Estatal"}). NULL = sin mapa: el IVU de cada
+     factura sigue saliendo en UNA línea con el ítem de IVU de siempre (QuickBooksTaxItem). Mismo patrón que QuickBooksTermsJson (Lote 225).
+   - No hay permiso nuevo (los ajustes de QuickBooks se cambian con admin.tenant, como siempre) ni datos que cargar.
+   Solo AGREGA. Idempotente.
+   ---------------------------------------------------------------------------- */
+IF COL_LENGTH(N'dbo.Tenant', N'QuickBooksTaxItemsJson') IS NULL
+    ALTER TABLE dbo.Tenant ADD QuickBooksTaxItemsJson NVARCHAR(2000) NULL;
+GO

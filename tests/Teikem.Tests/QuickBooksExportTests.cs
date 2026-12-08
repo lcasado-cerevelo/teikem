@@ -301,6 +301,10 @@ public sealed class QuickBooksExportTests
         Assert.Equal(QuickBooksRules.TermTooLong, (await Assert.ThrowsAsync<ValidationException>(() =>
             Qb(x).UpdateSettingsAsync(new QuickBooksSettingsRequest(Terms: new Dictionary<string, string?> { ["NET30"] = new string('a', 32) }), default))).Message);
         Assert.Equal(QuickBooksRules.BodyRequired, (await Assert.ThrowsAsync<ValidationException>(() => Qb(x).UpdateSettingsAsync(null, default))).Message);
+        // Lote 259: sin tasas de impuesto no hay componentes; cualquier código del mapa por componente es desconocido (400)
+        Assert.Empty(defaults.TaxComponentItems);
+        Assert.Equal(QuickBooksRules.UnknownTaxComponent("STATE"), (await Assert.ThrowsAsync<ValidationException>(() =>
+            Qb(x).UpdateSettingsAsync(new QuickBooksSettingsRequest(TaxComponentItems: new Dictionary<string, string?> { ["STATE"] = "Sales Tax Estatal" }), default))).Message);
 
         var saved = await Qb(x).UpdateSettingsAsync(new QuickBooksSettingsRequest(SalesAccount: " Sales:Gloves ", TaxItem: "IVU 11.5", TaxAccount: "IVU por pagar",
             Terms: new Dictionary<string, string?> { ["net30"] = "Net 30", ["COD"] = "C.O.D." }), default);

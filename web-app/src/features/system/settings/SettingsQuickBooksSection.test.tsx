@@ -1,5 +1,6 @@
 // Lote 225 — Ajustes → Operación → QuickBooks: se leen las cuentas, los ítems y los términos; se guarda solo lo que cambió (vacío = por omisión, término vacío = se quita);
 // los límites de QuickBooks se avisan antes de enviar; el error del servidor se muestra; sin admin.tenant es solo lectura.
+// Lote 259: la tabla «Ítem de impuesto por componente» (un campo por componente de IVU; vacío = se quita del mapa).
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
@@ -20,6 +21,10 @@ const DEFAULTS = {
   terms: [
     { code: 'NET30', label: 'Neto 30', quickBooksName: 'Net 30' },
     { code: 'COD', label: 'Contra entrega', quickBooksName: null },
+  ],
+  taxComponentItems: [
+    { code: 'STATE', name: 'IVU estatal', percent: 10.5, quickBooksItem: null },
+    { code: 'CITY', name: 'IVU municipal', percent: 1, quickBooksItem: 'Sales Tax Municipal' },
   ],
 }
 
@@ -99,10 +104,44 @@ describe('Ajustes → Operación → QuickBooks', () => {
     expect(await screen.findByText('El término de pago «XYZ» no existe en el catálogo de términos de pago.')).toBeInTheDocument()
   })
 
+  it('Lote 259: el ítem de impuesto por componente se muestra, se guarda solo lo que cambió y vacío lo quita', async () => {
+    const user = userEvent.setup()
+    wrap()
+    const state = await screen.findByLabelText('Ítem de impuesto en QuickBooks de IVU estatal')
+    const city = screen.getByLabelText('Ítem de impuesto en QuickBooks de IVU municipal')
+    expect(screen.getByRole('heading', { name: 'Ítem de impuesto por componente' })).toBeInTheDocument()
+    expect(state).toHaveValue('')
+    expect(state).toHaveAttribute('placeholder', 'p. ej. Sales Tax Estatal')
+    expect(state).toHaveAttribute('maxLength', '31')
+    expect(city).toHaveValue('Sales Tax Municipal')
+    expect(screen.getByText('10.5 %')).toBeInTheDocument()
+    expect(screen.getByText(/Escriba el nombre exacto del ítem de impuesto en QuickBooks, p\. ej\. Sales Tax Estatal\./)).toBeInTheDocument()
+
+    await user.type(state, 'Sales Tax Estatal')
+    await user.clear(city)
+    await user.click(screen.getByRole('button', { name: 'Guardar cambios' }))
+    await waitFor(() => expect(patches()).toHaveLength(1))
+    expect(patches()[0].body).toEqual({ taxComponentItems: { STATE: 'Sales Tax Estatal', CITY: '' } })
+  })
+
+  it('Lote 259: sin componentes de IVU lo dice y no hay tabla; un ítem demasiado largo no se envía', async () => {
+    mock.settings = { ...structuredClone(DEFAULTS), taxComponentItems: [] }
+    wrap()
+    expect(await screen.findByText(/La compañía no tiene componentes de IVU/)).toBeInTheDocument()
+    expect(screen.queryByLabelText(/Ítem de impuesto en QuickBooks de/)).not.toBeInTheDocument()
+
+    const d = quickBooksDraftOf(DEFAULTS)
+    expect(d.taxItems).toEqual({ STATE: '', CITY: 'Sales Tax Municipal' })
+    expect(quickBooksDraftError({ ...d, taxItems: { STATE: 'S'.repeat(32) } })).toBe('item')
+    expect(quickBooksDraftError({ ...d, taxItems: { STATE: 'S'.repeat(31) } })).toBeNull()
+    expect(quickBooksSettingsRequest({ ...d, taxItems: { ...d.taxItems, STATE: '  ' } }, d)).toBeNull()
+  })
+
   it('sin admin.tenant es solo lectura', async () => {
     wrap(false)
     expect(await screen.findByLabelText('Cuenta de ventas')).toBeDisabled()
     expect(screen.getByLabelText('Nombre en QuickBooks de Neto 30')).toBeDisabled()
+    expect(screen.getByLabelText('Ítem de impuesto en QuickBooks de IVU estatal')).toBeDisabled()
     expect(screen.queryByRole('button', { name: 'Guardar cambios' })).not.toBeInTheDocument()
   })
 

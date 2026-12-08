@@ -52,12 +52,22 @@ public sealed record QuickBooksHistoryItemDto(Guid PublicId, string Number, Date
 public sealed record QuickBooksTermMapDto(string Code, string Label, string? QuickBooksName);
 
 /// <summary>
+/// Lote 259 — un componente de IVU de las tasas de la compañía (código, nombre y porcentaje de la tasa más reciente que lo trae) y el nombre de su ítem de impuesto en
+/// QuickBooks (NULL = sin ítem: su IVU sale con el ítem de IVU de siempre).
+/// </summary>
+public sealed record QuickBooksTaxComponentItemDto(string Code, string Name, decimal Percent, string? QuickBooksItem);
+
+/// <summary>
 /// Ajustes → Operación → QuickBooks, con los valores por omisión ya aplicados. Lote 246: PurchaseOrderAccount = la cuenta (no contable) de las órdenes de compra en el
-/// archivo de compras (TRNS PURCHORD); por omisión «Purchase Orders».
+/// archivo de compras (TRNS PURCHORD); por omisión «Purchase Orders». Lote 259: TaxComponentItems = el mapa «Ítem de impuesto por componente» (un renglón por componente).
 /// </summary>
 public sealed record QuickBooksSettingsDto(string ReceivableAccount, string SalesAccount, string CostAccount, string InventoryAccount, string TaxAccount, string TaxItem,
-    string ShippingItem, IReadOnlyList<QuickBooksTermMapDto> Terms, string PurchaseOrderAccount);
+    string ShippingItem, IReadOnlyList<QuickBooksTermMapDto> Terms, string PurchaseOrderAccount, IReadOnlyList<QuickBooksTaxComponentItemDto> TaxComponentItems);
 
-/// <summary>Cambiar los ajustes: null = sin cambio; "" = volver al valor por omisión. Terms: código → nombre en QuickBooks ("" o null quita ese término del mapa); los que no vienen no cambian.</summary>
+/// <summary>
+/// Cambiar los ajustes: null = sin cambio; "" = volver al valor por omisión. Terms: código → nombre en QuickBooks ("" o null quita ese término del mapa); los que no vienen no
+/// cambian. Lote 259: TaxComponentItems: código del componente de IVU → nombre del ítem de impuesto en QuickBooks (mismas reglas que Terms).
+/// </summary>
 public sealed record QuickBooksSettingsRequest(string? ReceivableAccount = null, string? SalesAccount = null, string? CostAccount = null, string? InventoryAccount = null,
-    string? TaxAccount = null, string? TaxItem = null, string? ShippingItem = null, IReadOnlyDictionary<string, string?>? Terms = null, string? PurchaseOrderAccount = null);
+    string? TaxAccount = null, string? TaxItem = null, string? ShippingItem = null, IReadOnlyDictionary<string, string?>? Terms = null, string? PurchaseOrderAccount = null,
+    IReadOnlyDictionary<string, string?>? TaxComponentItems = null);

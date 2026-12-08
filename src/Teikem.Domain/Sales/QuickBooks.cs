@@ -56,6 +56,23 @@ public static class QuickBooksRules
     public static string UnmappedTerm(string code) =>
         $"El término «{code}» no tiene nombre en QuickBooks (Ajustes → Operación → QuickBooks): esas facturas salen sin término.";
 
+    /// <summary>Lote 259 — tope del JSON del mapa componente de IVU → ítem de impuesto (la columna Tenant.QuickBooksTaxItemsJson es NVARCHAR(2000)).</summary>
+    public const int MaxTaxItemsJsonLength = 2000;
+
+    /// <summary>Lote 259 — el mapa componente de IVU → ítem de impuesto no cabe en la columna (demasiados componentes o nombres muy largos).</summary>
+    public const string TaxItemsTooLong = "El mapa de ítems de impuesto por componente es demasiado largo: quite algún componente o acorte los nombres.";
+
+    /// <summary>Lote 259 — 400 al guardar el mapa: el código no es un componente de ninguna tasa de impuesto de la compañía.</summary>
+    public static string UnknownTaxComponent(string code) =>
+        $"El componente de IVU «{code}» no existe en las tasas de impuesto de la compañía (Contabilidad → Impuestos → Tasas).";
+
+    /// <summary>
+    /// Lote 259 — aviso (no bloquea) de la lista por pasar cuando la compañía tiene el mapa por componente: esa factura lleva IVU que no se puede repartir por componente
+    /// (IVU manual de una línea, una línea sin tasa o con una exención parcial que no se deduce) y ese IVU sale completo con el ítem de impuesto de siempre.
+    /// </summary>
+    public static string UnsplitTax(string number, string item) =>
+        $"La factura {number} lleva IVU sin desglose por componente (IVU manual o sin tasa conocida): ese IVU sale completo con el ítem «{item}».";
+
     /// <summary>Lo guardado o el valor por omisión (vacío = por omisión).</summary>
     public static string Effective(string? stored, string fallback) => string.IsNullOrWhiteSpace(stored) ? fallback : stored.Trim();
 
@@ -128,9 +145,15 @@ public sealed record QuickBooksKitPart(string ItemName, string? Description, dec
 /// <summary>Línea de la factura. Con Parts (un kit) sale desglosada por componente con el monto prorrateado; el kit no viaja como ítem.</summary>
 public sealed record QuickBooksInvoiceLine(string ItemName, string? Description, decimal Quantity, decimal UnitPrice, bool Taxable, IReadOnlyList<QuickBooksKitPart>? Parts = null);
 
-/// <summary>Factura de venta (TRNS INVOICE). TaxAmount = IVU total de la factura (una línea con el ítem de IVU).</summary>
+/// <summary>Lote 259 — una línea de impuesto de la factura: el ítem de impuesto de QuickBooks y su monto (positivo, a centavos).</summary>
+public sealed record QuickBooksTaxLine(string Item, decimal Amount);
+
+/// <summary>
+/// Factura de venta (TRNS INVOICE). TaxAmount = IVU total de la factura. Lote 259: TaxLines = el IVU repartido por ítem de impuesto (un renglón por ítem: estatal,
+/// municipal…); null o vacío = una sola línea con el ítem de IVU de Ajustes (como siempre). Lo que no cuadre con TaxAmount va en esa línea de siempre.
+/// </summary>
 public sealed record QuickBooksInvoice(string Number, DateOnly Date, DateOnly? DueDate, string CustomerName, string? Terms, string? Memo,
-    IReadOnlyList<QuickBooksInvoiceLine> Lines, decimal TaxAmount);
+    IReadOnlyList<QuickBooksInvoiceLine> Lines, decimal TaxAmount, IReadOnlyList<QuickBooksTaxLine>? TaxLines = null);
 
 /// <summary>Lote 246 — proveedor nuevo para QuickBooks (VEND): nombre = nombre del proveedor en Teikem; Terms = nombre del término ya mapeado; Note = código o nota.</summary>
 public sealed record QuickBooksVendor(string Name, string? CompanyName, string? Contact, string? Phone, string? Email, string? Terms, string? Note);
@@ -146,7 +169,7 @@ public sealed record QuickBooksPurchaseOrder(string Number, DateOnly Date, DateO
 /// Lote 225 — generador PURO del archivo IIF de QuickBooks Desktop: en este orden, los productos nuevos (!INVITEM), los clientes nuevos (!CUST) y las facturas
 /// (!TRNS / !SPL / !ENDTRNS). Columnas separadas por tabulador, renglones con CRLF, fechas MM/DD/AAAA, montos con punto y 2 decimales. En las facturas el TRNS lleva el
 /// total a cuentas por cobrar y cada SPL el ingreso en negativo (cantidad negativa), de modo que la transacción cuadra a cero; el IVU va en una SPL con el ítem de impuesto
-/// (EXTRA = AUTOSTAX). Los textos se limpian: tabuladores y saltos de línea → espacio, comillas dobles → simples; en los NOMBRES (cliente, ítem) los dos puntos → guion
+/// (EXTRA = AUTOSTAX). Lote 259: con el mapa «Ítem de impuesto por componente», una SPL por ítem de impuesto (estatal, municipal…; ver TaxLines). Los textos se limpian: tabuladores y saltos de línea → espacio, comillas dobles → simples; en los NOMBRES (cliente, ítem) los dos puntos → guion
 /// (en QuickBooks «A:B» es un subcliente o subítem). Las cuentas sí conservan los dos puntos («Sales:Monitors»).
 /// <para>
 /// Lote 246 — órdenes de compra (WritePurchaseOrders): productos nuevos (!INVITEM, el mismo bloque de las facturas), proveedores nuevos (!VEND) y las órdenes
@@ -308,10 +331,35 @@ public static class QuickBooksIifWriter
         return rows;
     }
 
+    /// <summary>
+    /// Lote 259 — las líneas de impuesto de una factura como salen en el archivo. IVU total 0 = ninguna. Sin TaxLines = una sola con el ítem de IVU de Ajustes (lo de
+    /// siempre). Con TaxLines: una por ítem (mismo nombre de ítem sin distinguir mayúsculas = se suman), a centavos; la diferencia con el IVU de la factura (si la hubiera)
+    /// va en la línea del ítem de IVU de Ajustes, de modo que la suma de las líneas es EXACTAMENTE el IVU de la factura (y la transacción cuadra a 0.00). Las de monto 0
+    /// no salen.
+    /// </summary>
+    public static IReadOnlyList<QuickBooksTaxLine> TaxLines(QuickBooksAccounts acc, QuickBooksInvoice inv)
+    {
+        var tax = Math.Round(inv.TaxAmount, 2, MidpointRounding.AwayFromZero);
+        if (tax == 0m) return Array.Empty<QuickBooksTaxLine>();
+        var lines = new List<QuickBooksTaxLine>();
+        void Add(string item, decimal amount)
+        {
+            var i = lines.FindIndex(l => string.Equals(Name(l.Item), Name(item), StringComparison.OrdinalIgnoreCase));
+            if (i < 0) lines.Add(new QuickBooksTaxLine(item, amount));
+            else lines[i] = lines[i] with { Amount = lines[i].Amount + amount };
+        }
+        foreach (var l in inv.TaxLines ?? Array.Empty<QuickBooksTaxLine>())
+            if (!string.IsNullOrWhiteSpace(l.Item)) Add(l.Item, Math.Round(l.Amount, 2, MidpointRounding.AwayFromZero));
+        var rest = tax - lines.Sum(l => l.Amount);
+        if (rest != 0m) Add(acc.TaxItem, rest);
+        return lines.Where(l => l.Amount != 0m).ToList();
+    }
+
     private static void WriteInvoice(StringBuilder sb, QuickBooksAccounts acc, QuickBooksInvoice inv)
     {
         var detail = Detail(inv);
-        var tax = Math.Round(inv.TaxAmount, 2, MidpointRounding.AwayFromZero);
+        var taxLines = TaxLines(acc, inv);
+        var tax = taxLines.Sum(l => l.Amount);
         var total = detail.Sum(d => d.Amount) + tax;
         var date = Date(inv.Date);
         Row(sb, "TRNS", string.Empty, "INVOICE", date, Text(acc.Receivable), Name(inv.CustomerName), Money(total), Text(inv.Number), Text(inv.Memo), "N", "N",
@@ -319,9 +367,9 @@ public static class QuickBooksIifWriter
         foreach (var r in detail)
             Row(sb, "SPL", string.Empty, "INVOICE", date, Text(acc.Sales), string.Empty, Money(-r.Amount), Text(inv.Number), Text(r.Description), "N",
                 Qty(-r.Quantity), Price(r.Price), Name(r.Item), YesNo(r.Taxable), string.Empty);
-        if (tax != 0m)
-            Row(sb, "SPL", string.Empty, "INVOICE", date, Text(acc.TaxAccount), string.Empty, Money(-tax), Text(inv.Number), Text(acc.TaxItem), "N",
-                string.Empty, string.Empty, Name(acc.TaxItem), "N", "AUTOSTAX");
+        foreach (var t in taxLines)   // Lote 259: una SPL por ítem de impuesto (sin mapa: una sola, con el ítem de IVU de Ajustes)
+            Row(sb, "SPL", string.Empty, "INVOICE", date, Text(acc.TaxAccount), string.Empty, Money(-t.Amount), Text(inv.Number), Text(t.Item), "N",
+                string.Empty, string.Empty, Name(t.Item), "N", "AUTOSTAX");
         Row(sb, "ENDTRNS");
     }
 

@@ -1,0 +1,6 @@
+{
+  "$comment": "Lote 259 — IIF de QuickBooks con el IVU por componente (QuickBooksRules: mapa «Ítem de impuesto por componente» de Ajustes → Operación → QuickBooks y aviso de la lista por pasar). Llave = español exacto del código; {0}, {1}… = valores.",
+  "El mapa de ítems de impuesto por componente es demasiado largo: quite algún componente o acorte los nombres.": "The tax item by component map is too long: remove a component or shorten the names.",
+  "El componente de IVU «{0}» no existe en las tasas de impuesto de la compañía (Contabilidad → Impuestos → Tasas).": "The sales tax component «{0}» does not exist in the company's tax rates (Accounting → Taxes → Rates).",
+  "La factura {0} lleva IVU sin desglose por componente (IVU manual o sin tasa conocida): ese IVU sale completo con el ítem «{1}».": "Invoice {0} has sales tax that cannot be itemized by component (manual sales tax or no known rate): that tax goes out in full with the item «{1}»."
+}

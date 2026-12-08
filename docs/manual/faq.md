@@ -14973,3 +14973,30 @@ No. Desde la app el vendedor pide la autorización (con nota), ve el estado («P
 **¿Quién puede ver y quién puede cambiar el tope, la promesa y las horas de caducidad?**
 <!-- kemi:staff -->
 El tope: `admin.users`. Las horas de caducidad: `admin.tenant`. Ver las promesas: `orders.overdue_override`, `sales.analysis.view` o `sales.analysis.manage`; darlas y revocarlas: `orders.overdue_override`. Sin el permiso: 403 «No tiene permiso para esta acción.»; con el módulo de órdenes de venta apagado: 403 `module_disabled`. Si el tope o las horas vienen mal: «Indique el tope de autorización.», «El tope de autorización debe ser mayor que 0, hasta 100,000,000, con dos decimales.» o «Las horas para que caduque una solicitud de autorización van de 1 a 720.» (400); si la persona no es de la compañía, «Usuario no encontrado.» (404).
+
+## Lote 259 — IVU por componente en el archivo de QuickBooks
+Capítulo [49 — Facturas a QuickBooks](49-quickbooks.md#41-el-ivu-por-componente-lote-259): el mapa «Ítem de impuesto por componente» de Ajustes → Operación → QuickBooks y las líneas de impuesto del archivo IIF. Solo del personal.
+
+**¿Cómo hago que la factura en QuickBooks muestre el IVU estatal y el municipal por separado?**
+<!-- kemi:staff -->
+En QuickBooks, cree un ítem de impuesto por componente (p. ej. «Sales Tax Estatal» 10.5 % y «Sales Tax Municipal» 1 %). En Teikem, en Ajustes → Operación → QuickBooks → **Ítem de impuesto por componente**, escriba al lado de cada componente el nombre exacto de su ítem y guarde (hace falta `admin.tenant`). Desde el próximo archivo, cada factura lleva una línea de impuesto por ítem, con el monto exacto de cada componente (incluido el IVU del envío), y la suma es el IVU de la factura en Teikem. Un componente que se deja vacío sigue yendo en la línea del «Ítem del IVU», como siempre.
+
+**¿Qué significa «El componente de IVU «STATE» no existe en las tasas de impuesto de la compañía (Contabilidad → Impuestos → Tasas).» (400)?**
+<!-- kemi:staff -->
+Se mandó un código de componente que no está en ninguna tasa de impuesto de la compañía. La pantalla solo muestra los componentes que sí existen; si llega por el API, use el código tal como está en Contabilidad → Impuestos → Tasas (p. ej. `STATE`, `CITY`). Si la compañía no tiene componentes, la tabla no sale y el IVU va en una sola línea.
+
+**¿Qué significa «El nombre de un ítem de QuickBooks no puede pasar de 31 caracteres.» (400) al guardar el ítem de impuesto por componente?**
+<!-- kemi:staff -->
+QuickBooks Desktop no acepta nombres de ítem de más de 31 caracteres. Use el nombre corto que tiene el ítem de impuesto en QuickBooks.
+
+**¿Qué significa «El mapa de ítems de impuesto por componente es demasiado largo: quite algún componente o acorte los nombres.» (400)?**
+<!-- kemi:staff -->
+Lo guardado no cabe (hasta 2000 caracteres entre códigos y nombres). Pasa solo con muchísimos componentes: deje vacíos los que no necesite separar (van en la línea del «Ítem del IVU») o acorte los nombres.
+
+**La lista de QuickBooks dice «La factura FAC-00012 lleva IVU sin desglose por componente (IVU manual o sin tasa conocida): ese IVU sale completo con el ítem «IVU».» ¿Qué hago?**
+<!-- kemi:staff -->
+Es un aviso, no bloquea. Esa factura tiene IVU que no se puede repartir por componente: una línea con IVU manual (modificación de la orden), una línea sin tasa, una exención parcial que no se deduce, un envío en una factura que mezcla tasas, o una factura cuyas líneas no suman su IVU. Ese IVU sale completo en la línea del «Ítem del IVU»; el total de impuestos sigue siendo el de Teikem. Si quiere separarlo, ajústelo a mano en QuickBooks después de importar.
+
+**¿Por qué no sale la línea de «Out of State» (0 %)?**
+<!-- kemi:staff -->
+Un componente al 0 % no lleva monto y no genera línea en el archivo. Tampoco sale línea de impuesto en una factura exenta (IVU 0).

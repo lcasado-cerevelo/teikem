@@ -2,12 +2,13 @@
 # Prueba de humo de Compras con plantilla y QuickBooks (Lote 246, Lote F del plan de Solutions) contra un API levantado: plantilla de importación PURCHASE_ORDER (campos, validaciones,
 # 400/409, sin cliente, tipo cruzado), importar con plantilla (vista previa, crear SENT sin mover inventario, origen EXCEL, no duplica, dos importaciones simultáneas, BAD_VALUE, COST_CONFLICT,
 # 403), origen QUICKBOOKS, exportación IIF PURCHORD (cuadre de cada transacción, 422/400/409, dos exportaciones simultáneas), confirmar / «No pasó» / quitar la marca, «ir y venir»,
-# filtros de la lista, cuenta de órdenes de compra, permiso purchasing.quickbooks y aislamiento entre compañías. Cada mensaje de error se compara con el texto exacto.
+# filtros de la lista, cuenta de órdenes de compra, permiso purchasing.quickbooks y aislamiento entre compañías. Lote 259: una factura de venta con el IVU por componente en el IIF
+# (sin mapa una línea; con el mapa «Ítem de impuesto por componente» una por ítem que suman el IVU; cuadre a 0.00; sin mapa, idéntico). Cada mensaje de error se compara con el texto exacto.
 # LIMITACIÓN: el formato PURCHORD se construyó con la especificación IIF y NO se ha probado contra un QuickBooks Desktop real (pendiente: copia de la compañía de Solutions); este humo solo
 # comprueba que el archivo sea consistente (PURCHORD, !VEND, cuenta y que cada transacción sume 0.00), no que QuickBooks lo acepte.
 # NUNCA contra Brevo ni correo real: se NIEGA a correr si el canal EMAIL está configurado y no es local (buzón). Solo contra un API en Development, nunca contra TEST ni producción: crea datos
 # con el sufijo $TS (proveedor, productos, almacén, órdenes, plantilla, usuario, compañía) y no los borra.
-# Requiere: curl, jq, base64, awk. Uso: scripts/smoke-compras-quickbooks.sh [base_url]   (API de pruebas: scripts/api-para-pruebas.ps1, con Auth__Onboarding__Enabled=false)
+# Requiere: curl, jq, base64, awk, iconv. Uso: scripts/smoke-compras-quickbooks.sh [base_url]   (API de pruebas: scripts/api-para-pruebas.ps1, con Auth__Onboarding__Enabled=false)
 set -euo pipefail
 BASE="${1:-http://localhost:5000}"
 EMAIL="${TEIKEM_ADMIN_EMAIL:-teikem+admin@cerevelo.com}"
@@ -239,6 +240,63 @@ msg "$(expect 400 "$(req PATCH $SET "{\"purchaseOrderAccount\":\"$(printf 'c%.0s
 expect 200 "$(req PATCH $SET '{"purchaseOrderAccount":""}')" >/dev/null
 expect 200 "$(req GET $SET)" | jq -e '.purchaseOrderAccount=="Purchase Orders"' >/dev/null || fail "no volvió a la cuenta por omisión"; ok "se guarda, sale en el TRNS, 160 caracteres 400 y '' restaura"
 
+# ================================================================ Lote 259: IVU por componente en el IIF de facturas de venta
+# Una factura de venta propia (IVU STATE 10.5 % + CITY 1 %, facturación al solicitar, emitida con reautenticación): sin mapa UNA línea de IVU; con el mapa «Ítem de impuesto por
+# componente» una línea por ítem que suman el IVU de la factura; cada TRNS cuadra a 0.00; sin mapa otra vez el IIF es idéntico. Deja como estaban el mapa, el disparador de
+# facturación y la tasa por omisión (si había una), y marca su factura como en QuickBooks para no dejarla «por pasar».
+step "Lote 259: IIF de facturas de venta con el IVU por componente"
+enable_module "$PTOK" TAX; enable_module "$PTOK" BILLING
+dplus() { date -d "$(date +%F) $1 day" +%F; }
+TAX0=$(expect 200 "$(req GET /api/v1/tax/settings)" | jq -r '.defaultRateCode // ""')
+BILL0=$(expect 200 "$(req GET /api/v1/billing/settings)" | jq -r .salesBillingTrigger)
+RATE="IVU$TS"
+expect 200 "$(req POST /api/v1/tax/rates "{\"code\":\"$RATE\",\"name\":\"IVU humo $TS\",\"effectiveFrom\":\"$(dplus -30)\",\"components\":[{\"code\":\"STATE\",\"name\":\"Estatal\",\"percent\":10.5},{\"code\":\"CITY\",\"name\":\"Municipal\",\"percent\":1}]}")" >/dev/null
+expect 200 "$(req PATCH /api/v1/tax/settings "{\"defaultRateCode\":\"$RATE\",\"roundingMode\":\"LINE\",\"pricesIncludeTax\":false}")" >/dev/null
+expect 200 "$(req PUT /api/v1/billing/settings '{"salesBillingTrigger":"ON_REQUEST"}')" >/dev/null
+ZQ=$(expect 200 "$(req POST "/api/v1/warehouses/$W/zones" '{"code":"PCK","name":"Picking","zoneType":"PICKING"}')" | jq -r .id)
+BQ=$(expect 200 "$(req POST "/api/v1/warehouses/$W/bins" "{\"zoneId\":$ZQ,\"code\":\"P-01\"}")" | jq -r .id)
+expect 200 "$(req POST /api/v1/inventory/adjustments "$(jq -cn --arg p "$PA" --arg w "$W" --argjson b "$BQ" '{productPublicId:$p,warehousePublicId:$w,binId:$b,quantity:50,reason:"FOUND",notes:"humo IVU por componente"}')")" >/dev/null
+SO=$(expect 200 "$(req POST /api/v1/sales-orders "$(jq -cn --arg w "$W" --arg c "$CLI" --arg p "$PA" '{warehousePublicId:$w,clientPublicId:$c,lines:[{productPublicId:$p,quantity:3}]}')")" | jq -r .publicId)
+expect 200 "$(req POST /api/v1/sales-orders/$SO/request)" >/dev/null
+RUNQ=$(expect 200 "$(req POST /api/v1/billing/runs "{\"clientPublicId\":\"$CLI\",\"periodStart\":\"$(dplus -2)\",\"periodEnd\":\"$(dplus 2)\",\"includeProducts\":true,\"includeFreight\":false}")")
+RUNID=$(echo "$RUNQ" | jq -r .id); INVQ=$(echo "$RUNQ" | jq -r '.invoices[0].publicId'); INVQN=$(echo "$RUNQ" | jq -r '.invoices[0].number')
+expect 200 "$(req POST /api/v1/billing/runs/$RUNID/review '{}')" >/dev/null
+AAL2=$(expect 200 "$(req POST /api/v1/auth/reauth "{\"password\":\"$PASS\"}")" | jq -r .accessToken)
+expect 200 "$(req POST /api/v1/billing/runs/$RUNID/approve '{}' "$AAL2")" >/dev/null
+INVQTAX=$(expect 200 "$(req GET /api/v1/billing/invoices/$INVQ)" | jq -r 'select(.status=="ISSUED") | .taxAmount')
+[[ -n "$INVQTAX" ]] && awk -v t="$INVQTAX" 'BEGIN { exit !(t > 0) }' || fail "la factura $INVQN debía quedar emitida y con IVU"
+INVQTAX=$(printf '%.2f' "$INVQTAX")
+QSET=/api/v1/sales-orders/quickbooks/settings
+QBEFORE=$(expect 200 "$(req GET $QSET)")
+echo "$QBEFORE" | jq -e '[.taxComponentItems[].code] | (index("STATE")!=null and index("CITY")!=null)' >/dev/null || fail "los ajustes deben listar los componentes STATE y CITY: $QBEFORE"
+QRESTORE=$(echo "$QBEFORE" | jq -c '{taxComponentItems: ([.taxComponentItems[] | {key: .code, value: (.quickBooksItem // "")}] | from_entries)}')
+expect 200 "$(req PATCH $QSET "$(echo "$QRESTORE" | jq -c '.taxComponentItems |= map_values("")')")" >/dev/null   # empieza sin mapa
+msg "$(expect 400 "$(req PATCH $QSET '{"taxComponentItems":{"NOEXISTE":"Algo"}}')")" "El componente de IVU «NOEXISTE» no existe en las tasas de impuesto de la compañía (Contabilidad → Impuestos → Tasas)."
+msg "$(expect 400 "$(req PATCH $QSET "{\"taxComponentItems\":{\"STATE\":\"$(printf 's%.0s' $(seq 1 32))\"}}")")" "El nombre de un ítem de QuickBooks no puede pasar de 31 caracteres."
+# iif_taxes BASE64: imprime «DOCNUM<tab>ÍTEM<tab>MONTO» por cada línea de impuesto (EXTRA = AUTOSTAX) y «DESCUADRE…» por cada TRNS que no sume 0.00
+iif_taxes() { echo "$1" | base64 -d | iconv -f WINDOWS-1252 -t UTF-8 | tr -d '\r' | awk -F'\t' '
+  $1=="TRNS"{ s=$7+0; d=$8; next }
+  $1=="SPL"{ s+=$7; if ($15=="AUTOSTAX") printf "%s\t%s\t%.2f\n", d, $13, -$7; next }
+  $1=="ENDTRNS"{ if (s>0.004 || s<-0.004) printf "DESCUADRE\t%s\t%.2f\n", d, s }'; }
+qexport() { expect 200 "$(req POST /api/v1/sales-orders/quickbooks/export '{"includeNew":true}')" | jq -r .contentBase64; }
+QPLAIN=$(qexport); QT0=$(iif_taxes "$QPLAIN")
+echo "$QT0" | grep -q DESCUADRE && fail "una transacción del IIF sin mapa no cuadra a 0.00: $(echo "$QT0" | grep DESCUADRE)"
+[[ "$(echo "$QT0" | awk -F'\t' -v n="$INVQN" '$1==n { printf "%s=%s;", $2, $3 }')" == "IVU=$INVQTAX;" ]] || fail "sin mapa, $INVQN debía llevar una sola línea IVU de $INVQTAX: $QT0"
+expect 200 "$(req PATCH $QSET '{"taxComponentItems":{"STATE":"Sales Tax Estatal","CITY":"Sales Tax Municipal"}}')" \
+  | jq -e '[.taxComponentItems[] | select(.code=="STATE" or .code=="CITY") | .quickBooksItem] == ["Sales Tax Estatal","Sales Tax Municipal"]' >/dev/null || fail "el mapa no se guardó"
+QT=$(iif_taxes "$(qexport)")
+echo "$QT" | grep -q DESCUADRE && fail "una transacción del IIF con el mapa no cuadra a 0.00: $(echo "$QT" | grep DESCUADRE)"
+QLINES=$(echo "$QT" | awk -F'\t' -v n="$INVQN" '$1==n')
+[[ "$(echo "$QLINES" | cut -f2 | paste -sd'|')" == "Sales Tax Estatal|Sales Tax Municipal" ]] || fail "la factura $INVQN debía llevar las líneas Sales Tax Estatal y Sales Tax Municipal: $QLINES"
+awk -v t="$INVQTAX" -F'\t' '{ s+=$3 } END { d=s-t; exit (d>0.004 || d<-0.004) }' <<<"$QLINES" || fail "las líneas de impuesto de $INVQN no suman su IVU ($INVQTAX): $QLINES"
+expect 200 "$(req PATCH $QSET '{"taxComponentItems":{"STATE":"","CITY":""}}')" >/dev/null
+[[ "$(qexport)" == "$QPLAIN" ]] || fail "sin el mapa el IIF debía ser idéntico al de antes"
+expect 200 "$(req PATCH $QSET "$QRESTORE")" >/dev/null
+expect 200 "$(req PUT /api/v1/billing/settings "{\"salesBillingTrigger\":\"$BILL0\"}")" >/dev/null
+[[ -n "$TAX0" ]] && expect 200 "$(req PATCH /api/v1/tax/settings "{\"defaultRateCode\":\"$TAX0\"}")" >/dev/null
+expect 200 "$(req POST /api/v1/sales-orders/quickbooks/mark "{\"invoiceIds\":[\"$INVQ\"]}")" >/dev/null
+ok "factura $INVQN emitida con IVU $INVQTAX: sin mapa una línea IVU; con el mapa «$(echo "$QLINES" | cut -f2,3 | tr '\t\n' '= ' | sed 's/ $//')» que suman su IVU; todas las transacciones cuadran; 400 componente inexistente y nombre de 32; sin mapa el IIF es idéntico; ajustes restaurados"
+
 step "permiso purchasing.quickbooks"
 for r in "GET $QB_" "POST $QB_/export {\"purchaseOrderIds\":[\"$POB\"]}" "POST $QB_/not-passed {\"purchaseOrderIds\":[\"$POB\"]}"; do
   set -- $r; m=$1; p=$2; b=${3:-}
@@ -258,4 +316,4 @@ msg "$(expect 400 "$(req POST $QB_/export "{\"purchaseOrderIds\":[\"$POA\"]}" "$
 expect 200 "$(req GET $QB_ '' "$TB")" | jq -e --arg a "$POA" '.orders|all(.publicId!=$a)' >/dev/null || fail "la lista por pasar de otra compañía trae una orden ajena"; ok "módulo apagado 403; plantilla y orden ajenas 404; export ajeno 400; por pasar sin lo ajeno"
 
 printf '\n\033[1;32mHumo de compras con plantilla y QuickBooks: todo en orden\033[0m\n'
-ok "plantillas PURCHASE_ORDER (campos, 400/409, documentNumber obligatorio, sin cliente, tipo cruzado), importar con plantilla (vista previa, SENT sin inventario, origen EXCEL, no duplica, concurrencia, BAD_VALUE, COST_CONFLICT, 403), origen QuickBooks, por pasar, IIF PURCHORD cuadrado (422/400/409, concurrencia), confirmar/No pasó/quitar la marca, ir y venir, filtros, cuenta de órdenes de compra, permiso, tenant y módulo (el IIF NO se probó contra QuickBooks real)"
+ok "plantillas PURCHASE_ORDER (campos, 400/409, documentNumber obligatorio, sin cliente, tipo cruzado), importar con plantilla (vista previa, SENT sin inventario, origen EXCEL, no duplica, concurrencia, BAD_VALUE, COST_CONFLICT, 403), origen QuickBooks, por pasar, IIF PURCHORD cuadrado (422/400/409, concurrencia), confirmar/No pasó/quitar la marca, ir y venir, filtros, cuenta de órdenes de compra, IVU por componente en el IIF de facturas de venta (Lote 259), permiso, tenant y módulo (los IIF NO se probaron contra QuickBooks real)"

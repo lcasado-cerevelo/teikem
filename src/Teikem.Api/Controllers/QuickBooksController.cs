@@ -52,11 +52,17 @@ public sealed class QuickBooksController(QuickBooksService quickBooks) : Control
     public Task<PagedResult<QuickBooksHistoryItemDto>> History([FromQuery] DateOnly? from, [FromQuery] DateOnly? to, [FromQuery] string? q, [FromQuery] int skip,
         [FromQuery] int take, CancellationToken ct) => quickBooks.GetHistoryAsync(from, to, q, skip, take, ct);
 
-    /// <summary>Ajustes → Operación → QuickBooks: cuentas (por cobrar, ventas, costo, inventario, impuesto), ítems de IVU y de envío, y términos de pago → nombre en QuickBooks.</summary>
+    /// <summary>
+    /// Ajustes → Operación → QuickBooks: cuentas (por cobrar, ventas, costo, inventario, impuesto), ítems de IVU y de envío, términos de pago → nombre en QuickBooks y
+    /// (Lote 259) taxComponentItems: cada componente de IVU de la compañía con su ítem de impuesto en QuickBooks.
+    /// </summary>
     [HttpGet("settings"), RequirePermission(PermissionCatalog.SalesQuickBooksView + "|" + PermissionCatalog.AdminTenant)]
     public Task<QuickBooksSettingsDto> Settings(CancellationToken ct) => quickBooks.GetSettingsAsync(ct);
 
-    /// <summary>Cambia los ajustes (null = sin cambio; "" = valor por omisión). 400 con el mensaje exacto si un nombre es demasiado largo o un término no existe.</summary>
+    /// <summary>
+    /// Cambia los ajustes (null = sin cambio; "" = valor por omisión). 400 con el mensaje exacto si un nombre es demasiado largo, un término no existe o (Lote 259) un
+    /// componente de IVU de taxComponentItems no existe en las tasas de la compañía.
+    /// </summary>
     [HttpPatch("settings"), RequirePermission(PermissionCatalog.AdminTenant)]
     public Task<QuickBooksSettingsDto> UpdateSettings([FromBody] QuickBooksSettingsRequest? req, CancellationToken ct) => quickBooks.UpdateSettingsAsync(req, ct);
 }

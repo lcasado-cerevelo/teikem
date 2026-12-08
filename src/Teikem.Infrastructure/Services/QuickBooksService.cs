@@ -13,6 +13,7 @@ using Teikem.Infrastructure.Exceptions;
 using Teikem.Infrastructure.Migration;
 using Teikem.Infrastructure.Notifications;
 using Teikem.Infrastructure.Persistence;
+using Teikem.Infrastructure.Tax;
 
 namespace Teikem.Infrastructure.Services;
 
@@ -220,7 +221,11 @@ public sealed partial class QuickBooksService(TeikemDbContext db, ITenantContext
         return await SettingsDtoAsync(t, ct);
     }
 
-    /// <summary>null = sin cambio; "" = el valor por omisión. Terms: código del catálogo PaymentTerm → nombre en QuickBooks ("" o null lo quita). 400 con el mensaje exacto si algo no es válido.</summary>
+    /// <summary>
+    /// null = sin cambio; "" = el valor por omisión. Terms: código del catálogo PaymentTerm → nombre en QuickBooks ("" o null lo quita). Lote 259: TaxComponentItems: código de
+    /// un componente de IVU de las tasas de la compañía → nombre del ítem de impuesto en QuickBooks ("" o null lo quita; los que no vienen no cambian). 400 con el mensaje
+    /// exacto si algo no es válido.
+    /// </summary>
     public async Task<QuickBooksSettingsDto> UpdateSettingsAsync(QuickBooksSettingsRequest? req, CancellationToken ct)
     {
         await permissions.EnsureAsync(PermissionCatalog.AdminTenant, ct);
@@ -248,6 +253,23 @@ public sealed partial class QuickBooksService(TeikemDbContext db, ITenantContext
             }
             t.QuickBooksTermsJson = QuickBooksRules.SerializeTerms(map);
         }
+        if (req.TaxComponentItems is not null)   // Lote 259: ítem de impuesto por componente
+        {
+            var known = (await TaxComponentsAsync(ct)).Select(c => c.Code).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            var map = new Dictionary<string, string>(QuickBooksRules.ParseTerms(t.QuickBooksTaxItemsJson), StringComparer.OrdinalIgnoreCase);
+            foreach (var (rawCode, rawName) in req.TaxComponentItems)
+            {
+                var code = (rawCode ?? string.Empty).Trim().ToUpperInvariant();
+                if (!known.Contains(code)) throw new ValidationException("taxComponentItems", QuickBooksRules.UnknownTaxComponent(rawCode ?? string.Empty));
+                var name = Clean(rawName);
+                if (string.IsNullOrEmpty(name)) map.Remove(code);
+                else if (name.Length > QuickBooksRules.MaxItemLength) throw new ValidationException("taxComponentItems", QuickBooksRules.ItemTooLong);
+                else map[code] = name;
+            }
+            var json = QuickBooksRules.SerializeTerms(map);
+            if (json is { Length: > QuickBooksRules.MaxTaxItemsJsonLength }) throw new ValidationException("taxComponentItems", QuickBooksRules.TaxItemsTooLong);
+            t.QuickBooksTaxItemsJson = json;
+        }
         static string? Store(string? v) => string.IsNullOrEmpty(v) ? null : v;
         if (req.ReceivableAccount is not null) t.QuickBooksReceivableAccount = Store(Clean(req.ReceivableAccount));
         if (req.SalesAccount is not null) t.QuickBooksSalesAccount = Store(Clean(req.SalesAccount));
@@ -267,7 +289,24 @@ public sealed partial class QuickBooksService(TeikemDbContext db, ITenantContext
         var map = QuickBooksRules.ParseTerms(t.QuickBooksTermsJson);
         var terms = (await lookups.GetDomainAsync(LookupDomains.PaymentTerm, ct)).Where(l => l.IsActive).OrderBy(l => l.SortOrder).ThenBy(l => l.InternalCode, StringComparer.Ordinal)
             .Select(l => new QuickBooksTermMapDto(l.InternalCode, MultilingualText.Resolve(l.LabelJson, T.Lang), map.GetValueOrDefault(l.InternalCode))).ToList();
-        return new QuickBooksSettingsDto(a.Receivable, a.Sales, a.Cost, a.Inventory, a.TaxAccount, a.TaxItem, a.ShippingItem, terms, a.PurchaseOrders);
+        var taxItems = QuickBooksRules.ParseTerms(t.QuickBooksTaxItemsJson);
+        var components = (await TaxComponentsAsync(ct)).Select(c => new QuickBooksTaxComponentItemDto(c.Code, c.Name, c.Percent, taxItems.GetValueOrDefault(c.Code))).ToList();
+        return new QuickBooksSettingsDto(a.Receivable, a.Sales, a.Cost, a.Inventory, a.TaxAccount, a.TaxItem, a.ShippingItem, terms, a.PurchaseOrders, components);
+    }
+
+    /// <summary>
+    /// Lote 259 — el catálogo de componentes de IVU de la compañía: los códigos distintos de los componentes de TODAS sus tasas (vigentes o cerradas: una factura vieja puede
+    /// traer una tasa cerrada), con el nombre y el porcentaje de la tasa más reciente que los trae, en el orden de esa tasa.
+    /// </summary>
+    private async Task<List<(string Code, string Name, decimal Percent)>> TaxComponentsAsync(CancellationToken ct)
+    {
+        var rates = await db.TaxRates.AsNoTracking().Include(r => r.Components).ToListAsync(ct);
+        var list = new List<(string Code, string Name, decimal Percent)>();
+        foreach (var r in rates.OrderByDescending(r => r.EffectiveFrom).ThenByDescending(r => r.TaxRateId))
+            foreach (var c in r.Components.OrderBy(c => c.SortOrder).ThenBy(c => c.TaxRateComponentId))
+                if (!string.IsNullOrWhiteSpace(c.Code) && !list.Any(x => string.Equals(x.Code, c.Code.Trim(), StringComparison.OrdinalIgnoreCase)))
+                    list.Add((c.Code.Trim().ToUpperInvariant(), c.Name, c.Percent));
+        return list;
     }
 
     private static QuickBooksAccounts AccountsOf(Teikem.Domain.Tenancy.Tenant t) => new(
@@ -315,6 +354,10 @@ public sealed partial class QuickBooksService(TeikemDbContext db, ITenantContext
         public Dictionary<int, List<Location>> Locations { get; } = new();
         public Dictionary<string, int> LocationTypeIds { get; } = new(StringComparer.Ordinal);
         public Dictionary<int, (string? Contact, List<string> Phones, string? Email)> Contacts { get; } = new();
+        /// <summary>Lote 259: el mapa componente de IVU → ítem de impuesto (vacío = una sola línea de IVU, como siempre), las tasas de las líneas y las líneas de orden con IVU manual.</summary>
+        public IReadOnlyDictionary<string, string> TaxItems { get; init; } = new Dictionary<string, string>();
+        public Dictionary<int, TaxRateInfo> Rates { get; } = new();
+        public HashSet<int> ManualTaxLines { get; } = new();
     }
 
     /// <summary>Todo lo que hace falta para la lista y el archivo, en pocas consultas. query = las facturas (o, si es null, las ya leídas en invoices).</summary>
@@ -322,7 +365,11 @@ public sealed partial class QuickBooksService(TeikemDbContext db, ITenantContext
     {
         var list = invoices ?? await query!.Include(i => i.Lines).OrderBy(i => i.IssueDate).ThenBy(i => i.InvoiceId).ToListAsync(ct);
         var tenantRow = await db.Tenants.AsNoTracking().FirstAsync(x => x.TenantId == T.RequireTenantId(), ct);
-        var pkg = new Package { Invoices = list, Accounts = AccountsOf(tenantRow), Terms = QuickBooksRules.ParseTerms(tenantRow.QuickBooksTermsJson) };
+        var pkg = new Package
+        {
+            Invoices = list, Accounts = AccountsOf(tenantRow), Terms = QuickBooksRules.ParseTerms(tenantRow.QuickBooksTermsJson),
+            TaxItems = QuickBooksRules.ParseTerms(tenantRow.QuickBooksTaxItemsJson),
+        };
         if (list.Count == 0) return pkg;
 
         foreach (var s in await db.StatusCodes.AsNoTracking().Where(s => s.Entity == BillingCodes.InvoiceStatusDomain).ToListAsync(ct)) pkg.StatusCodes[s.StatusCodeId] = s.InternalCode;
@@ -334,7 +381,17 @@ public sealed partial class QuickBooksService(TeikemDbContext db, ITenantContext
         var lineIds = lines.Where(l => l.SalesOrderLineId != null).Select(l => l.SalesOrderLineId!.Value).Distinct().ToList();
         var soLines = lineIds.Count == 0 ? new List<SalesOrderLine>()
             : await db.Set<SalesOrderLine>().AsNoTracking().Where(l => lineIds.Contains(l.SalesOrderLineId)).ToListAsync(ct);
-        foreach (var l in soLines) pkg.LineOrder[l.SalesOrderLineId] = l.SalesOrderId;
+        foreach (var l in soLines)
+        {
+            pkg.LineOrder[l.SalesOrderLineId] = l.SalesOrderId;
+            if (l.TaxReason == TaxReasons.ManualOverride) pkg.ManualTaxLines.Add(l.SalesOrderLineId);   // Lote 259: su IVU no se reparte por componente
+        }
+        // Lote 259: las tasas (con sus componentes) de las líneas, solo si hay mapa por componente
+        var rateIds = pkg.TaxItems.Count == 0 ? new List<int>() : lines.Where(l => l.TaxRateId != null).Select(l => l.TaxRateId!.Value).Distinct().ToList();
+        if (rateIds.Count > 0)
+            foreach (var r in await db.TaxRates.AsNoTracking().Include(r => r.Components).Where(r => rateIds.Contains(r.TaxRateId)).ToListAsync(ct))
+                pkg.Rates[r.TaxRateId] = new TaxRateInfo(r.TaxRateId, r.Code, r.Name, r.Percent,
+                    r.Components.OrderBy(c => c.SortOrder).ThenBy(c => c.TaxRateComponentId).Select(c => new TaxComponentInfo(c.Code.Trim().ToUpperInvariant(), c.Name, c.Percent)).ToList());
         var orderIds = soLines.Select(l => l.SalesOrderId).Concat(lines.Where(l => l.SalesOrderId != null).Select(l => l.SalesOrderId!.Value)).Distinct().ToList();
         if (orderIds.Count > 0)
             foreach (var o in await db.Set<SalesOrder>().AsNoTracking().Where(o => orderIds.Contains(o.SalesOrderId)).Select(o => new { o.SalesOrderId, o.Number, o.ParentSalesOrderId }).ToListAsync(ct))
@@ -535,8 +592,18 @@ public sealed partial class QuickBooksService(TeikemDbContext db, ITenantContext
             w.Add(QuickBooksRules.ItemNameTooLong(p.Sku));
         foreach (var code in pkg.Invoices.Select(i => pkg.TermCodes.GetValueOrDefault(i.ClientId)).Where(c => !string.IsNullOrEmpty(c) && !pkg.Terms.ContainsKey(c!)).Distinct().OrderBy(c => c))
             w.Add(QuickBooksRules.UnmappedTerm(code!));
+        if (pkg.TaxItems.Count > 0)   // Lote 259: con el mapa por componente, las facturas cuyo IVU (o parte) no se puede repartir
+            foreach (var i in pkg.Invoices.Where(i => TaxSplitOf(pkg, i).HasUnsplit).OrderBy(i => i.InvoiceNumber, StringComparer.Ordinal))
+                w.Add(QuickBooksRules.UnsplitTax(i.InvoiceNumber, pkg.Accounts.TaxItem));
         return w;
     }
+
+    /// <summary>Lote 259 — el IVU de la factura repartido por ítem de impuesto de QuickBooks (mapa vacío = una sola línea con el ítem de siempre).</summary>
+    private static QuickBooksTaxSplit TaxSplitOf(Package pkg, Invoice i)
+        => QuickBooksTaxSplitRules.Split(i.TaxAmount,
+            i.Lines.Select(l => new QuickBooksTaxSource(l.TaxRateId, l.TaxRatePct ?? 0m, l.TaxAmount, IsShipping(pkg, l),
+                l.SalesOrderLineId is int sl && pkg.ManualTaxLines.Contains(sl))).ToList(),
+            pkg.Rates, pkg.TaxItems, pkg.Accounts.TaxItem);
 
     private static string? TermsOf(Package pkg, int clientId)
         => pkg.TermCodes.TryGetValue(clientId, out var code) && pkg.Terms.TryGetValue(code, out var name) ? name : null;
@@ -587,6 +654,8 @@ public sealed partial class QuickBooksService(TeikemDbContext db, ITenantContext
             lines.Add(new QuickBooksInvoiceLine(pkg.ChargeCodes.GetValueOrDefault(l.ChargeTypeLookupId, "OTHER"), l.Description, l.Quantity, l.UnitAmount, taxable));
         }
         var memo = Memo(pkg, i);
-        return new QuickBooksInvoice(i.InvoiceNumber, i.IssueDate ?? clock.Today, i.DueDate, QbName(pkg, c), TermsOf(pkg, c.ClientId), memo, lines, i.TaxAmount);
+        // Lote 259: sin mapa por componente, TaxLines = null (la línea única de siempre: el archivo queda idéntico al de antes del lote)
+        var taxLines = pkg.TaxItems.Count == 0 ? null : TaxSplitOf(pkg, i).Lines;
+        return new QuickBooksInvoice(i.InvoiceNumber, i.IssueDate ?? clock.Today, i.DueDate, QbName(pkg, c), TermsOf(pkg, c.ClientId), memo, lines, i.TaxAmount, taxLines);
     }
 }

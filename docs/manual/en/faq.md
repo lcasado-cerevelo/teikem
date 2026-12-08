@@ -15129,3 +15129,30 @@ No. From the app the sales rep asks for authorization (with a note), sees the st
 **Who can see and who can change the limit, the promise and the expiry hours?**
 <!-- kemi:staff -->
 The limit: `admin.users`. The expiry hours: `admin.tenant`. Seeing promises: `orders.overdue_override`, `sales.analysis.view` or `sales.analysis.manage`; giving and revoking them: `orders.overdue_override`. Without the permission: 403 «You do not have permission for this action.»; with the sales orders module off: 403 `module_disabled`. If the limit or the hours are wrong: «Enter the authorization limit.», «The authorization limit must be greater than 0, up to 100,000,000, with two decimals.» or «The hours for an authorization request to expire go from 1 to 720.» (400); if the person does not belong to the company, «User not found.» (404).
+
+## Batch 259 — Sales tax by component in the QuickBooks file
+Chapter [49 — Invoices to QuickBooks](49-quickbooks.md#41-sales-tax-by-component-batch-259): the «Tax item by component» map in Settings → Operations → QuickBooks and the tax lines of the IIF file. Staff only.
+
+**How do I make the invoice in QuickBooks show state and municipal IVU separately?**
+<!-- kemi:staff -->
+In QuickBooks, create one tax item per component (e.g. «Sales Tax Estatal» 10.5 % and «Sales Tax Municipal» 1 %). In Teikem, in Settings → Operations → QuickBooks → **Tax item by component**, type the exact name of its item next to each component and save (`admin.tenant` is needed). From the next file on, each invoice carries one tax line per item, with the exact amount of each component (including the shipping IVU), and the sum is the invoice's IVU in Teikem. A component left empty still goes on the «IVU item» line, as always.
+
+**What does «The sales tax component «STATE» does not exist in the company's tax rates (Accounting → Taxes → Rates).» (400) mean?**
+<!-- kemi:staff -->
+A component code was sent that is not in any of the company's tax rates. The screen only shows the components that do exist; if it comes through the API, use the code as it is in Accounting → Taxes → Rates (e.g. `STATE`, `CITY`). If the company has no components, the table does not show and the IVU goes on a single line.
+
+**What does «A QuickBooks item name cannot be longer than 31 characters.» (400) mean when saving the tax item by component?**
+<!-- kemi:staff -->
+QuickBooks Desktop does not accept item names longer than 31 characters. Use the short name the tax item has in QuickBooks.
+
+**What does «The tax item by component map is too long: remove a component or shorten the names.» (400) mean?**
+<!-- kemi:staff -->
+What is saved does not fit (up to 2000 characters between codes and names). It only happens with a great many components: leave empty those you do not need to separate (they go on the «IVU item» line) or shorten the names.
+
+**The QuickBooks list says «Invoice FAC-00012 has sales tax that cannot be itemized by component (manual sales tax or no known rate): that tax goes out in full with the item «IVU».» What do I do?**
+<!-- kemi:staff -->
+It is a warning, it does not block. That invoice has IVU that cannot be split by component: a line with manual IVU (order modification), a line without a rate, a partial exemption that cannot be deduced, shipping on an invoice that mixes rates, or an invoice whose lines do not add up to its IVU. That IVU goes out in full on the «IVU item» line; the tax total is still Teikem's. If you want to separate it, adjust it by hand in QuickBooks after importing.
+
+**Why is there no «Out of State» (0 %) line?**
+<!-- kemi:staff -->
+A 0 % component carries no amount and creates no line in the file. Nor is there a tax line on an exempt invoice (IVU 0).

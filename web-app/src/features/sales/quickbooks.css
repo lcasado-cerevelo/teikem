@@ -25,7 +25,13 @@
 .qb-terms { width: 100%; border-collapse: collapse; }
 .qb-terms th, .qb-terms td { padding: 6px 8px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: middle; }
 .qb-terms td input { width: 100%; min-width: 0; }
+/* Lote 259: los campos de las tablas (términos e ítems de impuesto) con los colores del tema, como los de .f (antes salían blancos en el tema oscuro) */
+.qb-terms td input { background: var(--bg-2); border: 1px solid var(--line); border-radius: 8px; padding: 7px 10px; font-size: 13.5px; color: var(--text); outline: none; }
+.qb-terms td input:focus { border-color: var(--action); box-shadow: 0 0 0 3px var(--action-bg); }
+.qb-terms td input:disabled { opacity: .7; }
 .qb-terms .code { color: var(--muted); font-size: 12px; }
+/* Lote 259: el porcentaje del componente de IVU junto a su nombre */
+.qb-taxitems .qb-taxpct { color: var(--muted); font-size: 12px; white-space: nowrap; }
 @media (max-width: 480px) {
   .qb-ask-list label { grid-template-columns: auto minmax(0, 1fr) auto; }
   .qb-ask-client { grid-column: 2 / -1; }

@@ -1,8 +1,11 @@
 // Ajustes → Operación → QuickBooks (Lote 225, plan §1.4): las cuentas y los ítems que lleva el archivo .iif de QuickBooks Desktop y el nombre en QuickBooks de cada término de pago.
 // Leer: sales.quickbooks.view o admin.tenant; cambiar: admin.tenant. Un campo vacío vuelve al valor por omisión; un término sin nombre sale sin término en el archivo.
 // La hora del aviso de la mañana es la del trabajo programado SALES_QUICKBOOKS_PENDING (Sistema → Trabajos programados).
+// Lote 259: «Ítem de impuesto por componente» — cada componente de IVU de la compañía (estatal, municipal…) con el nombre de su ítem de impuesto en QuickBooks; con ítem,
+// la factura del archivo lleva una línea de impuesto por componente. Vacío = ese componente va en la línea del «Ítem del IVU» (como siempre).
 import { useState } from 'react'
 import { applyProblemDetails } from '../../../kernel/api/problem'
+import { useFormat } from '../../../kernel/format'
 import { useT } from '../../../kernel/i18n'
 import { IconDoc } from '../../../kernel/ui/screenIcons'
 import { Panel, Spinner, toast } from '../../../kernel/ui'
@@ -11,6 +14,7 @@ import {
   maxLengthOf,
   QB_ACCOUNT_FIELDS,
   QB_ITEM_FIELDS,
+  QB_ITEM_MAX,
   QB_TERM_MAX,
   quickBooksDraftError,
   quickBooksDraftOf,
@@ -22,6 +26,7 @@ import '../../sales/quickbooks.css'
 
 export function SettingsQuickBooksSection({ canEdit }: { canEdit: boolean }) {
   const t = useT()
+  const f = useFormat()
   const settings = useQuickBooksSettings()
   const save = useSaveQuickBooksSettings()
   const [draft, setDraft] = useState<QuickBooksSettingsDraft>(() => quickBooksDraftOf(settings.data))
@@ -44,6 +49,10 @@ export function SettingsQuickBooksSection({ canEdit }: { canEdit: boolean }) {
     setError(null)
     setDraft((d) => ({ ...d, terms: { ...d.terms, [code]: v } }))
   }
+  const setTaxItem = (code: string, v: string) => {
+    setError(null)
+    setDraft((d) => ({ ...d, taxItems: { ...d.taxItems, [code]: v } }))
+  }
 
   async function submit() {
     const problem = quickBooksDraftError(draft)
@@ -65,6 +74,7 @@ export function SettingsQuickBooksSection({ canEdit }: { canEdit: boolean }) {
     </div>
   )
   const terms = settings.data?.terms ?? []
+  const components = settings.data?.taxComponentItems ?? []
 
   return (
     <Panel icon={<IconDoc />} title={t('system.settings.quickbooks.title')} subtitle={t('system.settings.quickbooks.subtitle')}>
@@ -113,6 +123,44 @@ export function SettingsQuickBooksSection({ canEdit }: { canEdit: boolean }) {
               </table>
             )}
             <p className="help">{t('system.settings.quickbooks.termsHelp')}</p>
+            <div className="qb-taxblock">
+              <h3 className="qb-sub">{t('system.settings.quickbooks.taxItems')}</h3>
+              {components.length === 0 ? (
+                <p className="help">{t('system.settings.quickbooks.noTaxComponents')}</p>
+              ) : (
+                <>
+                  <table className="qb-terms qb-taxitems">
+                    <thead>
+                      <tr>
+                        <th scope="col">{t('system.settings.quickbooks.taxComponentCol')}</th>
+                        <th scope="col">{t('system.settings.quickbooks.taxItemCol')}</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {components.map((x) => (
+                        <tr key={x.code}>
+                          <td>
+                            {x.name || x.code} <span className="qb-taxpct">{t('system.settings.quickbooks.taxPct', { pct: f.number(x.percent ?? 0, { maximumFractionDigits: 4 }) })}</span>{' '}
+                            <span className="code mono">{x.code}</span>
+                          </td>
+                          <td>
+                            <input
+                              aria-label={t('system.settings.quickbooks.taxItemOf', { component: x.name || x.code || '' })}
+                              placeholder={t('system.settings.quickbooks.taxItemPlaceholder')}
+                              value={draft.taxItems[x.code ?? ''] ?? ''}
+                              maxLength={QB_ITEM_MAX}
+                              onChange={(e) => setTaxItem(x.code ?? '', e.target.value)}
+                              autoComplete="off"
+                            />
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                  <p className="help">{t('system.settings.quickbooks.taxItemsHelp')}</p>
+                </>
+              )}
+            </div>
             <p className="help">{t('system.settings.quickbooks.morningHelp')}</p>
           </fieldset>
           {error && <p className="ferr" role="alert">{error}</p>}
