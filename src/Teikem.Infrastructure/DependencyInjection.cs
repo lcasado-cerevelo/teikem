@@ -344,6 +344,7 @@ public static class DependencyInjection
         services.AddSingleton<IScheduledJob, SalesBackorderScanJob>();   // Lote 66
         services.AddSingleton<IScheduledJob, InventoryAlertScanJob>();   // Lote 141
         services.AddSingleton<IScheduledJob, SalesQuickBooksPendingJob>();   // Lote 225: aviso de la mañana de QuickBooks
+        services.AddSingleton<IScheduledJob, SalesAuthExpiryJob>();   // Lote 258: caducidad de las solicitudes de autorización (cada 15 min)
         services.AddSingleton<IScheduledJob, FleetAlertScanJob>();   // Lote 168
         services.AddSingleton<IScheduledJob, ExitNoticeBackorderScanJob>();   // Lote 143
         services.AddSingleton<IScheduledJob, BillingOverdueScanJob>();   // Lote 75
@@ -411,6 +412,8 @@ public static class DependencyInjection
         services.AddScoped<INotificationContentProvider, SpecialPriceNoticeContent>();   // Lote 248
         services.AddSingleton<INotificationEventProvider, SalesChangeEventProvider>();   // Lote 249: modificaciones de órdenes de venta (modificada, adición, empaque reabierto, por aprobar)
         services.AddScoped<INotificationContentProvider, SalesChangeNoticeContent>();   // Lote 249: destinatarios SELLER, REGISTRANT y ASSIGNEE de esos avisos
+        services.AddSingleton<INotificationEventProvider, SalesAuthEventProvider>();   // Lote 258: orden por autorizar (vencido) y su resolución
+        services.AddScoped<INotificationContentProvider, SalesAuthNoticeContent>();   // Lote 258: autorizadores + ruta sin repetir; el vendedor que pidió
         services.AddSingleton<NotificationEventCatalog>();
         services.AddScoped<INotificationPublisher, NotificationPublisher>();
         services.AddScoped<INotificationChannelSender, EmailChannelSender>();
@@ -656,6 +659,7 @@ public static class DependencyInjection
         services.AddScoped<SalesFieldReportService>();   // Lote 256: informe «Ruta del vendedor» de Análisis de ventas
         services.AddScoped<ReceivableImportService>();   // Lote 257: importar el reporte «Facturas abiertas» de QuickBooks (simulación y confirmación)
         services.AddScoped<ReceivableReportService>();   // Lote 257: informe de morosidad y cuentas por cobrar del cliente
+        services.AddScoped<SalesAuthorizationService>();   // Lote 258: autorización de ventas a clientes con vencido (solicitud, cola, promesas y topes)
         services.AddScoped<IAttentionItemProvider, SalesQuickBooksAttentionProvider>();   // Lote 225: facturas por pasar a QuickBooks (sales.quickbooks.view)
         services.AddScoped<IAttentionItemProvider, ExitNoticeBackorderAttentionProvider>();   // Lote 194: avisos de salida con pendiente
         services.AddScoped<IAttentionItemProvider, SalesRouteNoPrimaryAttentionProvider>();   // Lote 244: ruta de venta sin titular

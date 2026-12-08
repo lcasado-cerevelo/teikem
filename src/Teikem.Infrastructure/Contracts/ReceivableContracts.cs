@@ -134,7 +134,14 @@ public sealed record ArGuardDto(string CompanyMode, string ClientMode, string Ef
 /// </summary>
 public sealed record ClientReceivableDto(Guid ClientPublicId, string ClientCode, string ClientName, ArSnapshotDto Snapshot, decimal OpenTotal, decimal NotYetDue,
     decimal Overdue, decimal Credits, decimal NetBalance, ArAgingDto Aging, int? OldestOverdueDays, ArGuardDto Guard, IReadOnlyList<ArClientInvoiceDto> Invoices,
-    IReadOnlyList<ArClientCreditDto> CreditItems, IReadOnlyList<ArPendingInvoiceDto> Pending);
+    IReadOnlyList<ArClientCreditDto> CreditItems, IReadOnlyList<ArPendingInvoiceDto> Pending)
+{
+    /// <summary>Lote 258: la promesa de pago vigente del cliente (null = no tiene): mientras cubra la orden, el bloqueo no aplica.</summary>
+    public ClientOverdueAuthorizationDto? ActiveAuthorization { get; init; }
+
+    /// <summary>Lote 258: el tope de autorización del usuario conectado (null = sin tope).</summary>
+    public decimal? MyLimit { get; init; }
+}
 
 /// <summary>Listas pendientes de la compañía: por confirmar, nombres externos sin emparejar (de la foto vigente) y facturas sin pasar a QuickBooks o posteriores al corte.</summary>
 public sealed record ArPendingDto(ArSnapshotDto Snapshot, IReadOnlyList<ArPendingInvoiceDto> ToConfirm, IReadOnlyList<ArUnmatchedNameDto> Unmatched,
@@ -144,4 +151,19 @@ public sealed record ArPendingDto(ArSnapshotDto Snapshot, IReadOnlyList<ArPendin
 /// Lote 257 — el vencido frente a una orden de venta (availability y la respuesta de solicitar): Decision NONE | WARN | BLOCK, el vencido que cuenta, días de la más
 /// vieja, el mensaje exacto, si el dato de cobros está desactualizado (Stale), si se autorizó (Overridden, con orders.overdue_override) y la fecha de corte.
 /// </summary>
-public sealed record SalesOverdueDto(string Decision, decimal Overdue, int? OldestDays, string? Message, bool Stale, bool Overridden, DateOnly? CutoffDate);
+public sealed record SalesOverdueDto(string Decision, decimal Overdue, int? OldestDays, string? Message, bool Stale, bool Overridden, DateOnly? CutoffDate)
+{
+    /// <summary>
+    /// Lote 258: una promesa de pago vigente del cliente cubre esta orden: el bloqueo no aplica (Decision pasa a WARN) y, al solicitar, la orden consume la promesa.
+    /// </summary>
+    public bool CoveredByAuthorization { get; init; }
+
+    /// <summary>Lote 258: la promesa de pago vigente del cliente (la cubra o no).</summary>
+    public Guid? AuthorizationPublicId { get; init; }
+
+    /// <summary>Lote 258: con Decision BLOCK, si se puede pedir autorización (orden en borrador, no es adición y sin solicitud pendiente).</summary>
+    public bool CanRequestAuthorization { get; init; }
+
+    /// <summary>Lote 258: la solicitud de autorización pendiente de la orden (si hay).</summary>
+    public Guid? PendingRequestId { get; init; }
+}

@@ -150,6 +150,10 @@ public sealed class TenantService(TeikemDbContext db, ITenantContext tenant, ILo
         if (req.OverdueMaxStaleDays.HasValue)
             t.OverdueMaxStaleDays = ReceivableRules.ValidStaleDays(req.OverdueMaxStaleDays.Value) ? req.OverdueMaxStaleDays.Value
                 : throw new ValidationException("overdueMaxStaleDays", ReceivableRules.StaleDaysRangeMessage);
+        // Lote 258: caducidad de las solicitudes de autorización de órdenes con vencido
+        if (req.AuthRequestExpiryHours.HasValue)
+            t.AuthRequestExpiryHours = SalesAuthRules.ValidExpiryHours(req.AuthRequestExpiryHours.Value) ? req.AuthRequestExpiryHours.Value
+                : throw new ValidationException("authRequestExpiryHours", SalesAuthRules.ExpiryHoursRangeMessage);
         if (req.DefaultProductCategoryId.HasValue) await ApplyDefaultProductCategoryAsync(t, req.DefaultProductCategoryId.Value, ct);
         var formatChanges = FormatChanges(req);
         if (!formatChanges.IsEmpty) ApplyFormat(t, TenantFormatRules.Read(t), formatChanges);
@@ -314,5 +318,6 @@ public sealed class TenantService(TeikemDbContext db, ITenantContext tenant, ILo
         DocExpiryDailyAfterExpiry = t.DocExpiryDailyAfterExpiry, DocExpiryNotifyClient = t.DocExpiryNotifyClient,
         OverdueGuardMode = ReceivableRules.ParseCompanyMode(t.OverdueGuardMode) ?? ArCodes.GuardOff, OverdueGraceDays = t.OverdueGraceDays,   // Lote 257
         OverdueGraceDaysImmediate = t.OverdueGraceDaysImmediate, OverdueMinAmount = t.OverdueMinAmount, OverdueMaxStaleDays = t.OverdueMaxStaleDays,
+        AuthRequestExpiryHours = t.AuthRequestExpiryHours,   // Lote 258
     };
 }

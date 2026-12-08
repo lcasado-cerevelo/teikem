@@ -155,8 +155,15 @@ public sealed class ReceivableReportService(TeikemDbContext db, ITenantContext t
         var guard = new ArGuardDto(R.ParseCompanyMode(eval.Settings.Mode) ?? ArCodes.GuardOff, eval.ClientMode, eval.EffectiveMode, eval.Settings.GraceDays,
             eval.Settings.GraceDaysImmediate, eval.Settings.MinAmount, eval.Settings.MaxStaleDays, eval.OverdueCounted, eval.OldestDays, eval.Stale, eval.Decision, eval.Message,
             await permissions.HasPermissionAsync(PermissionCatalog.OrdersOverdueOverride, ct));
+        // Lote 258: la promesa de pago vigente del cliente y el tope de autorización de quien pregunta
+        var promise = await SalesAuthQueries.CurrentPromiseAsync(db, client.ClientId, today, ct);
+        var promiseDto = promise is null ? null : (await SalesAuthQueries.PromiseDtosAsync(db, clock, new[] { promise }, ct))[0];
         return new ClientReceivableDto(client.PublicId, client.Code, client.Name, snapshot, p.OpenTotal, p.Aging.Current, p.Aging.Overdue, p.Credits, p.OpenTotal - p.Credits,
-            Dto(p.Aging), p.OldestOverdueDays(today), guard, invoices, credits, pending.ToConfirm.Concat(pending.NotInQuickBooks).ToList());
+            Dto(p.Aging), p.OldestOverdueDays(today), guard, invoices, credits, pending.ToConfirm.Concat(pending.NotInQuickBooks).ToList())
+        {
+            ActiveAuthorization = promiseDto,
+            MyLimit = await SalesAuthQueries.LimitOfAsync(db, tenant.UserId, ct),
+        };
     }
 
     // ---------------------------------------------------------------- pendientes

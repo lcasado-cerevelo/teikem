@@ -139,6 +139,8 @@ public class Tenant : ISoftDeletable
     public int OverdueGraceDaysImmediate { get; set; } = 30;
     public decimal OverdueMinAmount { get; set; } = 25m;
     public int OverdueMaxStaleDays { get; set; } = 7;
+    /// <summary>Lote 258: horas para que caduque una solicitud de autorización de una orden con vencido (48 por omisión; 1 a 720; CHECK en el SQL).</summary>
+    public int AuthRequestExpiryHours { get; set; } = 48;
     /// <summary>Lote 222 (Ajustes → Operación → Ventas): cargo de envío de la compañía (NULL = sin cargo de envío), mínimo para envío gratis (NULL = sin mínimo: siempre se cobra)
     /// y si el cargo lleva IVU. El mínimo se compara con el total de los productos DESPUÉS del IVU y solo en entrega (ShippingRules).</summary>
     public decimal? SalesShippingCharge { get; set; }

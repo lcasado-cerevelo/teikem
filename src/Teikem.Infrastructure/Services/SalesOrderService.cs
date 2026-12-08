@@ -200,6 +200,7 @@ public sealed partial class SalesOrderService(TeikemDbContext db, ITenantContext
         var step = ParseStep(req.Step);   // Lote 223
         var peek = await db.Set<SalesOrder>().Where(o => o.PublicId == publicId).Select(o => new { o.SalesOrderId, o.StatusCodeId, o.ClientId, o.RequestedDate }).FirstOrDefaultAsync(ct) ?? throw NotFound();
         await EnsureDraftAsync(peek.StatusCodeId, ct);
+        await SalesAuthQueries.EnsureNotAwaitingAsync(db, peek.SalesOrderId, ct);   // Lote 258: esperando autorización por vencido no se edita (409)
 
         var clientId = peek.ClientId;
         if (req.ClientPublicId is not null) clientId = (await ResolveClientAsync(req.ClientPublicId, ct)).ClientId;
@@ -236,6 +237,7 @@ public sealed partial class SalesOrderService(TeikemDbContext db, ITenantContext
         {
             var order = await db.Set<SalesOrder>().AsTracking().Include(o => o.Lines).ThenInclude(l => l.Components).FirstOrDefaultAsync(o => o.PublicId == publicId, ct2) ?? throw NotFound();
             await EnsureDraftAsync(order.StatusCodeId, ct2);
+            await SalesAuthQueries.EnsureNotAwaitingAsync(db, order.SalesOrderId, ct2);   // Lote 258
             order.ClientId = clientId;
             order.SellerUserId = sellerUserId;   // Lote 244: solo en borrador (la copia de una solicitada no se toca: arriba ya dio 422)
             if (warehouse is not null) order.WarehouseId = warehouse.WarehouseId;
@@ -529,6 +531,7 @@ public sealed partial class SalesOrderService(TeikemDbContext db, ITenantContext
         var routes = await RouteNamesAsync(orders.Where(o => o.SalesRouteId is not null).Select(o => o.SalesRouteId!.Value), ct);
         // Lote 245: la cadena ACTUAL de cada cliente (en vivo), con los nombres en una consulta
         var chains = await Teikem.Infrastructure.Clients.ClientChainQueries.ChainsByIdAsync(db, clients.Values.Where(c => c.ChainId != null).Select(c => c.ChainId!.Value), ct);
+        var awaiting = await AwaitingAuthorizationAsync(ids, ct);   // Lote 258: chip «Pendiente de autorización»
         return orders.Select(o =>
         {
             var s = map[o.StatusCodeId];
@@ -542,7 +545,10 @@ public sealed partial class SalesOrderService(TeikemDbContext db, ITenantContext
                 o.IsUrgent, o.AwaitingClientApproval, o.IsConsignment, o.PaymentChanged, ShippingRules.EffectiveMode(o.DeliveryMode, o.ConsigneeId is not null), o.ShippingCharge,   // Lote 222
                 o.SalesRouteId is int sr ? routes.GetValueOrDefault(sr) : null, o.SellerUserId is int su ? sellers.GetValueOrDefault(su) : null,   // Lote 244
                 chain?.Name, chain?.PublicId,   // Lote 245
-                o.ParentSalesOrderId is not null, pendingIds.Contains(o.SalesOrderId));   // Lote 249
+                o.ParentSalesOrderId is not null, pendingIds.Contains(o.SalesOrderId))   // Lote 249
+            {
+                AwaitingAuthorization = awaiting.Contains(o.SalesOrderId),   // Lote 258
+            };
         }).ToList();
     }
 
@@ -565,6 +571,7 @@ public sealed partial class SalesOrderService(TeikemDbContext db, ITenantContext
         var sellerViews = await SellerViewsAsync(orders, draftIds, ct);   // Lote 244: la copia o, en borrador, la elección / la propuesta
         var origins = await PriceOriginNamesAsync(orders.SelectMany(o => o.Lines).ToList(), ct);   // Lote 247: nombres ACTUALES de lista, oferta y cadena
         var family = await ChangeFamilyOfAsync(orders, map, ct);   // Lote 249: madre, adiciones y modificaciones
+        var authStates = await AuthorizationStatesAsync(orders.Select(o => o.SalesOrderId).ToList(), ct);   // Lote 258: la autorización por vencido
         // Lote 69: kits — la foto de componentes de cada línea y lo reservado de cada componente
         var allLineIds = orders.SelectMany(o => o.Lines.Select(l => l.SalesOrderLineId)).ToList();
         var snapshots = (await db.Set<SalesOrderLineComponent>().AsNoTracking().Where(c => allLineIds.Contains(c.SalesOrderLineId)).ToListAsync(ct))
@@ -620,6 +627,9 @@ public sealed partial class SalesOrderService(TeikemDbContext db, ITenantContext
                 ParentPublicId = fam?.ParentPublicId, ParentNumber = fam?.ParentNumber, Additions = fam?.Additions ?? new List<SalesOrderAdditionRefDto>(),
                 PendingChangePublicId = fam?.PendingPublicId, PendingChangeNo = fam?.PendingNo, ChangeCount = fam?.ChangeCount ?? 0,
                 RowVersion = o.RowVersion is { Length: > 0 } rv ? Convert.ToBase64String(rv) : null,
+                // Lote 258: la solicitud de autorización más reciente y si está pendiente
+                Authorization = authStates.GetValueOrDefault(o.SalesOrderId),
+                AwaitingAuthorization = authStates.GetValueOrDefault(o.SalesOrderId)?.Status == SalesAuthCodes.Pending,
             };
         }).ToList();
     }

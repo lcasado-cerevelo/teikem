@@ -9798,3 +9798,113 @@ BEGIN
     INSERT INTO dbo.AppliedMigration (Code) VALUES ('L257_RECEIVABLES_PERMS');
 END
 GO
+
+/* ----------------------------------------------------------------------------
+   2026-12-08 — Lote 258: Autorización de ventas a clientes con facturas vencidas (docs/lote258-diseno.md, docs/lote258-decisiones.md).
+   - dbo.SalesOrderAuthRequest: solicitud de autorización de una orden de venta en borrador cuyo cliente está bloqueado por vencido (Lote 257). Tipo OVERDUE; estado
+     PENDING | APPROVED | REJECTED | EXPIRED | WITHDRAWN; foto al pedirla (vencido, días de la factura más vieja, total de la orden); cuándo caduca; quién decidió, cuándo
+     y la nota; la promesa de pago creada al autorizarla. UX_SalesOrderAuthRequest_Pending: UNA sola PENDING por orden.
+   - dbo.ClientOverdueAuthorization: promesa de pago (cliente, válida hasta una fecha, monto máximo OBLIGATORIO > 0, lo usado, nota, quién y cuándo, revocada por quién
+     y cuándo). UX_ClientOverdueAuthorization_Open: UNA sola abierta (sin revocar) por cliente.
+   - dbo.UserOverdueAuthLimit: tope de autorización de una persona (MaxAmount > 0; una fila por persona y compañía; sin fila activa = sin tope).
+   - dbo.Tenant.AuthRequestExpiryHours: horas para que caduque una solicitud pendiente (48 por omisión; 1 a 720).
+   - EntityType SALES_AUTH (bitácora de solicitudes, promesas y topes).
+   - Los eventos de aviso SALES_AUTH_REQUESTED / SALES_AUTH_DECIDED y el trabajo SALES_AUTH_EXPIRY (cada 15 minutos) viven en el código, como todos los eventos y
+     trabajos (el catálogo de eventos y el ejecutor de trabajos crean lo suyo por compañía): aquí no se siembran. No hay permiso nuevo (orders.overdue_override es del
+     Lote 257).
+   Solo AGREGA. Idempotente.
+   ---------------------------------------------------------------------------- */
+IF COL_LENGTH(N'dbo.Tenant', N'AuthRequestExpiryHours') IS NULL
+    ALTER TABLE dbo.Tenant ADD AuthRequestExpiryHours INT NOT NULL CONSTRAINT DF_Tenant_AuthRequestExpiryHours DEFAULT 48;
+GO
+IF OBJECT_ID(N'dbo.CK_Tenant_AuthRequestExpiryHours', N'C') IS NULL
+    ALTER TABLE dbo.Tenant ADD CONSTRAINT CK_Tenant_AuthRequestExpiryHours CHECK (AuthRequestExpiryHours BETWEEN 1 AND 720);
+GO
+IF OBJECT_ID(N'dbo.ClientOverdueAuthorization', N'U') IS NULL CREATE TABLE dbo.ClientOverdueAuthorization (
+    ClientOverdueAuthorizationId INT IDENTITY(1,1) CONSTRAINT PK_ClientOverdueAuthorization PRIMARY KEY,
+    PublicId         UNIQUEIDENTIFIER NOT NULL CONSTRAINT DF_ClientOverdueAuthorization_PublicId DEFAULT NEWID(),
+    TenantId         INT NOT NULL CONSTRAINT FK_ClientOverdueAuthorization_Tenant REFERENCES dbo.Tenant(TenantId),
+    ClientId         INT NOT NULL CONSTRAINT FK_ClientOverdueAuthorization_Client REFERENCES dbo.Client(ClientId),
+    ValidUntil       DATE NOT NULL,
+    MaxAmount        DECIMAL(18,2) NOT NULL,
+    UsedAmount       DECIMAL(18,2) NOT NULL CONSTRAINT DF_ClientOverdueAuthorization_UsedAmount DEFAULT 0,
+    Note             NVARCHAR(500) NULL,
+    GrantedBy        INT NOT NULL CONSTRAINT FK_ClientOverdueAuthorization_GrantedBy REFERENCES dbo.AspNetUsers(Id),
+    GrantedAtUtc     DATETIME2 NOT NULL,
+    RevokedAtUtc     DATETIME2 NULL,
+    RevokedBy        INT NULL CONSTRAINT FK_ClientOverdueAuthorization_RevokedBy REFERENCES dbo.AspNetUsers(Id),
+    RevokeNote       NVARCHAR(500) NULL,
+    IsActive         BIT NOT NULL CONSTRAINT DF_ClientOverdueAuthorization_IsActive DEFAULT 1,
+    CONSTRAINT CK_ClientOverdueAuthorization_Amounts CHECK (MaxAmount > 0 AND MaxAmount <= 100000000 AND UsedAmount >= 0),
+    CONSTRAINT CK_ClientOverdueAuthorization_Revoked CHECK ((RevokedAtUtc IS NULL AND RevokedBy IS NULL) OR RevokedAtUtc IS NOT NULL)
+);
+GO
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'UX_ClientOverdueAuthorization_PublicId' AND object_id = OBJECT_ID('dbo.ClientOverdueAuthorization'))
+    CREATE UNIQUE INDEX UX_ClientOverdueAuthorization_PublicId ON dbo.ClientOverdueAuthorization(PublicId);
+GO
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'UX_ClientOverdueAuthorization_Open' AND object_id = OBJECT_ID('dbo.ClientOverdueAuthorization'))
+    EXEC(N'CREATE UNIQUE INDEX UX_ClientOverdueAuthorization_Open ON dbo.ClientOverdueAuthorization(TenantId, ClientId) WHERE RevokedAtUtc IS NULL AND IsActive = 1;');
+GO
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'IX_ClientOverdueAuthorization_Client' AND object_id = OBJECT_ID('dbo.ClientOverdueAuthorization'))
+    CREATE INDEX IX_ClientOverdueAuthorization_Client ON dbo.ClientOverdueAuthorization(TenantId, ClientId, GrantedAtUtc);
+GO
+IF OBJECT_ID(N'dbo.SalesOrderAuthRequest', N'U') IS NULL CREATE TABLE dbo.SalesOrderAuthRequest (
+    SalesOrderAuthRequestId INT IDENTITY(1,1) CONSTRAINT PK_SalesOrderAuthRequest PRIMARY KEY,
+    PublicId         UNIQUEIDENTIFIER NOT NULL CONSTRAINT DF_SalesOrderAuthRequest_PublicId DEFAULT NEWID(),
+    TenantId         INT NOT NULL CONSTRAINT FK_SalesOrderAuthRequest_Tenant REFERENCES dbo.Tenant(TenantId),
+    SalesOrderId     INT NOT NULL CONSTRAINT FK_SalesOrderAuthRequest_Order REFERENCES dbo.SalesOrder(SalesOrderId),
+    ClientId         INT NOT NULL CONSTRAINT FK_SalesOrderAuthRequest_Client REFERENCES dbo.Client(ClientId),
+    Kind             NVARCHAR(20) NOT NULL CONSTRAINT DF_SalesOrderAuthRequest_Kind DEFAULT N'OVERDUE',
+    Status           NVARCHAR(20) NOT NULL CONSTRAINT DF_SalesOrderAuthRequest_Status DEFAULT N'PENDING',
+    RequestedBy      INT NOT NULL CONSTRAINT FK_SalesOrderAuthRequest_RequestedBy REFERENCES dbo.AspNetUsers(Id),
+    RequestedAtUtc   DATETIME2 NOT NULL,
+    RequestNote      NVARCHAR(500) NULL,
+    OverdueAmount    DECIMAL(18,2) NOT NULL CONSTRAINT DF_SalesOrderAuthRequest_OverdueAmount DEFAULT 0,
+    OldestDaysOverdue INT NULL,
+    OrderTotal       DECIMAL(18,2) NOT NULL CONSTRAINT DF_SalesOrderAuthRequest_OrderTotal DEFAULT 0,
+    ExpiresAtUtc     DATETIME2 NOT NULL,
+    DecidedBy        INT NULL CONSTRAINT FK_SalesOrderAuthRequest_DecidedBy REFERENCES dbo.AspNetUsers(Id),
+    DecidedAtUtc     DATETIME2 NULL,
+    DecisionNote     NVARCHAR(500) NULL,
+    ClientAuthorizationId INT NULL CONSTRAINT FK_SalesOrderAuthRequest_ClientAuthorization REFERENCES dbo.ClientOverdueAuthorization(ClientOverdueAuthorizationId),
+    CONSTRAINT CK_SalesOrderAuthRequest_Kind CHECK (Kind IN (N'OVERDUE')),
+    CONSTRAINT CK_SalesOrderAuthRequest_Status CHECK (Status IN (N'PENDING', N'APPROVED', N'REJECTED', N'EXPIRED', N'WITHDRAWN')),
+    CONSTRAINT CK_SalesOrderAuthRequest_Decided CHECK ((Status = N'PENDING' AND DecidedAtUtc IS NULL) OR (Status <> N'PENDING' AND DecidedAtUtc IS NOT NULL)),
+    CONSTRAINT CK_SalesOrderAuthRequest_Amounts CHECK (OverdueAmount >= 0 AND OrderTotal >= 0)
+);
+GO
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'UX_SalesOrderAuthRequest_PublicId' AND object_id = OBJECT_ID('dbo.SalesOrderAuthRequest'))
+    CREATE UNIQUE INDEX UX_SalesOrderAuthRequest_PublicId ON dbo.SalesOrderAuthRequest(PublicId);
+GO
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'UX_SalesOrderAuthRequest_Pending' AND object_id = OBJECT_ID('dbo.SalesOrderAuthRequest'))
+    EXEC(N'CREATE UNIQUE INDEX UX_SalesOrderAuthRequest_Pending ON dbo.SalesOrderAuthRequest(SalesOrderId) WHERE Status = N''PENDING'';');
+GO
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'IX_SalesOrderAuthRequest_Status' AND object_id = OBJECT_ID('dbo.SalesOrderAuthRequest'))
+    CREATE INDEX IX_SalesOrderAuthRequest_Status ON dbo.SalesOrderAuthRequest(TenantId, Status, ExpiresAtUtc) INCLUDE (SalesOrderId, ClientId, RequestedBy);
+GO
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'IX_SalesOrderAuthRequest_RequestedBy' AND object_id = OBJECT_ID('dbo.SalesOrderAuthRequest'))
+    CREATE INDEX IX_SalesOrderAuthRequest_RequestedBy ON dbo.SalesOrderAuthRequest(TenantId, RequestedBy, RequestedAtUtc);
+GO
+IF OBJECT_ID(N'dbo.UserOverdueAuthLimit', N'U') IS NULL CREATE TABLE dbo.UserOverdueAuthLimit (
+    UserOverdueAuthLimitId INT IDENTITY(1,1) CONSTRAINT PK_UserOverdueAuthLimit PRIMARY KEY,
+    TenantId         INT NOT NULL CONSTRAINT FK_UserOverdueAuthLimit_Tenant REFERENCES dbo.Tenant(TenantId),
+    UserId           INT NOT NULL CONSTRAINT FK_UserOverdueAuthLimit_User REFERENCES dbo.AspNetUsers(Id),
+    MaxAmount        DECIMAL(18,2) NOT NULL,
+    UpdatedBy        INT NULL CONSTRAINT FK_UserOverdueAuthLimit_UpdatedBy REFERENCES dbo.AspNetUsers(Id),
+    UpdatedAtUtc     DATETIME2 NOT NULL,
+    IsActive         BIT NOT NULL CONSTRAINT DF_UserOverdueAuthLimit_IsActive DEFAULT 1,
+    CONSTRAINT CK_UserOverdueAuthLimit_Amount CHECK (MaxAmount > 0 AND MaxAmount <= 100000000)
+);
+GO
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'UX_UserOverdueAuthLimit_User' AND object_id = OBJECT_ID('dbo.UserOverdueAuthLimit'))
+    CREATE UNIQUE INDEX UX_UserOverdueAuthLimit_User ON dbo.UserOverdueAuthLimit(TenantId, UserId);
+GO
+MERGE dbo.LookupCode AS t
+USING (VALUES
+    (N'SALES_AUTH', N'{"es":"Autorización de ventas con vencido (solicitudes, promesas de pago y topes)","en":"Overdue sales authorization (requests, payment promises and limits)"}', 205)
+) AS s (Code, LabelJson, Srt)
+ON t.Entity = N'EntityType' AND t.InternalCode = s.Code
+WHEN NOT MATCHED THEN
+    INSERT (Entity, InternalCode, LabelJson, SortOrder, IsSystem, IsActive)
+    VALUES (N'EntityType', s.Code, s.LabelJson, s.Srt, 1, 1);
+GO

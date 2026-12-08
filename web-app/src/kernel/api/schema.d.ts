@@ -6411,6 +6411,186 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/clients/{publicId}/overdue-authorizations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    publicId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ClientOverdueAuthorizationsDto"];
+                        "application/json": components["schemas"]["ClientOverdueAuthorizationsDto"];
+                        "text/json": components["schemas"]["ClientOverdueAuthorizationsDto"];
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    publicId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["ClientOverdueAuthorizationCreateRequest"];
+                    "text/json": components["schemas"]["ClientOverdueAuthorizationCreateRequest"];
+                    "application/*+json": components["schemas"]["ClientOverdueAuthorizationCreateRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ClientOverdueAuthorizationDto"];
+                        "application/json": components["schemas"]["ClientOverdueAuthorizationDto"];
+                        "text/json": components["schemas"]["ClientOverdueAuthorizationDto"];
+                    };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Unprocessable Content */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/clients/{publicId}/overdue-authorizations/{authorizationId}/revoke": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    publicId: string;
+                    authorizationId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["SalesAuthDecisionRequest"];
+                    "text/json": components["schemas"]["SalesAuthDecisionRequest"];
+                    "application/*+json": components["schemas"]["SalesAuthDecisionRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ClientOverdueAuthorizationDto"];
+                        "application/json": components["schemas"]["ClientOverdueAuthorizationDto"];
+                        "text/json": components["schemas"]["ClientOverdueAuthorizationDto"];
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/clients/{publicId}/receivable": {
         parameters: {
             query?: never;
@@ -36790,6 +36970,444 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/sales-orders/{publicId}/request-authorization": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    publicId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["SalesAuthRequestCreateRequest"];
+                    "text/json": components["schemas"]["SalesAuthRequestCreateRequest"];
+                    "application/*+json": components["schemas"]["SalesAuthRequestCreateRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["SalesAuthRequestListItemDto"];
+                        "application/json": components["schemas"]["SalesAuthRequestListItemDto"];
+                        "text/json": components["schemas"]["SalesAuthRequestListItemDto"];
+                    };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sales-orders/{publicId}/request-authorization/withdraw": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    publicId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["SalesAuthDecisionRequest"];
+                    "text/json": components["schemas"]["SalesAuthDecisionRequest"];
+                    "application/*+json": components["schemas"]["SalesAuthDecisionRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["SalesAuthRequestListItemDto"];
+                        "application/json": components["schemas"]["SalesAuthRequestListItemDto"];
+                        "text/json": components["schemas"]["SalesAuthRequestListItemDto"];
+                    };
+                };
+                /** @description Forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sales-orders/authorizations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: {
+                    status?: string;
+                    mine?: boolean;
+                    q?: string;
+                    skip?: number;
+                    take?: number;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["SalesAuthQueueDto"];
+                        "application/json": components["schemas"]["SalesAuthQueueDto"];
+                        "text/json": components["schemas"]["SalesAuthQueueDto"];
+                    };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sales-orders/authorizations/{requestId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    requestId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["SalesAuthRequestDto"];
+                        "application/json": components["schemas"]["SalesAuthRequestDto"];
+                        "text/json": components["schemas"]["SalesAuthRequestDto"];
+                    };
+                };
+                /** @description Forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sales-orders/authorizations/{requestId}/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    requestId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["SalesAuthApproveRequest"];
+                    "text/json": components["schemas"]["SalesAuthApproveRequest"];
+                    "application/*+json": components["schemas"]["SalesAuthApproveRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["SalesAuthApproveResultDto"];
+                        "application/json": components["schemas"]["SalesAuthApproveResultDto"];
+                        "text/json": components["schemas"]["SalesAuthApproveResultDto"];
+                    };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Unprocessable Content */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sales-orders/authorizations/{requestId}/reject": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    requestId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["SalesAuthDecisionRequest"];
+                    "text/json": components["schemas"]["SalesAuthDecisionRequest"];
+                    "application/*+json": components["schemas"]["SalesAuthDecisionRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["SalesAuthRequestListItemDto"];
+                        "application/json": components["schemas"]["SalesAuthRequestListItemDto"];
+                        "text/json": components["schemas"]["SalesAuthRequestListItemDto"];
+                    };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/sales-orders/catalog": {
         parameters: {
             query?: never;
@@ -45226,6 +45844,137 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/users/{userId}/overdue-auth-limit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    userId: number;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["UserOverdueAuthLimitDto"];
+                        "application/json": components["schemas"]["UserOverdueAuthLimitDto"];
+                        "text/json": components["schemas"]["UserOverdueAuthLimitDto"];
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+            };
+        };
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    userId: number;
+                };
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["UserOverdueAuthLimitRequest"];
+                    "text/json": components["schemas"]["UserOverdueAuthLimitRequest"];
+                    "application/*+json": components["schemas"]["UserOverdueAuthLimitRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["UserOverdueAuthLimitDto"];
+                        "application/json": components["schemas"]["UserOverdueAuthLimitDto"];
+                        "text/json": components["schemas"]["UserOverdueAuthLimitDto"];
+                    };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    userId: number;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description No Content */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/users/{id}/pin": {
         parameters: {
             query?: never;
@@ -50482,6 +51231,49 @@ export interface components {
             invoiceNumberFormat?: string | null;
             packageNumberFormat?: string | null;
         };
+        ClientOverdueAuthorizationCreateRequest: {
+            /** Format: date */
+            validUntil?: string | null;
+            /** Format: double */
+            maxAmount?: number | null;
+            note?: string | null;
+        };
+        ClientOverdueAuthorizationDto: {
+            /** Format: uuid */
+            publicId?: string;
+            /** Format: uuid */
+            clientPublicId?: string;
+            clientName?: string | null;
+            /** Format: date */
+            validUntil?: string;
+            /** Format: double */
+            maxAmount?: number;
+            /** Format: double */
+            usedAmount?: number;
+            /** Format: double */
+            remaining?: number;
+            status?: string | null;
+            isCurrent?: boolean;
+            note?: string | null;
+            /** Format: int32 */
+            grantedByUserId?: number;
+            grantedByName?: string | null;
+            /** Format: date-time */
+            grantedAtUtc?: string;
+            /** Format: date-time */
+            revokedAtUtc?: string | null;
+            /** Format: int32 */
+            revokedByUserId?: number | null;
+            revokedByName?: string | null;
+            revokeNote?: string | null;
+        };
+        ClientOverdueAuthorizationsDto: {
+            current?: components["schemas"]["ClientOverdueAuthorizationDto"];
+            items?: components["schemas"]["ClientOverdueAuthorizationDto"][] | null;
+            /** Format: double */
+            myLimit?: number | null;
+            canGrant?: boolean;
+        };
         ClientPersonDto: {
             /** Format: int32 */
             personId?: number;
@@ -50560,6 +51352,9 @@ export interface components {
             invoices?: components["schemas"]["ArClientInvoiceDto"][] | null;
             creditItems?: components["schemas"]["ArClientCreditDto"][] | null;
             pending?: components["schemas"]["ArPendingInvoiceDto"][] | null;
+            activeAuthorization?: components["schemas"]["ClientOverdueAuthorizationDto"];
+            /** Format: double */
+            myLimit?: number | null;
         };
         ClientRejectRequest: {
             comment?: string | null;
@@ -60323,6 +61118,86 @@ export interface components {
             repsWithoutUser?: number;
             quotaBy?: string | null;
         };
+        SalesAuthApproveRequest: {
+            note?: string | null;
+            grantClient?: components["schemas"]["ClientOverdueAuthorizationCreateRequest"];
+            allowBackorder?: boolean | null;
+            overrideCredit?: boolean | null;
+        };
+        SalesAuthApproveResultDto: {
+            request?: components["schemas"]["SalesAuthRequestListItemDto"];
+            order?: components["schemas"]["SalesOrderDto"];
+            authorization?: components["schemas"]["ClientOverdueAuthorizationDto"];
+        };
+        SalesAuthDecisionRequest: {
+            note?: string | null;
+        };
+        SalesAuthQueueDto: {
+            items?: components["schemas"]["SalesAuthRequestListItemDto"][] | null;
+            /** Format: int32 */
+            total?: number;
+            /** Format: int32 */
+            skip?: number;
+            /** Format: int32 */
+            take?: number;
+            /** Format: double */
+            myLimit?: number | null;
+            canAuthorize?: boolean;
+        };
+        SalesAuthRequestCreateRequest: {
+            note?: string | null;
+        };
+        SalesAuthRequestDto: {
+            request?: components["schemas"]["SalesAuthRequestListItemDto"];
+            receivable?: components["schemas"]["ClientReceivableDto"];
+            /** Format: double */
+            creditLimit?: number | null;
+            /** Format: double */
+            currentOrderTotal?: number;
+            activeAuthorization?: components["schemas"]["ClientOverdueAuthorizationDto"];
+            /** Format: double */
+            myLimit?: number | null;
+        };
+        SalesAuthRequestListItemDto: {
+            /** Format: uuid */
+            publicId?: string;
+            kind?: string | null;
+            status?: string | null;
+            /** Format: uuid */
+            orderPublicId?: string;
+            orderNumber?: string | null;
+            orderStatus?: string | null;
+            /** Format: uuid */
+            clientPublicId?: string;
+            clientCode?: string | null;
+            clientName?: string | null;
+            /** Format: double */
+            orderTotal?: number;
+            /** Format: double */
+            overdueAmount?: number;
+            /** Format: int32 */
+            oldestDaysOverdue?: number | null;
+            requestNote?: string | null;
+            /** Format: int32 */
+            requestedByUserId?: number;
+            requestedByName?: string | null;
+            /** Format: date-time */
+            requestedAtUtc?: string;
+            /** Format: date-time */
+            expiresAtUtc?: string;
+            /** Format: int32 */
+            decidedByUserId?: number | null;
+            decidedByName?: string | null;
+            /** Format: date-time */
+            decidedAtUtc?: string | null;
+            decisionNote?: string | null;
+            /** Format: uuid */
+            clientAuthorizationPublicId?: string | null;
+            isMine?: boolean;
+            canAuthorize?: boolean;
+            requiresHigherLimit?: boolean;
+            canWithdraw?: boolean;
+        };
         SalesAvailabilityDto: {
             lines?: components["schemas"]["SalesAvailabilityLineDto"][] | null;
             hasShortage?: boolean;
@@ -61309,6 +62184,25 @@ export interface components {
             allowBackorder?: boolean | null;
             overrideCredit?: boolean | null;
         };
+        SalesOrderAuthStateDto: {
+            /** Format: uuid */
+            publicId?: string;
+            status?: string | null;
+            /** Format: date-time */
+            requestedAtUtc?: string;
+            /** Format: date-time */
+            expiresAtUtc?: string;
+            /** Format: int32 */
+            requestedByUserId?: number;
+            requestedByName?: string | null;
+            requestNote?: string | null;
+            /** Format: double */
+            orderTotal?: number;
+            /** Format: date-time */
+            decidedAtUtc?: string | null;
+            decidedByName?: string | null;
+            decisionNote?: string | null;
+        };
         SalesOrderCancelRequest: {
             comment?: string | null;
         };
@@ -61513,6 +62407,8 @@ export interface components {
             changeCount?: number;
             rowVersion?: string | null;
             overdue?: components["schemas"]["SalesOverdueDto"];
+            awaitingAuthorization?: boolean;
+            authorization?: components["schemas"]["SalesOrderAuthStateDto"];
         };
         SalesOrderEditOptionsDto: {
             /** Format: uuid */
@@ -61694,6 +62590,7 @@ export interface components {
             chainPublicId?: string | null;
             isAddition?: boolean;
             hasPendingChange?: boolean;
+            awaitingAuthorization?: boolean;
         };
         SalesOrderListItemDtoPagedResult: {
             items?: components["schemas"]["SalesOrderListItemDto"][] | null;
@@ -61778,6 +62675,12 @@ export interface components {
             overridden?: boolean;
             /** Format: date */
             cutoffDate?: string | null;
+            coveredByAuthorization?: boolean;
+            /** Format: uuid */
+            authorizationPublicId?: string | null;
+            canRequestAuthorization?: boolean;
+            /** Format: uuid */
+            pendingRequestId?: string | null;
         };
         SalesPersonRowDto: {
             personKey?: string | null;
@@ -64300,6 +65203,8 @@ export interface components {
             overdueMinAmount?: number;
             /** Format: int32 */
             overdueMaxStaleDays?: number;
+            /** Format: int32 */
+            authRequestExpiryHours?: number;
         };
         TenantSettingsUpdateRequest: {
             name?: string | null;
@@ -64377,6 +65282,8 @@ export interface components {
             overdueMinAmount?: number | null;
             /** Format: int32 */
             overdueMaxStaleDays?: number | null;
+            /** Format: int32 */
+            authRequestExpiryHours?: number | null;
         };
         TenantSummaryDto: {
             /** Format: int32 */
@@ -64820,6 +65727,22 @@ export interface components {
             skip?: number;
             /** Format: int32 */
             take?: number;
+        };
+        UserOverdueAuthLimitDto: {
+            /** Format: int32 */
+            userId?: number;
+            hasLimit?: boolean;
+            /** Format: double */
+            maxAmount?: number | null;
+            /** Format: int32 */
+            updatedByUserId?: number | null;
+            updatedByName?: string | null;
+            /** Format: date-time */
+            updatedAtUtc?: string | null;
+        };
+        UserOverdueAuthLimitRequest: {
+            /** Format: double */
+            maxAmount?: number | null;
         };
         UserPreferenceDto: {
             key?: string | null;

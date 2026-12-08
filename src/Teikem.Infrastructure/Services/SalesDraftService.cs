@@ -139,6 +139,7 @@ public sealed class SalesDraftService(TeikemDbContext db, ITenantContext tenant,
     {
         var row = await db.Set<SalesOrder>().AsNoTracking().Where(o => o.PublicId == publicId).Select(o => new { o.SalesOrderId, o.StatusCodeId }).FirstOrDefaultAsync(ct) ?? throw NotFound();
         if (await StatusCodeAsync(row.StatusCodeId, ct) != SalesOrderStatuses.Draft) throw new StatusRuleException(SalesRules.OnlyDraftEditable);
+        await SalesAuthQueries.EnsureNotAwaitingAsync(db, row.SalesOrderId, ct);   // Lote 258: esperando autorización por vencido no se edita (409)
         return row.SalesOrderId;
     }
 
@@ -148,6 +149,7 @@ public sealed class SalesDraftService(TeikemDbContext db, ITenantContext tenant,
         {
             var order = await db.Set<SalesOrder>().AsTracking().FirstOrDefaultAsync(o => o.PublicId == publicId, ct2) ?? throw NotFound();
             if (await StatusCodeAsync(order.StatusCodeId, ct2) != SalesOrderStatuses.Draft) throw new StatusRuleException(SalesRules.OnlyDraftEditable);
+            await SalesAuthQueries.EnsureNotAwaitingAsync(db, order.SalesOrderId, ct2);   // Lote 258
             change(order);
             await db.SaveGuardedAsync(SalesRules.Concurrency, ct2);
         }, ct);

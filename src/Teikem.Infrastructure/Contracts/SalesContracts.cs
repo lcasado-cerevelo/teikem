@@ -59,7 +59,11 @@ public sealed record SalesOrderListItemDto(Guid PublicId, string Number, string 
     // Lote 245: cadena ACTUAL del cliente (en vivo, sin copia en la orden; null = «Sin cadena»)
     string? ChainName = null, Guid? ChainPublicId = null,
     // Lote 249: la orden es una ADICIÓN (orden interna que complementa otra) y tiene una modificación esperando la segunda aprobación. LineCount no cuenta las quitadas.
-    bool IsAddition = false, bool HasPendingChange = false);
+    bool IsAddition = false, bool HasPendingChange = false)
+{
+    /// <summary>Lote 258: la orden espera autorización por facturas vencidas (chip «Pendiente de autorización»).</summary>
+    public bool AwaitingAuthorization { get; init; }
+}
 
 public sealed record SalesOrderDto(Guid PublicId, string Number, string Status, string StatusLabel, string StatusColor, Guid ClientPublicId, string ClientName,
     Guid? ConsigneePublicId, string? ConsigneeName, Guid WarehousePublicId, string WarehouseName, DateOnly RequestedDate, DateOnly? RequiredDate, string? Notes,
@@ -79,6 +83,12 @@ public sealed record SalesOrderDto(Guid PublicId, string Number, string Status, 
     /// sin aviso. Va como propiedad (no en el constructor) para no mover el orden de los campos de antes.
     /// </summary>
     public SalesOverdueDto? Overdue { get; init; }
+
+    /// <summary>Lote 258: la orden espera autorización por facturas vencidas (solicitud PENDING): sigue en borrador, bloqueada para editar y sin reservar.</summary>
+    public bool AwaitingAuthorization { get; init; }
+
+    /// <summary>Lote 258: la solicitud de autorización más reciente de la orden (cualquier estado; null = nunca se pidió).</summary>
+    public SalesOrderAuthStateDto? Authorization { get; init; }
 }
 
 /// <summary>Lote 249 — una orden interna de adición de la orden: su número, su estatus (con etiqueta) y su total con el envío.</summary>

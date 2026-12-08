@@ -48,15 +48,41 @@ public sealed record ArGuardEvaluation(ArGuardSettings Settings, string ClientMo
 /// </summary>
 public sealed class OverdueBlockedException : TeikemException
 {
-    public OverdueBlockedException(decimal overdue, int days) : base(R.OverdueMessage(overdue, days), 422, "overdue_blocked")
+    /// <remarks>
+    /// Lote 258: con <paramref name="extras"/> los errores agregan canRequestAuthorization («true» | «false»: se puede pedir autorización), pendingRequestId (la solicitud
+    /// pendiente de la orden), activeAuthorization (la promesa de pago vigente que no alcanza para esta orden) con activeAuthorizationValidUntil (AAAA-MM-DD) y
+    /// activeAuthorizationRemaining (lo que le queda). Los campos de antes (overdue, oldestDays) no cambian.
+    /// </remarks>
+    public OverdueBlockedException(decimal overdue, int days, OverdueBlockExtras? extras = null) : base(R.OverdueMessage(overdue, days), 422, "overdue_blocked")
     {
-        Errors = new Dictionary<string, string[]>
+        var inv = System.Globalization.CultureInfo.InvariantCulture;
+        var errors = new Dictionary<string, string[]>
         {
             ["overdue"] = [R.Money(overdue)],
-            ["oldestDays"] = [days.ToString(System.Globalization.CultureInfo.InvariantCulture)],
+            ["oldestDays"] = [days.ToString(inv)],
         };
+        if (extras is not null)
+        {
+            errors["canRequestAuthorization"] = [extras.CanRequestAuthorization ? "true" : "false"];
+            if (extras.PendingRequestId is Guid pending) errors["pendingRequestId"] = [pending.ToString()];
+            if (extras.ActiveAuthorizationId is Guid active)
+            {
+                errors["activeAuthorization"] = [active.ToString()];
+                if (extras.ActiveAuthorizationValidUntil is DateOnly until) errors["activeAuthorizationValidUntil"] = [until.ToString("yyyy-MM-dd", inv)];
+                if (extras.ActiveAuthorizationRemaining is decimal remaining) errors["activeAuthorizationRemaining"] = [R.Money(remaining)];
+            }
+        }
+        Errors = errors;
+        Extras = extras;
     }
+
+    /// <summary>Lote 258: lo que la pantalla necesita para ofrecer «Pedir autorización» (null en las llamadas de antes).</summary>
+    public OverdueBlockExtras? Extras { get; }
 }
+
+/// <summary>Lote 258 — lo que agrega el 422 overdue_blocked: si se puede pedir autorización, la solicitud pendiente y la promesa de pago vigente que no alcanza.</summary>
+public sealed record OverdueBlockExtras(bool CanRequestAuthorization, Guid? PendingRequestId = null, Guid? ActiveAuthorizationId = null,
+    DateOnly? ActiveAuthorizationValidUntil = null, decimal? ActiveAuthorizationRemaining = null);
 
 /// <summary>Lote 257 — 409 large_change: confirmar el reporte dejaría muchas facturas abiertas como cobradas o por confirmar; se exige confirmLargeChange = true.</summary>
 public sealed class ReceivableLargeChangeException : TeikemException

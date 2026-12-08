@@ -66,4 +66,6 @@ public static class JobKeys
     public const string IntercompanySync = "INTERCOMPANY_SYNC";
     /// <summary>Lote 248: avisa los documentos del cliente (y los precios especiales) por vencer o vencidos según los umbrales de la compañía.</summary>
     public const string DocumentExpiryScan = "DOCUMENT_EXPIRY_SCAN";
+    /// <summary>Lote 258: caduca las solicitudes de autorización de órdenes con vencido que nadie resolvió a tiempo (cada 15 minutos).</summary>
+    public const string SalesAuthExpiry = "SALES_AUTH_EXPIRY";
 }

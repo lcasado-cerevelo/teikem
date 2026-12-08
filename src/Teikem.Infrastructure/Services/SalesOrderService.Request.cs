@@ -51,15 +51,20 @@ public sealed partial class SalesOrderService
         }).ToList();
         var (_, credit) = await EvaluateCreditAsync(order, ct);
         var overdue = order.ParentSalesOrderId is null
-            ? (await ReceivableQueries.EvaluateAsync(db, clock.Today, order.TenantId, order.ClientId, full: false, ct)).ToSalesDto()
-            : null;   // Lote 257: el vencido del cliente (la adición de una orden ya solicitada no se detiene)
+            ? await DecorateOverdueAsync(order, (await ReceivableQueries.EvaluateAsync(db, clock.Today, order.TenantId, order.ClientId, full: false, ct)).ToSalesDto(), ct)
+            : null;   // Lote 257: el vencido del cliente (la adición de una orden ya solicitada no se detiene); Lote 258: la promesa de pago y la solicitud pendiente
         return new SalesAvailabilityDto(lines, lines.Any(l => l.Shortage > 0m), credit, overdue);
     }
 
     // ---------------------------------------------------------------- solicitar
 
     /// <param name="submittedWithAuth">Lote 223: cómo se reautenticó el vendedor (BIOMETRIC / PASSWORD) cuando la solicitud viene de «Enviar pedido»; null = solicitar de siempre.</param>
-    public async Task<SalesOrderDto> RequestAsync(Guid publicId, SalesOrderRequestRequest? req, CancellationToken ct, string? submittedWithAuth = null)
+    /// <param name="approval">
+    /// Lote 258: la orden se solicita porque alguien AUTORIZÓ su solicitud de autorización por vencido: el bloqueo no la detiene (el permiso y el tope ya los revisó
+    /// el servicio de autorizaciones), el historial dice «Vencido autorizado por … (solicitado por …)» y la marca de la solicitud (APPROVED), la promesa de pago y el
+    /// aviso al vendedor se escriben DENTRO de la transacción de solicitar: si falta inventario o el crédito no alcanza, no se escribe nada y la solicitud sigue pendiente.
+    /// </param>
+    public async Task<SalesOrderDto> RequestAsync(Guid publicId, SalesOrderRequestRequest? req, CancellationToken ct, string? submittedWithAuth = null, SalesAuthApproval? approval = null)
     {
         req ??= new SalesOrderRequestRequest();
         var allowBackorder = req.AllowBackorder == true;
@@ -76,6 +81,17 @@ public sealed partial class SalesOrderService
         // Lote 249: la orden interna de adición no lleva firma del cliente (la autorización queda en la modificación de la orden madre)
         if (peek.ParentSalesOrderId is null && SalesOrderExtraRules.MissingRequiredSignature(client.RequireOrderSignature, peek.AuthorizedByName, peek.SignatureFileId))
             throw new Exceptions.ValidationException("signature", SalesOrderExtraRules.SignatureRequired);
+
+        // Lote 258: con una solicitud de autorización pendiente la orden no se solicita por aquí (la solicita sola quien la autorice): si el cliente sigue bloqueado,
+        // el 422 de siempre con la solicitud pendiente (pendingRequestId); si no, 409 (hay que retirar la solicitud)
+        var pendingAuth = approval is null && peek.ParentSalesOrderId is null ? await SalesAuthQueries.PendingAsync(db, peek.SalesOrderId, ct) : null;
+        if (pendingAuth is not null)
+        {
+            var e = await ReceivableQueries.EvaluateAsync(db, clock.Today, peek.TenantId, peek.ClientId, full: false, ct);
+            if (e.Decision == ArCodes.DecisionBlock && req.OverrideOverdue != true)
+                throw new OverdueBlockedException(e.OverdueCounted, e.OldestDays ?? 0, new OverdueBlockExtras(false, pendingAuth.PublicId));
+            throw new ConflictException(SalesAuthRules.LockedMessage);
+        }
 
         // crédito: excedido = 409 con el aviso; con OverrideCredit y el permiso se autoriza y queda en el historial y en la bitácora de seguridad
         var (check, _) = await EvaluateCreditAsync(peek, ct);
@@ -95,28 +111,63 @@ public sealed partial class SalesOrderService
         // Lote 257: facturas vencidas del cliente (foto del último reporte de QuickBooks confirmado). BLOCK = 422 overdue_blocked salvo OverrideOverdue con
         // orders.overdue_override (comentario en el historial y evento de seguridad, como el crédito); WARN = la respuesta trae el aviso y la orden sigue. La orden interna
         // de adición (Lote 249) no se detiene: es parte de una orden ya solicitada.
+        // Lote 258: una promesa de pago vigente que cubre la orden hace que el bloqueo no aplique (no se compara con ningún tope: consume la promesa); autorizar con
+        // overrideOverdue compara el TOTAL de la orden con el tope de quien autoriza; sin autorizar, el 422 dice si se puede pedir autorización y la promesa que no alcanza.
         ArGuardEvaluation? overdueEval = null;
         var overdueOverridden = false;
+        var overdueApproved = false;
+        ClientOverdueAuthorization? coveringPromise = null;
+        var orderTotal = TotalForAuthorization(peek);
         if (peek.ParentSalesOrderId is null)
         {
             overdueEval = await ReceivableQueries.EvaluateAsync(db, clock.Today, peek.TenantId, peek.ClientId, full: false, ct);
             if (overdueEval.Decision == ArCodes.DecisionBlock)
             {
-                if (req.OverrideOverdue != true) throw new OverdueBlockedException(overdueEval.OverdueCounted, overdueEval.OldestDays ?? 0);
-                await permissions.EnsureAsync(PermissionCatalog.OrdersOverdueOverride, ct);
-                overdueOverridden = true;
+                if (approval is not null) overdueApproved = true;
+                else
+                {
+                    var promise = await SalesAuthQueries.CurrentPromiseAsync(db, peek.ClientId, clock.Today, ct);
+                    if (promise is not null && SalesAuthRules.Covers(promise.IsActive, promise.RevokedAtUtc, promise.ValidUntil, promise.MaxAmount, promise.UsedAmount, clock.Today, orderTotal))
+                        coveringPromise = promise;
+                    else
+                    {
+                        if (req.OverrideOverdue != true)
+                            throw new OverdueBlockedException(overdueEval.OverdueCounted, overdueEval.OldestDays ?? 0, new OverdueBlockExtras(true, null, promise?.PublicId,
+                                promise?.ValidUntil, promise is null ? null : SalesAuthRules.Remaining(promise.MaxAmount, promise.UsedAmount)));
+                        await permissions.EnsureAsync(PermissionCatalog.OrdersOverdueOverride, ct);
+                        await SalesAuthQueries.EnsureWithinLimitAsync(db, tenant.UserId, OverdueLimitExceededException.KindOrder, orderTotal, ct);
+                        overdueOverridden = true;
+                    }
+                }
             }
         }
-        if (overridden || overdueOverridden)
+        if (overridden || overdueOverridden || overdueApproved || coveringPromise is not null)
         {
             // F4 (H2): plantillas estables (el historial las traduce al mostrarlas); con los dos, el del vencido va como nota del de crédito
             var approver = await CurrentUserNameAsync(ct);
-            if (overdueOverridden)
+            if (overdueOverridden || overdueApproved)
             {
                 var (due, days) = (ReceivableRules.Money(overdueEval!.OverdueCounted), (overdueEval.OldestDays ?? 0).ToString(CultureInfo.InvariantCulture));
+                if (overdueApproved)
+                {
+                    var requester = approval!.RequesterName;
+                    comment = comment is null
+                        ? string.Format(CultureInfo.InvariantCulture, SalesAuthRules.ApprovedCommentFormat, approver, requester, due, days)
+                        : string.Format(CultureInfo.InvariantCulture, SalesAuthRules.ApprovedCommentWithNoteFormat, approver, requester, due, days, comment);
+                }
+                else
+                    comment = comment is null
+                        ? string.Format(CultureInfo.InvariantCulture, ReceivableRules.OverrideCommentFormat, approver, due, days)
+                        : string.Format(CultureInfo.InvariantCulture, ReceivableRules.OverrideCommentWithNoteFormat, approver, due, days, comment);
+            }
+            else if (coveringPromise is not null)
+            {
+                var granter = (await SalesAuthQueries.UserNamesAsync(db, new[] { coveringPromise.GrantedBy }, ct)).GetValueOrDefault(coveringPromise.GrantedBy) ?? string.Empty;
+                var (until, used, max) = (SalesAuthRules.IsoDate(coveringPromise.ValidUntil), SalesAuthRules.Money(coveringPromise.UsedAmount + orderTotal),
+                    SalesAuthRules.Money(coveringPromise.MaxAmount));
                 comment = comment is null
-                    ? string.Format(CultureInfo.InvariantCulture, ReceivableRules.OverrideCommentFormat, approver, due, days)
-                    : string.Format(CultureInfo.InvariantCulture, ReceivableRules.OverrideCommentWithNoteFormat, approver, due, days, comment);
+                    ? string.Format(CultureInfo.InvariantCulture, SalesAuthRules.PromiseCommentFormat, granter, until, used, max)
+                    : string.Format(CultureInfo.InvariantCulture, SalesAuthRules.PromiseCommentWithNoteFormat, granter, until, used, max, comment);
             }
             if (overridden)
             {
@@ -159,12 +210,14 @@ public sealed partial class SalesOrderService
                     await RecalculateShippingAsync(order, ct2);   // Lote 222: el envío final, con la regla de hoy
                     order.AwaitingClientApproval = clientStatus == ClientStatuses.Prospect;   // Lote 222: se reserva, pero no se despacha hasta aprobar al cliente
                     if (submittedWithAuth is not null) order.SubmittedWithAuth = submittedWithAuth;   // Lote 223: la «firma» del vendedor al enviar el pedido
+                    if (coveringPromise is not null) await ConsumePromiseAsync(order, coveringPromise, orderTotal, overdueEval!, ct2);   // Lote 258
                     await FreezeSellerAsync(order, ct2);   // Lote 244: copia congelada de la ruta y el vendedor, antes de la transición y del aviso (que la lee)
                     var to = await statuses.TransitionAsync(SalesCodes.StatusDomain, SalesCodes.EntityType, order.SalesOrderId, order.StatusCodeId, SalesOrderStatuses.Requested, comment, ct2);
                     order.StatusCodeId = to.StatusCodeId;
                     order.RequestedAtUtc = DateTime.UtcNow;
                     await NotifyRequestedAsync(order, ct2);
                     if (order.IsUrgent) await NotifyUrgentAsync(order, ct2);   // Lote 222: el almacén se entera del pedido urgente
+                    if (approval is not null) await approval.OnRequestedAsync(order, ct2);   // Lote 258: la solicitud queda APPROVED en la misma transacción
                     await db.SaveGuardedAsync(SalesRules.Concurrency, ct2);
                 }, ct);
                 break;
@@ -183,9 +236,16 @@ public sealed partial class SalesOrderService
         if (overdueOverridden)
             await security.WriteAsync(SecurityEventTypes.RoleChange, SecurityOutcomes.Success, tenant.UserId, tenant.TenantId,
                 new { action = "overdue_override", salesOrder = publicId, overdue = overdueEval!.OverdueCounted, oldestDays = overdueEval.OldestDays }, ct);
+        if (coveringPromise is not null)
+            await security.WriteAsync(SecurityEventTypes.RoleChange, SecurityOutcomes.Success, tenant.UserId, tenant.TenantId,
+                new { action = "overdue_promise", salesOrder = publicId, authorization = coveringPromise.PublicId, amount = orderTotal }, ct);
         var result = await GetAsync(publicId, ct);
-        // Lote 257: el aviso de vencido (WARN, o BLOCK autorizado) viaja en la respuesta
-        return overdueEval is { Decision: not ArCodes.DecisionNone } ? result with { Overdue = overdueEval.ToSalesDto(overdueOverridden) } : result;
+        // Lote 257: el aviso de vencido (WARN, o BLOCK autorizado) viaja en la respuesta. Lote 258: la orden que pasó por una promesa de pago va como WARN cubierta
+        if (overdueEval is not { Decision: not ArCodes.DecisionNone }) return result;
+        var overdueDto = overdueEval.ToSalesDto(overdueOverridden || overdueApproved);
+        if (coveringPromise is not null)
+            overdueDto = overdueDto with { Decision = ArCodes.DecisionWarn, CoveredByAuthorization = true, AuthorizationPublicId = coveringPromise.PublicId };
+        return result with { Overdue = overdueDto };
     }
 
     // ---------------------------------------------------------------- cancelar (borrador o solicitada sin despachar)
@@ -216,6 +276,7 @@ public sealed partial class SalesOrderService
             var to = await statuses.TransitionAsync(SalesCodes.StatusDomain, SalesCodes.EntityType, order.SalesOrderId, order.StatusCodeId, SalesOrderStatuses.Cancelled, comment, ct2);
             order.StatusCodeId = to.StatusCodeId;
             await WithdrawPendingOnCancelAsync(order, ct2);   // Lote 249
+            await WithdrawAuthOnCancelAsync(order, ct2);   // Lote 258: la solicitud de autorización pendiente queda RETIRADA
             await NotifyOrderAsync(SalesEventCodes.OrderCancelled, order, new Dictionary<string, string?> { ["reason"] = string.IsNullOrWhiteSpace(comment) ? string.Empty : comment.Trim() }, null, ct2);
             await db.SaveGuardedAsync(SalesRules.Concurrency, ct2);
         }, ct);
@@ -236,6 +297,9 @@ public sealed partial class SalesOrderService
             var order = await db.Set<SalesOrder>().AsTracking().Include(o => o.Lines).FirstOrDefaultAsync(o => o.PublicId == publicId, ct2) ?? throw NotFound();
             var code = (await StatusMapAsync(ct2))[order.StatusCodeId].Code;
             if (code != SalesOrderStatuses.Draft || order.Lines.Count > 0) throw new ConflictException(SalesRules.OnlyEmptyDraftDeletable);
+            // Lote 258: una orden con historial de autorización por vencido no se borra (se cancela): la solicitud la referencia
+            if (await db.Set<SalesOrderAuthRequest>().AsNoTracking().AnyAsync(r => r.SalesOrderId == order.SalesOrderId, ct2))
+                throw new ConflictException(SalesAuthRules.HasAuthHistoryMessage);
             var history = await db.EntityStatusHistories.Where(h => h.EntityId == order.SalesOrderId && h.EntityType!.InternalCode == SalesCodes.EntityType).ToListAsync(ct2);
             db.EntityStatusHistories.RemoveRange(history);
             db.Set<SalesOrder>().Remove(order);

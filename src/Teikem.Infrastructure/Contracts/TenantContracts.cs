@@ -54,7 +54,7 @@ public sealed record TenantSettingsDto(
     /// <summary>Lote 257: días de gracia después del vencimiento para términos con días (5 por omisión; 0 a 365).</summary>
     public int OverdueGraceDays { get; init; } = 5;
 
-    /// <summary>Lote 257: días de gracia para términos inmediatos (COD, CHEQUE, CASH, ACH, CONSIGNMENT; 30 por omisión; 0 a 365).</summary>
+    /// <summary>Lote 257: días de gracia para términos inmediatos (COD, CHEQUE, CASH, ACH; consignación vence a 90 días; 30 por omisión; 0 a 365).</summary>
     public int OverdueGraceDaysImmediate { get; init; } = 30;
 
     /// <summary>Lote 257: monto vencido mínimo que cuenta (25.00 por omisión).</summary>
@@ -62,6 +62,9 @@ public sealed record TenantSettingsDto(
 
     /// <summary>Lote 257: días que puede tener de viejo el último reporte de cobros confirmado antes de dejar de bloquear (solo avisa; 7 por omisión; 1 a 365).</summary>
     public int OverdueMaxStaleDays { get; init; } = 7;
+
+    /// <summary>Lote 258: horas para que caduque una solicitud de autorización de una orden con vencido (48 por omisión; 1 a 720).</summary>
+    public int AuthRequestExpiryHours { get; init; } = 48;
 }
 
 /// <summary>2026-10-26: una dirección de la compañía (domicilio o postal); Country es el código ISO de 2 letras y CountryLabel su nombre en el idioma de la persona.</summary>
@@ -130,6 +133,9 @@ public sealed record TenantSettingsUpdateRequest(
 
     /// <summary>Lote 257: edad máxima del reporte de cobros en días (1 a 365); null = sin cambio.</summary>
     public int? OverdueMaxStaleDays { get; init; }
+
+    /// <summary>Lote 258: horas para que caduque una solicitud de autorización (1 a 720); null = sin cambio.</summary>
+    public int? AuthRequestExpiryHours { get; init; }
 }
 
 /// <summary>Juego de valores de región y formatos (los de una región en <see cref="TenantFormatOptionsDto"/>).</summary>

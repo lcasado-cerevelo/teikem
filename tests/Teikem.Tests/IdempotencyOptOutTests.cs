@@ -34,7 +34,8 @@ public class IdempotencyOptOutTests
         var classes = Controllers().Where(t => t.GetCustomAttribute<SkipIdempotencyAttribute>() is not null).Select(t => t.Name).OrderBy(x => x, StringComparer.Ordinal).ToArray();
         Assert.Equal(new[]
         {
-            "AuthController", "DeviceEnrollmentController", "DevicesController", "MeController", "PlatformController", "UserPinsController", "UsersController",
+            "AuthController", "DeviceEnrollmentController", "DevicesController", "MeController", "PlatformController", "UserOverdueAuthLimitController",   // Lote 258: tope de autorización (bajo /api/v1/users)
+            "UserPinsController", "UsersController",
         }, classes);
 
         var actions = Controllers().SelectMany(t => t.GetMethods(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly)
