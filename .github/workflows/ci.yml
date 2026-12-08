@@ -38,7 +38,7 @@ jobs:
         run: dotnet run --project src/Teikem.Api -c Release --no-build -- db-init
       - name: db-init de nuevo (idempotencia — rama 'ya existe' de DemoTenantSeeder, seeders por nombre, 0 permisos propagados)
         run: dotnet run --project src/Teikem.Api -c Release --no-build -- db-init
-      - name: db-update dos veces (idempotencia de la sección del Lote 244: la segunda no cambia nada)
+      - name: "db-update dos veces (idempotencia de la sección del Lote 244: la segunda no cambia nada)"
         run: |
           dotnet run --project src/Teikem.Api -c Release --no-build -- db-update
           dotnet run --project src/Teikem.Api -c Release --no-build -- db-update
