@@ -275,3 +275,44 @@ Quién y dónde: lo decide Luis (el servidor de TEST). **Todo en TEST (copia de 
 - Foto de la oferta OFERTA1 (paso manual en pantalla).
 - Probar el IIF dentro de QuickBooks Desktop (solo se revisó su estructura).
 - El aviso al correo de la oficina y de los avisos de autorización: sin correo por regla del proyecto.
+
+---
+
+## 10. Base final preparada (Teikem_Test_Simulacion)
+
+Encargo de Luis: una base ya preparada para restaurar y correr la simulación, más los scripts para repetirlo. Se partió de una **restauración limpia** del respaldo original de TEST (sin las órdenes ni facturas del ensayo de las secciones 1 a 9). El respaldo (`WITH COPY_ONLY, COMPRESSION, INIT`, 17.5 MB comprimido en zip) y todo lo que contiene datos reales vive en `simulacion-local/` (fuera de Git); aquí solo el resumen.
+
+### 10.1 Decisiones aplicadas
+| # | Decisión | Qué se hizo |
+|---|---|---|
+| 1 | Numeración de la factura | Formato `2025-####`, siguiente 6269 (el máximo real `2025-NNNN` en el reporte de facturas abiertas y en el historial de ventas es 6268). Solo la compañía 2, por el API de numeración. Comprobado en una copia: la primera factura nueva salió `2025-6269` |
+| 2 | Precio de lista = ítem | Lista general generada desde el campo `Price` de los ítems de inventario activos con precio > 0. Comprobación: 48 de 48 SKU de inventario del CSV coinciden con el precio del producto de Teikem; solo `101010` no existe (es de Depot); un producto con precio 0 no entra en la lista |
+| 3 | IVU por los ítems de impuesto | Mapeo tomado de los ítems de impuesto del CSV: `Out of State` 0 % = exento total; `Sales Tax Estatal` 10.5 % = sin componente municipal; `PR SALES TAX` 11.5 % = estatal + municipal. 549 exenciones totales y 123 parciales (solo estatal), cada una con certificado de prueba |
+| 4 | Representantes | Los 7 códigos de `Rep` tal cual, 701 clientes asignados. (Corregido después por Luis: rutas, personas y vendedores de ensayo **inventados**, ver 10.2) |
+| 5 | Existencias | Ajuste de inventario por el API sobre el almacén de Solutions (motivo `OTHER` con nota) hasta igualar `Quantity On Hand`: 48 de 48 coinciden; no hubo negativas ni vacías con producto en Teikem; 1 SKU del CSV no existe en Teikem (`101010`). Ningún producto fuera del CSV se tocó |
+| 6 | Marcas | El script `01-marcas` se corrigió para **solo llenar las vacías** (`01b`); las que Luis puso (ABELLE, YARDLEY, DEPOT) quedan |
+| 7 | SKU duplicados | `prep-datos.py` (copias del CSV): 4 `NECH 100x` → `NECH-100x` y `PD-23*36/15/10` → `PD-23-36/15/10`; en QuickBooks hay que renombrar esos ítems |
+| 8 | Cuentas por cobrar | Reporte de facturas abiertas importado y **confirmado** (420 externas, 35 créditos, 1 nombre sin emparejar) e historial de ventas importado (357 líneas); compañía en «Solo avisar» |
+| 9 | Permisos de roles | No se tocaron; la autorización por vencido se dio por persona (ver 10.2) y la línea SQL para dársela a todo el rol queda comentada en el README |
+| 11 | `db-update` | Con el binario actual, con respaldo previo; segunda corrida «al día» (idempotente) |
+
+### 10.2 Corrección de Luis: lo que no está en los datos se INVENTA (y se marca)
+Todo lo inventado está en `simulacion-local/DATOS-INVENTADOS.md` (fuera de Git). Resumen sin valores reales:
+- **Rutas** Norte, Sur, Este, Oeste, Metro y Cadenas; cada código `Rep` a una ruta y a un usuario `teikem+sim-<código>` con rol Ventas; titular por ruta (el segundo representante de Norte queda de apoyo).
+- **Cadenas** (5, por el prefijo del nombre de los clientes) con descuento inventado, cargado como precio especial de cadena; se quita en los productos que algún cliente de la cadena compró en el historial, porque gana siempre el precio más bajo y rompería la repetición exacta de las facturas. El prefijo de numeración por cadena **no** existe en la función de cadenas (no se hizo).
+- **Límites de crédito** por término de pago o 3 veces lo vendido del historial; 4 clientes de prueba con límite bajo. **SURI** inventado `SURI-######` para los clientes tributables.
+- **Certificados de exención**: PDF de prueba con número `SIM-EX-#####` y vigencias inventadas (≈ 10 % por vencer en unas semanas).
+- **Autorización por vencido**: permiso extra de esa persona (no del rol) al supervisor de ventas de ensayo con tope inventado; administrador sin tope; vendedor sin permiso. Compañía en «Solo avisar» y dos clientes reales con vencido alto con la excepción de cliente «Bloquear».
+- **Precios especiales por cliente** (Lote 247) con el precio que QuickBooks facturó, para los clientes de las 5 facturas de ensayo y los 15 de mayor venta.
+- **Consignación:** sin carga; los clientes con término Consignment hacen que la orden nazca en consignación (comprobado).
+- MFA apagado en la compañía solo para los usuarios de ensayo (se reactiva en Ajustes).
+
+### 10.3 Verificaciones
+- Conteos: 49 productos activos (48 + el kit OFERTA1), 711 clientes (704 + los 7 de prueba), 8 proveedores, 672 exenciones (100 % con documento), 701 clientes con representante y ruta, 81 clientes en cadenas, 24 listas (la general más precios especiales), 0 órdenes y 0 facturas.
+- IVU en una factura de cada tipo (copia desechable, mismo pedido): exento total 0 %; estatal 10.5 % exacto; PR SALES TAX 11.5 %. El precio salió el de la lista del ítem.
+- Réplica de las 5 facturas con los precios especiales cargados (copia desechable): **4 de 5 dan el subtotal al centavo** contra QuickBooks; la quinta sale 2.9 % más baja porque en QuickBooks un guante se facturó **más caro que la lista** y Teikem siempre cobra el precio más bajo (límite de diseño).
+- Crédito: pedido sobre el límite → 422. Vencido: bloqueo por cliente → 422; el supervisor autoriza; el vendedor 403.
+- Respaldo restaurado con otro nombre; el API arrancó sobre esa copia y los usuarios entraron.
+
+### 10.4 Límites
+No se probó QuickBooks (solo la estructura del IIF) ni las pantallas (todo por API); el `.ps1` no se probó en Windows; el reporte de cuentas por cobrar vale 7 días (después nadie se bloquea hasta importar uno nuevo).
