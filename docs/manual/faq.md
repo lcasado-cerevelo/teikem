@@ -14787,3 +14787,106 @@ Falta `sales.fieldtrack` (app) o `sales.analysis.view` (informe). Pídaselo al a
 **`El módulo 'SALES_ORDERS' no está habilitado para esta compañía.` (403 `module_disabled`) en la ruta del vendedor**
 <!-- kemi:staff -->
 La compañía no tiene encendido el módulo de órdenes de venta (o lo apagaron con la pantalla abierta). Se enciende en la administración de la compañía; si no puede, escríbale al equipo de Teikem.
+
+## Lote 257 — Cuentas por cobrar y morosidad
+Capítulo [69 — Cuentas por cobrar y morosidad](69-cuentas-por-cobrar-y-morosidad.md): importar el reporte «Facturas abiertas» de QuickBooks, el informe de Morosidad, el panel de la ficha del cliente y el aviso o bloqueo al hacer una orden de venta. Solo del personal.
+
+**¿De dónde salen los datos del informe de Morosidad y qué tan al día están?**
+<!-- kemi:staff -->
+Salen del último reporte «Facturas abiertas» de QuickBooks que alguien **confirmó** en Análisis de ventas › Morosidad › Importar reporte de QuickBooks. Teikem no se conecta a QuickBooks: guarda una foto de ese reporte. La fecha de la foto está siempre arriba («Cobros al …»). Lo cobrado después de esa fecha no aparece hasta el siguiente reporte.
+
+**¿Cómo saco el reporte «Facturas abiertas» de QuickBooks?**
+<!-- kemi:staff -->
+En QuickBooks Desktop: Reportes › Clientes y cuentas por cobrar › Facturas abiertas (en inglés, Reports › Customers & Receivables › Open Invoices), con **todas las fechas** y sin filtrar por cliente. Revise que traiga Número, Cliente, Fecha, Fecha de vencimiento y Saldo abierto, y expórtelo a CSV (Excel › Crear nueva hoja de trabajo › CSV). Escriba el día en que lo sacó: es la fecha de corte.
+
+**¿Por qué una factura que se cobró sigue saliendo vencida?**
+<!-- kemi:staff -->
+Casi siempre es una de estas: (1) se cobró **después** de la fecha de corte del último reporte («Cobros al …»): aparecerá cobrada cuando se importe el siguiente; (2) en QuickBooks el pago está **sin aplicar** a la factura: sale como crédito a favor del cliente y la factura sigue abierta; aplíquelo en QuickBooks y saque el reporte otra vez; (3) la importaron pero nadie la confirmó (la foto vigente es la última **confirmada**; una simulación no cambia nada).
+
+**¿Qué es «Por confirmar»?**
+<!-- kemi:staff -->
+Son facturas de Teikem que ya estaban en QuickBooks antes de la fecha de corte y **no salieron** en «Facturas abiertas»: pueden estar cobradas, anuladas en QuickBooks o nunca haberse importado allá. **Teikem no las marca cobradas solas.** En la simulación, quien importa marca la columna «Cobrada» de las que sabe que se cobraron; al confirmar solo esas pasan a «Cobrada según QuickBooks» y las demás siguen «Por confirmar» (lista en Morosidad › Pendientes).
+
+**¿Por qué no me deja solicitar la orden? «El cliente tiene {monto} vencido (la factura más vieja lleva {n} días).» (422 `overdue_blocked`)**
+<!-- kemi:staff -->
+La compañía (o la ficha de ese cliente) tiene el «Bloqueo por vencido» en «Bloquear» y el cliente debe facturas pasadas de sus días de crédito más la gracia. La orden queda en borrador y no se reserva nada. Qué hacer: (1) que el cliente se ponga al día y se importe un reporte nuevo; (2) que la solicite alguien con el permiso `orders.overdue_override` (le sale «Autorizar y solicitar»; queda «Vencido autorizado por …» en el historial); (3) si el dato es viejo o equivocado, revise en la ficha del cliente › Cuentas por cobrar qué facturas cuenta. El monto del mensaje va sin símbolo de moneda.
+
+**«Falta el permiso 'orders.overdue_override'.» (403)**
+<!-- kemi:staff -->
+Intentó autorizar una orden bloqueada por vencido sin tener el permiso «Autorizar órdenes de venta a clientes con facturas vencidas». Pídale a quien lo tiene (por omisión el administrador y quien autoriza el crédito) que la solicite, o que se lo den en Sistema › Roles y usuarios.
+
+**¿Por qué los clientes que pagan con cheque salen vencidos al día siguiente?**
+<!-- kemi:staff -->
+Porque cheque, ACH, efectivo y «pago al recoger» son términos **inmediatos**: la factura vence el día de la emisión, y en el informe se ve vencida desde el día siguiente. Pero eso **no bloquea** al cliente: los términos inmediatos tienen su propia **gracia de 30 días** (Ajustes › Operación › Ventas › Clientes con facturas vencidas › «Días de gracia (pago inmediato…)»). Cuando pasan esos 30 días sin pagar, sí cuentan.
+
+**¿Cuántos días de crédito tiene un cliente en consignación?**
+<!-- kemi:staff -->
+90 días desde la emisión (así lo vence QuickBooks en su reporte), más la gracia normal de la compañía (5 por omisión). Las facturas ya emitidas no cambian de fecha: la regla vale para las que se emitan desde el Lote 257.
+
+**Un cliente sale con vencido en el informe pero la columna «Orden nueva» dice «Sigue».**
+<!-- kemi:staff -->
+Es normal. El «Vencido» del informe es lo vencido **sin gracia**; «Orden nueva» usa el vencido **que cuenta**: con los días de gracia, restando los créditos a favor y solo si llega al monto mínimo (25.00 por omisión). También sigue si el reporte está desactualizado, si la compañía está en «Apagado» o si la ficha del cliente dice «Nunca».
+
+**Subí el reporte equivocado.**
+<!-- kemi:staff -->
+Si solo lo simuló, no pasa nada: la simulación no guarda nada. Si ya lo confirmó, suba el reporte correcto y confírmelo: la foto vigente es siempre la **última** confirmada y la anterior se conserva (aparece como no vigente en «Reportes confirmados»). Si el reporte equivocado era incompleto y el correcto lo reabre, quedan sus facturas «Por confirmar» o «Abiertas» según corresponda.
+
+**El reporte sale desactualizado: «Los datos de cobros están desactualizados: no se bloquea hasta importar un reporte nuevo.»**
+<!-- kemi:staff -->
+El último reporte confirmado es más viejo que la «Edad máxima del reporte de cobros» (7 días por omisión). No es un error: para no frenar ventas con cobros viejos, **nadie se bloquea** (solo se avisa) hasta que alguien con `sales.receivables.import` importe y confirme un reporte nuevo.
+
+**No me sale la sección «Importar reporte de QuickBooks» (o «No tiene permiso para esta acción.» (403) al importar).**
+<!-- kemi:staff -->
+Falta el permiso `sales.receivables.import` («Importar el reporte de cobros de QuickBooks y enlazar sus nombres»). Lo tienen el administrador y los roles con `sales.analysis.manage`; se da en Sistema › Roles y usuarios. Sin `sales.analysis.view` tampoco sale la pestaña Morosidad.
+
+**«Suba el reporte «Facturas abiertas» (Open Invoices) de QuickBooks en CSV.» (400) y «El reporte puede pesar hasta 10 MB.» (400)**
+<!-- kemi:staff -->
+Lo primero: no eligió archivo (o está vacío). Lo segundo: el CSV pesa más de 10 MB. Un reporte normal pesa mucho menos; si pesa más, probablemente exportó otra cosa o con columnas de más.
+
+**«El archivo no es el reporte «Facturas abiertas» de QuickBooks: falta el encabezado Type, Date, Num, Name, Due Date y Open Balance.» (400)**
+<!-- kemi:staff -->
+El archivo es de otro reporte (ventas, compras, detalle de clientes…) o se editó el encabezado. Saque «Facturas abiertas» (Open Invoices) y expórtelo a CSV sin cambiarle el encabezado.
+
+**«El reporte no trae ninguna factura ni crédito abierto.» (400) y «El reporte trae más de 50,000 filas.» (400)**
+<!-- kemi:staff -->
+Lo primero: el reporte salió vacío, casi siempre por un filtro de fechas o de clientes; sáquelo con todas las fechas. Lo segundo: el archivo es demasiado grande para importarlo; pídale ayuda al equipo técnico.
+
+**«Línea {n}: la fecha «{texto}» no es válida.» y «Línea {n}: el saldo «{texto}» no es un número.» (400)**
+<!-- kemi:staff -->
+Una fila del CSV tiene una fecha imposible (Teikem espera MM/DD/AAAA, entre el año 2000 y el 2099) o un saldo con letras. Se rechaza **todo** el archivo para que no entren datos a medias. Abra el CSV en la línea que dice el mensaje, corríjala y súbalo otra vez.
+
+**«La fecha de corte no puede ser futura.» (400) y «La fecha de corte no puede ser anterior al año 2000.» (400)**
+<!-- kemi:staff -->
+Escribió una fecha de corte mal. La fecha de corte es el día en que sacó el reporte (hoy o antes). Si la deja vacía, Teikem usa la fecha más reciente que traiga el archivo.
+
+**«El reporte dejaría {n} facturas que estaban abiertas como cobradas o por confirmar (de {total} abiertas y conciliadas). Revise que el reporte esté completo y confirme el cambio grande.» (409 `large_change`)**
+<!-- kemi:staff -->
+La protección contra un reporte incompleto: al confirmar, más de 20 facturas (y más del 30 %) de las que Teikem tenía abiertas dejarían de estarlo. Casi siempre el reporte se sacó filtrado. Vuelva a sacarlo con todas las fechas y todos los clientes. Si de verdad es completo, marque «Entiendo que muchas facturas dejarán de estar abiertas» y confirme.
+
+**¿Qué pasa si Teikem tenía una factura pagada y QuickBooks la trae abierta?**
+<!-- kemi:staff -->
+Es un conflicto y aparece en la simulación con las dos versiones (quién y cuándo). **Al confirmar gana QuickBooks**: la factura vuelve a «Abierta» y queda un evento en su historial. Lo mismo si Teikem la tenía anulada o ya confirmada como cobrada por un reporte anterior. Si el pago de Teikem era correcto, aplíquelo en QuickBooks y saque el reporte otra vez.
+
+**Una factura vence distinto en Teikem y en QuickBooks.**
+<!-- kemi:staff -->
+Se muestra como «vence distinto» y en la lista «Diferencias de vencimiento». Para las facturas de Teikem **prevalece la fecha de Teikem**; para las facturas externas (hechas en QuickBooks) vale la de QuickBooks. Si la de Teikem está mal, es porque el término del cliente no era el correcto al emitirla: corrija el término en la ficha del cliente (aplica a las facturas que se emitan desde ahí).
+
+**Un nombre de QuickBooks salió en «Externas sin emparejar». ¿Cómo lo enlazo?**
+<!-- kemi:staff -->
+En Morosidad › Pendientes › Externas sin emparejar, pulse «Enlazar a un cliente», busque el cliente de Teikem y pulse «Enlazar» (hace falta `sales.receivables.import`). Mientras no se enlace, su saldo **no cuenta** para la morosidad ni para el bloqueo. El enlace queda para los próximos reportes y para el historial de ventas. Si el error es «Indique el nombre de QuickBooks que se enlaza.» o «Escoja el cliente de Teikem al que se enlaza el nombre.» (400), falta uno de los dos datos.
+
+**«Los días de gracia van de 0 a 365.», «El monto vencido mínimo va de 0 a 1,000,000 con dos decimales.» o «La edad máxima del reporte va de 1 a 365 días.» (400)**
+<!-- kemi:staff -->
+Un valor de Ajustes › Operación › Ventas › Clientes con facturas vencidas está fuera de rango (la pantalla lo avisa antes con «Escriba un número entero de días entre 0 y 365.», «Escriba un monto entre 0 y 1,000,000 con hasta dos decimales.» o «Escriba un número entero de días entre 1 y 365.»). Corríjalo y guarde. Si el servidor lo dice, es porque la llamada se hizo por el API sin pasar por la pantalla.
+
+**«El vencido mínimo no puede ser negativo.», «Agrupe por CLIENT, ROUTE, CHAIN o REP.» y los mensajes del modo de bloqueo (400)**
+<!-- kemi:staff -->
+Son validaciones del API: la pantalla de Morosidad no deja escribirlos. «El bloqueo por vencido de la compañía debe ser OFF, WARN o BLOCK.» y «El bloqueo por vencido del cliente debe ser INHERIT, WARN, BLOCK o NEVER.» salen solo si una integración manda otro valor. Use los valores que dicen los mensajes.
+
+**¿Esto bloquea también las modificaciones de una orden ya solicitada?**
+<!-- kemi:staff -->
+No. El bloqueo se revisa solo al **solicitar una orden de venta nueva**. No detiene las modificaciones de órdenes ni las órdenes de adición ni el transporte.
+
+**¿El sistema manda correos o avisos a los clientes por estar vencidos?**
+<!-- kemi:staff -->
+No. Importar el reporte, el informe y el bloqueo no mandan ningún correo. Solo el vendedor ve el aviso en pantalla.

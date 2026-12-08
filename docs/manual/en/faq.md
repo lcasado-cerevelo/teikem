@@ -14943,3 +14943,106 @@ You picked more than 366 days. Shorten the period or do it in two parts.
 **`El módulo 'SALES_ORDERS' no está habilitado para esta compañía.` (403 `module_disabled`) in the seller route**
 <!-- kemi:staff -->
 The company does not have the sales orders module turned on (or it was turned off with the screen open). It is turned on in the company administration; if you cannot, write to the Teikem team.
+
+## Batch 257 — Receivables and overdue balances
+Chapter [69 — Receivables and overdue balances](69-cuentas-por-cobrar-y-morosidad.md): importing the QuickBooks «Open Invoices» report, the Receivables report, the client record panel and the warning or block when creating a sales order. Staff only.
+
+**Where does the Receivables report data come from and how current is it?**
+<!-- kemi:staff -->
+It comes from the last QuickBooks «Open Invoices» report that someone **confirmed** in Sales analysis › Receivables › Import QuickBooks report. Teikem does not connect to QuickBooks: it keeps a snapshot of that report. The snapshot date is always shown at the top («Collections as of …»). What was collected after that date does not appear until the next report.
+
+**How do I run the QuickBooks «Open Invoices» report?**
+<!-- kemi:staff -->
+In QuickBooks Desktop: Reports › Customers & Receivables › Open Invoices, with **all dates** and without filtering by client. Check that it has Num, Name, Date, Due Date and Open Balance, and export it to CSV (Excel › Create New Worksheet › CSV). Write down the day you ran it: it is the cutoff date.
+
+**Why does an invoice that was collected still show as overdue?**
+<!-- kemi:staff -->
+It is almost always one of these: (1) it was collected **after** the cutoff date of the last report («Collections as of …»): it will show as collected when the next one is imported; (2) in QuickBooks the payment is **not applied** to the invoice: it shows as a credit in the client's favor and the invoice stays open; apply it in QuickBooks and run the report again; (3) it was imported but nobody confirmed it (the current snapshot is the last **confirmed** one; a simulation changes nothing).
+
+**What is «To confirm»?**
+<!-- kemi:staff -->
+They are Teikem invoices that were already in QuickBooks before the cutoff date and **did not appear** in «Open Invoices»: they may be collected, voided in QuickBooks or never have been imported there. **Teikem does not mark them collected on its own.** In the simulation, whoever imports checks the «Collected» column of the ones they know were collected; on confirm only those become «Collected per QuickBooks» and the rest stay «To confirm» (list in Receivables › Pending).
+
+**Why does it not let me request the order? «The client has {amount} overdue (the oldest invoice is {n} days past due).» (422 `overdue_blocked`)**
+<!-- kemi:staff -->
+The company (or that client's record) has the «Overdue block» on «Block» and the client owes invoices past their credit days plus grace. The order stays as a draft and nothing is reserved. What to do: (1) have the client catch up and import a new report; (2) have someone with the `orders.overdue_override` permission request it (they get «Authorize and request»; «Overdue authorized by …» stays in the history); (3) if the data is old or wrong, check in the client record › Receivables which invoices it counts. The amount in the message has no currency symbol.
+
+**«Missing permission 'orders.overdue_override'.» (403)**
+<!-- kemi:staff -->
+You tried to authorize an order blocked by overdue without having the «Authorize sales orders for clients with overdue invoices» permission. Ask whoever has it (by default the administrator and whoever authorizes credit) to request it, or have it granted in System › Roles and users.
+
+**Why do clients who pay by check show overdue the next day?**
+<!-- kemi:staff -->
+Because check, ACH, cash and «pay on pickup» are **immediate** terms: the invoice is due on the issue day, and in the report it shows overdue from the next day. But that **does not block** the client: immediate terms have their own **30-day grace** (Settings › Operations › Sales › Clients with overdue invoices › «Grace days (immediate payment…)»). When those 30 days pass without payment, they do count.
+
+**How many credit days does a consignment client have?**
+<!-- kemi:staff -->
+90 days from the issue date (that is how QuickBooks dates it in its report), plus the company's normal grace (5 by default). Invoices already issued do not change date: the rule applies to those issued from Batch 257 on.
+
+**A client shows overdue in the report but the «New order» column says «Goes ahead».**
+<!-- kemi:staff -->
+That is normal. The report's «Overdue» is what is overdue **without grace**; «New order» uses the overdue that **counts**: with the grace days, subtracting credits in favor and only if it reaches the minimum amount (25.00 by default). It also goes ahead if the report is out of date, if the company is «Off» or if the client's record says «Never».
+
+**I uploaded the wrong report.**
+<!-- kemi:staff -->
+If you only simulated it, nothing happens: the simulation saves nothing. If you already confirmed it, upload the right report and confirm it: the current snapshot is always the **last** one confirmed and the previous one is kept (it shows as not current in «Confirmed reports»). If the wrong report was incomplete and the right one reopens invoices, they end up «To confirm» or «Open» as appropriate.
+
+**The report shows as out of date: «The collections data is out of date: nothing is blocked until a new report is imported.»**
+<!-- kemi:staff -->
+The last confirmed report is older than the «Maximum age of the collections report» (7 days by default). It is not an error: so old collections do not stop sales, **nobody is blocked** (only a warning is shown) until someone with `sales.receivables.import` imports and confirms a new report.
+
+**The «Import QuickBooks report» section does not show (or «You do not have permission for this action.» (403) when importing).**
+<!-- kemi:staff -->
+The `sales.receivables.import` permission («Import the QuickBooks collections report and link its names») is missing. The administrator and the roles with `sales.analysis.manage` have it; it is granted in System › Roles and users. Without `sales.analysis.view` the Receivables tab does not show either.
+
+**«Upload the QuickBooks "Open Invoices" report as CSV.» (400) and «The report can be up to 10 MB.» (400)**
+<!-- kemi:staff -->
+The first: you did not choose a file (or it is empty). The second: the CSV is over 10 MB. A normal report weighs much less; if it weighs more, you probably exported something else or with extra columns.
+
+**«The file is not the QuickBooks "Open Invoices" report: the Type, Date, Num, Name, Due Date and Open Balance header is missing.» (400)**
+<!-- kemi:staff -->
+The file is from another report (sales, purchases, customer detail…) or the header was edited. Run «Open Invoices» and export it to CSV without changing the header.
+
+**«The report has no open invoice or credit.» (400) and «The report has more than 50,000 rows.» (400)**
+<!-- kemi:staff -->
+The first: the report came out empty, almost always because of a date or client filter; run it with all dates. The second: the file is too large to import; ask the technical team for help.
+
+**«Line {n}: the date "{text}" is not valid.» and «Line {n}: the balance "{text}" is not a number.» (400)**
+<!-- kemi:staff -->
+A row of the CSV has an impossible date (Teikem expects MM/DD/YYYY, between the year 2000 and 2099) or a balance with letters. The **whole** file is rejected so no half-loaded data gets in. Open the CSV at the line the message gives, fix it and upload it again.
+
+**«The cutoff date cannot be in the future.» (400) and «The cutoff date cannot be earlier than the year 2000.» (400)**
+<!-- kemi:staff -->
+You typed a wrong cutoff date. The cutoff date is the day you ran the report (today or earlier). If you leave it empty, Teikem uses the most recent date in the file.
+
+**«The report would leave {n} invoices that were open as collected or to be confirmed (out of {total} open and reconciled). Check that the report is complete and confirm the large change.» (409 `large_change`)**
+<!-- kemi:staff -->
+The protection against an incomplete report: on confirm, more than 20 invoices (and more than 30 %) of the ones Teikem had as open would stop being so. Almost always the report was run filtered. Run it again with all dates and all clients. If it really is complete, check «I understand that many invoices will no longer be open» and confirm.
+
+**What happens if Teikem had an invoice as paid and QuickBooks shows it open?**
+<!-- kemi:staff -->
+It is a conflict and appears in the simulation with both versions (who and when). **On confirm QuickBooks wins**: the invoice goes back to «Open» and an event is recorded in its history. The same if Teikem had it voided or already confirmed as collected by an earlier report. If Teikem's payment was right, apply it in QuickBooks and run the report again.
+
+**An invoice is due on a different date in Teikem and in QuickBooks.**
+<!-- kemi:staff -->
+It is shown as «due date differs» and in the «Due date differences» list. For Teikem invoices **the Teikem date prevails**; for external invoices (made in QuickBooks) the QuickBooks one applies. If Teikem's is wrong, it is because the client's term was not the right one when it was issued: fix the term in the client record (it applies to invoices issued from then on).
+
+**A QuickBooks name showed up in «Unmatched external names». How do I link it?**
+<!-- kemi:staff -->
+In Receivables › Pending › Unmatched external names, press «Link to a client», search for the Teikem client and press «Link» (`sales.receivables.import` is required). Until it is linked, its balance **does not count** toward overdue or the block. The link stays for future reports and for the sales history. If the error is «Enter the QuickBooks name to link.» or «Choose the Teikem client the name is linked to.» (400), one of the two items is missing.
+
+**«Grace days go from 0 to 365.», «The minimum overdue amount goes from 0 to 1,000,000 with two decimals.» or «The maximum report age goes from 1 to 365 days.» (400)**
+<!-- kemi:staff -->
+A value in Settings › Operations › Sales › Clients with overdue invoices is out of range (the screen warns beforehand with «Enter a whole number of days between 0 and 365.», «Enter an amount between 0 and 1,000,000 with up to two decimals.» or «Enter a whole number of days between 1 and 365.»). Fix it and save. If the server says it, the call was made through the API without going through the screen.
+
+**«The minimum overdue amount cannot be negative.», «Group by CLIENT, ROUTE, CHAIN or REP.» and the block mode messages (400)**
+<!-- kemi:staff -->
+They are API validations: the Receivables screen does not let you type them. «The company's overdue block must be OFF, WARN or BLOCK.» and «The client's overdue block must be INHERIT, WARN, BLOCK or NEVER.» only appear if an integration sends another value. Use the values the messages say.
+
+**Does this also block modifications to an already requested order?**
+<!-- kemi:staff -->
+No. The block is checked only when **requesting a new sales order**. It does not stop order modifications, addition orders or transport.
+
+**Does the system send emails or notices to clients for being overdue?**
+<!-- kemi:staff -->
+No. Importing the report, the report and the block send no email. Only the sales rep sees the warning on screen.

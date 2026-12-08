@@ -1,0 +1,20 @@
+,"Type","Date","Num","P. O. #","Name","Terms","Due Date","Class","Aging","Open Balance"
+"PRUEBA-FARM 1",,,,,,,,,,
+,"Invoice","08/15/2026","2026-9001",,"PRUEBA-FARM 1","Net 30","09/14/2026",,"87","300.00"
+,"Invoice","10/20/2026","2026-9002",,"PRUEBA-FARM 1","Net 30","11/19/2026",,"21","45.00"
+,"Invoice","12/01/2026","2026-9003",,"PRUEBA-FARM 1","Net 30","12/31/2026",,,"80.00"
+"Total PRUEBA-FARM 1",,,,,,,,,,"425.00"
+"PRUEBA-FARM 2",,,,,,,,,,
+,"Invoice","09/10/2026","2026-9004",,"PRUEBA-FARM 2","CHEQUE","09/10/2026",,"91","150.00"
+,"Payment","11/15/2026","CHK-5001",,"PRUEBA-FARM 2",,,,,"-20.00"
+"Total PRUEBA-FARM 2",,,,,,,,,,"130.00"
+"PRUEBA-FARM 3",,,,,,,,,,
+,"Invoice","11/25/2026","2026-9005",,"PRUEBA-FARM 3","CHEQUE","11/25/2026",,"15","50.00"
+"Total PRUEBA-FARM 3",,,,,,,,,,"50.00"
+"PRUEBA-FARMACIA 4",,,,,,,,,,
+,"Invoice","07/01/2026","2026-9006",,"PRUEBA-FARMACIA 4","Consignment","09/29/2026",,"72","200.00"
+"Total PRUEBA-FARMACIA 4",,,,,,,,,,"200.00"
+"PRUEBA-DROGUERIA SIN CLIENTE",,,,,,,,,,
+,"Invoice","10/01/2026","2026-9007",,"PRUEBA-DROGUERIA SIN CLIENTE","Net 30","10/31/2026",,"40","65.50"
+"Total PRUEBA-DROGUERIA SIN CLIENTE",,,,,,,,,,"65.50"
+"TOTAL",,,,,,,,,,"870.50"
