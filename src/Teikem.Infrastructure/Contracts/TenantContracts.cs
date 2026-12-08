@@ -44,6 +44,24 @@ public sealed record TenantSettingsDto(
 
     /// <summary>Lote 248: «Avisar al cliente» (apagado por omisión): el aviso de documentos por vencer también va al correo del cliente.</summary>
     public bool DocExpiryNotifyClient { get; init; }
+
+    /// <summary>
+    /// Lote 257 (Ajustes → Operación → Ventas, «Clientes con facturas vencidas»): bloqueo de órdenes de venta nuevas por vencido: OFF (por omisión) | WARN (avisa y la orden
+    /// sigue) | BLOCK (422 overdue_blocked; se autoriza con orders.overdue_override). El cliente lo puede pisar (ClientDetailDto.OverdueGuard).
+    /// </summary>
+    public string OverdueGuardMode { get; init; } = "OFF";
+
+    /// <summary>Lote 257: días de gracia después del vencimiento para términos con días (5 por omisión; 0 a 365).</summary>
+    public int OverdueGraceDays { get; init; } = 5;
+
+    /// <summary>Lote 257: días de gracia para términos inmediatos (COD, CHEQUE, CASH, ACH, CONSIGNMENT; 30 por omisión; 0 a 365).</summary>
+    public int OverdueGraceDaysImmediate { get; init; } = 30;
+
+    /// <summary>Lote 257: monto vencido mínimo que cuenta (25.00 por omisión).</summary>
+    public decimal OverdueMinAmount { get; init; } = 25m;
+
+    /// <summary>Lote 257: días que puede tener de viejo el último reporte de cobros confirmado antes de dejar de bloquear (solo avisa; 7 por omisión; 1 a 365).</summary>
+    public int OverdueMaxStaleDays { get; init; } = 7;
 }
 
 /// <summary>2026-10-26: una dirección de la compañía (domicilio o postal); Country es el código ISO de 2 letras y CountryLabel su nombre en el idioma de la persona.</summary>
@@ -97,6 +115,21 @@ public sealed record TenantSettingsUpdateRequest(
 
     /// <summary>Lote 248: «Avisar al cliente»; null = sin cambio.</summary>
     public bool? DocExpiryNotifyClient { get; init; }
+
+    /// <summary>Lote 257: bloqueo por vencido de la compañía (OFF | WARN | BLOCK); null = sin cambio; otro valor → 400 en overdueGuardMode.</summary>
+    public string? OverdueGuardMode { get; init; }
+
+    /// <summary>Lote 257: días de gracia para términos con días (0 a 365); null = sin cambio.</summary>
+    public int? OverdueGraceDays { get; init; }
+
+    /// <summary>Lote 257: días de gracia para términos inmediatos (0 a 365); null = sin cambio.</summary>
+    public int? OverdueGraceDaysImmediate { get; init; }
+
+    /// <summary>Lote 257: monto vencido mínimo que cuenta (0 a 1,000,000, dos decimales); null = sin cambio.</summary>
+    public decimal? OverdueMinAmount { get; init; }
+
+    /// <summary>Lote 257: edad máxima del reporte de cobros en días (1 a 365); null = sin cambio.</summary>
+    public int? OverdueMaxStaleDays { get; init; }
 }
 
 /// <summary>Juego de valores de región y formatos (los de una región en <see cref="TenantFormatOptionsDto"/>).</summary>

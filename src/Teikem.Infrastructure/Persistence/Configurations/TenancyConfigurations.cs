@@ -40,6 +40,8 @@ public sealed class TenantConfiguration : IEntityTypeConfiguration<Tenant>
         b.Property(t => t.DocExpiryThresholdDays).HasMaxLength(60).IsRequired();   // Lote 248 (CHECK CK_Tenant_DocExpiryThresholdDays en el SQL)
         b.Property(t => t.SalesChangeApprovalMode).HasMaxLength(12).IsRequired();   // Lote 249 (CHECK CK_Tenant_SalesChangeApproval en el SQL)
         b.Property(t => t.SalesChangeApprovalAmount).HasColumnType("decimal(18,2)");
+        b.Property(t => t.OverdueGuardMode).HasMaxLength(10).IsRequired();   // Lote 257 (CHECK CK_Tenant_OverdueGuard en el SQL)
+        b.Property(t => t.OverdueMinAmount).HasColumnType("decimal(18,2)");
         b.HasKey(t => t.TenantId);
         b.Property(t => t.PublicId).HasDefaultValueSql("NEWID()");
         b.Property(t => t.Name).HasMaxLength(200).IsRequired();

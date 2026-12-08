@@ -33,6 +33,7 @@ public sealed class ClientConfiguration : IEntityTypeConfiguration<Client>
         b.Property(c => c.GeoLatitude).HasPrecision(9, 6);   // Lote 256: ubicación conocida del cliente (CHECK CK_Client_Geo en el SQL)
         b.Property(c => c.GeoLongitude).HasPrecision(9, 6);
         b.Property(c => c.GeoSource).HasMaxLength(20);
+        b.Property(c => c.OverdueGuard).HasMaxLength(10).IsRequired();   // Lote 257 (DEFAULT 'INHERIT'; CHECK CK_Client_OverdueGuard en el SQL)
         b.Property(c => c.RowVersion).IsRowVersion();
         b.HasIndex(c => new { c.TenantId, c.Code }).IsUnique().HasDatabaseName("UQ_Client_Tenant_Code");
         b.HasIndex(c => c.PublicId);

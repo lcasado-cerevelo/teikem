@@ -271,7 +271,8 @@ public sealed class ClientService(TeikemDbContext db, ITenantContext tenant, ILo
             client.SalesRepId, rep?.Name, salesRouteName,   // Lote 238
             client.SalesRouteId, salesRouteFromRep, client.PreferredSalesUserId, preferredName,   // Lote 244
             chain?.PublicId, chain?.Name, chain?.IsActive ?? false,   // Lote 245
-            PreferredLanguageRules.Pick(client.NoticeLang));   // 2026-12-02: idioma de los avisos al cliente
+            PreferredLanguageRules.Pick(client.NoticeLang),   // 2026-12-02: idioma de los avisos al cliente
+            Teikem.Domain.Sales.ReceivableRules.ParseClientMode(client.OverdueGuard) ?? Teikem.Domain.Sales.ArCodes.ClientInherit);   // Lote 257
     }
 
     // ---------------- Perfil ----------------
@@ -299,6 +300,10 @@ public sealed class ClientService(TeikemDbContext db, ITenantContext tenant, ILo
         if (req.RequireDeliveryPhoto is { } reqPhoto) client.RequireDeliveryPhoto = reqPhoto;
         // 2026-12-02 (Luis): el personal con clients.update cambia el idioma de los avisos del cliente (el cliente también lo cambia en su portal); con bitácora
         if (PreferredLanguageService.Optional(req.NoticeLang, "noticeLang") is string noticeLang) client.NoticeLang = noticeLang;
+        // Lote 257: excepción del cliente al bloqueo por vencido (queda en la bitácora del cliente)
+        if (req.OverdueGuard is not null)
+            client.OverdueGuard = Teikem.Domain.Sales.ReceivableRules.ParseClientMode(req.OverdueGuard)
+                ?? throw new ValidationException("overdueGuard", Teikem.Domain.Sales.ReceivableRules.ClientModeInvalidMessage);
         ApplySalesProfile(client, req);   // Lote 222: SURI, regla de envío y firma de quien autoriza el pedido
         // servicio y paquete que la entrada rápida trae puestos (el código tiene que ser de ese catálogo; vacío = los de la compañía)
         if (req.DefaultServiceType is not null) client.DefaultServiceTypeLookupId = await OptionalLookupAsync(LookupDomains.ServiceType, req.DefaultServiceType, ct);

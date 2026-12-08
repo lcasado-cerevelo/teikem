@@ -50,7 +50,10 @@ public sealed partial class SalesOrderService
             return new SalesAvailabilityLineDto(l.LineNo, p.PublicId, p.Sku, p.Name, l.QtyOrdered, a.Available, a.Shortage);
         }).ToList();
         var (_, credit) = await EvaluateCreditAsync(order, ct);
-        return new SalesAvailabilityDto(lines, lines.Any(l => l.Shortage > 0m), credit);
+        var overdue = order.ParentSalesOrderId is null
+            ? (await ReceivableQueries.EvaluateAsync(db, clock.Today, order.TenantId, order.ClientId, full: false, ct)).ToSalesDto()
+            : null;   // Lote 257: el vencido del cliente (la adición de una orden ya solicitada no se detiene)
+        return new SalesAvailabilityDto(lines, lines.Any(l => l.Shortage > 0m), credit, overdue);
     }
 
     // ---------------------------------------------------------------- solicitar
@@ -87,12 +90,41 @@ public sealed partial class SalesOrderService
             }
             await permissions.EnsureAsync(OrderStatusService.CreditOverridePermission, ct);
             overridden = true;
-            // F4 (H2): plantilla estable (el historial la traduce al mostrarla); el texto en español es el mismo de antes
+        }
+
+        // Lote 257: facturas vencidas del cliente (foto del último reporte de QuickBooks confirmado). BLOCK = 422 overdue_blocked salvo OverrideOverdue con
+        // orders.overdue_override (comentario en el historial y evento de seguridad, como el crédito); WARN = la respuesta trae el aviso y la orden sigue. La orden interna
+        // de adición (Lote 249) no se detiene: es parte de una orden ya solicitada.
+        ArGuardEvaluation? overdueEval = null;
+        var overdueOverridden = false;
+        if (peek.ParentSalesOrderId is null)
+        {
+            overdueEval = await ReceivableQueries.EvaluateAsync(db, clock.Today, peek.TenantId, peek.ClientId, full: false, ct);
+            if (overdueEval.Decision == ArCodes.DecisionBlock)
+            {
+                if (req.OverrideOverdue != true) throw new OverdueBlockedException(overdueEval.OverdueCounted, overdueEval.OldestDays ?? 0);
+                await permissions.EnsureAsync(PermissionCatalog.OrdersOverdueOverride, ct);
+                overdueOverridden = true;
+            }
+        }
+        if (overridden || overdueOverridden)
+        {
+            // F4 (H2): plantillas estables (el historial las traduce al mostrarlas); con los dos, el del vencido va como nota del de crédito
             var approver = await CurrentUserNameAsync(ct);
-            var (limit, exposure, amount) = (CreditRules.Format(check.Limit ?? 0m), CreditRules.Format(CreditRules.Exposure(check)), CreditRules.Format(check.NewAmount));
-            comment = comment is null
-                ? string.Format(CultureInfo.InvariantCulture, OrderStatusService.CreditOverrideCommentFormat, approver, limit, exposure, amount)
-                : string.Format(CultureInfo.InvariantCulture, OrderStatusService.CreditOverrideCommentWithNoteFormat, approver, limit, exposure, amount, comment);
+            if (overdueOverridden)
+            {
+                var (due, days) = (ReceivableRules.Money(overdueEval!.OverdueCounted), (overdueEval.OldestDays ?? 0).ToString(CultureInfo.InvariantCulture));
+                comment = comment is null
+                    ? string.Format(CultureInfo.InvariantCulture, ReceivableRules.OverrideCommentFormat, approver, due, days)
+                    : string.Format(CultureInfo.InvariantCulture, ReceivableRules.OverrideCommentWithNoteFormat, approver, due, days, comment);
+            }
+            if (overridden)
+            {
+                var (limit, exposure, amount) = (CreditRules.Format(check.Limit ?? 0m), CreditRules.Format(CreditRules.Exposure(check)), CreditRules.Format(check.NewAmount));
+                comment = comment is null
+                    ? string.Format(CultureInfo.InvariantCulture, OrderStatusService.CreditOverrideCommentFormat, approver, limit, exposure, amount)
+                    : string.Format(CultureInfo.InvariantCulture, OrderStatusService.CreditOverrideCommentWithNoteFormat, approver, limit, exposure, amount, comment);
+            }
         }
 
         for (var attempt = 1; ; attempt++)
@@ -148,7 +180,12 @@ public sealed partial class SalesOrderService
         if (overridden)
             await security.WriteAsync(SecurityEventTypes.RoleChange, SecurityOutcomes.Success, tenant.UserId, tenant.TenantId,
                 new { action = "credit_override", salesOrder = publicId, limit = check.Limit, exposure = CreditRules.Exposure(check), amount = check.NewAmount }, ct);
-        return await GetAsync(publicId, ct);
+        if (overdueOverridden)
+            await security.WriteAsync(SecurityEventTypes.RoleChange, SecurityOutcomes.Success, tenant.UserId, tenant.TenantId,
+                new { action = "overdue_override", salesOrder = publicId, overdue = overdueEval!.OverdueCounted, oldestDays = overdueEval.OldestDays }, ct);
+        var result = await GetAsync(publicId, ct);
+        // Lote 257: el aviso de vencido (WARN, o BLOCK autorizado) viaja en la respuesta
+        return overdueEval is { Decision: not ArCodes.DecisionNone } ? result with { Overdue = overdueEval.ToSalesDto(overdueOverridden) } : result;
     }
 
     // ---------------------------------------------------------------- cancelar (borrador o solicitada sin despachar)

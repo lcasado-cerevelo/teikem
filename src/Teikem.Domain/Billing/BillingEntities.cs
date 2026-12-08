@@ -103,6 +103,16 @@ public class Invoice : ITenantScoped, IHasStatus
     public int? QuickBooksBy { get; set; }
     /// <summary>La última vez (UTC) que la factura salió en un archivo IIF (aviso «N de estas ya salieron el …»). No la marca: sigue por pasar hasta que la confirmen.</summary>
     public DateTime? QuickBooksExportedAt { get; set; }
+    // --- Lote 257: cobro según QuickBooks (el reporte «Facturas abiertas» confirmado) ---
+    /// <summary>
+    /// 'OPEN' (abierta en el último reporte) | 'PAID_QB' (cobrada según QuickBooks, confirmada por una persona) | 'TO_CONFIRM' (estaba en QuickBooks antes del corte y no
+    /// salió en el reporte); NULL = sin conciliar. No cambia el estatus de la factura en Teikem (ni sus pagos): QuickBooks es la fuente del dinero cobrado. Cada cambio
+    /// queda en ArInvoiceEvent.
+    /// </summary>
+    public string? CollectionState { get; set; }
+    public DateTime? CollectionAtUtc { get; set; }
+    public int? CollectionBatchId { get; set; }
+    public int? CollectionBy { get; set; }
     public List<InvoiceLine> Lines { get; set; } = new();
 }
 

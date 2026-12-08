@@ -33,6 +33,7 @@ public sealed class InvoiceConfiguration : IEntityTypeConfiguration<Invoice>
         b.Property(i => i.Subtotal).HasColumnType("decimal(18,4)");
         b.Property(i => i.TaxAmount).HasColumnType("decimal(18,4)");
         b.Property(i => i.Notes).HasMaxLength(500);
+        b.Property(i => i.CollectionState).HasMaxLength(20);   // Lote 257 (CHECK CK_Invoice_CollectionState en el SQL)
         b.Property(i => i.RowVersion).IsRowVersion();
         b.HasMany(i => i.Lines).WithOne().HasForeignKey(l => l.InvoiceId);
         b.HasIndex(i => new { i.TenantId, i.InvoiceNumber }).IsUnique().HasDatabaseName("UQ_Invoice_Number");

@@ -82,7 +82,9 @@ public sealed record ClientDetailDto(
     // Lote 245: cadena del cliente (null = «Sin cadena»; no es una ruta). Se cambia en PUT /client-chains/by-client/{id} (sales.chain), no en el perfil
     Guid? ChainPublicId = null, string? ChainName = null, bool ChainIsActive = false,
     // 2026-12-02: idioma de los avisos al cliente («es»/«en», siempre uno). Lo cambian el cliente en su portal y el personal con clients.update (PATCH /profile)
-    string NoticeLang = "es");
+    string NoticeLang = "es",
+    // Lote 257: excepción del cliente al bloqueo por vencido (INHERIT = el de la compañía | WARN | BLOCK | NEVER). Se cambia en PATCH /profile (overdueGuard)
+    string OverdueGuard = "INHERIT");
 
 // ---------------- Edición ----------------
 
@@ -102,7 +104,9 @@ public sealed record ClientProfileUpdateRequest(
     string? MerchantRegistration = null, string? ShippingMode = null, decimal? ShippingCharge = null, decimal? ShippingFreeFrom = null,
     bool? RequireOrderSignature = null,
     // 2026-12-02: «Idioma de los avisos» del cliente («es»/«en»; null o vacío = sin cambio; otro valor → 400). Queda en la bitácora del cliente.
-    string? NoticeLang = null);
+    string? NoticeLang = null,
+    // Lote 257: «Bloqueo por vencido» del cliente: INHERIT (usar el de la compañía) | WARN | BLOCK | NEVER; null = sin cambio; otro valor → 400 en overdueGuard.
+    string? OverdueGuard = null);
 
 /// <summary>Cadena vacía en un patrón = NULL = patrón por defecto del sistema.</summary>
 public sealed record ClientNumberSettingsRequest(

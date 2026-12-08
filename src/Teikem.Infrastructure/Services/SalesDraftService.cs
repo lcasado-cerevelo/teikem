@@ -92,7 +92,7 @@ public sealed class SalesDraftService(TeikemDbContext db, ITenantContext tenant,
         if (method == SalesSubmitAuth.Password) await VerifyPasswordAsync(sessionId, req, ct);
         else await EnsureRecentAuthAsync(ct);
 
-        var result = await sales.RequestAsync(publicId, new SalesOrderRequestRequest(req.AllowBackorder, req.OverrideCredit, req.Comment), ct, method);
+        var result = await sales.RequestAsync(publicId, new SalesOrderRequestRequest(req.AllowBackorder, req.OverrideCredit, req.Comment, req.OverrideOverdue), ct, method);
         await security.WriteAsync(SecurityEventTypes.Reauth, SecurityOutcomes.Success, userId, tenant.TenantId,
             new { stage = "sales_submit", method, salesOrder = publicId, number = result.Number, session = sessionId }, ct);
         return result;

@@ -129,6 +129,16 @@ public class Tenant : ISoftDeletable
     public string SalesBillingTrigger { get; set; } = "ON_DISPATCH";
     /// <summary>Lote 72 (P5): días entre la emisión de una factura y su vencimiento.</summary>
     public int InvoiceDueDays { get; set; } = 30;
+    /// <summary>
+    /// Lote 257 (Ajustes → Operación → Ventas, «Clientes con facturas vencidas»): bloqueo de órdenes de venta nuevas por vencido. Modo 'OFF' (por omisión) | 'WARN' | 'BLOCK';
+    /// días de gracia para términos con días (5) y para términos inmediatos (30); monto vencido mínimo que cuenta (25.00) y días que puede tener de viejo el último
+    /// reporte de cobros confirmado antes de que deje de bloquear (7; solo avisa). El cliente puede pisar el modo (Client.OverdueGuard). CHECK en el SQL.
+    /// </summary>
+    public string OverdueGuardMode { get; set; } = "OFF";
+    public int OverdueGraceDays { get; set; } = 5;
+    public int OverdueGraceDaysImmediate { get; set; } = 30;
+    public decimal OverdueMinAmount { get; set; } = 25m;
+    public int OverdueMaxStaleDays { get; set; } = 7;
     /// <summary>Lote 222 (Ajustes → Operación → Ventas): cargo de envío de la compañía (NULL = sin cargo de envío), mínimo para envío gratis (NULL = sin mínimo: siempre se cobra)
     /// y si el cargo lleva IVU. El mínimo se compara con el total de los productos DESPUÉS del IVU y solo en entrega (ShippingRules).</summary>
     public decimal? SalesShippingCharge { get; set; }

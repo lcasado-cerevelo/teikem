@@ -72,7 +72,14 @@ public sealed record SalesOrderDto(Guid PublicId, string Number, string Status, 
     // Lote 249: la orden de la que esta es la adición (null = orden normal), sus adiciones, la modificación pendiente de aprobar (si hay), cuántas modificaciones
     // tiene y el RowVersion (base64) que manda la pantalla al modificar (409 si la orden cambió mientras tanto).
     Guid? ParentPublicId = null, string? ParentNumber = null, IReadOnlyList<SalesOrderAdditionRefDto>? Additions = null, Guid? PendingChangePublicId = null,
-    int? PendingChangeNo = null, int ChangeCount = 0, string? RowVersion = null);
+    int? PendingChangeNo = null, int ChangeCount = 0, string? RowVersion = null)
+{
+    /// <summary>
+    /// Lote 257: solo en la respuesta de solicitar / enviar el pedido: el aviso de facturas vencidas del cliente (WARN, o BLOCK autorizado con overrideOverdue). null =
+    /// sin aviso. Va como propiedad (no en el constructor) para no mover el orden de los campos de antes.
+    /// </summary>
+    public SalesOverdueDto? Overdue { get; init; }
+}
 
 /// <summary>Lote 249 — una orden interna de adición de la orden: su número, su estatus (con etiqueta) y su total con el envío.</summary>
 public sealed record SalesOrderAdditionRefDto(Guid PublicId, string Number, string Status, string StatusLabel, decimal Total);
@@ -106,7 +113,9 @@ public sealed record SalesOrderTermsDto(bool IsUrgent, string DeliveryMode, bool
 /// Solicitar la orden (DRAFT → REQUESTED): valida y RESERVA en la misma transacción. AllowBackorder = reservar lo disponible y dejar el resto pendiente
 /// (backorder); sin él, un faltante responde 409 y no se reserva nada. OverrideCredit = autorizar un crédito excedido (exige orders.credit_override).
 /// </summary>
-public sealed record SalesOrderRequestRequest(bool? AllowBackorder = null, bool? OverrideCredit = null, string? Comment = null);
+public sealed record SalesOrderRequestRequest(bool? AllowBackorder = null, bool? OverrideCredit = null, string? Comment = null,
+    // Lote 257: autorizar una orden a un cliente que el bloqueo por vencido detiene (422 overdue_blocked; exige orders.overdue_override)
+    bool? OverrideOverdue = null);
 
 /// <summary>
 /// Lote 223 — «Enviar pedido» del pedido guiado: reautenticación del vendedor y, en seguida, solicitar (lo mismo que POST /request: valida inventario y crédito y reserva).
@@ -114,7 +123,7 @@ public sealed record SalesOrderRequestRequest(bool? AllowBackorder = null, bool?
 /// de la sesión). AllowBackorder / OverrideCredit / Comment, como en solicitar. Queda en SalesOrder.SubmittedWithAuth.
 /// </summary>
 public sealed record SalesOrderSubmitRequest(string? AuthMethod = null, string? Password = null, string? MfaCode = null, bool? AllowBackorder = null,
-    bool? OverrideCredit = null, string? Comment = null);
+    bool? OverrideCredit = null, string? Comment = null, bool? OverrideOverdue = null);
 
 /// <summary>Una línea de la comprobación: pedido, disponible para vender y faltante.</summary>
 public sealed record SalesAvailabilityLineDto(int LineNo, Guid ProductPublicId, string Sku, string ProductName, decimal Ordered, decimal Available, decimal Shortage);
@@ -122,8 +131,11 @@ public sealed record SalesAvailabilityLineDto(int LineNo, Guid ProductPublicId, 
 /// <summary>Estado del crédito del cliente frente a esta orden (Limit vacío = sin límite).</summary>
 public sealed record SalesCreditDto(decimal? Limit, decimal Exposure, decimal NewAmount, decimal? Available, bool Exceeded, string? Message);
 
-/// <summary>Lo que pasaría si se solicitara hoy: por línea pedido / disponible / faltante, y el crédito. No guarda nada.</summary>
-public sealed record SalesAvailabilityDto(IReadOnlyList<SalesAvailabilityLineDto> Lines, bool HasShortage, SalesCreditDto Credit);
+/// <summary>
+/// Lo que pasaría si se solicitara hoy: por línea pedido / disponible / faltante, y el crédito. No guarda nada. Lote 257: Overdue = el vencido del cliente frente a esta
+/// orden (Decision NONE | WARN | BLOCK con su mensaje; null en la orden interna de adición).
+/// </summary>
+public sealed record SalesAvailabilityDto(IReadOnlyList<SalesAvailabilityLineDto> Lines, bool HasShortage, SalesCreditDto Credit, SalesOverdueDto? Overdue = null);
 
 /// <summary>Modificar una línea de una orden solicitada: cantidad y/o precio (lo que no viene no cambia). AllowBackorder para subir más de lo disponible.</summary>
 /// <remarks>

@@ -593,7 +593,7 @@ public sealed class BillingService(TeikemDbContext db, ITenantContext tenant, St
         return await GetRunAsync(runId, ct);
     }
 
-    /// <summary>Aprueba la corrida revisada: las facturas se EMITEN (fecha de emisión hoy y vencimiento según los días de la compañía). El controlador exige AAL2.</summary>
+    /// <summary>Aprueba la corrida revisada: las facturas se EMITEN (fecha de emisión hoy y vencimiento según el término del cliente o, sin él, los días de la compañía; Lote 257). El controlador exige AAL2.</summary>
     public async Task<BillingRunDto> ApproveAsync(int runId, CancellationToken ct)
     {
         var settings = await GetSettingsAsync(ct);
@@ -603,10 +603,13 @@ public sealed class BillingService(TeikemDbContext db, ITenantContext tenant, St
             if (await RunCodeAsync(run, ct2) != BillingRunStatuses.Reviewed) throw new StatusRuleException(BillingRules.ApproveNeedsReviewed);
             var today = clock.Today;
             var invoices = await db.Set<Invoice>().AsTracking().Where(i => i.BillingRunId == runId).ToListAsync(ct2);
+            // Lote 257 (decisión 6): vence el día de emisión + los días del término del cliente (COD, CHEQUE, CASH, ACH, CONSIGNMENT = 0; NET15…NET60); sin término, los de la compañía
+            var terms = await ReceivableQueries.ClientTermsAsync(db, invoices.Select(i => i.ClientId).Distinct().ToList(), ct2);
             foreach (var inv in invoices)
             {
                 var to = await statuses.TransitionAsync(BillingCodes.InvoiceStatusDomain, BillingCodes.InvoiceEntityType, inv.InvoiceId, inv.StatusCodeId, InvoiceStatuses.Issued, null, ct2);
-                (inv.StatusCodeId, inv.IssueDate, inv.DueDate) = (to.StatusCodeId, today, BillingRules.DueDate(today, settings.InvoiceDueDays));
+                var days = Math.Clamp(Teikem.Domain.Sales.ReceivableRules.InvoiceDueDays(terms.GetValueOrDefault(inv.ClientId), settings.InvoiceDueDays), 0, BillingRules.MaxDueDays);
+                (inv.StatusCodeId, inv.IssueDate, inv.DueDate) = (to.StatusCodeId, today, BillingRules.DueDate(today, days));
             }
             var approved = await statuses.TransitionAsync(BillingCodes.RunStatusDomain, BillingCodes.RunEntityType, run.BillingRunId, run.StatusCodeId, BillingRunStatuses.Approved, null, ct2);
             (run.StatusCodeId, run.ApprovedBy, run.ApprovedAtUtc) = (approved.StatusCodeId, tenant.UserId, DateTime.UtcNow);

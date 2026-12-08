@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Teikem.Domain.Sales;
 using Teikem.Domain.Clients;
 using Teikem.Domain.Common;
 using Teikem.Domain.Constants;
@@ -134,6 +135,21 @@ public sealed class TenantService(TeikemDbContext db, ITenantContext tenant, ILo
         }
         if (req.DocExpiryDailyAfterExpiry.HasValue) t.DocExpiryDailyAfterExpiry = req.DocExpiryDailyAfterExpiry.Value;
         if (req.DocExpiryNotifyClient.HasValue) t.DocExpiryNotifyClient = req.DocExpiryNotifyClient.Value;
+        // Lote 257: bloqueo de órdenes de venta por vencido
+        if (req.OverdueGuardMode is not null)
+            t.OverdueGuardMode = ReceivableRules.ParseCompanyMode(req.OverdueGuardMode) ?? throw new ValidationException("overdueGuardMode", ReceivableRules.CompanyModeInvalidMessage);
+        if (req.OverdueGraceDays.HasValue)
+            t.OverdueGraceDays = ReceivableRules.ValidGraceDays(req.OverdueGraceDays.Value) ? req.OverdueGraceDays.Value
+                : throw new ValidationException("overdueGraceDays", ReceivableRules.GraceDaysRangeMessage);
+        if (req.OverdueGraceDaysImmediate.HasValue)
+            t.OverdueGraceDaysImmediate = ReceivableRules.ValidGraceDays(req.OverdueGraceDaysImmediate.Value) ? req.OverdueGraceDaysImmediate.Value
+                : throw new ValidationException("overdueGraceDaysImmediate", ReceivableRules.GraceDaysRangeMessage);
+        if (req.OverdueMinAmount.HasValue)
+            t.OverdueMinAmount = ReceivableRules.ValidMinAmount(req.OverdueMinAmount.Value) ? req.OverdueMinAmount.Value
+                : throw new ValidationException("overdueMinAmount", ReceivableRules.MinAmountRangeMessage);
+        if (req.OverdueMaxStaleDays.HasValue)
+            t.OverdueMaxStaleDays = ReceivableRules.ValidStaleDays(req.OverdueMaxStaleDays.Value) ? req.OverdueMaxStaleDays.Value
+                : throw new ValidationException("overdueMaxStaleDays", ReceivableRules.StaleDaysRangeMessage);
         if (req.DefaultProductCategoryId.HasValue) await ApplyDefaultProductCategoryAsync(t, req.DefaultProductCategoryId.Value, ct);
         var formatChanges = FormatChanges(req);
         if (!formatChanges.IsEmpty) ApplyFormat(t, TenantFormatRules.Read(t), formatChanges);
@@ -296,5 +312,7 @@ public sealed class TenantService(TeikemDbContext db, ITenantContext tenant, ILo
         UsesAssembledKits = t.UsesAssembledKits, ProductPhotosEnabled = t.ProductPhotosEnabled,   // Lote 233 y 240
         DocExpiryThresholdDays = ExpiryNoticeRules.ThresholdsOrDefault(t.DocExpiryThresholdDays),   // Lote 248
         DocExpiryDailyAfterExpiry = t.DocExpiryDailyAfterExpiry, DocExpiryNotifyClient = t.DocExpiryNotifyClient,
+        OverdueGuardMode = ReceivableRules.ParseCompanyMode(t.OverdueGuardMode) ?? ArCodes.GuardOff, OverdueGraceDays = t.OverdueGraceDays,   // Lote 257
+        OverdueGraceDaysImmediate = t.OverdueGraceDaysImmediate, OverdueMinAmount = t.OverdueMinAmount, OverdueMaxStaleDays = t.OverdueMaxStaleDays,
     };
 }

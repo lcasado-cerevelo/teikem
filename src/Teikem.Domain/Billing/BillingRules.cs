@@ -48,7 +48,7 @@ public static class BillingRules
         return Money(lineTax * qty / ordered);
     }
 
-    /// <summary>Fecha de vencimiento: la de emisión más los días de la compañía.</summary>
+    /// <summary>Fecha de vencimiento: la de emisión más los días (Lote 257: los del término del cliente, ReceivableRules.InvoiceDueDays; sin término, los de la compañía).</summary>
     public static DateOnly DueDate(DateOnly issued, int days) => issued.AddDays(Math.Clamp(days, 0, MaxDueDays));
 
     /// <summary>

@@ -497,6 +497,12 @@ public static class PermissionCatalog
     /// <summary>Lote 256: registrar la ruta de visitas desde la app móvil (abrir y cerrar la jornada, puntos del camino, «Llegué a un cliente», clientes cercanos). Solo sus jornadas; el informe usa sales.analysis.view.</summary>
     public const string SalesFieldTrack = "sales.fieldtrack";
 
+    /// <summary>Lote 257: importar (simular y confirmar) el reporte «Facturas abiertas» de QuickBooks y enlazar a mano sus nombres sin emparejar. Ver el informe usa sales.analysis.view.</summary>
+    public const string SalesReceivablesImport = "sales.receivables.import";
+
+    /// <summary>Lote 257: autorizar una orden de venta a un cliente que el bloqueo por vencido detiene (overrideOverdue=true), como orders.credit_override con el crédito.</summary>
+    public const string OrdersOverdueOverride = "orders.overdue_override";
+
     /// <summary>Lote 143 (2026-10-20): crear, modificar y cancelar avisos de salida y atender su pendiente (ver usa inventory.view y despachar warehouse.pick).</summary>
 
     public const string ExitNoticeCreate = "exitnotice.create";
@@ -812,6 +818,10 @@ public static class PermissionCatalog
 
         // Lote 256 — ruta del vendedor en campo
         new(SalesFieldTrack, "BILLING", "Registrar la ruta de visitas desde la app", "Record the visit route from the app"),
+
+        // Lote 257 — cuentas por cobrar y morosidad
+        new(SalesReceivablesImport, "BILLING", "Importar el reporte de cobros de QuickBooks y enlazar sus nombres", "Import the QuickBooks collections report and link its names"),
+        new(OrdersOverdueOverride, "BILLING", "Autorizar órdenes de venta a clientes con facturas vencidas", "Authorize sales orders for clients with overdue invoices"),
 
         new(ExitNoticeCreate, "WAREHOUSE", "Crear, modificar y cancelar avisos de salida y atender su pendiente", "Create, edit and cancel exit notices and handle their backorder"),
 
@@ -1257,6 +1267,7 @@ public static class PermissionCatalog
         ["Billing"] = new[] { OrdersView, BillingView, BillingCredit, BillingGenerate, BillingApprove, BillingExport, CodView, CodReconcile, CodRemit, RentalBilling, RentalView, PurchasingView, PurchasingManage, SuppliersManage, PurchaseAccountingManage, DispatchAccountingManage,
             PurchasingQuickBooks,   // Lote 246: Facturación pasa las órdenes de compra a QuickBooks
             AnalyticsView, ClientsRead, ContractsRead, OrdersCreditOverride, DriverPayView, InventoryView, InventoryValue,
+            OrdersOverdueOverride,   // Lote 257: quien autoriza el crédito también autoriza el vencido
 
             PulseIndicators, PulseCharts, PulseActivity,   // Lote F8a
 
@@ -1302,7 +1313,8 @@ public static class PermissionCatalog
             SalesAnalysisView, SalesAnalysisManage,   // Lote 238: ve y administra el análisis de ventas (rutas, representantes, cuotas)
             SalesChain,   // Lote 245: administra las cadenas de clientes
             SalesModify, SalesTax, SalesModifyApprove,   // Lote 249: modifica órdenes ya solicitadas, cambia el IVU de una línea y da la segunda aprobación
-            SalesFieldTrack },   // Lote 256: también sale a campo con la ruta de visitas
+            SalesFieldTrack,   // Lote 256: también sale a campo con la ruta de visitas
+            SalesReceivablesImport },   // Lote 257: importa el reporte de cobros de QuickBooks (administra el análisis de ventas)
 
         ["SalesOffice"] = new[] { MobileUse, SalesView, SalesCreate, PulseSales,
             SalesQuickBooksView, SalesQuickBooksMark, SalesQuickBooksExport,   // Lote 225: la oficina pasa las facturas a QuickBooks

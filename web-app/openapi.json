@@ -8247,6 +8247,66 @@
         }
       }
     },
+    "/api/v1/clients/{publicId}/receivable": {
+      "get": {
+        "tags": [
+          "ClientReceivable"
+        ],
+        "parameters": [
+          {
+            "name": "publicId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClientReceivableDto"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClientReceivableDto"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClientReceivableDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/clients": {
       "get": {
         "tags": [
@@ -44490,6 +44550,449 @@
         }
       }
     },
+    "/api/v1/receivables/import": {
+      "post": {
+        "tags": [
+          "Receivables"
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "file": {
+                    "type": "string",
+                    "format": "binary"
+                  },
+                  "cutoffDate": {
+                    "type": "string",
+                    "format": "date"
+                  },
+                  "dryRun": {
+                    "type": "boolean"
+                  },
+                  "confirmLargeChange": {
+                    "type": "boolean"
+                  },
+                  "markToConfirmAsPaid": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "markAllToConfirmAsPaid": {
+                    "type": "boolean"
+                  }
+                }
+              },
+              "encoding": {
+                "file": {
+                  "style": "form"
+                },
+                "cutoffDate": {
+                  "style": "form"
+                },
+                "dryRun": {
+                  "style": "form"
+                },
+                "confirmLargeChange": {
+                  "style": "form"
+                },
+                "markToConfirmAsPaid": {
+                  "style": "form"
+                },
+                "markAllToConfirmAsPaid": {
+                  "style": "form"
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArImportReportDto"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArImportReportDto"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArImportReportDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/receivables/batches": {
+      "get": {
+        "tags": [
+          "Receivables"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ArBatchDto"
+                  }
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ArBatchDto"
+                  }
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ArBatchDto"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/receivables/link": {
+      "post": {
+        "tags": [
+          "Receivables"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ArLinkRequest"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ArLinkRequest"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/ArLinkRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArLinkResultDto"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArLinkResultDto"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArLinkResultDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/sales-analysis/receivables": {
+      "get": {
+        "tags": [
+          "ReceivablesReport"
+        ],
+        "parameters": [
+          {
+            "name": "groupBy",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "routeId",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "repId",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "chainPublicId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "clientPublicId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "onlyOverdue",
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "minOverdue",
+            "in": "query",
+            "schema": {
+              "type": "number",
+              "format": "double"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArReportDto"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArReportDto"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArReportDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/sales-analysis/receivables/clients/{clientPublicId}": {
+      "get": {
+        "tags": [
+          "ReceivablesReport"
+        ],
+        "parameters": [
+          {
+            "name": "clientPublicId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClientReceivableDto"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClientReceivableDto"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClientReceivableDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/sales-analysis/receivables/pending": {
+      "get": {
+        "tags": [
+          "ReceivablesReport"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArPendingDto"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArPendingDto"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArPendingDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/rental-processes": {
       "get": {
         "tags": [
@@ -65109,6 +65612,1185 @@
         },
         "additionalProperties": false
       },
+      "ArAgingDto": {
+        "type": "object",
+        "properties": {
+          "current": {
+            "type": "number",
+            "format": "double"
+          },
+          "days1To30": {
+            "type": "number",
+            "format": "double"
+          },
+          "days31To60": {
+            "type": "number",
+            "format": "double"
+          },
+          "days61To90": {
+            "type": "number",
+            "format": "double"
+          },
+          "over90": {
+            "type": "number",
+            "format": "double"
+          }
+        },
+        "additionalProperties": false
+      },
+      "ArBatchDto": {
+        "type": "object",
+        "properties": {
+          "publicId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "fileName": {
+            "type": "string",
+            "nullable": true
+          },
+          "sha256": {
+            "type": "string",
+            "nullable": true
+          },
+          "cutoffDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "importedAtUtc": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "importedBy": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          },
+          "importedByName": {
+            "type": "string",
+            "nullable": true
+          },
+          "itemCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "matchedCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "externalCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "unmatchedCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "toConfirmCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "markedPaidCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "creditCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "totalOpen": {
+            "type": "number",
+            "format": "double"
+          },
+          "totalOverdue": {
+            "type": "number",
+            "format": "double"
+          },
+          "totalCredits": {
+            "type": "number",
+            "format": "double"
+          },
+          "reportTotal": {
+            "type": "number",
+            "format": "double",
+            "nullable": true
+          },
+          "isActive": {
+            "type": "boolean"
+          },
+          "isCurrent": {
+            "type": "boolean"
+          },
+          "replacedAtUtc": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "ArClientCreditDto": {
+        "type": "object",
+        "properties": {
+          "itemType": {
+            "type": "string",
+            "nullable": true
+          },
+          "docNumber": {
+            "type": "string",
+            "nullable": true
+          },
+          "docDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "amount": {
+            "type": "number",
+            "format": "double"
+          }
+        },
+        "additionalProperties": false
+      },
+      "ArClientInvoiceDto": {
+        "type": "object",
+        "properties": {
+          "docNumber": {
+            "type": "string",
+            "nullable": true
+          },
+          "itemType": {
+            "type": "string",
+            "nullable": true
+          },
+          "docDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "dueDate": {
+            "type": "string",
+            "format": "date",
+            "nullable": true
+          },
+          "dueDateQuickBooks": {
+            "type": "string",
+            "format": "date",
+            "nullable": true
+          },
+          "dueDateTeikem": {
+            "type": "string",
+            "format": "date",
+            "nullable": true
+          },
+          "dueDateDiff": {
+            "type": "boolean"
+          },
+          "daysOverdue": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "openBalance": {
+            "type": "number",
+            "format": "double"
+          },
+          "origin": {
+            "type": "string",
+            "nullable": true
+          },
+          "invoicePublicId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "terms": {
+            "type": "string",
+            "nullable": true
+          },
+          "poNumber": {
+            "type": "string",
+            "nullable": true
+          },
+          "immediate": {
+            "type": "boolean"
+          }
+        },
+        "additionalProperties": false
+      },
+      "ArGuardDto": {
+        "type": "object",
+        "properties": {
+          "companyMode": {
+            "type": "string",
+            "nullable": true
+          },
+          "clientMode": {
+            "type": "string",
+            "nullable": true
+          },
+          "effectiveMode": {
+            "type": "string",
+            "nullable": true
+          },
+          "graceDays": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "graceDaysImmediate": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "minAmount": {
+            "type": "number",
+            "format": "double"
+          },
+          "maxStaleDays": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "overdueCounted": {
+            "type": "number",
+            "format": "double"
+          },
+          "oldestOverdueDays": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          },
+          "stale": {
+            "type": "boolean"
+          },
+          "decision": {
+            "type": "string",
+            "nullable": true
+          },
+          "message": {
+            "type": "string",
+            "nullable": true
+          },
+          "canOverride": {
+            "type": "boolean"
+          }
+        },
+        "additionalProperties": false
+      },
+      "ArImportConflictDto": {
+        "type": "object",
+        "properties": {
+          "docNumber": {
+            "type": "string",
+            "nullable": true
+          },
+          "invoicePublicId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "clientName": {
+            "type": "string",
+            "nullable": true
+          },
+          "kind": {
+            "type": "string",
+            "nullable": true
+          },
+          "teikemStatus": {
+            "type": "string",
+            "nullable": true
+          },
+          "teikemState": {
+            "type": "string",
+            "nullable": true
+          },
+          "teikemAtUtc": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "teikemByName": {
+            "type": "string",
+            "nullable": true
+          },
+          "teikemTotal": {
+            "type": "number",
+            "format": "double"
+          },
+          "openBalance": {
+            "type": "number",
+            "format": "double"
+          }
+        },
+        "additionalProperties": false
+      },
+      "ArImportCountsDto": {
+        "type": "object",
+        "properties": {
+          "rows": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "matched": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "external": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "unmatched": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "credits": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "toConfirm": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "markedPaid": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "autoPaid": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "notInQuickBooks": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "afterCutoff": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "conflicts": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "dueDateDiffs": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "partial": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "additionalProperties": false
+      },
+      "ArImportCreditDto": {
+        "type": "object",
+        "properties": {
+          "line": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "itemType": {
+            "type": "string",
+            "nullable": true
+          },
+          "qbType": {
+            "type": "string",
+            "nullable": true
+          },
+          "docNumber": {
+            "type": "string",
+            "nullable": true
+          },
+          "nameRaw": {
+            "type": "string",
+            "nullable": true
+          },
+          "clientPublicId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "clientName": {
+            "type": "string",
+            "nullable": true
+          },
+          "docDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "amount": {
+            "type": "number",
+            "format": "double"
+          }
+        },
+        "additionalProperties": false
+      },
+      "ArImportDueDiffDto": {
+        "type": "object",
+        "properties": {
+          "docNumber": {
+            "type": "string",
+            "nullable": true
+          },
+          "invoicePublicId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "dueDateTeikem": {
+            "type": "string",
+            "format": "date",
+            "nullable": true
+          },
+          "dueDateQuickBooks": {
+            "type": "string",
+            "format": "date",
+            "nullable": true
+          },
+          "prevails": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "ArImportExternalDto": {
+        "type": "object",
+        "properties": {
+          "line": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "docNumber": {
+            "type": "string",
+            "nullable": true
+          },
+          "itemType": {
+            "type": "string",
+            "nullable": true
+          },
+          "nameRaw": {
+            "type": "string",
+            "nullable": true
+          },
+          "clientPublicId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "clientName": {
+            "type": "string",
+            "nullable": true
+          },
+          "docDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "dueDate": {
+            "type": "string",
+            "format": "date",
+            "nullable": true
+          },
+          "terms": {
+            "type": "string",
+            "nullable": true
+          },
+          "openBalance": {
+            "type": "number",
+            "format": "double"
+          },
+          "origin": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "ArImportMatchedDto": {
+        "type": "object",
+        "properties": {
+          "docNumber": {
+            "type": "string",
+            "nullable": true
+          },
+          "invoicePublicId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "clientPublicId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "clientName": {
+            "type": "string",
+            "nullable": true
+          },
+          "docDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "teikemTotal": {
+            "type": "number",
+            "format": "double"
+          },
+          "openBalance": {
+            "type": "number",
+            "format": "double"
+          },
+          "partial": {
+            "type": "boolean"
+          },
+          "dueDateQuickBooks": {
+            "type": "string",
+            "format": "date",
+            "nullable": true
+          },
+          "dueDateTeikem": {
+            "type": "string",
+            "format": "date",
+            "nullable": true
+          },
+          "dueDateDiff": {
+            "type": "boolean"
+          },
+          "previousState": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "ArImportReportDto": {
+        "type": "object",
+        "properties": {
+          "dryRun": {
+            "type": "boolean"
+          },
+          "fileName": {
+            "type": "string",
+            "nullable": true
+          },
+          "sha256": {
+            "type": "string",
+            "nullable": true
+          },
+          "cutoffDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "suggestedCutoffDate": {
+            "type": "string",
+            "format": "date",
+            "nullable": true
+          },
+          "action": {
+            "type": "string",
+            "nullable": true
+          },
+          "batchPublicId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "replacesBatchPublicId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "counts": {
+            "$ref": "#/components/schemas/ArImportCountsDto"
+          },
+          "totalOpen": {
+            "type": "number",
+            "format": "double"
+          },
+          "totalCredits": {
+            "type": "number",
+            "format": "double"
+          },
+          "totalOverdue": {
+            "type": "number",
+            "format": "double"
+          },
+          "reportTotal": {
+            "type": "number",
+            "format": "double",
+            "nullable": true
+          },
+          "rowsTotal": {
+            "type": "number",
+            "format": "double"
+          },
+          "largeChange": {
+            "type": "boolean"
+          },
+          "previouslyOpen": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "leavingOpen": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "requiresConfirmLargeChange": {
+            "type": "boolean"
+          },
+          "matched": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ArImportMatchedDto"
+            },
+            "nullable": true
+          },
+          "external": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ArImportExternalDto"
+            },
+            "nullable": true
+          },
+          "unmatched": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ArUnmatchedNameDto"
+            },
+            "nullable": true
+          },
+          "credits": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ArImportCreditDto"
+            },
+            "nullable": true
+          },
+          "toConfirm": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ArImportTeikemInvoiceDto"
+            },
+            "nullable": true
+          },
+          "autoPaid": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ArImportTeikemInvoiceDto"
+            },
+            "nullable": true
+          },
+          "notInQuickBooks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ArImportTeikemInvoiceDto"
+            },
+            "nullable": true
+          },
+          "conflicts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ArImportConflictDto"
+            },
+            "nullable": true
+          },
+          "dueDateDiffs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ArImportDueDiffDto"
+            },
+            "nullable": true
+          },
+          "warnings": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "ArImportTeikemInvoiceDto": {
+        "type": "object",
+        "properties": {
+          "invoicePublicId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "invoiceNumber": {
+            "type": "string",
+            "nullable": true
+          },
+          "clientPublicId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "clientName": {
+            "type": "string",
+            "nullable": true
+          },
+          "issueDate": {
+            "type": "string",
+            "format": "date",
+            "nullable": true
+          },
+          "dueDate": {
+            "type": "string",
+            "format": "date",
+            "nullable": true
+          },
+          "total": {
+            "type": "number",
+            "format": "double"
+          },
+          "quickBooksAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "previousState": {
+            "type": "string",
+            "nullable": true
+          },
+          "newState": {
+            "type": "string",
+            "nullable": true
+          },
+          "markedPaid": {
+            "type": "boolean"
+          },
+          "reason": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "ArLinkRequest": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "nullable": true
+          },
+          "clientId": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "ArLinkResultDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "nullable": true
+          },
+          "clientId": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "clientPublicId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "clientName": {
+            "type": "string",
+            "nullable": true
+          },
+          "itemsRelinked": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "historyRelinked": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "additionalProperties": false
+      },
+      "ArPendingDto": {
+        "type": "object",
+        "properties": {
+          "snapshot": {
+            "$ref": "#/components/schemas/ArSnapshotDto"
+          },
+          "toConfirm": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ArPendingInvoiceDto"
+            },
+            "nullable": true
+          },
+          "unmatched": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ArUnmatchedNameDto"
+            },
+            "nullable": true
+          },
+          "notInQuickBooks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ArPendingInvoiceDto"
+            },
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "ArPendingInvoiceDto": {
+        "type": "object",
+        "properties": {
+          "invoicePublicId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "invoiceNumber": {
+            "type": "string",
+            "nullable": true
+          },
+          "clientPublicId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "clientName": {
+            "type": "string",
+            "nullable": true
+          },
+          "issueDate": {
+            "type": "string",
+            "format": "date",
+            "nullable": true
+          },
+          "dueDate": {
+            "type": "string",
+            "format": "date",
+            "nullable": true
+          },
+          "total": {
+            "type": "number",
+            "format": "double"
+          },
+          "quickBooksAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "collectionState": {
+            "type": "string",
+            "nullable": true
+          },
+          "collectionAtUtc": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "reason": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "ArReportClientRowDto": {
+        "type": "object",
+        "properties": {
+          "clientId": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "clientPublicId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "clientCode": {
+            "type": "string",
+            "nullable": true
+          },
+          "clientName": {
+            "type": "string",
+            "nullable": true
+          },
+          "routeId": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          },
+          "routeName": {
+            "type": "string",
+            "nullable": true
+          },
+          "repId": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          },
+          "repName": {
+            "type": "string",
+            "nullable": true
+          },
+          "chainPublicId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "chainName": {
+            "type": "string",
+            "nullable": true
+          },
+          "invoiceCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "openTotal": {
+            "type": "number",
+            "format": "double"
+          },
+          "notYetDue": {
+            "type": "number",
+            "format": "double"
+          },
+          "overdue": {
+            "type": "number",
+            "format": "double"
+          },
+          "aging": {
+            "$ref": "#/components/schemas/ArAgingDto"
+          },
+          "credits": {
+            "type": "number",
+            "format": "double"
+          },
+          "netBalance": {
+            "type": "number",
+            "format": "double"
+          },
+          "oldestOverdueDays": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          },
+          "overdueCounted": {
+            "type": "number",
+            "format": "double"
+          },
+          "effectiveMode": {
+            "type": "string",
+            "nullable": true
+          },
+          "decision": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "ArReportDto": {
+        "type": "object",
+        "properties": {
+          "snapshot": {
+            "$ref": "#/components/schemas/ArSnapshotDto"
+          },
+          "today": {
+            "type": "string",
+            "format": "date"
+          },
+          "groupBy": {
+            "type": "string",
+            "nullable": true
+          },
+          "companyMode": {
+            "type": "string",
+            "nullable": true
+          },
+          "groups": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ArReportGroupDto"
+            },
+            "nullable": true
+          },
+          "clients": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ArReportClientRowDto"
+            },
+            "nullable": true
+          },
+          "totals": {
+            "$ref": "#/components/schemas/ArReportTotalsDto"
+          }
+        },
+        "additionalProperties": false
+      },
+      "ArReportGroupDto": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string",
+            "nullable": true
+          },
+          "label": {
+            "type": "string",
+            "nullable": true
+          },
+          "clientCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "overdueClientCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "openTotal": {
+            "type": "number",
+            "format": "double"
+          },
+          "notYetDue": {
+            "type": "number",
+            "format": "double"
+          },
+          "overdue": {
+            "type": "number",
+            "format": "double"
+          },
+          "aging": {
+            "$ref": "#/components/schemas/ArAgingDto"
+          },
+          "credits": {
+            "type": "number",
+            "format": "double"
+          },
+          "netBalance": {
+            "type": "number",
+            "format": "double"
+          },
+          "oldestOverdueDays": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "ArReportTotalsDto": {
+        "type": "object",
+        "properties": {
+          "clientCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "overdueClientCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "openTotal": {
+            "type": "number",
+            "format": "double"
+          },
+          "notYetDue": {
+            "type": "number",
+            "format": "double"
+          },
+          "overdue": {
+            "type": "number",
+            "format": "double"
+          },
+          "aging": {
+            "$ref": "#/components/schemas/ArAgingDto"
+          },
+          "credits": {
+            "type": "number",
+            "format": "double"
+          },
+          "netBalance": {
+            "type": "number",
+            "format": "double"
+          },
+          "unmatchedItems": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "unmatchedOpen": {
+            "type": "number",
+            "format": "double"
+          },
+          "unmatchedCredits": {
+            "type": "number",
+            "format": "double"
+          },
+          "toConfirmCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "notInQuickBooksCount": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "additionalProperties": false
+      },
+      "ArSnapshotDto": {
+        "type": "object",
+        "properties": {
+          "hasData": {
+            "type": "boolean"
+          },
+          "batchPublicId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "cutoffDate": {
+            "type": "string",
+            "format": "date",
+            "nullable": true
+          },
+          "importedAtUtc": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "importedByName": {
+            "type": "string",
+            "nullable": true
+          },
+          "fileName": {
+            "type": "string",
+            "nullable": true
+          },
+          "ageDays": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          },
+          "stale": {
+            "type": "boolean"
+          },
+          "maxStaleDays": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "additionalProperties": false
+      },
+      "ArUnmatchedNameDto": {
+        "type": "object",
+        "properties": {
+          "nameRaw": {
+            "type": "string",
+            "nullable": true
+          },
+          "items": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "amount": {
+            "type": "number",
+            "format": "double"
+          },
+          "oldestDate": {
+            "type": "string",
+            "format": "date"
+          }
+        },
+        "additionalProperties": false
+      },
       "AsnCreateRequest": {
         "type": "object",
         "properties": {
@@ -68172,6 +69854,10 @@
           "noticeLang": {
             "type": "string",
             "nullable": true
+          },
+          "overdueGuard": {
+            "type": "string",
+            "nullable": true
           }
         },
         "additionalProperties": false
@@ -68878,6 +70564,83 @@
           },
           "noticeLang": {
             "type": "string",
+            "nullable": true
+          },
+          "overdueGuard": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "ClientReceivableDto": {
+        "type": "object",
+        "properties": {
+          "clientPublicId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "clientCode": {
+            "type": "string",
+            "nullable": true
+          },
+          "clientName": {
+            "type": "string",
+            "nullable": true
+          },
+          "snapshot": {
+            "$ref": "#/components/schemas/ArSnapshotDto"
+          },
+          "openTotal": {
+            "type": "number",
+            "format": "double"
+          },
+          "notYetDue": {
+            "type": "number",
+            "format": "double"
+          },
+          "overdue": {
+            "type": "number",
+            "format": "double"
+          },
+          "credits": {
+            "type": "number",
+            "format": "double"
+          },
+          "netBalance": {
+            "type": "number",
+            "format": "double"
+          },
+          "aging": {
+            "$ref": "#/components/schemas/ArAgingDto"
+          },
+          "oldestOverdueDays": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          },
+          "guard": {
+            "$ref": "#/components/schemas/ArGuardDto"
+          },
+          "invoices": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ArClientInvoiceDto"
+            },
+            "nullable": true
+          },
+          "creditItems": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ArClientCreditDto"
+            },
+            "nullable": true
+          },
+          "pending": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ArPendingInvoiceDto"
+            },
             "nullable": true
           }
         },
@@ -98585,6 +100348,9 @@
           },
           "credit": {
             "$ref": "#/components/schemas/SalesCreditDto"
+          },
+          "overdue": {
+            "$ref": "#/components/schemas/SalesOverdueDto"
           }
         },
         "additionalProperties": false
@@ -102047,6 +103813,9 @@
           "rowVersion": {
             "type": "string",
             "nullable": true
+          },
+          "overdue": {
+            "$ref": "#/components/schemas/SalesOverdueDto"
           }
         },
         "additionalProperties": false
@@ -102690,6 +104459,10 @@
           "comment": {
             "type": "string",
             "nullable": true
+          },
+          "overrideOverdue": {
+            "type": "boolean",
+            "nullable": true
           }
         },
         "additionalProperties": false
@@ -102719,6 +104492,10 @@
           },
           "comment": {
             "type": "string",
+            "nullable": true
+          },
+          "overrideOverdue": {
+            "type": "boolean",
             "nullable": true
           }
         },
@@ -102796,6 +104573,40 @@
           },
           "clientRequiresSignature": {
             "type": "boolean"
+          }
+        },
+        "additionalProperties": false
+      },
+      "SalesOverdueDto": {
+        "type": "object",
+        "properties": {
+          "decision": {
+            "type": "string",
+            "nullable": true
+          },
+          "overdue": {
+            "type": "number",
+            "format": "double"
+          },
+          "oldestDays": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          },
+          "message": {
+            "type": "string",
+            "nullable": true
+          },
+          "stale": {
+            "type": "boolean"
+          },
+          "overridden": {
+            "type": "boolean"
+          },
+          "cutoffDate": {
+            "type": "string",
+            "format": "date",
+            "nullable": true
           }
         },
         "additionalProperties": false
@@ -110454,6 +112265,26 @@
           },
           "docExpiryNotifyClient": {
             "type": "boolean"
+          },
+          "overdueGuardMode": {
+            "type": "string",
+            "nullable": true
+          },
+          "overdueGraceDays": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "overdueGraceDaysImmediate": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "overdueMinAmount": {
+            "type": "number",
+            "format": "double"
+          },
+          "overdueMaxStaleDays": {
+            "type": "integer",
+            "format": "int32"
           }
         },
         "additionalProperties": false
@@ -110683,6 +112514,30 @@
           },
           "docExpiryNotifyClient": {
             "type": "boolean",
+            "nullable": true
+          },
+          "overdueGuardMode": {
+            "type": "string",
+            "nullable": true
+          },
+          "overdueGraceDays": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          },
+          "overdueGraceDaysImmediate": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          },
+          "overdueMinAmount": {
+            "type": "number",
+            "format": "double",
+            "nullable": true
+          },
+          "overdueMaxStaleDays": {
+            "type": "integer",
+            "format": "int32",
             "nullable": true
           }
         },

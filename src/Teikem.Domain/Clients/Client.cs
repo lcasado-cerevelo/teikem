@@ -129,6 +129,13 @@ public class Client : ITenantScoped, ISoftDeletable, IHasStatus, IAuditStamped
     public int? GeoUpdatedBy { get; set; }
     public string? GeoSource { get; set; }
 
+    // --- Lote 257 (cuentas por cobrar y morosidad) ---
+    /// <summary>
+    /// Excepción del cliente al bloqueo por vencido: 'INHERIT' (por omisión: el modo de la compañía) | 'WARN' | 'BLOCK' | 'NEVER' (nunca bloquear ni avisar). El cliente
+    /// manda sobre la compañía (con la compañía en OFF y el cliente en BLOCK, se bloquea a ese cliente). CHECK CK_Client_OverdueGuard en el SQL.
+    /// </summary>
+    public string OverdueGuard { get; set; } = "INHERIT";
+
     public StatusCode? Status { get; set; }
     public LookupCode? PaymentTerm { get; set; }
     public LookupCode? Currency { get; set; }

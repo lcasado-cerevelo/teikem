@@ -36,23 +36,13 @@ public sealed class SalesHistoryImportService(TeikemDbContext db, ITenantContext
     public static string KindMismatch(string file, string actual, string declared) =>
         $"El archivo {file} es un reporte de {(actual == C.KindSales ? "ventas" : "compras")} pero se indicó como de {(declared == C.KindSales ? "ventas" : "compras")}.";
 
-    private sealed class Matchers
+    private sealed class Matchers(QuickBooksClientMatcher clients)
     {
-        public Dictionary<string, int> QbCode { get; } = new(StringComparer.OrdinalIgnoreCase);
-        public Dictionary<string, int?> Names { get; } = new(StringComparer.Ordinal);
-        public Dictionary<string, int?> LegalNames { get; } = new(StringComparer.Ordinal);
-        public Dictionary<string, int> ClientAlias { get; } = new(StringComparer.Ordinal);
         public Dictionary<string, int?> Skus { get; } = new(StringComparer.Ordinal);
         public Dictionary<string, int> ProductAlias { get; } = new(StringComparer.Ordinal);
 
-        public int? Client(string raw)
-        {
-            var key = R.NameKey(raw);
-            if (ClientAlias.TryGetValue(key, out var a)) return a;
-            if (QbCode.TryGetValue(raw.Trim(), out var q)) return q;
-            if (Names.TryGetValue(key, out var n)) return n;
-            return LegalNames.TryGetValue(key, out var l) ? l : null;
-        }
+        /// <summary>Lote 257: el emparejador de clientes vive en <see cref="QuickBooksClientMatcher"/> (lo comparte el reporte de facturas abiertas).</summary>
+        public int? Client(string raw) => clients.Match(raw);
 
         public int? Product(string sku)
         {
@@ -62,40 +52,15 @@ public sealed class SalesHistoryImportService(TeikemDbContext db, ITenantContext
         }
     }
 
-    private static void AddUnique(Dictionary<string, int?> map, string key, int id)
-    {
-        if (key.Length == 0) return;
-        if (map.TryGetValue(key, out var existing)) { if (existing != id) map[key] = null; }   // dos clientes con el mismo nombre normalizado: no empareja
-        else map[key] = id;
-    }
-
     private async Task<Matchers> MatchersAsync(CancellationToken ct)
     {
-        var m = new Matchers();
-        foreach (var c in await db.Clients.AsNoTracking().Select(c => new { c.ClientId, c.Name, c.LegalName, c.IsActive }).OrderByDescending(c => c.IsActive).ToListAsync(ct))
-        {
-            AddUnique(m.Names, R.NameKey(c.Name), c.ClientId);
-            if (!string.IsNullOrWhiteSpace(c.LegalName)) AddUnique(m.LegalNames, R.NameKey(c.LegalName), c.ClientId);
-        }
-        var clientEntity = await lookups.TryGetIdAsync(LookupDomains.EntityType, EntityTypes.Client, ct);
-        if (clientEntity is int ce)
-        {
-            var defIds = await db.Set<CustomFieldDefinition>().AsNoTracking().Where(d => d.EntityTypeLookupId == ce && d.FieldKey == LegacyImportPlanner.QbCodeFieldKey)
-                .Select(d => d.CustomFieldDefinitionId).ToListAsync(ct);
-            if (defIds.Count > 0)
-                foreach (var v in await db.Set<CustomFieldValue>().AsNoTracking().Where(v => defIds.Contains(v.CustomFieldDefinitionId) && v.ValueText != null)
-                             .Select(v => new { v.EntityId, v.ValueText }).ToListAsync(ct))
-                    m.QbCode.TryAdd(v.ValueText!.Trim(), v.EntityId);
-        }
+        var m = new Matchers(await QuickBooksClientMatcher.LoadAsync(db, lookups, ct));
         // productos propios: el activo gana si dos SKU normalizan igual
         foreach (var p in await db.Products.AsNoTracking().Where(p => p.ClientId == null).Select(p => new { p.ProductId, p.Sku, p.IsActive }).OrderByDescending(p => p.IsActive)
                      .ThenBy(p => p.ProductId).ToListAsync(ct))
             m.Skus.TryAdd(LegacyImportRules.SkuKey(p.Sku), p.ProductId);
-        foreach (var a in await db.Set<SalesHistoryAlias>().AsNoTracking().ToListAsync(ct))
-        {
-            if (a.Kind == C.AliasClient && a.ClientId is int cid) m.ClientAlias[a.RawKey] = cid;
-            if (a.Kind == C.AliasProduct && a.ProductId is int pid) m.ProductAlias[a.RawKey] = pid;
-        }
+        foreach (var a in await db.Set<SalesHistoryAlias>().AsNoTracking().Where(a => a.Kind == C.AliasProduct).ToListAsync(ct))
+            if (a.ProductId is int pid) m.ProductAlias[a.RawKey] = pid;
         return m;
     }
 

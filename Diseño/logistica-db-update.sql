@@ -9614,3 +9614,187 @@ BEGIN
     INSERT INTO dbo.AppliedMigration (Code) VALUES ('L256_SALES_FIELDTRACK_PERMS');
 END
 GO
+
+/* ----------------------------------------------------------------------------
+   2026-12-08 — Lote 257: Cuentas por cobrar y morosidad (docs/lote257-diseno.md, docs/lote257-decisiones.md).
+   - dbo.ArImportBatch: cada reporte «Facturas abiertas» de QuickBooks CONFIRMADO (archivo, huella SHA-256, fecha de corte, quién y cuándo, conteos y totales). La foto
+     vigente es el lote activo más reciente; los anteriores quedan inactivos y se conservan.
+   - dbo.ArOpenItem: las filas con saldo del lote (INVOICE, PAYMENT, CREDIT_MEMO, OTHER; saldo negativo = crédito), su cliente, la factura de Teikem conciliada
+     (MATCHED), externa (EXTERNAL) o sin emparejar (UNMATCHED) y la diferencia de vencimiento con Teikem.
+   - dbo.Invoice: estado de cobro según QuickBooks (CollectionState OPEN / PAID_QB / TO_CONFIRM; NULL = sin conciliar), cuándo, con qué lote y quién.
+   - dbo.ArInvoiceEvent: historial de esos cambios (de → a, lote, nota, cuándo, quién).
+   - dbo.Tenant: bloqueo de órdenes de venta por vencido (OverdueGuardMode OFF por omisión | WARN | BLOCK; gracia 5 días y 30 para términos inmediatos; mínimo 25.00;
+     edad máxima del reporte 7 días). dbo.Client: excepción OverdueGuard (INHERIT por omisión | WARN | BLOCK | NEVER).
+   - EntityType AR_ITEM (bitácora de lotes e historial de cobro).
+   - Permisos sales.receivables.import y orders.overdue_override (BILLING). Se propagan a los roles YA clonados de cada compañía (una sola vez, marca
+     L257_RECEIVABLES_PERMS; solo agrega): sales.receivables.import a los que tienen sales.analysis.manage y a TenantAdmin; orders.overdue_override a los que tienen
+     orders.credit_override y a TenantAdmin. Las plantillas las pone el sembrador de permisos (PermissionCatalog).
+   Solo AGREGA. Idempotente.
+   ---------------------------------------------------------------------------- */
+IF OBJECT_ID(N'dbo.ArImportBatch', N'U') IS NULL CREATE TABLE dbo.ArImportBatch (
+    ArImportBatchId  INT IDENTITY(1,1) CONSTRAINT PK_ArImportBatch PRIMARY KEY,
+    PublicId         UNIQUEIDENTIFIER NOT NULL CONSTRAINT DF_ArImportBatch_PublicId DEFAULT NEWID(),
+    TenantId         INT NOT NULL CONSTRAINT FK_ArImportBatch_Tenant REFERENCES dbo.Tenant(TenantId),
+    FileName         NVARCHAR(260) NOT NULL,
+    Sha256           CHAR(64) NOT NULL,
+    CutoffDate       DATE NOT NULL,
+    ImportedAtUtc    DATETIME2 NOT NULL,
+    ImportedBy       INT NULL CONSTRAINT FK_ArImportBatch_User REFERENCES dbo.AspNetUsers(Id),
+    ItemCount        INT NOT NULL CONSTRAINT DF_ArImportBatch_ItemCount DEFAULT 0,
+    MatchedCount     INT NOT NULL CONSTRAINT DF_ArImportBatch_MatchedCount DEFAULT 0,
+    ExternalCount    INT NOT NULL CONSTRAINT DF_ArImportBatch_ExternalCount DEFAULT 0,
+    UnmatchedCount   INT NOT NULL CONSTRAINT DF_ArImportBatch_UnmatchedCount DEFAULT 0,
+    ToConfirmCount   INT NOT NULL CONSTRAINT DF_ArImportBatch_ToConfirmCount DEFAULT 0,
+    MarkedPaidCount  INT NOT NULL CONSTRAINT DF_ArImportBatch_MarkedPaidCount DEFAULT 0,
+    CreditCount      INT NOT NULL CONSTRAINT DF_ArImportBatch_CreditCount DEFAULT 0,
+    TotalOpen        DECIMAL(18,2) NOT NULL CONSTRAINT DF_ArImportBatch_TotalOpen DEFAULT 0,
+    TotalOverdue     DECIMAL(18,2) NOT NULL CONSTRAINT DF_ArImportBatch_TotalOverdue DEFAULT 0,
+    TotalCredits     DECIMAL(18,2) NOT NULL CONSTRAINT DF_ArImportBatch_TotalCredits DEFAULT 0,
+    ReportTotal      DECIMAL(18,2) NULL,
+    IsActive         BIT NOT NULL CONSTRAINT DF_ArImportBatch_IsActive DEFAULT 1,
+    ReplacedAtUtc    DATETIME2 NULL,
+    CONSTRAINT CK_ArImportBatch_Sha256 CHECK (LEN(Sha256) = 64)
+);
+GO
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'UX_ArImportBatch_PublicId' AND object_id = OBJECT_ID('dbo.ArImportBatch'))
+    CREATE UNIQUE INDEX UX_ArImportBatch_PublicId ON dbo.ArImportBatch(PublicId);
+GO
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'IX_ArImportBatch_Tenant' AND object_id = OBJECT_ID('dbo.ArImportBatch'))
+    CREATE INDEX IX_ArImportBatch_Tenant ON dbo.ArImportBatch(TenantId, IsActive, ImportedAtUtc) INCLUDE (CutoffDate, Sha256);
+GO
+IF OBJECT_ID(N'dbo.ArOpenItem', N'U') IS NULL CREATE TABLE dbo.ArOpenItem (
+    ArOpenItemId     INT IDENTITY(1,1) CONSTRAINT PK_ArOpenItem PRIMARY KEY,
+    TenantId         INT NOT NULL CONSTRAINT FK_ArOpenItem_Tenant REFERENCES dbo.Tenant(TenantId),
+    ArImportBatchId  INT NOT NULL CONSTRAINT FK_ArOpenItem_Batch REFERENCES dbo.ArImportBatch(ArImportBatchId),
+    SourceLine       INT NOT NULL CONSTRAINT DF_ArOpenItem_SourceLine DEFAULT 0,
+    ItemType         NVARCHAR(20) NOT NULL,
+    DocNumber        NVARCHAR(40) NULL,
+    DocDate          DATE NOT NULL,
+    DueDate          DATE NULL,
+    NameRaw          NVARCHAR(200) NOT NULL,
+    ClientId         INT NULL CONSTRAINT FK_ArOpenItem_Client REFERENCES dbo.Client(ClientId),
+    TermsRaw         NVARCHAR(40) NULL,
+    PoNumber         NVARCHAR(40) NULL,
+    AgingDays        INT NULL,
+    OpenBalance      DECIMAL(18,2) NOT NULL,
+    InvoiceId        INT NULL CONSTRAINT FK_ArOpenItem_Invoice REFERENCES dbo.Invoice(InvoiceId),
+    Origin           NVARCHAR(20) NOT NULL,
+    DueDateTeikem    DATE NULL,
+    DueDateDiff      BIT NOT NULL CONSTRAINT DF_ArOpenItem_DueDateDiff DEFAULT 0,
+    CONSTRAINT CK_ArOpenItem_ItemType CHECK (ItemType IN (N'INVOICE', N'PAYMENT', N'CREDIT_MEMO', N'OTHER')),
+    CONSTRAINT CK_ArOpenItem_Origin CHECK (Origin IN (N'MATCHED', N'EXTERNAL', N'UNMATCHED')),
+    CONSTRAINT CK_ArOpenItem_Matched CHECK ((Origin = N'MATCHED' AND InvoiceId IS NOT NULL AND ClientId IS NOT NULL) OR (Origin <> N'MATCHED' AND InvoiceId IS NULL)),
+    CONSTRAINT CK_ArOpenItem_Unmatched CHECK (Origin <> N'UNMATCHED' OR ClientId IS NULL)
+);
+GO
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'IX_ArOpenItem_Batch' AND object_id = OBJECT_ID('dbo.ArOpenItem'))
+    CREATE INDEX IX_ArOpenItem_Batch ON dbo.ArOpenItem(TenantId, ArImportBatchId);
+GO
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'IX_ArOpenItem_Client' AND object_id = OBJECT_ID('dbo.ArOpenItem'))
+    CREATE INDEX IX_ArOpenItem_Client ON dbo.ArOpenItem(TenantId, ClientId) INCLUDE (ArImportBatchId, OpenBalance, DueDate, DocDate);
+GO
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'IX_ArOpenItem_DocNumber' AND object_id = OBJECT_ID('dbo.ArOpenItem'))
+    CREATE INDEX IX_ArOpenItem_DocNumber ON dbo.ArOpenItem(TenantId, DocNumber);
+GO
+IF COL_LENGTH(N'dbo.Invoice', N'CollectionState') IS NULL
+    ALTER TABLE dbo.Invoice ADD CollectionState NVARCHAR(20) NULL;
+GO
+IF COL_LENGTH(N'dbo.Invoice', N'CollectionAtUtc') IS NULL
+    ALTER TABLE dbo.Invoice ADD CollectionAtUtc DATETIME2 NULL;
+GO
+IF COL_LENGTH(N'dbo.Invoice', N'CollectionBatchId') IS NULL
+    ALTER TABLE dbo.Invoice ADD CollectionBatchId INT NULL CONSTRAINT FK_Invoice_CollectionBatch REFERENCES dbo.ArImportBatch(ArImportBatchId);
+GO
+IF COL_LENGTH(N'dbo.Invoice', N'CollectionBy') IS NULL
+    ALTER TABLE dbo.Invoice ADD CollectionBy INT NULL;
+GO
+IF OBJECT_ID(N'dbo.CK_Invoice_CollectionState', N'C') IS NULL
+    ALTER TABLE dbo.Invoice ADD CONSTRAINT CK_Invoice_CollectionState CHECK (CollectionState IS NULL OR CollectionState IN (N'OPEN', N'PAID_QB', N'TO_CONFIRM'));
+GO
+IF OBJECT_ID(N'dbo.ArInvoiceEvent', N'U') IS NULL CREATE TABLE dbo.ArInvoiceEvent (
+    ArInvoiceEventId INT IDENTITY(1,1) CONSTRAINT PK_ArInvoiceEvent PRIMARY KEY,
+    TenantId         INT NOT NULL CONSTRAINT FK_ArInvoiceEvent_Tenant REFERENCES dbo.Tenant(TenantId),
+    InvoiceId        INT NOT NULL CONSTRAINT FK_ArInvoiceEvent_Invoice REFERENCES dbo.Invoice(InvoiceId),
+    FromState        NVARCHAR(20) NULL,
+    ToState          NVARCHAR(20) NOT NULL,
+    ArImportBatchId  INT NULL CONSTRAINT FK_ArInvoiceEvent_Batch REFERENCES dbo.ArImportBatch(ArImportBatchId),
+    Note             NVARCHAR(500) NULL,
+    AtUtc            DATETIME2 NOT NULL,
+    [By]             INT NULL,
+    CONSTRAINT CK_ArInvoiceEvent_From CHECK (FromState IS NULL OR FromState IN (N'OPEN', N'PAID_QB', N'TO_CONFIRM')),
+    CONSTRAINT CK_ArInvoiceEvent_To CHECK (ToState IN (N'OPEN', N'PAID_QB', N'TO_CONFIRM'))
+);
+GO
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'IX_ArInvoiceEvent_Invoice' AND object_id = OBJECT_ID('dbo.ArInvoiceEvent'))
+    CREATE INDEX IX_ArInvoiceEvent_Invoice ON dbo.ArInvoiceEvent(TenantId, InvoiceId, AtUtc);
+GO
+IF COL_LENGTH(N'dbo.Tenant', N'OverdueGuardMode') IS NULL
+    ALTER TABLE dbo.Tenant ADD OverdueGuardMode NVARCHAR(10) NOT NULL CONSTRAINT DF_Tenant_OverdueGuardMode DEFAULT N'OFF';
+GO
+IF COL_LENGTH(N'dbo.Tenant', N'OverdueGraceDays') IS NULL
+    ALTER TABLE dbo.Tenant ADD OverdueGraceDays INT NOT NULL CONSTRAINT DF_Tenant_OverdueGraceDays DEFAULT 5;
+GO
+IF COL_LENGTH(N'dbo.Tenant', N'OverdueGraceDaysImmediate') IS NULL
+    ALTER TABLE dbo.Tenant ADD OverdueGraceDaysImmediate INT NOT NULL CONSTRAINT DF_Tenant_OverdueGraceDaysImmediate DEFAULT 30;
+GO
+IF COL_LENGTH(N'dbo.Tenant', N'OverdueMinAmount') IS NULL
+    ALTER TABLE dbo.Tenant ADD OverdueMinAmount DECIMAL(18,2) NOT NULL CONSTRAINT DF_Tenant_OverdueMinAmount DEFAULT 25;
+GO
+IF COL_LENGTH(N'dbo.Tenant', N'OverdueMaxStaleDays') IS NULL
+    ALTER TABLE dbo.Tenant ADD OverdueMaxStaleDays INT NOT NULL CONSTRAINT DF_Tenant_OverdueMaxStaleDays DEFAULT 7;
+GO
+IF OBJECT_ID(N'dbo.CK_Tenant_OverdueGuard', N'C') IS NULL
+    ALTER TABLE dbo.Tenant ADD CONSTRAINT CK_Tenant_OverdueGuard CHECK (OverdueGuardMode IN (N'OFF', N'WARN', N'BLOCK')
+        AND OverdueGraceDays BETWEEN 0 AND 365 AND OverdueGraceDaysImmediate BETWEEN 0 AND 365
+        AND OverdueMinAmount BETWEEN 0 AND 1000000 AND OverdueMaxStaleDays BETWEEN 1 AND 365);
+GO
+IF COL_LENGTH(N'dbo.Client', N'OverdueGuard') IS NULL
+    ALTER TABLE dbo.Client ADD OverdueGuard NVARCHAR(10) NOT NULL CONSTRAINT DF_Client_OverdueGuard DEFAULT N'INHERIT';
+GO
+IF OBJECT_ID(N'dbo.CK_Client_OverdueGuard', N'C') IS NULL
+    ALTER TABLE dbo.Client ADD CONSTRAINT CK_Client_OverdueGuard CHECK (OverdueGuard IN (N'INHERIT', N'WARN', N'BLOCK', N'NEVER'));
+GO
+MERGE dbo.LookupCode AS t
+USING (VALUES
+    (N'AR_ITEM', N'{"es":"Cuentas por cobrar (reporte de QuickBooks)","en":"Accounts receivable (QuickBooks report)"}', 204)
+) AS s (Code, LabelJson, Srt)
+ON t.Entity = N'EntityType' AND t.InternalCode = s.Code
+WHEN NOT MATCHED THEN
+    INSERT (Entity, InternalCode, LabelJson, SortOrder, IsSystem, IsActive)
+    VALUES (N'EntityType', s.Code, s.LabelJson, s.Srt, 1, 1);
+GO
+IF NOT EXISTS (SELECT 1 FROM dbo.Permission WHERE Code = 'sales.receivables.import')
+    INSERT INTO dbo.Permission (Code, CategoryLookupId, LabelJson, IsSystem)
+    VALUES ('sales.receivables.import', (SELECT LookupCodeId FROM dbo.LookupCode WHERE Entity = 'PermissionCategory' AND InternalCode = 'BILLING'),
+            N'{"es":"Importar el reporte de cobros de QuickBooks y enlazar sus nombres","en":"Import the QuickBooks collections report and link its names"}', 1);
+GO
+IF NOT EXISTS (SELECT 1 FROM dbo.Permission WHERE Code = 'orders.overdue_override')
+    INSERT INTO dbo.Permission (Code, CategoryLookupId, LabelJson, IsSystem)
+    VALUES ('orders.overdue_override', (SELECT LookupCodeId FROM dbo.LookupCode WHERE Entity = 'PermissionCategory' AND InternalCode = 'BILLING'),
+            N'{"es":"Autorizar órdenes de venta a clientes con facturas vencidas","en":"Authorize sales orders for clients with overdue invoices"}', 1);
+GO
+IF NOT EXISTS (SELECT 1 FROM dbo.AppliedMigration WHERE Code = 'L257_RECEIVABLES_PERMS')
+BEGIN
+    -- a los roles YA clonados de cada compañía (solo agrega, nunca quita): importar el reporte a quien administra el análisis de ventas (sales.analysis.manage) y al
+    -- administrador de la compañía; autorizar el vencido a quien autoriza el crédito (orders.credit_override) y al administrador de la compañía
+    INSERT INTO dbo.RolePermission (RoleId, PermissionId)
+    SELECT DISTINCT r.RoleId, pm.PermissionId
+    FROM dbo.Role r
+    JOIN dbo.Permission pm ON pm.Code = 'sales.receivables.import'
+    WHERE r.IsActive = 1 AND r.TenantId IS NOT NULL
+      AND (r.Name = 'TenantAdmin'
+           OR EXISTS (SELECT 1 FROM dbo.RolePermission rp JOIN dbo.Permission p2 ON p2.PermissionId = rp.PermissionId
+                      WHERE rp.RoleId = r.RoleId AND p2.Code = 'sales.analysis.manage'))
+      AND NOT EXISTS (SELECT 1 FROM dbo.RolePermission x WHERE x.RoleId = r.RoleId AND x.PermissionId = pm.PermissionId);
+    INSERT INTO dbo.RolePermission (RoleId, PermissionId)
+    SELECT DISTINCT r.RoleId, pm.PermissionId
+    FROM dbo.Role r
+    JOIN dbo.Permission pm ON pm.Code = 'orders.overdue_override'
+    WHERE r.IsActive = 1 AND r.TenantId IS NOT NULL
+      AND (r.Name = 'TenantAdmin'
+           OR EXISTS (SELECT 1 FROM dbo.RolePermission rp JOIN dbo.Permission p2 ON p2.PermissionId = rp.PermissionId
+                      WHERE rp.RoleId = r.RoleId AND p2.Code = 'orders.credit_override'))
+      AND NOT EXISTS (SELECT 1 FROM dbo.RolePermission x WHERE x.RoleId = r.RoleId AND x.PermissionId = pm.PermissionId);
+    INSERT INTO dbo.AppliedMigration (Code) VALUES ('L257_RECEIVABLES_PERMS');
+END
+GO
