@@ -29,7 +29,7 @@ TOKEN=$(expect 200 "$(req POST /api/v1/auth/login "{\"email\":\"$EMAIL\",\"passw
 # de la compañía queda igual para el resto del recorrido.
 step "módulo SALES_ORDERS encendido (administrador de la plataforma, con reautenticación)"
 PEMAIL="${TEIKEM_PLATFORM_EMAIL:-teikem+support@cerevelo.com}"; PPASS="${TEIKEM_PLATFORM_PASSWORD:-$PASS}"
-TID=$(expect 200 "$(req GET /api/v1/me)" | jq -r .tenantId)
+ME=$(expect 200 "$(req GET /api/v1/me)"); TID=$(echo "$ME" | jq -r .tenantId); MYID=$(echo "$ME" | jq -r .userId)   # el vendedor de la orden es quien la guarda (SellerUserId): desde el Lote 244 ya no es «quien la solicitó»
 PTOK=$(expect 200 "$(TOKEN= req POST /api/v1/auth/login "{\"email\":\"$PEMAIL\",\"password\":\"$PPASS\",\"tenantId\":$TID,\"deviceInfo\":\"smoke-correo-orden-venta\"}")" | jq -r .tokens.accessToken)
 PTOK=$(expect 200 "$(TOKEN=$PTOK req POST /api/v1/auth/reauth "{\"password\":\"$PPASS\"}")" | jq -r .accessToken)
 expect 200 "$(TOKEN=$PTOK req PUT /api/v1/modules/SALES_ORDERS '{"isEnabled":true}')" | jq -e '.[] | select(.key=="SALES_ORDERS") | .isEnabled' >/dev/null || fail "encender SALES_ORDERS"
@@ -68,6 +68,14 @@ adj() { expect 200 "$(req POST /api/v1/inventory/adjustments "$(jq -cn --arg p "
 adj "$PA" 50; adj "$PB" 50; adj "$PN" 50
 mkclient() { expect 200 "$(req POST /api/v1/clients "{\"name\":\"$1 $TS\",\"contract\":{\"startDate\":\"2026-01-01\"}}")" | jq -r .publicId; }
 CA=$(mkclient "Cliente A"); CB=$(mkclient "Cliente B")
+# Desde el Lote 244 el vendedor de la orden debe ser el preferido del cliente o una persona de su ruta: una ruta con el administrador de titular y de preferido
+SA=/api/v1/sales-analysis
+RT=$(expect 200 "$(req POST $SA/routes "{\"name\":\"Ruta correo $TS\"}")" | jq -r .id)
+expect 200 "$(req POST $SA/routes/$RT/people "{\"userId\":$MYID,\"role\":\"PRIMARY\"}")" >/dev/null
+for c in "$CA" "$CB"; do
+  CID=$(expect 200 "$(req GET /api/v1/clients/$c)" | jq -r .id)
+  expect 200 "$(req PUT $SA/clients/$CID/sales "{\"routeId\":$RT,\"preferredUserId\":$MYID}")" >/dev/null
+done
 addcontact() { # cliente nombre principal marcada correo
   local body; body=$(jq -cn --arg n "$2" --argjson p "$3" --argjson m "$4" --arg e "$5" '{fullName:$n,isPrimary:$p,receivesEmailNotifications:$m,contactPoints:[{contactType:"EMAIL",value:$e,isPrimary:true}]}')
   expect 200 "$(req POST "/api/v1/clients/$1/contacts" "$body")" >/dev/null; }
@@ -81,8 +89,8 @@ echo "$CT" | jq -e '([.[] | select(.fullName=="Contacto marcado")][0] | .receive
 ok "W=$W; clientes A y B; marca y hasEmail del contacto"
 
 mkorder() { # cliente -> publicId (borrador con el kit y el producto normal)
-  local body; body=$(jq -cn --arg w "$W" --arg c "$1" --arg k "$PK" --arg n "$PN" --arg note "Nota <b>prueba</b> $TS" \
-    '{warehousePublicId:$w,clientPublicId:$c,notes:$note,lines:[{productPublicId:$k,quantity:2},{productPublicId:$n,quantity:3}]}')
+  local body; body=$(jq -cn --arg w "$W" --arg c "$1" --arg k "$PK" --arg n "$PN" --arg note "Nota <b>prueba</b> $TS" --argjson u "$MYID" \
+    '{warehousePublicId:$w,clientPublicId:$c,sellerUserId:$u,notes:$note,lines:[{productPublicId:$k,quantity:2},{productPublicId:$n,quantity:3}]}')
   expect 200 "$(req POST /api/v1/sales-orders "$body")" | jq -r .publicId; }
 request() { expect 200 "$(req POST "/api/v1/sales-orders/$1/request")"; }
 

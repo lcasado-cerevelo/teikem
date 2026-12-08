@@ -14890,3 +14890,86 @@ No. El bloqueo se revisa solo al **solicitar una orden de venta nueva**. No deti
 **¿El sistema manda correos o avisos a los clientes por estar vencidos?**
 <!-- kemi:staff -->
 No. Importar el reporte, el informe y el bloqueo no mandan ningún correo. Solo el vendedor ve el aviso en pantalla.
+
+## Autorización de ventas con vencido (Lote 258)
+Capítulo [70 — Autorización de ventas a clientes con facturas vencidas](70-autorizacion-de-ventas-a-clientes-con-vencido.md): pedir autorización, la cola, autorizar y rechazar, caducidad, promesa de pago y tope de autorización por persona. Solo del personal.
+
+**¿Cómo funciona la autorización de ventas a un cliente con facturas vencidas?**
+<!-- kemi:staff -->
+Si el bloqueo detiene la orden, el vendedor sin permiso pulsa «Pedir autorización» (con una nota opcional). La orden sigue en borrador, «Pendiente de autorización», sin reservar inventario y sin poder editarse. A quienes tienen el permiso `orders.overdue_override` y a las personas de la ruta del cliente les llega un aviso. Quien autoriza revisa la cola «Pendientes de autorización» (Contabilidad › Ventas) y **autoriza** (la orden se solicita sola) o **rechaza** con un motivo (la orden vuelve a borrador). Si nadie decide, la solicitud caduca a las 48 horas. Detalle en el capítulo 70.
+
+**¿Por qué no puedo editar ni solicitar mi orden? «La orden espera autorización por facturas vencidas: retire la solicitud para editarla o solicitarla.» (409)**
+<!-- kemi:staff -->
+La orden tiene una solicitud de autorización pendiente y mientras tanto no se edita (así quien autoriza revisa exactamente esa orden). Qué hacer: espere la decisión o la caducidad, o pulse «Retirar solicitud» en la orden para volver a editarla (luego tendrá que pedir autorización otra vez, o esperar a que el cliente se ponga al día).
+
+**¿Por qué no me sale «Pedir autorización»? «El cliente no está bloqueado por facturas vencidas: solicite la orden directamente.» (409)**
+<!-- kemi:staff -->
+Pedir autorización solo se puede cuando el cliente de verdad está bloqueado hoy. Puede ser que el cliente se puso al día (se importó un reporte nuevo), que su ficha diga «Avisar» o «Nunca», que una promesa de pago vigente alcance para la orden, o que la persona tenga el permiso `orders.overdue_override` (entonces ve «Autorizar y solicitar», no «Pedir autorización»). Solicite la orden normalmente.
+
+**¿Qué significan estos mensajes al pedir autorización? «Solo se puede pedir autorización para una orden en borrador.», «La orden interna de adición no necesita autorización por vencido.», «La orden no tiene productos: agréguelos antes de pedir autorización.» y «La orden ya tiene una solicitud de autorización pendiente.» (409)**
+<!-- kemi:staff -->
+Son las cuatro condiciones para pedir: la orden debe ser un borrador (no solicitada ni cancelada), no ser una adición (las adiciones no se bloquean), tener al menos un producto y no tener ya una solicitud pendiente. Corrija lo que diga el mensaje; si ya hay una pendiente, espere la decisión o retírela.
+
+**¿Qué hago si quiero retirar la solicitud y sale «Solo quien pidió la autorización (o quien autoriza) puede retirarla.» (403) o «La orden no tiene una solicitud de autorización pendiente.» (409)?**
+<!-- kemi:staff -->
+Solo puede retirarla quien la pidió o una persona con `orders.overdue_override`. Si dice que no hay una pendiente, la solicitud ya se decidió, caducó o se retiró: recargue la orden. Al cancelar la orden, su solicitud pendiente se retira sola.
+
+**¿Por qué me sale «El total de la orden ({monto}) pasa de su tope de autorización ({tope}). Pídale a alguien con un tope mayor.» (422 `overdue_authorization_limit_exceeded`)?**
+<!-- kemi:staff -->
+El total de **esa orden** (con envío e IVU) es mayor que el tope de autorización de quien la quiere autorizar. La solicitud **sigue pendiente** para otra persona; en la cola la fila dice «Requiere un tope mayor» y el botón «Autorizar» sale apagado (sí puede «Rechazar»). Qué hacer: que la autorice alguien con un tope mayor o sin tope, o que el administrador cambie su tope en Sistema › Roles y usuarios. El tope no se acumula: es por cada autorización.
+
+**¿Qué es el tope de autorización y dónde se pone?**
+<!-- kemi:staff -->
+Es el monto máximo que una persona con `orders.overdue_override` puede autorizar: el total de **una** orden o el monto de **una** promesa de pago. Se pone en Sistema › Roles y usuarios, ficha del usuario, «Tope de autorización de ventas con vencido» (permiso `admin.users`). **Sin tope = sin límite.** No es un acumulado: autorizar muchas cosas no lo gasta. Un monto igual al tope sí pasa.
+
+**¿Qué es una promesa de pago y cómo se da? «Indique hasta qué fecha se autoriza al cliente.» y «Indique hasta qué monto se autoriza al cliente.» (400)**
+<!-- kemi:staff -->
+Es autorizar a un cliente a vender hasta una fecha y hasta un monto aunque tenga vencido; ambos son obligatorios. Se da desde la ficha del cliente (panel «Promesa de pago» › «Autorizar a vender hasta…»), desde el informe de Morosidad («Autorizar a vender») o marcando la casilla al autorizar una orden. Mientras esté vigente y le alcance, las órdenes de ese cliente pasan sin pedir autorización y van gastando el monto. Un cliente tiene una sola vigente: dar otra revoca la anterior.
+
+**¿Por qué no me deja guardar la promesa? «La fecha de la promesa de pago no puede ser anterior a hoy.», «La promesa de pago puede llegar hasta 365 días después de hoy.» o «El monto de la promesa de pago debe ser mayor que 0, hasta 100,000,000, con dos decimales.» (400)**
+<!-- kemi:staff -->
+La fecha va desde hoy hasta 365 días después y el monto debe ser mayor que 0, con dos decimales como máximo. Además, el monto no puede pasar de su tope: si pasa, 422 «El total de la promesa ({monto}) pasa de su tope de autorización ({tope}). Pídale a alguien con un tope mayor.» Corrija el dato o pídale a alguien con un tope mayor.
+
+**¿Cómo se revoca una promesa de pago? «La promesa de pago ya estaba revocada.» (409)**
+<!-- kemi:staff -->
+En la ficha del cliente, panel «Promesa de pago» › «Revocar» (con un motivo opcional). Desde ese momento las órdenes nuevas del cliente vuelven a necesitar autorización; las ya solicitadas no cambian. Si dice que ya estaba revocada, otra persona la revocó o una promesa nueva la reemplazó. Si sale «El cliente ya tiene otra promesa de pago vigente; recargue e intente de nuevo.» (409), dos personas dieron una promesa a la vez: recargue.
+
+**¿La promesa de pago se devuelve si cancelo la orden?**
+<!-- kemi:staff -->
+No. Lo consumido de la promesa no se devuelve al cancelar la orden ni al revocarla. Si hace falta más margen, dé una promesa nueva (reemplaza a la anterior). La promesa que se da al autorizar una solicitud empieza con $0 usado: esa orden ya está autorizada por la solicitud.
+
+**¿Quién recibe el aviso de «hay una orden por autorizar» y por dónde?**
+<!-- kemi:staff -->
+Todas las personas activas con el permiso `orders.overdue_override` y las personas de la ruta del cliente (titular y apoyo), tengan o no el permiso. Quien está en los dos grupos recibe un solo aviso, y un correo repetido (mismo usuario o misma dirección) se manda una sola vez. Va por la campana y por correo, según la regla «Ventas: orden por autorizar (vencido)» de Sistema › Reglas de aviso (se puede ajustar). Al vendedor le llega el aviso de autorizada, rechazada o caducada. Nunca se le avisa al cliente. En TEST los correos fuera de `@cerevelo.com` se desvían a `teikem@cerevelo.com` por diseño.
+
+**¿Qué pasa si nadie decide la solicitud? «La solicitud de autorización caducó: el vendedor puede volver a pedirla.» (409)**
+<!-- kemi:staff -->
+Caduca a las 48 horas de pedida (la compañía lo ajusta de 1 a 720 horas en Ajustes › Operación › Ventas › «Clientes con facturas vencidas»). Un trabajo programado (cada 15 minutos) la marca «Caducada», la orden vuelve a borrador editable y se le avisa al vendedor, que puede pedir la autorización otra vez. Si alguien intenta autorizar una solicitud vencida antes de que corra el trabajo, sale este 409. Cambiar las horas solo afecta a las solicitudes nuevas.
+
+**¿Qué significan «La solicitud de autorización ya no está pendiente.» (409) y «El registro fue modificado por otro usuario; recargue e intente de nuevo.» (409) al autorizar o rechazar?**
+<!-- kemi:staff -->
+Otra persona decidió la solicitud primero (la autorizó, la rechazó o la retiró) o caducó. Recargue la cola: ya no aparecerá como pendiente. Si el vendedor necesita autorización otra vez, la pide de nuevo.
+
+**¿Por qué no puedo rechazar? «Escriba el motivo del rechazo.» (400)**
+<!-- kemi:staff -->
+El motivo es obligatorio: lo recibe el vendedor y se queda en su orden. Escríbalo (hasta 500 caracteres; si pasa, «La nota puede tener hasta 500 caracteres.», 400).
+
+**¿Qué pasa al autorizar si falta inventario o el crédito del cliente se pasa?**
+<!-- kemi:staff -->
+Autorizar solicita la orden con las reglas de siempre. Si falta inventario (409) o el crédito se pasa (422), no se escribe nada y la solicitud sigue pendiente. Marque «Reservar lo disponible y dejar el resto en backorder» en el diálogo de autorizar, o pídale al vendedor que retire la solicitud y ajuste la orden.
+
+**¿Por qué me sale «Solo puede ver sus propias solicitudes de autorización.» (403) o «Solicitud de autorización no encontrada.» (404)?**
+<!-- kemi:staff -->
+Sin el permiso `orders.overdue_override` solo se ven las solicitudes que uno mismo pidió. La 404 es una solicitud que no existe o que es de otra compañía.
+
+**¿Por qué no puedo borrar un borrador? «La orden tiene historial de autorización por vencido: cancélela en lugar de borrarla.» (409)**
+<!-- kemi:staff -->
+Una orden que alguna vez tuvo una solicitud de autorización no se borra, porque esa solicitud la referencia y queda en el historial. Cancélela.
+
+**¿Puedo autorizar desde la app móvil?**
+<!-- kemi:staff -->
+No. Desde la app el vendedor pide la autorización (con nota), ve el estado («Pendiente de autorización», «Autorización rechazada» con su motivo, «Solicitud vencida») y retira su solicitud. Autorizar y rechazar se hacen en la web. Quien tiene el permiso ve en la app «Autorizar y solicitar» (autorización inmediata, con su tope).
+
+**¿Quién puede ver y quién puede cambiar el tope, la promesa y las horas de caducidad?**
+<!-- kemi:staff -->
+El tope: `admin.users`. Las horas de caducidad: `admin.tenant`. Ver las promesas: `orders.overdue_override`, `sales.analysis.view` o `sales.analysis.manage`; darlas y revocarlas: `orders.overdue_override`. Sin el permiso: 403 «No tiene permiso para esta acción.»; con el módulo de órdenes de venta apagado: 403 `module_disabled`. Si el tope o las horas vienen mal: «Indique el tope de autorización.», «El tope de autorización debe ser mayor que 0, hasta 100,000,000, con dos decimales.» o «Las horas para que caduque una solicitud de autorización van de 1 a 720.» (400); si la persona no es de la compañía, «Usuario no encontrado.» (404).

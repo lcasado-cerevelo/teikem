@@ -297,11 +297,11 @@ Los mensajes salen en el idioma de la pantalla; aquí van en español (el texto 
 
 - **No cobra ni registra pagos** y **no se conecta a QuickBooks**: solo lee el CSV que usted sube.
 - **No marca una factura como cobrada sola** cuando no sale en el reporte: la deja «Por confirmar» hasta que una persona decida.
-- **No manda correos** a los clientes ni al personal.
+- **No manda correos** a los clientes: importar el reporte, el informe y el bloqueo no mandan ninguno. Los avisos al personal por pedir autorización (campana y correo) son del [capítulo 70](70-autorizacion-de-ventas-a-clientes-con-vencido.md).
 - **No bloquea** las modificaciones de órdenes ni las adiciones ni el transporte, ni nada cuando el reporte está desactualizado.
 - **No cuenta** como vencido lo que está en «Nombres sin emparejar» ni en «Sin pasar a QuickBooks».
 - **No borra** reportes anteriores ni el historial.
 
-## 13. Qué viene: Lote 258
+## 13. Qué sigue: la autorización de ventas (Lote 258)
 
-La **autorización de ventas** (solicitud, cola, promesa de pago y tope de quien autoriza) se documenta aparte, en el capítulo del Lote 258.
+Cuando el bloqueo detiene una orden, el vendedor puede **pedir autorización** (la orden queda «Pendiente de autorización», sin reservar inventario), a quienes autorizan les llega un aviso y la **autorizan o rechazan** desde la cola «Pendientes de autorización»; si nadie decide, **caduca a las 48 horas**. También existen la **promesa de pago** (autorizar a un cliente a vender hasta una fecha y un monto) y el **tope de autorización** de cada persona. Todo está en el [capítulo 70 — Autorización de ventas a clientes con facturas vencidas](70-autorizacion-de-ventas-a-clientes-con-vencido.md).

@@ -138,7 +138,7 @@ ok "$NA solicitada; edit-options: sin recolección, sin facturas, con posición 
 
 step "errores de la modificación con su texto exacto"
 msg "$(expect 400 "$(req POST "$(CH $A)" "$(chbody "$(qty "$LA1" 6)" '{"authorizedByName":null}')")")" "Indique quién autorizó el cambio en el cliente."
-msg "$(expect 400 "$(req POST "$(CH $A)" "$(chbody '[]')")")" "La modificación no cambia nada: indique al menos un cambio."
+msg "$(expect 400 "$(req POST "$(CH $A)" "$(chbody '[]')")")" "Indique al menos un cambio."
 msg "$(expect 400 "$(req POST "$(CH $A)" "$(chbody "$(qty "$LA1" 6)" "{\"authorizedAtUtc\":\"$(date -u -d 'tomorrow' +%Y-%m-%dT%H:%M:%SZ)\"}")")")" "La fecha de la autorización no puede ser futura."
 ok "sin autorizador, sin operaciones y fecha futura: 400"
 
@@ -157,7 +157,7 @@ O=$(getorder "$A")
 money "$O" '.subtotal==680 and .taxAmount==78.2 and ([.lines[]|select(.sku=="MO2'$CTS'")][0] | .isRemoved==true and .qtyOrdered==0) and ([.lines[]|select(.sku=="MO3'$CTS'")][0] | .qtyOrdered==4 and .qtyReserved==4 and .isRemoved==false) and ([.lines[]|select(.sku=="MO1'$CTS'")][0].qtyOrdered==6)' "orden tras la modificación"
 expect 200 "$(req GET "$(CH $A)")" | jq -e 'length==1 and .[0].changeNo==1' >/dev/null || fail "historial de A"
 D1=$(expect 200 "$(req GET "$(CH $A)/$CHG1")")
-money "$D1" '(.before.lines|length)>=2 and (.after.lines|length)>=3 and (.diff.added|length)==1 and .item.totalDelta==(.item.totalAfter-.item.totalBefore)' "modificación con antes, después y diff"
+money "$D1" '(.before.lines|length)>=2 and (.after.lines|length)>=3 and (.diff.added|length)==1 and ((.item.totalDelta*100|round)==((.item.totalAfter-.item.totalBefore)*100|round))' "modificación con antes, después y diff"
 LA3=$(lineid "$A" MO3)
 ok "L2 quitada (pedido 0), L3 nueva reservada, subtotal 680 e IVU 78.20; historial y detalle con diff"
 

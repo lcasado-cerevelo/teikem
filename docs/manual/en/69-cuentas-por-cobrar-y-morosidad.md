@@ -297,11 +297,11 @@ Messages come in the language of the screen; here they are in English (the exact
 
 - **It does not collect or record payments** and **does not connect to QuickBooks**: it only reads the CSV you upload.
 - **It does not mark an invoice as collected on its own** when it is missing from the report: it leaves it «To confirm» until a person decides.
-- **It sends no emails** to clients or staff.
+- **It sends no emails** to clients: importing the report, the report and the block send none. The notices to staff for asking authorization (bell and email) belong to [chapter 70](70-autorizacion-de-ventas-a-clientes-con-vencido.md).
 - **It does not block** order modifications, additions or transport, nor anything when the report is out of date.
 - **It does not count** as overdue what is in «Unmatched names» or in «Not exported to QuickBooks».
 - **It does not delete** earlier reports or the history.
 
-## 13. What's next: Batch 258
+## 13. What comes next: sales authorization (Batch 258)
 
-**Sales authorization** (request, queue, payment promise and the authorizer's limit) is documented separately, in the Batch 258 chapter.
+When the block stops an order, the sales rep can **ask for authorization** (the order becomes «Pending authorization», without reserving inventory), the people who authorize receive a notice and **authorize or reject** it from the «Pending authorization» queue; if nobody decides, it **expires after 48 hours**. There are also the **payment promise** (authorizing a client to buy up to a date and an amount) and each person's **authorization limit**. It is all in [chapter 70 — Authorizing sales to clients with overdue invoices](70-autorizacion-de-ventas-a-clientes-con-vencido.md).

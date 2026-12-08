@@ -15046,3 +15046,86 @@ No. The block is checked only when **requesting a new sales order**. It does not
 **Does the system send emails or notices to clients for being overdue?**
 <!-- kemi:staff -->
 No. Importing the report, the report and the block send no email. Only the sales rep sees the warning on screen.
+
+## Authorizing sales with overdue invoices (Batch 258)
+Chapter [70 — Authorizing sales to clients with overdue invoices](70-autorizacion-de-ventas-a-clientes-con-vencido.md): asking for authorization, the queue, authorizing and rejecting, expiry, payment promise and authorization limit per person. Staff only.
+
+**How does authorizing sales to a client with overdue invoices work?**
+<!-- kemi:staff -->
+If the block stops the order, a sales rep without the permission presses «Ask for authorization» (with an optional note). The order stays as a draft, «Pending authorization», without reserving inventory and without being editable. Whoever has the `orders.overdue_override` permission and the people on the client's route receive a notice. The authorizer reviews the «Pending authorization» queue (Accounting › Sales) and **authorizes** (the order is requested automatically) or **rejects** with a reason (the order goes back to draft). If nobody decides, the request expires after 48 hours. Details in chapter 70.
+
+**Why can't I edit or request my order? «The order is awaiting authorization for overdue invoices: withdraw the request to edit or request it.» (409)**
+<!-- kemi:staff -->
+The order has a pending authorization request and meanwhile it cannot be edited (so the authorizer reviews exactly that order). What to do: wait for the decision or the expiry, or press «Withdraw request» on the order to edit it again (then you will have to ask for authorization again, or wait for the client to catch up).
+
+**Why don't I get «Ask for authorization»? «The client is not blocked for overdue invoices: request the order directly.» (409)**
+<!-- kemi:staff -->
+Authorization can only be requested when the client is really blocked today. It may be that the client caught up (a new report was imported), that their record says «Warn» or «Never», that a current payment promise has room for the order, or that the person has the `orders.overdue_override` permission (then they see «Authorize and request», not «Ask for authorization»). Request the order normally.
+
+**What do these messages mean when asking for authorization? «Authorization can only be requested for a draft order.», «The internal addition order does not need an overdue authorization.», «The order has no products: add them before asking for authorization.» and «The order already has a pending authorization request.» (409)**
+<!-- kemi:staff -->
+They are the four conditions for asking: the order must be a draft (not requested or cancelled), must not be an addition (additions are not blocked), must have at least one product and must not already have a pending request. Fix what the message says; if one is already pending, wait for the decision or withdraw it.
+
+**What do I do if I want to withdraw the request and it says «Only whoever asked for the authorization (or an authorizer) can withdraw it.» (403) or «The order has no pending authorization request.» (409)?**
+<!-- kemi:staff -->
+Only whoever asked for it or a person with `orders.overdue_override` can withdraw it. If it says there is no pending one, the request was already decided, expired or withdrawn: reload the order. When the order is cancelled, its pending request is withdrawn automatically.
+
+**Why do I get «The order total ({amount}) exceeds your authorization limit ({limit}). Ask someone with a higher limit.» (422 `overdue_authorization_limit_exceeded`)?**
+<!-- kemi:staff -->
+The total of **that order** (with shipping and IVU) is greater than the authorization limit of whoever wants to authorize it. The request **stays pending** for someone else; in the queue the row says «Requires a higher limit» and the «Authorize» button is greyed out (they can still «Reject»). What to do: have someone with a higher limit or no limit authorize it, or have the administrator change their limit in System › Roles & users. The limit is not a running total: it is per authorization.
+
+**What is the authorization limit and where is it set?**
+<!-- kemi:staff -->
+It is the maximum amount a person with `orders.overdue_override` can authorize: the total of **one** order or the amount of **one** payment promise. It is set in System › Roles & users, the user's record, «Authorization limit for sales with overdue invoices» (`admin.users` permission). **No limit = no cap.** It is not a running total: authorizing many things does not spend it. An amount equal to the limit does go through.
+
+**What is a payment promise and how is it given? «Enter the date until which the client is authorized.» and «Enter the amount up to which the client is authorized.» (400)**
+<!-- kemi:staff -->
+It authorizes a client to buy up to a date and up to an amount even with overdue invoices; both are required. It is given from the client record («Payment promise» panel › «Authorize selling until…»), from the Receivables report («Authorize selling») or by selecting the checkbox when authorizing an order. While it is current and has room, that client's orders go through without asking for authorization and use up the amount. A client has only one current promise: giving another revokes the previous one.
+
+**Why won't it let me save the promise? «The payment promise date cannot be earlier than today.», «The payment promise can reach up to 365 days after today.» or «The payment promise amount must be greater than 0, up to 100,000,000, with two decimals.» (400)**
+<!-- kemi:staff -->
+The date goes from today up to 365 days later and the amount must be greater than 0, with at most two decimals. Also, the amount cannot exceed your limit: if it does, 422 «The promise total ({amount}) exceeds your authorization limit ({limit}). Ask someone with a higher limit.» Fix the data or ask someone with a higher limit.
+
+**How is a payment promise revoked? «The payment promise was already revoked.» (409)**
+<!-- kemi:staff -->
+In the client record, «Payment promise» panel › «Revoke» (with an optional reason). From that moment the client's new orders need authorization again; those already requested do not change. If it says it was already revoked, someone else revoked it or a new promise replaced it. If «The client already has another current payment promise; reload and try again.» (409) appears, two people gave a promise at the same time: reload.
+
+**Is the payment promise given back if I cancel the order?**
+<!-- kemi:staff -->
+No. What was used up of the promise is not given back when cancelling the order or when revoking it. If more room is needed, give a new promise (it replaces the previous one). The promise given when authorizing a request starts with $0 used: that order is already authorized by the request.
+
+**Who receives the «there is an order to authorize» notice and through where?**
+<!-- kemi:staff -->
+All active people with the `orders.overdue_override` permission and the people on the client's route (primary and backup), whether or not they have the permission. Whoever is in both groups receives a single notice, and a repeated email (same user or same address) is sent only once. It goes through the bell and email, according to the «Sales: order to authorize (overdue)» rule in System › Notification rules (it can be adjusted). The sales rep receives the authorized, rejected or expired notice. The client is never notified. In TEST, emails outside `@cerevelo.com` are redirected to `teikem@cerevelo.com` by design.
+
+**What happens if nobody decides the request? «The authorization request expired: the sales rep can ask for it again.» (409)**
+<!-- kemi:staff -->
+It expires 48 hours after it was asked for (the company adjusts it from 1 to 720 hours in Settings › Operations › Sales › «Clients with overdue invoices»). A scheduled job (every 15 minutes) marks it «Expired», the order goes back to an editable draft and the sales rep is notified, who can ask for authorization again. If someone tries to authorize an overdue request before the job runs, this 409 appears. Changing the hours only affects new requests.
+
+**What do «The authorization request is no longer pending.» (409) and «The record was modified by another user; reload and try again.» (409) mean when authorizing or rejecting?**
+<!-- kemi:staff -->
+Someone else decided the request first (authorized, rejected or withdrew it) or it expired. Reload the queue: it will no longer show as pending. If the sales rep needs authorization again, they ask again.
+
+**Why can't I reject? «Write the reason for the rejection.» (400)**
+<!-- kemi:staff -->
+The reason is required: the sales rep receives it and it stays on their order. Write it (up to 500 characters; if longer, «The note can have up to 500 characters.», 400).
+
+**What happens when authorizing if inventory is short or the client's credit is exceeded?**
+<!-- kemi:staff -->
+Authorizing requests the order with the usual rules. If inventory is short (409) or credit is exceeded (422), nothing is written and the request stays pending. Select «Reserve what is available and leave the rest on backorder» in the authorize dialog, or ask the sales rep to withdraw the request and adjust the order.
+
+**Why do I get «You can only see your own authorization requests.» (403) or «Authorization request not found.» (404)?**
+<!-- kemi:staff -->
+Without the `orders.overdue_override` permission you only see the requests you asked for yourself. The 404 is a request that does not exist or belongs to another company.
+
+**Why can't I delete a draft? «The order has an overdue authorization history: cancel it instead of deleting it.» (409)**
+<!-- kemi:staff -->
+An order that once had an authorization request is not deleted, because that request references it and stays in the history. Cancel it.
+
+**Can I authorize from the mobile app?**
+<!-- kemi:staff -->
+No. From the app the sales rep asks for authorization (with a note), sees the status («Awaiting authorization», «Authorization rejected» with its reason, «Request expired») and withdraws their request. Authorizing and rejecting are done on the web. Whoever has the permission sees «Authorize and request» in the app (immediate authorization, with their limit).
+
+**Who can see and who can change the limit, the promise and the expiry hours?**
+<!-- kemi:staff -->
+The limit: `admin.users`. The expiry hours: `admin.tenant`. Seeing promises: `orders.overdue_override`, `sales.analysis.view` or `sales.analysis.manage`; giving and revoking them: `orders.overdue_override`. Without the permission: 403 «You do not have permission for this action.»; with the sales orders module off: 403 `module_disabled`. If the limit or the hours are wrong: «Enter the authorization limit.», «The authorization limit must be greater than 0, up to 100,000,000, with two decimals.» or «The hours for an authorization request to expire go from 1 to 720.» (400); if the person does not belong to the company, «User not found.» (404).
