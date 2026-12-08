@@ -14,7 +14,7 @@ const ratio = (a, b) => {
   const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p);
   return (x + 0.05) / (y + 0.05);
 };
-const pairs = [['text', 'background'], ['text', 'backgroundSecondary'], ['muted', 'background'], ['muted', 'backgroundSecondary'], ['primary', 'background'], ['primary', 'backgroundSecondary'], ['primaryContrast', 'primary'], ['danger', 'background']];
+const pairs = [['text', 'background'], ['text', 'backgroundSecondary'], ['muted', 'background'], ['muted', 'backgroundSecondary'], ['primary', 'background'], ['primary', 'backgroundSecondary'], ['primaryContrast', 'primary'], ['danger', 'background'], ['danger', 'backgroundSecondary'], ['warning', 'background'], ['warning', 'backgroundSecondary']];
 let bad = 0;
 for (const theme of ['lightColors', 'darkColors']) {
   const c = block(theme);

@@ -460,7 +460,7 @@ export function resumeStep(dto: DraftInput): WizardStep {
 
 // ---------------------------------------------------------------- enviar: qué pasó
 
-export type SubmitOutcome = 'shortage' | 'credit' | 'password' | 'mfa' | 'reauth' | 'other';
+export type SubmitOutcome = 'shortage' | 'credit' | 'overdue' | 'password' | 'mfa' | 'reauth' | 'other';
 
 export interface ApiErrorLike {
   status?: number;
@@ -475,6 +475,7 @@ export function submitOutcome(err: ApiErrorLike | null | undefined): SubmitOutco
   // 409 del inventario (insufficient_stock); otro 409 (orden cancelada) no es un faltante
   if (err.code === 'insufficient_stock' || (err.status === 409 && !err.code)) return 'shortage';
   if (err.code === 'credit_exceeded') return 'credit';
+  if (err.code === 'overdue_blocked') return 'overdue';   // Lote 257: facturas vencidas del cliente (overdueRules.ts)
   if (err.code === 'aal2_required') return 'reauth';
   const fields = Object.keys(err.errors ?? {}).map((k) => k.replace(/^\$\./, '').toLowerCase());
   if (err.status === 400 && fields.includes('mfacode')) return 'mfa';
@@ -495,6 +496,8 @@ export function toApiError(e: unknown): ApiErrorLike & { network: boolean } {
 
 /** El mensaje que se muestra de un error: el del campo si lo hay (más preciso), si no el título; sin respuesta = sin señal (lo traduce la pantalla). */
 export function errorMessage(err: ApiErrorLike & { network?: boolean }): string | null {
+  // Lote 257: en overdue_blocked los «errores por campo» son datos (monto y días), no mensajes: vale el título
+  if (err.code === 'overdue_blocked') return err.title ?? null;
   const field = err.errors ? Object.values(err.errors).flat().find((m) => typeof m === 'string' && m.trim() !== '') : undefined;
   return field ?? err.title ?? null;
 }
@@ -507,13 +510,14 @@ export type SubmitAuth = { method: 'BIOMETRIC' } | { method: 'PASSWORD'; passwor
  * El cuerpo de POST /sales-orders/{id}/submit. BIOMETRIC: el teléfono ya validó la huella o el rostro (el servidor exige además una verificación reciente de la
  * sesión: si venció responde 403 aal2_required y se pide la contraseña). PASSWORD: la contraseña y, si la cuenta tiene MFA, el código.
  */
-export function submitBody(auth: SubmitAuth, opts: { mfa: boolean; allowBackorder?: boolean; overrideCredit?: boolean }) {
+export function submitBody(auth: SubmitAuth, opts: { mfa: boolean; allowBackorder?: boolean; overrideCredit?: boolean; overrideOverdue?: boolean }) {
   return {
     authMethod: auth.method,
     password: auth.method === 'PASSWORD' ? auth.password : undefined,
     mfaCode: auth.method === 'PASSWORD' && opts.mfa && auth.mfaCode.trim() ? auth.mfaCode.trim() : undefined,
     allowBackorder: opts.allowBackorder || undefined,
     overrideCredit: opts.overrideCredit || undefined,
+    overrideOverdue: opts.overrideOverdue || undefined,   // Lote 257: autorizar el vencido (orders.overdue_override)
   };
 }
 

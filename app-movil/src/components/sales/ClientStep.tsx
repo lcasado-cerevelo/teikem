@@ -8,12 +8,14 @@ import { useStyles, useTheme } from '@hooks/ThemeContext';
 import type { Colors } from '@constants/theme';
 import { searchClientsForOrder, type ClientForOrder, type LookupOption } from '@services/salesApi';
 import { isCreditTerm, NOTES_MAX, withPaymentMethod, type WizardState } from '@utils/salesOrderRules';
+import type { OverdueChipView } from '@utils/overdueRules';
 import NewClientModal from './NewClientModal';
+import OverdueChip from './OverdueChip';
 import { Badge, Button, Choice, Field, Help, SectionTitle, SwitchRow } from './ui';
 
 // Lote 226 — paso 1 del pedido en el teléfono: el CLIENTE (buscador por número, nombre o teléfono; «Cliente nuevo» con el alta mínima), Urgente con su nota y la
 // forma de pago del pedido, prellenada con la del cliente y editable (si cambia, queda la marca). El almacén solo se pide si la compañía tiene más de uno.
-export default function ClientStep({ tenantId, state, onChange, onPickClient, client, clientLoading, paymentChanged, warehouses, warehouseId, canCreateClient, methods, terms, onClientCreated }: {
+export default function ClientStep({ tenantId, state, onChange, onPickClient, client, clientLoading, paymentChanged, warehouses, warehouseId, canCreateClient, methods, terms, onClientCreated, overdue }: {
   tenantId: number;
   state: WizardState;
   onChange: (next: (s: WizardState) => WizardState) => void;
@@ -29,6 +31,8 @@ export default function ClientStep({ tenantId, state, onChange, onPickClient, cl
   methods: LookupOption[];
   terms: LookupOption[];
   onClientCreated: (client: ClientForOrder) => void;
+  /** Lote 257: el chip de facturas vencidas del cliente escogido (null = nada que mostrar). */
+  overdue?: OverdueChipView | null;
 }) {
   const { t } = useTranslation();
   const { colors } = useTheme();
@@ -76,6 +80,8 @@ export default function ClientStep({ tenantId, state, onChange, onPickClient, cl
           {canCreateClient ? <Button kind="outline" label={t('SALES_ORDER.CLIENT.NEW')} onPress={() => setCreating(true)} /> : null}
         </View>
       )}
+
+      {state.clientPublicId && overdue ? <OverdueChip view={overdue} /> : null}
 
       {warehouses.length > 1 ? (
         <View style={styles.block}>

@@ -200,11 +200,13 @@ const like = (actual, expected, msg) => { for (const [k, v] of Object.entries(ex
   assert.equal(firstAuthStep(false), 'PASSWORD');
   assert.equal(afterBiometric(true), 'send');
   assert.equal(afterBiometric(false), 'password');
-  assert.deepEqual(submitBody({ method: 'BIOMETRIC' }, { mfa: true }), { authMethod: 'BIOMETRIC', password: undefined, mfaCode: undefined, allowBackorder: undefined, overrideCredit: undefined });
+  assert.deepEqual(submitBody({ method: 'BIOMETRIC' }, { mfa: true }), { authMethod: 'BIOMETRIC', password: undefined, mfaCode: undefined, allowBackorder: undefined, overrideCredit: undefined, overrideOverdue: undefined });
   assert.deepEqual(submitBody({ method: 'PASSWORD', password: 'x1', mfaCode: ' 123456 ' }, { mfa: true, allowBackorder: true }),
-    { authMethod: 'PASSWORD', password: 'x1', mfaCode: '123456', allowBackorder: true, overrideCredit: undefined });
+    { authMethod: 'PASSWORD', password: 'x1', mfaCode: '123456', allowBackorder: true, overrideCredit: undefined, overrideOverdue: undefined });
   assert.equal(submitBody({ method: 'PASSWORD', password: 'x1', mfaCode: '123456' }, { mfa: false }).mfaCode, undefined, 'sin MFA no se manda código');
   assert.equal(submitBody({ method: 'BIOMETRIC' }, { mfa: false, overrideCredit: true }).overrideCredit, true);
+  assert.equal(submitBody({ method: 'BIOMETRIC' }, { mfa: false, overrideOverdue: true }).overrideOverdue, true, 'Lote 257: autorizar el vencido');
+  assert.equal(submitBody({ method: 'BIOMETRIC' }, { mfa: false, overrideOverdue: false }).overrideOverdue, undefined);
 }
 
 // La firma del lienzo: solo el base64; subirla, quitarla o dejarla

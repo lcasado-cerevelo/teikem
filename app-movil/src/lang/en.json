@@ -863,6 +863,28 @@
         "BACKORDER": "Send with backorder",
         "SEND": "Send"
       },
+      "OVERDUE": {
+        "CHIP": "Overdue {{amount}} · oldest {{days}} days",
+        "CHIP_NO_DAYS": "Overdue {{amount}}",
+        "EXPLAIN_BLOCK": "When sent, the order will be stopped: it needs the approval of someone allowed to authorize overdue balances.",
+        "EXPLAIN_BLOCK_CAN_AUTHORIZE": "When sent, the order will be stopped; you can authorize it and it is recorded in the history with your name.",
+        "EXPLAIN_WARN": "This is only a warning: the order can be sent.",
+        "EXPLAIN_STALE": "While the collections data is out of date nothing is blocked: this is only a warning.",
+        "STALE": "Collections data is out of date (collections as of {{date}}).",
+        "STALE_NO_DATE": "Collections data is out of date.",
+        "BLOCKED_TITLE": "Client with overdue invoices",
+        "BLOCKED_FALLBACK": "The client has {{amount}} overdue (the oldest invoice is {{days}} days past due).",
+        "BLOCKED_FALLBACK_NO_DAYS": "The client has {{amount}} overdue.",
+        "CAN_AUTHORIZE": "You are allowed to authorize it: the order is requested and “Overdue authorized by” your name is recorded in the history.",
+        "NO_PERMISSION": "Sending it needs the approval of someone allowed to authorize overdue balances. The order stays saved as a draft in “My orders”.",
+        "AUTHORIZE": "Authorize and request",
+        "CONFIRM_TITLE": "Authorize the overdue balance?",
+        "CONFIRM_BODY": "Order {{number}} will be requested even though the client has {{amount}} overdue. It is recorded with your name.",
+        "CONFIRM_YES": "Yes, authorize and request",
+        "BACK": "Back to the order",
+        "DONE_WARN": "The client has overdue invoices: the order was sent with the warning.",
+        "DONE_OVERRIDDEN": "Overdue balance authorized: it is recorded in the order history."
+      },
       "DONE": {
         "TITLE": "Order sent",
         "AWAITING": "The client is new: the order is reserved and waits for their approval to ship.",

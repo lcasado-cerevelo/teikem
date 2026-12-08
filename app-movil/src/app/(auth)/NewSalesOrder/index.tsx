@@ -13,13 +13,15 @@ import ProductsStep, { CartBar } from '@components/sales/ProductsStep';
 import DeliveryStep from '@components/sales/DeliveryStep';
 import { AuthorizationStep, SignatureBlock } from '@components/sales/AuthorizationStep';
 import { PasswordSheet, ShortageSheet } from '@components/sales/SubmitSheets';
+import OverdueChip from '@components/sales/OverdueChip';
+import OverdueBlockedNotice from '@components/sales/OverdueBlockedNotice';
 import { Badge, Button, ErrorText, Help, SumRow } from '@components/sales/ui';
 import { useAccess } from '@hooks/access';
 import { useStyles, useTheme } from '@hooks/ThemeContext';
 import type { Colors } from '@constants/theme';
 import { authenticate, isBiometricAvailable } from '@services/auth/biometricAuth';
 import {
-  checkAvailability, createDraft, fetchClientForOrder, fetchLookups, fetchMfaEnabled, fetchSalesOrder, fetchSalesStock, removeSignature, submitOrder,
+  checkAvailability, createDraft, fetchClientForOrder, fetchClientReceivable, fetchLookups, fetchMfaEnabled, fetchSalesOrder, fetchSalesStock, removeSignature, submitOrder,
   updateDraft, uploadSignature, type ClientForOrder, type SalesAvailability, type SalesOrder,
 } from '@services/salesApi';
 import {
@@ -27,6 +29,7 @@ import {
   signatureAction, signatureBase64, stateFromDraft, stepError, stepIndex, stepRequest, submitBody, submitOutcome, toApiError, WIZARD_STEPS, withClient,
   withClientPayment, withServerPrices, type StepContext, type SubmitAuth, type WizardErrorKey, type WizardState, type WizardStep,
 } from '@utils/salesOrderRules';
+import { doneOverdueNote, overdueBlockedAction, overdueBlockFrom, overdueChip, OVERDUE_OVERRIDE_PERMISSION, type OverdueBlock } from '@utils/overdueRules';
 
 // Lote 226 (P4 del pedido de vendedores) — NUEVO PEDIDO en la app del personal (sales.create): los mismos cuatro pasos del pedido guiado de la web (Cliente →
 // Productos → Entrega → Autorización) con su barra de progreso. «Siguiente» guarda el BORRADOR de la orden de venta en el servidor con el paso (POST la primera
@@ -34,6 +37,9 @@ import {
 // se avanza (no hay modo sin señal en esta versión). «Enviar pedido» sube la firma dibujada con el dedo, pide la HUELLA o el rostro (la misma de la pantalla de
 // bloqueo) y manda authMethod=BIOMETRIC; si el teléfono no la tiene, si no se confirma o si la verificación de la sesión venció (403 aal2_required), pide la
 // contraseña (y el código MFA). Si falta inventario (409) o se pasa del crédito (422), la hoja del faltante repite el envío. Al final: OV-#####, total y «Nuevo pedido».
+// Lote 257: al escoger el cliente se consulta su vencido (GET /clients/{id}/receivable) y se ve el chip «Vencido $X · la más vieja N días» (rojo = se detendrá,
+// ámbar = solo avisa); se repite antes de enviar. Si el envío responde 422 overdue_blocked, el aviso OverdueBlockedNotice muestra el mensaje del servidor y, con
+// orders.overdue_override, «Autorizar y solicitar» (reenvía con overrideOverdue = true, conservando el backorder y el crédito ya autorizados en este envío).
 
 type StepErr = WizardErrorKey | 'requiredDate';
 type PasswordReason = 'NO_BIOMETRIC' | 'BIOMETRIC_FAILED' | 'EXPIRED';
@@ -67,7 +73,11 @@ export default function NewSalesOrder() {
   const [password, setPassword] = useState<{ reason: PasswordReason; error: string | null; field: 'password' | 'mfaCode' | null } | null>(null);
   const [shortage, setShortage] = useState<{ check: SalesAvailability; error: string | null } | null>(null);
   const [done, setDone] = useState<SalesOrder | null>(null);
+  const [overdue, setOverdue] = useState<{ block: OverdueBlock; authorized: boolean; error: string | null } | null>(null);
   const auth = useRef<SubmitAuth | null>(null);
+  // Lote 257: lo que ya se decidió en ESTE envío (se conserva al repetirlo desde cualquier hoja); se limpia al empezar a enviar otra vez
+  const overrideOverdue = useRef(false);
+  const lastFlags = useRef({ allowBackorder: false, overrideCredit: false });
   const scrollRef = useRef<ScrollView>(null);
 
   const resumed = useQuery({ queryKey: ['sales-order', tenantId, resumeId], queryFn: () => fetchSalesOrder(tenantId, resumeId!), enabled: !!resumeId && !!tenantId && !resumeDone });
@@ -82,6 +92,15 @@ export default function NewSalesOrder() {
   // Lote 235: los almacenes activos (con el principal) y lo disponible por producto y almacén, en una sola consulta
   const stock = useQuery({ queryKey: ['sales-stock', tenantId], queryFn: () => fetchSalesStock(tenantId), enabled: !!tenantId, staleTime: 30_000 });
   const mfa = useQuery({ queryKey: ['sales-mfa', tenantId], queryFn: () => fetchMfaEnabled(tenantId), enabled: !!tenantId, staleTime: 600_000 });
+  // Lote 257: el vencido del cliente escogido (informativo: el servidor vuelve a decidir al enviar; sin permiso o sin señal no hay chip)
+  const receivable = useQuery({
+    queryKey: ['sales-client-receivable', tenantId, state.clientPublicId ?? ''],
+    queryFn: () => fetchClientReceivable(tenantId, state.clientPublicId!),
+    enabled: !!tenantId && !!state.clientPublicId,
+    staleTime: 60_000,
+  });
+  const companyPerms = company?.permissions ?? [];
+  const overdueView = state.clientPublicId ? overdueChip(receivable.data, companyPerms.includes(OVERDUE_OVERRIDE_PERMISSION)) : null;
 
   // con un solo almacén no se pregunta; con varios, el campo sale ya escogido con el PRINCIPAL (se puede cambiar)
   const needsWarehouse = showWarehouseField(stock.data);
@@ -200,10 +219,14 @@ export default function NewSalesOrder() {
   /** POST /submit con la reautenticación que se tiene en memoria; devuelve el error tal cual para que lo clasifique quien llama. */
   const send = async (allowBackorder: boolean, overrideCredit: boolean) => {
     const a = auth.current!;
-    const dto = await submitOrder(tenantId, state.orderPublicId!, submitBody(a, { mfa: !!mfa.data || (a.method === 'PASSWORD' && a.mfaCode.trim() !== ''), allowBackorder, overrideCredit }));
+    lastFlags.current = { allowBackorder, overrideCredit };
+    const dto = await submitOrder(tenantId, state.orderPublicId!, submitBody(a, {
+      mfa: !!mfa.data || (a.method === 'PASSWORD' && a.mfaCode.trim() !== ''), allowBackorder, overrideCredit, overrideOverdue: overrideOverdue.current,
+    }));
     auth.current = null;
     setPassword(null);
     setShortage(null);
+    setOverdue(null);
     setDone(dto);
     void qc.invalidateQueries({ queryKey: ['my-sales-orders'] });
     return dto;
@@ -220,16 +243,29 @@ export default function NewSalesOrder() {
     if (outcome === 'reauth') {
       auth.current = null;
       setShortage(null);
+      setOverdue(null);
       setPassword({ reason: 'EXPIRED', error: null, field: null });
+      return;
+    }
+    if (outcome === 'overdue') {
+      // Lote 257: facturas vencidas (BLOCK). La reautenticación ya se verificó: «Autorizar y solicitar» repite con ella; sin permiso, solo el mensaje
+      const block = overdueBlockFrom(api) ?? { message: errorMessage(api), amount: null, oldestDays: null };
+      const hadSheet = !!password || !!shortage;
+      setPassword(null);
+      setShortage(null);
+      const open = () => setOverdue({ block, authorized: overrideOverdue.current, error: null });
+      if (hadSheet) setTimeout(open, 400);
+      else open();
       return;
     }
     if (outcome === 'shortage' || outcome === 'credit') {
       // la reautenticación ya se verificó: la hoja del faltante repite con ella (backorder o crédito autorizado)
       try {
         const check = await checkAvailability(tenantId, state.orderPublicId!);
-        // en iOS una hoja no se abre mientras otra se está cerrando: si estaba la de la contraseña, se espera a que se cierre
-        const hadPassword = !!password;
+        // en iOS una hoja no se abre mientras otra se está cerrando: si estaba la de la contraseña (o la del vencido), se espera a que se cierre
+        const hadPassword = !!password || !!overdue;
         setPassword(null);
+        setOverdue(null);
         if (hadPassword) setTimeout(() => setShortage({ check, error: null }), 400);
         else setShortage({ check, error: null });
       } catch (e2) {
@@ -253,15 +289,24 @@ export default function NewSalesOrder() {
     try {
       await send(allowBackorder, overrideCredit);
     } catch (e) {
-      if (shortage && submitOutcome(toApiError(e)) !== 'reauth') setShortage({ ...shortage, error: problem(e) });
+      const outcome = submitOutcome(toApiError(e));
+      if (shortage && outcome !== 'reauth' && outcome !== 'overdue') setShortage({ ...shortage, error: problem(e) });
+      else if (overdue && outcome === 'other') setOverdue({ ...overdue, error: problem(e) });
       else await handleSendError(e);
     } finally {
       setBusy(false);
     }
   };
 
+  /** Lote 257: «Sí, autorizar y solicitar» — repite el envío con overrideOverdue = true y lo que ya se había decidido (backorder, crédito autorizado). */
+  const authorizeOverdue = async () => {
+    overrideOverdue.current = true;
+    await trySend(lastFlags.current.allowBackorder, lastFlags.current.overrideCredit);
+  };
+
   const startSubmit = async () => {
     setServerErr(null);
+    overrideOverdue.current = false;
     const bad = firstInvalidStep(state, ctx);
     if (bad) {
       setStep(bad.step);
@@ -301,6 +346,8 @@ export default function NewSalesOrder() {
     setServerErr(null);
     setDone(null);
     setShortage(null);
+    setOverdue(null);
+    overrideOverdue.current = false;
     setStep('CLIENT');
   };
 
@@ -324,6 +371,7 @@ export default function NewSalesOrder() {
 
   if (done) {
     const sum = orderSummary(done);
+    const overdueNote = doneOverdueNote(done.overdue);
     return (
       <SafeAreaView style={styles.container} edges={['top']}>
         <ScreenHeader title={t('SALES_ORDER.NEW')} />
@@ -336,6 +384,7 @@ export default function NewSalesOrder() {
           </View>
           {done.terms?.awaitingClientApproval ? <Help>{t('SALES_ORDER.DONE.AWAITING')}</Help> : null}
           {done.hasBackorder ? <Help>{t('SALES_ORDER.DONE.BACKORDER')}</Help> : null}
+          {overdueNote ? <Help>{t(`SALES_ORDER.OVERDUE.DONE_${overdueNote}`)}</Help> : null}
           <Button label={t('SALES_ORDER.DONE.NEW_ORDER')} onPress={startOver} />
           <Button kind="outline" label={t('SALES_ORDER.MINE')} onPress={() => router.replace({ pathname: '/(auth)/SalesOrders', params: { tenantId: String(tenantId) } })} />
         </ScrollView>
@@ -375,6 +424,7 @@ export default function NewSalesOrder() {
               canCreateClient={access.can('clients.create_basic') || access.can('clients.create')}
               methods={methods.data ?? []}
               terms={terms.data ?? []}
+              overdue={overdueView}
               onClientCreated={(c: ClientForOrder) => {
                 setStepErr(null);
                 qc.setQueryData(['sales-client', tenantId, c.publicId], c);
@@ -386,6 +436,7 @@ export default function NewSalesOrder() {
           {step === 'DELIVERY' ? (
             <DeliveryStep tenantId={tenantId} state={state} onChange={change} onRecalc={(p) => void recalc(p)} client={client.data} saved={saved} recalculating={recalculating} canPickOther={access.can('locations.read')} stock={stock.data} warehouseId={warehouseId} />
           ) : null}
+          {step === 'AUTHORIZATION' && overdueView ? <OverdueChip view={overdueView} /> : null}
           {step === 'AUTHORIZATION' ? <AuthorizationStep state={state} onChange={change} requiresSignature={requiresSignature} saved={saved} /> : null}
         </ScrollView>
 
@@ -434,6 +485,17 @@ export default function NewSalesOrder() {
         error={shortage?.error ?? null}
         onCancel={() => { auth.current = null; setShortage(null); }}
         onSend={(allowBackorder, overrideCredit) => void trySend(allowBackorder, overrideCredit)}
+      />
+      <OverdueBlockedNotice
+        key={overdue ? `overdue-${overdue.authorized ? 'again' : 'first'}` : 'overdue-closed'}
+        visible={!!overdue}
+        block={overdue?.block ?? null}
+        number={state.number ?? ''}
+        canAuthorize={overdueBlockedAction(companyPerms, overdue?.authorized ?? false) === 'AUTHORIZE'}
+        busy={busy}
+        error={overdue?.error ?? null}
+        onCancel={() => { auth.current = null; setOverdue(null); }}
+        onAuthorize={() => void authorizeOverdue()}
       />
     </SafeAreaView>
   );

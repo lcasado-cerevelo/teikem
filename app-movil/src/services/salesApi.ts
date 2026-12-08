@@ -94,6 +94,41 @@ export interface SalesOrder {
   createdAtUtc?: string;
   lines?: SalesOrderLine[];
   terms?: SalesOrderTerms | null;
+  /** Lote 257: solo en la respuesta de enviar: el aviso de vencido (WARN) o el vencido autorizado (overridden). */
+  overdue?: SalesOverdue | null;
+}
+
+/** Lote 257 — SalesOverdueDto: el vencido del cliente frente a la orden (decision NONE | WARN | BLOCK). */
+export interface SalesOverdue {
+  decision?: string | null;
+  overdue?: number;
+  oldestDays?: number | null;
+  message?: string | null;
+  stale?: boolean;
+  overridden?: boolean;
+  cutoffDate?: string | null;
+}
+
+/** Lote 257 — lo que el pedido usa de ClientReceivableDto (GET /clients/{publicId}/receivable): la foto de cobros, el vencido y el bloqueo. */
+export interface ClientReceivable {
+  clientPublicId?: string;
+  snapshot?: { hasData?: boolean; cutoffDate?: string | null; ageDays?: number | null; stale?: boolean; maxStaleDays?: number } | null;
+  openTotal?: number;
+  notYetDue?: number;
+  overdue?: number;
+  credits?: number;
+  oldestOverdueDays?: number | null;
+  guard?: {
+    companyMode?: string | null;
+    clientMode?: string | null;
+    effectiveMode?: string | null;
+    overdueCounted?: number;
+    oldestOverdueDays?: number | null;
+    stale?: boolean;
+    decision?: string | null;
+    message?: string | null;
+    canOverride?: boolean;
+  } | null;
 }
 
 export interface SalesOrderRow {
@@ -119,6 +154,8 @@ export interface SalesAvailability {
   lines: { lineNo: number; sku: string; productName: string; ordered: number; available: number; shortage: number }[];
   hasShortage: boolean;
   credit?: { limit?: number | null; exposure?: number; newAmount?: number; available?: number | null; exceeded?: boolean; message?: string | null } | null;
+  /** Lote 257: el vencido del cliente frente a esta orden (null en la orden interna de adición). */
+  overdue?: SalesOverdue | null;
 }
 
 export interface ClientHit {
@@ -178,6 +215,19 @@ export async function fetchClientForOrder(tenantId: number, publicId: string): P
     publicId: data.publicId, code: data.code, name: data.name, status: data.status, paymentTerm: data.paymentTerm ?? null,
     physicalAddress: data.physicalAddress ?? null, requireOrderSignature: !!data.requireOrderSignature,
   };
+}
+
+/**
+ * Lote 257 — cuentas por cobrar del cliente para el chip «Vencido» al escogerlo (clients.read o sales.view; módulo Órdenes de venta). Es solo informativo (el
+ * servidor vuelve a decidir al enviar): sin permiso, sin el módulo, cliente de otra compañía o sin señal responde null y el pedido sigue sin el chip.
+ */
+export async function fetchClientReceivable(tenantId: number, clientPublicId: string): Promise<ClientReceivable | null> {
+  try {
+    const { data } = await api.get<ClientReceivable>(`clients/${clientPublicId}/receivable`, opts(tenantId));
+    return data ?? null;
+  } catch {
+    return null;
+  }
 }
 
 /** Un catálogo (LookupCode) con sus etiquetas en el idioma de la sesión: SalesPaymentMethod, PaymentTerm. */

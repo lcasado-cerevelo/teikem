@@ -863,6 +863,28 @@
         "BACKORDER": "Enviar con backorder",
         "SEND": "Enviar"
       },
+      "OVERDUE": {
+        "CHIP": "Vencido {{amount}} · la más vieja {{days}} días",
+        "CHIP_NO_DAYS": "Vencido {{amount}}",
+        "EXPLAIN_BLOCK": "Al enviarlo, el pedido se detendrá: hace falta la autorización de alguien con permiso para autorizar vencidos.",
+        "EXPLAIN_BLOCK_CAN_AUTHORIZE": "Al enviarlo, el pedido se detendrá; usted puede autorizarlo y queda en el historial con su nombre.",
+        "EXPLAIN_WARN": "Solo es un aviso: el pedido se puede enviar.",
+        "EXPLAIN_STALE": "Mientras los datos de cobros estén desactualizados no se bloquea: solo es un aviso.",
+        "STALE": "Datos de cobros desactualizados (cobros al {{date}}).",
+        "STALE_NO_DATE": "Datos de cobros desactualizados.",
+        "BLOCKED_TITLE": "Cliente con facturas vencidas",
+        "BLOCKED_FALLBACK": "El cliente tiene {{amount}} vencido (la factura más vieja lleva {{days}} días).",
+        "BLOCKED_FALLBACK_NO_DAYS": "El cliente tiene {{amount}} vencido.",
+        "CAN_AUTHORIZE": "Usted tiene permiso para autorizarlo: el pedido se solicita y queda «Vencido autorizado por» su nombre en el historial.",
+        "NO_PERMISSION": "Para enviarlo hace falta la autorización de alguien con permiso para autorizar vencidos. El pedido queda guardado como borrador en «Mis pedidos».",
+        "AUTHORIZE": "Autorizar y solicitar",
+        "CONFIRM_TITLE": "¿Autorizar el vencido?",
+        "CONFIRM_BODY": "Se solicitará el pedido {{number}} aunque el cliente tenga {{amount}} vencido. Queda registrado con su nombre.",
+        "CONFIRM_YES": "Sí, autorizar y solicitar",
+        "BACK": "Volver al pedido",
+        "DONE_WARN": "El cliente tiene facturas vencidas: el pedido salió con el aviso.",
+        "DONE_OVERRIDDEN": "Vencido autorizado: queda en el historial del pedido."
+      },
       "DONE": {
         "TITLE": "Pedido enviado",
         "AWAITING": "El cliente es nuevo: el pedido queda reservado y espera su aprobación para despacharse.",

@@ -12,6 +12,8 @@ export interface Colors {
   /** Bordes y separadores. */
   gray: string;
   danger: string;
+  /** Aviso que no detiene (ámbar; p. ej. el vencido del cliente en WARN, Lote 257): texto y borde sobre el fondo. */
+  warning: string;
   /** Texto secundario. */
   muted: string;
   /** Estado «en línea» / «sin conexión» (texto blanco encima). */
@@ -29,6 +31,7 @@ export const lightColors: Colors = {
   backgroundSecondary: '#FAFBFC',
   gray: '#D9D9D9',
   danger: '#C62828',
+  warning: '#8A5300',
   muted: '#5B5B5B',
   online: '#2E7D32',
   offline: '#5F6368',
@@ -43,6 +46,7 @@ export const darkColors: Colors = {
   backgroundSecondary: '#18202B',
   gray: '#3A4452',
   danger: '#FF8A80',
+  warning: '#FFB74D',
   muted: '#A8B0BD',
   online: '#2E7D32',
   offline: '#5F6368',
