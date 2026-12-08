@@ -20,3 +20,6 @@ web-app/playwright.local-chrome.config.ts
 
 # Archivos subidos por el API en desarrollo (comprobantes, firmas): nunca van al repositorio
 src/Teikem.Api/App_Data/
+
+# Datos reales de clientes para la simulación (nunca al repositorio)
+simulacion-local/
