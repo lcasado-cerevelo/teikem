@@ -3,10 +3,12 @@
 //    lleva N días)» y, si la decisión es BLOCK, que no se podrá solicitar (y si quien vende puede autorizarlo). Sin foto, sin vencido, sin permiso o con error no pinta nada.
 //  · `OverdueBlockedNotice`: el bloqueo al solicitar (422 overdue_blocked o la vista de disponibilidad con BLOCK): el mensaje del servidor tal cual y, con
 //    orders.overdue_override, «Autorizar y solicitar» con confirmación. PUNTO DE EXTENSIÓN del Lote 258 (pedir la autorización): `children` se pinta debajo del mensaje
-//    para quien no puede autorizar.
+//    para quien no puede autorizar. Lote 258: con una solicitud de autorización pendiente lo dice (y a quien autoriza le da el enlace a la cola, sin «Autorizar y
+//    solicitar»: la orden pendiente se autoriza desde la solicitud) y, si el cliente tiene una promesa de pago vigente que no alcanza, su fecha y su saldo.
 //  · `OverdueWarnNotice`: el aviso que deja seguir (WARN, o BLOCK ya autorizado) de la disponibilidad o de la respuesta.
 import { useState, type ReactNode } from 'react'
-import { ModuleKeys, useCanAny, useModule } from '../../../kernel/access'
+import { Link } from 'react-router-dom'
+import { Can, ModuleKeys, useCanAny, useModule } from '../../../kernel/access'
 import { useFormat } from '../../../kernel/format'
 import { useT } from '../../../kernel/i18n'
 import { Chip } from '../../../kernel/ui/Chip'
@@ -77,6 +79,7 @@ export function OverdueBlockedNotice({ block, canOverride, onAuthorize, disabled
   const f = useFormat()
   const text = useOverdueText()
   const [confirming, setConfirming] = useState(false)
+  const pending = block.pendingRequestId
   return (
     <div className="odu-banner odu-block" role="alert" data-testid="overdue-blocked">
       <p className="odu-line">
@@ -85,7 +88,23 @@ export function OverdueBlockedNotice({ block, canOverride, onAuthorize, disabled
       <p className="odu-line">
         <b>{block.message || text(block.overdue, block.oldestDays)}</b>
       </p>
-      {canOverride && onAuthorize ? (
+      {block.promise && (
+        <p className="odu-line" data-testid="overdue-promise">
+          {block.promise.validUntil && block.promise.remaining != null
+            ? t('salesAuth.notice.promise', { date: f.date(block.promise.validUntil), amount: f.money(block.promise.remaining) })
+            : t('salesAuth.notice.promiseShort')}
+        </p>
+      )}
+      {pending && canOverride ? (
+        <>
+          <p className="odu-line" role="status">{t('salesAuth.notice.pending')}</p>
+          <Can perm="orders.overdue_override">
+            <p className="odu-line">
+              <Link to={`/sales-orders?tab=authorizations&request=${encodeURIComponent(pending)}`}>{t('salesAuth.notice.review')}</Link>
+            </p>
+          </Can>
+        </>
+      ) : canOverride && onAuthorize ? (
         <>
           <p className="odu-line odu-muted">{t('sales.overdue.authorizeHelp')}</p>
           <div className="odu-acts">
@@ -108,7 +127,7 @@ export function OverdueBlockedNotice({ block, canOverride, onAuthorize, disabled
         </>
       ) : (
         <>
-          <p className="odu-line odu-muted">{t('sales.overdue.needPermission')}</p>
+          <p className="odu-line odu-muted">{block.canRequestAuthorization || pending ? t('salesAuth.notice.needAuthorizer') : t('sales.overdue.needPermission')}</p>
           {children}
         </>
       )}
@@ -118,6 +137,13 @@ export function OverdueBlockedNotice({ block, canOverride, onAuthorize, disabled
 
 export function OverdueWarnNotice({ overdue }: { overdue: SalesOverdue }) {
   const t = useT()
+  // Lote 258: una promesa de pago vigente cubre la orden (el bloqueo no aplica; la orden consume la promesa)
+  if (overdue.coveredByAuthorization)
+    return (
+      <p className="odu-banner odu-warn" role="status" data-testid="overdue-warn">
+        <span className="odu-label">{t('salesAuth.notice.coveredLabel')}</span> <OverdueAmount amount={overdue.overdue ?? 0} days={overdue.oldestDays} tone="warn" /> {t('salesAuth.notice.covered')}
+      </p>
+    )
   return (
     <p className={`odu-banner ${overdue.overridden ? 'odu-block' : 'odu-warn'}`} role="status" data-testid="overdue-warn">
       <span className="odu-label">{overdue.overridden ? t('sales.overdue.overriddenLabel') : t('sales.overdue.label')}</span>{' '}

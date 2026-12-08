@@ -80,6 +80,8 @@ jobs:
           scripts/smoke-ruta-vendedor.sh http://localhost:5000
           # Lote 257: cuentas por cobrar y morosidad (reporte «Facturas abiertas» de QuickBooks sintético en simulación y confirmación, lotes, informe por cliente y ruta, resumen del cliente, enlazar, ajustes, bloqueo 422, WARN y autorización con overrideOverdue, archivo inválido). Sin correo: nunca Brevo.
           scripts/smoke-cuentas-por-cobrar.sh http://localhost:5000
+          # Lote 258: autorización de ventas a clientes con vencido (bloqueo, pedir autorización, doble 409, cola, tope 422 de la orden y de la promesa, autorizar con promesa, rechazar con y sin motivo, retirar, promesa que cubre y revocar, tope de una persona, 403 del vendedor). Sin correo: nunca Brevo.
+          scripts/smoke-autorizacion-ventas.sh http://localhost:5000
           # scripts/smoke.sh retirado del CI (decidido por Luis, 2026-10-21): sigue el modelo viejo de estatus de órdenes (DRIVER → INBOUND, etc.); los humos de arriba cubren lo reciente.
       # Recorrido Playwright del frontend (Lote F1) contra el mismo API, que sigue arriba desde el paso anterior
       # (los procesos en segundo plano viven hasta el fin del job). Vite sirve la app en :5173 (CORS permitido en appsettings).

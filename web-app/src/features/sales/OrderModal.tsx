@@ -22,6 +22,9 @@ import { PackModal } from '../warehouse/PackModal'
 import { ProductPicker, WarehousePicker } from '../warehouse/pickers'
 import { OrderBadges } from './OrderBadges'
 import { OverdueBlockedNotice, OverdueClientNotice, OverdueWarnNotice } from './overdue/OverdueNotice'
+import { OrderAuthorizationBanner } from './authorizations/OrderAuthorizationBanner'
+import { RequestAuthorizationAction } from './authorizations/RequestAuthorization'
+import type { SalesAuthItem } from './authorizations/salesAuthRules'
 import { overdueBlockFromCheck, overdueBlockOf, overdueWarning, type OverdueBlock } from './overdue/overdueRules'
 import { offerKitOptions } from './offerKitOptions'
 import { usePriceNoticeText } from './priceText'
@@ -68,13 +71,16 @@ function draftOf(order: SalesOrderDto | null): OrderDraft {
  * reemplaza la solicitud de siempre (si lanza, el diálogo muestra el error y no se cierra).
  * Lote 257: la disponibilidad trae el vencido del cliente (`check.overdue`): WARN = aviso y se sigue; BLOCK = no se solicita, salvo «Autorizar y solicitar» con
  * orders.overdue_override (reenvía con overrideOverdue). Un 422 overdue_blocked al solicitar (la foto cambió entre la vista y la solicitud) muestra el mismo aviso.
+ * Lote 258: quien no puede autorizar ve «Pedir autorización» (si el servidor lo permite) o «Ya hay una solicitud pendiente»; `onAuthorizationRequested` recibe la
+ * solicitud creada (sin él, `onDone`).
  */
-export function AvailabilityDialog({ order, check, onClose, onDone, onRequest }: {
+export function AvailabilityDialog({ order, check, onClose, onDone, onRequest, onAuthorizationRequested }: {
   order: SalesOrderDto
   check: SalesAvailabilityDto
   onClose: () => void
   onDone: () => void
   onRequest?: (allowBackorder: boolean, overrideCredit: boolean, overrideOverdue: boolean) => Promise<unknown>
+  onAuthorizationRequested?: (item: SalesAuthItem) => void
 }) {
   const t = useT()
   const f = useFormat()
@@ -184,7 +190,11 @@ export function AvailabilityDialog({ order, check, onClose, onDone, onRequest }:
             )}
           </div>
         )}
-        {overdueBlock && <OverdueBlockedNotice block={overdueBlock} canOverride={canOverrideOverdue} onAuthorize={authorize} disabled={busy || blockedByCredit} />}
+        {overdueBlock && (
+          <OverdueBlockedNotice block={overdueBlock} canOverride={canOverrideOverdue} onAuthorize={authorize} disabled={busy || blockedByCredit}>
+            <RequestAuthorizationAction block={overdueBlock} order={{ publicId: order.publicId!, number: order.number }} disabled={busy} onRequested={(item) => (onAuthorizationRequested ? onAuthorizationRequested(item) : onDone())} />
+          </OverdueBlockedNotice>
+        )}
         {overdueWarn && <OverdueWarnNotice overdue={overdueWarn} />}
         {shortLines.length === 0 && !exceeded && !overdueBlock && <p>{t('sales.check.ok')}</p>}
         {error && <p className="ferr" role="alert">{error}</p>}
@@ -226,7 +236,7 @@ function SignatureView({ filePublicId }: { filePublicId: string }) {
 
 // ---------------------------------------------------------------- borrador
 
-function DraftEditor({ order, onClose }: { order: SalesOrderDto | null; onClose: () => void }) {
+function DraftEditor({ order, onClose, onOpenOrder }: { order: SalesOrderDto | null; onClose: () => void; onOpenOrder?: (publicId: string) => void }) {
   const t = useT()
   const f = useFormat()
   const { create, update, check, cancel, remove } = useSalesMutations()
@@ -360,6 +370,8 @@ function DraftEditor({ order, onClose }: { order: SalesOrderDto | null; onClose:
         <div className="act" style={{ justifyContent: 'flex-end', marginBottom: 8 }}>
           <button type="button" className="btn" onClick={() => void switchToWizard()} disabled={busy}>{t('sales.switchToWizard')}</button>
         </div>
+        {/* Lote 258: la última solicitud de autorización por vencido (rechazada con su motivo, caducada o retirada) */}
+        {current && <OrderAuthorizationBanner order={current} />}
         <div className="r2">
           <div className="f">
             <label htmlFor="so-client">{t('sales.client')}</label>
@@ -530,6 +542,13 @@ function DraftEditor({ order, onClose }: { order: SalesOrderDto | null; onClose:
           onDone={() => {
             setChecking(null)
             onClose()
+          }}
+          onAuthorizationRequested={() => {
+            // Lote 258: la orden queda «Pendiente de autorización»: se abre en solo lectura (o se cierra si la pantalla no sabe abrirla)
+            const id = checking.order.publicId!
+            setChecking(null)
+            if (onOpenOrder) onOpenOrder(id)
+            else onClose()
           }}
         />
       )}
@@ -785,11 +804,13 @@ function OrderView({ order, onClose, onReturn, onOpenOrder }: { order: SalesOrde
           {terms?.clientIsProspect && <> <Chip tone="warn">{t('sales.badge.newClient')}</Chip></>}
           {terms && (
             <OrderBadges
-              info={{ isUrgent: terms.isUrgent, deliveryMode: terms.deliveryModeSet ? terms.deliveryMode : null, paymentChanged: terms.paymentChanged, isConsignment: terms.isConsignment, awaitingClientApproval: terms.awaitingClientApproval, isAddition: Boolean(order.parentPublicId), hasPendingChange: Boolean(order.pendingChangePublicId) }}
+              info={{ isUrgent: terms.isUrgent, deliveryMode: terms.deliveryModeSet ? terms.deliveryMode : null, paymentChanged: terms.paymentChanged, isConsignment: terms.isConsignment, awaitingClientApproval: terms.awaitingClientApproval, isAddition: Boolean(order.parentPublicId), hasPendingChange: Boolean(order.pendingChangePublicId), awaitingAuthorization: order.awaitingAuthorization }}
             />
           )}
         </p>
         {terms?.awaitingClientApproval && <p className="note" role="status">{t('sales.badge.awaitingHelp')}</p>}
+        {/* Lote 258: autorización por facturas vencidas (pendiente con «Retirar solicitud» y la cuenta atrás; rechazada con el motivo…) */}
+        <OrderAuthorizationBanner order={order} />
         {order.pendingChangePublicId && <PendingApprovalBanner orderPublicId={order.publicId!} changePublicId={order.pendingChangePublicId} />}
         <dl className="sales-facts">
           <div><dt>{t('sales.client')}</dt><dd>{order.clientName}</dd></div>
@@ -941,7 +962,7 @@ export function OrderModal({ publicId, onClose, onReturn, onOpenOrder }: { publi
   const t = useT()
   const order = useSalesOrder(publicId)
   const canCreate = useCan('sales.create')
-  if (publicId === null) return <DraftEditor order={null} onClose={onClose} />
+  if (publicId === null) return <DraftEditor order={null} onClose={onClose} onOpenOrder={onOpenOrder} />
   if (order.isPending || order.isError) {
     return (
       <Modal open size="lg" title={t('sales.loading')} onClose={onClose} footer={<button type="button" className="btn" onClick={onClose}>{t('sales.close')}</button>}>
@@ -950,8 +971,9 @@ export function OrderModal({ publicId, onClose, onReturn, onOpenOrder }: { publi
     )
   }
   // `key` solo por orden: al cambiar de estatus (despachar, cancelar) la ventana NO se reinicia (conserva el diálogo «¿qué sigue?» y la entrega)
-  return order.data.status === 'DRAFT' && canCreate ? (
-    <DraftEditor key={`${order.data.publicId}-edit`} order={order.data} onClose={onClose} />
+  // Lote 258: un borrador que espera autorización por vencido no se edita: se ve en solo lectura con «Retirar solicitud»
+  return order.data.status === 'DRAFT' && canCreate && !order.data.awaitingAuthorization ? (
+    <DraftEditor key={`${order.data.publicId}-edit`} order={order.data} onClose={onClose} onOpenOrder={onOpenOrder} />
   ) : (
     <OrderView key={`${order.data.publicId}-view`} order={order.data} onClose={onClose} onReturn={onReturn} onOpenOrder={onOpenOrder} />
   )

@@ -9241,8 +9241,11 @@
         "errors": {
           "graceRange": "Escriba un número entero de días entre 0 y 365.",
           "minAmountRange": "Escriba un monto entre 0 y 1,000,000 con hasta dos decimales.",
-          "staleRange": "Escriba un número entero de días entre 1 y 365."
-        }
+          "staleRange": "Escriba un número entero de días entre 1 y 365.",
+          "expiryRange": "Escriba un número entero de horas entre 1 y 720."
+        },
+        "expiryHours": "Horas para que caduque una solicitud de autorización",
+        "expiryHoursHelp": "Una orden que pidió autorización por facturas vencidas y nadie decide en este tiempo vuelve a borrador editable y se avisa al vendedor. De 1 a 720 horas (48 por omisión)."
       }
     },
     "audit": {
@@ -15945,6 +15948,216 @@
       "shipmentAdvanced": "El envío {shipment} ya pasó de su etapa inicial.",
       "freightInvoiced": "El flete del envío {shipment} ya está facturado.",
       "status": "La recolección está «{status}»."
+    }
+  },
+  "salesAuth": {
+    "tab": "Pendientes de autorización",
+    "panel": "Pendientes de autorización",
+    "badge": "Pendiente de autorización",
+    "badgeHelp": "La orden espera autorización porque el cliente tiene facturas vencidas: no se edita ni reserva inventario hasta que la autoricen o la rechacen.",
+    "queueHelp": "Órdenes de clientes con facturas vencidas que esperan su autorización. Autorizar la solicita sola; rechazar la devuelve al vendedor con su motivo.",
+    "queueHelpMine": "Aquí ve las solicitudes de autorización que usted pidió y en qué quedaron.",
+    "myLimit": "Su tope de autorización: {amount}",
+    "noLimit": "Usted no tiene tope de autorización (sin límite).",
+    "expiresIn": "Vence en {time}",
+    "days": "{n} días",
+    "oldest": "La factura más vieja lleva {n} días",
+    "review": "Revisar",
+    "empty": "No hay solicitudes de autorización pendientes.",
+    "emptyFiltered": "No hay solicitudes con estos filtros.",
+    "left": {
+      "days": "{d} d {h} h",
+      "hours": "{h} h {m} min",
+      "minutes": "{m} min",
+      "expired": "Caducó"
+    },
+    "status": {
+      "PENDING": "Pendiente",
+      "APPROVED": "Autorizada",
+      "REJECTED": "Rechazada",
+      "EXPIRED": "Caducada",
+      "WITHDRAWN": "Retirada"
+    },
+    "ability": {
+      "can": "Puede autorizarla",
+      "canHelp": "El total de la orden está dentro de su tope de autorización.",
+      "higherLimit": "Requiere un tope mayor",
+      "higherLimitHelp": "El total de la orden pasa de su tope de autorización: la debe autorizar alguien con un tope mayor.",
+      "mine": "Esperando autorización",
+      "mineHelp": "Usted pidió esta autorización; la decide alguien con el permiso para ventas con vencido."
+    },
+    "col": {
+      "order": "Orden",
+      "client": "Cliente",
+      "total": "Total",
+      "overdue": "Vencido",
+      "oldest": "Antigüedad",
+      "note": "Nota del vendedor",
+      "requestedBy": "Pedida por",
+      "expires": "Vence en",
+      "status": "Estado"
+    },
+    "filters": {
+      "label": "Filtros de las solicitudes de autorización",
+      "search": "Buscar por orden o cliente",
+      "status": "Estado",
+      "pending": "Pendientes",
+      "all": "Todas",
+      "mine": "Solo las que pedí"
+    },
+    "notice": {
+      "canRequest": "Puede pedir autorización: la orden queda en borrador, «Pendiente de autorización», hasta que alguien con el permiso la autorice o la rechace.",
+      "needAuthorizer": "La orden no se puede solicitar sin la autorización de una persona con el permiso para ventas a clientes con facturas vencidas.",
+      "pending": "Ya hay una solicitud de autorización pendiente para esta orden.",
+      "review": "Revisar la solicitud",
+      "promise": "El cliente tiene una promesa de pago vigente hasta el {date}; le quedan {amount}, que no alcanzan para esta orden.",
+      "promiseShort": "El cliente tiene una promesa de pago vigente, pero no alcanza para esta orden.",
+      "coveredLabel": "Promesa de pago:",
+      "covered": "El cliente tiene vencido, pero una promesa de pago vigente cubre esta orden: la orden sigue y consume la promesa."
+    },
+    "request": {
+      "title": "Pedir autorización para la orden {number}",
+      "body": "La orden seguirá en borrador, «Pendiente de autorización»: no se podrá editar ni reservará inventario hasta que una persona con el permiso la autorice (y entonces se solicita sola) o la rechace. Si nadie la decide a tiempo, caduca y vuelve a ser editable.",
+      "note": "Nota para quien autoriza (opcional)",
+      "notePlaceholder": "Por ejemplo: el cliente paga el viernes",
+      "noteHelp": "Hasta 500 caracteres.",
+      "send": "Pedir autorización",
+      "done": "Se pidió la autorización de la orden {number}."
+    },
+    "withdraw": {
+      "button": "Retirar solicitud",
+      "title": "¿Retirar la solicitud de autorización de la orden {number}?",
+      "body": "La orden vuelve a ser un borrador editable. Para solicitarla habrá que volver a pedir autorización (o que el cliente se ponga al día).",
+      "done": "Se retiró la solicitud de autorización de la orden {number}."
+    },
+    "order": {
+      "locked": "La orden espera autorización por facturas vencidas: no se puede editar ni solicitar mientras tanto. Retire la solicitud si necesita cambiarla.",
+      "requestedBy": "Pedida por {name} el {when}",
+      "total": "total {amount}",
+      "note": "Nota: {note}",
+      "rejected": "Autorización rechazada por {name} el {when}",
+      "reason": "Motivo: {note}",
+      "rejectedHelp": "La orden volvió a ser un borrador editable: corríjala si hace falta y vuelva a pedir autorización al solicitarla.",
+      "expired": "La solicitud de autorización caducó el {when} sin que nadie la decidiera.",
+      "expiredHelp": "La orden volvió a ser un borrador editable: puede volver a pedir autorización al solicitarla.",
+      "withdrawn": "La solicitud de autorización se retiró el {when}",
+      "approved": "Vencido autorizado por {name} el {when}",
+      "decisionNote": "Comentario: {note}"
+    },
+    "detail": {
+      "title": "Solicitud de autorización · orden {number}",
+      "loading": "Solicitud de autorización",
+      "facts": "Datos de la solicitud",
+      "orderTotal": "Total de la orden",
+      "totalAtRequest": "Al pedirla: {amount}",
+      "overdueAtRequest": "Vencido al pedirla",
+      "creditLimit": "Límite de crédito",
+      "noCreditLimit": "Sin límite",
+      "yourLimit": "Su tope",
+      "promise": "Promesa de pago vigente",
+      "promiseLine": "Hasta el {date} por {amount}; le quedan {remaining}",
+      "decided": "Decidida por",
+      "decisionNote": "Comentario de la decisión",
+      "higherLimit": "El total de la orden ({total}) pasa de su tope de autorización ({limit}): la debe autorizar alguien con un tope mayor. Usted sí puede rechazarla.",
+      "agingTitle": "Vencido del cliente hoy por antigüedad: {amount}",
+      "oldestTitle": "Facturas vencidas más viejas ({n})",
+      "noInvoices": "El cliente no tiene facturas vencidas en el último reporte de cobros.",
+      "invoice": "Factura",
+      "due": "Vencimiento",
+      "days": "Días vencida",
+      "balance": "Saldo",
+      "origin": "Origen"
+    },
+    "approve": {
+      "button": "Autorizar",
+      "title": "Autorizar la orden {number}",
+      "help": "La orden por {total} se solicitará sola (reserva inventario con las reglas de siempre) aunque el cliente tenga {overdue} vencido. Quedará en el historial que usted lo autorizó.",
+      "note": "Comentario (opcional)",
+      "noteHelp": "Queda en el historial de la orden y lo ve el vendedor.",
+      "grant": "Autorizar también a {name} a vender hasta una fecha y un monto (promesa de pago)",
+      "grantHelp": "Mientras la promesa esté vigente y le alcance, las órdenes de este cliente pasan sin pedir autorización. Si ya tenía una, esta la reemplaza.",
+      "backorder": "Reservar lo disponible y dejar el resto en backorder",
+      "next": "Continuar",
+      "back": "Volver",
+      "confirm": "Sí, autorizar y solicitar",
+      "confirmTitle": "¿Autorizar y solicitar la orden {number}?",
+      "confirmBody": "Se solicitará la orden por {total} de {client} aunque tenga {overdue} vencido.",
+      "confirmGrant": "Además, el cliente quedará autorizado a vender hasta el {date} por {amount}.",
+      "confirmBackorder": "Lo que no haya en inventario quedará en backorder.",
+      "done": "Se autorizó y se solicitó la orden {number}."
+    },
+    "reject": {
+      "button": "Rechazar",
+      "title": "Rechazar la autorización de la orden {number}",
+      "note": "Motivo del rechazo",
+      "noteHelp": "Obligatorio: lo recibe el vendedor. La orden vuelve a ser un borrador editable.",
+      "done": "Se rechazó la solicitud de la orden {number}."
+    },
+    "promise": {
+      "title": "Promesa de pago",
+      "help": "Autoriza a vender a este cliente aunque tenga facturas vencidas, hasta una fecha y un monto. Mientras esté vigente y le alcance, sus órdenes pasan sin pedir autorización y van consumiendo el monto.",
+      "summary": "Vigente hasta el {date}: le quedan {remaining}",
+      "summaryNone": "Sin promesa de pago vigente",
+      "none": "El cliente no tiene una promesa de pago vigente.",
+      "current": "Promesa vigente hasta el {date}",
+      "amounts": "Monto {amount} · usado {used} · le quedan {remaining}",
+      "grantedBy": "La dio {name} el {when}",
+      "grantButton": "Autorizar a vender hasta…",
+      "grantButtonShort": "Autorizar a vender",
+      "grantTitle": "Autorizar a vender a {name}",
+      "grantHelp": "La fecha y el monto son obligatorios. El monto no puede pasar de su tope de autorización.",
+      "grant": "Autorizar",
+      "granted": "{name} quedó autorizado a vender con la promesa de pago.",
+      "replaces": "Ya tiene una promesa vigente hasta el {date} por {amount} (le quedan {remaining}): la nueva la reemplaza.",
+      "validUntil": "Hasta la fecha (inclusive)",
+      "validUntilHelp": "Desde hoy y hasta 365 días.",
+      "maxAmount": "Hasta el monto",
+      "overLimit": "pasa de su tope de {amount}",
+      "note": "Nota (opcional)",
+      "revoke": "Revocar",
+      "revokeTitle": "¿Revocar la promesa de pago?",
+      "revokeBody": "La promesa vigente hasta el {date} (le quedan {remaining}) deja de valer ahora: las órdenes nuevas del cliente vuelven a necesitar autorización.",
+      "revokeNote": "Motivo (opcional)",
+      "revoked": "Se revocó la promesa de pago.",
+      "history": "Historial de promesas ({n})",
+      "reportLine": "Promesa de pago vigente hasta el {date} por {amount}; le quedan {remaining}.",
+      "status": {
+        "ACTIVE": "Vigente",
+        "EXPIRED": "Vencida",
+        "REVOKED": "Revocada"
+      },
+      "col": {
+        "until": "Hasta",
+        "status": "Estado",
+        "amount": "Monto",
+        "used": "Usado",
+        "by": "La dio",
+        "note": "Nota",
+        "revoked": "Revocada por"
+      }
+    },
+    "limit": {
+      "title": "Tope de autorización de ventas con vencido",
+      "help": "Monto máximo de UNA orden o UNA promesa de pago que esta persona puede autorizar a un cliente con facturas vencidas (no es un acumulado). Sin tope, no tiene límite.",
+      "current": "Tope actual: {amount}",
+      "none": "Sin tope",
+      "updated": "Cambiado por {name} el {when}",
+      "amount": "Nuevo tope",
+      "save": "Guardar tope",
+      "remove": "Quitar el tope",
+      "saved": "Tope de autorización guardado.",
+      "removed": "Se quitó el tope: la persona queda sin límite."
+    },
+    "errors": {
+      "noteTooLong": "La nota puede tener hasta 500 caracteres.",
+      "noteRequired": "Escriba el motivo del rechazo.",
+      "dateRequired": "Indique hasta qué fecha se autoriza al cliente.",
+      "datePast": "La fecha de la promesa de pago no puede ser anterior a hoy.",
+      "dateTooFar": "La promesa de pago puede llegar hasta 365 días después de hoy.",
+      "amountRequired": "Indique hasta qué monto se autoriza al cliente.",
+      "amountInvalid": "El monto de la promesa de pago debe ser mayor que 0, hasta 100,000,000, con dos decimales.",
+      "limitRequired": "Indique el tope de autorización.",
+      "limitInvalid": "El tope de autorización debe ser mayor que 0, hasta 100,000,000, con dos decimales."
     }
   }
 }

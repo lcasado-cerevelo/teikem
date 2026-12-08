@@ -43,6 +43,7 @@ import { IconCart } from '../../kernel/ui/screenIcons'
 import { OrderBadges } from './OrderBadges'
 import { OrderModal } from './OrderModal'
 import { PendingApprovalsTab } from './changes/PendingApprovalsTab'
+import { AuthorizationsTab } from './authorizations/AuthorizationsTab'
 import { QuickBooksTab } from './QuickBooksTab'
 import { ReturnEditor, ReturnModal, ReturnsTab } from './ReturnsParts'
 import { ORDER_STATUSES } from './salesRules'
@@ -57,8 +58,8 @@ import {
 import '../tax/tax.css'
 import './sales.css'
 
-type TabKey = 'orders' | 'backorders' | 'returns' | 'quickbooks' | 'approvals'
-const TAB_KEYS: readonly TabKey[] = ['orders', 'backorders', 'returns', 'quickbooks', 'approvals']
+type TabKey = 'orders' | 'backorders' | 'returns' | 'quickbooks' | 'approvals' | 'authorizations'
+const TAB_KEYS: readonly TabKey[] = ['orders', 'backorders', 'returns', 'quickbooks', 'approvals', 'authorizations']
 /** Lote 225: la pestaña QuickBooks la ven los tres permisos de QuickBooks (quien marca o exporta necesita ver la lista, como el API). */
 const QUICKBOOKS_PERMS = 'sales.quickbooks.view|sales.quickbooks.mark|sales.quickbooks.export'
 
@@ -71,7 +72,7 @@ function useDebounced(value: string, ms = 300) {
   return v
 }
 
-function OrdersTab({ onOpen, filters, onFilters }: { onOpen: (id: string, status?: string | null) => void; filters: OrdersFilterState; onFilters: (next: OrdersFilterState) => void }) {
+function OrdersTab({ onOpen, filters, onFilters }: { onOpen: (id: string, status?: string | null, awaitingAuthorization?: boolean) => void; filters: OrdersFilterState; onFilters: (next: OrdersFilterState) => void }) {
   const t = useT()
   const f = useFormat()
   const [page, setPage] = useState(1)
@@ -115,7 +116,7 @@ function OrdersTab({ onOpen, filters, onFilters }: { onOpen: (id: string, status
             <OrderBadges info={o} />
           </>
         ),
-        exportValue: (o) => `${o.statusLabel ?? ''}${o.hasBackorder ? ` (${t('sales.withBackorder')})` : ''}`,
+        exportValue: (o) => `${o.statusLabel ?? ''}${o.hasBackorder ? ` (${t('sales.withBackorder')})` : ''}${o.awaitingAuthorization ? ` (${t('salesAuth.badge')})` : ''}`,
         sortValue: (o) => o.statusLabel ?? '',
       },
       { id: 'date', header: t('sales.col.date'), cell: (o) => f.date(o.requestedDate), exportValue: (o) => o.requestedDate ?? '', sortValue: (o) => o.requestedDate ?? '' },
@@ -209,7 +210,7 @@ function OrdersTab({ onOpen, filters, onFilters }: { onOpen: (id: string, status
             total={list.data?.total ?? 0}
             onPage={setPage}
             onPageSize={(s) => (setPageSize(s), setPage(1))}
-            onRowClick={(o) => onOpen(o.publicId!, o.status)}
+            onRowClick={(o) => onOpen(o.publicId!, o.status, o.awaitingAuthorization)}
             empty={hasOrdersFilters(filters) ? t('sales.orders.emptyFiltered') : t('sales.orders.empty')}
             exportRows={() => fetchAllPages<SalesOrderListItemDto>(salesOrderPageReader(apiFilters))}
           />
@@ -335,13 +336,17 @@ export default function SalesOrdersScreen() {
   const canQuickBooks = permAllowed(QUICKBOOKS_PERMS, permissions)
   // Lote 249: la bandeja «Por aprobar» (segunda aprobación de las modificaciones) es de quien tiene sales.modify.approve
   const canApprove = permAllowed('sales.modify.approve', permissions)
+  // Lote 258: «Pendientes de autorización» (ventas a clientes con vencido): quien autoriza (orders.overdue_override) ve la cola; el vendedor (sales.create), las suyas
+  const canAuthQueue = permAllowed('orders.overdue_override|sales.create', permissions)
   const raw = params.get('tab') as TabKey | null
-  const tab: TabKey = raw && TAB_KEYS.includes(raw) && (raw !== 'quickbooks' || canQuickBooks) && (raw !== 'approvals' || canApprove) ? raw : 'orders'
+  const tab: TabKey =
+    raw && TAB_KEYS.includes(raw) && (raw !== 'quickbooks' || canQuickBooks) && (raw !== 'approvals' || canApprove) && (raw !== 'authorizations' || canAuthQueue) ? raw : 'orders'
   const setTab = (k: TabKey) =>
     setParams(
       (prev) => {
         const next = new URLSearchParams(prev)
         next.delete('qb')
+        next.delete('request')
         if (k === 'orders') next.delete('tab')
         else next.set('tab', k)
         return next
@@ -354,7 +359,8 @@ export default function SalesOrdersScreen() {
   const [entryMode, setEntryMode] = useEntryMode()
   const canCreate = useCan('sales.create')
   // un borrador se retoma en el modo de esta persona: con el asistente, en el paso donde iba; si no, en la ventana
-  const openOrder = (id: string, status?: string | null) => (status === 'DRAFT' && canCreate && entryMode === 'wizard' ? navigate(wizardPath(id)) : setOpenId(id))
+  // Lote 258: un borrador que espera autorización no se retoma en el asistente (no se edita): se abre en la ventana, en solo lectura
+  const openOrder = (id: string, status?: string | null, awaiting?: boolean) => (status === 'DRAFT' && canCreate && entryMode === 'wizard' && !awaiting ? navigate(wizardPath(id)) : setOpenId(id))
   // Lote 82: devoluciones (la ficha por su id y el editor, opcionalmente sobre una orden)
   const [returnId, setReturnId] = useState<string | null>(null)
   const [newReturn, setNewReturn] = useState<{ orderId: string | null } | null>(null)
@@ -387,6 +393,7 @@ export default function SalesOrdersScreen() {
           { key: 'backorders', label: t('sales.tabs.backorders') },
           { key: 'returns', label: t('sales.tabs.returns') },
           ...(canApprove ? [{ key: 'approvals' as const, label: t('salesChanges.tabs.approvals') }] : []),
+          ...(canAuthQueue ? [{ key: 'authorizations' as const, label: t('salesAuth.tab') }] : []),
           ...(canQuickBooks ? [{ key: 'quickbooks' as const, label: t('sales.tabs.quickbooks') }] : []),
         ]}
       />
@@ -396,6 +403,8 @@ export default function SalesOrdersScreen() {
         <BackordersTab onOpen={setOpenId} />
       ) : tab === 'approvals' ? (
         <PendingApprovalsTab />
+      ) : tab === 'authorizations' ? (
+        <AuthorizationsTab onOpenOrder={setOpenId} />
       ) : tab === 'quickbooks' ? (
         <QuickBooksTab />
       ) : (

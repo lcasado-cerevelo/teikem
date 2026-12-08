@@ -1,0 +1,48 @@
+/* Lote 258: autorización de ventas a clientes con vencido (prefijo sau-). Solo colores del tema (claro y oscuro); a 360 px el texto parte, los chips no se salen y las
+   tablas del detalle pasan a tarjetas (DataTable) o se desplazan dentro de su caja. */
+.sau-banner{margin:8px 0;padding:8px 12px;border-left:3px solid var(--neutral-fg,var(--muted));background:var(--panel-2);color:var(--text);border-radius:6px;font-size:13px;line-height:1.45;overflow-wrap:anywhere;min-width:0;display:flex;flex-direction:column;gap:4px}
+.sau-b-pending{border-left-color:var(--warn);background:var(--warnbg)}
+.sau-b-rejected{border-left-color:var(--danger);background:var(--dangerbg)}
+.sau-b-approved{border-left-color:var(--ok);background:var(--okbg)}
+.sau-line{margin:0;min-width:0}
+.sau-muted{color:var(--muted)}
+.sau-acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:2px}
+.sau-left{white-space:nowrap;font-weight:600}
+.sau-soon{color:var(--warn)}
+.sau-late{color:var(--danger)}
+.sau-limit{font-weight:600}
+.sau-form textarea{width:100%;min-width:0;resize:vertical}
+.sau-form .f{min-width:0}
+.sau-pending-line{font-weight:600}
+/* la cola */
+.sau-queue-top{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:baseline;justify-content:space-between;margin:0 0 8px;font-size:13px}
+.sau-queue-top p{margin:0}
+.sau-cell-sub{display:block;color:var(--muted);font-size:12px;overflow-wrap:anywhere}
+.sau-note-cell{display:block;max-width:26ch;overflow-wrap:anywhere;white-space:normal}
+.sau-chips{display:inline-flex;flex-wrap:wrap;gap:4px;align-items:center}
+/* el detalle */
+.sau-facts{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:8px 16px;margin:8px 0 12px}
+.sau-facts>div{min-width:0}
+.sau-facts dt{font-size:11px;text-transform:uppercase;letter-spacing:.04em;color:var(--muted)}
+.sau-facts dd{margin:2px 0 0;font-weight:600;overflow-wrap:anywhere}
+.sau-h3{font-size:13px;margin:14px 0 6px}
+.sau-detail-chips{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:0 0 6px}
+.sau-higher{margin:8px 0;padding:8px 12px;border-left:3px solid var(--danger);background:var(--dangerbg);border-radius:6px;font-size:13px;overflow-wrap:anywhere}
+/* promesa de pago */
+.sau-grant{border:1px solid var(--line);border-radius:9px;padding:10px 12px;margin-top:8px;display:flex;flex-direction:column;gap:8px;min-width:0}
+.sau-grant .r2{min-width:0}
+.sau-promise-now{display:flex;flex-direction:column;gap:4px;font-size:13px;min-width:0}
+.sau-promise-now p{margin:0}
+.sau-promise-acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.sau-confirm{padding:10px 12px;border-radius:8px;background:var(--panel-2);border:1px solid var(--line);font-size:13px;overflow-wrap:anywhere}
+.sau-confirm p{margin:0 0 4px}
+/* tope de una persona (ficha del usuario) */
+.sau-user-limit{margin-top:14px;padding-top:12px;border-top:1px solid var(--line-2);display:flex;flex-direction:column;gap:6px;min-width:0}
+.sau-user-limit h3{font-size:13px;margin:0}
+.sau-user-limit-row{display:flex;flex-wrap:wrap;gap:8px;align-items:flex-end}
+.sau-user-limit-row .f{flex:1 1 160px;min-width:0;margin:0}
+/* interruptores con texto largo (la casilla de la promesa al autorizar): el texto parte en renglones, a 360 px tampoco se sale */
+.sw.sau-sw{white-space:normal;align-items:flex-start;max-width:100%}
+.sw.sau-sw>span:last-child{min-width:0;overflow-wrap:anywhere;padding-top:2px}
+.sau-nowrap{white-space:nowrap}
+.sau-facts dd .sau-cell-sub{font-family:inherit;font-weight:400}

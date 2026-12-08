@@ -26,6 +26,7 @@ import { ClientPeoplePanel } from './ClientPeoplePanel'
 import { ClientPrintingPanel } from './ClientPrintingPanel'
 import { ClientProfilePanel } from './ClientProfilePanel'
 import { ClientReceivablePanel } from './ClientReceivablePanel'
+import { ClientPromisePanel } from './ClientPromisePanel'
 import { ClientSalesPanel } from '../salesAnalysis/ClientSalesPanel'
 import { ClientChainPanel } from '../chains/ClientChainPanel'
 import { SpecialPricesPanel } from '../specialPrices/SpecialPricesPanel'
@@ -135,6 +136,8 @@ export function ClientDetailPanel({ publicId }: { publicId: string }) {
       <ClientProfilePanel client={client} />
       {/* Lote 257: cuentas por cobrar (foto del reporte de QuickBooks) y la excepción del bloqueo por vencido */}
       <ClientReceivablePanel key={`ar-${client.publicId}`} client={client} />
+      {/* Lote 258: promesa de pago (autorizar a vender hasta una fecha y un monto aunque tenga vencido) */}
+      <ClientPromisePanel key={`promise-${client.publicId}`} client={client} />
       <ClientSalesPanel key={`sales-${client.publicId}`} client={client} />
       <ClientChainPanel key={`chain-${client.publicId}`} client={client} />
       <SpecialPricesPanel key={`special-${client.publicId}`} ownerKind="client" ownerPublicId={client.publicId ?? ''} ownerActive={client.isActive !== false} />

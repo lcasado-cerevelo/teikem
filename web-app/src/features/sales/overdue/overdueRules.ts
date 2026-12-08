@@ -7,11 +7,24 @@ type S = components['schemas']
 export type SalesOverdue = S['SalesOverdueDto']
 export type ClientReceivableDto = S['ClientReceivableDto']
 
-/** El bloqueo que devolvió el servidor al solicitar (422 overdue_blocked): monto, días de la más vieja y el mensaje exacto. */
+/**
+ * El bloqueo que devolvió el servidor al solicitar (422 overdue_blocked): monto, días de la más vieja y el mensaje exacto. Lote 258 (solo si el servidor lo manda):
+ * si se puede pedir autorización, la solicitud pendiente de la orden y la promesa de pago vigente del cliente que no alcanza (hasta cuándo y cuánto le queda).
+ */
 export interface OverdueBlock {
   overdue: number
   oldestDays: number | null
   message: string
+  canRequestAuthorization?: boolean
+  pendingRequestId?: string
+  promise?: OverduePromiseInfo
+}
+
+/** Lote 258 — la promesa de pago vigente del cliente que el bloqueo menciona (no cubre esta orden). */
+export interface OverduePromiseInfo {
+  publicId: string
+  validUntil: string | null
+  remaining: number | null
 }
 
 function firstNumber(errors: Record<string, string[]> | undefined, key: string): number | null {
@@ -21,16 +34,33 @@ function firstNumber(errors: Record<string, string[]> | undefined, key: string):
   return raw && raw.length > 0 && Number.isFinite(n) ? n : null
 }
 
-/** El 422 `overdue_blocked` como datos; null si el error es otro. */
-export function overdueBlockOf(err: Pick<ApiError, 'code' | 'title' | 'errors'> | null | undefined): OverdueBlock | null {
-  if (!err || err.code !== 'overdue_blocked') return null
-  return { overdue: firstNumber(err.errors, 'overdue') ?? 0, oldestDays: firstNumber(err.errors, 'oldestDays'), message: err.title }
+function firstString(errors: Record<string, string[]> | undefined, key: string): string | null {
+  const e = errors ?? {}
+  const raw = e[key] ?? e[key.charAt(0).toUpperCase() + key.slice(1)] ?? e[`$.${key}`]
+  return raw && raw.length > 0 && raw[0] ? raw[0] : null
 }
 
-/** El bloqueo que anuncia la vista de disponibilidad (decision BLOCK); null si no bloquea. */
+/** El 422 `overdue_blocked` como datos; null si el error es otro. Los campos del Lote 258 solo aparecen si el servidor los manda. */
+export function overdueBlockOf(err: Pick<ApiError, 'code' | 'title' | 'errors'> | null | undefined): OverdueBlock | null {
+  if (!err || err.code !== 'overdue_blocked') return null
+  const block: OverdueBlock = { overdue: firstNumber(err.errors, 'overdue') ?? 0, oldestDays: firstNumber(err.errors, 'oldestDays'), message: err.title }
+  const can = firstString(err.errors, 'canRequestAuthorization')
+  if (can !== null) block.canRequestAuthorization = can.toLowerCase() === 'true'
+  const pending = firstString(err.errors, 'pendingRequestId')
+  if (pending) block.pendingRequestId = pending
+  const promise = firstString(err.errors, 'activeAuthorization')
+  if (promise) block.promise = { publicId: promise, validUntil: firstString(err.errors, 'activeAuthorizationValidUntil'), remaining: firstNumber(err.errors, 'activeAuthorizationRemaining') }
+  return block
+}
+
+/** El bloqueo que anuncia la vista de disponibilidad (decision BLOCK); null si no bloquea. Lote 258: si se puede pedir autorización y la solicitud pendiente. */
 export function overdueBlockFromCheck(o: SalesOverdue | null | undefined): OverdueBlock | null {
   if (!o || (o.decision ?? '').toUpperCase() !== 'BLOCK' || o.overridden) return null
-  return { overdue: o.overdue ?? 0, oldestDays: o.oldestDays ?? null, message: o.message ?? '' }
+  const block: OverdueBlock = { overdue: o.overdue ?? 0, oldestDays: o.oldestDays ?? null, message: o.message ?? '' }
+  if (o.canRequestAuthorization !== undefined) block.canRequestAuthorization = o.canRequestAuthorization
+  if (o.pendingRequestId) block.pendingRequestId = o.pendingRequestId
+  if (o.authorizationPublicId) block.promise = { publicId: o.authorizationPublicId, validUntil: null, remaining: null }
+  return block
 }
 
 /** ¿La vista de disponibilidad (o la respuesta) trae un aviso de vencido que deja seguir (WARN, o BLOCK ya autorizado)? */

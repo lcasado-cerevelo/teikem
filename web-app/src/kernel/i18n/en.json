@@ -9241,8 +9241,11 @@
         "errors": {
           "graceRange": "Enter a whole number of days between 0 and 365.",
           "minAmountRange": "Enter an amount between 0 and 1,000,000 with up to two decimals.",
-          "staleRange": "Enter a whole number of days between 1 and 365."
-        }
+          "staleRange": "Enter a whole number of days between 1 and 365.",
+          "expiryRange": "Enter a whole number of hours between 1 and 720."
+        },
+        "expiryHours": "Hours for an authorization request to expire",
+        "expiryHoursHelp": "An order that asked for authorization for overdue invoices and nobody decides within this time goes back to an editable draft and the sales rep is notified. From 1 to 720 hours (48 by default)."
       }
     },
     "audit": {
@@ -15945,6 +15948,216 @@
       "shipmentAdvanced": "Shipment {shipment} is past its initial stage.",
       "freightInvoiced": "The freight of shipment {shipment} is already invoiced.",
       "status": "The pick batch is “{status}”."
+    }
+  },
+  "salesAuth": {
+    "tab": "Pending authorization",
+    "panel": "Pending authorization",
+    "badge": "Pending authorization",
+    "badgeHelp": "The order is awaiting authorization because the client has overdue invoices: it cannot be edited and does not reserve inventory until it is authorized or rejected.",
+    "queueHelp": "Orders for clients with overdue invoices that await your authorization. Authorizing requests the order automatically; rejecting sends it back to the sales rep with your reason.",
+    "queueHelpMine": "Here you see the authorization requests you asked for and how they ended.",
+    "myLimit": "Your authorization limit: {amount}",
+    "noLimit": "You have no authorization limit (no cap).",
+    "expiresIn": "Expires in {time}",
+    "days": "{n} days",
+    "oldest": "The oldest invoice is {n} days past due",
+    "review": "Review",
+    "empty": "There are no pending authorization requests.",
+    "emptyFiltered": "No requests match these filters.",
+    "left": {
+      "days": "{d} d {h} h",
+      "hours": "{h} h {m} min",
+      "minutes": "{m} min",
+      "expired": "Expired"
+    },
+    "status": {
+      "PENDING": "Pending",
+      "APPROVED": "Authorized",
+      "REJECTED": "Rejected",
+      "EXPIRED": "Expired",
+      "WITHDRAWN": "Withdrawn"
+    },
+    "ability": {
+      "can": "You can authorize it",
+      "canHelp": "The order total is within your authorization limit.",
+      "higherLimit": "Requires a higher limit",
+      "higherLimitHelp": "The order total exceeds your authorization limit: someone with a higher limit must authorize it.",
+      "mine": "Awaiting authorization",
+      "mineHelp": "You asked for this authorization; someone with the overdue sales permission decides it."
+    },
+    "col": {
+      "order": "Order",
+      "client": "Client",
+      "total": "Total",
+      "overdue": "Overdue",
+      "oldest": "Age",
+      "note": "Sales rep note",
+      "requestedBy": "Requested by",
+      "expires": "Expires in",
+      "status": "Status"
+    },
+    "filters": {
+      "label": "Authorization request filters",
+      "search": "Search by order or client",
+      "status": "Status",
+      "pending": "Pending",
+      "all": "All",
+      "mine": "Only the ones I asked for"
+    },
+    "notice": {
+      "canRequest": "You can ask for authorization: the order stays as a draft, «Pending authorization», until someone with the permission authorizes or rejects it.",
+      "needAuthorizer": "The order cannot be requested without the authorization of a person with the permission for sales to clients with overdue invoices.",
+      "pending": "There is already a pending authorization request for this order.",
+      "review": "Review the request",
+      "promise": "The client has a current payment promise until {date}; {amount} is left, which is not enough for this order.",
+      "promiseShort": "The client has a current payment promise, but it is not enough for this order.",
+      "coveredLabel": "Payment promise:",
+      "covered": "The client has overdue invoices, but a current payment promise covers this order: the order goes on and uses the promise."
+    },
+    "request": {
+      "title": "Ask for authorization for order {number}",
+      "body": "The order stays as a draft, «Pending authorization»: it cannot be edited and does not reserve inventory until a person with the permission authorizes it (and then it is requested automatically) or rejects it. If nobody decides in time, it expires and becomes editable again.",
+      "note": "Note for the authorizer (optional)",
+      "notePlaceholder": "For example: the client pays on Friday",
+      "noteHelp": "Up to 500 characters.",
+      "send": "Ask for authorization",
+      "done": "Authorization requested for order {number}."
+    },
+    "withdraw": {
+      "button": "Withdraw request",
+      "title": "Withdraw the authorization request for order {number}?",
+      "body": "The order becomes an editable draft again. To request it you will have to ask for authorization again (or the client must catch up).",
+      "done": "The authorization request for order {number} was withdrawn."
+    },
+    "order": {
+      "locked": "The order is awaiting authorization for overdue invoices: it cannot be edited or requested meanwhile. Withdraw the request if you need to change it.",
+      "requestedBy": "Requested by {name} on {when}",
+      "total": "order total {amount}",
+      "note": "Note: {note}",
+      "rejected": "Authorization rejected by {name} on {when}",
+      "reason": "Reason: {note}",
+      "rejectedHelp": "The order is an editable draft again: fix it if needed and ask for authorization again when you request it.",
+      "expired": "The authorization request expired on {when} without a decision.",
+      "expiredHelp": "The order is an editable draft again: you can ask for authorization again when you request it.",
+      "withdrawn": "The authorization request was withdrawn on {when}",
+      "approved": "Overdue authorized by {name} on {when}",
+      "decisionNote": "Comment: {note}"
+    },
+    "detail": {
+      "title": "Authorization request · order {number}",
+      "loading": "Authorization request",
+      "facts": "Request details",
+      "orderTotal": "Order total",
+      "totalAtRequest": "When requested: {amount}",
+      "overdueAtRequest": "Overdue when requested",
+      "creditLimit": "Credit limit",
+      "noCreditLimit": "No limit",
+      "yourLimit": "Your limit",
+      "promise": "Current payment promise",
+      "promiseLine": "Until {date} for {amount}; {remaining} left",
+      "decided": "Decided by",
+      "decisionNote": "Decision comment",
+      "higherLimit": "The order total ({total}) exceeds your authorization limit ({limit}): someone with a higher limit must authorize it. You can still reject it.",
+      "agingTitle": "Client overdue today by age: {amount}",
+      "oldestTitle": "Oldest overdue invoices ({n})",
+      "noInvoices": "The client has no overdue invoices in the latest collections report.",
+      "invoice": "Invoice",
+      "due": "Due date",
+      "days": "Days past due",
+      "balance": "Balance",
+      "origin": "Source"
+    },
+    "approve": {
+      "button": "Authorize",
+      "title": "Authorize order {number}",
+      "help": "The {total} order will be requested automatically (it reserves inventory with the usual rules) even though the client has {overdue} overdue. The history will show that you authorized it.",
+      "note": "Comment (optional)",
+      "noteHelp": "It goes into the order history and the sales rep sees it.",
+      "grant": "Also authorize {name} to sell until a date and an amount (payment promise)",
+      "grantHelp": "While the promise is current and has room, this client's orders go through without asking for authorization. If it already had one, this one replaces it.",
+      "backorder": "Reserve what is available and leave the rest on backorder",
+      "next": "Continue",
+      "back": "Back",
+      "confirm": "Yes, authorize and request",
+      "confirmTitle": "Authorize and request order {number}?",
+      "confirmBody": "The {total} order for {client} will be requested even though it has {overdue} overdue.",
+      "confirmGrant": "Also, the client will be authorized to sell until {date} for {amount}.",
+      "confirmBackorder": "Whatever is not in inventory will be left on backorder.",
+      "done": "Order {number} was authorized and requested."
+    },
+    "reject": {
+      "button": "Reject",
+      "title": "Reject the authorization of order {number}",
+      "note": "Reason for the rejection",
+      "noteHelp": "Required: the sales rep receives it. The order becomes an editable draft again.",
+      "done": "The request for order {number} was rejected."
+    },
+    "promise": {
+      "title": "Payment promise",
+      "help": "Authorizes selling to this client even with overdue invoices, until a date and an amount. While it is current and has room, the client's orders go through without asking for authorization and use up the amount.",
+      "summary": "Current until {date}: {remaining} left",
+      "summaryNone": "No current payment promise",
+      "none": "The client has no current payment promise.",
+      "current": "Promise current until {date}",
+      "amounts": "Amount {amount} · used {used} · {remaining} left",
+      "grantedBy": "Given by {name} on {when}",
+      "grantButton": "Authorize selling until…",
+      "grantButtonShort": "Authorize selling",
+      "grantTitle": "Authorize selling to {name}",
+      "grantHelp": "The date and the amount are required. The amount cannot exceed your authorization limit.",
+      "grant": "Authorize",
+      "granted": "{name} is now authorized to sell with the payment promise.",
+      "replaces": "It already has a promise current until {date} for {amount} ({remaining} left): the new one replaces it.",
+      "validUntil": "Until the date (inclusive)",
+      "validUntilHelp": "From today and up to 365 days.",
+      "maxAmount": "Up to the amount",
+      "overLimit": "exceeds your limit of {amount}",
+      "note": "Note (optional)",
+      "revoke": "Revoke",
+      "revokeTitle": "Revoke the payment promise?",
+      "revokeBody": "The promise current until {date} ({remaining} left) stops counting now: the client's new orders need authorization again.",
+      "revokeNote": "Reason (optional)",
+      "revoked": "The payment promise was revoked.",
+      "history": "Promise history ({n})",
+      "reportLine": "Payment promise current until {date} for {amount}; {remaining} left.",
+      "status": {
+        "ACTIVE": "Current",
+        "EXPIRED": "Expired",
+        "REVOKED": "Revoked"
+      },
+      "col": {
+        "until": "Until",
+        "status": "Status",
+        "amount": "Amount",
+        "used": "Used",
+        "by": "Given by",
+        "note": "Note",
+        "revoked": "Revoked by"
+      }
+    },
+    "limit": {
+      "title": "Authorization limit for sales with overdue invoices",
+      "help": "Maximum amount of ONE order or ONE payment promise this person can authorize for a client with overdue invoices (it is not a running total). With no limit, there is no cap.",
+      "current": "Current limit: {amount}",
+      "none": "No limit",
+      "updated": "Changed by {name} on {when}",
+      "amount": "New limit",
+      "save": "Save limit",
+      "remove": "Remove the limit",
+      "saved": "Authorization limit saved.",
+      "removed": "The limit was removed: the person has no cap."
+    },
+    "errors": {
+      "noteTooLong": "The note can have up to 500 characters.",
+      "noteRequired": "Write the reason for the rejection.",
+      "dateRequired": "Enter the date until which the client is authorized.",
+      "datePast": "The payment promise date cannot be earlier than today.",
+      "dateTooFar": "The payment promise can reach up to 365 days after today.",
+      "amountRequired": "Enter the amount up to which the client is authorized.",
+      "amountInvalid": "The payment promise amount must be greater than 0, up to 100,000,000, with two decimals.",
+      "limitRequired": "Enter the authorization limit.",
+      "limitInvalid": "The authorization limit must be greater than 0, up to 100,000,000, with two decimals."
     }
   }
 }

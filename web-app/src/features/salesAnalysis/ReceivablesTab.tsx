@@ -24,6 +24,7 @@ import { toast } from '../../kernel/ui/toast'
 import { useChains } from '../chains/chainsApi'
 import { AgingBar, ArCreditsTable, ArInvoicesTable, DecisionChip, SnapshotLine } from './ArParts'
 import { ReceivablesImport } from './ReceivablesImport'
+import { GrantPromiseDialog } from '../sales/authorizations/PromiseFields'
 import { fetchArClients, fetchArPending, useArClient, useArLink, useArPending, useArReport } from './receivablesApi'
 import { buildArWorkbook } from './receivablesExcel'
 import {
@@ -351,14 +352,26 @@ function ClientDetail({ publicId, onClose }: { publicId: string; onClose: () => 
   const g = d?.guard
   const mode = guardModeKey(g?.effectiveMode)
   const pending = d?.pending ?? NO_ROWS
+  // Lote 258: «Autorizar a vender» (promesa de pago hasta una fecha y un monto) con orders.overdue_override
+  const [granting, setGranting] = useState(false)
+  const promise = d?.activeAuthorization?.isCurrent ? d.activeAuthorization : null
   return (
     <div ref={ref} className="arx-detail">
       <Panel
         title={d ? t(`${K}.detailTitle`, { code: d.clientCode ?? '', name: d.clientName ?? '' }) : t(`${K}.detail`)}
         actions={
-          <button type="button" className="btn sm sa-noprint" onClick={onClose}>
-            {t(`${K}.closeDetail`)}
-          </button>
+          <>
+            {d && (
+              <Can perm="orders.overdue_override">
+                <button type="button" className="btn sm flow sa-noprint" onClick={() => setGranting(true)}>
+                  {t('salesAuth.promise.grantButtonShort')}
+                </button>
+              </Can>
+            )}
+            <button type="button" className="btn sm sa-noprint" onClick={onClose}>
+              {t(`${K}.closeDetail`)}
+            </button>
+          </>
         }
       >
         {q.isError ? (
@@ -384,6 +397,11 @@ function ClientDetail({ publicId, onClose }: { publicId: string; onClose: () => 
                 {g.message && <p>{g.message}</p>}
               </div>
             )}
+            {promise && (
+              <p className="note" role="status" data-testid="ar-promise">
+                {t('salesAuth.promise.reportLine', { date: f.date(promise.validUntil), amount: f.money(promise.maxAmount ?? 0), remaining: f.money(promise.remaining ?? 0) })}
+              </p>
+            )}
             <h3 className="arx-h3">{t(`${K}.invoicesTitle`, { n: d.invoices?.length ?? 0 })}</h3>
             <div className="arx-flush">
               <ArInvoicesTable rows={d.invoices ?? NO_ROWS} label={t(`${K}.invoicesTable`)} />
@@ -404,6 +422,9 @@ function ClientDetail({ publicId, onClose }: { publicId: string; onClose: () => 
           </>
         )}
       </Panel>
+      {granting && d && (
+        <GrantPromiseDialog open clientPublicId={publicId} clientName={d.clientName ?? ''} myLimit={d.myLimit} current={d.activeAuthorization} onClose={() => setGranting(false)} />
+      )}
     </div>
   )
 }

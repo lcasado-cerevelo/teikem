@@ -49,6 +49,7 @@ import { problemText } from '../warehouse/problemText'
 import { copyCode } from './EnrollCodeModal'
 import { PinModal } from './PinModal'
 import { TemporaryPasswordDialog } from './TemporaryPasswordDialog'
+import { UserAuthLimitSection } from './UserAuthLimitSection'
 import {
   useCloseUserSessions,
   useAssignableCompanies,
@@ -70,7 +71,10 @@ import { annotatePermissions, groupPermissionsByCategory } from './permissionGro
 import { categoryIcon } from './permissionIcons'
 import './system.css'
 
-/** Editar nombre y activo (`PUT /users/{id}`). "No puede desactivarse a sí mismo." si aplica sobre el propio usuario. */
+/**
+ * Editar nombre y activo (`PUT /users/{id}`). "No puede desactivarse a sí mismo." si aplica sobre el propio usuario. Lote 258: debajo, el tope de autorización de
+ * ventas con vencido de la persona (admin.users + SALES_ORDERS; se guarda aparte).
+ */
 function EditUserModal({ open, user, onClose }: { open: boolean; user: UserSummaryDto | null; onClose: () => void }) {
   const t = useT()
   const update = useUpdateUser()
@@ -121,6 +125,8 @@ function EditUserModal({ open, user, onClose }: { open: boolean; user: UserSumma
           <Toggle />
         </Field>
       </Form>
+      {/* Lote 258: tope de autorización de ventas con vencido (se guarda aparte, con su propio botón) */}
+      <UserAuthLimitSection userId={user?.id} />
     </Modal>
   )
 }

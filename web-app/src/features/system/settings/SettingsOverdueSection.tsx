@@ -1,7 +1,8 @@
 // Lote 257 — Ajustes → Operación → Ventas → «Clientes con facturas vencidas» (admin.tenant, módulo SALES_ORDERS): si las órdenes de venta nuevas de un cliente con
 // facturas vencidas se dejan pasar (Apagado), solo avisan o se bloquean; los días de gracia (con días de crédito y con términos inmediatos: cheque, ACH, efectivo),
 // el monto vencido mínimo que cuenta y la edad máxima del reporte de cobros de QuickBooks (más viejo, no bloquea: solo avisa). Cada cliente puede tener su excepción
-// en su ficha (Cuentas por cobrar → «Bloqueo por vencido»). Se guarda con PUT /tenant/settings; los errores del servidor salen tal cual.
+// en su ficha (Cuentas por cobrar → «Bloqueo por vencido»). Lote 258: «Horas para que caduque una solicitud de autorización» (1–720; al caducar, la orden vuelve a
+// ser editable y se avisa al vendedor). Se guarda con PUT /tenant/settings; los errores del servidor salen tal cual.
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { applyProblemDetails } from '../../../kernel/api/problem'
@@ -89,6 +90,7 @@ export function SettingsOverdueSection({ settings, canEdit }: { settings: Tenant
           {num('minAmount', 'decimal')}
           {num('maxStaleDays', 'numeric')}
         </div>
+        <div className="r2">{num('expiryHours', 'numeric')}</div>
         <p className="help">{t(`${K}.clientHelp`)}</p>
         <p className="help">
           {t(`${K}.reportHelp`)} <Link to="/analytics/sales?tab=receivables">{t(`${K}.reportLink`)}</Link>

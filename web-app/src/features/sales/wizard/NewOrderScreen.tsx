@@ -6,6 +6,7 @@
 // envío con la misma contraseña. Al final, la pantalla con el número OV-#####, el total y «Nuevo pedido».
 // Lote 257: si el cliente tiene facturas vencidas y la regla bloquea (422 overdue_blocked) se abre el mismo diálogo, con el aviso y, para quien tiene
 // orders.overdue_override, «Autorizar y solicitar» (reenvía con overrideOverdue). Un aviso que deja seguir (WARN) sale en la pantalla final.
+// Lote 258: quien no puede autorizar ve «Pedir autorización» en ese diálogo; al pedirla se abre la orden (pendiente, en solo lectura) en Órdenes de venta.
 import { useContext, useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { Can } from '../../../kernel/access'
@@ -454,6 +455,13 @@ export default function NewOrderScreen() {
             setChecking(null)
           }}
           onDone={() => setChecking(null)}
+          onAuthorizationRequested={() => {
+            // Lote 258: la orden queda «Pendiente de autorización» (bloqueada para editar): se abre en la ventana de la orden, en solo lectura
+            const id = checking.order.publicId ?? ''
+            credentials.current = null
+            setChecking(null)
+            navigate(`/sales-orders?order=${encodeURIComponent(id)}`)
+          }}
         />
       )}
     </div>

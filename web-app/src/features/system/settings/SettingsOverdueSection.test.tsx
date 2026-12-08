@@ -44,7 +44,7 @@ function wrap(canEdit = true) {
 describe('reglas de «Clientes con facturas vencidas»', () => {
   it('borrador con los valores por omisión del servidor y validación espejo', () => {
     const d = overdueDraftOf({})
-    expect(d).toEqual({ mode: 'OFF', graceDays: '5', graceDaysImmediate: '30', minAmount: '25', maxStaleDays: '7' })
+    expect(d).toEqual({ mode: 'OFF', graceDays: '5', graceDaysImmediate: '30', minAmount: '25', maxStaleDays: '7', expiryHours: '48' })
     expect(overdueIssues(d)).toEqual({})
     expect(overdueIssues({ ...d, graceDays: '366', graceDaysImmediate: '-1', minAmount: '10.555', maxStaleDays: '0' })).toEqual({
       graceDays: 'graceRange',
@@ -54,7 +54,13 @@ describe('reglas de «Clientes con facturas vencidas»', () => {
     })
     expect(overdueIssues({ ...d, minAmount: '1000000.01' }).minAmount).toBe('minAmountRange')
     expect(overdueIssues({ ...d, minAmount: '12,50' })).toEqual({})
-    expect(overdueRequest({ ...d, mode: 'BLOCK', minAmount: '12,50' })).toEqual({ overdueGuardMode: 'BLOCK', overdueGraceDays: 5, overdueGraceDaysImmediate: 30, overdueMinAmount: 12.5, overdueMaxStaleDays: 7 })
+    expect(overdueRequest({ ...d, mode: 'BLOCK', minAmount: '12,50' })).toEqual({ overdueGuardMode: 'BLOCK', overdueGraceDays: 5, overdueGraceDaysImmediate: 30, overdueMinAmount: 12.5, overdueMaxStaleDays: 7, authRequestExpiryHours: 48 })
+    // Lote 258: horas de caducidad de 1 a 720 (enteras)
+    expect(overdueIssues({ ...d, expiryHours: '0' }).expiryHours).toBe('expiryRange')
+    expect(overdueIssues({ ...d, expiryHours: '721' }).expiryHours).toBe('expiryRange')
+    expect(overdueIssues({ ...d, expiryHours: '1.5' }).expiryHours).toBe('expiryRange')
+    expect(overdueIssues({ ...d, expiryHours: '720' })).toEqual({})
+    expect(overdueDraftOf({ authRequestExpiryHours: 24 }).expiryHours).toBe('24')
     expect(sameOverdueDraft(d, { ...d, minAmount: '25.00' })).toBe(true)
     expect(sameOverdueDraft(d, { ...d, mode: 'WARN' })).toBe(false)
     expect(overdueDraftOf({ overdueGuardMode: 'raro' }).mode).toBe('OFF')
@@ -81,6 +87,7 @@ describe('Ajustes → Clientes con facturas vencidas', () => {
     expect(screen.getByLabelText('Días de gracia (pago inmediato: cheque, ACH, efectivo)')).toHaveValue('30')
     expect(screen.getByLabelText('Monto vencido mínimo')).toHaveValue('25')
     expect(screen.getByLabelText('Edad máxima del reporte de cobros (días)')).toHaveValue('7')
+    expect(screen.getByLabelText('Horas para que caduque una solicitud de autorización')).toHaveValue('48')
     expect(screen.getByRole('link', { name: 'Análisis de ventas › Morosidad' })).toHaveAttribute('href', '/analytics/sales?tab=receivables')
   })
 
@@ -102,8 +109,25 @@ describe('Ajustes → Clientes con facturas vencidas', () => {
     await user.type(min, '50.75')
     await user.click(screen.getByRole('button', { name: 'Guardar cambios' }))
     await waitFor(() => expect(mock.requests.filter((r) => r.method === 'PUT')).toHaveLength(1))
-    expect(mock.requests[0]).toMatchObject({ path: '/api/v1/tenant/settings', body: { overdueGuardMode: 'WARN', overdueGraceDays: 10, overdueGraceDaysImmediate: 30, overdueMinAmount: 50.75, overdueMaxStaleDays: 7 } })
-    expect(Object.keys(mock.requests[0].body ?? {})).toHaveLength(5)
+    expect(mock.requests[0]).toMatchObject({ path: '/api/v1/tenant/settings', body: { overdueGuardMode: 'WARN', overdueGraceDays: 10, overdueGraceDaysImmediate: 30, overdueMinAmount: 50.75, overdueMaxStaleDays: 7, authRequestExpiryHours: 48 } })
+    expect(Object.keys(mock.requests[0].body ?? {})).toHaveLength(6)
+  })
+
+  it('Lote 258: horas para que caduque una solicitud de autorización (1 a 720)', async () => {
+    const user = userEvent.setup()
+    wrap()
+    const hours = screen.getByLabelText('Horas para que caduque una solicitud de autorización')
+    expect(hours).toHaveValue('48')
+    await user.clear(hours)
+    await user.type(hours, '800')
+    await user.click(screen.getByRole('button', { name: 'Guardar cambios' }))
+    expect(await screen.findByText('Escriba un número entero de horas entre 1 y 720.')).toBeInTheDocument()
+    expect(mock.requests).toHaveLength(0)
+    await user.clear(hours)
+    await user.type(hours, '24')
+    await user.click(screen.getByRole('button', { name: 'Guardar cambios' }))
+    await waitFor(() => expect(mock.requests.filter((r) => r.method === 'PUT')).toHaveLength(1))
+    expect(mock.requests[0].body).toMatchObject({ authRequestExpiryHours: 24 })
   })
 
   it('el error del servidor sale tal cual', async () => {
