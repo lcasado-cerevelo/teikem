@@ -1042,6 +1042,23 @@ export function useSaveReceiptLine() {
   })
 }
 
+/**
+ * Lote 262 — `POST /api/v1/receipts/{publicId}/lines/{lineId}/split` (warehouse.receive): reparte una línea en 2..20 partes
+ * (cantidad, posición destino y lote con vencimiento); la parte 0 reescribe la línea y las demás nacen como hermanas. Todo o nada.
+ * Deja la ficha en caché e invalida la lista y las sugerencias de destino.
+ */
+export function useSplitReceiptLine() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (v: { publicId: string; lineId: number; body: Schemas['ReceiptLineSplitRequest'] }) =>
+      unwrap(api.POST('/api/v1/receipts/{publicId}/lines/{lineId}/split', { params: { path: { publicId: v.publicId, lineId: v.lineId } }, body: v.body })),
+    onSuccess: (dto) => {
+      cacheReceipt(qc, dto)
+      return invalidate(qc, 'receipts', 'receiptTargetSuggestions')
+    },
+  })
+}
+
 /** Lote 16 — `GET /api/v1/receipts/{publicId}/lines/{lineId}/target-suggestions?take=` (inventory.view): posiciones destino
  *  sugeridas para una línea de un recibo directo (las que caben primero; las que exceden el cupo al final con `fits=false`). */
 export function useReceiptTargetSuggestions(

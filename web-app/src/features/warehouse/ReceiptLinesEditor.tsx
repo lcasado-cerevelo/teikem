@@ -9,6 +9,11 @@
 // - Lote 16, recibo DIRECTO A POSICIÓN: columna "Posición destino" (`BinPicker` controlado sin zonas de recepción ni de
 //   cruce, con las sugeridas de `target-suggestions` primero) que se guarda al elegir; debajo la pista "Sugerida: {bin} ·
 //   {motivo}" (si la elegida no es esa) y el aviso naranja "Excede el cupo de {bin}: caben {free}" (D4: no bloquea).
+// - Lote 262: en productos por lote el vencimiento es obligatorio (asterisco, `aria-invalid`, mensaje exacto del servidor) y avisa
+//   (sin bloquear) si ya venció o vence en 30 días o menos; las líneas guardadas muestran su lote y vencimiento. «Repartir» se ofrece
+//   en TODO recibo abierto (con o sin documento, directo o con acomodo; no en productos por serie ni con cruce de plataforma) y usa
+//   `POST …/split`. Las HERMANAS (líneas del recibo de una misma línea del documento) van juntas: una fila principal con lo esperado
+//   del documento y la suma de lo recibido, y debajo cada una como «↳ parte n» con su ✕ para quitarla (receiptLineGroups.ts).
 // Confirmado o sin warehouse.receive: todo de solo lectura. `DataTable` con `pagination={false}` (las filas llevan lo
 // tecleado: paginar lo desmontaría) y `exportable={false}` (rejilla de captura, excepción documentada en KIT.md); tarjetas
 // bajo 720 px o si el panel mide menos de 600 px (760 px en un recibo directo).
@@ -19,14 +24,17 @@ import type { components } from '../../kernel/api/schema'
 import { useLang, useT } from '../../kernel/i18n'
 import { formatQuantity } from '../../kernel/i18n/numberFormat'
 import { ConfirmDialog, type DataColumn, DataTable, DateField, EmptyState, IconCopy, IconGrid, IconTag, IconTrash, type RowAction, toast, useElementWidth } from '../../kernel/ui'
-import { IconAlert } from '../../kernel/ui/icons'
+import { IconAlert, IconClose } from '../../kernel/ui/icons'
 import { productLabel, useReceiptTargetSuggestions, type ReceiptDetailDto } from './api'
-import { formatNumber } from './lineRules'
+import { formatDate, formatNumber, lotExpiryRequired } from './lineRules'
+import { LotExpiryNotice } from './LotExpiryNotice'
 import { BinPicker, ProductPicker } from './pickers'
 import { ReceiptLineCaptureModal } from './ReceiptLineCaptureModal'
 import { ReceiptLineDamageModal } from './ReceiptLineDamageModal'
 import { ReceiptSplitModal } from './ReceiptSplitModal'
-import { canDuplicateRow, isEmptyRow, needsInlineCapture, parseQtyText, rowNeedsTarget, rowVariance, type LineRow } from './receiptLineEdit'
+import { canDuplicateRow, isDirty, isEmptyRow, needsInlineCapture, parseQtyText, rowMissingLot, rowNeedsTarget, rowVariance, type LineRow } from './receiptLineEdit'
+import { groupLineRows, groupVariance, type LineGridItem, type LineGroupHead } from './receiptLineGroups'
+import { canSplitRow } from './receiptSplit'
 import { exceedsCapacity, TARGET_EXCLUDED_ZONE_TYPES, topSuggestion } from './receivingMode'
 import type { ReceiptLineRowsState } from './useReceiptLineRows'
 
@@ -56,6 +64,14 @@ function qtyView(text: string, lang: string): string {
 function qtySort(text: string): number | undefined {
   const n = parseQtyText(text)
   return n === null || Number.isNaN(n) ? undefined : n
+}
+
+/**
+ * Lote 262: valor de orden de una fila de la rejilla. Las partes de un grupo ordenan con el valor de su fila principal: con el mismo
+ * valor, el orden de la tabla (estable) las deja juntas y debajo de ella, en cualquier sentido.
+ */
+function bySorted<V>(fn: (it: LineGridItem) => V): (it: LineGridItem) => V {
+  return (it) => fn(it.kind === 'line' && it.group ? it.group : it)
 }
 
 /** Campo de cantidad de una celda: texto libre (coma o punto), guarda al salir o con Enter. */
@@ -91,13 +107,14 @@ function QtyCell({ row, field }: { row: LineRow; field: 'expected' | 'received' 
   )
 }
 
-/** Producto de la fila: buscador en recibos sin documento; texto en los demás. Debajo, los errores de la fila. */
-function ProductCell({ row, editable }: { row: LineRow; editable: boolean }) {
+/** Producto de la fila: buscador en recibos sin documento; texto en los demás (en una parte de un grupo, el producto ya está en la
+ *  fila principal). Debajo, el lote guardado, los errores de la fila y la captura del lote en la misma línea. */
+function ProductCell({ row, editable, inGroup = false }: { row: LineRow; editable: boolean; inGroup?: boolean }) {
   const t = useT()
   const { state, position } = useEditor()
   return (
     <span className="rcp-cell rcp-prod">
-      {editable ? (
+      {inGroup ? null : editable ? (
         <ProductPicker
           value={row.productPublicId}
           aria-label={t('warehouse.receipts.lines.productOf', { n: position.get(row.key) ?? 0 })}
@@ -119,6 +136,7 @@ function ProductCell({ row, editable }: { row: LineRow; editable: boolean }) {
         </span>
       )}
       {editable && <InlineCapture row={row} />}
+      <LotMeta row={row} />
       <DamageChip row={row} />
       {row.saving && (
         <span className="rcp-faint" role="status">
@@ -162,6 +180,8 @@ function InlineCapture({ row }: { row: LineRow }) {
       </span>
     )
   }
+  const expiryRequired = lotExpiryRequired(row.trackingTypeCode, state.mode.isReturn === true)
+  const expiryInvalid = Boolean(row.errors.lotExp) || (Boolean(row.errors.lot) && row.lot.trim() !== '' && row.lotExp === '' && expiryRequired)
   return (
     <span className="rcp-inline">
       {/* se guarda al salir del GRUPO (no al pasar del lote al vencimiento: grabaría la línea sin la fecha) */}
@@ -172,7 +192,8 @@ function InlineCapture({ row }: { row: LineRow }) {
           autoComplete="off"
           placeholder={`${t('warehouse.receipts.fields.lot')} *`}
           aria-label={t('warehouse.receipts.lines.lotOf', { n })}
-          aria-invalid={row.errors.lot ? true : undefined}
+          aria-required={true}
+          aria-invalid={row.errors.lot && !expiryInvalid ? true : undefined}
           value={row.lot}
           disabled={row.saving}
           onChange={(e) => state.inputLot(row.key, 'lot', e.target.value)}
@@ -186,17 +207,69 @@ function InlineCapture({ row }: { row: LineRow }) {
         />
         <DateField
           aria-label={t('warehouse.receipts.lines.expiryOf', { n })}
+          aria-required={expiryRequired ? true : undefined}
+          aria-invalid={expiryInvalid ? true : undefined}
           title={t('warehouse.receipts.fields.expiryDate')}
+          placeholder={expiryRequired ? t('warehouse.receipts.lines.expiryRequiredPh') : undefined}
           value={row.lotExp}
           disabled={row.saving}
           onChange={(v) => state.inputLot(row.key, 'lotExp', v)}
         />
       </span>
+      <LotExpiryNotice expiry={row.lotExp} />
       {row.errors.lot && (
         <span className="ferr" role="alert">
           {row.errors.lot}
         </span>
       )}
+      {row.errors.lotExp && (
+        <span className="ferr" role="alert">
+          {row.errors.lotExp}
+        </span>
+      )}
+    </span>
+  )
+}
+
+/**
+ * Lote 262: posición destino (recibo con acomodo) y lote guardado de la línea («Lote L-1 · vence 03/10/2027») con el aviso de vencimiento; en un producto por lote que recibe
+ * algo sin lote o con un lote sin vencimiento, el aviso de lo que falta (Confirmar no deja pasar así; se corrige con «Lote y series»).
+ */
+function LotMeta({ row }: { row: LineRow }) {
+  const t = useT()
+  const lang = useLang()
+  const { state } = useEditor()
+  if (row.lineId === null) return null
+  const missing = rowMissingLot(row, state.mode.isReturn === true)
+  // con acomodo la posición destino no tiene columna: se muestra aquí (la fija el reparto por posición)
+  const target = state.mode.direct ? null : row.targetBinCode
+  if (!row.lotNumber && !missing && !target) return null
+  return (
+    <span className="rlx-meta">
+      {target && <span className="rlx-lot">{t('warehouse.receipts.lines.targetLabel', { bin: target })}</span>}
+      {row.lotNumber && (
+        <span className="rlx-lot">
+          {t('warehouse.receipts.lines.lotLabel', { lot: row.lotNumber })}
+          {row.lotExpiry ? ` · ${t('warehouse.receipts.lines.expiresOn', { date: formatDate(row.lotExpiry, lang) })}` : ''}
+        </span>
+      )}
+      {row.lotExpiry && <LotExpiryNotice expiry={row.lotExpiry} />}
+      {missing && (
+        <span className="chip s-warn rcp-over" role="status">
+          {t(row.lotNumber ? 'warehouse.receipts.lines.expiryMissing' : 'warehouse.receipts.lines.lotMissing')}
+        </span>
+      )}
+    </span>
+  )
+}
+
+/** Lote 262: producto de la fila principal de un grupo de hermanas, con cuántas partes tiene. */
+function GroupProductCell({ head }: { head: LineGroupHead }) {
+  const t = useT()
+  return (
+    <span className="rcp-cell rcp-prod">
+      <span>{head.productName || head.sku || '—'}</span>
+      <span className="rlg-count">{t('warehouse.receipts.lines.groupParts', { n: head.parts })}</span>
     </span>
   )
 }
@@ -296,59 +369,82 @@ export function ReceiptLinesEditor({ receipt, state }: ReceiptLinesEditorProps) 
   const boxRef = useRef<HTMLDivElement>(null)
   const width = useElementWidth(boxRef)
   const [capturing, setCapturing] = useState<LineDto | null>(null)
-  const [removing, setRemoving] = useState<LineRow | null>(null)
+  const [removing, setRemoving] = useState<{ row: LineRow; part: number | null } | null>(null)
   // 2026-10-08: unidades dañadas de la línea
   const [damaging, setDamaging] = useState<LineDto | null>(null)
-  // repartir una línea en varias posiciones (recibo directo sin documento)
-  const [splitting, setSplitting] = useState<LineRow | null>(null)
+  // Lote 262: repartir una línea en varias partes (posición, lote) en cualquier recibo abierto
+  const [splitting, setSplitting] = useState<LineDto | null>(null)
 
-  const position = useMemo(() => new Map(rows.map((r, i) => [r.key, i + 1])), [rows])
+  // Lote 262: hermanas juntas bajo su fila principal; el número de fila (etiquetas accesibles) sigue el orden en pantalla
+  const items = useMemo(() => groupLineRows(rows), [rows])
+  const position = useMemo(() => {
+    const map = new Map<string, number>()
+    for (const it of items) if (it.kind === 'line') map.set(it.key, map.size + 1)
+    return map
+  }, [items])
   const ctx = useMemo<EditorContextValue>(() => ({ state, receipt, position }), [state, receipt, position])
 
   // estables mientras se teclea (solo cambian con el idioma o el modo)
-  const columns = useMemo<DataColumn<LineRow>[]>(
+  const columns = useMemo<DataColumn<LineGridItem>[]>(
     () => [
       {
         id: 'sku',
         header: t('warehouse.receipts.lines.sku'),
-        cell: (r) => (r.sku ? <span className="ref">{r.sku}</span> : <span className="rcp-faint">{isEmptyRow(r) ? t('warehouse.receipts.lines.newRow') : '—'}</span>),
-        sortValue: (r) => r.sku || undefined,
+        cell: (it) => {
+          if (it.kind === 'group') return <span className="ref">{it.sku || '—'}</span>
+          if (it.part !== null) return <span className="rlg-part-label">{t('warehouse.receipts.lines.partOf', { n: it.part })}</span>
+          const r = it.row
+          return r.sku ? <span className="ref">{r.sku}</span> : <span className="rcp-faint">{isEmptyRow(r) ? t('warehouse.receipts.lines.newRow') : '—'}</span>
+        },
+        sortValue: bySorted((it) => (it.kind === 'group' ? it.sku : it.row.sku) || undefined),
         card: 'title',
       },
       {
         id: 'product',
         header: t('warehouse.receipts.lines.product'),
-        cell: (r) => <ProductCell row={r} editable={editable && manual && r.asnLineId === null} />,
-        sortValue: (r) => r.productName || undefined,
+        cell: (it) =>
+          it.kind === 'group' ? (
+            <GroupProductCell head={it} />
+          ) : (
+            <ProductCell row={it.row} editable={editable && manual && it.row.asnLineId === null} inGroup={it.part !== null} />
+          ),
+        sortValue: bySorted((it) => (it.kind === 'group' ? it.productName : it.row.productName) || undefined),
       },
       {
         id: 'expected',
         header: t('warehouse.receipts.lines.expected'),
         align: 'end',
-        cell: (r) => (editable && manual ? <QtyCell row={r} field="expected" /> : <span className="mono">{qtyView(r.expected, lang)}</span>),
-        sortValue: (r) => qtySort(r.expected),
+        cell: (it) => {
+          // fila principal: lo esperado de la línea del documento (lo que piden la orden de compra o el aviso)
+          if (it.kind === 'group') return <span className="mono">{it.documentExpected === null ? '—' : formatNumber(it.documentExpected, lang)}</span>
+          return editable && manual ? <QtyCell row={it.row} field="expected" /> : <span className="mono">{qtyView(it.row.expected, lang)}</span>
+        },
+        sortValue: bySorted((it) => (it.kind === 'group' ? (it.documentExpected ?? undefined) : qtySort(it.row.expected))),
       },
       {
         id: 'received',
         header: t('warehouse.receipts.lines.received'),
         align: 'end',
         // SERIAL: lo recibido es el número de series (se capturan con "Lote y series")
-        cell: (r) =>
-          editable && r.trackingTypeCode !== 'SERIAL' ? <QtyCell row={r} field="received" /> : <span className="mono">{qtyView(r.received, lang)}</span>,
-        sortValue: (r) => qtySort(r.received),
+        cell: (it) => {
+          if (it.kind === 'group') return <span className="mono">{it.received === null ? '—' : formatNumber(it.received, lang)}</span>
+          const r = it.row
+          return editable && r.trackingTypeCode !== 'SERIAL' ? <QtyCell row={r} field="received" /> : <span className="mono">{qtyView(r.received, lang)}</span>
+        },
+        sortValue: bySorted((it) => (it.kind === 'group' ? (it.received ?? undefined) : qtySort(it.row.received))),
       },
       {
         id: 'diff',
         header: t('warehouse.receipts.lines.diff'),
         align: 'end',
-        cell: (r) => {
-          const d = rowVariance(r, manual)
+        cell: (it) => {
+          const d = it.kind === 'group' ? groupVariance(it) : rowVariance(it.row, manual)
           if (d === null) return <span className="rcp-faint">—</span>
           // Con el recibo abierto, lo que falta no es una diferencia en rojo: es lo que aún se descarga.
           if (d < 0 && editable) return <span className="mono rcp-diff0">{t('warehouse.receipts.lines.missing', { n: formatNumber(-d, lang) })}</span>
           return <span className={d === 0 ? 'mono rcp-diff0' : 'mono rcp-diff'}>{`${d > 0 ? '+' : ''}${formatNumber(d, lang)}`}</span>
         },
-        sortValue: (r) => rowVariance(r, manual) ?? undefined,
+        sortValue: bySorted((it) => (it.kind === 'group' ? groupVariance(it) : rowVariance(it.row, manual)) ?? undefined),
       },
       // Lote 147: costo de la capa (congelado al confirmar) y de dónde salió; solo en recibos ya confirmados
       ...(!editable
@@ -357,8 +453,8 @@ export function ReceiptLinesEditor({ receipt, state }: ReceiptLinesEditorProps) 
               id: 'cost',
               header: t('warehouse.receipts.lines.cost'),
               align: 'end',
-              cell: (r: LineRow) => {
-                const dto = (receipt.lines ?? []).find((l) => l.id === r.lineId)
+              cell: (it: LineGridItem) => {
+                const dto = it.kind === 'line' ? (receipt.lines ?? []).find((l) => l.id === it.row.lineId) : undefined
                 if (dto?.unitCost == null) return <span className="rcp-faint">—</span>
                 return (
                   <span className="mono" title={dto.costSource ? t(`warehouse.receipts.lines.costSource.${dto.costSource}`) : undefined}>
@@ -366,8 +462,8 @@ export function ReceiptLinesEditor({ receipt, state }: ReceiptLinesEditorProps) 
                   </span>
                 )
               },
-              sortValue: (r: LineRow) => (receipt.lines ?? []).find((l) => l.id === r.lineId)?.unitCost ?? undefined,
-            } satisfies DataColumn<LineRow>,
+              sortValue: bySorted((it: LineGridItem) => (it.kind === 'line' ? ((receipt.lines ?? []).find((l) => l.id === it.row.lineId)?.unitCost ?? undefined) : undefined)),
+            } satisfies DataColumn<LineGridItem>,
           ]
         : []),
       // Lote 16: solo en recibos directos
@@ -376,25 +472,25 @@ export function ReceiptLinesEditor({ receipt, state }: ReceiptLinesEditorProps) 
             {
               id: 'target',
               header: t('warehouse.receipts.lines.target'),
-              cell: (r: LineRow) => <TargetCell row={r} />,
-              sortValue: (r: LineRow) => r.targetBinCode || undefined,
-            } satisfies DataColumn<LineRow>,
+              cell: (it: LineGridItem) => (it.kind === 'group' ? <span className="rcp-faint">—</span> : <TargetCell row={it.row} />),
+              sortValue: bySorted((it: LineGridItem) => (it.kind === 'line' ? it.row.targetBinCode || undefined : undefined)),
+            } satisfies DataColumn<LineGridItem>,
           ]
         : []),
     ],
     [t, lang, editable, manual, direct, receipt.lines],
   )
 
-  const rowActions = useMemo<RowAction<LineRow>[]>(
+  const rowActions = useMemo<RowAction<LineGridItem>[]>(
     () => [
       {
         key: 'lotSerial',
         label: t('warehouse.receipts.lines.lotSerial'),
         icon: <IconTag />,
         perm: 'warehouse.receive',
-        visible: (r) => editable && r.lineId !== null && (r.trackingTypeCode === 'LOT' || r.trackingTypeCode === 'SERIAL'),
-        disabled: (r) => r.saving,
-        onClick: (r) => setCapturing((receipt.lines ?? []).find((l) => l.id === r.lineId) ?? null),
+        visible: (it) => it.kind === 'line' && editable && it.row.lineId !== null && (it.row.trackingTypeCode === 'LOT' || it.row.trackingTypeCode === 'SERIAL'),
+        disabled: (it) => it.kind === 'line' && it.row.saving,
+        onClick: (it) => it.kind === 'line' && setCapturing((receipt.lines ?? []).find((l) => l.id === it.row.lineId) ?? null),
       },
       {
         key: 'damage',
@@ -402,19 +498,20 @@ export function ReceiptLinesEditor({ receipt, state }: ReceiptLinesEditorProps) 
         icon: <IconAlert />,
         perm: 'warehouse.receive',
         // líneas ya guardadas con algo recibido y sin serie (los productos por serie todavía no declaran daño aquí)
-        visible: (r) => editable && r.lineId !== null && r.trackingTypeCode !== 'SERIAL' && (parseQtyText(r.received) ?? 0) > 0,
-        disabled: (r) => r.saving,
-        onClick: (r) => setDamaging((receipt.lines ?? []).find((l) => l.id === r.lineId) ?? null),
+        visible: (it) => it.kind === 'line' && editable && it.row.lineId !== null && it.row.trackingTypeCode !== 'SERIAL' && (parseQtyText(it.row.received) ?? 0) > 0,
+        disabled: (it) => it.kind === 'line' && it.row.saving,
+        onClick: (it) => it.kind === 'line' && setDamaging((receipt.lines ?? []).find((l) => l.id === it.row.lineId) ?? null),
       },
       {
         key: 'split',
         label: t('warehouse.receipts.lines.split'),
         icon: <IconGrid />,
         perm: 'warehouse.receive',
-        // solo en un recibo directo sin documento (con aviso u orden de compra cada línea entra a una sola posición), líneas ya guardadas sin lote ni serie
-        visible: (r) => editable && direct && manual && r.lineId !== null && r.trackingTypeCode === 'NONE' && r.allocatedToCrossDock <= 0 && (parseQtyText(r.received) ?? 0) > 0,
-        disabled: (r) => r.saving,
-        onClick: (r) => setSplitting(r),
+        // Lote 262: en todo recibo abierto (con o sin documento, directo o con acomodo); no serie ni cruce de plataforma
+        visible: (it) => it.kind === 'line' && editable && canSplitRow(it.row),
+        // con algo tecleado sin guardar, primero se guarda (el reparto parte de lo que tiene el servidor)
+        disabled: (it) => it.kind === 'line' && (it.row.saving || isDirty(it.row, manual)),
+        onClick: (it) => it.kind === 'line' && setSplitting((receipt.lines ?? []).find((l) => l.id === it.row.lineId) ?? null),
       },
       {
         key: 'duplicate',
@@ -422,9 +519,9 @@ export function ReceiptLinesEditor({ receipt, state }: ReceiptLinesEditorProps) 
         icon: <IconCopy />,
         perm: 'warehouse.receive',
         // 2026-10-12: solo en un recibo directo sin documento (cada línea con su posición): copia producto y cantidades y deja la posición SIN escoger
-        visible: (r) => editable && direct && manual && canDuplicateRow(r, state.rows.length),
-        disabled: (r) => r.saving,
-        onClick: (r) => state.duplicate(r.key),
+        visible: (it) => it.kind === 'line' && editable && direct && manual && canDuplicateRow(it.row, state.rows.length),
+        disabled: (it) => it.kind === 'line' && it.row.saving,
+        onClick: (it) => it.kind === 'line' && state.duplicate(it.row.key),
       },
       {
         key: 'remove',
@@ -433,12 +530,24 @@ export function ReceiptLinesEditor({ receipt, state }: ReceiptLinesEditorProps) 
         tone: 'danger',
         perm: 'warehouse.receive',
         // las líneas del documento no se quitan (se captura 0) y las que tienen cruce de muelle tampoco
-        visible: (r) => editable && r.asnLineId === null && r.allocatedToCrossDock <= 0 && !isEmptyRow(r),
-        disabled: (r) => r.saving,
-        onClick: (r) => {
-          if (r.lineId === null) void state.remove(r.key)
-          else setRemoving(r)
+        visible: (it) => it.kind === 'line' && editable && it.row.asnLineId === null && it.row.allocatedToCrossDock <= 0 && !isEmptyRow(it.row),
+        disabled: (it) => it.kind === 'line' && it.row.saving,
+        onClick: (it) => {
+          if (it.kind !== 'line') return
+          if (it.row.lineId === null) void state.remove(it.row.key)
+          else setRemoving({ row: it.row, part: null })
         },
+      },
+      {
+        key: 'removePart',
+        label: t('warehouse.receipts.lines.removePart'),
+        icon: <IconClose />,
+        tone: 'danger',
+        perm: 'warehouse.receive',
+        // Lote 262: una hermana se quita mientras quede otra de la misma línea del documento (sin tandas ni cruce de plataforma)
+        visible: (it) => it.kind === 'line' && editable && it.group !== null && it.row.lineId !== null && it.row.postedQty <= 0 && it.row.allocatedToCrossDock <= 0,
+        disabled: (it) => it.kind === 'line' && it.row.saving,
+        onClick: (it) => it.kind === 'line' && setRemoving({ row: it.row, part: it.part }),
       },
     ],
     [t, editable, direct, manual, receipt.lines, state],
@@ -450,10 +559,10 @@ export function ReceiptLinesEditor({ receipt, state }: ReceiptLinesEditorProps) 
         <DataTable
           label={t('warehouse.receipts.lines.title')}
           columns={columns}
-          rows={rows}
-          rowKey={(r) => r.key}
+          rows={items}
+          rowKey={(it) => it.key}
           rowActions={rowActions}
-          rowClassName={(r) => (r.saving ? 'rcp-saving' : undefined)}
+          rowClassName={(it) => (it.kind === 'group' ? 'rlg-head' : [it.part !== null ? 'rlg-part' : '', it.row.saving ? 'rcp-saving' : ''].filter(Boolean).join(' ') || undefined)}
           pagination={false}
           exportable={false}
           // en directo la columna "Posición destino" pide más ancho: tarjetas antes (sin desbordar el panel)
@@ -481,17 +590,21 @@ export function ReceiptLinesEditor({ receipt, state }: ReceiptLinesEditorProps) 
           }}
         />
       )}
-      {splitting && <ReceiptSplitModal receipt={receipt} row={splitting} onClose={() => setSplitting(null)} />}
+      {splitting && <ReceiptSplitModal receipt={receipt} line={splitting} onClose={() => setSplitting(null)} />}
       <ConfirmDialog
         open={removing !== null}
         tone="danger"
-        title={t('warehouse.receipts.detail.removeTitle')}
-        message={t('warehouse.receipts.detail.removeBody', { product: productLabel({ sku: removing?.sku, name: removing?.productName }) })}
-        confirmLabel={t('warehouse.receipts.detail.removeLine')}
+        title={t(removing?.part != null ? 'warehouse.receipts.detail.removePartTitle' : 'warehouse.receipts.detail.removeTitle')}
+        message={
+          removing?.part != null
+            ? t('warehouse.receipts.detail.removePartBody', { n: removing.part, product: productLabel({ sku: removing.row.sku, name: removing.row.productName }) })
+            : t('warehouse.receipts.detail.removeBody', { product: productLabel({ sku: removing?.row.sku, name: removing?.row.productName }) })
+        }
+        confirmLabel={t(removing?.part != null ? 'warehouse.receipts.detail.removePart' : 'warehouse.receipts.detail.removeLine')}
         onConfirm={async () => {
           if (!removing) return
-          await state.remove(removing.key)
-          toast.success(t('warehouse.receipts.detail.lineRemoved'))
+          await state.remove(removing.row.key)
+          toast.success(t(removing.part != null ? 'warehouse.receipts.detail.partRemoved' : 'warehouse.receipts.detail.lineRemoved'))
         }}
         onClose={() => setRemoving(null)}
       />

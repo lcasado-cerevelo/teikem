@@ -1,9 +1,15 @@
 import { describe, expect, it } from 'vitest'
 import { ApiError } from '../../kernel/api/problem'
+import es from '../../kernel/i18n/es.json'
+import en from '../../kernel/i18n/en.json'
 import {
   countLineIssues,
   countLotIssue,
+  daysBetween,
+  EXPIRY_WARNING_DAYS,
   firstOtherOwner,
+  lotExpiryRequired,
+  lotExpiryWarning,
   lineErrorsByIndex,
   parseSerials,
   pickDuplicateAcrossLines,
@@ -46,6 +52,58 @@ describe('receiptLineIssues (ReceiptRules)', () => {
       'lot:lotNotAllowed',
       'serialNumbers:serialsNotAllowed',
     ])
+  })
+})
+
+describe('Lote 262: vencimiento obligatorio en productos por lote (ReceiptRules.LotExpiryRequired)', () => {
+  const base = { sku: 'SKU-1', serials: [] as string[] }
+  it('LOT con lote y sin vencimiento → error en lotExpiryDate con el sku', () => {
+    expect(receiptLineIssues({ ...base, trackingTypeCode: 'LOT', receivedQty: 5, lot: 'L-1' })).toEqual([
+      { field: 'lotExpiryDate', code: 'lotExpiryRequired', params: { sku: 'SKU-1' } },
+    ])
+    expect(receiptLineIssues({ ...base, trackingTypeCode: 'LOT', receivedQty: 5, lot: 'L-1', lotExpiryDate: '2027-01-31' })).toEqual([])
+  })
+  it('también con 0 recibido (el servidor lo exige al capturar un lote, no al recibir)', () => {
+    expect(codes(receiptLineIssues({ ...base, trackingTypeCode: 'LOT', receivedQty: 0, lot: 'L-1' }))).toEqual(['lotExpiryDate:lotExpiryRequired'])
+  })
+  it('sin lote no pide la fecha (pide el lote si se recibió algo)', () => {
+    expect(codes(receiptLineIssues({ ...base, trackingTypeCode: 'LOT', receivedQty: 5, lot: '' }))).toEqual(['lot:lotRequired'])
+  })
+  it('lote ya guardado con vencimiento o devolución: no se exige en la pantalla', () => {
+    expect(receiptLineIssues({ ...base, trackingTypeCode: 'LOT', receivedQty: 5, lot: 'L-1', lotHasExpiry: true })).toEqual([])
+    expect(receiptLineIssues({ ...base, trackingTypeCode: 'LOT', receivedQty: 5, lot: 'L-1', isReturn: true })).toEqual([])
+    expect(lotExpiryRequired('LOT')).toBe(true)
+    expect(lotExpiryRequired('LOT', true)).toBe(false)
+  })
+  it('serie: el lote es opcional y su vencimiento también', () => {
+    expect(receiptLineIssues({ ...base, trackingTypeCode: 'SERIAL', receivedQty: 1, lot: 'L-1', serials: ['S1'] })).toEqual([])
+    expect(lotExpiryRequired('SERIAL')).toBe(false)
+  })
+  it('los textos son los mensajes exactos del servidor (es) y su inglés del catálogo', () => {
+    expect(es.warehouse.lineRules.lotExpiryRequired.replace('{sku}', '{0}')).toBe('El producto {0} se controla por lote: indique la fecha de vencimiento del lote.')
+    expect(en.warehouse.lineRules.lotExpiryRequired.replace('{sku}', '{0}')).toBe("Product {0} is lot-tracked: specify the lot's expiration date.")
+    expect(es.warehouse.asns.errors.expiryRequired).toBe('Indique el vencimiento del lote.')
+    expect(en.warehouse.asns.errors.expiryRequired).toBe("Enter the lot's expiration date.")
+  })
+})
+
+describe('Lote 262: aviso de vencimiento cercano (ReceiptRules.ExpiresSoon, solo aviso)', () => {
+  const today = '2026-12-09'
+  it('días de calendario entre fechas ISO', () => {
+    expect(daysBetween('2026-12-09', '2027-01-08')).toBe(30)
+    expect(daysBetween('2026-12-09', '2026-12-08')).toBe(-1)
+    expect(daysBetween('x', '2026-12-08')).toBeNull()
+  })
+  it('vencido, hoy, a 30 días o menos; después de 30 días o sin fecha, nada', () => {
+    expect(EXPIRY_WARNING_DAYS).toBe(30)
+    expect(lotExpiryWarning('2026-12-01', today)).toEqual({ code: 'lotExpired', days: 8 })
+    expect(lotExpiryWarning('2026-12-08', today)).toEqual({ code: 'lotExpiredOne', days: 1 })
+    expect(lotExpiryWarning('2026-12-09', today)).toEqual({ code: 'lotExpiresToday', days: 0 })
+    expect(lotExpiryWarning('2026-12-10', today)).toEqual({ code: 'lotExpiresSoonOne', days: 1 })
+    expect(lotExpiryWarning('2027-01-08', today)).toEqual({ code: 'lotExpiresSoon', days: 30 })
+    expect(lotExpiryWarning('2027-01-09', today)).toBeNull()
+    expect(lotExpiryWarning('', today)).toBeNull()
+    expect(lotExpiryWarning(null, today)).toBeNull()
   })
 })
 

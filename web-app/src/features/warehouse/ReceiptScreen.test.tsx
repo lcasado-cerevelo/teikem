@@ -165,6 +165,8 @@ function route(method: string, url: URL, body: unknown): [number, unknown] {
     const bin = DIRECT_BINS.find((x) => x.id === b.targetBinId)
     return [200, detail(H4, [{ ...L41, targetBinId: bin?.id ?? null, targetBinCode: bin?.code ?? null, targetZoneTypeCode: 'RESERVE' }, L42], { rowVersion: 'AB==' })]
   }
+  if (p === `/api/v1/receipts/${R4}/lines/41/split` && method === 'POST')
+    return [200, detail(H4, [{ ...L41, receivedQty: 3, expectedQty: 3 }, L42, { ...L41, id: 43, receivedQty: 1, expectedQty: 1, targetBinId: 71, targetBinCode: 'R-02' }], { rowVersion: 'AE==' })]
   if (p === `/api/v1/receipts/${R4}/lines` && method === 'POST') return [200, detail(H4, [L41, L42], { rowVersion: 'AD==' })]
   if (p === `/api/v1/receipts/${R4}`) return [200, mock.applied ? detail(H4, [WITH_TARGET_41, L42]) : detail(H4, [L41, L42])]
   if (p === `/api/v1/warehouses/${WHD}/zones`)
@@ -499,27 +501,33 @@ describe('Lote 16: recibo directo a posición', () => {
     expect(await rowButton('REC-0004')).toHaveTextContent('Directo')
   })
 
-  it('repartir una línea en varias posiciones: 4 de 3 → 3 + 1 (la del resto con alerta fija); manda el PUT de la línea y el POST de la nueva', async () => {
+  it('Lote 262: repartir una línea en dos posiciones manda UN POST …/split con las partes y el rowVersion', async () => {
     const user = userEvent.setup()
     wrap(`/warehouse/receipts?receipt=${R4}`)
     const row = (await screen.findByRole('textbox', { name: 'Recibido de la línea 1' })).closest('tr, article, .card, li') as HTMLElement
-    await user.click(within(row).getByRole('button', { name: 'Repartir en varias posiciones' }))
-    const dialog = await screen.findByRole('dialog', { name: /Repartir A-1 en varias posiciones/ })
-    expect(within(dialog).getByRole('button', { name: 'Guardar' })).toBeDisabled()
-    await user.type(within(dialog).getByLabelText('Cantidad por posición'), '3')
-    for (const code of ['RSV-A-01', 'R-02']) {
-      const box = within(dialog).getByRole('combobox', { name: 'Agregar posición' })
-      await user.clear(box)
-      await user.type(box, code)
-      await user.click(await within(dialog).findByRole('option', { name: new RegExp(code) }))
-    }
-    expect(await within(dialog).findByText('RSV-A-01 · 3')).toBeInTheDocument()
-    expect(within(dialog).getByText('R-02 · 1')).toBeInTheDocument()
-    expect(within(dialog).getByText('R-02 recibe solo 1 (lo que quedaba), no 3.')).toBeInTheDocument()
-    await user.click(within(dialog).getByRole('button', { name: 'Guardar' }))
-    await waitFor(() => expect(calls('POST', `/api/v1/receipts/${R4}/lines`)).toHaveLength(1))
-    expect(calls('PUT', `/api/v1/receipts/${R4}/lines/41`)[0].body).toEqual({ receivedQty: 3, expectedQty: 3, targetBinId: 70 })
-    expect(calls('POST', `/api/v1/receipts/${R4}/lines`)[0].body).toEqual({ productPublicId: P1, receivedQty: 1, expectedQty: 1, targetBinId: 71 })
+    await user.click(within(row).getByRole('button', { name: 'Repartir en varias posiciones o lotes' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Repartir A-1' })
+    const part1 = within(dialog).getByRole('group', { name: /Parte 1/ })
+    const part2 = within(dialog).getByRole('group', { name: /Parte 2/ })
+    // la parte 1 trae lo recibido; la 2, lo que falta para lo esperado (nada: vacía)
+    expect(within(part1).getByLabelText(/^Cantidad/)).toHaveValue(4)
+    expect(within(part2).getByLabelText(/^Cantidad/)).toHaveValue(null)
+    // producto sin lote: no hay lote ni vencimiento
+    expect(within(dialog).queryByLabelText(/^Lote/)).toBeNull()
+    await user.clear(within(part1).getByLabelText(/^Cantidad/))
+    await user.type(within(part1).getByLabelText(/^Cantidad/), '3')
+    await user.type(within(part2).getByLabelText(/^Cantidad/), '1')
+    const box = within(part2).getByRole('combobox', { name: /Posición destino/ })
+    await user.type(box, 'R-02')
+    await user.click(await within(dialog).findByRole('option', { name: /R-02/ }))
+    expect(within(dialog).getByText(/Suma de las partes: 4/)).toBeInTheDocument()
+    await user.click(within(dialog).getByRole('button', { name: 'Repartir' }))
+    await waitFor(() => expect(calls('POST', `/api/v1/receipts/${R4}/lines/41/split`)).toHaveLength(1))
+    expect(calls('POST', `/api/v1/receipts/${R4}/lines/41/split`)[0].body).toEqual({ parts: [{ receivedQty: 3 }, { receivedQty: 1, targetBinId: 71 }], rowVersion: 'AA==' })
+    // ya no hay llamadas sueltas de línea
+    expect(calls('PUT', `/api/v1/receipts/${R4}/lines/41`)).toHaveLength(0)
+    expect(calls('POST', `/api/v1/receipts/${R4}/lines`)).toHaveLength(0)
+    expect(await screen.findByText('Línea repartida en 2 partes.')).toBeInTheDocument()
   })
 
   it('con acomodo no hay columna "Posición destino" ni "Usar posiciones sugeridas"', async () => {

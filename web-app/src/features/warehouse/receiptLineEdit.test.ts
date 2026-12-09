@@ -14,6 +14,7 @@ import {
   isEmptyRow,
   linePayload,
   mergeSaved,
+  missingLots,
   missingTargets,
   needsInlineCapture,
   newLineFrom,
@@ -27,6 +28,7 @@ import {
   reconcileRows,
   rowErrorsFromProblem,
   rowFromLine,
+  rowMissingLot,
   rowNeedsTarget,
   rowsFromDetail,
   rowVariance,
@@ -370,9 +372,17 @@ describe('lote y series en la misma línea (fila nueva)', () => {
     })
   })
 
-  it('lote: el vencimiento puede quedar vacío y un vencimiento anterior a la fabricación no se manda', () => {
+  it('Lote 262: sin vencimiento no se manda (mensaje exacto del servidor, bajo la fecha); en una devolución sí; vencimiento anterior a la fabricación no se manda', () => {
     const base = onLotInput(onReceivedInput(onProductPicked(emptyRow('n'), LOT), '4'), 'lot', 'L-1')
-    expect(linePayload(base, true)).toMatchObject({ kind: 'add', body: { lot: { number: 'L-1', manufactureDate: null, expiryDate: null } } })
+    expect(linePayload(base, true)).toEqual({
+      kind: 'invalid',
+      issues: { lotExp: { key: 'warehouse.lineRules.lotExpiryRequired', params: { sku: base.sku } } },
+    })
+    // devolución: el servidor lo exige solo si el lote es nuevo (la pantalla no lo sabe): se manda sin fecha
+    expect(linePayload(base, true, true)).toMatchObject({ kind: 'add', body: { lot: { number: 'L-1', manufactureDate: null, expiryDate: null } } })
+    // escribir el vencimiento quita el error
+    expect(onLotInput({ ...base, errors: { lotExp: 'x' } }, 'lotExp', '2027-01-01').errors).toEqual({})
+    expect(linePayload(onLotInput(base, 'lotExp', '2027-01-01'), true)).toMatchObject({ kind: 'add', body: { lot: { number: 'L-1', expiryDate: '2027-01-01' } } })
     const bad = onLotInput(onLotInput(base, 'lotMfg', '2026-05-01'), 'lotExp', '2026-01-01')
     expect(linePayload(bad, true)).toMatchObject({ kind: 'invalid', issues: { lot: { key: 'warehouse.lineRules.lotDates' } } })
   })
@@ -396,5 +406,57 @@ describe('lote y series en la misma línea (fila nueva)', () => {
   it('los errores del servidor sobre el lote y las series van a su campo', () => {
     expect(rowErrorsFromProblem({ title: 'x', errors: { 'line.lot': ['Indique el lote.'] } })).toEqual({ lot: 'Indique el lote.' })
     expect(rowErrorsFromProblem({ title: 'x', errors: { 'line.serialNumbers': ['Serie repetida.'] } })).toEqual({ serials: 'Serie repetida.' })
+  })
+})
+
+describe('Lote 262: lote y vencimiento al confirmar, hermanas y errores del servidor', () => {
+  const lotLine = (over: Partial<LineDto> = {}) => line({ trackingTypeCode: 'LOT', receivedQty: 6, lotNumber: 'L-1', expiryDate: '2027-03-01', ...over })
+
+  it('rowFromLine trae el vencimiento del lote, lo asentado y lo esperado de la línea del documento', () => {
+    const r = rowFromLine(lotLine({ postedQty: 2, documentExpectedQty: 100, asnLineId: 9 }))
+    expect(r).toMatchObject({ lotNumber: 'L-1', lotExpiry: '2027-03-01', postedQty: 2, documentExpected: 100, asnLineId: 9 })
+    expect(emptyRow('n')).toMatchObject({ lotExpiry: null, postedQty: 0, documentExpected: null })
+  })
+
+  it('una línea por lote que recibe algo sin lote o con un lote sin vencimiento no se confirma (bloqueo lotMissing)', () => {
+    const ok = rowFromLine(lotLine())
+    const noLot = rowFromLine(lotLine({ id: 2, lotNumber: null, expiryDate: null }))
+    const noExpiry = rowFromLine(lotLine({ id: 3, expiryDate: null }))
+    expect(rowMissingLot(ok)).toBe(false)
+    expect(rowMissingLot(noLot)).toBe(true)
+    expect(rowMissingLot(noExpiry)).toBe(true)
+    expect(missingLots([ok, noLot, noExpiry])).toBe(2)
+    expect(confirmBlockers([ok, noLot], true)).toBe('lotMissing')
+    expect(confirmBlockers([ok], true)).toBeNull()
+    // devolución: solo cuenta la falta del lote (el servidor no revisa ahí el vencimiento al confirmar)
+    expect(missingLots([noLot, noExpiry], true)).toBe(1)
+    expect(confirmBlockers([ok, noExpiry], true, true, false, true)).toBeNull()
+  })
+
+  it('no bloquea lo que no recibe nada nuevo (0, o todo asentado en tandas) ni productos sin lote', () => {
+    expect(rowMissingLot(rowFromLine(lotLine({ lotNumber: null, receivedQty: 0 })))).toBe(false)
+    expect(rowMissingLot(rowFromLine(lotLine({ expiryDate: null, receivedQty: 6, postedQty: 6 })))).toBe(false)
+    expect(rowMissingLot(rowFromLine(lotLine({ expiryDate: null, receivedQty: 8, postedQty: 6 })))).toBe(true)
+    expect(rowMissingLot(rowFromLine(line({ receivedQty: 6 })))).toBe(false)
+    expect(rowMissingLot(emptyRow('n'))).toBe(false)
+  })
+
+  it('con documento, lo esperado de una fila con algo tecleado toma el que repartió el servidor', () => {
+    const r = onReceivedInput(rowFromLine(line({ id: 7, asnLineId: 9, expectedQty: 100, receivedQty: 0 })), '60', false)
+    const out = reconcileRows([r], [line({ id: 7, asnLineId: 9, expectedQty: 60, receivedQty: 0 }), line({ id: 8, asnLineId: 9, expectedQty: 40, receivedQty: 40 })], { manual: false, editable: true }, key)
+    expect(out.map((x) => [x.lineId, x.expected, x.received])).toEqual([
+      [7, '60', '60'],
+      [8, '40', '40'],
+    ])
+    // sin documento lo tecleado del esperado se respeta
+    const m = onExpectedInput(rowFromLine(line({ id: 7, expectedQty: 10 })), '12')
+    expect(reconcileRows([m], [line({ id: 7, expectedQty: 5 })], { manual: true, editable: false }, key)[0].expected).toBe('12')
+  })
+
+  it('el vencimiento que pide el servidor va bajo el lote (`lot`, `line.lot`) o la fecha (`lot.expiryDate`)', () => {
+    const msg = 'El producto L-1 se controla por lote: indique la fecha de vencimiento del lote.'
+    expect(rowErrorsFromProblem({ title: 'x', errors: { lot: [msg] } })).toEqual({ lot: msg })
+    expect(rowErrorsFromProblem({ title: 'x', errors: { 'line.lot': [msg] } })).toEqual({ lot: msg })
+    expect(rowErrorsFromProblem({ title: 'x', errors: { 'lot.expiryDate': [msg] } })).toEqual({ lotExp: msg })
   })
 })

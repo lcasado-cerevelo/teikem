@@ -1,107 +1,179 @@
-// Repartir una línea de un recibo DIRECTO a posición en varias posiciones (pedido del dueño 2026-10-07; en la app ya existía): cantidad por posición, las
-// posiciones una por una, la del resto con alerta fija, ✕ para quitar, aviso de cupo sin bloquear. Solo recibos sin documento (ciego o devolución: con aviso u orden
-// de compra cada línea entra a una sola posición) y productos sin lote ni serie. Al guardar: la línea toma la primera posición y su cantidad; las demás posiciones
-// son líneas nuevas; lo que no cupo en posiciones llenas queda en una línea SIN posición (se elige en la rejilla; Confirmar la exige). Son llamadas de línea una tras otra:
-// si alguna falla se avisa cuáles quedaron hechas.
-import { useState } from 'react'
+// Lote 262 — repartir una línea del recibo en varias partes con `POST /receipts/{publicId}/lines/{lineId}/split` (una sola llamada,
+// todo o nada; antes eran llamadas sueltas de línea y solo en un recibo directo sin documento). Se ofrece en TODO recibo abierto: con
+// o sin documento (orden de compra o aviso), directo a posición o con acomodo; no en productos por serie ni en líneas con cruce de
+// plataforma. Cada parte lleva su cantidad, su posición destino y, en productos por lote, su lote y su vencimiento (obligatorio, con
+// el aviso de vencido o a ≤ 30 días que no bloquea). La parte 1 se queda en la línea; las demás nacen como hermanas. Lo que una parte
+// deja vacío (la posición) lo toma de la línea. Con tandas ya confirmadas la parte 1 conserva el lote de la línea y no baja de lo
+// asentado. De 2 a 20 partes y sin pasar de 200 líneas en el recibo. Errores del servidor (`parts[i].…`) bajo el campo de su parte; los
+// demás (409/422) arriba. Lógica pura en receiptSplit.ts.
+import { zodResolver } from '@hookform/resolvers/zod'
+import { useQueryClient } from '@tanstack/react-query'
+import { useEffect, useMemo } from 'react'
+import { useFieldArray, useForm, useWatch } from 'react-hook-form'
+import { z } from 'zod'
+import { ApiError } from '../../kernel/api/problem'
+import type { components } from '../../kernel/api/schema'
 import { useLang, useT } from '../../kernel/i18n'
-import { Modal, toast } from '../../kernel/ui'
-import { useSaveReceiptLine, type ReceiptDetailDto } from './api'
-import { formatNumber } from './lineRules'
-import { problemText } from './problemText'
-import { parseQtyText, type LineRow } from './receiptLineEdit'
+import { DateInput, Field, Form, Modal, NumberInput, TextInput, toast } from '../../kernel/ui'
+import { IconClose } from '../../kernel/ui/icons'
+import { productLabel, useSplitReceiptLine, warehouseKeys, type ReceiptDetailDto } from './api'
+import { formatNumber, lotExpiryRequired, remapProblemFields } from './lineRules'
+import { LotExpiryNotice } from './LotExpiryNotice'
+import { BinPickerInput } from './pickers'
+import { canAddPart, initialSplitParts, partFromLine, splitContextOf, splitFieldFor, splitPartIssues, splitRequestBody, splitTotal, SPLIT_MIN_PARTS } from './receiptSplit'
 import { TARGET_EXCLUDED_ZONE_TYPES } from './receivingMode'
-import { SplitBinsEditor } from './SplitBinsEditor'
-import { chunkAt, parsePerBin, splitSummary, type SplitBin } from './splitPlan'
 
-export function ReceiptSplitModal({ receipt, row, onClose }: { receipt: ReceiptDetailDto; row: LineRow; onClose: () => void }) {
+type LineDto = components['schemas']['ReceiptLineDto']
+
+export interface ReceiptSplitModalProps {
+  receipt: ReceiptDetailDto
+  line: LineDto
+  onClose: () => void
+  /** La ficha que devolvió el reparto. */
+  onSaved?: (receipt: ReceiptDetailDto) => void
+}
+
+export function ReceiptSplitModal({ receipt, line, onClose, onSaved }: ReceiptSplitModalProps) {
   const t = useT()
   const lang = useLang()
-  const save = useSaveReceiptLine()
-  const publicId = receipt.header?.publicId ?? ''
-  const total = parseQtyText(row.received) ?? 0
-  const hadExpected = (parseQtyText(row.expected) ?? 0) > 0
-  const [perBinText, setPerBinText] = useState('')
-  const [bins, setBins] = useState<SplitBin[]>([])
-  const [error, setError] = useState<string | null>(null)
-  const [busy, setBusy] = useState(false)
-  const perBin = parsePerBin(perBinText)
-  const ready = perBin > 0 && bins.length > 0
+  const qc = useQueryClient()
+  const split = useSplitReceiptLine()
+  const header = receipt.header ?? {}
+  const publicId = header.publicId ?? ''
+  const isReturn = header.typeCode === 'RETURN'
+  const ctx = useMemo(() => splitContextOf(line, isReturn), [line, isReturn])
+  const lotTracked = ctx.trackingTypeCode === 'LOT'
+  const expiryRequired = lotExpiryRequired(ctx.trackingTypeCode, isReturn)
+  const lineCount = receipt.lines?.length ?? 0
 
-  const submit = async () => {
-    if (!ready || row.lineId === null) return
-    setBusy(true)
-    setError(null)
-    let done = 0
-    try {
-      const productPublicId = row.productPublicId
-      // 1) la línea existente toma la primera posición y su cantidad (el esperado se ajusta si lo había: sin diferencia falsa)
-      const first = chunkAt(total, perBin, 0)
-      await save.mutateAsync({
-        publicId,
-        action: 'update',
-        lineId: row.lineId,
-        body: { receivedQty: first, ...(hadExpected ? { expectedQty: first } : {}), targetBinId: bins[0].id },
-      })
-      done++
-      // 2) una línea nueva por cada posición que sigue
-      for (let i = 1; i < bins.length; i++) {
-        const qty = chunkAt(total, perBin, i)
-        await save.mutateAsync({
-          publicId,
-          action: 'add',
-          body: { productPublicId, receivedQty: qty, expectedQty: hadExpected ? qty : null, targetBinId: bins[i].id },
+  const schema = useMemo(
+    () =>
+      z
+        .object({
+          parts: z.array(z.object({ receivedQty: z.number().nullable(), targetBinId: z.string(), lot: z.string(), expiryDate: z.string() })),
         })
-        done++
-      }
-      // 3) lo que no cupo queda en una línea sin posición, para elegirla en la rejilla
-      const { left } = splitSummary(total, perBin, bins.length)
-      if (left > 0) {
-        await save.mutateAsync({ publicId, action: 'add', body: { productPublicId, receivedQty: left, expectedQty: hadExpected ? left : null } })
-        done++
-      }
-      toast.success(t('warehouse.split.receiptSaved', { count: done }))
-      onClose()
-    } catch (err) {
-      setError(t('warehouse.split.receiptFailed', { done, message: problemText(err) }))
-    } finally {
-      setBusy(false)
-    }
-  }
+        .superRefine((v, zc) => {
+          for (const issue of splitPartIssues(v.parts, ctx))
+            zc.addIssue({ code: 'custom', path: ['parts', issue.index, issue.field], message: t(issue.key, issue.params) })
+        }),
+    [t, ctx],
+  )
+  const form = useForm({ resolver: zodResolver(schema), defaultValues: { parts: initialSplitParts(line) } })
+  const { fields, append, remove } = useFieldArray({ control: form.control, name: 'parts' })
+  // idioma sin reiniciar: si ya se intentó guardar, los errores de la pantalla se vuelven a escribir en el idioma nuevo
+  const { trigger, formState } = form
+  const tried = formState.submitCount > 0
+  useEffect(() => {
+    if (tried) void trigger()
+    // solo al cambiar el idioma (o el esquema que depende de él)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [schema])
+  const watched = useWatch({ control: form.control, name: 'parts' })
+  const total = splitTotal(watched ?? [])
+  const formId = `receipt-split-${line.id ?? 0}`
+  const product = line.sku || line.productName || ''
 
   return (
     <Modal
       open
-      size="md"
-      title={t('warehouse.split.receiptTitle', { product: row.sku || row.productName || '' })}
+      size="lg"
+      title={t('warehouse.receipts.split.title', { product })}
       onClose={onClose}
-      dismissible={!busy}
+      dismissible={!form.formState.isSubmitting}
       footer={
         <>
-          <button type="button" className="btn" onClick={onClose} disabled={busy}>
+          <button type="button" className="btn" onClick={onClose} disabled={form.formState.isSubmitting}>
             {t('common.cancel')}
           </button>
-          <button type="button" className="btn flow" onClick={() => void submit()} disabled={busy || !ready}>
-            {busy ? t('common.loading') : t('ui.form.save')}
+          <button type="submit" form={formId} className="btn flow" disabled={form.formState.isSubmitting}>
+            {form.formState.isSubmitting ? t('common.loading') : t('warehouse.receipts.split.save')}
           </button>
         </>
       }
     >
-      <p className="note">{t('warehouse.split.receiptIntro', { qty: formatNumber(total, lang) })}</p>
-      <SplitBinsEditor
-        total={total}
-        perBinText={perBinText}
-        onPerBinChange={setPerBinText}
-        bins={bins}
-        onBinsChange={setBins}
-        warehousePublicId={receipt.header?.warehousePublicId}
-        excludeZoneTypeCodes={TARGET_EXCLUDED_ZONE_TYPES}
-      />
-      {error && (
-        <p className="ferr" role="alert">
-          {error}
+      <Form
+        id={formId}
+        form={form}
+        onSubmit={async (v) => {
+          // rowVersion de la caché al enviar (cambia con cada línea guardada en la rejilla)
+          const cached = qc.getQueryData<ReceiptDetailDto>([warehouseKeys.receipt[0], publicId])
+          let dto: ReceiptDetailDto
+          try {
+            dto = await split.mutateAsync({ publicId, lineId: line.id ?? 0, body: splitRequestBody(v.parts, ctx, cached?.rowVersion ?? receipt.rowVersion ?? null) })
+          } catch (err) {
+            // 409 (otro usuario cambió el recibo, tandas, cruce de plataforma): la ficha se vuelve a pedir
+            if (err instanceof ApiError && err.code === 'conflict') void qc.invalidateQueries({ queryKey: [warehouseKeys.receipt[0], publicId] })
+            throw remapProblemFields(err, splitFieldFor)
+          }
+          toast.success(t('warehouse.receipts.split.saved', { count: v.parts.length }))
+          onSaved?.(dto)
+          onClose()
+        }}
+      >
+        <p className="note rsp-intro">
+          {t('warehouse.receipts.split.intro', { product: productLabel({ sku: line.sku, name: line.productName }) })}{' '}
+          {line.documentExpectedQty != null && (line.splitCount ?? 1) > 1
+            ? t('warehouse.receipts.split.documentNote', { qty: formatNumber(line.documentExpectedQty, lang), n: line.splitCount ?? 1 })
+            : ''}
         </p>
-      )}
+        {ctx.postedQty > 0 && <p className="note rsp-intro">{t('warehouse.receipts.split.postedNote', { n: formatNumber(ctx.postedQty, lang) })}</p>}
+        <div className="rsp-parts">
+          {fields.map((f, i) => {
+            const lockLot = i === 0 && ctx.postedQty > 0
+            return (
+              <fieldset key={f.id} className="rsp-part">
+                <legend className="rsp-legend">
+                  <span>{t('warehouse.receipts.split.part', { n: i + 1 })}</span>
+                  {i === 0 && <span className="rsp-faint">{t('warehouse.receipts.split.partStays')}</span>}
+                </legend>
+                {fields.length > SPLIT_MIN_PARTS && (
+                  <button
+                    type="button"
+                    className="rowbtn danger rsp-del"
+                    aria-label={t('warehouse.receipts.split.removePart', { n: i + 1 })}
+                    title={t('warehouse.receipts.split.removePart', { n: i + 1 })}
+                    onClick={() => remove(i)}
+                  >
+                    <IconClose />
+                  </button>
+                )}
+                <div className={lotTracked ? 'rsp-grid rsp-grid-lot' : 'rsp-grid'}>
+                  <Field name={`parts.${i}.receivedQty`} label={t('warehouse.receipts.split.qty')} required>
+                    <NumberInput min={0} step="0.001" />
+                  </Field>
+                  <Field name={`parts.${i}.targetBinId`} label={t('warehouse.receipts.split.target')} help={i === 0 ? undefined : t('warehouse.receipts.split.targetHelp')}>
+                    <BinPickerInput
+                      warehousePublicId={header.warehousePublicId}
+                      excludeZoneTypeCodes={TARGET_EXCLUDED_ZONE_TYPES}
+                      placeholder={t('warehouse.receipts.lines.targetPlaceholder')}
+                    />
+                  </Field>
+                  {lotTracked && (
+                    <>
+                      <Field name={`parts.${i}.lot`} label={t('warehouse.receipts.fields.lot')} required help={lockLot ? t('warehouse.receipts.split.lotLocked') : undefined}>
+                        <TextInput maxLength={60} readOnly={lockLot} />
+                      </Field>
+                      <Field name={`parts.${i}.expiryDate`} label={t('warehouse.receipts.fields.expiryDate')} required={expiryRequired}>
+                        <DateInput readOnly={lockLot && Boolean(line.expiryDate)} />
+                      </Field>
+                    </>
+                  )}
+                </div>
+                {lotTracked && <LotExpiryNotice expiry={watched?.[i]?.expiryDate} />}
+              </fieldset>
+            )
+          })}
+        </div>
+        <div className="rsp-foot">
+          <button type="button" className="btn sm" disabled={!canAddPart(fields.length, lineCount)} onClick={() => append(partFromLine(line, null))}>
+            {t('warehouse.receipts.split.addPart')}
+          </button>
+          <span className="rsp-total" role="status">
+            {t('warehouse.receipts.split.total', { total: formatNumber(total, lang) })}
+            {line.expectedQty != null ? ` · ${t('warehouse.receipts.split.expected', { qty: formatNumber(line.expectedQty, lang) })}` : ''}
+          </span>
+        </div>
+      </Form>
     </Modal>
   )
 }

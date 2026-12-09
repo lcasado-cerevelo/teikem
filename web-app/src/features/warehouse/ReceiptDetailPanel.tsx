@@ -22,7 +22,7 @@ import { formatDate, formatDateTime, lineErrorsByIndex } from './lineRules'
 import { problemText } from './problemText'
 import { heldForFinalUnits, pendingBatchUnits } from './receiptBatches'
 import { hasDocument, RECEIPT_STATUS_DOMAIN, receiptOriginText } from './receiptFilters'
-import { confirmBlockers, missingTargets, rowVariance } from './receiptLineEdit'
+import { confirmBlockers, missingLots, missingTargets, rowVariance } from './receiptLineEdit'
 import { isDirectMode } from './receivingMode'
 import { DamageReportModal } from './DamageReportModal'
 import { ReceiptLinesEditor } from './ReceiptLinesEditor'
@@ -76,9 +76,12 @@ function ReceiptDetailBody({ receipt, onEditHeader }: { receipt: ReceiptDetailDt
   const isOpen = header.isOpen === true
   const manual = !hasDocument(header.origin)
   const direct = isDirectMode(header.receivingModeCode)
-  const lines = useReceiptLineRows(receipt, { manual, editable: isOpen && canReceive, direct })
-  const blocker = confirmBlockers(lines.rows, isOpen, manual, direct)
+  // Lote 262: en una devolución la pantalla no exige el vencimiento (el servidor lo pide solo si el lote es nuevo)
+  const isReturn = header.typeCode === 'RETURN'
+  const lines = useReceiptLineRows(receipt, { manual, editable: isOpen && canReceive, direct, isReturn })
+  const blocker = confirmBlockers(lines.rows, isOpen, manual, direct, isReturn)
   const missing = direct ? missingTargets(lines.rows) : 0
+  const lotsMissing = missingLots(lines.rows, isReturn)
   const anySaving = lines.rows.some((r) => r.saving)
   const anyOverage = lines.rows.some((r) => (rowVariance(r, manual) ?? 0) > 0)
   const anyShortage = lines.rows.some((r) => (rowVariance(r, manual) ?? 0) < 0)
@@ -225,7 +228,7 @@ function ReceiptDetailBody({ receipt, onEditHeader }: { receipt: ReceiptDetailDt
             </button>
             {blocker && (
               <p className="help" id={hintId}>
-                {t(`warehouse.receipts.detail.blockers.${blocker}`, { n: missing })}
+                {t(`warehouse.receipts.detail.blockers.${blocker}`, { n: blocker === 'lotMissing' ? lotsMissing : missing })}
               </p>
             )}
           </div>

@@ -96,6 +96,7 @@ export function useReceiptLineRows(receipt: ReceiptDetailDto, mode: RowsMode): R
   // la ficha del servidor cambió (guardado, otra consulta, confirmación): se pone al día sin pisar lo tecleado
   const { manual, editable } = mode
   const direct = mode.direct === true
+  const isReturn = mode.isReturn === true
   useEffect(() => {
     commit((prev) => reconcileRows(prev, receipt.lines, { manual, editable }, newKey))
   }, [receipt.lines, manual, editable, commit])
@@ -104,7 +105,7 @@ export function useReceiptLineRows(receipt: ReceiptDetailDto, mode: RowsMode): R
     async (key: string) => {
       const row = rowsRef.current.find((r) => r.key === key)
       if (!row) return
-      const payload = linePayload(row, modeRef.current.manual)
+      const payload = linePayload(row, modeRef.current.manual, modeRef.current.isReturn === true)
       if (payload.kind === 'none' || payload.kind === 'incomplete') return
       if (payload.kind === 'invalid') {
         const errors: RowErrors = {}
@@ -222,7 +223,7 @@ export function useReceiptLineRows(receipt: ReceiptDetailDto, mode: RowsMode): R
   )
 
   return useMemo(
-    () => ({ rows, mode: { manual, editable, direct }, input, inputLot, inputSerials, pickProduct, pickTarget, save, duplicate, remove, applyLine, setLineErrors }),
-    [rows, manual, editable, direct, input, inputLot, inputSerials, pickProduct, pickTarget, save, duplicate, remove, applyLine, setLineErrors],
+    () => ({ rows, mode: { manual, editable, direct, isReturn }, input, inputLot, inputSerials, pickProduct, pickTarget, save, duplicate, remove, applyLine, setLineErrors }),
+    [rows, manual, editable, direct, isReturn, input, inputLot, inputSerials, pickProduct, pickTarget, save, duplicate, remove, applyLine, setLineErrors],
   )
 }

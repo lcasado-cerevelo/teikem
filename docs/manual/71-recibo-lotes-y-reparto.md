@@ -105,8 +105,8 @@ Si el producto aparece en **varias** líneas del documento, la hermana se une a 
 
 ### 4.5 En la app de almacén
 
-- Al escanear un producto por lote, la app pide el **lote y su vencimiento** (los dos obligatorios); si la línea del aviso ya trae lote y vencimiento, los propone.
-- El mismo producto del documento se puede dejar en **dos posiciones** o en **dos lotes**: ya no sale «No se puede enviar así»; el servidor crea las hermanas al recibir.
+- Al escanear un producto por lote, la app pide el **lote y su vencimiento** (los dos obligatorios: sin ellos «Agregar»/«Siguiente» se queda apagado y dice qué falta); si la línea del aviso ya trae lote y vencimiento, los propone (el de la primera línea de ese producto con algo pendiente). Vencido o a 30 días o menos: solo un aviso en naranja.
+- El mismo producto del documento se puede dejar en **dos posiciones** o en **dos lotes**: ya no sale «No se puede enviar así»; el servidor crea las hermanas al recibir. El reparto por posición del recibo directo también vale contra el documento; dos lotes se capturan por separado (escaneando el producto otra vez). Detalle en el [capítulo 09](09-app-almacen.md).
 - La app de almacén vieja **se actualiza junto con el servidor** (ver `docs/lote262-decisiones.md`): una app que mande un lote sin vencimiento recibiría el 400 en la cola.
 
 ## 5. Estatus y transiciones
@@ -157,3 +157,46 @@ La recolección, la reserva y las salidas ya respetan **FEFO** (sale primero lo 
 - No exige lote en los **ajustes** ni en el Kárdex (el registro de inventario sigue sin exigir lote; decisión del lote).
 - No reparte productos **por serie**.
 - No vuelve obligatorio el lote en el **aviso de llegada**: solo exige el vencimiento cuando el aviso trae lote.
+
+## 10. En pantalla (web)
+
+Pantalla **Almacén → Recibo**, ficha del recibo a la derecha (permiso `warehouse.receive`, módulo `WMS_LOTSERIAL`).
+
+### 10.1 Lote y vencimiento en la rejilla
+
+- Al escoger un producto **por lote** en una línea nueva, el lote y el vencimiento se piden ahí mismo: los dos llevan asterisco (`Lote *`, `Vencimiento *`). Sin el vencimiento la línea no se guarda y debajo sale el mensaje exacto del servidor: «El producto {sku} se controla por lote: indique la fecha de vencimiento del lote.», con la fecha marcada en rojo (`aria-invalid`). En un recibo de **devolución** la pantalla no lo exige (el servidor lo pide solo si el lote es nuevo).
+- En **Lote y series** (ícono de etiqueta de la fila) el vencimiento también lleva asterisco y el mismo mensaje.
+- Cada línea guardada muestra debajo del producto su lote y su vencimiento («Lote A-1 · vence 12/29/2026») y, en un recibo con acomodo, su posición destino («Destino P-01»).
+- Vencido o a **30 días o menos**: un aviso en ámbar («Este lote vence en 20 días.») o en rojo («Este lote ya venció hace 3 días: revise la fecha o aparte la mercancía.»). Solo avisa: no impide guardar ni confirmar.
+- Una línea por lote que recibió algo **sin lote** o con un lote **sin vencimiento** dice «Falta el lote: indíquelo con «Lote y series».» (o «Falta el vencimiento del lote…») y **Confirmar recibo** (y **Confirmar tanda**) quedan apagados con el motivo «Falta el lote o su vencimiento en {n} línea(s) por lote.».
+
+![Recibo contra orden de compra: la línea por lote recibió 60 sin lote; «Falta el lote» en la fila y Confirmar apagado con su motivo](frontend/img/l262-web-falta-lote.png)
+
+### 10.2 Repartir una línea
+
+El ícono **Repartir en varias posiciones o lotes** (cuadrícula) sale en toda línea guardada de un recibo **abierto**, con o sin orden de compra o aviso, directo a posición o con acomodo. No sale en productos por serie ni en líneas con cruce de plataforma. Con algo tecleado sin guardar en la fila, el ícono queda apagado hasta guardar.
+
+- La ventana «Repartir {sku}» trae dos partes: la **parte 1** con lo recibido de la línea («se queda en esta línea») y la **parte 2** con lo que falta para lo esperado; las dos con el lote, el vencimiento y la posición de la línea, para cambiar solo lo que haga falta.
+- Cada parte: **Cantidad \***, **Posición destino** (vacía = la de la línea) y, en productos por lote, **Lote \*** y **Vencimiento \*** (con el aviso de vencido o a 30 días). **Agregar parte** suma otra (hasta 20, y sin pasar de 200 líneas en el recibo); la ✕ de una parte la quita (mínimo dos).
+- Abajo, «Suma de las partes: {total} · esperado de la línea: {n}».
+- **Repartir** manda todo de una vez (`POST …/split`): o se guarda todo o nada. Los errores de una parte salen bajo su campo (`parts[i].…`, mensaje exacto del servidor); los demás (409 «El registro fue modificado por otro usuario…», tandas, cruce de plataforma, 422 recibo confirmado) salen arriba en la ventana.
+- Si la línea ya tiene unidades confirmadas en **tandas**, la parte 1 conserva su lote (no se puede cambiar) y no baja de lo ya confirmado: «La parte 1 no puede bajar de lo ya confirmado en tandas ({n}).».
+
+![Repartir: parte 1 con 60 del lote A (vence en 20 días: aviso) y parte 2 con 40 del lote B sin vencimiento: el mensaje exacto del servidor bajo la fecha](frontend/img/l262-web-reparto-sin-vencimiento.png)
+
+![Repartir con las dos partes completas: suma 100, igual a lo esperado de la línea](frontend/img/l262-web-reparto.png)
+
+### 10.3 Líneas hermanas agrupadas
+
+Las líneas del recibo que comparten una misma línea del documento van juntas: primero una **fila principal** (SKU, producto, «Línea del documento en {n} partes», lo **esperado del documento**, la suma de lo recibido y su diferencia) y debajo cada hermana como **«↳ parte n»** con su parte de lo esperado, su lote, su vencimiento y su posición. Ordenar por una columna mueve el grupo entero (las partes siguen debajo de su fila principal).
+
+- La **✕** (Quitar esta parte) de una hermana la quita después de confirmar «Quitar la parte»; lo esperado se vuelve a repartir entre las que quedan. La única línea de una línea del documento no tiene ✕ (se captura 0).
+- A 360 px cada línea es una tarjeta y las partes van con sangría debajo de la tarjeta principal; nada genera scroll horizontal.
+
+![Hermanas agrupadas: fila principal con 100 del documento y «↳ parte 1» (lote A, P-01, aviso de 20 días) y «↳ parte 2» (lote B, P-02)](frontend/img/l262-web-hermanas.png)
+
+![La misma ficha a 360 px en tema oscuro: tarjeta principal y las partes con sangría](frontend/img/l262-web-hermanas-movil.png)
+
+### 10.4 Aviso de llegada
+
+En **Nuevo aviso de llegada** (y al editar uno esperado), una línea de un producto por lote con número de lote pide el vencimiento (`Vencimiento *`); sin él, «Indique el vencimiento del lote.» bajo la fecha. El lote sigue siendo opcional.

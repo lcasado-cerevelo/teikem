@@ -10,6 +10,9 @@
 // - Lote 16 (recibo directo a posición): cada fila lleva su posición destino (`targetBinId`, se guarda al elegirla: va en el
 //   POST de una fila nueva o en el PUT con `targetBinId`/`clearTargetBin`); `missingTargets` cuenta las líneas que la
 //   necesitan y no la tienen y `confirmBlockers(…, direct)` bloquea con 'noTarget'.
+// - Lote 262: el vencimiento del lote es obligatorio en productos por lote (`lotExp`, mensaje exacto de ReceiptRules) y no se
+//   confirma con una línea por lote que recibe algo sin lote o con un lote sin vencimiento (`missingLots`, bloqueo 'lotMissing');
+//   cada fila trae lo esperado de su línea del documento (`documentExpected`) para agrupar las hermanas (receiptLineGroups.ts).
 // Pruebas en receiptLineEdit.test.ts.
 import type { components } from '../../kernel/api/schema'
 import { decimalsOf, parseSerials, QTY_LIMIT, receiptLineIssues } from './lineRules'
@@ -21,7 +24,7 @@ type LineDto = Schemas['ReceiptLineDto']
 /** Máximo de líneas de un recibo (ReceiptRules.MaxLines). */
 export const MAX_RECEIPT_LINES = 200
 
-export type RowField = 'product' | 'expected' | 'received' | 'target' | 'lot' | 'serials' | 'row'
+export type RowField = 'product' | 'expected' | 'received' | 'target' | 'lot' | 'lotExp' | 'serials' | 'row'
 /** Errores de una fila por campo: texto ya traducido (o el del servidor). */
 export type RowErrors = Partial<Record<RowField, string>>
 
@@ -41,6 +44,12 @@ export interface LineRow {
   /** Copiar lo recibido al esperado mientras se teclea. */
   mirror: boolean
   lotNumber: string | null
+  /** Lote 262: vencimiento del lote ya guardado en la línea ('YYYY-MM-DD'; null = sin lote o lote sin vencimiento). */
+  lotExpiry: string | null
+  /** Lote 262: unidades ya asentadas en tandas (la parte 1 de un reparto no baja de aquí ni cambia de lote). */
+  postedQty: number
+  /** Lote 262: lo esperado de la línea del documento que comparten las hermanas (null = sin documento o línea extra). */
+  documentExpected: number | null
   serialCount: number
   allocatedToCrossDock: number
   /** Lote 16: posición destino (recibo directo). `targetFreeQty` = espacio libre que informó el servidor (null = sin cupo o
@@ -98,6 +107,9 @@ export function emptyRow(key: string): LineRow {
     received: '',
     mirror: true,
     lotNumber: null,
+    lotExpiry: null,
+    postedQty: 0,
+    documentExpected: null,
     serialCount: 0,
     allocatedToCrossDock: 0,
     targetBinId: null,
@@ -129,6 +141,9 @@ export function rowFromLine(line: LineDto, key = `line-${line.id ?? 0}`): LineRo
     received: qtyText(line.receivedQty ?? 0),
     mirror: blankOrZero(expected),
     lotNumber: line.lotNumber ?? null,
+    lotExpiry: line.expiryDate ?? null,
+    postedQty: line.postedQty ?? 0,
+    documentExpected: line.documentExpectedQty ?? null,
     serialCount: line.serialNumbers?.length ?? 0,
     allocatedToCrossDock: line.allocatedToCrossDock ?? 0,
     ...targetFromLine(line),
@@ -210,6 +225,8 @@ export interface RowsMode {
   editable: boolean
   /** Lote 16: el recibo entra directo a posición (columna "Posición destino"). */
   direct?: boolean
+  /** Lote 262: recibo de devolución (RETURN): la pantalla no exige el vencimiento (el servidor lo pide solo si el lote es nuevo). */
+  isReturn?: boolean
 }
 
 /** Filas iniciales de un recibo: sus líneas (por id) y, si se capturan a mano, una fila vacía al final. */
@@ -269,7 +286,7 @@ export function needsInlineCapture(row: LineRow): boolean {
 
 /** Se teclea el lote, la fabricación o el vencimiento de la fila nueva. */
 export function onLotInput(row: LineRow, field: 'lot' | 'lotMfg' | 'lotExp', text: string): LineRow {
-  return { ...row, [field]: text, errors: withoutErrors(row.errors, 'lot', 'row') }
+  return { ...row, [field]: text, errors: withoutErrors(row.errors, 'lot', 'lotExp', 'row') }
 }
 
 /** Se teclean las series de la fila nueva (una por renglón): lo recibido es el número de series (como en «Lote y series»). */
@@ -359,7 +376,7 @@ export type LinePayload =
  * Guardada: PUT solo con lo que cambió (`expectedQty`/`clearExpected` y `productPublicId` solo sin documento). Sin
  * cambios: `none`. Con lo tecleado inválido: `invalid` (no se manda).
  */
-export function linePayload(row: LineRow, manual: boolean): LinePayload {
+export function linePayload(row: LineRow, manual: boolean, isReturn = false): LinePayload {
   const received = parseQtyText(row.received)
   const expected = parseQtyText(row.expected)
 
@@ -384,8 +401,10 @@ export function linePayload(row: LineRow, manual: boolean): LinePayload {
         lotManufactureDate: row.lotMfg,
         lotExpiryDate: row.lotExp,
         serials,
+        isReturn,
       })) {
-        const field: RowField | null = li.field === 'lot' ? 'lot' : li.field === 'serialNumbers' ? 'serials' : null
+        const field: RowField | null =
+          li.field === 'lot' ? 'lot' : li.field === 'lotExpiryDate' ? 'lotExp' : li.field === 'serialNumbers' ? 'serials' : null
         if (field) issues[field] = { key: `warehouse.lineRules.${li.code}`, params: li.params }
       }
     }
@@ -482,8 +501,13 @@ export function reconcileRows(
         ...r,
         asnLineId: line.asnLineId ?? null,
         lotNumber: line.lotNumber ?? null,
+        lotExpiry: line.expiryDate ?? null,
+        postedQty: line.postedQty ?? 0,
+        documentExpected: line.documentExpectedQty ?? null,
         serialCount: line.serialNumbers?.length ?? 0,
         allocatedToCrossDock: line.allocatedToCrossDock ?? 0,
+        // Lote 262: con documento lo esperado no se teclea y lo vuelve a repartir el servidor entre las hermanas: va el del servidor
+        ...(mode.manual || !r.original ? {} : { expected: qtyText(line.expectedQty) }),
         ...(targetKept || !r.original ? {} : { ...targetFromLine(line), original: { ...r.original, targetBinId: line.targetBinId ?? null } }),
       })
     } else {
@@ -515,7 +539,9 @@ export function rowErrorsFromProblem(problem: { title: string; errors: Record<st
             ? 'product'
             : k === 'targetbinid' || k === 'targetbincode' || k === 'cleartargetbin'
               ? 'target'
-              : k === 'lot' || k.startsWith('lot.')
+              : k === 'lot.expirydate'
+                ? 'lotExp'
+                : k === 'lot' || k.startsWith('lot.')
                 ? 'lot'
                 : k === 'serialnumbers'
                   ? 'serials'
@@ -543,16 +569,35 @@ export function missingTargets(rows: readonly LineRow[]): number {
   return rows.filter((r) => rowNeedsTarget(r) && r.targetBinId === null).length
 }
 
-export type ConfirmBlocker = 'confirmed' | 'noLines' | 'saving' | 'unsaved' | 'errors' | 'noTarget'
+/**
+ * Lote 262 (ReceiptRules.ValidateTracking al confirmar): ¿la fila guardada de un producto por lote recibe algo nuevo (más de lo
+ * asentado en tandas) sin lote o con un lote sin vencimiento? En una devolución solo cuenta la falta del lote (el servidor no
+ * revisa ahí el vencimiento al confirmar).
+ */
+export function rowMissingLot(row: LineRow, isReturn = false): boolean {
+  if (row.lineId === null || row.trackingTypeCode !== 'LOT') return false
+  const received = parseQtyText(row.received)
+  if (received === null || Number.isNaN(received) || received - row.postedQty <= 0) return false
+  if (!row.lotNumber) return true
+  return !isReturn && !row.lotExpiry
+}
+
+/** Lote 262: líneas por lote que no se pueden confirmar así ("Falta el lote o su vencimiento en {n} línea(s)…"). */
+export function missingLots(rows: readonly LineRow[], isReturn = false): number {
+  return rows.filter((r) => rowMissingLot(r, isReturn)).length
+}
+
+export type ConfirmBlocker = 'confirmed' | 'noLines' | 'saving' | 'unsaved' | 'errors' | 'lotMissing' | 'noTarget'
 
 /** Por qué no se puede confirmar todavía (null = se puede): confirmado, sin líneas guardadas, guardando, filas sin guardar
- *  o con error y, en un recibo directo (Lote 16), líneas sin posición destino. */
-export function confirmBlockers(rows: readonly LineRow[], isOpen: boolean, manual = true, direct = false): ConfirmBlocker | null {
+ *  o con error, líneas por lote sin lote o sin vencimiento (Lote 262) y, en un recibo directo (Lote 16), líneas sin posición destino. */
+export function confirmBlockers(rows: readonly LineRow[], isOpen: boolean, manual = true, direct = false, isReturn = false): ConfirmBlocker | null {
   if (!isOpen) return 'confirmed'
   if (rows.some((r) => r.saving)) return 'saving'
   if (rows.some((r) => isDirty(r, manual))) return 'unsaved'
   if (!rows.some((r) => r.lineId !== null)) return 'noLines'
   if (rows.some((r) => Object.keys(r.errors).length > 0)) return 'errors'
+  if (missingLots(rows, isReturn) > 0) return 'lotMissing'
   if (direct && missingTargets(rows) > 0) return 'noTarget'
   return null
 }

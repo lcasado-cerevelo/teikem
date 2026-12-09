@@ -6692,7 +6692,13 @@
       "pickTooManySerials": "Una línea admite como máximo 500 series.",
       "pickLinesRequired": "Indique al menos una línea a recolectar.",
       "pickTooManyLines": "La recolección admite como máximo 100 líneas.",
-      "singleOwner": "Una recolección solo puede tener productos de un mismo dueño."
+      "singleOwner": "Una recolección solo puede tener productos de un mismo dueño.",
+      "lotExpiryRequired": "El producto {sku} se controla por lote: indique la fecha de vencimiento del lote.",
+      "lotExpired": "Este lote ya venció hace {days} días: revise la fecha o aparte la mercancía.",
+      "lotExpiredOne": "Este lote venció ayer: revise la fecha o aparte la mercancía.",
+      "lotExpiresToday": "Este lote vence hoy: revise la fecha o aparte la mercancía.",
+      "lotExpiresSoon": "Este lote vence en {days} días.",
+      "lotExpiresSoonOne": "Este lote vence mañana."
     },
     "receipts": {
       "title": "Recibo",
@@ -6906,11 +6912,16 @@
           "saving": "Guardando líneas…",
           "unsaved": "Hay líneas sin guardar: salga del campo o pulse Enter para guardarlas.",
           "errors": "Corrija las líneas marcadas antes de confirmar.",
-          "noTarget": "Falta la posición destino en {n} línea(s)."
+          "noTarget": "Falta la posición destino en {n} línea(s).",
+          "lotMissing": "Falta el lote o su vencimiento en {n} línea(s) por lote."
         },
         "useSuggested": "Usar posiciones sugeridas",
         "suggestedApplied": "Se asignó posición a {n} línea(s); {m} sin sugerencia.",
-        "confirmBodyDirect": "Se confirma el recibo {number} completo: cada línea entra a su posición destino, sin tareas de acomodo. Ya no se podrá modificar."
+        "confirmBodyDirect": "Se confirma el recibo {number} completo: cada línea entra a su posición destino, sin tareas de acomodo. Ya no se podrá modificar.",
+        "removePartTitle": "Quitar la parte",
+        "removePartBody": "Se quita la parte {n} de {product}. Lo esperado de la línea del documento se vuelve a repartir entre las partes que quedan.",
+        "removePart": "Quitar la parte",
+        "partRemoved": "Parte quitada."
       },
       "originLong": {
         "PO": "Orden de compra",
@@ -6982,8 +6993,17 @@
         "targetSuggested": "Sugerida: {bin} · {reason}",
         "targetPlaceholder": "Elija dónde se guarda…",
         "overCapacity": "Excede el cupo de {bin}: caben {free}",
-        "split": "Repartir en varias posiciones",
-        "damage": "Unidades dañadas"
+        "split": "Repartir en varias posiciones o lotes",
+        "damage": "Unidades dañadas",
+        "removePart": "Quitar esta parte",
+        "partOf": "↳ parte {n}",
+        "groupParts": "Línea del documento en {n} partes",
+        "lotLabel": "Lote {lot}",
+        "expiresOn": "vence {date}",
+        "lotMissing": "Falta el lote: indíquelo con «Lote y series».",
+        "expiryMissing": "Falta el vencimiento del lote: indíquelo con «Lote y series».",
+        "expiryRequiredPh": "Vencimiento *",
+        "targetLabel": "Destino {bin}"
       },
       "header": {
         "newTitle": "Nuevo recibo",
@@ -7052,6 +7072,27 @@
           "finalDestinationRequired": "Indique a dónde va lo que sale (tirado, devuelto al proveedor, donado…)."
         },
         "finalDestination": "Destino final"
+      },
+      "split": {
+        "title": "Repartir {product}",
+        "intro": "Reparta {product} en varias partes, cada una con su cantidad, su posición destino y su lote. La parte 1 se queda en esta línea y las demás se agregan al recibo; se guarda todo junto o nada.",
+        "documentNote": "La línea del documento espera {qty} y ya está en {n} partes.",
+        "postedNote": "Esta línea ya tiene {n} confirmadas en tandas: la parte 1 conserva su lote y no baja de esa cantidad.",
+        "part": "Parte {n}",
+        "partStays": "se queda en esta línea",
+        "removePart": "Quitar la parte {n}",
+        "qty": "Cantidad",
+        "target": "Posición destino",
+        "targetHelp": "Vacía: la de la línea.",
+        "lotLocked": "No cambia: la línea tiene tandas confirmadas.",
+        "addPart": "Agregar parte",
+        "total": "Suma de las partes: {total}",
+        "expected": "esperado de la línea: {qty}",
+        "save": "Repartir",
+        "saved": "Línea repartida en {count} partes.",
+        "errors": {
+          "belowPosted": "La parte 1 no puede bajar de lo ya confirmado en tandas ({n})."
+        }
       }
     },
     "exitNotices": {
@@ -7189,7 +7230,8 @@
         "clientRequired": "Indique el cliente dueño de la mercancía del aviso de llegada.",
         "referenceMax": "La referencia admite como máximo 80 caracteres.",
         "expectedQtyPositive": "La cantidad esperada debe ser mayor que cero.",
-        "tooManyLines": "El aviso de llegada admite como máximo 200 líneas."
+        "tooManyLines": "El aviso de llegada admite como máximo 200 líneas.",
+        "expiryRequired": "Indique el vencimiento del lote."
       },
       "filters": {
         "status": "Estatus",
@@ -8123,11 +8165,7 @@
       "summary": "Repartido: {total} · quedan {left} sin repartir",
       "restAlert": "{bin} recibe solo {qty} (lo que quedaba), no {per}.",
       "closeAlert": "Cerrar aviso",
-      "capacityWarn": "Cupo para {free}: recibirá {qty}. Se puede confirmar igual.",
-      "receiptTitle": "Repartir {product} en varias posiciones",
-      "receiptIntro": "Se reparten las {qty} recibidas en esta línea. Lo que no quepa en posiciones llenas queda en una línea sin posición para elegirla en la rejilla.",
-      "receiptSaved": "Línea repartida en {count} línea(s).",
-      "receiptFailed": "Se hicieron {done} cambio(s) y falló uno: {message} Revise las líneas del recibo."
+      "capacityWarn": "Cupo para {free}: recibirá {qty}. Se puede confirmar igual."
     },
     "damage": {
       "title": "Daños",

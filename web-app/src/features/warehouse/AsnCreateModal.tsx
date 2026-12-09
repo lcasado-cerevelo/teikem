@@ -1,3 +1,5 @@
+// Lote 262: si la línea trae lote, el vencimiento es obligatorio (asterisco, `aria-invalid` y el mensaje exacto del servidor «Indique el
+// vencimiento del lote.», clave `lines[i].expiryDate`); el lote sigue siendo opcional. Vencido o a 30 días o menos: solo aviso.
 // Lote 157: el mismo formulario edita un aviso esperado (`PATCH /api/v1/asns/{id}`; el cliente no cambia). El lote y su vencimiento solo salen en las líneas de productos por lote.
 // Lote 13 — alta de un aviso de llegada (ASN) de un cliente 3PL (`POST /api/v1/asns`, warehouse.receive), extraído de la
 // lista de Recibo: Almacén, Cliente dueño (`ClientPickerInput`, buscador), Referencia (máx. 80) y Llegada esperada; las
@@ -11,6 +13,7 @@ import { useT } from '../../kernel/i18n'
 import { ClientPickerInput, DateInput, Field, Form, IconTrash, Modal, NumberInput, TextInput, toast } from '../../kernel/ui'
 import { useSaveAsn, type AsnDto } from './api'
 import { decimalsOf } from './lineRules'
+import { LotExpiryNotice } from './LotExpiryNotice'
 import { ProductPickerInput, WarehousePickerInput } from './pickers'
 import { preloadCost, priceDiffers, ProductPriceNote } from './ProductPriceNote'
 
@@ -69,6 +72,8 @@ export function AsnCreateModal({ onClose, asn }: { onClose: () => void; asn?: As
               ctx.addIssue({ code: 'custom', path: ['lines', i, 'expectedQty'], message: t('warehouse.asns.errors.expectedQtyPositive') })
             else if (decimalsOf(l.expectedQty) > 3) ctx.addIssue({ code: 'custom', path: ['lines', i, 'expectedQty'], message: t('warehouse.lineRules.qtyDecimals') })
             if (l.unitPrice != null && (l.unitPrice < 0 || decimalsOf(l.unitPrice) > 4)) ctx.addIssue({ code: 'custom', path: ['lines', i, 'unitPrice'], message: t('warehouse.asns.errors.unitPrice') })
+            // Lote 262 (ReceiptRules.AsnLotExpiryRequired): con lote, su vencimiento
+            if (l.isLot && l.lotNumber.trim() && !l.expiryDate) ctx.addIssue({ code: 'custom', path: ['lines', i, 'expiryDate'], message: t('warehouse.asns.errors.expiryRequired') })
           })
         }),
     [t],
@@ -201,9 +206,15 @@ export function AsnCreateModal({ onClose, asn }: { onClose: () => void; asn?: As
                   <Field name={`lines.${i}.lotNumber`} label={t('warehouse.asns.lines.lotOf', { n: i + 1 })} hideLabel>
                     <TextInput maxLength={60} placeholder={t('warehouse.asns.lines.lot')} />
                   </Field>
-                  <Field name={`lines.${i}.expiryDate`} label={t('warehouse.asns.lines.expiryOf', { n: i + 1 })} hideLabel>
-                    <DateInput />
+                  <Field
+                    name={`lines.${i}.expiryDate`}
+                    label={t('warehouse.asns.lines.expiryOf', { n: i + 1 })}
+                    hideLabel
+                    required={(watched?.[i]?.lotNumber ?? '').trim() !== ''}
+                  >
+                    <DateInput placeholder={(watched?.[i]?.lotNumber ?? '').trim() !== '' ? t('warehouse.receipts.lines.expiryRequiredPh') : undefined} />
                   </Field>
+                  <LotExpiryNotice expiry={watched?.[i]?.expiryDate} />
                 </div>
               ) : (
                 <span aria-hidden="true" />

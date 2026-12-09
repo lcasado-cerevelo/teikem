@@ -105,8 +105,8 @@ If the product appears on **several** document lines, the sibling joins the one 
 
 ### 4.5 In the warehouse app
 
-- When scanning a lot-tracked product, the app asks for the **lot and its expiration date** (both required); if the notice line already carries a lot and an expiration date, it proposes them.
-- The same document product can be left in **two bins** or in **two lots**: “Can't send it like this” no longer appears; the server creates the siblings when receiving.
+- When scanning a lot-tracked product, the app asks for the **lot and its expiration date** (both required: without them “Add”/“Next” stays off and it says what is missing); if the notice line already carries a lot and an expiration date, it proposes them (those of the first line of that product with something pending). Expired or 30 days or less away: only an orange warning.
+- The same document product can be left in **two bins** or in **two lots**: “Can't send it like this” no longer appears; the server creates the siblings when receiving. The split per bin of the direct receipt also works against the document; two lots are captured separately (scanning the product again). Details in [chapter 09](09-app-almacen.md).
 - The old warehouse app **is updated together with the server** (see `docs/lote262-decisiones.md`): an app that sends a lot without an expiration date would get the 400 in the queue.
 
 ## 5. Statuses and transitions
@@ -157,3 +157,46 @@ Picking, reservation and outbound already follow **FEFO** (what expires first go
 - It does not require a lot on **adjustments** nor in the Kardex (the inventory ledger still does not require a lot; a batch decision).
 - It does not split **serial**-tracked products.
 - It does not make the lot mandatory on the **arrival notice**: it only requires the expiration date when the notice carries a lot.
+
+## 10. On screen (web)
+
+**Warehouse → Receiving** screen, receipt record on the right (permission `warehouse.receive`, module `WMS_LOTSERIAL`).
+
+### 10.1 Lot and expiration date in the grid
+
+- When a **lot-tracked** product is picked on a new line, the lot and the expiration date are asked right there: both carry an asterisk (`Lot *`, `Expiration *`). Without the expiration date the line is not saved and the server's exact message appears below: “Product {sku} is lot-tracked: specify the lot's expiration date.”, with the date marked in red (`aria-invalid`). On a **return** receipt the screen does not require it (the server asks for it only if the lot is new).
+- In **Lot and serials** (tag icon of the row) the expiration date also carries an asterisk and the same message.
+- Each saved line shows its lot and expiration date under the product (“Lot A-1 · expires 12/29/2026”) and, on a receipt with putaway, its target bin (“Target P-01”).
+- Expired or **30 days or less** away: an amber warning (“This lot expires in 20 days.”) or a red one (“This lot expired 3 days ago: check the date or set the goods aside.”). It only warns: it does not prevent saving or confirming.
+- A lot-tracked line that received something **without a lot** or with a lot **without an expiration date** says “The lot is missing: enter it with “Lot and serials”.” (or “The lot's expiration date is missing…”) and **Confirm receipt** (and **Confirm batch**) stay off with the reason “The lot or its expiration date is missing on {n} lot-tracked line(s).”.
+
+![Receipt against a purchase order: the lot-tracked line received 60 without a lot; “The lot is missing” on the row and Confirm off with its reason](frontend/img/l262-web-falta-lote.png)
+
+### 10.2 Splitting a line
+
+The **Split across bins or lots** icon (grid) appears on every saved line of an **open** receipt, with or without a purchase order or notice, direct to bin or with putaway. It does not appear on serial-tracked products nor on lines with cross-dock. With something typed and not saved on the row, the icon stays off until it is saved.
+
+- The “Split {sku}” window brings two parts: **part 1** with what the line received (“stays on this line”) and **part 2** with what is missing for the expected quantity; both with the line's lot, expiration date and bin, so only what is needed is changed.
+- Each part: **Quantity \***, **Target bin** (empty = the line's) and, for lot-tracked products, **Lot \*** and **Expiry \*** (with the expired or 30-day warning). **Add part** adds another one (up to 20, and without going over 200 lines on the receipt); the ✕ of a part removes it (minimum two).
+- Below, “Sum of the parts: {total} · line expected: {n}”.
+- **Split** sends everything at once (`POST …/split`): either everything is saved or nothing is. A part's errors appear under its field (`parts[i].…`, the server's exact message); the rest (409 “The record was modified by another user…”, batches, cross-dock, 422 confirmed receipt) appear at the top of the window.
+- If the line already has units confirmed in **batches**, part 1 keeps its lot (it cannot be changed) and cannot go below what was already confirmed: “Part 1 cannot go below what was already confirmed in batches ({n}).”.
+
+![Split: part 1 with 60 of lot A (expires in 20 days: warning) and part 2 with 40 of lot B without an expiration date: the server's exact message under the date](frontend/img/l262-web-reparto-sin-vencimiento.png)
+
+![Split with both parts complete: the sum is 100, equal to the line's expected quantity](frontend/img/l262-web-reparto.png)
+
+### 10.3 Sibling lines grouped
+
+Receipt lines that share the same document line go together: first a **main row** (SKU, product, “Document line in {n} parts”, the **document's expected quantity**, the sum received and its variance) and below each sibling as **“↳ part n”** with its share of the expected quantity, its lot, its expiration date and its bin. Sorting by a column moves the whole group (the parts stay under their main row).
+
+- The **✕** (Remove this part) of a sibling removes it after confirming “Remove the part”; the expected quantity is split again among the remaining ones. The only line of a document line has no ✕ (capture 0).
+- At 360 px each line is a card and the parts are indented under the main card; nothing causes horizontal scrolling.
+
+![Grouped siblings: main row with 100 from the document and “↳ part 1” (lot A, P-01, 20-day warning) and “↳ part 2” (lot B, P-02)](frontend/img/l262-web-hermanas.png)
+
+![The same record at 360 px in dark theme: main card and the indented parts](frontend/img/l262-web-hermanas-movil.png)
+
+### 10.4 Arrival notice
+
+In **New arrival notice** (and when editing an expected one), a line of a lot-tracked product with a lot number asks for the expiration date (`Expiration *`); without it, “Enter the lot's expiration date.” under the date. The lot remains optional.

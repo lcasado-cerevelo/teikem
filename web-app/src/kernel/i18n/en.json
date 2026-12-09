@@ -6692,7 +6692,13 @@
       "pickTooManySerials": "A line allows at most 500 serials.",
       "pickLinesRequired": "Enter at least one line to pick.",
       "pickTooManyLines": "A pick batch allows at most 100 lines.",
-      "singleOwner": "A pick batch can only contain products of a single owner."
+      "singleOwner": "A pick batch can only contain products of a single owner.",
+      "lotExpiryRequired": "Product {sku} is lot-tracked: specify the lot's expiration date.",
+      "lotExpired": "This lot expired {days} days ago: check the date or set the goods aside.",
+      "lotExpiredOne": "This lot expired yesterday: check the date or set the goods aside.",
+      "lotExpiresToday": "This lot expires today: check the date or set the goods aside.",
+      "lotExpiresSoon": "This lot expires in {days} days.",
+      "lotExpiresSoonOne": "This lot expires tomorrow."
     },
     "receipts": {
       "title": "Receiving",
@@ -6906,11 +6912,16 @@
           "saving": "Saving lines…",
           "unsaved": "Some lines are not saved: leave the field or press Enter to save them.",
           "errors": "Fix the marked lines before confirming.",
-          "noTarget": "The target bin is missing on {n} line(s)."
+          "noTarget": "The target bin is missing on {n} line(s).",
+          "lotMissing": "The lot or its expiration date is missing on {n} lot-tracked line(s)."
         },
         "useSuggested": "Use suggested bins",
         "suggestedApplied": "A bin was assigned to {n} line(s); {m} without a suggestion.",
-        "confirmBodyDirect": "Receipt {number} is confirmed in full: each line goes to its target bin, with no put-away tasks. It can no longer be changed."
+        "confirmBodyDirect": "Receipt {number} is confirmed in full: each line goes to its target bin, with no put-away tasks. It can no longer be changed.",
+        "removePartTitle": "Remove the part",
+        "removePartBody": "Part {n} of {product} is removed. The expected quantity of the document line is split again among the remaining parts.",
+        "removePart": "Remove the part",
+        "partRemoved": "Part removed."
       },
       "originLong": {
         "PO": "Purchase order",
@@ -6982,8 +6993,17 @@
         "targetSuggested": "Suggested: {bin} · {reason}",
         "targetPlaceholder": "Choose where it is stored…",
         "overCapacity": "Exceeds the capacity of {bin}: {free} fit",
-        "split": "Split across several bins",
-        "damage": "Damaged units"
+        "split": "Split across bins or lots",
+        "damage": "Damaged units",
+        "removePart": "Remove this part",
+        "partOf": "↳ part {n}",
+        "groupParts": "Document line in {n} parts",
+        "lotLabel": "Lot {lot}",
+        "expiresOn": "expires {date}",
+        "lotMissing": "The lot is missing: enter it with “Lot and serials”.",
+        "expiryMissing": "The lot's expiration date is missing: enter it with “Lot and serials”.",
+        "expiryRequiredPh": "Expiration *",
+        "targetLabel": "Target {bin}"
       },
       "header": {
         "newTitle": "New receipt",
@@ -7052,6 +7072,27 @@
           "finalDestinationRequired": "Say where the goods that leave go (thrown away, returned to supplier, donated…)."
         },
         "finalDestination": "Final destination"
+      },
+      "split": {
+        "title": "Split {product}",
+        "intro": "Split {product} into several parts, each with its quantity, target bin and lot. Part 1 stays on this line and the others are added to the receipt; everything is saved together or nothing is.",
+        "documentNote": "The document line expects {qty} and is already in {n} parts.",
+        "postedNote": "This line already has {n} confirmed in batches: part 1 keeps its lot and cannot go below that quantity.",
+        "part": "Part {n}",
+        "partStays": "stays on this line",
+        "removePart": "Remove part {n}",
+        "qty": "Quantity",
+        "target": "Target bin",
+        "targetHelp": "Empty: the line's bin.",
+        "lotLocked": "Cannot change: the line has confirmed batches.",
+        "addPart": "Add part",
+        "total": "Sum of the parts: {total}",
+        "expected": "line expected: {qty}",
+        "save": "Split",
+        "saved": "Line split into {count} parts.",
+        "errors": {
+          "belowPosted": "Part 1 cannot go below what was already confirmed in batches ({n})."
+        }
       }
     },
     "exitNotices": {
@@ -7189,7 +7230,8 @@
         "clientRequired": "Enter the client that owns the goods of the notice.",
         "referenceMax": "The reference allows at most 80 characters.",
         "expectedQtyPositive": "The expected quantity must be greater than zero.",
-        "tooManyLines": "An advance shipping notice allows at most 200 lines."
+        "tooManyLines": "An advance shipping notice allows at most 200 lines.",
+        "expiryRequired": "Enter the lot's expiration date."
       },
       "filters": {
         "status": "Status",
@@ -8123,11 +8165,7 @@
       "summary": "Split: {total} · {left} not split yet",
       "restAlert": "{bin} gets only {qty} (what was left), not {per}.",
       "closeAlert": "Close alert",
-      "capacityWarn": "Room for {free}: it will receive {qty}. You can confirm anyway.",
-      "receiptTitle": "Split {product} across several bins",
-      "receiptIntro": "The {qty} received on this line are split. Whatever does not fit in full bins stays in a line without a bin, to pick one in the grid.",
-      "receiptSaved": "Line split into {count} line(s).",
-      "receiptFailed": "{done} change(s) were made and one failed: {message} Check the receipt lines."
+      "capacityWarn": "Room for {free}: it will receive {qty}. You can confirm anyway."
     },
     "damage": {
       "title": "Damage",

@@ -5,6 +5,8 @@
 // solo para productos LOT o SERIAL. Validación en el cliente con `receiptLineIssues` (mensajes exactos del manual 06); el
 // error `line` del servidor (sin campo) va bajo el campo que lo causa.
 // Lote 16: en un recibo directo a posición no se pide la posición de recepción (la línea entra a su posición destino).
+// Lote 262: en un producto por lote el vencimiento es obligatorio (asterisco y mensaje exacto de ReceiptRules.LotExpiryRequired;
+// en una devolución no, lo decide el servidor) y se avisa, sin bloquear, si ya venció o vence en 30 días o menos.
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useMemo } from 'react'
 import { useForm, useWatch } from 'react-hook-form'
@@ -13,7 +15,8 @@ import type { components } from '../../kernel/api/schema'
 import { useLang, useT } from '../../kernel/i18n'
 import { DateInput, Field, Form, Modal, TextArea, TextInput, toast } from '../../kernel/ui'
 import { productLabel, useSaveReceiptLine, type ReceiptDetailDto } from './api'
-import { formatNumber, parseSerials, receiptLineIssues, remapProblemFields } from './lineRules'
+import { formatNumber, lotExpiryRequired, parseSerials, receiptLineIssues, remapProblemFields } from './lineRules'
+import { LotExpiryNotice } from './LotExpiryNotice'
 import { BinPickerInput } from './pickers'
 import { isDirectMode, RECEIVING_ZONE_TYPES } from './receivingMode'
 
@@ -47,6 +50,8 @@ export function ReceiptLineCaptureModal({ receipt, line, onClose, onSaved }: Rec
   const tracking = line.trackingTypeCode ?? 'NONE'
   const sku = line.sku ?? ''
   const direct = isDirectMode(header.receivingModeCode)
+  const isReturn = header.typeCode === 'RETURN'
+  const expiryRequired = lotExpiryRequired(tracking, isReturn)
 
   const schema = useMemo(
     () =>
@@ -68,13 +73,14 @@ export function ReceiptLineCaptureModal({ receipt, line, onClose, onSaved }: Rec
             lotManufactureDate: v.lotManufactureDate,
             lotExpiryDate: v.lotExpiryDate,
             serials,
+            isReturn,
           })
           for (const issue of issues) {
             const path = issue.field === 'receivedQty' ? 'serialNumbers' : issue.field
             ctx.addIssue({ code: 'custom', path: [path], message: t(`warehouse.lineRules.${issue.code}`, issue.params) })
           }
         }),
-    [t, sku, tracking, line.receivedQty],
+    [t, sku, tracking, line.receivedQty, isReturn],
   )
   const form = useForm({
     resolver: zodResolver(schema),
@@ -87,6 +93,7 @@ export function ReceiptLineCaptureModal({ receipt, line, onClose, onSaved }: Rec
     },
   })
   const serialText = useWatch({ control: form.control, name: 'serialNumbers' })
+  const expiryText = useWatch({ control: form.control, name: 'lotExpiryDate' })
   const formId = `receipt-line-capture-${line.id ?? 0}`
 
   return (
@@ -132,6 +139,9 @@ export function ReceiptLineCaptureModal({ receipt, line, onClose, onSaved }: Rec
           } catch (err) {
             throw remapProblemFields(err, (k) => {
               if (k === 'line') return captureFieldFor(tracking)
+              // Lote 262: «indique la fecha de vencimiento del lote» llega en `lot` o `line.lot`
+              if (/^line\.lot(\.number)?$/i.test(k)) return 'lot'
+              if (/^(line\.)?lot\.expiryDate$/i.test(k)) return 'lotExpiryDate'
               if (k === 'receivedQty') return 'serialNumbers'
               return null
             })
@@ -153,10 +163,11 @@ export function ReceiptLineCaptureModal({ receipt, line, onClose, onSaved }: Rec
           <Field name="lotManufactureDate" label={t('warehouse.receipts.fields.manufactureDate')}>
             <DateInput />
           </Field>
-          <Field name="lotExpiryDate" label={t('warehouse.receipts.fields.expiryDate')}>
+          <Field name="lotExpiryDate" label={t('warehouse.receipts.fields.expiryDate')} required={expiryRequired}>
             <DateInput />
           </Field>
         </div>
+        <LotExpiryNotice expiry={expiryText} />
         {tracking === 'SERIAL' && (
           <Field
             name="serialNumbers"

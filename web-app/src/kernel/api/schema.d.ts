@@ -33760,6 +33760,52 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/receipts/{publicId}/lines/{lineId}/split": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    publicId: string;
+                    lineId: number;
+                };
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["ReceiptLineSplitRequest"];
+                    "text/json": components["schemas"]["ReceiptLineSplitRequest"];
+                    "application/*+json": components["schemas"]["ReceiptLineSplitRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ReceiptDetailDto"];
+                        "application/json": components["schemas"]["ReceiptDetailDto"];
+                        "text/json": components["schemas"]["ReceiptDetailDto"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/receipts/{publicId}/confirm": {
         parameters: {
             query?: never;
@@ -38727,6 +38773,9 @@ export interface paths {
                     routeId?: number;
                     sellerUserId?: number;
                     chainPublicId?: string[];
+                    zoneGroupIds?: number[];
+                    zoneIds?: number[];
+                    noZone?: boolean;
                 };
                 header?: never;
                 path?: never;
@@ -50225,6 +50274,12 @@ export interface components {
             assigned?: number;
             /** Format: int32 */
             unresolved?: number;
+            /** Format: int32 */
+            salesOrdersExamined?: number;
+            /** Format: int32 */
+            salesOrdersAssigned?: number;
+            /** Format: int32 */
+            salesOrdersUnresolved?: number;
         };
         AssignableCompanyDto: {
             /** Format: int32 */
@@ -51101,6 +51156,9 @@ export interface components {
             chainIsActive?: boolean;
             noticeLang?: string | null;
             overdueGuard?: string | null;
+            forcedDispatchZoneCode?: string | null;
+            forcedDispatchZoneName?: string | null;
+            forcedDispatchZoneIsActive?: boolean;
         };
         ClientDocumentDto: {
             /** Format: uuid */
@@ -51365,6 +51423,8 @@ export interface components {
             requireOrderSignature?: boolean | null;
             noticeLang?: string | null;
             overdueGuard?: string | null;
+            forcedDispatchZoneCode?: string | null;
+            clearForcedDispatchZone?: boolean | null;
         };
         ClientReceivableDto: {
             /** Format: uuid */
@@ -60135,6 +60195,10 @@ export interface components {
             costSource?: string | null;
             /** Format: double */
             postedQty?: number;
+            /** Format: double */
+            documentExpectedQty?: number | null;
+            /** Format: int32 */
+            splitCount?: number;
         };
         ReceiptLineRequest: {
             /** Format: uuid */
@@ -60159,6 +60223,20 @@ export interface components {
             damageBinCode?: string | null;
             damageDiscard?: boolean | null;
             damageFinalDestination?: string | null;
+        };
+        ReceiptLineSplitPart: {
+            /** Format: double */
+            receivedQty?: number | null;
+            lot?: components["schemas"]["LotInput"];
+            /** Format: int32 */
+            targetBinId?: number | null;
+            targetBinCode?: string | null;
+            /** Format: int32 */
+            stagingBinId?: number | null;
+        };
+        ReceiptLineSplitRequest: {
+            parts?: components["schemas"]["ReceiptLineSplitPart"][] | null;
+            rowVersion?: string | null;
         };
         ReceiptLineUpdateRequest: {
             /** Format: double */
@@ -62463,6 +62541,15 @@ export interface components {
             overdue?: components["schemas"]["SalesOverdueDto"];
             awaitingAuthorization?: boolean;
             authorization?: components["schemas"]["SalesOrderAuthStateDto"];
+            dispatchZoneCode?: string | null;
+            dispatchZoneName?: string | null;
+            zoneGroupCode?: string | null;
+            zoneGroupCutoffTime?: string | null;
+            dispatchZoneForced?: boolean;
+            /** Format: date */
+            dispatchDate?: string | null;
+            dispatchDay?: string | null;
+            afterCutoff?: boolean;
         };
         SalesOrderEditOptionsDto: {
             /** Format: uuid */
@@ -62646,6 +62733,12 @@ export interface components {
             hasPendingChange?: boolean;
             awaitingAuthorization?: boolean;
             paymentLoosened?: boolean;
+            dispatchZoneCode?: string | null;
+            zoneGroupCode?: string | null;
+            /** Format: date */
+            dispatchDate?: string | null;
+            dispatchDay?: string | null;
+            afterCutoff?: boolean;
         };
         SalesOrderListItemDtoPagedResult: {
             items?: components["schemas"]["SalesOrderListItemDto"][] | null;
@@ -64312,6 +64405,8 @@ export interface components {
             purchaseOrderLineId?: number | null;
             /** Format: double */
             postedQty?: number;
+            /** Format: date */
+            expiryDate?: string | null;
         };
         SyncBalanceDto: {
             /** Format: int32 */
@@ -65287,6 +65382,7 @@ export interface components {
             authRequestExpiryHours?: number;
             salesSubmitReauthMode?: string | null;
             trustedNetworkEnabled?: boolean;
+            salesDispatchMode?: string | null;
         };
         TenantSettingsUpdateRequest: {
             name?: string | null;
@@ -65367,6 +65463,7 @@ export interface components {
             /** Format: int32 */
             authRequestExpiryHours?: number | null;
             salesSubmitReauthMode?: string | null;
+            salesDispatchMode?: string | null;
         };
         TenantSummaryDto: {
             /** Format: int32 */
@@ -66593,6 +66690,7 @@ export interface components {
             /** Format: int32 */
             zoneCount?: number;
             isActive?: boolean;
+            cutoffTime?: string | null;
         };
         ZoneGroupRequest: {
             code?: string | null;
@@ -66602,6 +66700,8 @@ export interface components {
             /** Format: uuid */
             defaultDriverPublicId?: string | null;
             clearDefaultDriver?: boolean;
+            cutoffTime?: string | null;
+            clearCutoff?: boolean;
         };
         ZoneReassignRequest: {
             /** Format: date */

@@ -74,11 +74,27 @@ export interface ReceiptLineInput {
   lotManufactureDate?: string
   lotExpiryDate?: string
   serials: readonly string[]
+  /** Lote 262: el lote ya guardado (el mismo número) tiene vencimiento: no hace falta volver a escribirlo. */
+  lotHasExpiry?: boolean
+  /** Lote 262: recibo de devolución (RETURN): el vencimiento solo se exige si el lote es nuevo, y eso lo sabe el servidor. */
+  isReturn?: boolean
+}
+
+/** Lote 262 (ReceiptRules.ExpiryWarningDays): días hacia adelante en que un vencimiento ya se avisa (solo aviso, no bloquea). */
+export const EXPIRY_WARNING_DAYS = 30
+
+/**
+ * Lote 262: ¿el recibo exige el vencimiento de este lote? (ReceiptRules.ExpiryRequired). Solo en productos por lote; en una
+ * devolución no se exige en la pantalla (el servidor lo pide solo si el lote nace ahí, y la pantalla no sabe si ya existe).
+ */
+export function lotExpiryRequired(trackingTypeCode: TrackingCode | null | undefined, isReturn = false): boolean {
+  return trackingTypeCode === 'LOT' && !isReturn
 }
 
 /**
  * Validaciones de una línea de recibo (captura y alta). Como al confirmar: en SERIAL la cantidad debe ser entera e igual al
- * número de series; en LOT se exige el lote si se recibió algo; NONE no admite lote ni series.
+ * número de series; en LOT se exige el lote si se recibió algo y, desde el Lote 262, el vencimiento de todo lote capturado
+ * (`lotExpiryDate`, mensaje exacto de `ReceiptRules.LotExpiryRequired`); NONE no admite lote ni series.
  */
 export function receiptLineIssues(line: ReceiptLineInput): LineIssue[] {
   const issues: LineIssue[] = []
@@ -104,6 +120,8 @@ export function receiptLineIssues(line: ReceiptLineInput): LineIssue[] {
     case 'LOT':
       if (line.serials.length > 0) issues.push({ field: 'serialNumbers', code: 'serialsNotAllowed', params: { sku } })
       if (!lot && hasQty && (qty ?? 0) > 0) issues.push({ field: 'lot', code: 'lotRequired', params: { sku } })
+      if (lot && !line.lotExpiryDate && !line.lotHasExpiry && lotExpiryRequired('LOT', line.isReturn))
+        issues.push({ field: 'lotExpiryDate', code: 'lotExpiryRequired', params: { sku } })
       break
     case 'SERIAL':
       if (hasQty && !Number.isInteger(qty)) issues.push({ field: 'receivedQty', code: 'serialInteger', params: { sku } })
@@ -118,6 +136,35 @@ export function receiptLineIssues(line: ReceiptLineInput): LineIssue[] {
       break
   }
   return firstPerField(issues)
+}
+
+/** Lote 262: aviso de un vencimiento (clave bajo `warehouse.lineRules` y sus parámetros). */
+export interface ExpiryWarning {
+  code: 'lotExpired' | 'lotExpiredOne' | 'lotExpiresToday' | 'lotExpiresSoon' | 'lotExpiresSoonOne'
+  days: number
+}
+
+/** Días de `from` a `to` (fechas 'YYYY-MM-DD', sin zona: cuenta días de calendario); null si alguna no es fecha. */
+export function daysBetween(from: string, to: string): number | null {
+  const a = /^(\d{4})-(\d{2})-(\d{2})/.exec(from)
+  const b = /^(\d{4})-(\d{2})-(\d{2})/.exec(to)
+  if (!a || !b) return null
+  const ta = Date.UTC(Number(a[1]), Number(a[2]) - 1, Number(a[3]))
+  const tb = Date.UTC(Number(b[1]), Number(b[2]) - 1, Number(b[3]))
+  return Math.round((tb - ta) / 86_400_000)
+}
+
+/**
+ * Lote 262 (ReceiptRules.ExpiresSoon): vencimiento ya pasado o a 30 días o menos de `today` (el día de la compañía) → aviso; si no,
+ * null. Solo avisa: nunca bloquea la captura ni la confirmación.
+ */
+export function lotExpiryWarning(expiry: string | null | undefined, today: string): ExpiryWarning | null {
+  if (!expiry) return null
+  const days = daysBetween(today, expiry)
+  if (days === null || days > EXPIRY_WARNING_DAYS) return null
+  if (days < 0) return { code: days === -1 ? 'lotExpiredOne' : 'lotExpired', days: -days }
+  if (days === 0) return { code: 'lotExpiresToday', days: 0 }
+  return { code: days === 1 ? 'lotExpiresSoonOne' : 'lotExpiresSoon', days }
 }
 
 function serialListIssue(serials: readonly string[], field: string, dupCode: string, longCode: string, manyCode: string): LineIssue | null {
