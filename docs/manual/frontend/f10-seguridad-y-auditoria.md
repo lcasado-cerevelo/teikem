@@ -78,7 +78,7 @@ también están en Mi cuenta → Sesiones).
 
 ### 2.2 Política de MFA de la compañía
 
-Los cuatro valores de seguridad de la compañía (`GET`/`PUT /api/v1/tenant/settings`, solo lo que cambió):
+Los valores de seguridad de la compañía (`GET`/`PUT /api/v1/tenant/settings`, solo lo que cambió):
 
 | Campo | Qué hace | Valores |
 |---|---|---|
@@ -86,6 +86,7 @@ Los cuatro valores de seguridad de la compañía (`GET`/`PUT /api/v1/tenant/sett
 | **Ventana de reautenticación (AAL2)** | las acciones sensibles piden la contraseña de nuevo si la última verificación es más vieja | 15, 30 o 60 minutos (si el valor guardado es otro, también aparece) |
 | **Duración de la sesión (horas)** | cuánto dura una sesión sin volver a pedir la contraseña; se renueva mientras se use. **Se escribe en horas y admite decimales** (2026-10-12): `0.25` = 15 minutos, `0.5` = 30 minutos, `24` = 1 día | 0.02 (1 minuto) a 8760 (365 días) |
 | **Duración de la sesión del aparato (horas)** | lo mismo para los aparatos de almacén (aparato + PIN), también en horas con decimales | 0.02 a 8760 |
+| **Confirmación del envío del pedido** (Lote 261, `salesSubmitReauthMode`) | qué se pide al vendedor en «Enviar pedido» de una orden de venta: **Siempre contraseña y MFA** (`ALWAYS`, por omisión, como hasta ahora); **Una vez por ventana** (`WINDOW`: el primer envío pide contraseña y MFA y los siguientes, dentro de la ventana de reautenticación de arriba, no piden nada); **Desde la red preferida, solo la contraseña** (`TRUSTED_NETWORK`: desde una IP de §2.3 no se pide el código; fuera de ella, como siempre). Si la red preferida está apagada en el servidor (`trustedNetworkEnabled = false`), `TRUSTED_NETWORK` se guarda pero se comporta como `ALWAYS` y la pantalla lo avisa. Detalle en [18 §30](../18-ordenes-de-venta.md#30-confirmar-el-envío-del-pedido-siempre-con-la-ventana-de-la-sesión-o-desde-la-red-preferida-lote-261) | `ALWAYS`, `WINDOW` o `TRUSTED_NETWORK` |
 
 - **Guardar política** / **Descartar** (solo con cambios; "Hay cambios sin guardar."). Al guardar: aviso "Política guardada".
 - La duración nueva vale para las sesiones que se abran o renueven desde ese momento; las abiertas siguen con la que tenían.
@@ -96,6 +97,7 @@ Los cuatro valores de seguridad de la compañía (`GET`/`PUT /api/v1/tenant/sett
 |---|---|---|---|
 | Duración de la sesión / del aparato | de 1 minuto a 365 días (en horas: 0.02 a 8760) | "Entre 0.02 horas (1 minuto) y 8760 horas (365 días)." (pantalla) / "La duración debe estar entre 1 minuto y 365 días (8760 horas)." (servidor) | Pantalla (bajo el campo, no se manda) y servidor, 400 bajo el campo |
 | Ventana de reautenticación | 15, 30 o 60 minutos | "La ventana de reautenticación debe ser de 15, 30 o 60 minutos." | Servidor, 400 bajo el campo (la pantalla solo ofrece esos valores, más el guardado si era otro) |
+| Confirmación del envío del pedido | `ALWAYS`, `WINDOW` o `TRUSTED_NETWORK` | "El modo de confirmación del envío debe ser ALWAYS, WINDOW o TRUSTED_NETWORK." | Servidor, 400 en `salesSubmitReauthMode` (la pantalla solo ofrece esos tres) |
 
 ### 2.3 IPs preferidas (red de confianza)
 
@@ -106,6 +108,7 @@ Debajo de la política de MFA hay un panel **IPs preferidas (red de confianza)**
 - Las acciones sensibles (permisos, roles, contraseñas temporales, módulos…) **siguen pidiendo el código** (reautenticación reciente): una sesión que entró sin código no las pasa.
 - **Nunca se salta** para: administradores de plataforma, personas con la marca individual «siempre MFA» y personas que **todavía no inscribieron** su MFA (primero lo inscriben; la IP salta el código, no la inscripción).
 - **Recuperar la contraseña por correo siempre pide el código** a quien tiene su MFA inscrito, aunque esté en la red preferida.
+- **Enviar un pedido de venta (Lote 261)**: solo si la compañía escogió «Desde la red preferida, solo la contraseña» (`TRUSTED_NETWORK`, §2.2), desde esta red el envío pide la contraseña sin el código, con las mismas exclusiones de arriba; ese envío no cuenta como verificación reciente.
 - Toda persona y equipo que salga por esa IP entra sin código (cable, Wi-Fi, visitas si comparten la salida). Cargue **solo la red interna**; si hay una red de invitados, debe salir por otra IP.
 - La función está **apagada por defecto en el servidor** (`Auth:TrustedNetworks:Enabled`). Apagada, la lista se puede preparar pero no se salta el código, y el panel lo avisa.
 

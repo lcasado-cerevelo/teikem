@@ -25,6 +25,8 @@ public sealed class SalesOrderOwnedEntityResolver(TeikemDbContext db) : IOwnedEn
 ///   aprobación). PASSWORD = la contraseña (y el código MFA si lo tiene) con el mismo bloqueo por cuenta que /auth/reauth; BIOMETRIC = la app ya validó la huella o el rostro y
 ///   el servidor exige que la sesión traiga una verificación reciente (AAL2) dentro de la ventana de la compañía: la huella nunca se salta el MFA. Queda en
 ///   SalesOrder.SubmittedWithAuth y en la bitácora de seguridad (REAUTH, stage = sales_submit, con la sesión: quién, cuándo y desde qué sesión o teléfono).
+/// - <b>Lote 261</b>: el modo de la compañía (Tenant.SalesSubmitReauthMode) decide si los envíos siguientes se confirman con la verificación de la sesión (WINDOW, SESSION) o si
+///   desde la red de confianza basta la contraseña (TRUSTED_NETWORK); GET /sales-orders/submit-auth le dice a la web y a la app qué pedir.
 /// </summary>
 public sealed class SalesDraftService(TeikemDbContext db, ITenantContext tenant, SalesOrderService sales, StoredFileService files, AuthService auth, ISecurityEventWriter security)
 {
@@ -69,6 +71,9 @@ public sealed class SalesDraftService(TeikemDbContext db, ITenantContext tenant,
     /// «Enviar pedido»: valida la orden (borrador, con productos, con a dónde entregar si es entrega, con la firma que exige el cliente), reautentica al vendedor y la solicita.
     /// 400 sin forma de reautenticación, sin contraseña, con contraseña o código MFA incorrectos (el intento cuenta para el bloqueo de la cuenta); 403 aal2_required si BIOMETRIC
     /// llega sin una verificación reciente; luego lo de solicitar (409 faltante, 422 crédito, etc.).
+    /// Lote 261 — según el modo de la compañía (Tenant.SalesSubmitReauthMode, SalesSubmitReauthRules.Decide): ALWAYS como siempre; WINDOW acepta además SESSION (sin pedir nada)
+    /// mientras la sesión tenga una verificación reciente (si no, 403 aal2_required); TRUSTED_NETWORK desde la red de confianza pide con PASSWORD solo la contraseña (sin el código
+    /// MFA y sin renovar la verificación de la sesión). SESSION con otro modo = 400 en authMethod.
     /// </summary>
     public async Task<SalesOrderDto> SubmitAsync(Guid publicId, SalesOrderSubmitRequest? req, long sessionId, CancellationToken ct)
     {
@@ -77,6 +82,9 @@ public sealed class SalesDraftService(TeikemDbContext db, ITenantContext tenant,
         if (error is not null) throw new ValidationException("authMethod", error);
         if (method is null) throw new ValidationException("authMethod", SalesDraftStepRules.SubmitAuthRequired);
         var userId = T.RequireUserId();
+        var policy = await PolicyAsync(ct);
+        if (method == SalesSubmitAuth.Session && policy.Mode != SalesSubmitReauthModes.Window)
+            throw new ValidationException("authMethod", SalesSubmitReauthRules.SessionNotAllowed);
 
         // la orden primero: no se gasta un intento de contraseña en un pedido que no se puede enviar
         var order = await db.Set<SalesOrder>().AsNoTracking().Where(o => o.PublicId == publicId)
@@ -89,13 +97,75 @@ public sealed class SalesDraftService(TeikemDbContext db, ITenantContext tenant,
         if (SalesOrderExtraRules.MissingRequiredSignature(requiresSignature, order.AuthorizedByName, order.SignatureFileId))
             throw new ValidationException("signature", SalesOrderExtraRules.SignatureRequired);
 
-        if (method == SalesSubmitAuth.Password) await VerifyPasswordAsync(sessionId, req, ct);
-        else await EnsureRecentAuthAsync(ct);
+        // Lote 261: la red de confianza solo cuenta con PASSWORD en TRUSTED_NETWORK (la misma elegibilidad que el inicio de sesión; trae MFA confirmado)
+        var trusted = method == SalesSubmitAuth.Password && policy.Mode == SalesSubmitReauthModes.TrustedNetwork
+            ? await auth.SalesSubmitTrustedNetworkAsync(sessionId, ct)
+            : null;
+        var sessionVerified = method != SalesSubmitAuth.Password
+            && SalesDraftStepRules.RecentAuth(await SessionVerifiedAtAsync(sessionId, userId, ct), policy.Window, DateTime.UtcNow);
+        switch (SalesSubmitReauthRules.Decide(policy.Mode, method, sessionVerified, hasConfirmedMfa: trusted is not null, trustedNetworkMatch: trusted is not null))
+        {
+            case SalesSubmitAuthOutcome.PasswordAndMfa: await VerifyPasswordAsync(sessionId, req, ct); break;
+            case SalesSubmitAuthOutcome.PasswordOnly: await VerifyPasswordOnlyAsync(req, ct); break;
+            case SalesSubmitAuthOutcome.SessionNotAllowed: throw new ValidationException("authMethod", SalesSubmitReauthRules.SessionNotAllowed);
+            case SalesSubmitAuthOutcome.StepUpRequired: throw new StepUpRequiredException();
+            case SalesSubmitAuthOutcome.Accepted: break;
+        }
 
         var result = await sales.RequestAsync(publicId, new SalesOrderRequestRequest(req.AllowBackorder, req.OverrideCredit, req.Comment, req.OverrideOverdue), ct, method);
-        await security.WriteAsync(SecurityEventTypes.Reauth, SecurityOutcomes.Success, userId, tenant.TenantId,
-            new { stage = "sales_submit", method, salesOrder = publicId, number = result.Number, session = sessionId }, ct);
+        // la bitácora de seguridad: quién, con qué método y modo, desde qué sesión (la IP va en su propia columna del evento); si se saltó el MFA, por qué y con qué entrada
+        var detail = new Dictionary<string, object?>
+        {
+            ["stage"] = "sales_submit", ["method"] = method, ["mode"] = policy.Mode, ["salesOrder"] = publicId, ["number"] = result.Number, ["session"] = sessionId,
+        };
+        if (trusted is not null)
+        {
+            detail["mfaSkipped"] = "trusted_network";
+            detail["network"] = trusted.Name;
+            detail["cidr"] = trusted.Cidr;
+        }
+        await security.WriteAsync(SecurityEventTypes.Reauth, SecurityOutcomes.Success, userId, tenant.TenantId, detail, ct);
         return result;
+    }
+
+    /// <summary>
+    /// Lote 261 — qué pedir para confirmar el próximo envío de ESTA sesión, desde la IP de ESTA petición (GET /sales-orders/submit-auth): el modo y la ventana de la compañía,
+    /// si la sesión tiene una verificación reciente y hasta cuándo, y si hacen falta la contraseña y el código MFA (SalesSubmitReauthRules.Plan).
+    /// </summary>
+    public async Task<SalesSubmitAuthDto> GetSubmitAuthAsync(long sessionId, CancellationToken ct)
+    {
+        var userId = T.RequireUserId();
+        var policy = await PolicyAsync(ct);
+        var verifiedAt = await SessionVerifiedAtAsync(sessionId, userId, ct);
+        var verified = SalesDraftStepRules.RecentAuth(verifiedAt, policy.Window, DateTime.UtcNow);
+        var hasMfa = await auth.HasConfirmedMfaAsync(userId, ct);
+        var trusted = policy.Mode == SalesSubmitReauthModes.TrustedNetwork && await auth.SalesSubmitTrustedNetworkAsync(sessionId, ct) is not null;
+        var plan = SalesSubmitReauthRules.Plan(policy.Mode, verified, hasMfa, trusted);
+        return new SalesSubmitAuthDto(policy.Mode, policy.Window <= 0 ? 30 : policy.Window, verified, verified ? SalesSubmitReauthRules.VerifiedUntil(verifiedAt, policy.Window) : null,
+            plan.RequiresPassword, plan.RequiresMfaCode, plan.TrustedNetworkSkipsMfa, plan.BiometricAllowed, plan.SessionAllowed, auth.TrustedNetworkFeatureEnabled);
+    }
+
+    /// <summary>El modo de confirmación del envío y la ventana de reautenticación de la compañía activa (ALWAYS y 30 si no hay compañía).</summary>
+    private async Task<(string Mode, int Window)> PolicyAsync(CancellationToken ct)
+    {
+        if (tenant.TenantId is not int tid) return (SalesSubmitReauthModes.Always, 30);
+        var row = await db.Tenants.AsNoTracking().IgnoreQueryFilters().Where(t => t.TenantId == tid)
+            .Select(t => new { t.SalesSubmitReauthMode, t.Aal2WindowMinutes }).FirstOrDefaultAsync(ct);
+        return row is null ? (SalesSubmitReauthModes.Always, 30) : (SalesSubmitReauthRules.Normalize(row.SalesSubmitReauthMode), row.Aal2WindowMinutes);
+    }
+
+    /// <summary>
+    /// La verificación AAL2 más reciente de la sesión: la del token (claim aal2) o la guardada en la sesión (RefreshToken.Aal2VerifiedAtUtc), que el envío con contraseña
+    /// renueva sin que el cliente tenga que cambiar de token. Solo la sesión viva de la propia persona en esta compañía.
+    /// </summary>
+    private async Task<DateTime?> SessionVerifiedAtAsync(long sessionId, int userId, CancellationToken ct)
+    {
+        DateTime? stored = null;
+        if (sessionId > 0)
+            stored = await db.RefreshTokens.AsNoTracking().IgnoreQueryFilters()
+                .Where(t => t.RefreshTokenId == sessionId && t.UserId == userId && t.TenantId == tenant.TenantId && t.RevokedAtUtc == null)
+                .Select(t => t.Aal2VerifiedAtUtc).FirstOrDefaultAsync(ct);
+        return SalesSubmitReauthRules.Latest(tenant.Aal2VerifiedAtUtc, stored);
     }
 
     /// <summary>
@@ -119,13 +189,21 @@ public sealed class SalesDraftService(TeikemDbContext db, ITenantContext tenant,
         }
     }
 
-    /// <summary>BIOMETRIC: la sesión debe traer una verificación AAL2 reciente (la ventana de la compañía, como [RequireAal2]); si no, 403 aal2_required.</summary>
-    private async Task EnsureRecentAuthAsync(CancellationToken ct)
+    /// <summary>
+    /// Lote 261 (TRUSTED_NETWORK desde la red de confianza): solo la contraseña, con el mismo bloqueo por cuenta y la misma bitácora; contraseña incorrecta = 400 en password.
+    /// No renueva la verificación de la sesión (no hubo código MFA).
+    /// </summary>
+    private async Task VerifyPasswordOnlyAsync(SalesOrderSubmitRequest req, CancellationToken ct)
     {
-        var window = tenant.TenantId is int tid
-            ? await db.Tenants.AsNoTracking().IgnoreQueryFilters().Where(t => t.TenantId == tid).Select(t => t.Aal2WindowMinutes).FirstOrDefaultAsync(ct)
-            : 30;
-        if (!SalesDraftStepRules.RecentAuth(tenant.Aal2VerifiedAtUtc, window, DateTime.UtcNow)) throw new StepUpRequiredException();
+        if (string.IsNullOrEmpty(req.Password)) throw new ValidationException("password", SalesDraftStepRules.PasswordRequired);
+        try
+        {
+            await auth.ReauthPasswordOnlyAsync(req.Password, ct);
+        }
+        catch (UnauthorizedException ex) when (ex.Message == SalesDraftStepRules.PasswordWrong)
+        {
+            throw new ValidationException("password", ex.Message);
+        }
     }
 
     // ---------------------------------------------------------------- piezas

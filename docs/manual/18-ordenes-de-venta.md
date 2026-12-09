@@ -690,3 +690,49 @@ Decisión de Luis (2026-11-10). Aplica a la ventana **Nueva orden**, al **pedido
 - Si la orden se canceló (o sigue en borrador) antes de enviarse, no sale y el Registro lo dice.
 - «Vendedor de la orden» = quien la solicitó y el usuario del representante del cliente (activos y de la compañía). «Cliente de la orden» = el contacto principal y las personas marcadas «Recibe avisos por correo» ([02 §1.5](02-clientes-y-contratos.md#15-personas-de-contacto)).
 - La orden de venta **no cambia** por este correo: un aviso fallido nunca deshace la solicitud.
+
+## 30. Confirmar el envío del pedido: siempre, con la ventana de la sesión o desde la red preferida (Lote 261)
+
+<!-- kemi:staff -->
+
+**Qué es.** Desde el Lote 223, **«Enviar pedido»** del pedido guiado ([48 §4](48-pedido-guiado.md#4-cómo-se-usa-api)) confirma quién envía: en la web con la **contraseña** y, si la persona tiene MFA, el **código**; en la app con **huella o rostro** (vale solo si la sesión tiene una verificación reciente). Hasta ahora eso se pedía **en cada pedido**. Ahora la compañía escoge cómo se confirma, con el ajuste **«Confirmación del envío del pedido»** de su política de seguridad (Sistema → Seguridad y auditoría → Sesiones y MFA, [F10 §2.2](frontend/f10-seguridad-y-auditoria.md#22-política-de-mfa-de-la-compañía)). Lo cambia quien tiene **`admin.tenant`**; nadie ve cambios si no se configura (el valor por omisión es el de siempre).
+
+| Modo (`salesSubmitReauthMode`) | Qué se pide al enviar | Para quién conviene |
+|---|---|---|
+| **`ALWAYS`** (por omisión) | Contraseña y código MFA en **cada** envío (la huella en el teléfono, como siempre) | Igual que hasta ahora; la opción más segura |
+| **`WINDOW`** | El **primer** envío pide contraseña y código MFA y deja la sesión verificada; los envíos **siguientes**, mientras no pase la **ventana de reautenticación** de la compañía (15, 30 o 60 minutos, la misma de las acciones sensibles), **no piden nada** (`authMethod = SESSION`). Pasada la ventana se vuelve a pedir la contraseña | Vendedores que envían muchos pedidos seguidos |
+| **`TRUSTED_NETWORK`** | Si la conexión de **ese** envío viene de una IP de la **red preferida** de la compañía ([F10 §2.3](frontend/f10-seguridad-y-auditoria.md#23-ips-preferidas-red-de-confianza)), solo la **contraseña** (sin el código MFA). Fuera de esa red, o con la función de red preferida apagada en el servidor, como `ALWAYS` | La oficina o el almacén con IP fija |
+
+**El método `SESSION` (modo `WINDOW`).** El envío se manda con `{ "authMethod": "SESSION" }`, sin contraseña ni código. El servidor lo acepta **solo** si la compañía usa `WINDOW` y la sesión tiene una verificación reciente (contraseña y MFA al entrar, al reautenticarse o en el envío anterior con contraseña) **dentro de la ventana**. Si la verificación ya venció, responde **403 `aal2_required`** (como la huella) y la pantalla pide la contraseña: ese envío con contraseña renueva la ventana. `SESSION` **no alarga** la ventana: cuenta desde la última verificación real. Con otro modo, `SESSION` responde **400**.
+
+**La red preferida (modo `TRUSTED_NETWORK`).** Se usa **la misma regla que al iniciar sesión**: la función debe estar encendida en el servidor (`Auth:TrustedNetworks:Enabled`), la IP de la petición debe estar en una entrada activa y vigente de la compañía, y la persona debe tener su MFA inscrito. **Nunca** se salta el código a: administradores de plataforma, personas con la marca individual «siempre MFA» en su membresía y, en la app móvil, a quien alguna de sus compañías le exige el MFA. **La contraseña se pide siempre** (con el bloqueo por intentos de siempre), y ese envío **no** deja la sesión verificada: la huella y las acciones sensibles siguen pidiendo una verificación completa. Si se guarda `TRUSTED_NETWORK` con la función apagada en el servidor, el ajuste queda guardado pero se comporta como `ALWAYS`, y la pantalla lo avisa (`trustedNetworkEnabled = false`).
+
+**Qué pedir sin adivinar: `GET /api/v1/sales-orders/submit-auth`** (permiso **`sales.create`**, módulo **SALES_ORDERS**). Se calcula para **esta** petición (su IP y su sesión) y no cambia nada:
+
+| Campo | Qué dice |
+|---|---|
+| `mode` | El modo de la compañía: `ALWAYS`, `WINDOW` o `TRUSTED_NETWORK` |
+| `windowMinutes` | La ventana de reautenticación de la compañía (15, 30 o 60) |
+| `sessionVerified` / `sessionVerifiedUntilUtc` | Si la sesión tiene una verificación reciente y hasta cuándo vale (null sin verificación) |
+| `requiresPassword` | Hay que escribir la contraseña (false solo con `WINDOW` y la sesión verificada) |
+| `requiresMfaCode` | Además el código MFA (la persona lo tiene y este envío lo exigiría) |
+| `trustedNetworkSkipsMfa` | `TRUSTED_NETWORK` desde la red preferida: la contraseña sola basta |
+| `biometricAllowed` | El servidor acepta la huella (`BIOMETRIC`) ahora (hay verificación reciente) |
+| `sessionAllowed` | Se puede enviar con `SESSION` ahora |
+| `trustedNetworkEnabled` | La red preferida está encendida en el servidor |
+
+**Cómo queda registrado.** La orden guarda cómo se confirmó en `terms.submittedWithAuth`: `PASSWORD`, `BIOMETRIC` o **`SESSION`** (en el correo de la orden: «Enviada con la verificación reciente de la sesión»). La bitácora de seguridad (Seguridad y auditoría → Actividad, tipo REAUTH) anota cada envío con `stage = sales_submit`, el método, el modo, la orden y la sesión; cuando la red preferida saltó el código, además `mfaSkipped = "trusted_network"` con el nombre y el rango de la entrada (la IP de la conexión va en su columna de siempre).
+
+| Situación | Mensaje exacto | HTTP |
+|---|---|---|
+| Guardar un modo que no existe (`PUT /api/v1/tenant/settings`) | `El modo de confirmación del envío debe ser ALWAYS, WINDOW o TRUSTED_NETWORK.` | 400 (`salesSubmitReauthMode`) |
+| Enviar con `SESSION` y la compañía no usa `WINDOW` | `La compañía no permite confirmar el envío con la verificación de la sesión.` | 400 (`authMethod`) |
+| Enviar con `SESSION` o `BIOMETRIC` sin verificación reciente | `Esta acción requiere reautenticación reciente (AAL2).` | 403 (`aal2_required`) |
+| Contraseña incorrecta (también desde la red preferida) | `Contraseña incorrecta.` | 400 (`password`) |
+| Código MFA incorrecto o faltante (cuando se pide) | `Código MFA inválido.` | 400 (`mfaCode`) |
+| Método desconocido (p. ej. `PIN`) | `La reautenticación debe ser BIOMETRIC o PASSWORD.` | 400 (`authMethod`) |
+
+**Para soporte.**
+- «Me pide la contraseña y el MFA en cada pedido»: la compañía está en `ALWAYS` (lo de siempre). El administrador puede escoger `WINDOW` o `TRUSTED_NETWORK` en la política de seguridad.
+- «Estoy en la oficina y me sigue pidiendo el código»: revise que el modo sea `TRUSTED_NETWORK`, que la función esté encendida en el servidor (el panel de IPs preferidas lo dice), que su IP esté en la lista (el panel muestra «Su IP actual») y que la persona no tenga «siempre MFA».
+- `WINDOW` en una computadora compartida: mientras dure la ventana, cualquiera frente a esa sesión abierta puede enviar pedidos a nombre de esa persona. Cierre la sesión al dejar la computadora.

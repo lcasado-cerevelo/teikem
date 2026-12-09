@@ -183,6 +183,12 @@ public class Tenant : ISoftDeletable
     public bool PrintLabelsDirect { get; set; }
     /// <summary>2026-10-12: máximo de entradas de «IP preferida» (TenantTrustedNetwork) de la compañía; NULL = sin tope. Lo cambia la administración de la compañía.</summary>
     public int? TrustedNetworkMaxEntries { get; set; }
+    /// <summary>
+    /// Lote 261 (Ajustes → Seguridad, política de la compañía): cómo se confirma «Enviar pedido» de una orden de venta: 'ALWAYS' (por omisión: contraseña y MFA en cada
+    /// envío) | 'WINDOW' (los envíos siguientes dentro de la ventana Aal2WindowMinutes se confirman con la verificación de la sesión) | 'TRUSTED_NETWORK' (desde la red de
+    /// confianza solo la contraseña). Reglas en SalesSubmitReauthRules; CHECK CK_Tenant_SalesSubmitReauthMode en el SQL. Lo audita la compañía (EntityTypes.Tenant).
+    /// </summary>
+    public string SalesSubmitReauthMode { get; set; } = "ALWAYS";
 
     // --- Despacho manual (2026-10-11 b) ---
     /// <summary>

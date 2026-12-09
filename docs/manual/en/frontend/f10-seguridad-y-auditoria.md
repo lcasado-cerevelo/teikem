@@ -78,7 +78,7 @@ are also in My account → Sessions).
 
 ### 2.2 Tenant MFA policy
 
-The four security values of the company (`GET`/`PUT /api/v1/tenant/settings`, only what changed):
+The security values of the company (`GET`/`PUT /api/v1/tenant/settings`, only what changed):
 
 | Field | What it does | Values |
 |---|---|---|
@@ -86,6 +86,7 @@ The four security values of the company (`GET`/`PUT /api/v1/tenant/settings`, on
 | **Reauthentication window (AAL2)** | sensitive actions ask for the password again if the last verification is older | 15, 30 or 60 minutes (if the saved value is another one, it also appears) |
 | **Session lifetime (hours)** | how long a session lasts without asking for the password again; it is renewed while in use. **It is written in hours and accepts decimals** (2026-10-12): `0.25` = 15 minutes, `0.5` = 30 minutes, `24` = 1 day | 0.02 (1 minute) to 8760 (365 days) |
 | **Warehouse device session lifetime (hours)** | the same for warehouse devices (device + PIN), also in hours with decimals | 0.02 to 8760 |
+| **Order submission confirmation** (Batch 261, `salesSubmitReauthMode`) | what the sales rep is asked on “Submit order” of a sales order: **Always password and MFA** (`ALWAYS`, default, as until now); **Once per window** (`WINDOW`: the first submission asks for the password and MFA and the following ones, within the reauthentication window above, ask for nothing); **From the preferred network, only the password** (`TRUSTED_NETWORK`: from an IP of §2.3 the code is not asked; outside it, as always). If the preferred network is off in the server (`trustedNetworkEnabled = false`), `TRUSTED_NETWORK` is saved but behaves like `ALWAYS` and the screen warns about it. Details in [18 §30](../18-ordenes-de-venta.md#30-confirming-the-order-submission-always-with-the-session-window-or-from-the-preferred-network-batch-261) | `ALWAYS`, `WINDOW` or `TRUSTED_NETWORK` |
 
 - **Save policy** / **Discard** (only with changes; "There are unsaved changes."). On saving: notice "Policy saved".
 - The new lifetime applies to the sessions opened or renewed from that moment on; the open ones keep the one they had.
@@ -96,6 +97,7 @@ The four security values of the company (`GET`/`PUT /api/v1/tenant/settings`, on
 |---|---|---|---|
 | Session / device lifetime | from 1 minute to 365 days (in hours: 0.02 to 8760) | "Between 0.02 hours (1 minute) and 8760 hours (365 days)." (screen) / "The lifetime must be between 1 minute and 365 days (8760 hours)." (server) | Screen (under the field, not sent) and server, 400 under the field |
 | Reauthentication window | 15, 30 or 60 minutes | "The reauthentication window must be 15, 30 or 60 minutes." | Server, 400 under the field (the screen only offers those values, plus the saved one if it was another) |
+| Order submission confirmation | `ALWAYS`, `WINDOW` or `TRUSTED_NETWORK` | "The order submission confirmation mode must be ALWAYS, WINDOW or TRUSTED_NETWORK." | Server, 400 in `salesSubmitReauthMode` (the screen only offers those three) |
 
 ### 2.3 Preferred IPs (trusted network)
 
@@ -106,6 +108,7 @@ Below the MFA policy there is a panel **Preferred IPs (trusted network)** (only 
 - Sensitive actions (permissions, roles, temporary passwords, modules…) **still ask for the code** (recent reauthentication): a session that entered without a code does not pass them.
 - **It is never skipped** for: platform administrators, people with the individual “always MFA” flag and people who **have not yet enrolled** their MFA (they enroll it first; the IP skips the code, not the enrollment).
 - **Recovering the password by email always asks for the code** from whoever has their MFA enrolled, even if they are on the preferred network.
+- **Submitting a sales order (Batch 261)**: only if the company chose “From the preferred network, only the password” (`TRUSTED_NETWORK`, §2.2), from this network the submission asks for the password without the code, with the same exclusions as above; that submission does not count as a recent verification.
 - Every person and computer that goes out through that IP enters without a code (cable, Wi-Fi, visitors if they share the exit). Load **only the internal network**; if there is a guest network, it must go out through another IP.
 - The feature is **off by default on the server** (`Auth:TrustedNetworks:Enabled`). While off, the list can be prepared but the code is not skipped, and the panel says so.
 

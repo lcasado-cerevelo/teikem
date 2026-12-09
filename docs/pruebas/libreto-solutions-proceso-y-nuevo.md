@@ -285,6 +285,8 @@ Los números de documento que vayan saliendo se anotan en el **anexo D** (tabla 
 
 > **Forma de pago (Lote 260):** [Ventas 1] **no** tiene `sales.payment.loosen`, así que en el paso 4.4 solo puede escoger una forma **igual o más estricta** que la del cliente (30 días): contra entrega (cheque, efectivo o ACH) o crédito a 15, 20 o 30 días. Crédito a 45 o 60 días, «cobra el representante» y consignación no se le ofrecen; si llegaran por el API, el servidor responde 403 «Falta el permiso 'sales.payment.loosen'.». Un Supervisor de ventas o el Administrador sí las ven todas y, al escoger una más flexible, deben escribir el motivo (sin él: 400 «Indique el motivo de la forma de pago más flexible que la del cliente.»). Ver el capítulo 18 §19.1 del manual.
 
+> **Confirmación del envío (Lote 261):** los pasos 4.17 a 4.19 suponen que la compañía está en «Siempre contraseña y MFA» (`ALWAYS`, el valor por omisión): cada envío pide la contraseña (y el código MFA si [Ventas 1] lo tiene). Si el Administrador escogió «Una vez por ventana» (`WINDOW`), un segundo pedido enviado dentro de la ventana de reautenticación **no** abre la ventana de la contraseña; con «Desde la red preferida, solo la contraseña» (`TRUSTED_NETWORK`), desde una IP preferida no se pide el código MFA. Ver el capítulo 18 §30 del manual.
+
 | # | Quién y qué hace | Con qué datos | Resultado esperado | ✔/✘ |
 |---|---|---|---|---|
 | 4.1 | **[Ventas 1]** Abre **Contabilidad → Ventas**. | — | Título «Órdenes de venta». Pestañas «Órdenes», «Backorders», «Devoluciones» y «QuickBooks» (esta última solo con permisos de QuickBooks). Arriba a la derecha el botón **«Nueva orden»** y, al lado, un botón pequeño **«Con asistente»** (o «Con formulario», según el modo que tengas guardado). | |

@@ -9950,3 +9950,27 @@ BEGIN
     INSERT INTO dbo.AppliedMigration (Code) VALUES ('L260_PAYMENT_LOOSEN_PERM');
 END
 GO
+
+/* ----------------------------------------------------------------------------
+   2026-12-09 — Lote 261: Confirmación del envío del pedido de venta (docs/lote261-decisiones.md).
+   - dbo.Tenant.SalesSubmitReauthMode NVARCHAR(16) NOT NULL DEFAULT 'ALWAYS' (política de seguridad de la compañía, Ajustes → Seguridad): cómo se confirma «Enviar pedido».
+     ALWAYS (por omisión, como hasta hoy: contraseña y código MFA en cada envío; la huella en el teléfono con la verificación reciente de la sesión) | WINDOW (el primer
+     envío pide contraseña y MFA y renueva la verificación de la sesión; los siguientes, dentro de la ventana Aal2WindowMinutes, se confirman con authMethod = SESSION sin
+     pedir nada) | TRUSTED_NETWORK (desde la red de confianza de la compañía, con la función encendida y la persona elegible como en el inicio de sesión, el envío con
+     contraseña NO pide el código MFA; fuera de esa red, como ALWAYS). CHECK CK_Tenant_SalesSubmitReauthMode. Las compañías existentes quedan en ALWAYS (sin cambio).
+   - dbo.SalesOrder.SubmittedWithAuth: el CHECK CK_SalesOrder_SubmittedWithAuth (Lote 223) se vuelve a crear con SESSION (BIOMETRIC | PASSWORD | SESSION).
+   - No hay permiso nuevo (el ajuste se cambia con admin.tenant como el resto de la política; GET /sales-orders/submit-auth pide sales.create) ni datos que cargar.
+   Solo AGREGA. Idempotente.
+   ---------------------------------------------------------------------------- */
+IF COL_LENGTH(N'dbo.Tenant', N'SalesSubmitReauthMode') IS NULL
+    ALTER TABLE dbo.Tenant ADD SalesSubmitReauthMode NVARCHAR(16) NOT NULL CONSTRAINT DF_Tenant_SalesSubmitReauthMode DEFAULT N'ALWAYS';
+GO
+IF OBJECT_ID(N'dbo.CK_Tenant_SalesSubmitReauthMode', N'C') IS NULL
+    ALTER TABLE dbo.Tenant ADD CONSTRAINT CK_Tenant_SalesSubmitReauthMode CHECK (SalesSubmitReauthMode IN (N'ALWAYS', N'WINDOW', N'TRUSTED_NETWORK'));
+GO
+IF EXISTS (SELECT 1 FROM sys.check_constraints WHERE name = 'CK_SalesOrder_SubmittedWithAuth' AND parent_object_id = OBJECT_ID(N'dbo.SalesOrder') AND definition NOT LIKE '%SESSION%')
+    ALTER TABLE dbo.SalesOrder DROP CONSTRAINT CK_SalesOrder_SubmittedWithAuth;
+GO
+IF NOT EXISTS (SELECT 1 FROM sys.check_constraints WHERE name = 'CK_SalesOrder_SubmittedWithAuth' AND parent_object_id = OBJECT_ID(N'dbo.SalesOrder'))
+    ALTER TABLE dbo.SalesOrder ADD CONSTRAINT CK_SalesOrder_SubmittedWithAuth CHECK (SubmittedWithAuth IN ('BIOMETRIC', 'PASSWORD', 'SESSION'));
+GO

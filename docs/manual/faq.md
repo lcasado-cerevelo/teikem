@@ -15023,3 +15023,30 @@ No. La regla solo se revisa cuando la forma de pago cambia. Lo que ya estaba gua
 **¿La forma de pago de la orden cambia el término en QuickBooks o el vencimiento de la factura?**
 <!-- kemi:staff -->
 No. La exportación a QuickBooks y el vencimiento siguen saliendo del término de pago del perfil del cliente.
+
+## Lote 261 — Confirmación del envío del pedido de venta
+Capítulo [18 — Órdenes de venta](18-ordenes-de-venta.md#30-confirmar-el-envío-del-pedido-siempre-con-la-ventana-de-la-sesión-o-desde-la-red-preferida-lote-261): la compañía escoge cómo se confirma «Enviar pedido» (`ALWAYS`, `WINDOW` o `TRUSTED_NETWORK`) en su política de seguridad ([F10 §2.2](frontend/f10-seguridad-y-auditoria.md#22-política-de-mfa-de-la-compañía)). Solo del personal.
+
+**¿Por qué me pide la contraseña y el MFA en cada pedido?**
+<!-- kemi:staff -->
+Porque la compañía está en el modo «Siempre contraseña y MFA» (`ALWAYS`), que es el de siempre y el que trae toda compañía si nadie lo cambia. El administrador de la compañía (permiso `admin.tenant`) puede cambiarlo en Sistema → Seguridad y auditoría → Sesiones y MFA → «Confirmación del envío del pedido»: con «Una vez por ventana» (`WINDOW`) el primer pedido pide contraseña y MFA y los siguientes, mientras dure la ventana de reautenticación de la compañía (15, 30 o 60 minutos), no piden nada; con «Desde la red preferida, solo la contraseña» (`TRUSTED_NETWORK`) desde la oficina o el almacén que estén en las IPs preferidas solo se pide la contraseña. En la app, la huella o el rostro siguen valiendo como siempre.
+
+**¿Qué significa «La compañía no permite confirmar el envío con la verificación de la sesión.» (400)?**
+<!-- kemi:staff -->
+Se mandó el pedido con `authMethod = SESSION` (sin contraseña), pero la compañía no está en el modo «Una vez por ventana» (`WINDOW`). Pasa si el administrador cambió el modo mientras la pantalla estaba abierta. Vuelva a enviar con la contraseña (y el código MFA si lo pide); `GET /api/v1/sales-orders/submit-auth` dice qué pedir.
+
+**Estaba en el modo «Una vez por ventana» y de repente me volvió a pedir la contraseña. ¿Por qué?**
+<!-- kemi:staff -->
+Pasó la ventana de reautenticación de la compañía desde la última vez que confirmó con contraseña y MFA (al entrar, al reautenticarse o en un envío anterior). El servidor respondió 403 `aal2_required` («Esta acción requiere reautenticación reciente (AAL2).») y la pantalla le pidió la contraseña: escríbala y ese envío vuelve a abrir la ventana. Enviar sin contraseña no alarga la ventana.
+
+**¿Qué significa «El modo de confirmación del envío debe ser ALWAYS, WINDOW o TRUSTED_NETWORK.» (400) al guardar la política de seguridad?**
+<!-- kemi:staff -->
+Se mandó un valor que no existe en `salesSubmitReauthMode`. Use `ALWAYS` (siempre contraseña y MFA), `WINDOW` (una vez por ventana) o `TRUSTED_NETWORK` (desde la red preferida, solo la contraseña). La pantalla solo ofrece esas tres opciones.
+
+**Estoy en la oficina, la compañía está en «Desde la red preferida» y me sigue pidiendo el código MFA. ¿Qué reviso?**
+<!-- kemi:staff -->
+Que la red preferida esté encendida en el servidor (si está apagada, la política lo avisa y el modo se comporta como «siempre»), que la IP con que sale la oficina esté en la lista de IPs preferidas, activa y sin vencer (el panel muestra «Su IP actual»), y que la persona no sea administradora de plataforma ni tenga la marca individual «siempre MFA»: a ellas nunca se les salta el código. La contraseña se pide siempre.
+
+**Desde la red preferida envié un pedido solo con la contraseña y ahora la huella o una acción sensible me piden la contraseña y el código. ¿Es normal?**
+<!-- kemi:staff -->
+Sí. El envío desde la red preferida no lleva código MFA, así que no cuenta como verificación reciente: la huella del teléfono y las acciones sensibles (permisos, roles, módulos…) siguen pidiendo una verificación completa.

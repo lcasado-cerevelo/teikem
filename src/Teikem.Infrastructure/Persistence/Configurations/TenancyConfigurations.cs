@@ -43,6 +43,7 @@ public sealed class TenantConfiguration : IEntityTypeConfiguration<Tenant>
         b.Property(t => t.SalesChangeApprovalAmount).HasColumnType("decimal(18,2)");
         b.Property(t => t.OverdueGuardMode).HasMaxLength(10).IsRequired();   // Lote 257 (CHECK CK_Tenant_OverdueGuard en el SQL)
         b.Property(t => t.OverdueMinAmount).HasColumnType("decimal(18,2)");
+        b.Property(t => t.SalesSubmitReauthMode).HasMaxLength(16).IsRequired();   // Lote 261 (CHECK CK_Tenant_SalesSubmitReauthMode en el SQL)
         b.HasKey(t => t.TenantId);
         b.Property(t => t.PublicId).HasDefaultValueSql("NEWID()");
         b.Property(t => t.Name).HasMaxLength(200).IsRequired();

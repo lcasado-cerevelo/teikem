@@ -86,7 +86,7 @@ public class SalesOrder : ITenantScoped, IHasStatus, IAuditStamped
     /// <summary>Nombre de quien autoriza el pedido (del lado del cliente) y su firma dibujada (StoredFile SIGNATURE).</summary>
     public string? AuthorizedByName { get; set; }
     public int? SignatureFileId { get; set; }
-    /// <summary>Cómo se reautenticó el vendedor al enviar: BIOMETRIC | PASSWORD (SalesSubmitAuth). NULL = solicitada sin reautenticación (la ventana de siempre).</summary>
+    /// <summary>Cómo se reautenticó el vendedor al enviar: BIOMETRIC | PASSWORD | SESSION (SalesSubmitAuth; SESSION desde el Lote 261, modo WINDOW). NULL = solicitada sin reautenticación (la ventana de siempre).</summary>
     public string? SubmittedWithAuth { get; set; }
     /// <summary>El cliente es un prospecto sin aprobar: la orden se solicita y reserva, pero NO se despacha hasta que lo aprueben.</summary>
     public bool AwaitingClientApproval { get; set; }

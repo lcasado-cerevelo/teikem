@@ -1,0 +1,5 @@
+{
+  "$comment": "Lote 261 — confirmación del envío del pedido de venta (SalesSubmitReauthRules: modo de la compañía ALWAYS | WINDOW | TRUSTED_NETWORK y authMethod SESSION). Llave = español exacto del código; {0}, {1}… = valores.",
+  "El modo de confirmación del envío debe ser ALWAYS, WINDOW o TRUSTED_NETWORK.": "The order submission confirmation mode must be ALWAYS, WINDOW or TRUSTED_NETWORK.",
+  "La compañía no permite confirmar el envío con la verificación de la sesión.": "The company does not allow confirming the submission with the session's verification."
+}

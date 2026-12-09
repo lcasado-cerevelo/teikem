@@ -157,7 +157,7 @@ public static class SalesOrderEmailHtml
         ["seller"] = "Vendedor", ["captured"] = "Capturó", ["client"] = "Cliente", ["phone"] = "Tel.", ["merchant"] = "Registro de comerciante",
         ["newClient"] = "Cliente nuevo por aprobar", ["delivery"] = "Entrega", ["deliverTo"] = "Entrega a", ["pickupAt"] = "Recogido en",
         ["payment"] = "Forma de pago", ["paymentChanged"] = "forma de pago cambiada", ["consignment"] = "Consignación", ["required"] = "Fecha requerida",
-        ["notes"] = "Notas", ["auth"] = "Reautenticación", ["authBiometric"] = "Enviada con huella o rostro", ["authPassword"] = "Enviada con contraseña",
+        ["notes"] = "Notas", ["auth"] = "Reautenticación", ["authBiometric"] = "Enviada con huella o rostro", ["authPassword"] = "Enviada con contraseña", ["authSession"] = "Enviada con la verificación reciente de la sesión",
         ["colSku"] = "SKU", ["colDesc"] = "Descripción", ["colQty"] = "Cantidad", ["colPrice"] = "Precio", ["colAmount"] = "Importe",
         ["perKit"] = "por kit", ["insteadOf"] = "en lugar de", ["exempt"] = "exento", ["backorder"] = "faltante",
         ["subtotal"] = "Subtotal", ["shipping"] = "Envío", ["total"] = "Total", ["authorized"] = "Autorizó", ["sigAttached"] = "firma adjunta",
@@ -170,7 +170,7 @@ public static class SalesOrderEmailHtml
         ["seller"] = "Sales rep", ["captured"] = "Entered by", ["client"] = "Customer", ["phone"] = "Phone", ["merchant"] = "Merchant registration",
         ["newClient"] = "New customer pending approval", ["delivery"] = "Delivery", ["deliverTo"] = "Deliver to", ["pickupAt"] = "Pickup at",
         ["payment"] = "Payment", ["paymentChanged"] = "payment method changed", ["consignment"] = "Consignment", ["required"] = "Required date",
-        ["notes"] = "Notes", ["auth"] = "Re-authentication", ["authBiometric"] = "Sent with fingerprint or face", ["authPassword"] = "Sent with password",
+        ["notes"] = "Notes", ["auth"] = "Re-authentication", ["authBiometric"] = "Sent with fingerprint or face", ["authPassword"] = "Sent with password", ["authSession"] = "Sent with the session's recent verification",
         ["colSku"] = "SKU", ["colDesc"] = "Description", ["colQty"] = "Qty", ["colPrice"] = "Price", ["colAmount"] = "Amount",
         ["perKit"] = "per kit", ["insteadOf"] = "instead of", ["exempt"] = "exempt", ["backorder"] = "backorder",
         ["subtotal"] = "Subtotal", ["shipping"] = "Shipping", ["total"] = "Total", ["authorized"] = "Authorized by", ["sigAttached"] = "signature attached",
@@ -274,7 +274,7 @@ public static class SalesOrderEmailHtml
         if (m.RequiredDate is DateOnly req) Row(L(m, "required"), Encode(TenantFormatText.Date(req, f)));
         if (m.IsStaff && !string.IsNullOrWhiteSpace(m.Notes)) Row(L(m, "notes"), Encode(m.Notes.Trim()).Replace("\r\n", "\n").Replace("\n", "<br>"));
         if (m.IsStaff && !string.IsNullOrWhiteSpace(m.SubmittedWithAuth))
-            Row(L(m, "auth"), Encode(L(m, m.SubmittedWithAuth == SalesSubmitAuth.Biometric ? "authBiometric" : "authPassword")));
+            Row(L(m, "auth"), Encode(L(m, m.SubmittedWithAuth switch { SalesSubmitAuth.Biometric => "authBiometric", SalesSubmitAuth.Session => "authSession", _ => "authPassword" })));
         sb.Append("</table>");
 
         // todas las líneas (con las subfilas de los kits)

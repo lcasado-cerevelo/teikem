@@ -132,9 +132,7 @@ public sealed partial class AuthService(
             memberships = memberships.Where(m => driverTenants.Contains(m.TenantId)).ToList();
             // Una sola sesión da acceso a TODAS sus compañías: si alguna exige MFA (la compañía entera o esta persona), el ingreso lo pide (y lo inscribe si falta); si no, esa compañía
             // quedaría bloqueada sin que la persona pudiera hacer nada para desbloquearla.
-            driverAnyMfa = user.IsPlatformAdmin == false
-                           && (await db.Tenants.AsNoTracking().IgnoreQueryFilters().AnyAsync(x => driverTenants.Contains(x.TenantId) && x.IsActive && x.MfaRequired, ct)
-                               || await db.UserTenants.AsNoTracking().IgnoreQueryFilters().AnyAsync(m => m.UserId == user.Id && driverTenants.Contains(m.TenantId) && m.MfaRequired, ct));
+            driverAnyMfa = await DriverAnyMfaAsync(user, driverTenants, ct);
         }
         int tenantId;
         if (req.TenantId.HasValue)
@@ -176,9 +174,8 @@ public sealed partial class AuthService(
             // verificó arriba). Nunca se salta si: es administrador de plataforma, la membresía tiene la marca individual «siempre MFA», o la persona aún no
             // inscribió su MFA (se le exige inscribirlo: la IP salta el código, no la inscripción). La sesión nace SIN verificación AAL2 (aal2At = null), así que
             // las acciones sensibles ([RequireAal2]) siguen pidiendo MFA. Con el interruptor global apagado (por defecto) esto no hace nada.
-            TrustedNetworkMatch? trusted = null;
-            if (trustedNetworks is not null && totp is not null && !user.IsPlatformAdmin && !membershipMfaRequired && !driverAnyMfa)
-                trusted = await trustedNetworks.MatchAsync(tenantId, tenant.IpAddress, ct);
+            // Lote 261: la misma elegibilidad la usa el envío del pedido en el modo TRUSTED_NETWORK (TrustedNetworkSkipAsync, AuthService.SalesSubmit.cs)
+            var trusted = await TrustedNetworkSkipAsync(user, tenantId, totp is not null, membershipMfaRequired, driverAnyMfa, ct);
             if (trusted is null)
             {
                 var (challenge, _) = jwt.CreateMfaChallengeToken(user, tenantId, req.DeviceInfo, driverApp: driverApp);
@@ -615,22 +612,7 @@ public sealed partial class AuthService(
     {
         var userId = ((TenantContext)tenant).RequireUserId();
         var user = await users.FindByIdAsync(userId.ToString()) ?? throw new UnauthorizedException();
-        // Mismo bloqueo por cuenta que el login (5 fallos → 15 minutos): una sesión de aparato abierta solo con PIN llega aquí
-        // y no debe poder adivinar la contraseña sin límite. Bloqueada → el mismo 401 (sin oráculo).
-        if (await users.IsLockedOutAsync(user))
-        {
-            await security.WriteAsync(SecurityEventTypes.Lockout, SecurityOutcomes.Blocked, userId, tenant.TenantId, new { stage = "reauth" }, ct);
-            throw new UnauthorizedException("Contraseña incorrecta.");
-        }
-        if (!await users.CheckPasswordAsync(user, req.Password ?? ""))
-        {
-            var lockMinutes = await RegisterFailureAsync(user, ct);
-            var locked = lockMinutes is not null;
-            await security.WriteAsync(locked ? SecurityEventTypes.Lockout : SecurityEventTypes.Reauth, locked ? SecurityOutcomes.Blocked : SecurityOutcomes.Failure,
-                userId, tenant.TenantId, locked ? new { stage = "reauth", locked = true, minutes = lockMinutes } : null, ct);
-            throw new UnauthorizedException("Contraseña incorrecta.");
-        }
-        await users.ResetAccessFailedCountAsync(user);
+        await CheckReauthPasswordAsync(user, req.Password, ct);
         if (await ConfirmedTotpAsync(userId, ct) is not null && !await VerifyCodeAsync(user, req.MfaCode, ct))
         {
             await security.WriteAsync(SecurityEventTypes.Reauth, SecurityOutcomes.Failure, userId, tenant.TenantId, new { reason = "mfa" }, ct);

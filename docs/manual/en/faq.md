@@ -15179,3 +15179,30 @@ No. The rule is only checked when the payment method changes. What was already s
 **Does the order's payment method change the term in QuickBooks or the invoice due date?**
 <!-- kemi:staff -->
 No. The QuickBooks export and the due date still come from the payment term in the client's profile.
+
+## Batch 261 — Sales order submission confirmation
+Chapter [18 — Sales orders](18-ordenes-de-venta.md#30-confirming-the-order-submission-always-with-the-session-window-or-from-the-preferred-network-batch-261): the company chooses how “Submit order” is confirmed (`ALWAYS`, `WINDOW` or `TRUSTED_NETWORK`) in its security policy ([F10 §2.2](frontend/f10-seguridad-y-auditoria.md#22-tenant-mfa-policy)). Staff only.
+
+**Why does it ask me for the password and the MFA on every order?**
+<!-- kemi:staff -->
+Because the company is in the “Always password and MFA” mode (`ALWAYS`), which is the usual one and the one every company has if nobody changes it. The company administrator (permission `admin.tenant`) can change it in System → Security and audit → Sessions and MFA → “Order submission confirmation”: with “Once per window” (`WINDOW`) the first order asks for the password and MFA and the following ones, while the company's reauthentication window lasts (15, 30 or 60 minutes), ask for nothing; with “From the preferred network, only the password” (`TRUSTED_NETWORK`) from the office or the warehouse that are in the preferred IPs only the password is asked. In the app, the fingerprint or face are still valid as always.
+
+**What does «The company does not allow confirming the submission with the session's verification.» (400) mean?**
+<!-- kemi:staff -->
+The order was sent with `authMethod = SESSION` (without password), but the company is not in the “Once per window” mode (`WINDOW`). It happens if the administrator changed the mode while the screen was open. Submit again with the password (and the MFA code if it asks for it); `GET /api/v1/sales-orders/submit-auth` says what to ask.
+
+**I was in the “Once per window” mode and suddenly it asked me for the password again. Why?**
+<!-- kemi:staff -->
+The company's reauthentication window passed since the last time you confirmed with password and MFA (when signing in, when reauthenticating or in a previous submission). The server answered 403 `aal2_required` («This action requires recent re-authentication (AAL2).») and the screen asked for your password: type it and that submission opens the window again. Submitting without a password does not extend the window.
+
+**What does «The order submission confirmation mode must be ALWAYS, WINDOW or TRUSTED_NETWORK.» (400) mean when saving the security policy?**
+<!-- kemi:staff -->
+A value that does not exist was sent in `salesSubmitReauthMode`. Use `ALWAYS` (always password and MFA), `WINDOW` (once per window) or `TRUSTED_NETWORK` (from the preferred network, only the password). The screen only offers those three options.
+
+**I am at the office, the company is in “From the preferred network” and it keeps asking me for the MFA code. What do I check?**
+<!-- kemi:staff -->
+That the preferred network is on in the server (if it is off, the policy says so and the mode behaves like “always”), that the IP the office goes out with is in the list of preferred IPs, active and not expired (the panel shows “Your current IP”), and that the person is not a platform administrator nor has the individual “always MFA” mark: the code is never skipped for them. The password is always asked.
+
+**From the preferred network I submitted an order with only the password and now the fingerprint or a sensitive action ask me for the password and the code. Is that normal?**
+<!-- kemi:staff -->
+Yes. The submission from the preferred network carries no MFA code, so it does not count as a recent verification: the phone's fingerprint and the sensitive actions (permissions, roles, modules…) keep asking for a full verification.

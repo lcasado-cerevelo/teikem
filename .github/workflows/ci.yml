@@ -84,6 +84,8 @@ jobs:
           scripts/smoke-autorizacion-ventas.sh http://localhost:5000
           # Lote 260: la forma de pago de la orden no puede ser más flexible que la del cliente (catálogo con la lista corta y la completa, 403 del vendedor al aflojar con la explicación, endurecer sí, 400 sin motivo, motivo guardado, solicitar sin volver a revisar, modificación con la misma regla). Sin correo: nunca Brevo.
           scripts/smoke-forma-de-pago.sh http://localhost:5000
+          # Lote 261: confirmación del envío del pedido (ajuste salesSubmitReauthMode con su 400, submit-auth en cada modo y 403 sin sales.create, SESSION 400 en ALWAYS y TRUSTED_NETWORK, WINDOW con 403 aal2_required, contraseña equivocada 400, PASSWORD y luego SESSION, bitácora REAUTH). Sin correo: nunca Brevo.
+          scripts/smoke-confirmacion-pedido.sh http://localhost:5000
           # scripts/smoke.sh retirado del CI (decidido por Luis, 2026-10-21): sigue el modelo viejo de estatus de órdenes (DRIVER → INBOUND, etc.); los humos de arriba cubren lo reciente.
       # Recorrido Playwright del frontend (Lote F1) contra el mismo API, que sigue arriba desde el paso anterior
       # (los procesos en segundo plano viven hasta el fin del job). Vite sirve la app en :5173 (CORS permitido en appsettings).

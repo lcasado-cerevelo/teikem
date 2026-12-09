@@ -1,11 +1,15 @@
 namespace Teikem.Domain.Sales;
 
-/// <summary>Lote 222 — cómo se reautenticó el vendedor al enviar el pedido (la «firma» del vendedor).</summary>
+/// <summary>
+/// Lote 222 — cómo se reautenticó el vendedor al enviar el pedido (la «firma» del vendedor). Lote 261: SESSION = confirmado con la verificación reciente de la sesión
+/// (solo si la compañía usa el modo WINDOW, SalesSubmitReauthModes).
+/// </summary>
 public static class SalesSubmitAuth
 {
     public const string Biometric = "BIOMETRIC";
     public const string Password = "PASSWORD";
-    public static readonly string[] All = { Biometric, Password };
+    public const string Session = "SESSION";
+    public static readonly string[] All = { Biometric, Password, Session };
 }
 
 /// <summary>Lote 222 — el cargo de envío en la factura: una línea de servicio (no de inventario) con el tipo de cargo SHIPPING.</summary>

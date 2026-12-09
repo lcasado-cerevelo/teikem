@@ -65,6 +65,19 @@ public sealed record TenantSettingsDto(
 
     /// <summary>Lote 258: horas para que caduque una solicitud de autorización de una orden con vencido (48 por omisión; 1 a 720).</summary>
     public int AuthRequestExpiryHours { get; init; } = 48;
+
+    /// <summary>
+    /// Lote 261 (política de seguridad de la compañía): cómo se confirma «Enviar pedido» de una orden de venta: ALWAYS (por omisión: contraseña y MFA en cada envío) |
+    /// WINDOW (los envíos siguientes dentro de la ventana Aal2WindowMinutes se confirman con la verificación de la sesión, authMethod SESSION) | TRUSTED_NETWORK (desde la
+    /// red de confianza de la compañía solo la contraseña, sin el código MFA).
+    /// </summary>
+    public string SalesSubmitReauthMode { get; init; } = "ALWAYS";
+
+    /// <summary>
+    /// Lote 261: ¿está encendida en el servidor la red de confianza (Auth:TrustedNetworks:Enabled)? Con false, TRUSTED_NETWORK se guarda pero se comporta como ALWAYS:
+    /// la pantalla lo avisa.
+    /// </summary>
+    public bool TrustedNetworkEnabled { get; init; }
 }
 
 /// <summary>2026-10-26: una dirección de la compañía (domicilio o postal); Country es el código ISO de 2 letras y CountryLabel su nombre en el idioma de la persona.</summary>
@@ -136,6 +149,9 @@ public sealed record TenantSettingsUpdateRequest(
 
     /// <summary>Lote 258: horas para que caduque una solicitud de autorización (1 a 720); null = sin cambio.</summary>
     public int? AuthRequestExpiryHours { get; init; }
+
+    /// <summary>Lote 261: cómo se confirma el envío del pedido (ALWAYS | WINDOW | TRUSTED_NETWORK); null = sin cambio; otro valor → 400 en salesSubmitReauthMode.</summary>
+    public string? SalesSubmitReauthMode { get; init; }
 }
 
 /// <summary>Juego de valores de región y formatos (los de una región en <see cref="TenantFormatOptionsDto"/>).</summary>

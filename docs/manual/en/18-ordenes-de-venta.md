@@ -692,3 +692,49 @@ Luis's decision (2026-11-10). It applies to the **New order** window, the **guid
 - If the order was cancelled (or is still a draft) before being sent, it does not go out and the Log says so.
 - “Order's sales rep” = whoever requested it and the user of the client's representative (active and of the company). “Order's customer” = the main contact and the people marked “Receives email notices” ([02 §1.5](02-clientes-y-contratos.md#15-contact-persons)).
 - The sales order **does not change** because of this email: a failed notice never undoes the request.
+
+## 30. Confirming the order submission: always, with the session window or from the preferred network (Batch 261)
+
+<!-- kemi:staff -->
+
+**What it is.** Since Batch 223, **“Submit order”** of the guided order ([48 §4](48-pedido-guiado.md#4-how-to-use-it-api)) confirms who submits: on the web with the **password** and, if the person has MFA, the **code**; in the app with **fingerprint or face** (valid only if the session has a recent verification). Until now that was asked **on every order**. Now the company chooses how it is confirmed, with the setting **“Order submission confirmation”** of its security policy (System → Security and audit → Sessions and MFA, [F10 §2.2](frontend/f10-seguridad-y-auditoria.md#22-tenant-mfa-policy)). It is changed by whoever has **`admin.tenant`**; nobody sees changes if it is not configured (the default value is the usual one).
+
+| Mode (`salesSubmitReauthMode`) | What is asked when submitting | Who it suits |
+|---|---|---|
+| **`ALWAYS`** (default) | Password and MFA code on **every** submission (fingerprint on the phone, as always) | Same as until now; the safest option |
+| **`WINDOW`** | The **first** submission asks for the password and the MFA code and leaves the session verified; the **following** submissions, while the company's **reauthentication window** has not passed (15, 30 or 60 minutes, the same one of the sensitive actions), **ask for nothing** (`authMethod = SESSION`). After the window the password is asked again | Sales reps who submit many orders in a row |
+| **`TRUSTED_NETWORK`** | If the connection of **that** submission comes from an IP of the company's **preferred network** ([F10 §2.3](frontend/f10-seguridad-y-auditoria.md#23-preferred-ips-trusted-network)), only the **password** (without the MFA code). Outside that network, or with the preferred network feature off in the server, like `ALWAYS` | The office or the warehouse with a fixed IP |
+
+**The `SESSION` method (`WINDOW` mode).** The submission is sent with `{ "authMethod": "SESSION" }`, without password or code. The server accepts it **only** if the company uses `WINDOW` and the session has a recent verification (password and MFA when signing in, when reauthenticating or in the previous submission with password) **within the window**. If the verification already expired, it answers **403 `aal2_required`** (like the fingerprint) and the screen asks for the password: that submission with password renews the window. `SESSION` **does not extend** the window: it counts from the last real verification. With another mode, `SESSION` answers **400**.
+
+**The preferred network (`TRUSTED_NETWORK` mode).** **The same rule as when signing in** is used: the feature must be on in the server (`Auth:TrustedNetworks:Enabled`), the IP of the request must be in an active and current entry of the company, and the person must have their MFA enrolled. The code is **never** skipped for: platform administrators, people with the individual “always MFA” mark in their membership and, in the mobile app, whoever has some company requiring MFA. **The password is always asked** (with the usual attempts lockout), and that submission does **not** leave the session verified: the fingerprint and the sensitive actions keep asking for a full verification. If `TRUSTED_NETWORK` is saved with the feature off in the server, the setting stays saved but behaves like `ALWAYS`, and the screen warns about it (`trustedNetworkEnabled = false`).
+
+**What to ask without guessing: `GET /api/v1/sales-orders/submit-auth`** (permission **`sales.create`**, module **SALES_ORDERS**). It is calculated for **this** request (its IP and its session) and changes nothing:
+
+| Field | What it says |
+|---|---|
+| `mode` | The company's mode: `ALWAYS`, `WINDOW` or `TRUSTED_NETWORK` |
+| `windowMinutes` | The company's reauthentication window (15, 30 or 60) |
+| `sessionVerified` / `sessionVerifiedUntilUtc` | Whether the session has a recent verification and until when it is valid (null without verification) |
+| `requiresPassword` | The password must be typed (false only with `WINDOW` and the session verified) |
+| `requiresMfaCode` | Also the MFA code (the person has it and this submission would require it) |
+| `trustedNetworkSkipsMfa` | `TRUSTED_NETWORK` from the preferred network: the password alone is enough |
+| `biometricAllowed` | The server accepts the fingerprint (`BIOMETRIC`) now (there is a recent verification) |
+| `sessionAllowed` | It can be submitted with `SESSION` now |
+| `trustedNetworkEnabled` | The preferred network is on in the server |
+
+**How it is recorded.** The order keeps how it was confirmed in `terms.submittedWithAuth`: `PASSWORD`, `BIOMETRIC` or **`SESSION`** (in the order's email: “Sent with the session's recent verification”). The security log (Security and audit → Activity, type REAUTH) records each submission with `stage = sales_submit`, the method, the mode, the order and the session; when the preferred network skipped the code, also `mfaSkipped = "trusted_network"` with the name and the range of the entry (the IP of the connection goes in its usual column).
+
+| Situation | Exact message | HTTP |
+|---|---|---|
+| Saving a mode that does not exist (`PUT /api/v1/tenant/settings`) | `The order submission confirmation mode must be ALWAYS, WINDOW or TRUSTED_NETWORK.` | 400 (`salesSubmitReauthMode`) |
+| Submitting with `SESSION` and the company does not use `WINDOW` | `The company does not allow confirming the submission with the session's verification.` | 400 (`authMethod`) |
+| Submitting with `SESSION` or `BIOMETRIC` without a recent verification | `This action requires recent re-authentication (AAL2).` | 403 (`aal2_required`) |
+| Wrong password (also from the preferred network) | `Incorrect password.` | 400 (`password`) |
+| Wrong or missing MFA code (when it is asked) | `Invalid MFA code.` | 400 (`mfaCode`) |
+| Unknown method (e.g. `PIN`) | `Reauthentication must be BIOMETRIC or PASSWORD.` | 400 (`authMethod`) |
+
+**For support.**
+- “It asks me for the password and the MFA on every order”: the company is in `ALWAYS` (the usual). The administrator can choose `WINDOW` or `TRUSTED_NETWORK` in the security policy.
+- “I am at the office and it keeps asking me for the code”: check that the mode is `TRUSTED_NETWORK`, that the feature is on in the server (the preferred IPs panel says so), that your IP is in the list (the panel shows “Your current IP”) and that the person does not have “always MFA”.
+- `WINDOW` on a shared computer: while the window lasts, anyone in front of that open session can submit orders in that person's name. Sign out when leaving the computer.

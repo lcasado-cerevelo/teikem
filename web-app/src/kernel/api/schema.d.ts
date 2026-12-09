@@ -39760,6 +39760,43 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/sales-orders/submit-auth": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["SalesSubmitAuthDto"];
+                        "application/json": components["schemas"]["SalesSubmitAuthDto"];
+                        "text/json": components["schemas"]["SalesSubmitAuthDto"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/sales-returns/settings": {
         parameters: {
             query?: never;
@@ -63329,6 +63366,20 @@ export interface components {
             name?: string | null;
             isMain?: boolean;
         };
+        SalesSubmitAuthDto: {
+            mode?: string | null;
+            /** Format: int32 */
+            windowMinutes?: number;
+            sessionVerified?: boolean;
+            /** Format: date-time */
+            sessionVerifiedUntilUtc?: string | null;
+            requiresPassword?: boolean;
+            requiresMfaCode?: boolean;
+            trustedNetworkSkipsMfa?: boolean;
+            biometricAllowed?: boolean;
+            sessionAllowed?: boolean;
+            trustedNetworkEnabled?: boolean;
+        };
         SalesTaxNoticeDto: {
             level?: string | null;
             message?: string | null;
@@ -65234,6 +65285,8 @@ export interface components {
             overdueMaxStaleDays?: number;
             /** Format: int32 */
             authRequestExpiryHours?: number;
+            salesSubmitReauthMode?: string | null;
+            trustedNetworkEnabled?: boolean;
         };
         TenantSettingsUpdateRequest: {
             name?: string | null;
@@ -65313,6 +65366,7 @@ export interface components {
             overdueMaxStaleDays?: number | null;
             /** Format: int32 */
             authRequestExpiryHours?: number | null;
+            salesSubmitReauthMode?: string | null;
         };
         TenantSummaryDto: {
             /** Format: int32 */

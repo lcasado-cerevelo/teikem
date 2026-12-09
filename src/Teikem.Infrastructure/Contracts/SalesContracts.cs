@@ -138,10 +138,23 @@ public sealed record SalesOrderRequestRequest(bool? AllowBackorder = null, bool?
 /// <summary>
 /// Lote 223 — «Enviar pedido» del pedido guiado: reautenticación del vendedor y, en seguida, solicitar (lo mismo que POST /request: valida inventario y crédito y reserva).
 /// AuthMethod = PASSWORD (Password del propio usuario y MfaCode si tiene MFA; la web) o BIOMETRIC (la app, después de la huella o el rostro: exige una verificación reciente
-/// de la sesión). AllowBackorder / OverrideCredit / Comment, como en solicitar. Queda en SalesOrder.SubmittedWithAuth.
+/// de la sesión). Lote 261: SESSION (sin contraseña ni código: solo con el modo WINDOW de la compañía y una verificación reciente de la sesión; si no, 403 aal2_required)
+/// y, en el modo TRUSTED_NETWORK desde la red de confianza, PASSWORD sin MfaCode. Qué pedir lo dice GET /sales-orders/submit-auth (SalesSubmitAuthDto).
+/// AllowBackorder / OverrideCredit / Comment, como en solicitar. Queda en SalesOrder.SubmittedWithAuth.
 /// </summary>
 public sealed record SalesOrderSubmitRequest(string? AuthMethod = null, string? Password = null, string? MfaCode = null, bool? AllowBackorder = null,
     bool? OverrideCredit = null, string? Comment = null, bool? OverrideOverdue = null);
+
+/// <summary>
+/// Lote 261 — qué pedir para confirmar el PRÓXIMO «Enviar pedido» de esta sesión, calculado para esta petición (GET /api/v1/sales-orders/submit-auth): Mode = el modo de la
+/// compañía (ALWAYS | WINDOW | TRUSTED_NETWORK); WindowMinutes = la ventana de reautenticación (Tenant.Aal2WindowMinutes); SessionVerified = la sesión tiene una verificación
+/// AAL2 dentro de esa ventana (SessionVerifiedUntilUtc = hasta cuándo; null sin verificación); RequiresPassword = hay que escribir la contraseña (false solo con WINDOW y la
+/// sesión verificada: se manda authMethod SESSION); RequiresMfaCode = además el código MFA (la persona lo tiene y este envío lo exigiría); TrustedNetworkSkipsMfa = TRUSTED_NETWORK
+/// desde la red de confianza (la contraseña sola basta); BiometricAllowed = el servidor acepta BIOMETRIC ahora (hay verificación reciente); SessionAllowed = se acepta SESSION
+/// ahora; TrustedNetworkEnabled = la red de confianza está encendida en el servidor (con false, TRUSTED_NETWORK se comporta como ALWAYS).
+/// </summary>
+public sealed record SalesSubmitAuthDto(string Mode, int WindowMinutes, bool SessionVerified, DateTime? SessionVerifiedUntilUtc, bool RequiresPassword, bool RequiresMfaCode,
+    bool TrustedNetworkSkipsMfa, bool BiometricAllowed, bool SessionAllowed, bool TrustedNetworkEnabled);
 
 /// <summary>Una línea de la comprobación: pedido, disponible para vender y faltante.</summary>
 public sealed record SalesAvailabilityLineDto(int LineNo, Guid ProductPublicId, string Sku, string ProductName, decimal Ordered, decimal Available, decimal Shortage);

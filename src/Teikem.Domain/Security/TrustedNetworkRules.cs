@@ -49,6 +49,14 @@ public static class TrustedNetworkRules
     private static readonly Regex Ipv4 = new(@"^\d{1,3}(\.\d{1,3}){3}$", RegexOptions.Compiled | RegexOptions.CultureInvariant);
 
     /// <summary>
+    /// ¿Puede la red de confianza saltarle el CÓDIGO MFA a esta persona? (docs/ip-preferida-mfa-diseno.md §3). La usan el inicio de sesión y, desde el Lote 261, el envío
+    /// del pedido en el modo TRUSTED_NETWORK: solo si tiene MFA confirmado (la IP salta el código, no la inscripción) y NO es administradora de plataforma, NO tiene la marca
+    /// individual «siempre MFA» en su membresía (UserTenant.MfaRequired) y, en la app móvil, ninguna de sus compañías le exige el MFA en el ingreso.
+    /// </summary>
+    public static bool MfaSkipEligible(bool hasConfirmedMfa, bool isPlatformAdmin, bool membershipAlwaysMfa, bool driverAnyMfa = false)
+        => hasConfirmedMfa && !isPlatformAdmin && !membershipAlwaysMfa && !driverAnyMfa;
+
+    /// <summary>
     /// IP suelta de una conexión → <see cref="IPAddress"/> normalizada: una IPv6 mapeada a IPv4 (::ffff:1.2.3.4) pasa a IPv4; null si no es una IP
     /// (vacío, texto raro, zona de IPv6). Acepta SOLO IPv4 con cuatro números o IPv6 con «:».
     /// </summary>

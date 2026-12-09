@@ -185,4 +185,14 @@ public sealed class SalesOrdersController(SalesOrderService sales, SalesOrderCha
     [HttpPost("{publicId:guid}/submit"), RequirePermission(PermissionCatalog.SalesCreate)]
     public Task<SalesOrderDto> Submit(Guid publicId, [FromBody] SalesOrderSubmitRequest? req, [FromServices] SalesDraftService drafts, CancellationToken ct)
         => drafts.SubmitAsync(publicId, req, long.TryParse(User.FindFirst(TeikemClaims.SessionId)?.Value, out var s) ? s : 0, ct);
+
+    /// <summary>
+    /// Lote 261 — qué pedir para confirmar el próximo «Enviar pedido» de esta sesión, calculado para esta petición (su IP y su verificación): el modo de la compañía
+    /// (ALWAYS | WINDOW | TRUSTED_NETWORK), la ventana, si la sesión está verificada y hasta cuándo, si hacen falta la contraseña y el código MFA, si la red de confianza salta
+    /// el código, si se acepta BIOMETRIC o SESSION ahora y si la red de confianza está encendida en el servidor. No cambia nada.
+    /// </summary>
+    [HttpGet("submit-auth"), RequirePermission(PermissionCatalog.SalesCreate)]
+    [ProducesResponseType(typeof(SalesSubmitAuthDto), StatusCodes.Status200OK)]
+    public Task<SalesSubmitAuthDto> SubmitAuth([FromServices] SalesDraftService drafts, CancellationToken ct)
+        => drafts.GetSubmitAuthAsync(long.TryParse(User.FindFirst(TeikemClaims.SessionId)?.Value, out var s) ? s : 0, ct);
 }

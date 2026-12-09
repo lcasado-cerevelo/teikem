@@ -18,7 +18,8 @@ namespace Teikem.Infrastructure.Services;
 /// feriados. Región y formatos (2026-10): reglas en TenantFormatRules (dominio); al guardar se invalida la zona en caché del
 /// reloj de la compañía (TenantZoneCache) para que "hoy" use la zona nueva desde la siguiente petición.
 /// </summary>
-public sealed class TenantService(TeikemDbContext db, ITenantContext tenant, ILookupCache lookups, ITenantClock? clock = null, TenantZoneCache? zones = null)
+public sealed class TenantService(TeikemDbContext db, ITenantContext tenant, ILookupCache lookups, ITenantClock? clock = null, TenantZoneCache? zones = null,
+    Microsoft.Extensions.Options.IOptions<TrustedNetworkOptions>? trustedNetworkOptions = null)
 {
     public async Task<TenantSettingsDto> GetSettingsAsync(CancellationToken ct)
     {
@@ -154,6 +155,10 @@ public sealed class TenantService(TeikemDbContext db, ITenantContext tenant, ILo
         if (req.AuthRequestExpiryHours.HasValue)
             t.AuthRequestExpiryHours = SalesAuthRules.ValidExpiryHours(req.AuthRequestExpiryHours.Value) ? req.AuthRequestExpiryHours.Value
                 : throw new ValidationException("authRequestExpiryHours", SalesAuthRules.ExpiryHoursRangeMessage);
+        // Lote 261: cómo se confirma el envío del pedido (política de seguridad; lo audita la compañía como Aal2WindowMinutes)
+        if (req.SalesSubmitReauthMode is not null)
+            t.SalesSubmitReauthMode = SalesSubmitReauthRules.ParseMode(req.SalesSubmitReauthMode)
+                ?? throw new ValidationException("salesSubmitReauthMode", SalesSubmitReauthRules.ModeInvalid);
         if (req.DefaultProductCategoryId.HasValue) await ApplyDefaultProductCategoryAsync(t, req.DefaultProductCategoryId.Value, ct);
         var formatChanges = FormatChanges(req);
         if (!formatChanges.IsEmpty) ApplyFormat(t, TenantFormatRules.Read(t), formatChanges);
@@ -319,5 +324,7 @@ public sealed class TenantService(TeikemDbContext db, ITenantContext tenant, ILo
         OverdueGuardMode = ReceivableRules.ParseCompanyMode(t.OverdueGuardMode) ?? ArCodes.GuardOff, OverdueGraceDays = t.OverdueGraceDays,   // Lote 257
         OverdueGraceDaysImmediate = t.OverdueGraceDaysImmediate, OverdueMinAmount = t.OverdueMinAmount, OverdueMaxStaleDays = t.OverdueMaxStaleDays,
         AuthRequestExpiryHours = t.AuthRequestExpiryHours,   // Lote 258
+        SalesSubmitReauthMode = SalesSubmitReauthRules.Normalize(t.SalesSubmitReauthMode),   // Lote 261
+        TrustedNetworkEnabled = trustedNetworkOptions?.Value.Enabled ?? false,
     };
 }
