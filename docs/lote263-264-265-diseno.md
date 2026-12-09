@@ -33,3 +33,10 @@ Reglas puras (corte inclusive, Metro sin corte, sin zona, sábado, feriado, otra
 
 ## Corrección de Luis sobre la pistola (2026-12-09, tras probarla)
 En la pistola el despacho «por orden» sale con todo regado: mezcla avisos de salida y órdenes, y al abrir una orden la recolección guiada va suelta, por posición. Lo que quiere (emular el trabajo de la mesa): **en modo por orden, la pistola muestra SOLO las órdenes listas para despachar** (secciones «Hoy» / «Más tarde», en el orden de prioridad de la web) y, **al escoger una orden, muestra los ítems de esa orden** (SKU, nombre, cantidad a sacar, lote y posición) para ir confirmándolos hasta completar la orden. Cambios al Lote 265: `/exit-dispatch` en modo ORDER oculta los avisos de salida; `/sales-dispatch` agrega la vista «ítems de la orden» (lista completa de la orden con avance por línea; tocar o escanear un ítem lo confirma) antes de la recolección guiada. El modo por lotes queda como hoy.
+
+### Cómo se trabaja una orden en la pistola (Luis, 2026-12-09)
+Al abrir la orden salen sus ítems y se puede despachar de tres maneras, mezclables en la misma orden:
+1. **Escanear el producto:** el aparato lo busca entre los ítems pendientes de la orden, **sugiere la cantidad pendiente** (lo reservado menos lo ya confirmado) y el operario la **confirma o la cambia**. Producto que no está en la orden o ya completo: error claro, sin sumar.
+2. **Ítem por ítem:** tocar el ítem en la lista abre la misma confirmación de cantidad.
+3. **«Todo despachado»:** un botón que confirma de una vez todos los ítems pendientes con la cantidad y la posición/lote que el sistema reservó (pide una confirmación antes de aplicar; no incluye ítems por serie ni kits incompletos, que se confirman aparte).
+Cada ítem muestra su avance (confirmado / pendiente); la orden se envía cuando todo está confirmado (o con «Dejar para después» si hay faltantes, como hoy). Todo sigue yendo por la cola local, así que funciona sin señal, y el servidor valida al sincronizar que no se despache más de lo reservado.
