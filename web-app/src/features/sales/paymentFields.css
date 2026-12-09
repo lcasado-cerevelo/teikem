@@ -1,0 +1,7 @@
+/* Lote 260 — campos de la forma de pago con la regla del perfil del cliente (prefijo pyc-; solo variables del tema). */
+.pyc-note{grid-column:1/-1}
+.pyc-note textarea{width:100%;min-width:0;resize:vertical}
+.pyc-help{overflow-wrap:anywhere}
+.pyc-looser{margin-top:4px}
+.pyc-readonly{background:var(--panel-2);color:var(--text);cursor:default}
+.pyc-fact dd{overflow-wrap:anywhere}

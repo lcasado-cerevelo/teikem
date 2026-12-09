@@ -11219,7 +11219,9 @@
       "priceDecimals": "El precio admite como máximo 4 decimales.",
       "noPrice": "Hay un producto sin precio de venta: escriba el precio.",
       "repeated": "Un producto no puede repetirse en la orden.",
-      "notes": "Las notas no pueden pasar de 500 caracteres."
+      "notes": "Las notas no pueden pasar de 500 caracteres.",
+      "paymentNoteRequired": "Indique el motivo de la forma de pago más flexible que la del cliente.",
+      "paymentNoteMax": "El motivo de la forma de pago puede tener hasta 300 caracteres."
     },
     "edit": {
       "title": "Orden {number} (borrador)"
@@ -11377,7 +11379,9 @@
       "consignee": "Escoja a dónde se entrega el pedido o márquelo como recogido.",
       "authorizedByMax": "El nombre de quien autoriza no puede pasar de 150 caracteres.",
       "authorizedByRequired": "Este cliente exige el nombre de quien autoriza el pedido.",
-      "signatureRequired": "Dibuje la firma de quien autoriza el pedido."
+      "signatureRequired": "Dibuje la firma de quien autoriza el pedido.",
+      "paymentNoteRequired": "Indique el motivo de la forma de pago más flexible que la del cliente.",
+      "paymentNoteMax": "El motivo de la forma de pago puede tener hasta 300 caracteres."
     },
     "client": {
       "title": "Cliente",
@@ -15943,7 +15947,11 @@
       "batchInvoiced": "La recolección {batch} ya está facturada ({invoices}): no se puede deshacer.",
       "attachmentRequired": "Adjunte la evidencia de la autorización del cliente: es obligatoria para este cliente.",
       "changed": "La orden cambió mientras se modificaba; vuelva a intentar.",
-      "pendingExists": "Ya hay una modificación pendiente en esta orden."
+      "pendingExists": "Ya hay una modificación pendiente en esta orden.",
+      "paymentLooser": "La forma de pago {method} es más flexible que la del cliente ({client}): solo quien tiene el permiso «Cambiar la forma de pago de una orden a una más flexible» puede escogerla, con un motivo.",
+      "paymentLooserNoTerm": "La forma de pago {method} es más flexible que la del cliente (sin término de pago: cuenta como contra entrega): solo quien tiene el permiso «Cambiar la forma de pago de una orden a una más flexible» puede escogerla, con un motivo.",
+      "paymentNote": "Indique el motivo de la forma de pago más flexible que la del cliente.",
+      "paymentPermission": "Falta el permiso 'sales.payment.loosen'."
     },
     "reasons": {
       "pickup": "Es un recogido: lo recolectado ya se lo llevó el cliente.",
@@ -16167,5 +16175,25 @@
       "limitRequired": "Indique el tope de autorización.",
       "limitInvalid": "El tope de autorización debe ser mayor que 0, hasta 100,000,000, con dos decimales."
     }
+  },
+  "salesPayment": {
+    "looserTag": "más flexible que la del cliente",
+    "storedTag": "la que ya tiene la orden",
+    "clientNoTerm": "sin término de pago: cuenta como contra entrega",
+    "restrictedHelp": "Solo aparecen las formas de pago iguales o más estrictas que la del cliente ({term}). Para escoger una más flexible hace falta el permiso «Cambiar la forma de pago de una orden a una más flexible» (supervisor de ventas o administrador).",
+    "readOnlyHelp": "La forma de pago sigue la del cliente ({term}). Para cambiarla a una más flexible hace falta el permiso «Cambiar la forma de pago de una orden a una más flexible» (supervisor de ventas o administrador).",
+    "loosenHelp": "Puede escoger una forma de pago más flexible que la del cliente ({term}): las marcadas lo son y piden un motivo.",
+    "looserChip": "Más flexible que la del cliente",
+    "noteLabel": "Motivo de la forma de pago más flexible (obligatorio)",
+    "noteHelp": "Por qué se le da una forma de pago más flexible que la de su perfil. Queda en la orden y en su bitácora.",
+    "noteCount": "{n} de {max} caracteres",
+    "errors": {
+      "paymentNoteRequired": "Indique el motivo de la forma de pago más flexible que la del cliente.",
+      "paymentNoteMax": "El motivo de la forma de pago puede tener hasta 300 caracteres."
+    },
+    "badge": "Pago más flexible",
+    "badgeHelp": "La forma de pago es más flexible que la del cliente: la escogió alguien con el permiso, con un motivo.",
+    "badgeHelpNote": "La forma de pago es más flexible que la del cliente. Motivo: {note}",
+    "reasonFact": "Motivo de la forma de pago"
   }
 }

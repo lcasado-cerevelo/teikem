@@ -9,6 +9,7 @@ import { SessionContext, type Session } from '../../app/session'
 import { AccessProvider } from '../../kernel/access'
 import { setLang } from '../../kernel/i18n/i18n'
 import { OrderModal } from './OrderModal'
+import { net30Catalog } from './paymentTestApi'
 
 const mock = vi.hoisted(() => ({
   requests: [] as { method: string; path: string; body: unknown; search?: URLSearchParams }[],
@@ -339,5 +340,63 @@ describe('OrderModal — Lote 222', () => {
     const dialog = await screen.findByRole('dialog', { name: /Orden OV-00001/ })
     await waitFor(() => expect(sent('GET', '/api/v1/sales-orders/catalog')).toHaveLength(1))
     expect(within(dialog).queryByRole('list', { name: /Avisos de precio/ })).toBeNull()
+  })
+})
+
+describe('OrderModal — Lote 260: la forma de pago no puede ser más flexible que la del cliente', () => {
+  beforeAll(() => setLang('es'))
+  beforeEach(() => {
+    mock.requests.length = 0
+    mock.client = { id: 1, publicId: CLIENT, name: 'Farmacia Central', paymentTerm: 'NET30', requireOrderSignature: false }
+    mock.catalog = null
+    mock.sellers = null
+    DRAFT_ORDER = { ...BASE, terms: { ...TERMS, paymentMethod: 'CREDIT', paymentTerm: 'NET30' } }
+    REQUESTED_ORDER = BASE
+  })
+
+  it('sin el permiso, el borrador solo ofrece las formas iguales o más estrictas que la del cliente (crédito 15/20/30)', async () => {
+    mock.catalog = { brands: [], ...net30Catalog(false, CLIENT) }
+    wrap(DRAFT)
+    const dialog = await screen.findByRole('dialog', { name: /Orden OV-00001/ })
+    const term = await within(dialog).findByLabelText('Término del crédito')
+    await waitFor(() => expect(within(term).getAllByRole('option').map((o) => (o as HTMLOptionElement).value)).toEqual(['', 'NET15', 'NET20', 'NET30']))
+    expect(within(within(dialog).getByLabelText('Forma de pago')).queryByRole('option', { name: /Consignación/ })).not.toBeInTheDocument()
+    expect(within(dialog).getByText(/Solo aparecen las formas de pago iguales o más estrictas que la del cliente \(Neto 30\)/)).toBeInTheDocument()
+  })
+
+  it('con el permiso, una forma más flexible exige el motivo antes de guardar y lo manda en paymentChangeNote', async () => {
+    mock.catalog = { brands: [], ...net30Catalog(true, CLIENT) }
+    const user = userEvent.setup()
+    wrap(DRAFT)
+    const dialog = await screen.findByRole('dialog', { name: /Orden OV-00001/ })
+    const term = await within(dialog).findByLabelText('Término del crédito')
+    await waitFor(() => expect(within(term).getByRole('option', { name: 'Neto 60 · más flexible que la del cliente' })).toBeInTheDocument())
+    await user.selectOptions(term, 'NET60')
+    await user.click(within(dialog).getByRole('button', { name: 'Guardar borrador' }))
+    expect(await within(dialog).findByText('Indique el motivo de la forma de pago más flexible que la del cliente.')).toBeInTheDocument()
+    expect(sent('PATCH', `/api/v1/sales-orders/${DRAFT}`)).toHaveLength(0)
+    await user.type(within(dialog).getByLabelText('Motivo de la forma de pago más flexible (obligatorio)'), 'Cliente de 10 años')
+    await user.click(within(dialog).getByRole('button', { name: 'Guardar borrador' }))
+    await waitFor(() => expect(sent('PATCH', `/api/v1/sales-orders/${DRAFT}`)).toHaveLength(1))
+    expect(sent('PATCH', `/api/v1/sales-orders/${DRAFT}`)[0].body).toMatchObject({ paymentMethod: 'CREDIT', paymentTerm: 'NET60', paymentChangeNote: 'Cliente de 10 años' })
+  })
+
+  it('la ficha de una orden con la forma de pago más flexible pinta «Pago más flexible» (con el motivo en el título) junto a «Cambió» y el motivo', async () => {
+    REQUESTED_ORDER = {
+      ...BASE,
+      publicId: REQ,
+      number: 'OV-00002',
+      status: 'REQUESTED',
+      statusLabel: 'Solicitada',
+      terms: { ...TERMS, paymentMethod: 'CREDIT', paymentMethodLabel: 'Crédito', paymentTerm: 'NET45', paymentTermLabel: 'Neto 45', paymentChanged: true, paymentLoosened: true, paymentChangeNote: 'Cliente de 10 años' },
+    }
+    wrap(REQ)
+    const dialog = await screen.findByRole('dialog', { name: /Orden OV-00002/ })
+    const chip = within(dialog).getByText('Pago más flexible')
+    expect(chip).toHaveAttribute('title', 'La forma de pago es más flexible que la del cliente. Motivo: Cliente de 10 años')
+    expect(within(dialog).getByText('Cambió la forma de pago')).toBeInTheDocument()
+    expect(within(dialog).getByText('Motivo de la forma de pago')).toBeInTheDocument()
+    expect(within(dialog).getByText('Cliente de 10 años')).toBeInTheDocument()
+    expect(within(dialog).getByText('Crédito · Neto 45')).toBeInTheDocument()
   })
 })

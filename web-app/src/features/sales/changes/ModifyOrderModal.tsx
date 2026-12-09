@@ -2,6 +2,9 @@
 // `edit-options` (la etapa real de cada recolección y la posición por línea); pasos: Líneas → Términos → Autorización → Vista previa (no escribe nada) → Guardar.
 // Facturada = solo admite la orden interna de adición (mensaje E-11). Empacada = se reabre el empaque en la misma llamada (warehouse.reopen-pack). Con segunda
 // aprobación la modificación queda pendiente y no se aplica nada hasta que otra persona la apruebe.
+// Lote 260: en «Términos», la forma de pago sigue la regla del perfil del cliente (`PaymentFields`): sin `sales.payment.loosen` solo las iguales o más estrictas;
+// con el permiso todas y una más flexible pide el motivo (`terms.paymentChangeNote`). La forma que ya tiene la orden no se revisa si no cambia. La vista previa trae
+// el bloqueo en `blockers` y el 403 / 400 al guardar se muestran tal cual.
 import { useEffect, useMemo, useState } from 'react'
 import { Can, useCan } from '../../../kernel/access'
 import { applyProblemDetails } from '../../../kernel/api/problem'
@@ -10,8 +13,10 @@ import { useLookups } from '../../../kernel/catalogs'
 import { useLang, useT } from '../../../kernel/i18n'
 import { Chip, Modal, Spinner, toast } from '../../../kernel/ui'
 import { ConsigneePicker } from '../../consignees/ConsigneePicker'
-import { isCreditTerm } from '../salesRules'
+import { keepPaymentNote, needsPaymentNote, paymentNoteIssue, paymentPolicy, paymentServerErrors, type PaymentPolicy, type PaymentServerErrors, type StoredPayment } from '../paymentChoice'
+import { PaymentFields } from '../PaymentFields'
 import type { SalesOrderDto } from '../salesApi'
+import { useSalesCatalog } from '../wizard/wizardApi'
 import { ChangeAuthorizationStep } from './ChangeAuthorizationStep'
 import { ChangeLinesEditor } from './ChangeLinesEditor'
 import { ChangePreview } from './ChangePreview'
@@ -45,29 +50,65 @@ function baseTermsOf(order: SalesOrderDto): BaseTerms {
   }
 }
 
+/** La forma de pago que quedaría con el borrador (lo escrito o, si no, la de la orden). */
+function paymentOf(draft: ChangeDraft, base: BaseTerms): { method: string; term: string } {
+  return { method: draft.terms.paymentMethod ?? base.paymentMethod ?? '', term: draft.terms.paymentTerm ?? base.paymentTerm ?? '' }
+}
+
+/** La forma que ya tiene la orden: no se revisa si no cambia (decisión 4 del lote 260). */
+function storedOf(order: SalesOrderDto): StoredPayment | null {
+  return order.terms?.paymentMethod
+    ? { method: order.terms.paymentMethod, term: order.terms.paymentTerm ?? '', methodLabel: order.terms.paymentMethodLabel, termLabel: order.terms.paymentTermLabel }
+    : null
+}
+
 /** Paso «Términos»: forma de pago, entrega o recogido, consignatario y notas. Si ya salió parte de la orden, el pago, la entrega y el consignatario no se cambian. */
-function TermsStep({ order, opts, draft, onDraft }: { order: SalesOrderDto; opts: EditOptionsDto; draft: ChangeDraft; onDraft: (next: (d: ChangeDraft) => ChangeDraft) => void }) {
+function TermsStep({ order, opts, draft, onDraft, policy, noteError, serverErrors }: {
+  order: SalesOrderDto
+  opts: EditOptionsDto
+  draft: ChangeDraft
+  onDraft: (next: (d: ChangeDraft) => ChangeDraft) => void
+  policy: PaymentPolicy | null
+  noteError: string | null
+  serverErrors: PaymentServerErrors
+}) {
   const t = useT()
   const base = baseTermsOf(order)
+  const stored = storedOf(order)
   const methods = useLookups('SalesPaymentMethod')
   const termOptions = useLookups('PaymentTerm', { includeDisabled: true })
   const left = (opts.lines ?? []).some((l) => (l.out ?? 0) > 0)
   const terms = draft.terms
-  const method = terms.paymentMethod ?? base.paymentMethod ?? ''
+  const { method, term } = paymentOf(draft, base)
   const set = (patch: Partial<ChangeDraft['terms']>) => onDraft((d) => ({ ...d, terms: { ...d.terms, ...patch } }))
+  /** Cambia la forma o el término y limpia el motivo si ya no hace falta. */
+  const setPayment = (patch: Partial<ChangeDraft['terms']>) =>
+    onDraft((d) => {
+      const next = { ...d, terms: { ...d.terms, ...patch } }
+      const p = paymentOf(next, base)
+      return { ...next, terms: { ...next.terms, paymentChangeNote: keepPaymentNote(next.terms.paymentChangeNote ?? '', needsPaymentNote(policy, p.method, p.term, stored)) } }
+    })
   return (
     <div className="soc-form">
       {left && <p className="soc-alert warn" role="note">{t('salesChanges.blockers.termsLeft')}</p>}
       <div className="r2">
-        <div className="f">
-          <label htmlFor="soc-pay">{t('sales.extra.payment')}</label>
-          <select id="soc-pay" value={method} disabled={left} onChange={(e) => set({ paymentMethod: e.target.value, paymentTerm: e.target.value === 'CREDIT' ? terms.paymentTerm : '' })}>
-            <option value="">{t('sales.extra.paymentNone')}</option>
-            {(methods.data ?? []).map((m) => (
-              <option key={m.code} value={m.code}>{m.label}</option>
-            ))}
-          </select>
-        </div>
+        <PaymentFields
+          idPrefix="soc"
+          policy={policy}
+          method={method}
+          term={term}
+          note={terms.paymentChangeNote ?? ''}
+          noteNeeded={needsPaymentNote(policy, method, term, stored)}
+          onMethod={(v) => setPayment({ paymentMethod: v, paymentTerm: v === 'CREDIT' ? terms.paymentTerm : '' })}
+          onTerm={(v) => setPayment({ paymentTerm: v })}
+          onNote={(v) => set({ paymentChangeNote: v })}
+          labels={{ payment: t('sales.extra.payment'), paymentNone: t('sales.extra.paymentNone'), term: t('sales.extra.term'), termNone: t('sales.extra.termNone') }}
+          fallbackMethods={methods.data ?? []}
+          fallbackTerms={termOptions.data ?? []}
+          disabled={left}
+          serverErrors={serverErrors}
+          noteError={noteError}
+        />
         <div className="f">
           <label htmlFor="soc-delivery">{t('sales.extra.delivery')}</label>
           <select id="soc-delivery" value={terms.deliveryMode ?? (base.deliveryModeSet ? base.deliveryMode ?? '' : '')} disabled={left} onChange={(e) => set({ deliveryMode: e.target.value })}>
@@ -77,17 +118,6 @@ function TermsStep({ order, opts, draft, onDraft }: { order: SalesOrderDto; opts
           </select>
         </div>
       </div>
-      {method === 'CREDIT' && (
-        <div className="f">
-          <label htmlFor="soc-term">{t('sales.extra.term')}</label>
-          <select id="soc-term" value={terms.paymentTerm ?? base.paymentTerm ?? ''} disabled={left} onChange={(e) => set({ paymentTerm: e.target.value })}>
-            <option value="">{t('sales.extra.termNone')}</option>
-            {(termOptions.data ?? []).filter((o) => isCreditTerm(o.code)).map((o) => (
-              <option key={o.code} value={o.code}>{o.label}</option>
-            ))}
-          </select>
-        </div>
-      )}
       <div className="f">
         <label htmlFor="soc-consignee">{t('salesChanges.terms.consignee')}</label>
         <ConsigneePicker id="soc-consignee" clientPublicId={order.clientPublicId ?? null} value={terms.consigneePublicId ?? base.consigneePublicId ?? ''} onChange={(id) => !left && set({ consigneePublicId: id })} />
@@ -115,6 +145,15 @@ function ModifyBody({ order, opts, onClose, onAddition }: { order: SalesOrderDto
   const [error, setError] = useState<string | null>(null)
   const positions = opts.lines ?? []
   const base = useMemo(() => baseTermsOf(order), [order])
+  // Lote 260: la regla de la forma de pago del cliente de la orden (catálogo del pedido) y el motivo de una más flexible
+  const catalog = useSalesCatalog(order.clientPublicId ?? null)
+  const stored = storedOf(order)
+  const payPolicy = paymentPolicy(catalog.isPlaceholderData ? undefined : catalog.data, stored)
+  const pay = paymentOf(draft, base)
+  const payNoteNeeded = needsPaymentNote(payPolicy, pay.method, pay.term, stored)
+  const payNoteIssue = paymentNoteIssue(draft.terms.paymentChangeNote ?? '', payNoteNeeded)
+  const [showPayNote, setShowPayNote] = useState(false)
+  const [payErrs, setPayErrs] = useState<PaymentServerErrors>({})
   const reopenable = (opts.batches ?? []).filter((b) => b.stage === 'REOPENABLE')
   const settings = opts.settings
   const attachmentRequired = settings?.attachmentRequired === true
@@ -137,6 +176,10 @@ function ModifyBody({ order, opts, onClose, onAddition }: { order: SalesOrderDto
   const goNext = () => {
     setError(null)
     if (step === 'lines' && anyLineError) return
+    if (step === 'terms') {
+      if (payNoteIssue) return setShowPayNote(true)
+      setShowPayNote(false)
+    }
     if (step === 'auth') {
       if (authErr) return setShowAuthError(true)
       setShowAuthError(false)
@@ -151,7 +194,9 @@ function ModifyBody({ order, opts, onClose, onAddition }: { order: SalesOrderDto
       toast.success(dto.item?.isPending ? t('salesChanges.savedPending', { n }) : t('salesChanges.saved', { n }))
       onClose()
     } catch (e) {
-      setError(serverText(t, lang, applyProblemDetails(e).title))
+      const p = applyProblemDetails(e)
+      setError(serverText(t, lang, p.title))
+      setPayErrs(paymentServerErrors(p.errors))
     }
   }
 
@@ -244,7 +289,20 @@ function ModifyBody({ order, opts, onClose, onAddition }: { order: SalesOrderDto
             <ChangeLinesEditor order={order} opts={opts} draft={draft} onDraft={setDraft} reopen={reopen && canReopen} allowBackorder={allowBackorder} onAllowBackorder={setAllowBackorder} />
           </>
         )}
-        {step === 'terms' && <TermsStep order={order} opts={opts} draft={draft} onDraft={setDraft} />}
+        {step === 'terms' && (
+          <TermsStep
+            order={order}
+            opts={opts}
+            draft={draft}
+            onDraft={(next) => {
+              setPayErrs({})
+              setDraft(next)
+            }}
+            policy={payPolicy}
+            noteError={showPayNote && payNoteIssue ? t(`salesPayment.errors.${payNoteIssue}`) : null}
+            serverErrors={payErrs}
+          />
+        )}
         {step === 'auth' && (
           <ChangeAuthorizationStep
             orderPublicId={order.publicId!}
@@ -265,6 +323,9 @@ function ModifyBody({ order, opts, onClose, onAddition }: { order: SalesOrderDto
           </>
         )}
         {error && <p className="ferr" role="alert">{error}</p>}
+        {step === 'preview' && (payErrs.paymentMethod || payErrs.paymentChangeNote) && (
+          <p className="ferr" role="alert">{serverText(t, lang, payErrs.paymentMethod ?? payErrs.paymentChangeNote)}</p>
+        )}
       </div>
     </Modal>
   )

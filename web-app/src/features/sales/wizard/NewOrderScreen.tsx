@@ -7,6 +7,8 @@
 // Lote 257: si el cliente tiene facturas vencidas y la regla bloquea (422 overdue_blocked) se abre el mismo diálogo, con el aviso y, para quien tiene
 // orders.overdue_override, «Autorizar y solicitar» (reenvía con overrideOverdue). Un aviso que deja seguir (WARN) sale en la pantalla final.
 // Lote 258: quien no puede autorizar ve «Pedir autorización» en ese diálogo; al pedirla se abre la orden (pendiente, en solo lectura) en Órdenes de venta.
+// Lote 260: la forma de pago sigue la regla del perfil del cliente (catálogo del pedido: lista corta, completa y si puede aflojar); una más flexible exige el motivo
+// antes de «Siguiente», y el 403 / 400 del servidor se muestran tal cual en el campo (se vuelve al paso Cliente si hace falta).
 import { useContext, useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { Can } from '../../../kernel/access'
@@ -26,7 +28,8 @@ import { AuthorizationStep, SubmitPasswordModal } from './AuthorizationStep'
 import { ClientStep } from './ClientStep'
 import { DeliveryStep } from './DeliveryStep'
 import { CartBar, ProductsStep } from './ProductsStep'
-import { useWizardMutations } from './wizardApi'
+import { needsPaymentNote, paymentPolicy, paymentServerErrors, type PaymentServerErrors, type StoredPayment } from '../paymentChoice'
+import { useSalesCatalog, useWizardMutations } from './wizardApi'
 import {
   emptyWizard,
   firstInvalidStep,
@@ -76,6 +79,7 @@ export default function NewOrderScreen() {
   const [sigDirty, setSigDirty] = useState(false)
   const [stepErr, setStepErr] = useState<WizardErrorKey | null>(null)
   const [serverErr, setServerErr] = useState<string | null>(null)
+  const [payErrs, setPayErrs] = useState<PaymentServerErrors>({})
   const [prefillFor, setPrefillFor] = useState<string | null>(null)
   const [recalculating, setRecalculating] = useState(false)
   const [preparing, setPreparing] = useState(false)
@@ -96,14 +100,32 @@ export default function NewOrderScreen() {
   const warehouseId = orderWarehouseId(stock.data, state.warehousePublicId)
   const requiresSignature = client.data?.requireOrderSignature ?? saved?.terms?.clientRequiresSignature ?? false
   const hasSavedSignature = !!saved?.terms?.signatureFilePublicId && !sigDirty
-  const ctx: StepContext = { requiresSignature, hasSignature: hasInk(strokes) || hasSavedSignature }
+  // Lote 260: la regla de la forma de pago del cliente (la forma ya guardada en el borrador, para ESE cliente, no se vuelve a revisar si no cambia)
+  const catalog = useSalesCatalog(state.clientPublicId)
+  const clientCatalog = state.clientPublicId && !catalog.isPlaceholderData ? catalog.data : undefined
+  const stored: StoredPayment | null = saved && saved.clientPublicId === state.clientPublicId && saved.terms?.paymentMethod
+    ? { method: saved.terms.paymentMethod, term: saved.terms.paymentTerm ?? '', methodLabel: saved.terms.paymentMethodLabel, termLabel: saved.terms.paymentTermLabel }
+    : null
+  const policy = paymentPolicy(clientCatalog, stored)
+  const paymentNoteNeeded = needsPaymentNote(policy, state.paymentMethod, state.paymentTerm, stored)
+  const ctx: StepContext = { requiresSignature, hasSignature: hasInk(strokes) || hasSavedSignature, paymentNoteNeeded }
   const physicalId = client.data?.physicalAddress?.isActive === false ? null : client.data?.physicalAddress?.publicId ?? null
   const idx = stepIndex(step)
   const busy = create.isPending || update.isPending || signature.isPending || removeSignature.isPending || preparing
 
   const change = (next: (s: WizardState) => WizardState) => {
     setStepErr(null)
+    setPayErrs({})
     setState(next)
+  }
+
+  /** Error del servidor al guardar: el título abajo y, si es de la forma de pago (403 / 400 del Lote 260), el mensaje tal cual en su campo, en el paso Cliente. */
+  const showServerError = (e: unknown) => {
+    const p = applyProblemDetails(e)
+    setServerErr(p.title)
+    const pay = paymentServerErrors(p.errors)
+    setPayErrs(pay)
+    if ((pay.paymentMethod || pay.paymentChangeNote) && step !== 'CLIENT') setStep('CLIENT')
   }
 
   // retomar un borrador (`?order=`): solo uno que siga en borrador (se ajusta el estado al llegar la orden, sin efecto)
@@ -137,6 +159,7 @@ export default function NewOrderScreen() {
 
   const pickClient = (publicId: string | null, label: string) => {
     setStepErr(null)
+    setPayErrs({})
     setState((s) => withClient(s, publicId, label))
     setPrefillFor(publicId)
   }
@@ -164,13 +187,14 @@ export default function NewOrderScreen() {
       await save(step, s)
       setStep(WIZARD_STEPS[idx + 1])
     } catch (e) {
-      setServerErr(applyProblemDetails(e).title)
+      showServerError(e)
     }
   }
 
   const goBack = () => {
     setStepErr(null)
     setServerErr(null)
+    setPayErrs({})
     if (idx > 0) setStep(WIZARD_STEPS[idx - 1])
   }
 
@@ -192,7 +216,7 @@ export default function NewOrderScreen() {
     try {
       await save('PRODUCTS', s)
     } catch (e) {
-      setServerErr(applyProblemDetails(e).title)
+      showServerError(e)
     } finally {
       setRecalculating(false)
     }
@@ -225,7 +249,7 @@ export default function NewOrderScreen() {
       setSubmitErr(null)
       setPasswordOpen(true)
     } catch (e) {
-      setServerErr(applyProblemDetails(e).title)
+      showServerError(e)
     } finally {
       setPreparing(false)
     }
@@ -284,6 +308,7 @@ export default function NewOrderScreen() {
     setSigDirty(false)
     setStepErr(null)
     setServerErr(null)
+    setPayErrs({})
     setDone(null)
     setChecking(null)
     setStep('CLIENT')
@@ -389,6 +414,10 @@ export default function NewOrderScreen() {
             client={client.data}
             clientLoading={client.isFetching}
             paymentChanged={!!state.clientPublicId && !!client.data && isPaymentChanged(state, client.data.paymentTerm)}
+            paymentPolicy={policy}
+            storedPayment={stored}
+            paymentErrors={payErrs}
+            paymentNoteError={stepErr === 'paymentNoteRequired' || stepErr === 'paymentNoteMax' ? t(`salesWizard.errors.${stepErr}`) : null}
             needsWarehouse={needsWarehouse}
             warehouses={stockWarehouses(stock.data)}
             warehouseId={warehouseId}

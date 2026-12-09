@@ -44,6 +44,8 @@ export interface TermsDraft {
   deliveryMode?: string
   consigneePublicId?: string
   notes?: string
+  /** Lote 260: motivo de una forma de pago más flexible que la del cliente (solo viaja si la forma cambia). */
+  paymentChangeNote?: string
 }
 
 export interface ChangeDraft {
@@ -111,6 +113,9 @@ export function buildTerms(terms: TermsDraft, base: BaseTerms): ChangeTermsReque
     out.paymentTerm = terms.paymentTerm
     any = true
   }
+  // Lote 260: el motivo va con la forma que cambia (si no hay uno, no viaja: el servidor lo exige solo si la forma nueva es más flexible que la del cliente)
+  const note = (terms.paymentChangeNote ?? '').trim()
+  if (note !== '' && (out.paymentMethod !== undefined || out.paymentTerm !== undefined)) out.paymentChangeNote = note
   if (terms.deliveryMode !== undefined && terms.deliveryMode !== (base.deliveryModeSet ? base.deliveryMode ?? '' : '')) {
     out.deliveryMode = terms.deliveryMode
     any = true
@@ -282,6 +287,11 @@ const PATTERNS: readonly Pattern[] = [
   { re: /^Adjunte la evidencia de la autorización/, key: 'salesChanges.blockers.attachmentRequired' },
   { re: /^La orden cambió mientras se modificaba/, key: 'salesChanges.blockers.changed' },
   { re: /^Ya hay una modificación pendiente/, key: 'salesChanges.blockers.pendingExists' },
+  // Lote 260: la forma de pago más flexible que la del cliente (la del cliente sin término va primero: su paréntesis lleva dos puntos)
+  { re: /^La forma de pago (.+) es más flexible que la del cliente \(sin término de pago/, key: 'salesChanges.blockers.paymentLooserNoTerm', params: ['method'] },
+  { re: /^La forma de pago (.+) es más flexible que la del cliente \((.+)\): solo quien/, key: 'salesChanges.blockers.paymentLooser', params: ['method', 'client'] },
+  { re: /^Indique el motivo de la forma de pago más flexible/, key: 'salesChanges.blockers.paymentNote' },
+  { re: /^Falta el permiso 'sales\.payment\.loosen'\./, key: 'salesChanges.blockers.paymentPermission' },
 ]
 
 /**

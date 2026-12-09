@@ -28,6 +28,7 @@ import {
   withClient,
   withClientPayment,
   withPaymentMethod,
+  withPaymentNote,
   withServerPrices,
   type CatalogItem,
   type WizardState,
@@ -284,5 +285,36 @@ describe('Lote 249 (E-01): precio escrito en un producto con precio de lista', (
     // borrarlo devuelve el precio de lista
     cart = setCartPrice(cart, 'p-1', '')
     expect(cartToLines(cart)[0]).not.toHaveProperty('unitPrice')
+  })
+})
+
+describe('Lote 260 — el motivo de una forma de pago más flexible en el asistente', () => {
+  const base = (): WizardState => ({ ...emptyWizard(), clientPublicId: 'c-1', paymentMethod: 'CREDIT', paymentTerm: 'NET45' })
+
+  it('el paso Cliente exige el motivo cuando la forma es más flexible (y no pasa de 300); sin hacer falta, no lo pide', () => {
+    expect(stepError('CLIENT', base(), { requiresSignature: false, hasSignature: false, paymentNoteNeeded: true })).toBe('paymentNoteRequired')
+    expect(stepError('CLIENT', { ...base(), paymentChangeNote: '   ' }, { requiresSignature: false, hasSignature: false, paymentNoteNeeded: true })).toBe('paymentNoteRequired')
+    expect(stepError('CLIENT', { ...base(), paymentChangeNote: 'Cliente de 10 años' }, { requiresSignature: false, hasSignature: false, paymentNoteNeeded: true })).toBeNull()
+    expect(stepError('CLIENT', { ...base(), paymentChangeNote: 'x'.repeat(301) }, { requiresSignature: false, hasSignature: false, paymentNoteNeeded: true })).toBe('paymentNoteMax')
+    expect(stepError('CLIENT', base(), { requiresSignature: false, hasSignature: false })).toBeNull()
+    // primero lo de siempre: crédito sin término
+    expect(stepError('CLIENT', { ...base(), paymentTerm: '' }, { requiresSignature: false, hasSignature: false, paymentNoteNeeded: true })).toBe('creditNeedsTerm')
+    // antes de enviar, vuelve al paso Cliente
+    expect(firstInvalidStep(base(), { requiresSignature: false, hasSignature: false, paymentNoteNeeded: true })).toEqual({ step: 'CLIENT', error: 'paymentNoteRequired' })
+  })
+
+  it('el motivo viaja recortado en paymentChangeNote; vacío no viaja', () => {
+    expect(stepRequest('CLIENT', { ...base(), paymentChangeNote: '  Cliente de 10 años ' }).paymentChangeNote).toBe('Cliente de 10 años')
+    expect(stepRequest('CLIENT', base()).paymentChangeNote).toBeUndefined()
+    expect(stepRequest('AUTHORIZATION', { ...base(), orderPublicId: 'o-1', paymentChangeNote: 'Motivo' })).toMatchObject({ paymentMethod: 'CREDIT', paymentTerm: 'NET45', paymentChangeNote: 'Motivo' })
+  })
+
+  it('withPaymentNote limpia el motivo al volver a una forma permitida; withClientPayment lo borra al cambiar de cliente; un borrador retomado empieza sin él', () => {
+    const s = { ...base(), paymentChangeNote: 'Motivo' }
+    expect(withPaymentNote(s, true)).toBe(s)
+    expect(withPaymentNote(s, false).paymentChangeNote).toBe('')
+    expect(withClientPayment(s, 'NET30')).toMatchObject({ paymentMethod: 'CREDIT', paymentTerm: 'NET30', paymentChangeNote: '' })
+    expect(emptyWizard().paymentChangeNote).toBe('')
+    expect(stateFromDraft({ publicId: 'o-1', clientPublicId: 'c-1', terms: { paymentMethod: 'CREDIT', paymentTerm: 'NET60' } }).paymentChangeNote).toBe('')
   })
 })

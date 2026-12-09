@@ -3,6 +3,7 @@
 // manda en cada paso (POST/PATCH con `step`) y el alta mínima del cliente nuevo. Sin React ni navegador: la app móvil (P4) puede copiarlas tal cual.
 // El servidor repite todas estas reglas (SalesDraftStepRules, SalesPaymentRules, ClientProspectRules): aquí solo se evita mandar lo que sabemos que va a fallar.
 import { piecesToRequest } from '../kitSubstitution'
+import { keepPaymentNote, paymentNoteIssue, type PaymentNoteIssue } from '../paymentChoice'
 import { decimalsOf, paymentChanged, paymentError, parseNumber, prefillPayment, type KitPiece, type PaymentErrorKey } from '../salesRules'
 
 export type WizardStep = 'CLIENT' | 'PRODUCTS' | 'DELIVERY' | 'AUTHORIZATION'
@@ -60,6 +61,8 @@ export interface WizardState {
   notes: string
   paymentMethod: string
   paymentTerm: string
+  /** Lote 260: motivo de una forma de pago más flexible que la del cliente (solo con `sales.payment.loosen`; '' = no hace falta). */
+  paymentChangeNote: string
   isConsignment: boolean
   cart: CartLine[]
   deliveryMode: DeliveryChoice
@@ -79,6 +82,7 @@ export function emptyWizard(): WizardState {
     notes: '',
     paymentMethod: '',
     paymentTerm: '',
+    paymentChangeNote: '',
     isConsignment: false,
     cart: [],
     deliveryMode: 'DELIVERY',
@@ -99,12 +103,18 @@ export function withClient(s: WizardState, publicId: string | null, label: strin
 /** Forma de pago prellenada con el término del cliente (espejo de `SalesPaymentRules.Prefill`); el cliente de consignación nace con la casilla marcada. */
 export function withClientPayment(s: WizardState, clientTerm: string | null | undefined): WizardState {
   const p = prefillPayment(clientTerm)
-  return { ...s, paymentMethod: p.method, paymentTerm: p.term, isConsignment: (clientTerm ?? '').trim().toUpperCase() === 'CONSIGNMENT' }
+  return { ...s, paymentMethod: p.method, paymentTerm: p.term, paymentChangeNote: '', isConsignment: (clientTerm ?? '').trim().toUpperCase() === 'CONSIGNMENT' }
 }
 
 /** Cambiar la forma de pago: el término solo sobrevive con crédito y la consignación solo con su forma (decisión 3 del lote 222). */
 export function withPaymentMethod(s: WizardState, method: string): WizardState {
   return { ...s, paymentMethod: method, paymentTerm: method === 'CREDIT' ? s.paymentTerm : '', isConsignment: method === 'CONSIGNMENT' ? s.isConsignment : false }
+}
+
+/** Lote 260: tras cambiar la forma o el término, el motivo solo sobrevive si sigue haciendo falta (volver a una forma permitida lo limpia). */
+export function withPaymentNote(s: WizardState, needed: boolean): WizardState {
+  const note = keepPaymentNote(s.paymentChangeNote, needed)
+  return note === s.paymentChangeNote ? s : { ...s, paymentChangeNote: note }
 }
 
 /** ¿La forma de pago del pedido cambió respecto a la del cliente? (la marca que ve la oficina). */
@@ -232,6 +242,7 @@ export function withServerPrices(cart: readonly CartLine[], lines: readonly { pr
 
 export type WizardErrorKey =
   | PaymentErrorKey
+  | PaymentNoteIssue
   | 'client'
   | 'warehouse'
   | 'notes'
@@ -253,6 +264,8 @@ export interface StepContext {
   hasSignature: boolean
   /** La compañía tiene más de un almacén: hay que escoger de cuál sale el pedido. */
   needsWarehouse?: boolean
+  /** Lote 260: la forma escogida es más flexible que la del cliente (y distinta de la guardada): el motivo es obligatorio. */
+  paymentNoteNeeded?: boolean
 }
 
 /** Primer problema del paso (la clave se traduce en `salesWizard.errors.*`) o null. */
@@ -262,7 +275,7 @@ export function stepError(step: WizardStep, s: WizardState, ctx: StepContext = {
       if (!s.clientPublicId) return 'client'
       if (ctx.needsWarehouse && !s.warehousePublicId) return 'warehouse'
       if (s.notes.length > NOTES_MAX) return 'notes'
-      return paymentError(s.paymentMethod, s.paymentTerm, s.isConsignment)
+      return paymentError(s.paymentMethod, s.paymentTerm, s.isConsignment) ?? paymentNoteIssue(s.paymentChangeNote, ctx.paymentNoteNeeded === true)
     case 'PRODUCTS':
       if (s.cart.length === 0) return 'cartEmpty'
       for (const l of s.cart) {
@@ -319,6 +332,8 @@ export function stepRequest(step: WizardStep, s: WizardState) {
     paymentMethod: update ? s.paymentMethod : s.paymentMethod || undefined,
     paymentTerm: update ? s.paymentTerm : s.paymentTerm || undefined,
     isConsignment: s.isConsignment,
+    // Lote 260: el motivo solo viaja si hay uno (se limpia cuando la forma deja de ser más flexible); el servidor lo ignora si la forma no afloja
+    paymentChangeNote: s.paymentChangeNote.trim() || undefined,
     lines: fromProducts ? cartToLines(s.cart) : update ? undefined : [],
     deliveryMode: fromProducts ? s.deliveryMode : undefined,
     consigneePublicId: fromProducts && s.deliveryMode === 'DELIVERY' ? s.consigneePublicId ?? undefined : undefined,

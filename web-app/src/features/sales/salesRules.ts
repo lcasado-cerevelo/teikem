@@ -55,6 +55,8 @@ export interface OrderDraft {
   /** Lote 222: forma de pago de la orden (SalesPaymentMethod; '' = sin escoger) y, solo con crédito, su término. */
   paymentMethod: string
   paymentTerm: string
+  /** Lote 260: motivo de una forma de pago más flexible que la del cliente (solo con `sales.payment.loosen`; '' = no hace falta). */
+  paymentChangeNote: string
   /** Lote 222: venta en consignación (solo con la forma de pago Consignación). */
   isConsignment: boolean
   /** Lote 222: nombre de quien autoriza el pedido en el negocio del cliente. */
@@ -68,7 +70,7 @@ export const AUTHORIZED_BY_MAX = 150
 export const PAYMENT_METHODS = ['COD_CHECK', 'COD_CASH', 'COD_ACH', 'CREDIT', 'CONSIGNMENT'] as const
 
 /** Un borrador sin los datos de Lote 222 (valores neutros). */
-export const EXTRA_DEFAULTS = { isUrgent: false, deliveryMode: '' as DeliveryMode, paymentMethod: '', paymentTerm: '', isConsignment: false, authorizedByName: '' }
+export const EXTRA_DEFAULTS = { isUrgent: false, deliveryMode: '' as DeliveryMode, paymentMethod: '', paymentTerm: '', paymentChangeNote: '', isConsignment: false, authorizedByName: '' }
 
 /** ¿El término es de crédito? NET15, NET30… o PK_BY_REP («cobra el representante»). Espejo de `SalesPaymentRules.IsCreditTerm`. */
 export function isCreditTerm(term: string | null | undefined): boolean {
@@ -175,6 +177,8 @@ export function toRequest(d: OrderDraft) {
     deliveryMode: d.deliveryMode || undefined,
     paymentMethod: d.paymentMethod || undefined,
     paymentTerm: d.paymentTerm || undefined,
+    // Lote 260: el motivo solo viaja si hay uno (se limpia cuando la forma deja de ser más flexible)
+    paymentChangeNote: d.paymentChangeNote.trim() || undefined,
     isConsignment: d.isConsignment,
     authorizedByName: d.authorizedByName.trim() || undefined,
     lines: d.lines.map((l) => {

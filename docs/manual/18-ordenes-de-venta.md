@@ -463,7 +463,7 @@ Quien guarda o envía una orden **sin** el permiso `sales.payment.loosen` solo p
 - Un cliente **sin término de pago** en el perfil (o con `COD`, `CHEQUE`, `CASH`, `ACH`) se trata como contra entrega: darle crédito exige el permiso.
 - **No es retroactivo:** solo se revisa cuando la forma de pago **cambia** (otra forma u otro término que la ya guardada, o el borrador cambió de cliente). Una orden o un borrador que ya tenía una forma más flexible y no se toca se edita y se solicita igual; volver a mandar la misma forma tampoco se revisa.
 - Se aplica al **crear y editar el borrador** (web, app móvil y pedido guiado), y por lo tanto a lo que se **solicita** o **envía**, y a la **modificación de una orden ya solicitada** ([57](57-modificaciones-ordenes-venta.md), operación de términos): ahí la revisa quien registra la modificación, y la vista previa la muestra como bloqueo.
-- **El motivo** se guarda en la orden (`paymentChangeNote`), sale en la ventana de la orden con el distintivo **«Forma de pago más flexible»** (`paymentLoosened`) y queda en la bitácora de la orden como «Forma de pago más flexible que la del cliente autorizada por {usuario}: {motivo}». Si después se cambia a una forma que no afloja, el motivo se quita.
+- **El motivo** se guarda en la orden (`paymentChangeNote`), sale en la ventana de la orden con el distintivo **«Pago más flexible»** (`paymentLoosened`) y queda en la bitácora de la orden como «Forma de pago más flexible que la del cliente autorizada por {usuario}: {motivo}». Si después se cambia a una forma que no afloja, el motivo se quita.
 - La **exportación a QuickBooks** y el **vencimiento** de las facturas siguen saliendo del término del **perfil** del cliente, no de la orden.
 
 **El asistente** (`GET /api/v1/sales-orders/catalog?clientPublicId=`) devuelve para el cliente: `clientPaymentTerm` (y su etiqueta), `allowedPaymentOptions` (las formas que se pueden escoger sin el permiso, de más estricta a más flexible, con la prellenada marcada `isPrefill`), `paymentOptions` (todas, con `isLooser` = más flexible que la del cliente) y `canLoosenPayment` (si quien pregunta tiene el permiso). Sin el permiso la pantalla muestra solo las permitidas; con él, todas, y pide el motivo al escoger una más flexible. En `POST`/`PATCH /sales-orders` el motivo va en `paymentChangeNote`; en la modificación, en `terms.paymentChangeNote`.
@@ -473,6 +473,25 @@ Quien guarda o envía una orden **sin** el permiso `sales.payment.loosen` solo p
 | Forma más flexible que la del cliente, sin el permiso | `Falta el permiso 'sales.payment.loosen'.` y en `errors.paymentMethod`: `La forma de pago Crédito (45 días) es más flexible que la del cliente (30 días): solo quien tiene el permiso 'sales.payment.loosen' puede escogerla, con un motivo.` (sin término en el perfil: «… que la del cliente (sin término de pago: se trata como contra entrega): …») | 403 |
 | Con el permiso, sin motivo | `Indique el motivo de la forma de pago más flexible que la del cliente.` | 400 (`paymentChangeNote`) |
 | Motivo de más de 300 caracteres | `El motivo de la forma de pago puede tener hasta 300 caracteres.` | 400 (`paymentChangeNote`) |
+
+**En pantalla (web).** La regla se ve en el paso **Cliente** del pedido guiado, en la ventana de la orden (borrador, «Forma de pago» y «Término del crédito») y en el paso **Términos** de «Modificar la orden»:
+
+- **Sin el permiso**, las listas solo traen las formas iguales o más estrictas que la del cliente (para un cliente a 30 días: cheque, efectivo, ACH y crédito a 15, 20 o 30 días), con la prellenada ya escogida y debajo la explicación «Solo aparecen las formas de pago iguales o más estrictas que la del cliente (30 días). Para escoger una más flexible hace falta el permiso «Cambiar la forma de pago de una orden a una más flexible» (supervisor de ventas o administrador).». Si el cliente admite una sola forma, el campo queda **de solo lectura** con la explicación «La forma de pago sigue la del cliente…». Una orden que ya tenía una forma más flexible la sigue mostrando (marcada «la que ya tiene la orden») y no pide motivo mientras no se cambie.
+- **Con el permiso**, salen todas; las más flexibles llevan «· más flexible que la del cliente». Al escoger una aparece la marca **«Más flexible que la del cliente»** y el campo **«Motivo de la forma de pago más flexible (obligatorio)»** (hasta 300 caracteres, con su contador). Sin motivo, «Siguiente», «Guardar borrador» o el paso Términos no avanzan y dicen «Indique el motivo de la forma de pago más flexible que la del cliente.». Volver a una forma permitida **borra lo escrito** en el motivo.
+- Si el servidor responde el 403 o el 400 de la tabla, el mensaje sale **tal cual** debajo del campo (la explicación del 403 bajo «Forma de pago», el 400 bajo «Motivo») y el pedido guiado vuelve al paso Cliente. En «Modificar la orden», la vista previa muestra el bloqueo y no deja guardar.
+- La orden guardada lleva el distintivo rojo **«Pago más flexible»** junto a «Cambió la forma de pago», en la lista y en la ficha; en la ficha, el renglón **«Motivo de la forma de pago»** con el texto escrito (también como título del distintivo). Quién la autorizó queda en la bitácora de la orden.
+
+![Pedido guiado, vendedor sin el permiso: cliente a 30 días, solo las formas iguales o más estrictas y la explicación](frontend/img/l260-web-vendedor.png)
+
+![Pedido guiado, supervisor con el permiso: crédito a 45 días marcado «más flexible que la del cliente» y el motivo obligatorio](frontend/img/l260-web-supervisor-motivo.png)
+
+![Sin motivo, el paso no avanza: el mensaje bajo el campo y abajo](frontend/img/l260-web-supervisor-sin-motivo.png)
+
+![La ficha de la orden: «Pago más flexible» junto a «Cambió la forma de pago» y el motivo](frontend/img/l260-web-orden.png)
+
+![La lista de órdenes de venta con el distintivo «Pago más flexible»](frontend/img/l260-web-lista.png)
+
+![A 360 px: el motivo obligatorio debajo del término, sin desplazamiento horizontal](frontend/img/l260-web-movil-supervisor-motivo.png)
 
 ## 20. Cargo de envío (Lote 222)
 

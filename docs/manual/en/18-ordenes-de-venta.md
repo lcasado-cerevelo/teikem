@@ -465,7 +465,7 @@ Whoever saves or sends an order **without** the `sales.payment.loosen` permissio
 - A client **without a payment term** in the profile (or with `COD`, `CHEQUE`, `CASH`, `ACH`) is treated as cash on delivery: giving them credit requires the permission.
 - **It is not retroactive:** it is only checked when the payment method **changes** (another method or another term than the stored one, or the draft changed client). An order or draft that already had a more flexible method and is not touched is edited and requested as usual; sending the same method again is not checked either.
 - It applies when **creating and editing the draft** (web, mobile app and guided order), and therefore to what is **requested** or **sent**, and to the **change of an already requested order** ([57](57-modificaciones-ordenes-venta.md), terms operation): there it is checked for whoever registers the change, and the preview shows it as a blocker.
-- **The reason** is stored in the order (`paymentChangeNote`), shows in the order window with the **«More flexible payment method»** badge (`paymentLoosened`) and stays in the order's audit log as «Forma de pago más flexible que la del cliente autorizada por {user}: {reason}» (in English: «Payment method more flexible than the client's authorized by {user}: {reason}»). If it is later changed to a method that does not loosen, the reason is removed.
+- **The reason** is stored in the order (`paymentChangeNote`), shows in the order window with the **«Looser payment»** badge (`paymentLoosened`) and stays in the order's audit log as «Forma de pago más flexible que la del cliente autorizada por {user}: {reason}» (in English: «Payment method more flexible than the client's authorized by {user}: {reason}»). If it is later changed to a method that does not loosen, the reason is removed.
 - The **QuickBooks export** and the invoice **due date** still come from the client's **profile** term, not from the order.
 
 **The wizard** (`GET /api/v1/sales-orders/catalog?clientPublicId=`) returns for the client: `clientPaymentTerm` (and its label), `allowedPaymentOptions` (the methods that can be chosen without the permission, from strictest to most flexible, with the prefilled one marked `isPrefill`), `paymentOptions` (all of them, with `isLooser` = more flexible than the client's) and `canLoosenPayment` (whether the person asking has the permission). Without the permission the screen shows only the allowed ones; with it, all of them, and it asks for the reason when a more flexible one is chosen. In `POST`/`PATCH /sales-orders` the reason goes in `paymentChangeNote`; in the order change, in `terms.paymentChangeNote`.
@@ -475,6 +475,25 @@ Whoever saves or sends an order **without** the `sales.payment.loosen` permissio
 | Method more flexible than the client's, without the permission | `Falta el permiso 'sales.payment.loosen'.` («Missing permission 'sales.payment.loosen'.») and in `errors.paymentMethod`: `La forma de pago Crédito (45 días) es más flexible que la del cliente (30 días): solo quien tiene el permiso 'sales.payment.loosen' puede escogerla, con un motivo.` («The payment method Credit (Net 45) is more flexible than the client's (Net 30): only someone with the 'sales.payment.loosen' permission can choose it, with a reason.»; without a term in the profile: «… than the client's (no payment term: treated as cash on delivery): …») | 403 |
 | With the permission, without a reason | `Indique el motivo de la forma de pago más flexible que la del cliente.` («Enter the reason for the payment method that is more flexible than the client's.») | 400 (`paymentChangeNote`) |
 | Reason longer than 300 characters | `El motivo de la forma de pago puede tener hasta 300 caracteres.` («The payment method reason can have up to 300 characters.») | 400 (`paymentChangeNote`) |
+
+**On screen (web).** The rule shows in the **Client** step of the guided order, in the order window (draft, «Payment method» and «Credit term») and in the **Terms** step of «Modify order»:
+
+- **Without the permission**, the lists only bring the methods equal to or stricter than the client's (for a 30-day client: check, cash, ACH and credit at 15, 20 or 30 days), with the prefilled one already chosen and below it the explanation «Only payment methods equal to or stricter than the client's (Net 30) are listed. Choosing a more flexible one requires the permission «Change an order's payment method to a more flexible one» (sales supervisor or administrator).». If the client allows a single method, the field becomes **read-only** with the explanation «The payment method follows the client's…». An order that already had a more flexible method keeps showing it (marked «the one the order already has») and does not ask for a reason while it is not changed.
+- **With the permission**, all of them show; the more flexible ones carry «· more flexible than the client's». Choosing one shows the **«More flexible than the client's»** mark and the **«Reason for the more flexible payment method (required)»** field (up to 300 characters, with its counter). Without a reason, «Next», «Save draft» or the Terms step do not move on and say «Enter the reason for the payment method that is more flexible than the client's.». Going back to an allowed method **clears what was typed** in the reason.
+- If the server answers the 403 or the 400 of the table, the message shows **as is** under the field (the 403 explanation under «Payment method», the 400 under «Reason») and the guided order goes back to the Client step. In «Modify order», the preview shows the blocker and does not allow saving.
+- The saved order carries the red **«Looser payment»** badge next to «Payment method changed», in the list and in the record; in the record, the **«Payment method reason»** row with the typed text (also as the badge's title). Who authorized it stays in the order's audit log.
+
+![Guided order, salesperson without the permission: 30-day client, only the equal or stricter methods and the explanation](frontend/img/l260-web-vendedor.png)
+
+![Guided order, supervisor with the permission: credit at 45 days marked «more flexible than the client's» and the required reason](frontend/img/l260-web-supervisor-motivo.png)
+
+![Without a reason, the step does not move on: the message under the field and at the bottom](frontend/img/l260-web-supervisor-sin-motivo.png)
+
+![The order record: «Looser payment» next to «Payment method changed» and the reason](frontend/img/l260-web-orden.png)
+
+![The sales orders list with the «Looser payment» badge](frontend/img/l260-web-lista.png)
+
+![At 360 px: the required reason below the term, without horizontal scrolling](frontend/img/l260-web-movil-supervisor-motivo.png)
 
 ## 20. Shipping charge (Batch 222)
 

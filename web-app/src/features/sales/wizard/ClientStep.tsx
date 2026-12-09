@@ -1,6 +1,8 @@
 // Lote 223 (P3) — paso 1 del pedido guiado: el CLIENTE (buscador por número o nombre, o «Cliente nuevo» con el alta mínima), la casilla Urgente con su nota y la
 // forma de pago del pedido, prellenada con la del cliente y editable (si cambia, queda la marca «cambió»). Lote 235: el almacén solo se muestra si la compañía tiene
 // más de uno activo, y viene YA escogido con el almacén principal (se puede cambiar; no es un campo vacío).
+// Lote 260: con el catálogo del cliente, la forma de pago sigue la regla de su perfil (`PaymentFields`): sin `sales.payment.loosen` solo las iguales o más estrictas;
+// con el permiso todas, y una más flexible pide el motivo (se limpia al volver a una permitida). Sin catálogo, como siempre.
 import { useEffect, useRef, useState } from 'react'
 import { Can } from '../../../kernel/access'
 import { applyProblemDetails } from '../../../kernel/api/problem'
@@ -8,13 +10,14 @@ import { useLookups } from '../../../kernel/catalogs'
 import { useT } from '../../../kernel/i18n'
 import { Chip, Spinner } from '../../../kernel/ui'
 import type { components } from '../../../kernel/api/schema'
-import { isCreditTerm } from '../salesRules'
+import { needsPaymentNote, type PaymentPolicy, type PaymentServerErrors, type StoredPayment } from '../paymentChoice'
+import { PaymentFields } from '../PaymentFields'
 import type { StockWarehouse } from '../stockRules'
 import { OverdueClientNotice } from '../overdue/OverdueNotice'
 import { NewClientModal } from './NewClientModal'
 import { TaxNoticeBanner } from './TaxNoticeBanner'
 import { useClientSearch, type ClientListItemDto } from './wizardApi'
-import { NOTES_MAX, withPaymentMethod, type WizardState } from './wizardRules'
+import { NOTES_MAX, withPaymentMethod, withPaymentNote, type WizardState } from './wizardRules'
 
 type ClientDetailDto = components['schemas']['ClientDetailDto']
 
@@ -42,9 +45,15 @@ export interface ClientStepProps {
   warehouseId?: string | null
   /** Alta mínima hecha: el cliente queda escogido. */
   onClientCreated: (client: ClientDetailDto) => void
+  /** Lote 260: la regla de la forma de pago del cliente escogido (null = como siempre), la forma ya guardada en el borrador y los errores del servidor. */
+  paymentPolicy?: PaymentPolicy | null
+  storedPayment?: StoredPayment | null
+  paymentErrors?: PaymentServerErrors
+  /** Problema del motivo ya traducido (al pulsar «Siguiente» sin escribirlo). */
+  paymentNoteError?: string | null
 }
 
-export function ClientStep({ state, onChange, onPickClient, client, clientLoading, paymentChanged, needsWarehouse, warehouses = [], warehouseId = null, onClientCreated }: ClientStepProps) {
+export function ClientStep({ state, onChange, onPickClient, client, clientLoading, paymentChanged, needsWarehouse, warehouses = [], warehouseId = null, onClientCreated, paymentPolicy = null, storedPayment = null, paymentErrors, paymentNoteError }: ClientStepProps) {
   const t = useT()
   const [q, setQ] = useState('')
   const [creating, setCreating] = useState(false)
@@ -149,31 +158,30 @@ export function ClientStep({ state, onChange, onPickClient, client, clientLoadin
           <p className="help" id="wz-notes-count">{t('salesWizard.client.notesCount', { n: state.notes.length, max: NOTES_MAX })}</p>
         </div>
         <div className="r2">
-          <div className="f">
-            <label htmlFor="wz-pay">{t('salesWizard.client.payment')}</label>
-            <select id="wz-pay" value={state.paymentMethod} onChange={(e) => onChange((s) => withPaymentMethod(s, e.target.value))}>
-              <option value="">{t('salesWizard.client.paymentNone')}</option>
-              {methods.map((m) => (
-                <option key={m.code} value={m.code}>{m.label}</option>
-              ))}
-            </select>
-            {paymentChanged && (
+          <PaymentFields
+            idPrefix="wz"
+            policy={state.clientPublicId ? paymentPolicy : null}
+            method={state.paymentMethod}
+            term={state.paymentTerm}
+            note={state.paymentChangeNote}
+            noteNeeded={needsPaymentNote(state.clientPublicId ? paymentPolicy : null, state.paymentMethod, state.paymentTerm, storedPayment)}
+            onMethod={(v) => onChange((s) => {
+              const n = withPaymentMethod(s, v)
+              return withPaymentNote(n, needsPaymentNote(paymentPolicy, n.paymentMethod, n.paymentTerm, storedPayment))
+            })}
+            onTerm={(v) => onChange((s) => withPaymentNote({ ...s, paymentTerm: v }, needsPaymentNote(paymentPolicy, s.paymentMethod, v, storedPayment)))}
+            onNote={(v) => onChange((s) => ({ ...s, paymentChangeNote: v }))}
+            labels={{ payment: t('salesWizard.client.payment'), paymentNone: t('salesWizard.client.paymentNone'), term: t('salesWizard.client.term'), termNone: t('salesWizard.client.termNone') }}
+            fallbackMethods={methods}
+            fallbackTerms={termOptions}
+            serverErrors={paymentErrors}
+            noteError={paymentNoteError}
+            methodExtra={paymentChanged && (
               <p className="help">
                 <Chip tone="warn">{t('sales.badge.paymentChanged')}</Chip> {t('salesWizard.client.paymentChangedHelp')}
               </p>
             )}
-          </div>
-          {state.paymentMethod === 'CREDIT' && (
-            <div className="f">
-              <label htmlFor="wz-term">{t('salesWizard.client.term')}</label>
-              <select id="wz-term" value={state.paymentTerm} onChange={(e) => onChange((s) => ({ ...s, paymentTerm: e.target.value }))}>
-                <option value="">{t('salesWizard.client.termNone')}</option>
-                {termOptions.filter((o) => isCreditTerm(o.code)).map((o) => (
-                  <option key={o.code} value={o.code}>{o.label}</option>
-                ))}
-              </select>
-            </div>
-          )}
+          />
         </div>
       </fieldset>
       <NewClientModal

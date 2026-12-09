@@ -32,7 +32,9 @@ import { LinePriceOrigin, PriceNoticeList } from './wizard/PriceNotices'
 import { TaxNoticeBanner } from './wizard/TaxNoticeBanner'
 import { priceSourceOf, savedLineOrigin } from './wizard/priceSource'
 import { useSalesCatalog } from './wizard/wizardApi'
-import { AUTHORIZED_BY_MAX, authorizerMissing, DELIVERY_MODES, draftError, draftSubtotal, effectivePrice, EXTRA_DEFAULTS, isCreditTerm, lineAmount, parseNumber, paymentChanged, prefillPayment, toRequest, withMethod, type DeliveryMode, type LineDraft, type OrderDraft } from './salesRules'
+import { keepPaymentNote, needsPaymentNote, paymentNoteIssue, paymentPolicy, paymentServerErrors, type PaymentServerErrors, type StoredPayment } from './paymentChoice'
+import { PaymentFields } from './PaymentFields'
+import { AUTHORIZED_BY_MAX, authorizerMissing, DELIVERY_MODES, draftError, draftSubtotal, effectivePrice, EXTRA_DEFAULTS, lineAmount, parseNumber, paymentChanged, prefillPayment, toRequest, withMethod, type DeliveryMode, type LineDraft, type OrderDraft } from './salesRules'
 import { KitLineBlock, KitComponentsSection } from './KitLineBlock'
 import { useSalesMutations, useSalesOrder, useSalesStock, useSellerOptions, type SalesAvailabilityDto, type SalesDispatchInfoDto, type SalesDispatchResultDto, type SalesOrderDto, type SalesOrderLineDto } from './salesApi'
 import { LinkedDeliveryInfo } from '../integrations/LinkedDeliveryInfo'
@@ -57,6 +59,8 @@ function draftOf(order: SalesOrderDto | null): OrderDraft {
     deliveryMode: order.terms?.deliveryModeSet && (order.terms.deliveryMode === 'DELIVERY' || order.terms.deliveryMode === 'PICKUP') ? (order.terms.deliveryMode as DeliveryMode) : '',
     paymentMethod: order.terms?.paymentMethod ?? '',
     paymentTerm: order.terms?.paymentTerm ?? '',
+    // Lote 260: el motivo guardado se conserva en el servidor mientras la forma no cambie; aquí solo se escribe uno nuevo
+    paymentChangeNote: '',
     isConsignment: order.terms?.isConsignment === true,
     authorizedByName: order.terms?.authorizedByName ?? '',
     // el precio de una línea ya guardada viaja siempre (no se sabe si era el de lista)
@@ -282,14 +286,28 @@ function DraftEditor({ order, onClose, onOpenOrder }: { order: SalesOrderDto | n
     prefilledFor.current = c.publicId
     const p = prefillPayment(c.paymentTerm)
     const consignment = (c.paymentTerm ?? '').toUpperCase() === 'CONSIGNMENT'
-    setDraft((d) => ({ ...d, paymentMethod: p.method, paymentTerm: p.term, isConsignment: consignment }))
+    setDraft((d) => ({ ...d, paymentMethod: p.method, paymentTerm: p.term, paymentChangeNote: '', isConsignment: consignment }))
   }, [client.data, draft.clientPublicId])
+  // Lote 260: la forma de pago sigue la regla del perfil del cliente (catálogo del pedido); la ya guardada para ESE cliente no se revisa si no cambia
+  const [payErrs, setPayErrs] = useState<PaymentServerErrors>({})
+  const storedPayment: StoredPayment | null = current && current.clientPublicId === draft.clientPublicId && current.terms?.paymentMethod
+    ? { method: current.terms.paymentMethod, term: current.terms.paymentTerm ?? '', methodLabel: current.terms.paymentMethodLabel, termLabel: current.terms.paymentTermLabel }
+    : null
+  const payPolicy = paymentPolicy(clientCatalog, storedPayment)
+  const payNoteNeeded = needsPaymentNote(payPolicy, draft.paymentMethod, draft.paymentTerm, storedPayment)
+  const setPayment = (patch: (d: OrderDraft) => OrderDraft) => {
+    setPayErrs({})
+    setDraft((d) => {
+      const n = patch(d)
+      return { ...n, paymentChangeNote: keepPaymentNote(n.paymentChangeNote, needsPaymentNote(payPolicy, n.paymentMethod, n.paymentTerm, storedPayment)) }
+    })
+  }
   const changed = client.data?.publicId === draft.clientPublicId ? paymentChanged(client.data?.paymentTerm, draft.paymentMethod, draft.paymentTerm) : current?.terms?.paymentChanged === true
   const needsAuthorizer = (client.data?.publicId === draft.clientPublicId ? client.data?.requireOrderSignature : current?.terms?.clientRequiresSignature) === true
 
   const save = async (): Promise<SalesOrderDto | null> => {
     setError(null)
-    const problem = draftError(draft)
+    const problem = draftError(draft) ?? paymentNoteIssue(draft.paymentChangeNote, payNoteNeeded)
     if (problem) {
       setError(t(`sales.errors.${problem}`))
       return null
@@ -302,7 +320,9 @@ function DraftEditor({ order, onClose, onOpenOrder }: { order: SalesOrderDto | n
       setSaved(dto)
       return dto
     } catch (e) {
-      setError(applyProblemDetails(e).title)
+      const p = applyProblemDetails(e)
+      setError(p.title)
+      setPayErrs(paymentServerErrors(p.errors))
       return null
     }
   }
@@ -448,28 +468,26 @@ function DraftEditor({ order, onClose, onOpenOrder }: { order: SalesOrderDto | n
               </select>
               <p className="help">{t('sales.extra.deliveryHelp')}</p>
             </div>
-            <div className="f">
-              <label htmlFor="so-pay">{t('sales.extra.payment')}</label>
-              <select id="so-pay" value={draft.paymentMethod} onChange={(e) => setDraft((d) => withMethod(d, e.target.value))}>
-                <option value="">{t('sales.extra.paymentNone')}</option>
-                {methodOptions.map((m) => (
-                  <option key={m.code} value={m.code}>{m.label}</option>
-                ))}
-              </select>
-              {changed && <p className="help"><Chip tone="warn">{t('sales.badge.paymentChanged')}</Chip> {t('sales.badge.paymentChangedHelp')}</p>}
-            </div>
+            <PaymentFields
+              idPrefix="so"
+              policy={draft.clientPublicId ? payPolicy : null}
+              method={draft.paymentMethod}
+              term={draft.paymentTerm}
+              note={draft.paymentChangeNote}
+              noteNeeded={payNoteNeeded}
+              onMethod={(v) => setPayment((d) => withMethod(d, v))}
+              onTerm={(v) => setPayment((d) => ({ ...d, paymentTerm: v }))}
+              onNote={(v) => {
+                setPayErrs({})
+                set({ paymentChangeNote: v })
+              }}
+              labels={{ payment: t('sales.extra.payment'), paymentNone: t('sales.extra.paymentNone'), term: t('sales.extra.term'), termNone: t('sales.extra.termNone') }}
+              fallbackMethods={methodOptions}
+              fallbackTerms={termOptions}
+              serverErrors={payErrs}
+              methodExtra={changed && <p className="help"><Chip tone="warn">{t('sales.badge.paymentChanged')}</Chip> {t('sales.badge.paymentChangedHelp')}</p>}
+            />
           </div>
-          {draft.paymentMethod === 'CREDIT' && (
-            <div className="f">
-              <label htmlFor="so-term">{t('sales.extra.term')}</label>
-              <select id="so-term" value={draft.paymentTerm} onChange={(e) => set({ paymentTerm: e.target.value })}>
-                <option value="">{t('sales.extra.termNone')}</option>
-                {termOptions.filter((o) => isCreditTerm(o.code)).map((o) => (
-                  <option key={o.code} value={o.code}>{o.label}</option>
-                ))}
-              </select>
-            </div>
-          )}
           {draft.paymentMethod === 'CONSIGNMENT' && (
             <label className="sw">
               <input type="checkbox" role="switch" checked={draft.isConsignment} onChange={(e) => set({ isConsignment: e.target.checked })} />
@@ -804,7 +822,7 @@ function OrderView({ order, onClose, onReturn, onOpenOrder }: { order: SalesOrde
           {terms?.clientIsProspect && <> <Chip tone="warn">{t('sales.badge.newClient')}</Chip></>}
           {terms && (
             <OrderBadges
-              info={{ isUrgent: terms.isUrgent, deliveryMode: terms.deliveryModeSet ? terms.deliveryMode : null, paymentChanged: terms.paymentChanged, isConsignment: terms.isConsignment, awaitingClientApproval: terms.awaitingClientApproval, isAddition: Boolean(order.parentPublicId), hasPendingChange: Boolean(order.pendingChangePublicId), awaitingAuthorization: order.awaitingAuthorization }}
+              info={{ isUrgent: terms.isUrgent, deliveryMode: terms.deliveryModeSet ? terms.deliveryMode : null, paymentChanged: terms.paymentChanged, paymentLoosened: terms.paymentLoosened, paymentChangeNote: terms.paymentChangeNote, isConsignment: terms.isConsignment, awaitingClientApproval: terms.awaitingClientApproval, isAddition: Boolean(order.parentPublicId), hasPendingChange: Boolean(order.pendingChangePublicId), awaitingAuthorization: order.awaitingAuthorization }}
             />
           )}
         </p>
@@ -826,6 +844,8 @@ function OrderView({ order, onClose, onReturn, onOpenOrder }: { order: SalesOrde
           <div><dt>{t('sales.requiredDate')}</dt><dd>{order.requiredDate ? f.date(order.requiredDate) : '—'}</dd></div>
           {order.notes && <div><dt>{t('sales.notes')}</dt><dd>{order.notes}</dd></div>}
           {terms?.paymentMethodLabel && <div><dt>{t('sales.extra.payment')}</dt><dd>{[terms.paymentMethodLabel, terms.paymentTermLabel].filter(Boolean).join(' · ')}</dd></div>}
+          {/* Lote 260: el motivo de la forma de pago más flexible que la del cliente (lo escribió quien tiene sales.payment.loosen) */}
+          {terms?.paymentLoosened && terms.paymentChangeNote && <div className="pyc-fact"><dt>{t('salesPayment.reasonFact')}</dt><dd>{terms.paymentChangeNote}</dd></div>}
           {terms?.deliveryModeSet && <div><dt>{t('sales.extra.delivery')}</dt><dd>{t(terms.deliveryMode === 'PICKUP' ? 'sales.badge.pickup' : 'sales.badge.delivery')}</dd></div>}
           {(terms?.authorizedByName || terms?.clientRequiresSignature) && (
             <div>

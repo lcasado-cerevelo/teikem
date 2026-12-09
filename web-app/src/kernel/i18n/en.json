@@ -11219,7 +11219,9 @@
       "priceDecimals": "The price allows at most 4 decimals.",
       "noPrice": "A product has no sale price: enter the price.",
       "repeated": "A product cannot be repeated in the order.",
-      "notes": "Notes cannot exceed 500 characters."
+      "notes": "Notes cannot exceed 500 characters.",
+      "paymentNoteRequired": "Enter the reason for the payment method that is more flexible than the client's.",
+      "paymentNoteMax": "The payment method reason can have up to 300 characters."
     },
     "edit": {
       "title": "Order {number} (draft)"
@@ -11377,7 +11379,9 @@
       "consignee": "Choose where the order is delivered or mark it as pickup.",
       "authorizedByMax": "The authorizer name cannot be longer than 150 characters.",
       "authorizedByRequired": "This client requires the name of who authorizes the order.",
-      "signatureRequired": "Draw the signature of who authorizes the order."
+      "signatureRequired": "Draw the signature of who authorizes the order.",
+      "paymentNoteRequired": "Enter the reason for the payment method that is more flexible than the client's.",
+      "paymentNoteMax": "The payment method reason can have up to 300 characters."
     },
     "client": {
       "title": "Client",
@@ -15943,7 +15947,11 @@
       "batchInvoiced": "Pick batch {batch} is already invoiced ({invoices}): it cannot be undone.",
       "attachmentRequired": "Attach the evidence of the client's authorization: it is required for this client.",
       "changed": "The order changed while it was being modified; try again.",
-      "pendingExists": "This order already has a pending modification."
+      "pendingExists": "This order already has a pending modification.",
+      "paymentLooser": "The payment method {method} is more flexible than the client's ({client}): only someone with the permission «Change an order's payment method to a more flexible one» can choose it, with a reason.",
+      "paymentLooserNoTerm": "The payment method {method} is more flexible than the client's (no payment term: counts as cash on delivery): only someone with the permission «Change an order's payment method to a more flexible one» can choose it, with a reason.",
+      "paymentNote": "Enter the reason for the payment method that is more flexible than the client's.",
+      "paymentPermission": "Missing permission 'sales.payment.loosen'."
     },
     "reasons": {
       "pickup": "It is a pickup: what was collected has already been taken by the client.",
@@ -16167,5 +16175,25 @@
       "limitRequired": "Enter the authorization limit.",
       "limitInvalid": "The authorization limit must be greater than 0, up to 100,000,000, with two decimals."
     }
+  },
+  "salesPayment": {
+    "looserTag": "more flexible than the client's",
+    "storedTag": "the one the order already has",
+    "clientNoTerm": "no payment term: counts as cash on delivery",
+    "restrictedHelp": "Only payment methods equal to or stricter than the client's ({term}) are listed. Choosing a more flexible one requires the permission «Change an order's payment method to a more flexible one» (sales supervisor or administrator).",
+    "readOnlyHelp": "The payment method follows the client's ({term}). Changing it to a more flexible one requires the permission «Change an order's payment method to a more flexible one» (sales supervisor or administrator).",
+    "loosenHelp": "You can choose a payment method more flexible than the client's ({term}): the marked ones are, and they ask for a reason.",
+    "looserChip": "More flexible than the client's",
+    "noteLabel": "Reason for the more flexible payment method (required)",
+    "noteHelp": "Why this order gets a payment method more flexible than the client's profile. It stays on the order and in its log.",
+    "noteCount": "{n} of {max} characters",
+    "errors": {
+      "paymentNoteRequired": "Enter the reason for the payment method that is more flexible than the client's.",
+      "paymentNoteMax": "The payment method reason can have up to 300 characters."
+    },
+    "badge": "Looser payment",
+    "badgeHelp": "The payment method is more flexible than the client's: someone with the permission chose it, with a reason.",
+    "badgeHelpNote": "The payment method is more flexible than the client's. Reason: {note}",
+    "reasonFact": "Payment method reason"
   }
 }
