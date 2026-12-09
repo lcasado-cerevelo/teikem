@@ -15156,3 +15156,26 @@ It is a warning, it does not block. That invoice has IVU that cannot be split by
 **Why is there no «Out of State» (0 %) line?**
 <!-- kemi:staff -->
 A 0 % component carries no amount and creates no line in the file. Nor is there a tax line on an exempt invoice (IVU 0).
+
+## Batch 260 — The payment method cannot be more flexible than the client's
+Chapter [18 — Sales orders](18-ordenes-de-venta.md#191-the-payment-method-cannot-be-more-flexible-than-the-clients-batch-260): without the `sales.payment.loosen` permission only a payment method equal to or stricter than the client's profile can be chosen; a more flexible one requires the permission and a reason. Staff only.
+
+**What does «Falta el permiso 'sales.payment.loosen'.» («Missing permission 'sales.payment.loosen'.», 403) mean when saving or sending an order?**
+<!-- kemi:staff -->
+You chose a payment method more flexible than the one in the client's profile (for example, credit at 45 days to a 30-day client, credit to a client with no term or cash on delivery, «collected by the rep» or consignment to a client who is not). The response explains in `errors.paymentMethod` which one you chose and which one the client has. Choose an equal or stricter one (cash on delivery is always allowed; credit with the same days or fewer) or ask a Sales supervisor or the tenant admin to authorize it: they have the «Change an order's payment method to a more flexible one» permission.
+
+**What does «Indique el motivo de la forma de pago más flexible que la del cliente.» («Enter the reason for the payment method that is more flexible than the client's.», 400) mean?**
+<!-- kemi:staff -->
+You have the permission to loosen the payment method, but you did not write the reason. Write it (up to 300 characters; beyond that you get «El motivo de la forma de pago puede tener hasta 300 caracteres.», also 400). The reason stays in the order, shows with the «More flexible payment method» badge and is kept in the order's audit log with your name.
+
+**Why does the wizard no longer let me choose any payment method?**
+<!-- kemi:staff -->
+Since Batch 260 the list shows only the methods equal to or stricter than the client's, from strictest to most flexible, with the client's one marked. If you have the `sales.payment.loosen` permission you see all of them, and choosing a more flexible one asks for the reason. If the client has no payment term in the profile, it is treated as cash on delivery: giving credit needs the permission (or filling in the client's payment term).
+
+**I had a draft or an order with a more flexible method from before the change. Will it be rejected?**
+<!-- kemi:staff -->
+No. The rule is only checked when the payment method changes. What was already saved and is not touched is edited, requested and changed as usual; sending the same method again is not checked either.
+
+**Does the order's payment method change the term in QuickBooks or the invoice due date?**
+<!-- kemi:staff -->
+No. The QuickBooks export and the due date still come from the payment term in the client's profile.

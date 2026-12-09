@@ -448,6 +448,34 @@ The order stores **how this order is paid** (catalog `SalesPaymentMethod`): **CO
 | Term that is not credit or does not exist | `El término de pago no es de crédito.` | The payment term is not a credit one. | 400 (`paymentTerm`) |
 | «On consignment» with another payment method | `La venta en consignación exige la forma de pago Consignación.` | A consignment sale requires the Consignment payment method. | 400 (`isConsignment`) |
 
+### 19.1 The payment method cannot be more flexible than the client's (Batch 260)
+
+Whoever saves or sends an order **without** the `sales.payment.loosen` permission can only choose a payment method **equal to or stricter than** the one in the client's profile. Choosing a **more flexible** one requires the permission **«Change an order's payment method to a more flexible one»** (`sales.payment.loosen`, Billing category, Sales orders module) **and a written reason** (up to 300 characters). For now only the **Sales supervisor** and **Tenant admin** roles have it; Sales and Sales office do not.
+
+**From strictest to most flexible:**
+
+| Payment method | When it is allowed without the permission |
+|---|---|
+| COD: check, cash or ACH (equivalent to each other) | Always: it is the strictest |
+| Credit at 15, 20, 30, 45 or 60 days | If the client has credit and the chosen term has **the same days or fewer** than theirs |
+| Credit «collected by the rep» (`PK_BY_REP`) | Only if the client already is «collected by the rep» |
+| Consignment | Only if the client already is a consignment client |
+
+- **The client's same term is always allowed** (the prefilled method never asks for the permission).
+- A client **without a payment term** in the profile (or with `COD`, `CHEQUE`, `CASH`, `ACH`) is treated as cash on delivery: giving them credit requires the permission.
+- **It is not retroactive:** it is only checked when the payment method **changes** (another method or another term than the stored one, or the draft changed client). An order or draft that already had a more flexible method and is not touched is edited and requested as usual; sending the same method again is not checked either.
+- It applies when **creating and editing the draft** (web, mobile app and guided order), and therefore to what is **requested** or **sent**, and to the **change of an already requested order** ([57](57-modificaciones-ordenes-venta.md), terms operation): there it is checked for whoever registers the change, and the preview shows it as a blocker.
+- **The reason** is stored in the order (`paymentChangeNote`), shows in the order window with the **«More flexible payment method»** badge (`paymentLoosened`) and stays in the order's audit log as «Forma de pago más flexible que la del cliente autorizada por {user}: {reason}» (in English: «Payment method more flexible than the client's authorized by {user}: {reason}»). If it is later changed to a method that does not loosen, the reason is removed.
+- The **QuickBooks export** and the invoice **due date** still come from the client's **profile** term, not from the order.
+
+**The wizard** (`GET /api/v1/sales-orders/catalog?clientPublicId=`) returns for the client: `clientPaymentTerm` (and its label), `allowedPaymentOptions` (the methods that can be chosen without the permission, from strictest to most flexible, with the prefilled one marked `isPrefill`), `paymentOptions` (all of them, with `isLooser` = more flexible than the client's) and `canLoosenPayment` (whether the person asking has the permission). Without the permission the screen shows only the allowed ones; with it, all of them, and it asks for the reason when a more flexible one is chosen. In `POST`/`PATCH /sales-orders` the reason goes in `paymentChangeNote`; in the order change, in `terms.paymentChangeNote`.
+
+| Situation | Exact message | HTTP |
+|---|---|---|
+| Method more flexible than the client's, without the permission | `Falta el permiso 'sales.payment.loosen'.` («Missing permission 'sales.payment.loosen'.») and in `errors.paymentMethod`: `La forma de pago Crédito (45 días) es más flexible que la del cliente (30 días): solo quien tiene el permiso 'sales.payment.loosen' puede escogerla, con un motivo.` («The payment method Credit (Net 45) is more flexible than the client's (Net 30): only someone with the 'sales.payment.loosen' permission can choose it, with a reason.»; without a term in the profile: «… than the client's (no payment term: treated as cash on delivery): …») | 403 |
+| With the permission, without a reason | `Indique el motivo de la forma de pago más flexible que la del cliente.` («Enter the reason for the payment method that is more flexible than the client's.») | 400 (`paymentChangeNote`) |
+| Reason longer than 300 characters | `El motivo de la forma de pago puede tener hasta 300 caracteres.` («The payment method reason can have up to 300 characters.») | 400 (`paymentChangeNote`) |
+
 ## 20. Shipping charge (Batch 222)
 
 <!-- kemi:staff -->

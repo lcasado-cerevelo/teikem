@@ -503,6 +503,12 @@ public static class PermissionCatalog
     /// <summary>Lote 257: autorizar una orden de venta a un cliente que el bloqueo por vencido detiene (overrideOverdue=true), como orders.credit_override con el crédito.</summary>
     public const string OrdersOverdueOverride = "orders.overdue_override";
 
+    /// <summary>
+    /// Lote 260: escoger para una orden de venta una forma de pago MÁS FLEXIBLE que la del perfil del cliente (SalesPaymentLoosenRules), con un motivo escrito. Sin él solo
+    /// se escoge una igual o más estricta. Por ahora solo lo traen SalesSupervisor y TenantAdmin.
+    /// </summary>
+    public const string SalesPaymentLoosen = "sales.payment.loosen";
+
     /// <summary>Lote 143 (2026-10-20): crear, modificar y cancelar avisos de salida y atender su pendiente (ver usa inventory.view y despachar warehouse.pick).</summary>
 
     public const string ExitNoticeCreate = "exitnotice.create";
@@ -822,6 +828,9 @@ public static class PermissionCatalog
         // Lote 257 — cuentas por cobrar y morosidad
         new(SalesReceivablesImport, "BILLING", "Importar el reporte de cobros de QuickBooks y enlazar sus nombres", "Import the QuickBooks collections report and link its names"),
         new(OrdersOverdueOverride, "BILLING", "Autorizar órdenes de venta a clientes con facturas vencidas", "Authorize sales orders for clients with overdue invoices"),
+
+        // Lote 260 — forma de pago más flexible que la del cliente
+        new(SalesPaymentLoosen, "BILLING", "Cambiar la forma de pago de una orden a una más flexible", "Change an order's payment method to a more flexible one"),
 
         new(ExitNoticeCreate, "WAREHOUSE", "Crear, modificar y cancelar avisos de salida y atender su pendiente", "Create, edit and cancel exit notices and handle their backorder"),
 
@@ -1314,7 +1323,8 @@ public static class PermissionCatalog
             SalesChain,   // Lote 245: administra las cadenas de clientes
             SalesModify, SalesTax, SalesModifyApprove,   // Lote 249: modifica órdenes ya solicitadas, cambia el IVU de una línea y da la segunda aprobación
             SalesFieldTrack,   // Lote 256: también sale a campo con la ruta de visitas
-            SalesReceivablesImport },   // Lote 257: importa el reporte de cobros de QuickBooks (administra el análisis de ventas)
+            SalesReceivablesImport,   // Lote 257: importa el reporte de cobros de QuickBooks (administra el análisis de ventas)
+            SalesPaymentLoosen },   // Lote 260: autoriza una forma de pago más flexible que la del cliente (con motivo)
 
         ["SalesOffice"] = new[] { MobileUse, SalesView, SalesCreate, PulseSales,
             SalesQuickBooksView, SalesQuickBooksMark, SalesQuickBooksExport,   // Lote 225: la oficina pasa las facturas a QuickBooks

@@ -189,6 +189,8 @@ public sealed class SalesOrderChangeService(
                 }
             }
             else projection = await NoChangeProjectionAsync(load, ct);
+            // Lote 260: la forma de pago más flexible que la del cliente sin el permiso (o sin el motivo) sale como bloqueo, con su explicación (sin escribir nada)
+            if (await sales.ChangePaymentBlockerAsync(load, stored.Ops, stored.Terms, ct) is { } paymentBlocker) blockers.Add(paymentBlocker);
 
             var credit = await sales.EvaluateCreditForChangeAsync(load.Order, projection.TotalBefore, projection.TotalAfter, notifyIfExceeded: false, ct);
             var rule = SalesChangeRules.ApprovalRule(load.Settings, projection.TotalDelta);
@@ -239,6 +241,7 @@ public sealed class SalesOrderChangeService(
         if (plan.IsBlocked) throw new StatusRuleException(plan.Blockers[0]);
         if (plan.NeedsTaxPermission) await permissions.EnsureAsync(PermissionCatalog.SalesTax, ct);
         await sales.EnsureChangePricePermissionAsync(load, stored.Ops, ct);
+        await sales.EnsureChangePaymentAllowedAsync(load, stored.Ops, stored.Terms, ct);   // Lote 260: forma de pago más flexible que la del cliente (403 / 400)
         if (plan.NeedsReopen) await batches.EnsureReopenPermissionAsync(ct);
         if (load.Settings.AttachmentRequired && attachmentId is null)
             throw new ValidationException("attachmentFilePublicId", SalesChangeRules.AttachmentRequired);
@@ -822,7 +825,8 @@ public sealed class SalesOrderChangeService(
             ops.Add(new ChangeOp(kind, o.LineId, productId, o.Quantity, o.UnitPrice, o.TaxPct, o.Note?.Trim(), sku));
         }
         SalesChangeTermsInput? terms = req.Terms is null ? null
-            : new SalesChangeTermsInput(req.Terms.PaymentMethod, req.Terms.PaymentTerm, req.Terms.DeliveryMode, req.Terms.ConsigneePublicId, req.Terms.ClearConsignee, req.Terms.IsConsignment);
+            : new SalesChangeTermsInput(req.Terms.PaymentMethod, req.Terms.PaymentTerm, req.Terms.DeliveryMode, req.Terms.ConsigneePublicId, req.Terms.ClearConsignee, req.Terms.IsConsignment,
+                req.Terms.PaymentChangeNote);   // Lote 260: el motivo de la forma de pago más flexible viaja con la modificación
         if (terms is not null && !ops.Any(o => o.Kind == ChangeOpKinds.Terms)) ops.Add(new ChangeOp(ChangeOpKinds.Terms));
         if (req.Notes is not null && !ops.Any(o => o.Kind == ChangeOpKinds.Notes)) ops.Add(new ChangeOp(ChangeOpKinds.Notes));
         var reopenReason = string.IsNullOrWhiteSpace(req.ReopenReason) ? null : req.ReopenReason.Trim();

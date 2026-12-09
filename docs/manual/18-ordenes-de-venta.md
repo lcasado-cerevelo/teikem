@@ -446,6 +446,34 @@ La orden guarda **cómo paga este pedido** (catálogo `SalesPaymentMethod`): **C
 | Término que no es de crédito o que no existe | `El término de pago no es de crédito.` | 400 (`paymentTerm`) |
 | «En consignación» con otra forma de pago | `La venta en consignación exige la forma de pago Consignación.` | 400 (`isConsignment`) |
 
+### 19.1 La forma de pago no puede ser más flexible que la del cliente (Lote 260)
+
+Quien guarda o envía una orden **sin** el permiso `sales.payment.loosen` solo puede escoger una forma de pago **igual o más estricta** que la del perfil del cliente. Escoger una **más flexible** exige el permiso **«Cambiar la forma de pago de una orden a una más flexible»** (`sales.payment.loosen`, categoría Facturación, módulo Órdenes de venta) **y un motivo escrito** (hasta 300 caracteres). Por ahora solo lo traen los roles **Supervisor de ventas** y **Admin de compañía**; Ventas y Oficina de ventas no.
+
+**De más estricta a más flexible:**
+
+| Forma de pago | Cuándo se permite sin el permiso |
+|---|---|
+| Contra entrega: cheque, efectivo o ACH (equivalentes entre sí) | Siempre: es lo más estricto |
+| Crédito a 15, 20, 30, 45 o 60 días | Si el cliente tiene crédito y el término escogido tiene **los mismos días o menos** que el suyo |
+| Crédito «cobra el representante» (`PK_BY_REP`) | Solo si el cliente ya es «cobra el representante» |
+| Consignación | Solo si el cliente ya es de consignación |
+
+- **El mismo término del cliente siempre se permite** (la forma prellenada nunca pide permiso).
+- Un cliente **sin término de pago** en el perfil (o con `COD`, `CHEQUE`, `CASH`, `ACH`) se trata como contra entrega: darle crédito exige el permiso.
+- **No es retroactivo:** solo se revisa cuando la forma de pago **cambia** (otra forma u otro término que la ya guardada, o el borrador cambió de cliente). Una orden o un borrador que ya tenía una forma más flexible y no se toca se edita y se solicita igual; volver a mandar la misma forma tampoco se revisa.
+- Se aplica al **crear y editar el borrador** (web, app móvil y pedido guiado), y por lo tanto a lo que se **solicita** o **envía**, y a la **modificación de una orden ya solicitada** ([57](57-modificaciones-ordenes-venta.md), operación de términos): ahí la revisa quien registra la modificación, y la vista previa la muestra como bloqueo.
+- **El motivo** se guarda en la orden (`paymentChangeNote`), sale en la ventana de la orden con el distintivo **«Forma de pago más flexible»** (`paymentLoosened`) y queda en la bitácora de la orden como «Forma de pago más flexible que la del cliente autorizada por {usuario}: {motivo}». Si después se cambia a una forma que no afloja, el motivo se quita.
+- La **exportación a QuickBooks** y el **vencimiento** de las facturas siguen saliendo del término del **perfil** del cliente, no de la orden.
+
+**El asistente** (`GET /api/v1/sales-orders/catalog?clientPublicId=`) devuelve para el cliente: `clientPaymentTerm` (y su etiqueta), `allowedPaymentOptions` (las formas que se pueden escoger sin el permiso, de más estricta a más flexible, con la prellenada marcada `isPrefill`), `paymentOptions` (todas, con `isLooser` = más flexible que la del cliente) y `canLoosenPayment` (si quien pregunta tiene el permiso). Sin el permiso la pantalla muestra solo las permitidas; con él, todas, y pide el motivo al escoger una más flexible. En `POST`/`PATCH /sales-orders` el motivo va en `paymentChangeNote`; en la modificación, en `terms.paymentChangeNote`.
+
+| Situación | Mensaje exacto | HTTP |
+|---|---|---|
+| Forma más flexible que la del cliente, sin el permiso | `Falta el permiso 'sales.payment.loosen'.` y en `errors.paymentMethod`: `La forma de pago Crédito (45 días) es más flexible que la del cliente (30 días): solo quien tiene el permiso 'sales.payment.loosen' puede escogerla, con un motivo.` (sin término en el perfil: «… que la del cliente (sin término de pago: se trata como contra entrega): …») | 403 |
+| Con el permiso, sin motivo | `Indique el motivo de la forma de pago más flexible que la del cliente.` | 400 (`paymentChangeNote`) |
+| Motivo de más de 300 caracteres | `El motivo de la forma de pago puede tener hasta 300 caracteres.` | 400 (`paymentChangeNote`) |
+
 ## 20. Cargo de envío (Lote 222)
 
 <!-- kemi:staff -->

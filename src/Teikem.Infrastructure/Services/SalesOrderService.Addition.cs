@@ -56,7 +56,8 @@ public sealed partial class SalesOrderService
         // "" = sin forma de pago / sin término (si no, el alta los prellenaría con los del cliente y no serían los de la madre)
         var req = new SalesOrderRequest(warehousePublicId, clientPublicId, consigneePublicId, null, parent.RequiredDate, null, AdditionNotes(root.Number, notes), lines,
             DeliveryMode: parent.DeliveryMode ?? string.Empty, PaymentMethod: method ?? string.Empty, PaymentTerm: term ?? string.Empty, IsConsignment: parent.IsConsignment);
-        var (id, _, _, _) = await CreateCoreAsync(req, new SalesOrderCreateOptions(root.SalesOrderId), ct);
+        // Lote 260: la forma heredada de la madre no se vuelve a revisar contra el perfil del cliente (ni pide permiso) y se copia su motivo
+        var (id, _, _, _) = await CreateCoreAsync(req, new SalesOrderCreateOptions(root.SalesOrderId, PaymentBaseline: parent), ct);
         await RequestAsync(id, new SalesOrderRequestRequest(allowBackorder, overrideCredit, comment), ct);
         return id;
     }

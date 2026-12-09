@@ -9920,3 +9920,33 @@ GO
 IF COL_LENGTH(N'dbo.Tenant', N'QuickBooksTaxItemsJson') IS NULL
     ALTER TABLE dbo.Tenant ADD QuickBooksTaxItemsJson NVARCHAR(2000) NULL;
 GO
+
+/* ----------------------------------------------------------------------------
+   2026-12-09 — Lote 260: La forma de pago de una orden de venta no puede ser más flexible que la del perfil del cliente (docs/lote260-decisiones.md).
+   - dbo.SalesOrder.PaymentChangeNote NVARCHAR(300) NULL: el motivo con que alguien con sales.payment.loosen escogió una forma de pago MÁS FLEXIBLE que el término de
+     pago del perfil del cliente. NULL = no se aflojó (las órdenes de antes del lote quedan así; no se rellenan).
+   - Permiso sales.payment.loosen (BILLING) «Cambiar la forma de pago de una orden a una más flexible». Por ahora solo lo traen el supervisor de ventas (SalesSupervisor)
+     y el administrador de la compañía (TenantAdmin): se agrega a esas dos plantillas y se propaga a los roles YA clonados de cada compañía con ese mismo nombre
+     (una sola vez, marca L260_PAYMENT_LOOSEN_PERM; solo agrega, nunca quita). Ventas (Sales) y Oficina de ventas (SalesOffice) NO lo reciben.
+   Solo AGREGA. Idempotente.
+   ---------------------------------------------------------------------------- */
+IF COL_LENGTH(N'dbo.SalesOrder', N'PaymentChangeNote') IS NULL
+    ALTER TABLE dbo.SalesOrder ADD PaymentChangeNote NVARCHAR(300) NULL;
+GO
+IF NOT EXISTS (SELECT 1 FROM dbo.Permission WHERE Code = 'sales.payment.loosen')
+    INSERT INTO dbo.Permission (Code, CategoryLookupId, LabelJson, IsSystem)
+    VALUES ('sales.payment.loosen', (SELECT LookupCodeId FROM dbo.LookupCode WHERE Entity = 'PermissionCategory' AND InternalCode = 'BILLING'),
+            N'{"es":"Cambiar la forma de pago de una orden a una más flexible","en":"Change an order''s payment method to a more flexible one"}', 1);
+GO
+IF NOT EXISTS (SELECT 1 FROM dbo.AppliedMigration WHERE Code = 'L260_PAYMENT_LOOSEN_PERM')
+BEGIN
+    -- las plantillas (TenantId NULL) y los roles YA clonados de cada compañía que se llaman como ellas: TenantAdmin y SalesSupervisor (solo agrega)
+    INSERT INTO dbo.RolePermission (RoleId, PermissionId)
+    SELECT DISTINCT r.RoleId, pm.PermissionId
+    FROM dbo.Role r
+    JOIN dbo.Permission pm ON pm.Code = 'sales.payment.loosen'
+    WHERE r.IsActive = 1 AND r.Name IN ('TenantAdmin', 'SalesSupervisor')
+      AND NOT EXISTS (SELECT 1 FROM dbo.RolePermission x WHERE x.RoleId = r.RoleId AND x.PermissionId = pm.PermissionId);
+    INSERT INTO dbo.AppliedMigration (Code) VALUES ('L260_PAYMENT_LOOSEN_PERM');
+END
+GO

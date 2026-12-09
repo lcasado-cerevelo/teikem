@@ -51,7 +51,7 @@ public sealed class PermissionCatalogLote249Tests
         Def("sales.tax", "BILLING", "Cambiar el impuesto de una línea de venta (con motivo)", "Change the tax of a sales line (with a reason)");
         Def("sales.modify.approve", "BILLING", "Dar la segunda aprobación a modificaciones de órdenes de venta", "Give the second approval to sales order changes");
         Def("warehouse.reopen-pack", "WAREHOUSE", "Reabrir un empaque (anula su envío en la etapa inicial)", "Reopen a pack (voids its shipment in the initial stage)");
-        Assert.Equal(170, PermissionCatalog.All.Count);   // Lote 257: + sales.receivables.import, orders.overdue_override; Lote 256: + sales.fieldtrack
+        Assert.Equal(171, PermissionCatalog.All.Count);   // Lote 260: + sales.payment.loosen; Lote 257: + sales.receivables.import, orders.overdue_override; Lote 256: + sales.fieldtrack
     }
 
     [Fact]

@@ -15000,3 +15000,26 @@ Es un aviso, no bloquea. Esa factura tiene IVU que no se puede repartir por comp
 **¿Por qué no sale la línea de «Out of State» (0 %)?**
 <!-- kemi:staff -->
 Un componente al 0 % no lleva monto y no genera línea en el archivo. Tampoco sale línea de impuesto en una factura exenta (IVU 0).
+
+## Lote 260 — La forma de pago no puede ser más flexible que la del cliente
+Capítulo [18 — Órdenes de venta](18-ordenes-de-venta.md#191-la-forma-de-pago-no-puede-ser-más-flexible-que-la-del-cliente-lote-260): sin el permiso `sales.payment.loosen` solo se escoge una forma de pago igual o más estricta que la del perfil del cliente; una más flexible exige el permiso y un motivo. Solo del personal.
+
+**¿Qué significa «Falta el permiso 'sales.payment.loosen'.» (403) al guardar o enviar un pedido?**
+<!-- kemi:staff -->
+Escogió una forma de pago más flexible que la del perfil del cliente (por ejemplo, crédito a 45 días a un cliente de 30, crédito a un cliente sin término o de contra entrega, «cobra el representante» o consignación a un cliente que no lo es). La respuesta explica en `errors.paymentMethod` cuál escogió y cuál tiene el cliente. Escoja una igual o más estricta (contra entrega siempre se permite; crédito con los mismos días o menos) o pídale a un Supervisor de ventas o al administrador de la compañía que la autorice: ellos tienen el permiso «Cambiar la forma de pago de una orden a una más flexible».
+
+**¿Qué significa «Indique el motivo de la forma de pago más flexible que la del cliente.» (400)?**
+<!-- kemi:staff -->
+Tiene el permiso para aflojar la forma de pago, pero no escribió el motivo. Escríbalo (hasta 300 caracteres; si pasa, sale «El motivo de la forma de pago puede tener hasta 300 caracteres.», también 400). El motivo queda en la orden, se ve con el distintivo «Forma de pago más flexible» y queda en la bitácora de la orden con su nombre.
+
+**¿Por qué el asistente ya no me deja escoger cualquier forma de pago?**
+<!-- kemi:staff -->
+Desde el Lote 260 la lista muestra solo las formas iguales o más estrictas que la del cliente, de la más estricta a la más flexible, con la del cliente marcada. Si tiene el permiso `sales.payment.loosen` ve todas, y al escoger una más flexible le pide el motivo. Si el cliente no tiene término de pago en su perfil, se trata como contra entrega: para darle crédito hace falta el permiso (o completar el término de pago del cliente).
+
+**Tenía un borrador o una orden con una forma más flexible de antes del cambio. ¿Me la van a rechazar?**
+<!-- kemi:staff -->
+No. La regla solo se revisa cuando la forma de pago cambia. Lo que ya estaba guardado y no se toca se edita, se solicita y se modifica igual; volver a mandar la misma forma tampoco se revisa.
+
+**¿La forma de pago de la orden cambia el término en QuickBooks o el vencimiento de la factura?**
+<!-- kemi:staff -->
+No. La exportación a QuickBooks y el vencimiento siguen saliendo del término de pago del perfil del cliente.

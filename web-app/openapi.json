@@ -102204,6 +102204,31 @@
           },
           "photosEnabled": {
             "type": "boolean"
+          },
+          "clientPaymentTerm": {
+            "type": "string",
+            "nullable": true
+          },
+          "clientPaymentTermLabel": {
+            "type": "string",
+            "nullable": true
+          },
+          "allowedPaymentOptions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SalesPaymentOptionDto"
+            },
+            "nullable": true
+          },
+          "paymentOptions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SalesPaymentOptionDto"
+            },
+            "nullable": true
+          },
+          "canLoosenPayment": {
+            "type": "boolean"
           }
         },
         "additionalProperties": false
@@ -105218,6 +105243,10 @@
           "isConsignment": {
             "type": "boolean",
             "nullable": true
+          },
+          "paymentChangeNote": {
+            "type": "string",
+            "nullable": true
           }
         },
         "additionalProperties": false
@@ -105933,6 +105962,9 @@
           },
           "awaitingAuthorization": {
             "type": "boolean"
+          },
+          "paymentLoosened": {
+            "type": "boolean"
           }
         },
         "additionalProperties": false
@@ -106039,6 +106071,10 @@
           },
           "clearSeller": {
             "type": "boolean",
+            "nullable": true
+          },
+          "paymentChangeNote": {
+            "type": "string",
             "nullable": true
           }
         },
@@ -106172,6 +106208,13 @@
           },
           "clientRequiresSignature": {
             "type": "boolean"
+          },
+          "paymentLoosened": {
+            "type": "boolean"
+          },
+          "paymentChangeNote": {
+            "type": "string",
+            "nullable": true
           }
         },
         "additionalProperties": false
@@ -106222,6 +106265,34 @@
             "type": "string",
             "format": "uuid",
             "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "SalesPaymentOptionDto": {
+        "type": "object",
+        "properties": {
+          "method": {
+            "type": "string",
+            "nullable": true
+          },
+          "methodLabel": {
+            "type": "string",
+            "nullable": true
+          },
+          "term": {
+            "type": "string",
+            "nullable": true
+          },
+          "termLabel": {
+            "type": "string",
+            "nullable": true
+          },
+          "isPrefill": {
+            "type": "boolean"
+          },
+          "isLooser": {
+            "type": "boolean"
           }
         },
         "additionalProperties": false

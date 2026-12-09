@@ -28,7 +28,10 @@ public sealed record SalesOrderRequest(Guid? WarehousePublicId = null, Guid? Cli
     bool? IsUrgent = null, string? DeliveryMode = null, string? PaymentMethod = null, string? PaymentTerm = null, bool? IsConsignment = null, string? AuthorizedByName = null,
     string? Step = null,
     // Lote 244: el vendedor escogido en el BORRADOR (el preferido del cliente o una persona vigente de su ruta; 400 si no). ClearSeller = volver a la propuesta.
-    int? SellerUserId = null, bool? ClearSeller = null);
+    int? SellerUserId = null, bool? ClearSeller = null,
+    // Lote 260: el motivo (máx. 300) cuando se escoge una forma de pago MÁS FLEXIBLE que la del perfil del cliente (exige sales.payment.loosen; sin motivo, 400 en
+    // paymentChangeNote). Se ignora si la forma no afloja o no cambia.
+    string? PaymentChangeNote = null);
 
 /// <remarks>
 /// Lote 247: el ORIGEN guardado del precio de la línea (DECISIÓN 12): PriceSource (CLIENT_LIST, CHAIN_LIST, OFFER, GENERAL_LIST, PRODUCT, NONE; null = línea de antes
@@ -63,6 +66,9 @@ public sealed record SalesOrderListItemDto(Guid PublicId, string Number, string 
 {
     /// <summary>Lote 258: la orden espera autorización por facturas vencidas (chip «Pendiente de autorización»).</summary>
     public bool AwaitingAuthorization { get; init; }
+
+    /// <summary>Lote 260: la forma de pago se aflojó (más flexible que la del perfil del cliente, autorizada con sales.payment.loosen y un motivo).</summary>
+    public bool PaymentLoosened { get; init; }
 }
 
 public sealed record SalesOrderDto(Guid PublicId, string Number, string Status, string StatusLabel, string StatusColor, Guid ClientPublicId, string ClientName,
@@ -115,7 +121,9 @@ public sealed record SalesSellerOptionsDto(int? RouteId, string? RouteName, bool
 /// </summary>
 public sealed record SalesOrderTermsDto(bool IsUrgent, string DeliveryMode, bool DeliveryModeSet, string? PaymentMethod, string? PaymentMethodLabel, string? PaymentTerm,
     string? PaymentTermLabel, bool PaymentChanged, decimal ShippingCharge, decimal ShippingTaxAmount, string? ShippingReason, string? ShippingReasonLabel, bool IsConsignment,
-    string? AuthorizedByName, Guid? SignatureFilePublicId, string? SubmittedWithAuth, bool AwaitingClientApproval, bool ClientIsProspect, bool ClientRequiresSignature);
+    string? AuthorizedByName, Guid? SignatureFilePublicId, string? SubmittedWithAuth, bool AwaitingClientApproval, bool ClientIsProspect, bool ClientRequiresSignature,
+    // Lote 260: la forma de pago se aflojó (más flexible que la del perfil del cliente, autorizada con sales.payment.loosen) y el motivo que se escribió
+    bool PaymentLoosened = false, string? PaymentChangeNote = null);
 
 // ---------------------------------------------------------------- Lote 58 — solicitar, disponibilidad, modificar línea
 

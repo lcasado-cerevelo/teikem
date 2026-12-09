@@ -61308,6 +61308,11 @@ export interface components {
             date?: string;
             brands?: components["schemas"]["SalesCatalogBrandDto"][] | null;
             photosEnabled?: boolean;
+            clientPaymentTerm?: string | null;
+            clientPaymentTermLabel?: string | null;
+            allowedPaymentOptions?: components["schemas"]["SalesPaymentOptionDto"][] | null;
+            paymentOptions?: components["schemas"]["SalesPaymentOptionDto"][] | null;
+            canLoosenPayment?: boolean;
         };
         SalesCatalogItemDto: {
             /** Format: uuid */
@@ -62356,6 +62361,7 @@ export interface components {
             consigneePublicId?: string | null;
             clearConsignee?: boolean | null;
             isConsignment?: boolean | null;
+            paymentChangeNote?: string | null;
         };
         SalesOrderDto: {
             /** Format: uuid */
@@ -62602,6 +62608,7 @@ export interface components {
             isAddition?: boolean;
             hasPendingChange?: boolean;
             awaitingAuthorization?: boolean;
+            paymentLoosened?: boolean;
         };
         SalesOrderListItemDtoPagedResult: {
             items?: components["schemas"]["SalesOrderListItemDto"][] | null;
@@ -62635,6 +62642,7 @@ export interface components {
             /** Format: int32 */
             sellerUserId?: number | null;
             clearSeller?: boolean | null;
+            paymentChangeNote?: string | null;
         };
         SalesOrderRequestRequest: {
             allowBackorder?: boolean | null;
@@ -62674,6 +62682,8 @@ export interface components {
             awaitingClientApproval?: boolean;
             clientIsProspect?: boolean;
             clientRequiresSignature?: boolean;
+            paymentLoosened?: boolean;
+            paymentChangeNote?: string | null;
         };
         SalesOverdueDto: {
             decision?: string | null;
@@ -62692,6 +62702,14 @@ export interface components {
             canRequestAuthorization?: boolean;
             /** Format: uuid */
             pendingRequestId?: string | null;
+        };
+        SalesPaymentOptionDto: {
+            method?: string | null;
+            methodLabel?: string | null;
+            term?: string | null;
+            termLabel?: string | null;
+            isPrefill?: boolean;
+            isLooser?: boolean;
         };
         SalesPersonRowDto: {
             personKey?: string | null;

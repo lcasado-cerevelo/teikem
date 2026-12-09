@@ -21,14 +21,24 @@ namespace Teikem.Infrastructure.Services;
 /// </summary>
 public sealed partial class SalesOrderService
 {
+    /// <remarks>
+    /// Lote 260: PaymentLoosened = la forma de pago CAMBIA (respecto a la guardada) a una MÁS FLEXIBLE que la del perfil del cliente (exige sales.payment.loosen y motivo);
+    /// PaymentChangeNote = el motivo que queda en la orden (el nuevo al aflojar, null al cambiar a una que no afloja, el de antes si la forma no cambió);
+    /// LoosenExplanation = la explicación del 403 (forma escogida y la del cliente, con etiquetas en el idioma de la persona).
+    /// </remarks>
     private sealed record TermsPlan(bool? IsUrgent, bool DeliveryModeGiven, string? DeliveryMode, bool PaymentGiven, int? PaymentMethodId, string? PaymentMethod,
-        int? PaymentTermId, string? PaymentTerm, bool PaymentChanged, bool? IsConsignment, bool AuthorizedGiven, string? AuthorizedByName);
+        int? PaymentTermId, string? PaymentTerm, bool PaymentChanged, bool? IsConsignment, bool AuthorizedGiven, string? AuthorizedByName,
+        bool PaymentLoosened = false, string? PaymentChangeNote = null, string? LoosenExplanation = null);
 
     /// <summary>
     /// Valida y resuelve (fuera de la transacción) lo que el pedido trae de nuevo. <paramref name="current"/> = la orden como está (null al crear); <paramref name="clientChanged"/> =
     /// el PATCH cambió el cliente (la forma de pago se vuelve a prellenar si no la mandan).
+    /// Lote 260: <paramref name="paymentBaseline"/> = la orden cuya forma de pago se hereda (la madre de una adición; sin <paramref name="current"/>): si la forma es la misma,
+    /// no cuenta como cambio y se copia su motivo. Con <paramref name="enforceLoosen"/> (borradores) una forma más flexible que la del cliente exige aquí el permiso y el
+    /// motivo (403 / 400); la modificación de órdenes lo revisa aparte al registrar (EnsureChangePaymentAllowedAsync).
     /// </summary>
-    private async Task<TermsPlan> PlanTermsAsync(SalesOrderRequest req, Client client, SalesOrder? current, bool clientChanged, CancellationToken ct)
+    private async Task<TermsPlan> PlanTermsAsync(SalesOrderRequest req, Client client, SalesOrder? current, bool clientChanged, CancellationToken ct,
+        SalesOrder? paymentBaseline = null, bool enforceLoosen = true)
     {
         string? deliveryMode = null;
         if (req.DeliveryMode is not null)
@@ -74,8 +84,76 @@ public sealed partial class SalesOrderService
         var consignmentError = SalesPaymentRules.ValidateConsignment(consignment ?? current?.IsConsignment ?? false, method);
         if (consignmentError is not null) throw new ValidationException("isConsignment", consignmentError);
 
-        return new TermsPlan(req.IsUrgent, req.DeliveryMode is not null, deliveryMode, paymentGiven, methodId, method, termId, term,
-            SalesPaymentRules.IsChange(clientTerm, method, term), consignment, req.AuthorizedByName is not null, authorized);
+        // Lote 260: ¿la forma CAMBIA a una más flexible que la del perfil del cliente? Solo se revisa al cambiar (no es retroactivo): «no cambió» = misma forma y mismo
+        // término que la guardada (o que la de la madre de la adición) y el mismo cliente.
+        var (note, noteError) = SalesPaymentLoosenRules.NormalizeNote(req.PaymentChangeNote);
+        if (noteError is not null) throw new ValidationException("paymentChangeNote", noteError);
+        var baseline = current ?? paymentBaseline;
+        var baselineMethod = current is not null ? currentMethod : baseline?.PaymentMethodLookupId is int bm ? (await lookups.GetAsync(bm, ct))?.InternalCode : null;
+        var baselineTerm = current is not null ? currentTerm : baseline?.PaymentTermLookupId is int bt ? (await lookups.GetAsync(bt, ct))?.InternalCode : null;
+        var unchanged = baseline is not null && !clientChanged && SalesPaymentLoosenRules.Same(method, term, baselineMethod, baselineTerm);
+        var loosened = paymentGiven && !unchanged && SalesPaymentLoosenRules.IsLooser(clientTerm, method, term);
+        string? keptNote = unchanged ? baseline!.PaymentChangeNote : loosened ? note : null;
+        string? explanation = loosened ? await LoosenExplanationAsync(clientTerm, method, term, ct) : null;
+
+        var plan = new TermsPlan(req.IsUrgent, req.DeliveryMode is not null, deliveryMode, paymentGiven, methodId, method, termId, term,
+            SalesPaymentRules.IsChange(clientTerm, method, term), consignment, req.AuthorizedByName is not null, authorized, loosened, keptNote, explanation);
+        if (enforceLoosen) await EnsureLoosenAllowedAsync(plan, ct);
+        return plan;
+    }
+
+    /// <summary>
+    /// Lote 260: una forma de pago más flexible que la del cliente exige sales.payment.loosen (403 «Falta el permiso 'sales.payment.loosen'.», con la explicación en
+    /// errors.paymentMethod y el evento PERMISSION_DENIED en la bitácora de seguridad) y, con él, un motivo (400 en paymentChangeNote).
+    /// </summary>
+    private async Task EnsureLoosenAllowedAsync(TermsPlan plan, CancellationToken ct)
+    {
+        if (!plan.PaymentLoosened) return;
+        var outcome = SalesPaymentLoosenRules.Decide(true, await permissions.HasPermissionAsync(PermissionCatalog.SalesPaymentLoosen, ct), plan.PaymentChangeNote);
+        if (outcome == SalesPaymentLoosenRules.Outcome.Forbidden)
+        {
+            await security.WriteAsync(SecurityEventTypes.PermissionDenied, SecurityOutcomes.Blocked, tenant.UserId, tenant.TenantId,
+                new { permission = PermissionCatalog.SalesPaymentLoosen, paymentMethod = plan.PaymentMethod, paymentTerm = plan.PaymentTerm }, ct);
+            throw new ForbiddenException(SalesPaymentLoosenRules.PermissionMissing)
+            {
+                Errors = new Dictionary<string, string[]> { ["paymentMethod"] = new[] { plan.LoosenExplanation ?? SalesPaymentLoosenRules.PermissionMissing } },
+            };
+        }
+        if (outcome == SalesPaymentLoosenRules.Outcome.NoteRequired) throw new ValidationException("paymentChangeNote", SalesPaymentLoosenRules.NoteRequired);
+    }
+
+    /// <summary>Lote 260: «La forma de pago {escogida} es más flexible que la del cliente ({la del perfil})…», con las etiquetas en el idioma de la persona.</summary>
+    private async Task<string> LoosenExplanationAsync(string? clientTerm, string? method, string? term, CancellationToken ct)
+    {
+        var chosen = await PaymentLabelAsync(method, term, ct);
+        if (string.IsNullOrWhiteSpace(clientTerm))
+            return string.Format(System.Globalization.CultureInfo.InvariantCulture, SalesPaymentLoosenRules.ExplanationNoTermFormat, chosen);
+        var profile = await LookupLabelAsync(LookupDomains.PaymentTerm, clientTerm, ct);
+        return string.Format(System.Globalization.CultureInfo.InvariantCulture, SalesPaymentLoosenRules.ExplanationFormat, chosen, profile);
+    }
+
+    /// <summary>La etiqueta de una forma de pago: «Contra entrega: cheque», «Crédito (30 días)», «Consignación».</summary>
+    private async Task<string> PaymentLabelAsync(string? method, string? term, CancellationToken ct)
+    {
+        var m = method is null ? string.Empty : await LookupLabelAsync(SalesPaymentMethods.Domain, method, ct);
+        return term is null ? m : $"{m} ({await LookupLabelAsync(LookupDomains.PaymentTerm, term, ct)})";
+    }
+
+    private async Task<string> LookupLabelAsync(string domain, string code, CancellationToken ct)
+    {
+        var id = await lookups.TryGetIdAsync(domain, code, ct);
+        var l = id is int i ? await lookups.GetAsync(i, ct) : null;
+        return l is null ? code : MultilingualText.Resolve(l.LabelJson, T.Lang);
+    }
+
+    /// <summary>
+    /// Lote 260: lo que se guarda cuando el plan aflojó la forma de pago: el comentario «Forma de pago más flexible que la del cliente autorizada por {usuario}: {motivo}»
+    /// va como motivo ($reason) de la bitácora de la orden en el próximo guardado. Llamarlo justo antes de guardar la orden.
+    /// </summary>
+    private async Task NoteLoosenForAuditAsync(TermsPlan plan, CancellationToken ct)
+    {
+        if (!plan.PaymentLoosened || plan.PaymentChangeNote is null) return;
+        db.AuditNote = SalesPaymentLoosenRules.HistoryComment(await CurrentUserNameAsync(ct), plan.PaymentChangeNote);
     }
 
     private static void ApplyTerms(SalesOrder order, TermsPlan p)
@@ -87,6 +165,7 @@ public sealed partial class SalesOrderService
             order.PaymentMethodLookupId = p.PaymentMethodId;
             order.PaymentTermLookupId = p.PaymentTermId;
             order.PaymentChanged = p.PaymentChanged;
+            order.PaymentChangeNote = p.PaymentChangeNote;   // Lote 260
         }
         if (p.IsConsignment is bool consignment) order.IsConsignment = consignment;
         if (p.AuthorizedGiven) order.AuthorizedByName = p.AuthorizedByName;
@@ -163,7 +242,8 @@ public sealed partial class SalesOrderService
                 term?.InternalCode, term is null ? null : MultilingualText.Resolve(term.LabelJson, T.Lang), o.PaymentChanged,
                 o.ShippingCharge, o.ShippingTaxAmount, reason?.InternalCode, reason is null ? null : MultilingualText.Resolve(reason.LabelJson, T.Lang),
                 o.IsConsignment, o.AuthorizedByName, o.SignatureFileId is int sf && signatures.TryGetValue(sf, out var sp) ? sp : null, o.SubmittedWithAuth,
-                o.AwaitingClientApproval, c is not null && prospectId is int pid && c.StatusCodeId == pid, c?.RequireOrderSignature ?? false);
+                o.AwaitingClientApproval, c is not null && prospectId is int pid && c.StatusCodeId == pid, c?.RequireOrderSignature ?? false,
+                o.PaymentChangeNote is not null, o.PaymentChangeNote);   // Lote 260
         }
         return result;
     }

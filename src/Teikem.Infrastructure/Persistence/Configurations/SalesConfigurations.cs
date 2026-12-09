@@ -25,6 +25,7 @@ public sealed class SalesOrderConfiguration : IEntityTypeConfiguration<SalesOrde
         b.Property(o => o.ShippingTaxAmount).HasColumnType("decimal(18,4)");
         b.Property(o => o.AuthorizedByName).HasMaxLength(150);
         b.Property(o => o.SubmittedWithAuth).HasColumnType("varchar(10)");
+        b.Property(o => o.PaymentChangeNote).HasMaxLength(300);   // Lote 260 (sección 2026-12-09 de update.sql)
         b.HasOne<Teikem.Domain.Catalogs.LookupCode>().WithMany().HasForeignKey(o => o.PaymentMethodLookupId).OnDelete(DeleteBehavior.NoAction);
         b.HasOne<Teikem.Domain.Catalogs.LookupCode>().WithMany().HasForeignKey(o => o.PaymentTermLookupId).OnDelete(DeleteBehavior.NoAction);
         b.HasOne<Teikem.Domain.Catalogs.LookupCode>().WithMany().HasForeignKey(o => o.ShippingReasonLookupId).OnDelete(DeleteBehavior.NoAction);

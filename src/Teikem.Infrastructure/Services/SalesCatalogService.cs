@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Teikem.Domain.Clients;
+using Teikem.Domain.Common;
 using Teikem.Domain.Constants;
 using Teikem.Domain.Files;
 using Teikem.Domain.Sales;
@@ -22,7 +23,11 @@ namespace Teikem.Infrastructure.Services;
 ///   lista completa de la marca debajo, cada uno con el precio ya resuelto para el cliente (Lote 247: el más bajo entre la lista del cliente, la de su cadena, la
 ///   oferta y la lista general; si no, el precio de venta del producto).
 /// </summary>
-public sealed class SalesCatalogService(TeikemDbContext db, ITenantClock clock, ILookupCache lookups, StoredFileService files)
+/// <remarks>
+/// Lote 260: con el cliente, el catálogo trae también las formas de pago que se pueden escoger sin sales.payment.loosen (AllowedPaymentOptions), todas (PaymentOptions,
+/// con IsLooser) y si quien pregunta puede aflojar (CanLoosenPayment).
+/// </remarks>
+public sealed class SalesCatalogService(TeikemDbContext db, ITenantClock clock, ILookupCache lookups, StoredFileService files, ITenantContext tenant, PermissionService permissions)
 {
     // ---------------------------------------------------------------- ofertas
 
@@ -110,12 +115,14 @@ public sealed class SalesCatalogService(TeikemDbContext db, ITenantClock clock, 
     public async Task<SalesCatalogDto> CatalogAsync(Guid? clientPublicId, CancellationToken ct)
     {
         int? clientId = null;
+        int? clientTermId = null;
         if (clientPublicId is Guid cp)
         {
-            var client = await db.Set<Client>().AsNoTracking().Where(c => c.PublicId == cp).Select(c => new { c.ClientId, c.IsActive }).FirstOrDefaultAsync(ct)
+            var client = await db.Set<Client>().AsNoTracking().Where(c => c.PublicId == cp).Select(c => new { c.ClientId, c.IsActive, c.PaymentTermLookupId }).FirstOrDefaultAsync(ct)
                          ?? throw new NotFoundException("Cliente");
             if (!client.IsActive) throw new StatusRuleException(SalesRules.ClientInactive);
             clientId = client.ClientId;
+            clientTermId = client.PaymentTermLookupId;
         }
         var today = clock.Today;
         var serialId = await lookups.GetIdAsync(LookupDomains.TrackingType, TrackingTypes.Serial, ct);
@@ -180,7 +187,38 @@ public sealed class SalesCatalogService(TeikemDbContext db, ITenantClock clock, 
             })
             .Where(b => b.Offers.Count > 0 || b.Products.Count > 0)
             .ToList();
-        return new SalesCatalogDto(clientPublicId, today, brands, await PriceListQueries.PhotosEnabledAsync(db, ct));
+        var dto = new SalesCatalogDto(clientPublicId, today, brands, await PriceListQueries.PhotosEnabledAsync(db, ct));
+        return clientId is null ? dto : await WithPaymentOptionsAsync(dto, clientTermId, ct);
+    }
+
+    /// <summary>
+    /// Lote 260: las formas de pago del cliente: la lista corta (las que se pueden escoger sin sales.payment.loosen: iguales o más estrictas que la de su perfil), la
+    /// completa (con IsLooser) y si quien pregunta puede aflojar. Ordenadas de más estricta a más flexible; la prellenada con el perfil lleva IsPrefill. Solo las formas y
+    /// los términos de crédito ACTIVOS del catálogo (globales o de la compañía).
+    /// </summary>
+    private async Task<SalesCatalogDto> WithPaymentOptionsAsync(SalesCatalogDto dto, int? clientTermId, CancellationToken ct)
+    {
+        var term = clientTermId is int id ? await lookups.GetAsync(id, ct) : null;
+        var clientTerm = term?.InternalCode;
+        bool Usable(Teikem.Domain.Catalogs.LookupCode l) => l.IsActive && (l.TenantId is null || l.TenantId == tenant.TenantId);
+        var methods = (await lookups.GetDomainAsync(SalesPaymentMethods.Domain, ct)).Where(Usable).GroupBy(l => l.InternalCode.ToUpperInvariant())
+            .ToDictionary(g => g.Key, g => g.First());
+        var terms = (await lookups.GetDomainAsync(LookupDomains.PaymentTerm, ct)).Where(Usable).GroupBy(l => l.InternalCode.ToUpperInvariant())
+            .ToDictionary(g => g.Key, g => g.First());
+        var (prefillMethod, prefillTerm) = SalesPaymentRules.Prefill(clientTerm);
+        string Label(Teikem.Domain.Catalogs.LookupCode l) => MultilingualText.Resolve(l.LabelJson, tenant.Lang);
+        var all = SalesPaymentLoosenRules.AllChoices(terms.Keys)
+            .Where(c => methods.ContainsKey(c.Method))
+            .Select(c => new SalesPaymentOptionDto(c.Method, Label(methods[c.Method]), c.Term, c.Term is null ? null : Label(terms[c.Term]),
+                prefillMethod is not null && SalesPaymentLoosenRules.Same(c.Method, c.Term, prefillMethod, prefillTerm),
+                SalesPaymentLoosenRules.IsLooser(clientTerm, c.Method, c.Term)))
+            .ToList();
+        return dto with
+        {
+            ClientPaymentTerm = clientTerm, ClientPaymentTermLabel = term is null ? null : Label(term),
+            AllowedPaymentOptions = all.Where(o => !o.IsLooser).ToList(), PaymentOptions = all,
+            CanLoosenPayment = await permissions.HasPermissionAsync(PermissionCatalog.SalesPaymentLoosen, ct),
+        };
     }
 
     /// <summary>

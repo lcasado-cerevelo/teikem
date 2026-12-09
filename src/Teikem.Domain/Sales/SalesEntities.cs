@@ -69,6 +69,11 @@ public class SalesOrder : ITenantScoped, IHasStatus, IAuditStamped
     public int? PaymentTermLookupId { get; set; }
     /// <summary>La forma de pago es distinta de la del cliente (SalesPaymentRules.IsChange): la oficina lo ve marcado.</summary>
     public bool PaymentChanged { get; set; }
+    /// <summary>
+    /// Lote 260: el motivo (máx. 300) con que alguien con sales.payment.loosen escogió una forma de pago MÁS FLEXIBLE que la del perfil del cliente. NULL = la forma
+    /// no se aflojó (o la orden es de antes del lote). Se pone al aflojar, se quita al cambiar a una forma que no afloja y se conserva si la forma no cambia.
+    /// </summary>
+    public string? PaymentChangeNote { get; set; }
     /// <summary>Cargo de envío (antes de su IVU), calculado con ShippingRules al guardar y al solicitar; ShippingTaxAmount = su IVU (si la compañía lo cobra con IVU).</summary>
     public decimal ShippingCharge { get; set; }
     public decimal ShippingTaxAmount { get; set; }

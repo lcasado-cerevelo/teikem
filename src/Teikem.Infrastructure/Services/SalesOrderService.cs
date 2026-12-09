@@ -137,7 +137,8 @@ public sealed partial class SalesOrderService(TeikemDbContext db, ITenantContext
     /// Lote 249 — opciones internas del alta que el API no expone: ParentSalesOrderId = la orden de la que esta es la ADICIÓN (la pone solo
     /// <see cref="CreateAdditionCoreAsync"/>; POST /sales-orders no la acepta).
     /// </summary>
-    internal sealed record SalesOrderCreateOptions(int? ParentSalesOrderId = null);
+    /// <remarks>Lote 260: PaymentBaseline = la orden de la que se hereda la forma de pago (la madre de la adición): si es la misma, no se revisa contra el perfil.</remarks>
+    internal sealed record SalesOrderCreateOptions(int? ParentSalesOrderId = null, SalesOrder? PaymentBaseline = null);
 
     /// <summary>
     /// El alta de siempre (borrador). Lote 249: con <paramref name="options"/> la orden nace con ParentSalesOrderId. Dentro de una transacción ajena (la de la
@@ -156,7 +157,8 @@ public sealed partial class SalesOrderService(TeikemDbContext db, ITenantContext
         var today = clock.Today;
         var planned = await PlanLinesAsync(req.Lines, client.ClientId, today, null, ct, SalesDraftStepRules.LinesOptional(step));   // Lote 221: el precio sale de la lista vigente del cliente
         var priced = await PriceAsync(planned, client.ClientId, today, ct);
-        var terms = await PlanTermsAsync(req, client, null, false, ct);   // Lote 222: urgente, entrega, forma de pago (prellenada con la del cliente), consignación
+        // Lote 222: urgente, entrega, forma de pago (prellenada con la del cliente), consignación. Lote 260: una forma más flexible que la del cliente exige el permiso y motivo
+        var terms = await PlanTermsAsync(req, client, null, false, ct, options?.PaymentBaseline);
         EnsureStep(step, planned.Count, terms.DeliveryMode, consigneeId is not null);
         // Lote 244: el vendedor escogido (si no viene, NULL = vale la propuesta)
         if (req.SellerUserId is int chosenSeller && req.ClearSeller != true) await ValidateSellerChoiceAsync(client.ClientId, chosenSeller, ct);
@@ -179,6 +181,7 @@ public sealed partial class SalesOrderService(TeikemDbContext db, ITenantContext
             ApplyLines(order, priced);
             ApplyTerms(order, terms);   // Lote 222
             await RecalculateShippingAsync(order, ct2);
+            await NoteLoosenForAuditAsync(terms, ct2);   // Lote 260: el motivo va a la bitácora de la orden
             db.Set<SalesOrder>().Add(order);
             await db.SaveGuardedAsync(SalesRules.NumberTaken, ct2);
             var born = await statuses.TransitionAsync(SalesCodes.StatusDomain, SalesCodes.EntityType, order.SalesOrderId, null, initial.InternalCode, null, ct2);
@@ -281,6 +284,7 @@ public sealed partial class SalesOrderService(TeikemDbContext db, ITenantContext
             }
             ApplyTerms(order, terms);   // Lote 222
             await RecalculateShippingAsync(order, ct2);
+            await NoteLoosenForAuditAsync(terms, ct2);   // Lote 260
             await db.SaveGuardedAsync(SalesRules.Concurrency, ct2);
         }, ct);
         return await WithLinePricesAsync(await GetAsync(publicId, ct), planned, clientId, clock.Today, ct);   // Lote 229
@@ -548,6 +552,7 @@ public sealed partial class SalesOrderService(TeikemDbContext db, ITenantContext
                 o.ParentSalesOrderId is not null, pendingIds.Contains(o.SalesOrderId))   // Lote 249
             {
                 AwaitingAuthorization = awaiting.Contains(o.SalesOrderId),   // Lote 258
+                PaymentLoosened = o.PaymentChangeNote is not null,   // Lote 260
             };
         }).ToList();
     }

@@ -110,6 +110,7 @@ public static class MenuPermissions
         [PermissionCatalog.SalesAnalysisView] = new[] { PermissionCatalog.SalesView },       // Lote 238: el análisis de ventas vive en Órdenes de venta
         [PermissionCatalog.SalesAnalysisManage] = new[] { PermissionCatalog.SalesView },     // Lote 238
         [PermissionCatalog.SalesReceivablesImport] = new[] { PermissionCatalog.SalesView },   // Lote 257: el importador vive en Análisis de ventas › Morosidad (Órdenes de venta)
+        [PermissionCatalog.SalesPaymentLoosen] = new[] { PermissionCatalog.SalesView },   // Lote 260: la forma de pago más flexible se escoge en Órdenes de venta
         [PermissionCatalog.SalesFieldTrack] = new[] { PermissionCatalog.ClientsRead },     // Lote 256: «Llegué a un cliente» busca entre los clientes
         [PermissionCatalog.BillingGenerate] = new[] { PermissionCatalog.BillingView, "dispatchaccounting.view" },   // Lote 181: quien genera corridas de despachos entra a su pantalla
         [PermissionCatalog.BillingApprove] = new[] { PermissionCatalog.BillingView },

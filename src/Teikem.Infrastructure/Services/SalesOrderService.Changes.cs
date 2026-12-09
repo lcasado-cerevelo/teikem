@@ -61,8 +61,9 @@ public sealed record SalesChangeOrderLoad(
 /// Los términos que cambia una operación TERMS (null = no cambia): forma de pago y término (códigos; "" = quitarla), entrega (DELIVERY | PICKUP; "" = se deduce del
 /// consignatario), consignatario (ClearConsignee lo quita) y consignación.
 /// </summary>
+/// <remarks>Lote 260: PaymentChangeNote = el motivo cuando la forma nueva es más flexible que la del perfil del cliente (se guarda con la modificación y se aplica con ella).</remarks>
 public sealed record SalesChangeTermsInput(string? PaymentMethod = null, string? PaymentTerm = null, string? DeliveryMode = null, Guid? ConsigneePublicId = null,
-    bool? ClearConsignee = null, bool? IsConsignment = null);
+    bool? ClearConsignee = null, bool? IsConsignment = null, string? PaymentChangeNote = null);
 
 /// <summary>
 /// Lo que aplica el motor: las operaciones (<see cref="ChangeOp"/>; ADD lleva ProductId), el número de la modificación (para el historial «Modificación n.º N»),
@@ -403,7 +404,7 @@ public sealed partial class SalesOrderService
         {
             SalesOrderId = order.SalesOrderId, TenantId = order.TenantId, ClientId = order.ClientId, WarehouseId = order.WarehouseId, DeliveryMode = order.DeliveryMode,
             ConsigneeId = order.ConsigneeId, PaymentMethodLookupId = order.PaymentMethodLookupId, PaymentTermLookupId = order.PaymentTermLookupId,
-            PaymentChanged = order.PaymentChanged, IsConsignment = order.IsConsignment, Notes = order.Notes, ShippingInvoiced = order.ShippingInvoiced,
+            PaymentChanged = order.PaymentChanged, PaymentChangeNote = order.PaymentChangeNote, IsConsignment = order.IsConsignment, Notes = order.Notes, ShippingInvoiced = order.ShippingInvoiced,
             ShippingCharge = order.ShippingCharge, ShippingTaxAmount = order.ShippingTaxAmount, ShippingReasonLookupId = order.ShippingReasonLookupId,
             Subtotal = subtotal, TaxAmount = taxTotal,
         };
@@ -421,18 +422,59 @@ public sealed partial class SalesOrderService
         return n;
     }
 
-    /// <summary>Valida y aplica los términos de una operación TERMS sobre <paramref name="target"/> (la orden rastreada o la copia de la proyección).</summary>
-    private async Task ApplyTermsInputAsync(SalesOrder target, SalesOrder current, SalesChangeTermsInput? terms, CancellationToken ct)
+    /// <summary>
+    /// Valida y aplica los términos de una operación TERMS sobre <paramref name="target"/> (la orden rastreada o la copia de la proyección). Lote 260: aquí no se revisa el
+    /// permiso de aflojar la forma de pago (lo revisa el servicio al registrar con <see cref="EnsureChangePaymentAllowedAsync"/>; al aplicar una modificación aprobada
+    /// después, vale lo que se revisó al registrarla); devuelve el plan para anotar el motivo en la bitácora.
+    /// </summary>
+    private async Task<TermsPlan> ApplyTermsInputAsync(SalesOrder target, SalesOrder current, SalesChangeTermsInput? terms, CancellationToken ct)
     {
         if (terms is null || (terms.PaymentMethod is null && terms.PaymentTerm is null && terms.DeliveryMode is null && terms.ConsigneePublicId is null
                               && terms.ClearConsignee != true && terms.IsConsignment is null))
             throw new ValidationException("terms", ChangeTermsRequired);
         var client = await db.Set<Client>().AsNoTracking().FirstAsync(c => c.ClientId == current.ClientId, ct);
-        var plan = await PlanTermsAsync(new SalesOrderRequest(PaymentMethod: terms.PaymentMethod, PaymentTerm: terms.PaymentTerm, DeliveryMode: terms.DeliveryMode,
-            IsConsignment: terms.IsConsignment), client, current, false, ct);
+        var plan = await PlanTermsAsync(TermsRequestOf(terms), client, current, false, ct, enforceLoosen: false);
         ApplyTerms(target, plan);
         if (terms.ClearConsignee == true) target.ConsigneeId = null;
         else if (terms.ConsigneePublicId is not null) target.ConsigneeId = await ResolveConsigneeAsync(terms.ConsigneePublicId, ct);
+        return plan;
+    }
+
+    private static SalesOrderRequest TermsRequestOf(SalesChangeTermsInput terms)
+        => new(PaymentMethod: terms.PaymentMethod, PaymentTerm: terms.PaymentTerm, DeliveryMode: terms.DeliveryMode, IsConsignment: terms.IsConsignment,
+            PaymentChangeNote: terms.PaymentChangeNote);
+
+    /// <summary>
+    /// Lote 260: si la modificación trae una operación TERMS que cambia la forma de pago a una MÁS FLEXIBLE que la del perfil del cliente, quien la registra necesita
+    /// sales.payment.loosen (403 «Falta el permiso 'sales.payment.loosen'.» con la explicación en errors.paymentMethod) y un motivo (400 en paymentChangeNote). Una
+    /// forma que no cambia (la misma que tiene la orden) no se revisa. Lo llama el servicio de modificaciones antes de registrar (y la vista previa, para los bloqueos).
+    /// </summary>
+    public async Task EnsureChangePaymentAllowedAsync(SalesChangeOrderLoad load, IReadOnlyList<ChangeOp> ops, SalesChangeTermsInput? terms, CancellationToken ct)
+    {
+        if (await ChangePaymentPlanAsync(load, ops, terms, ct) is { } plan) await EnsureLoosenAllowedAsync(plan, ct);
+    }
+
+    /// <summary>
+    /// Lote 260 (vista previa): el bloqueo de la forma de pago más flexible sin escribir nada: sin el permiso, la explicación («La forma de pago … es más flexible que la
+    /// del cliente (…)…»); con el permiso pero sin motivo, «Indique el motivo…». null = no hay bloqueo (o los términos no son válidos: eso lo dice la proyección).
+    /// </summary>
+    public async Task<string?> ChangePaymentBlockerAsync(SalesChangeOrderLoad load, IReadOnlyList<ChangeOp> ops, SalesChangeTermsInput? terms, CancellationToken ct)
+    {
+        TermsPlan? plan;
+        try { plan = await ChangePaymentPlanAsync(load, ops, terms, ct); }
+        catch (ValidationException) { return null; }
+        if (plan is not { PaymentLoosened: true }) return null;
+        if (!await permissions.HasPermissionAsync(PermissionCatalog.SalesPaymentLoosen, ct)) return plan.LoosenExplanation ?? SalesPaymentLoosenRules.PermissionMissing;
+        return plan.PaymentChangeNote is null ? SalesPaymentLoosenRules.NoteRequired : null;
+    }
+
+    /// <summary>El plan de los términos de la modificación si cambia la forma de pago (null si no la toca), sin revisar el permiso.</summary>
+    private async Task<TermsPlan?> ChangePaymentPlanAsync(SalesChangeOrderLoad load, IReadOnlyList<ChangeOp> ops, SalesChangeTermsInput? terms, CancellationToken ct)
+    {
+        if (terms is null || (terms.PaymentMethod is null && terms.PaymentTerm is null)) return null;
+        if (!ops.Any(o => o is not null && Norm(o.Kind) == ChangeOpKinds.Terms)) return null;
+        var client = await db.Set<Client>().AsNoTracking().FirstAsync(c => c.ClientId == load.Order.ClientId, ct);
+        return await PlanTermsAsync(TermsRequestOf(terms), client, load.Order, false, ct, enforceLoosen: false);
     }
 
     // ---------------------------------------------------------------- aplicar
@@ -556,7 +598,8 @@ public sealed partial class SalesOrderService
         }
 
         // 5) términos y notas
-        if (ops.Any(o => o.Kind == ChangeOpKinds.Terms)) await ApplyTermsInputAsync(order, order, input.Terms, ct);
+        TermsPlan? termsPlan = null;
+        if (ops.Any(o => o.Kind == ChangeOpKinds.Terms)) termsPlan = await ApplyTermsInputAsync(order, order, input.Terms, ct);
         if (ops.Any(o => o.Kind == ChangeOpKinds.Notes)) order.Notes = NormalizedNotes(input.Notes);
 
         // 6) impuesto, envío y estatus; el verificador decide si se guarda
@@ -569,6 +612,7 @@ public sealed partial class SalesOrderService
             var first = violations.FirstOrDefault(v => v.LineNo > 0) ?? violations[0];
             throw new StatusRuleException(SalesLineInvariants.IncoherentMessage(first.LineNo));
         }
+        if (termsPlan is not null) await NoteLoosenForAuditAsync(termsPlan, ct);   // Lote 260: el motivo de la forma más flexible, en la bitácora de la orden
         await db.SaveGuardedAsync(SalesRules.Concurrency, ct);
         return order;
     }

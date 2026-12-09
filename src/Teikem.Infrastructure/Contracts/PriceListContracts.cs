@@ -92,4 +92,27 @@ public sealed record SalesCatalogItemDto(Guid ProductPublicId, string Sku, strin
 public sealed record SalesCatalogBrandDto(string? Brand, IReadOnlyList<SalesCatalogItemDto> Offers, IReadOnlyList<SalesCatalogItemDto> Products);
 
 /// <summary>El catálogo del pedido: por marca, a la fecha de hoy y con los precios del cliente (sin cliente: los de la lista general).</summary>
-public sealed record SalesCatalogDto(Guid? ClientPublicId, DateOnly Date, IReadOnlyList<SalesCatalogBrandDto> Brands, bool PhotosEnabled = true);   // Lote 240: PhotosEnabled = la compañía maneja fotos (las apps no pintan recuadros de foto si es false)
+public sealed record SalesCatalogDto(Guid? ClientPublicId, DateOnly Date, IReadOnlyList<SalesCatalogBrandDto> Brands, bool PhotosEnabled = true)   // Lote 240: PhotosEnabled = la compañía maneja fotos (las apps no pintan recuadros de foto si es false)
+{
+    /// <summary>Lote 260 (solo con clientPublicId): el término de pago del perfil del cliente (código del catálogo PaymentTerm; null = sin término, se trata como contra entrega) y su etiqueta.</summary>
+    public string? ClientPaymentTerm { get; init; }
+    public string? ClientPaymentTermLabel { get; init; }
+
+    /// <summary>
+    /// Lote 260 (solo con clientPublicId): las formas de pago que se pueden escoger SIN el permiso sales.payment.loosen (iguales o más estrictas que la del perfil del
+    /// cliente), ordenadas de más estricta a más flexible; la prellenada lleva IsPrefill. null sin cliente.
+    /// </summary>
+    public IReadOnlyList<SalesPaymentOptionDto>? AllowedPaymentOptions { get; init; }
+
+    /// <summary>Lote 260 (solo con clientPublicId): TODAS las formas de pago, mismo orden; IsLooser = es más flexible que la del cliente (exige el permiso y un motivo).</summary>
+    public IReadOnlyList<SalesPaymentOptionDto>? PaymentOptions { get; init; }
+
+    /// <summary>Lote 260: quien pregunta tiene sales.payment.loosen (puede escoger cualquiera de PaymentOptions; las IsLooser piden el motivo).</summary>
+    public bool CanLoosenPayment { get; init; }
+}
+
+/// <summary>
+/// Lote 260 — una forma de pago que se puede escoger en el pedido: la forma (COD_CHECK, COD_CASH, COD_ACH, CREDIT, CONSIGNMENT) y, solo con CREDIT, el término (NET15…,
+/// PK_BY_REP), con sus etiquetas en el idioma de la persona. IsPrefill = la que se prellena con el perfil del cliente; IsLooser = más flexible que la del cliente.
+/// </summary>
+public sealed record SalesPaymentOptionDto(string Method, string? MethodLabel, string? Term, string? TermLabel, bool IsPrefill, bool IsLooser);

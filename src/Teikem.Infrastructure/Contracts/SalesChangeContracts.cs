@@ -15,9 +15,12 @@ namespace Teikem.Infrastructure.Contracts;
 public sealed record SalesOrderChangeLineOp(string? Kind, int? LineId = null, Guid? ProductPublicId = null, decimal? Quantity = null, decimal? UnitPrice = null,
     decimal? TaxPct = null, string? Note = null);
 
-/// <summary>Los términos que cambian (null = no cambia): forma de pago y término (códigos; "" = quitarla), entrega (DELIVERY | PICKUP), consignatario y consignación.</summary>
+/// <summary>
+/// Los términos que cambian (null = no cambia): forma de pago y término (códigos; "" = quitarla), entrega (DELIVERY | PICKUP), consignatario y consignación. Lote 260:
+/// PaymentChangeNote = el motivo (máx. 300) cuando la forma nueva es MÁS FLEXIBLE que la del perfil del cliente (exige sales.payment.loosen).
+/// </summary>
 public sealed record SalesOrderChangeTermsRequest(string? PaymentMethod = null, string? PaymentTerm = null, string? DeliveryMode = null, Guid? ConsigneePublicId = null,
-    bool? ClearConsignee = null, bool? IsConsignment = null);
+    bool? ClearConsignee = null, bool? IsConsignment = null, string? PaymentChangeNote = null);
 
 /// <summary>
 /// Registrar una modificación de una orden ya solicitada. Obligatorios: las operaciones, quién autorizó en el cliente (nombre; cargo y contacto opcionales), cómo
