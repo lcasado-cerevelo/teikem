@@ -444,7 +444,7 @@ public sealed class Lote264SalesDispatchSqlTests(RealOrdersFixture fx)
         var title = await w.ScalarAsync<string>($"SELECT Title FROM dbo.UserNotification WHERE UserId = {picker} AND EventCode = N'{SalesEventCodes.OrderToDispatch}'");
         Assert.Equal($"Orden {first.Number} por despachar: Farmacia Uno", title);
         Assert.Contains("URGENTE", await w.ScalarAsync<string>($"SELECT Body FROM dbo.UserNotification WHERE UserId = {picker} AND EventCode = N'{SalesEventCodes.OrderToDispatch}'"));
-        Assert.Equal("/warehouse/pick-batches?order=" + first.PublicId.ToString("N"), await w.ScalarAsync<string>($"SELECT LinkUrl FROM dbo.UserNotification WHERE UserId = {picker} AND EventCode = N'{SalesEventCodes.OrderToDispatch}'"));
+        Assert.Equal("/sales-orders?order=" + first.PublicId.ToString("N"), await w.ScalarAsync<string>($"SELECT LinkUrl FROM dbo.UserNotification WHERE UserId = {picker} AND EventCode = N'{SalesEventCodes.OrderToDispatch}'"));
         Assert.Equal(0, await w.ScalarAsync<int>($"SELECT COUNT(*) FROM dbo.NotificationLog WHERE NotificationOutboxId = {outbox} AND Channel = 'EMAIL'"));
         Assert.Equal(1, await w.ScalarAsync<int>($"SELECT COUNT(*) FROM dbo.NotificationLog WHERE NotificationOutboxId = {outbox} AND Channel = 'APP' AND Status = 'SENT'"));
     }

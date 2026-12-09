@@ -77,7 +77,7 @@ public sealed class SalesDispatchNoticeContent(IServiceScopeFactory scopes, ICon
         var baseUrl = config["Notifications:WebBaseUrl"];
         if (string.IsNullOrWhiteSpace(baseUrl)) baseUrl = config["Auth:PasswordReset:WebBaseUrl"];
         if (string.IsNullOrWhiteSpace(baseUrl)) return string.Empty;
-        var link = $"{baseUrl.Trim().TrimEnd('/')}/warehouse/pick-batches?order={orderPublicId:N}";
+        var link = $"{baseUrl.Trim().TrimEnd('/')}/sales-orders?order={orderPublicId:N}";
         return SalesOrderEmailHtml.IsSafeLink(link) ? link : string.Empty;
     }
 
