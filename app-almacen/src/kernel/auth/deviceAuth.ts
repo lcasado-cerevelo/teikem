@@ -35,6 +35,7 @@ export async function enrollDevice(enrollCode: string): Promise<void> {
     theme: enrolled.theme ?? null,
     defaultWarehouseReceivingMode: enrolled.defaultWarehouseReceivingMode ?? null,
     receiptRequirement: enrolled.receiptRequirement ?? null,
+    salesDispatchMode: enrolled.salesDispatchMode ?? null,
   })
 }
 
@@ -119,12 +120,14 @@ export async function sendHeartbeat(): Promise<{ isActive: boolean }> {
       theme: beat.theme ?? device.theme,
       defaultWarehouseReceivingMode: beat.defaultWarehouseReceivingMode ?? device.defaultWarehouseReceivingMode ?? null,
       receiptRequirement: beat.receiptRequirement ?? device.receiptRequirement ?? null,
+      salesDispatchMode: beat.salesDispatchMode ?? device.salesDispatchMode ?? null,
     }
     if (
       next.defaultWarehousePublicId !== device.defaultWarehousePublicId ||
       next.theme !== device.theme ||
       next.defaultWarehouseReceivingMode !== (device.defaultWarehouseReceivingMode ?? null) ||
-      next.receiptRequirement !== (device.receiptRequirement ?? null)
+      next.receiptRequirement !== (device.receiptRequirement ?? null) ||
+      next.salesDispatchMode !== (device.salesDispatchMode ?? null)
     ) {
       // Si la web cambió el almacén por defecto, manda la web: se descarta el almacén que se había elegido en el aparato.
       const defaultChanged = next.defaultWarehousePublicId !== device.defaultWarehousePublicId

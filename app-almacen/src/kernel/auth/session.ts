@@ -19,6 +19,8 @@ export interface DeviceIdentity {
   defaultWarehouseReceivingMode?: string | null
   /** Lote 161: «el recibo exige documento» de la compañía ('FREE' | 'ANY_DOCUMENT' | 'ASN' | 'PURCHASE_ORDER'), del registro y de cada latido. Sin valor = libre. */
   receiptRequirement?: string | null
+  /** Lote 265: cómo despacha la compañía sus órdenes de venta ('BATCH' por lotes | 'ORDER' por orden), del registro y de cada latido. Sin valor = por lotes (como siempre). */
+  salesDispatchMode?: string | null
   /** Archivo SQLite de esta compañía. Sin valor = la base única de antes de 2026-09-30 (`teikem_almacen.db`). */
   dbName?: string
   /** 2026-10-07 (varios almacenes): almacén elegido en el aparato para trabajar, distinto del «por defecto» que fija la web.

@@ -15,7 +15,21 @@ import { KeyboardScreen } from '../kernel/ui/KeyboardScreen'
 import { ScanField } from '../kernel/ui/ScanField'
 import { vibrateError, vibrateOk } from '../kernel/ui/feedback'
 import { colors, fontSize, radius, spacing } from '../kernel/ui/theme'
-import { findSalesOrderByNumber, getSalesOrderLines, listSalesOrders, queueSalesDispatch, type LocalSalesOrder } from '../features/salesDispatch/localSales'
+import { findSalesOrderByNumber, getSalesOrderLines, listSalesOrders, queueSalesDispatch, serialProductIds, type LocalSalesOrder } from '../features/salesDispatch/localSales'
+import { OrderBoard } from '../features/salesDispatch/OrderBoard'
+import { useOrderMode } from '../features/salesDispatch/useOrderMode'
+import {
+  addConfirmation,
+  allConfirmed,
+  applyAllDispatched,
+  checkConfirmQty,
+  findItemForProduct,
+  itemRows,
+  orderProgress,
+  pendingQty,
+  planAllDispatched,
+  undoItem,
+} from '../features/salesDispatch/orderItems'
 import { dispatchScope } from '../features/dispatch/dispatchScope'
 import { useMyPermissions } from '../kernel/auth/permissions'
 import { useSession } from '../kernel/auth/useSession'
@@ -67,6 +81,10 @@ export default function SalesDispatchScreen() {
   const [binError, setBinError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
   const lock = useRef(false)
+  // Lote 265: despacho POR ORDEN — el listado «Hoy» / «Más tarde» y la vista «ítems de la orden» (escanear, tocar o «Todo despachado»); en BATCH, todo como siempre
+  const orderMode = useOrderMode()
+  const [confirmAll, setConfirmAll] = useState(false)
+  const [otherBin, setOtherBin] = useState(false)
 
   // tick fuerza releer la copia local tras volver de enviar.
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -75,6 +93,8 @@ export default function SalesDispatchScreen() {
   const tasks = useMemo(() => buildTasks(lines), [lines])
   const active = activeKey ? tasks.find((x) => x.key === activeKey) ?? null : null
   const doneAll = step === 'pick' && order !== null && nextTask(tasks, picks, skipped) === null
+  const serials = useMemo(() => serialProductIds(tasks.map((x) => x.productPublicId)), [tasks])
+  const plan = useMemo(() => planAllDispatched(tasks, picks, serials), [tasks, picks, serials])
 
   useEffect(() => {
     if (orderOpened.current || !orderParam || !warehousePublicId) return
@@ -92,6 +112,16 @@ export default function SalesDispatchScreen() {
   }
 
   function open(o: LocalSalesOrder) {
+    if (orderMode && o.awaitingClientApproval) {
+      setScanError(t('orderBoard.awaitingOne', { number: o.number }))
+      vibrateError()
+      return
+    }
+    setConfirmAll(false)
+    setOtherBin(false)
+    setActiveKey(null)
+    setBinChosen(null)
+    setProductError(null)
     setOrder(o)
     setPicks([])
     setSkipped(new Set())
@@ -112,6 +142,14 @@ export default function SalesDispatchScreen() {
       return
     }
     open(found)
+  }
+
+  function backToList() {
+    setOrder(null)
+    setPicks([])
+    setActiveKey(null)
+    setConfirmAll(false)
+    setStep('list')
   }
 
   function advance(nextPicks: SalesPick[], nextSkipped: Set<string>) {
@@ -142,17 +180,18 @@ export default function SalesDispatchScreen() {
   }
 
   /** Lee la posición de la tarea actual: la reservada o cualquier otra (la reserva se mueve ahí si tiene existencia; el servidor lo valida). Sigue la cantidad. */
-  async function scanBin(task: SalesTask, code: string) {
+  async function scanBin(task: SalesTask, code: string): Promise<boolean> {
     const bin = await resolveBinLocalFirst(warehousePublicId!, code).catch(() => null)
     if (!bin) {
       setBinError(t('salesDispatch.binNotFound'))
       vibrateError()
-      return
+      return false
     }
     setBinError(null)
     setBinChosen({ id: bin.id, code: bin.code })
     setNotice(bin.id !== task.binId ? t('salesDispatch.binMoves', { bin: bin.code }) : null)
     vibrateOk()
+    return true
   }
 
   function acceptQty(task: SalesTask) {
@@ -173,6 +212,70 @@ export default function SalesDispatchScreen() {
     const nextPicks = picks.filter((p) => p.taskKey !== key)
     const nextSkipped = new Set([...skipped].filter((k) => k !== key))
     advance(nextPicks, nextSkipped)
+  }
+
+  // ---------------------------------------------------------------- Lote 265: ítems de la orden (modo ORDER)
+
+  /** Abre la confirmación de un ítem: sugiere lo pendiente y la posición reservada. */
+  function openItem(task: SalesTask) {
+    setActiveKey(task.key)
+    setQtyText(String(pendingQty(task, picks)))
+    setBinChosen({ id: task.binId, code: task.binCode })
+    setOtherBin(false)
+    setProductError(null)
+    setBinError(null)
+    setNotice(null)
+  }
+
+  /** El producto escaneado o escrito: el ítem pendiente de ese producto; si no es de la orden o ya está completo, un error claro (sin sumar nada). */
+  function scanItem(code: string) {
+    const found = findProductByCode(code)
+    const r = findItemForProduct(tasks, picks, found?.publicId ?? null, code)
+    if ('error' in r) {
+      setProductError(r.error === 'complete' ? t('orderItems.complete', { sku: r.sku ?? code }) : t('orderItems.notInOrder', { code }))
+      vibrateError()
+      return
+    }
+    openItem(r.task)
+    vibrateOk()
+  }
+
+  function confirmItem(task: SalesTask) {
+    const bin = binChosen ?? { id: task.binId, code: task.binCode }
+    const block = checkConfirmQty(task, picks, qtyText)
+    if (block) {
+      setBinError(t(block === 'qtyInvalid' ? 'salesDispatch.qtyInvalid' : 'orderItems.qtyTooMuch', { qty: f.qty(pendingQty(task, picks)) }))
+      vibrateError()
+      return
+    }
+    const qty = parseQty(qtyText) ?? 0
+    if (order) void takeDispatchIfFree({ id: order.id, publicId: order.publicId, kind: 'SALES_ORDER', assignedToUserId: order.assignedToUserId }, session?.userId ?? null)
+    setPicks(addConfirmation(picks, task, bin, qty))
+    setActiveKey(null)
+    setBinChosen(null)
+    setOtherBin(false)
+    setBinError(null)
+    setNotice(t('orderItems.confirmed', { qty: f.qty(qty), sku: task.sku }))
+    vibrateOk()
+  }
+
+  function undoConfirmed(task: SalesTask) {
+    setPicks(undoItem(picks, task.key))
+    setActiveKey(null)
+    setBinChosen(null)
+    setOtherBin(false)
+    setNotice(null)
+  }
+
+  /** «Todo despachado» (ya confirmado por el operario): todo lo pendiente con lo reservado, menos lo de serie y los kits que no cierran. */
+  function applyAll() {
+    if (plan.items === 0) return
+    if (order) void takeDispatchIfFree({ id: order.id, publicId: order.publicId, kind: 'SALES_ORDER', assignedToUserId: order.assignedToUserId }, session?.userId ?? null)
+    setPicks(applyAllDispatched(tasks, picks, plan))
+    setConfirmAll(false)
+    setProductError(null)
+    setNotice(t('orderItems.allApplied', { n: plan.items }))
+    vibrateOk()
   }
 
   async function send(withDelivery: boolean) {
@@ -231,6 +334,18 @@ export default function SalesDispatchScreen() {
     )
   }
 
+  if ((step === 'list' || !order) && orderMode) {
+    return (
+      <KeyboardScreen contentContainerStyle={styles.fill}>
+        <Text style={styles.title}>{t('orderBoard.title')}</Text>
+        <OrderBoard warehousePublicId={warehousePublicId} scope={scope} myId={session?.userId ?? null} tick={tick} notice={notice} error={scanError} onOpen={open} />
+        <View style={styles.bottom}>
+          <BigButton label={t('common.back')} variant="danger" onPress={() => router.replace('/home')} />
+        </View>
+      </KeyboardScreen>
+    )
+  }
+
   if (step === 'list' || !order) {
     return (
       <KeyboardScreen contentContainerStyle={styles.fill}>
@@ -273,7 +388,23 @@ export default function SalesDispatchScreen() {
           </Text>
         ))}
         {scanError ? <Text style={styles.error}>{scanError}</Text> : null}
-        {step === 'finish' ? (
+        {orderMode ? (
+          // Lote 265: por orden no hay «Retiro» ni «Entrega»: se envía lo confirmado; con faltantes, lo que falta queda reservado para después
+          <>
+            {allConfirmed(tasks, picks) ? (
+              <>
+                <Text style={styles.okText}>{t('orderItems.finishAll')}</Text>
+                <BigButton label={t('orderItems.send')} onPress={() => void send(false)} testID="sales-send" />
+              </>
+            ) : (
+              <>
+                <Text style={styles.help}>{t('orderItems.finishMissing', { n: itemRows(tasks, picks).filter((r) => r.state !== 'done').length })}</Text>
+                <BigButton label={t('salesDispatch.later')} onPress={() => void send(false)} testID="sales-later" />
+              </>
+            )}
+            <BigButton label={t('common.back')} variant="secondary" onPress={() => setStep('pick')} />
+          </>
+        ) : step === 'finish' ? (
           <>
             <Text style={styles.help}>{t('salesDispatch.nextHelp')}</Text>
             <BigButton label={t('salesDispatch.pickup')} onPress={() => void send(false)} testID="sales-pickup" />
@@ -291,6 +422,126 @@ export default function SalesDispatchScreen() {
             </View>
             <BigButton label={t('salesDispatch.deliverConfirm')} onPress={() => void send(true)} testID="sales-deliver-confirm" />
             <BigButton label={t('common.back')} variant="secondary" onPress={() => setStep('finish')} />
+          </>
+        )}
+      </KeyboardScreen>
+    )
+  }
+
+  if (orderMode) {
+    const rows = itemRows(tasks, picks)
+    const progress = orderProgress(tasks, picks)
+    const done = allConfirmed(tasks, picks)
+    const current = active ? rows.find((r) => r.task.key === active.key) ?? null : null
+    return (
+      <KeyboardScreen contentContainerStyle={styles.fill}>
+        <View style={styles.headRow}>
+          <Text style={styles.title}>{order.number}</Text>
+          {order.isUrgent ? <Text style={styles.urgent}>{t('orderBoard.urgent')}</Text> : null}
+        </View>
+        <Text style={styles.help}>{[order.clientName, order.consigneeName].filter(Boolean).join(' · ')}</Text>
+        <Text style={styles.label} testID="order-progress">
+          {t('orderItems.progress', { done: progress.doneItems, items: progress.items, confirmed: f.qty(progress.confirmed), total: f.qty(progress.total) })}
+        </Text>
+        {notice ? <Text style={styles.okText}>{notice}</Text> : null}
+
+        {current ? (
+          <View style={styles.current} testID="sales-confirm">
+            <Text style={styles.label}>
+              {current.task.sku} · {current.task.productName}
+            </Text>
+            {current.task.kitSku ? <Text style={styles.help}>{t('salesDispatch.kitPart', { kit: current.task.kitSku, per: f.qty(current.task.perKit ?? 1) })}</Text> : null}
+            {current.task.lotNumber ? <Text style={styles.help}>{t('dispatch.lotNumber', { lot: current.task.lotNumber })}</Text> : null}
+            <Text style={styles.help}>{t('orderItems.from', { bin: (binChosen ?? { code: current.task.binCode }).code })}</Text>
+            {current.confirmed > 0 ? <Text style={styles.help}>{t('orderItems.alreadyConfirmed', { qty: f.qty(current.confirmed) })}</Text> : null}
+            {current.pending > 0 ? (
+              <>
+                <Text style={styles.label}>{t('orderItems.qtySuggested', { qty: f.qty(current.pending) })}</Text>
+                <KeyboardInput
+                  value={qtyText}
+                  onChangeText={(v) => {
+                    setBinError(null)
+                    setQtyText(v)
+                  }}
+                  keyboardType="decimal-pad"
+                  style={styles.input}
+                  accessibilityLabel={t('dispatch.qtyLabel')}
+                  testID="sales-qty"
+                />
+                {binError ? <Text style={styles.error}>{binError}</Text> : null}
+                <BigButton label={t('orderItems.confirm')} onPress={() => confirmItem(current.task)} testID="sales-qty-accept" />
+                {otherBin ? (
+                  <ScanField
+                    label={t('salesDispatch.scanBin')}
+                    help={t('salesDispatch.scanBinHelp', { bin: current.task.binCode })}
+                    autoFocus={false}
+                    onSubmit={(code) => {
+                      void scanBin(current.task, code).then((ok) => {
+                        if (ok) setOtherBin(false)
+                      })
+                    }}
+                    pick="bin"
+                    testID="sales-scan-bin"
+                  />
+                ) : (
+                  <BigButton label={t('orderItems.otherBin')} variant="secondary" onPress={() => setOtherBin(true)} testID="sales-other-bin" />
+                )}
+              </>
+            ) : null}
+            {current.confirmed > 0 ? <BigButton label={t('orderItems.undoItem')} variant="secondary" onPress={() => undoConfirmed(current.task)} testID="sales-undo-item" /> : null}
+            <BigButton
+              label={t('common.back')}
+              variant="secondary"
+              onPress={() => {
+                setActiveKey(null)
+                setBinChosen(null)
+                setOtherBin(false)
+              }}
+              testID="sales-back-items"
+            />
+          </View>
+        ) : confirmAll ? (
+          <View style={styles.current} testID="sales-confirm-all">
+            <Text style={styles.label}>{t('orderItems.allConfirmTitle', { n: plan.items })}</Text>
+            <Text style={styles.help}>{t('orderItems.allConfirmHelp')}</Text>
+            {plan.serial > 0 ? <Text style={styles.help}>{t('orderItems.allSkipSerial', { n: plan.serial })}</Text> : null}
+            {plan.kits.length > 0 ? <Text style={styles.help}>{t('orderItems.allSkipKits', { kits: plan.kits.join(', ') })}</Text> : null}
+            <BigButton label={t('orderItems.allConfirmYes')} onPress={applyAll} testID="sales-all-yes" />
+            <BigButton label={t('common.back')} variant="secondary" onPress={() => setConfirmAll(false)} testID="sales-all-no" />
+          </View>
+        ) : (
+          <>
+            {done ? (
+              <Text style={styles.okText}>{t('orderItems.allDone')}</Text>
+            ) : (
+              <ScanField label={t('exitDispatch.scanProduct')} help={t('orderItems.scanHelp')} error={productError} onSubmit={scanItem} testID="sales-scan-product" />
+            )}
+            {plan.items > 0 ? <BigButton label={t('orderItems.allDispatched')} variant="secondary" onPress={() => setConfirmAll(true)} testID="sales-all-dispatched" /> : null}
+            <Text style={styles.label}>{t('orderItems.items')}</Text>
+            {rows.map((r) => (
+              <Pressable
+                key={r.task.key}
+                accessibilityRole="button"
+                accessibilityLabel={t('orderItems.itemA11y', { sku: r.task.sku, bin: r.task.binCode })}
+                onPress={() => openItem(r.task)}
+                style={({ pressed }) => [styles.itemRow, r.state === 'done' && styles.itemDone, pressed && styles.cardPressed]}
+                testID={`order-item-${r.task.key}`}
+              >
+                <Text style={styles.itemTitle}>
+                  {r.task.sku} · {r.task.productName}
+                </Text>
+                {r.task.kitSku ? <Text style={styles.help}>{t('salesDispatch.kitPart', { kit: r.task.kitSku, per: f.qty(r.task.perKit ?? 1) })}</Text> : null}
+                <Text style={styles.help}>
+                  {t('orderItems.itemWhere', { qty: f.qty(r.task.qty), bin: r.task.binCode })}
+                  {r.task.lotNumber ? ' · ' + t('dispatch.lotNumber', { lot: r.task.lotNumber }) : ''}
+                </Text>
+                <Text style={r.state === 'done' ? styles.doneText : r.state === 'partial' ? styles.warnText : styles.help}>
+                  {r.state === 'done' ? t('orderItems.itemDone', { qty: f.qty(r.confirmed) }) : t('orderItems.itemProgress', { confirmed: f.qty(r.confirmed), pending: f.qty(r.pending) })}
+                </Text>
+              </Pressable>
+            ))}
+            <BigButton label={t('salesDispatch.finish')} onPress={() => setStep('finish')} disabled={picks.length === 0} testID="sales-finish" />
+            <BigButton label={t('salesDispatch.cancel')} variant="danger" onPress={backToList} testID="sales-cancel" />
           </>
         )}
       </KeyboardScreen>
@@ -404,6 +655,13 @@ const styles = StyleSheet.create({
   help: { color: colors.muted, fontSize: fontSize.message },
   error: { color: colors.error, fontSize: fontSize.message },
   okText: { color: colors.brand, fontSize: fontSize.message, fontWeight: '700' },
+  warnText: { color: colors.warn, fontSize: fontSize.message, fontWeight: '700' },
+  doneText: { color: colors.ok, fontSize: fontSize.message, fontWeight: '700' },
+  urgent: { color: colors.warn, fontSize: fontSize.message, fontWeight: '700' },
+  headRow: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: spacing.sm },
+  itemRow: { gap: 2, padding: spacing.md, borderRadius: radius.md, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.panelAlt },
+  itemDone: { borderColor: colors.ok },
+  itemTitle: { color: colors.text, fontSize: fontSize.label, fontWeight: '700' },
   field: { gap: spacing.xs },
   bottom: { marginTop: 'auto' },
   card: { gap: 2, padding: spacing.md, borderRadius: radius.md, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.panelAlt },

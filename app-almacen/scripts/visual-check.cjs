@@ -11,6 +11,8 @@ const LANG = process.env.VISUAL_LANG === 'en' ? 'en' : 'es'
 const EN = LANG === 'en'
 const T = (es, en) => (EN ? en : es)
 const OUT = process.env.ALMACEN_SHOTS_DIR || path.join(__dirname, '..', 'visual-shots')
+// Lote 265: VISUAL_SALES_MODE=ORDER pone la compañía en «despacho por orden» y recorre el listado Hoy / Más tarde, la búsqueda y los ítems de la orden (capturas 18 a 25)
+const SALES_MODE = process.env.VISUAL_SALES_MODE === 'ORDER' ? 'ORDER' : 'BATCH'
 fs.mkdirSync(OUT, { recursive: true })
 const MIME = { '.html': 'text/html', '.js': 'application/javascript', '.json': 'application/json', '.png': 'image/png', '.wasm': 'application/wasm', '.ico': 'image/x-icon', '.ttf': 'font/ttf' }
 
@@ -40,6 +42,18 @@ const asns = [
 ]
 const exits = [{ id: 9, publicId: '44444444-4444-4444-8444-000000000009', number: 'SAL-00009', warehousePublicId: WH, clientName: 'AxisCare', reference: T('PRUEBA-S1', 'TEST-S1'), destination: T('Cliente de prueba, San Juan', 'Test customer, San Juan'), statusCode: 'REQUESTED', requiredDate: now.slice(0, 10), requestedAtUtc: now, isActive: true, assignedToUserId: 1, lines: [{ id: 91, productPublicId: products[0].publicId, sku: products[0].sku, productName: products[0].name, qtyOrdered: 5, qtyReserved: 5, qtyShipped: 0, qtyBackordered: 0, reservations: [{ id: 1, binId: 2, binCode: '01-A-04', quantity: 5 }] }] }]
 const balances = [{ id: 1, warehousePublicId: WH, binId: 2, productId: 1, productPublicId: products[0].publicId, lotId: null, lotNumber: null, lotExpiryDate: null, qtyOnHand: 40, qtyReserved: 5, updatedAtUtc: now, isActive: true }, { id: 2, warehousePublicId: WH, binId: 3, productId: 2, productPublicId: products[1].publicId, lotId: null, lotNumber: null, lotExpiryDate: null, qtyOnHand: 120, qtyReserved: 0, updatedAtUtc: now, isActive: true }]
+// Lote 265: órdenes de venta listas para despachar (hoy, urgente con su documento DSP, mañana a Isla y una que espera la aprobación del cliente)
+const isoDay = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+const TODAY = isoDay(new Date())
+const TOMORROW = isoDay(new Date(Date.now() + 36 * 3600 * 1000))
+const soLine = (id, p, qty, binId, binCode, lot) => ({ id, productPublicId: p.publicId, sku: p.sku, productName: p.name, qtyOrdered: qty, qtyReserved: qty, qtyShipped: 0, qtyBackordered: 0, isKit: false, components: null, reservations: [{ binId, binCode, lotId: lot ? 41 : null, lotNumber: lot ?? null, quantity: qty }] })
+const so = (id, client, over, lines) => ({ id, publicId: `66666666-6666-4666-8666-${String(id).padStart(12, '0')}`, number: `OV-000${id}`, warehousePublicId: WH, clientName: client, consigneeName: null, statusCode: 'REQUESTED', requiredDate: null, requestedAtUtc: now, isActive: true, assignedToUserId: null, isUrgent: false, awaitingClientApproval: false, dispatchZoneCode: null, zoneGroupCode: null, dispatchDate: TODAY, boardRank: null, dispatchDocumentNumber: null, ...over, lines })
+const salesOrders = [
+  so(21, T('Farmacia San Juan', 'San Juan Pharmacy'), { consigneeName: T('Sucursal Hato Rey', 'Hato Rey branch'), boardRank: 2, dispatchZoneCode: 'METRO-1', zoneGroupCode: 'METRO' }, [soLine(211, products[0], 5, 2, '01-A-04'), soLine(212, products[1], 3, 3, '01-E-03'), soLine(213, products[3], 4, 3, '01-E-03', 'L-2030A')]),
+  so(22, T('Colmado El Coquí', 'El Coquí Grocery'), { isUrgent: true, boardRank: 1, dispatchDocumentNumber: 'DSP-00004' }, [soLine(221, products[1], 2, 3, '01-E-03')]),
+  so(23, T('Supermercado Ponce', 'Ponce Supermarket'), { dispatchDate: TOMORROW, boardRank: 3, dispatchZoneCode: 'PONCE', zoneGroupCode: 'ISLA' }, [soLine(231, products[0], 1, 2, '01-A-04')]),
+  so(24, T('Cliente nuevo', 'New customer'), { awaitingClientApproval: true, boardRank: 4 }, [soLine(241, products[0], 1, 2, '01-A-04')]),
+]
 const tasks = [{ id: 70, typeCode: 'PUTAWAY', type: T('Acomodo', 'Putaway'), statusCode: 'PENDING', status: T('Pendiente', 'Pending'), priority: 0, warehousePublicId: WH, warehouseCode: 'ALM-DEPOT', productPublicId: products[0].publicId, sku: products[0].sku, productName: products[0].name, quantity: 5, fromBinId: 1, fromBinCode: 'R1', toBinId: 2, toBinCode: '01-A-04', refEntityCode: 'RECEIPT', refId: 12, refLabel: 'REC-00005', assignedToUserId: 1 }]
 
 const page = (items) => ({ items, nextCursor: null, serverTimeUtc: new Date().toISOString() })
@@ -48,17 +62,24 @@ function api(method, url, body) {
   const u = new URL(url)
   const p = u.pathname
   const json = (b, status = 200) => ({ status, body: JSON.stringify(b) })
-  if (p === '/api/v1/devices/enroll') return json({ devicePublicId: '55555555-5555-4555-8555-555555555555', deviceSecret: 'secreto', tenantName: 'Advance Depot', defaultWarehousePublicId: WH, theme: null, defaultWarehouseReceivingMode: 'PUTAWAY', receiptRequirement: 'FREE' })
+  if (p === '/api/v1/devices/enroll') return json({ devicePublicId: '55555555-5555-4555-8555-555555555555', deviceSecret: 'secreto', tenantName: 'Advance Depot', defaultWarehousePublicId: WH, theme: null, defaultWarehouseReceivingMode: 'PUTAWAY', receiptRequirement: 'FREE', salesDispatchMode: SALES_MODE })
   if (p === '/api/v1/auth/device/users') return json([{ userId: 1, fullName: T('Operador Uno', 'Operator One'), initials: 'OU' }, { userId: 2, fullName: T('Supervisor Almacén', 'Warehouse Supervisor'), initials: 'SA' }])
   if (p === '/api/v1/me/language' && method === 'PUT') return json({ lang: JSON.parse(body).lang })
   if (p === '/api/v1/auth/device/login') return json({ preferredLang: EN ? 'es' : 'en', accessToken: 'a.b.c', accessExpiresAtUtc: '2099-01-01T00:00:00Z', refreshToken: 'r', refreshExpiresAtUtc: '2099-01-01T00:00:00Z', tenantId: 1 })
-  if (p === '/api/v1/devices/heartbeat') return json({ isActive: true, defaultWarehousePublicId: WH, theme: null, defaultWarehouseReceivingMode: 'PUTAWAY', receiptRequirement: 'FREE' })
-  if (p === '/api/v1/me') return json({ userId: 1, fullName: T('Operador Uno', 'Operator One'), tenantId: 1, tenantName: 'Advance Depot', permissions: ['warehouse.receive', 'warehouse.pick', 'warehouse.count', 'warehouse.count.capture', 'warehouse.damage', 'warehouse.transfer', 'warehouse.issue', 'inventory.view'], enabledModules: ['WMS_LOTSERIAL'] })
+  if (p === '/api/v1/devices/heartbeat') return json({ isActive: true, defaultWarehousePublicId: WH, theme: null, defaultWarehouseReceivingMode: 'PUTAWAY', receiptRequirement: 'FREE', salesDispatchMode: SALES_MODE })
+  if (p === '/api/v1/me') return json({ userId: 1, fullName: T('Operador Uno', 'Operator One'), tenantId: 1, tenantName: 'Advance Depot', permissions: ['sales.view', 'warehouse.receive', 'warehouse.pick', 'warehouse.count', 'warehouse.count.capture', 'warehouse.damage', 'warehouse.transfer', 'warehouse.issue', 'inventory.view'], enabledModules: ['WMS_LOTSERIAL'] })
   if (p === '/api/v1/tenant/settings') return json({ name: 'Advance Depot', regionCode: 'PR', timeZoneId: 'America/Puerto_Rico', currencyCode: 'USD', currencySymbol: '$', currencySymbolPosition: 'BEFORE', currencyDecimals: 2, dateOrder: 'MDY', dateSeparator: '/' })
   if (p === '/api/v1/warehouses') return json([{ id: 1, publicId: WH, code: 'ALM-DEPOT', name: 'Advance Depot', statusCode: 'ACTIVE', isActive: true, receivingModeCode: 'PUTAWAY', defaultReceivingBinId: 1, defaultReceivingBinCode: 'R1' }])
   if (p === '/api/v1/sync/products') return json(page(products))
   if (p === '/api/v1/sync/asns') return json(page(asns))
   if (p === '/api/v1/sync/exit-notices') return json(page(exits))
+  if (p === '/api/v1/sync/sales-orders') return json(page(salesOrders))
+  if (/^\/api\/v1\/sales-orders\/[^/]+\/dispatch$/.test(p) && method === 'POST') {
+    // la orden despachada completa ya no está abierta: deja de venir en la siguiente bajada
+    const at = salesOrders.findIndex((o) => p.includes(o.publicId))
+    if (at >= 0) salesOrders.splice(at, 1)
+    return json({ pickBatchPublicId: '77777777-7777-4777-8777-000000000001', pickBatchNumber: 'EMP-00031', order: {} })
+  }
   if (p === '/api/v1/sync/bins') return json(page(bins))
   if (p === '/api/v1/sync/balances') return json(page(balances))
   if (p.startsWith('/api/v1/sync/')) return json(page([]))
@@ -193,6 +214,77 @@ async function main() {
   await open(T('Acomodar', 'Putaway'), '10-acomodar')
   await home()
   await open(T('Despacho', 'Dispatch'), '11-despacho')
+  const noHScrollAt = async () => pg.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)
+  if (SALES_MODE === 'ORDER') {
+    // Lote 265: despacho por orden — solo órdenes, «Hoy» / «Más tarde» en el orden del tablero, búsqueda y la vista «ítems de la orden»
+    const txt = async () => pg.locator('body').innerText()
+    await tryStep('orden: listado', async () => {
+      const body = await txt()
+      check('por orden: Hoy (2) y Más tarde (1)', body.includes(T('Hoy (2)', 'Today (2)')) && body.includes(T('Más tarde (1)', 'Later (1)')))
+      check('por orden: sin avisos de salida ni «Seleccionar varios»', !body.includes('SAL-00009') && !body.includes(T('Seleccionar varios', 'Select several')))
+      const order = await pg.locator('[data-testid^="board-order-"]').evaluateAll((els) => els.map((e) => e.getAttribute('data-testid')))
+      check('por orden: orden del tablero (urgente primero)', JSON.stringify(order) === JSON.stringify(['board-order-OV-00022', 'board-order-OV-00021', 'board-order-OV-00023']), JSON.stringify(order))
+      check('por orden: la que espera aprobación no se lista', !body.includes('OV-00024'))
+      await pg.setViewportSize({ width: 360, height: 800 })
+      await pg.waitForTimeout(500)
+      check('por orden 360 px: sin desplazamiento horizontal (listado)', await noHScrollAt())
+      await shot('18-orden-lista-360')
+      await pg.evaluate(() => window.scrollTo(0, document.body.scrollHeight))
+      await shot('18b-orden-lista-360-abajo')
+    })
+    await tryStep('orden: buscar', async () => {
+      await pg.evaluate(() => window.scrollTo(0, 0))
+      await pg.getByLabel(T('Mostrar teclado', 'Show keyboard')).first().click()
+      await pg.getByTestId('board-search').fill(T('coquí', 'coquí'))
+      await pg.waitForTimeout(700)
+      const order = await pg.locator('[data-testid^="board-order-"]').evaluateAll((els) => els.map((e) => e.getAttribute('data-testid')))
+      check('buscar por cliente filtra mientras se escribe', JSON.stringify(order) === JSON.stringify(['board-order-OV-00022']), JSON.stringify(order))
+      await shot('19-orden-buscar-360')
+      await pg.getByTestId('board-search').fill('OV-00021')
+      await pg.getByText(T('Aceptar', 'OK'), { exact: true }).first().click()
+      await pg.waitForTimeout(1500)
+      check('aceptar el número abre la orden', (await txt()).includes(T('Ítems de la orden', 'Order items')))
+      check('ítems 360 px: sin desplazamiento horizontal', await noHScrollAt())
+      await shot('20-orden-items-360')
+    })
+    await tryStep('orden: escanear producto', async () => {
+      await pg.getByTestId('sales-scan-product').fill('7501001')
+      await pg.getByText(T('Aceptar', 'OK'), { exact: true }).first().click()
+      await pg.waitForTimeout(900)
+      check('escanear sugiere lo pendiente (5)', (await pg.getByTestId('sales-qty').inputValue()) === '5')
+      check('confirmar 360 px: sin desplazamiento horizontal', await noHScrollAt())
+      await shot('21-orden-confirmar-360')
+      await pg.getByTestId('sales-qty').fill('2')
+      await pg.getByTestId('sales-qty-accept').click()
+      await pg.waitForTimeout(900)
+      check('confirmado 2 · falta 3', (await txt()).includes(T('Confirmado 2 · Falta 3', 'Confirmed 2 · Missing 3')))
+      await pg.getByTestId('sales-scan-product').fill('NOPE-1')
+      await pg.getByText(T('Aceptar', 'OK'), { exact: true }).first().click()
+      await pg.waitForTimeout(700)
+      check('producto que no es de la orden: error claro', (await txt()).includes(T('no es un producto de esta orden', 'is not a product of this order')))
+      await shot('22-orden-avance-error-360')
+    })
+    await tryStep('orden: todo despachado', async () => {
+      await pg.getByTestId('sales-all-dispatched').click()
+      await pg.waitForTimeout(700)
+      await shot('23-orden-todo-confirmar-360')
+      await pg.getByTestId('sales-all-yes').click()
+      await pg.waitForTimeout(900)
+      check('todo despachado: 3 de 3 ítems', (await pg.getByTestId('order-progress').innerText()).startsWith(T('3 de 3', '3 of 3')))
+      await shot('24-orden-todo-hecho-360')
+      await pg.getByTestId('sales-finish').click()
+      await pg.waitForTimeout(800)
+      const body = await txt()
+      check('terminar: sin Retiro ni Entrega', !body.includes(T('Retiro (el cliente recoge)', 'Pickup (the customer collects)')) && !body.includes(T('Entrega (la lleva un chofer)', 'Delivery (a driver takes it)')))
+      await shot('25-orden-terminar-360')
+      await pg.getByTestId('sales-send').click()
+      await pg.waitForTimeout(1500)
+      check('enviado: vuelve al listado con el aviso', (await txt()).includes('EMP-00031'))
+      check('enviado: la orden despachada ya no está en la lista', (await pg.getByTestId('board-order-OV-00021').count()) === 0)
+      await shot('25b-orden-enviado-360')
+      await pg.setViewportSize({ width: 390, height: 844 })
+    })
+  }
   await home()
   await open(T('Consultar', 'Lookup'), '12-consultar')
   await home()

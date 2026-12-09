@@ -15386,3 +15386,62 @@ By default the notice only goes to the bell. The rule «Almacén: orden nueva (c
 **Who gets the notice “Sales order to dispatch (warehouse)” in the bell?**
 <!-- kemi:staff -->
 The company's active people with the `warehouse.pick` permission (“Warehouse staff”), once per order. Each person can mute it in their bell.
+
+**I do not see the dispatch board in Picking & packing. Why?**
+<!-- kemi:staff -->
+The board only appears with **Dispatch mode = By order** (System → Company settings → Operations) and requires `sales.view` besides the screen's permission, with the sales orders module. In by-batch mode the screen stays as always (free picking on the left and the list on the right).
+
+**What does «Printing the first 100 of {total} orders (the maximum per print). Narrow the filter to print the rest.» mean?**
+<!-- kemi:staff -->
+«Print all» brought more than 100 orders in the two columns and the server prints up to 100 at a time: the first 100 were printed (in board order). Filter by level, zone, warehouse or search and print the remaining ones again; the ones already printed keep their number.
+
+**Why does an order on the board have no «Collect» button?**
+<!-- kemi:staff -->
+It awaits the new customer's approval («Awaiting customer approval» badge): it cannot be dispatched until the customer is approved (chapter 18). Its document can still be printed. It is also missing if your user does not have `warehouse.pick`.
+
+**In by-order mode I do not see «Collect together», «Loads» or «Pack». Is it an error?**
+<!-- kemi:staff -->
+No. In dispatch by order you dispatch order by order from the board and packing and the label are done in another program, so those options are hidden. «Manual dispatch» stays in a window only if the company does not require a document to dispatch.
+
+## Batch 265 — Dispatch by order on the scanner
+Chapter [74 — Dispatch by order on the scanner](74-pistola-despacho-por-orden.md): with the company in by-order mode, the scanner shows only the orders ready to dispatch (“Today” / “Later”, in the board's order), they are found by scanning the order or the DSP or by typing, and when an order is opened its items appear to dispatch by scanning the product, tapping the item or with “All dispatched”.
+
+**What does «“X” is not an order ready to dispatch in this warehouse. If it is new, tap Sync now.» mean on the scanner?**
+<!-- kemi:staff -->
+What was scanned or typed is not an order on the list nor the number of its dispatch document. Check the number; if the order is new or the document was printed recently, tap Sync now with signal.
+
+**What does «Order OV-##### is waiting for the new customer's approval: it cannot be dispatched until they are approved.» mean on the scanner?**
+<!-- kemi:staff -->
+The order belongs to a new customer who has not been approved yet (Batch 222). The server does not allow dispatching it. When Sales approves the customer, the order appears in “Today” on the next sync.
+
+**What does «“X” is not a product of this order. Nothing was added.» mean on the scanner?**
+<!-- kemi:staff -->
+The scanned product is not among the items of the open order. Nothing was confirmed. Check that it is the right product and scan one from the list.
+
+**What does «SKU is already complete in this order. Nothing was added.» mean on the scanner?**
+<!-- kemi:staff -->
+The product is part of the order but everything reserved was already confirmed. Continue with another item; if you confirmed too much, tap the item and “Undo what was confirmed”.
+
+**What does «You cannot confirm more than what is pending (N).» mean on the scanner?**
+<!-- kemi:staff -->
+The typed quantity is more than what is missing for the item (what is reserved minus what was already confirmed). Type N or less; if you took more, return the extra to the location.
+
+**On the scanner I do not see “Today” and “Later” but the usual list. Why?**
+<!-- kemi:staff -->
+The company is in batch mode (Settings → Operations), the device has not yet received the heartbeat with the mode (sync with signal) or the company requires exit notices: with that requirement the scanner keeps the usual list.
+
+**Why did “All dispatched” not confirm an item?**
+<!-- kemi:staff -->
+Serial-numbered products and kits that do not make complete kits with what is reserved are left out. Confirm them one by one by scanning the product or tapping the item.
+
+**Can I send an order if items are missing?**
+<!-- kemi:staff -->
+Yes. In Finish “Leave for later” appears: what is confirmed is sent and what is missing stays reserved for another dispatch. With everything confirmed “Send the dispatch” appears.
+
+**Why do “Pickup” and “Delivery” not appear on the by-order scanner?**
+<!-- kemi:staff -->
+In by-order mode packing and delivery are not done from the scanner (design decision D-9). The dispatch lowers the inventory and leaves the pick; the delivery is created later from the web if needed.
+
+**Does dispatch by order work without signal?**
+<!-- kemi:staff -->
+Yes. Everything goes through the local queue: the device's stock goes down right away and the dispatch is sent when there is signal. The server validates when syncing that no more than what is reserved is taken; if it rejects it, the scanner shows its exact message.

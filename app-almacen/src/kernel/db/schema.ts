@@ -1,6 +1,6 @@
 // Lote 8A-app — esquema de la base local (expo-sqlite). Ver docs/mobile/app-almacen-plan.md §1 "Base local".
 // Migraciones por PRAGMA user_version: cada versión agrega su bloque de SQL; nunca se reescribe uno ya publicado.
-export const SCHEMA_VERSION = 23
+export const SCHEMA_VERSION = 24
 
 export const MIGRATIONS: readonly string[] = [
   // v1: kv, catálogos sincronizados, documentos abiertos, cola de salida y marcas de agua.
@@ -576,5 +576,17 @@ export const MIGRATIONS: readonly string[] = [
   `
   ALTER TABLE asn_line ADD COLUMN expiry_date TEXT;
   DELETE FROM sync_watermark WHERE resource = 'asns' OR resource LIKE 'asns:%';
+  `,
+  // v24 (2026-12-09, Lote 265: despacho por orden en la pistola): de cada orden de venta, el día en que sale ('YYYY-MM-DD'; NULL = sale hoy), su zona y nivel de despacho, su lugar en el
+  // tablero de la web (board_rank, 1 = la primera; NULL = sin lugar), si es urgente, si espera la aprobación del cliente nuevo (no se despacha) y el número del documento de despacho
+  // impreso (DSP-#####, para encontrarla escaneando el papel). Las órdenes se reemplazan completas en cada sincronización: no hace falta borrar marcas de agua.
+  `
+  ALTER TABLE sales_order ADD COLUMN dispatch_date TEXT;
+  ALTER TABLE sales_order ADD COLUMN zone_code TEXT;
+  ALTER TABLE sales_order ADD COLUMN zone_group_code TEXT;
+  ALTER TABLE sales_order ADD COLUMN board_rank INTEGER;
+  ALTER TABLE sales_order ADD COLUMN is_urgent INTEGER NOT NULL DEFAULT 0;
+  ALTER TABLE sales_order ADD COLUMN awaiting_client_approval INTEGER NOT NULL DEFAULT 0;
+  ALTER TABLE sales_order ADD COLUMN dispatch_doc_number TEXT;
   `,
 ]

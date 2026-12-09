@@ -142,6 +142,18 @@ public static class SalesDispatchBoardRules
     /// <summary>Ordena cualquier lista por su llave del tablero.</summary>
     public static List<T> Order<T>(IEnumerable<T> items, Func<T, SalesDispatchBoardKey> key)
         => items.OrderBy(key, Comparer).ToList();
+
+    /// <summary>
+    /// Lote 265 — el lugar de cada orden en el tablero (1 = la primera), para que la pistola las muestre en el mismo orden que la web sin repetir la regla: se ordenan con
+    /// <see cref="Compare"/> y se numeran desde 1. Ids repetidos cuentan una vez (la primera llave gana).
+    /// </summary>
+    public static Dictionary<int, int> Ranks(IEnumerable<(int Id, SalesDispatchBoardKey Key)> items)
+    {
+        var ranks = new Dictionary<int, int>();
+        foreach (var (id, _) in Order(items.DistinctBy(i => i.Id), i => i.Key))
+            ranks[id] = ranks.Count + 1;
+        return ranks;
+    }
 }
 
 /// <summary>Lote 263 — la zona de despacho forzada del cliente (Client.ForcedDispatchZoneId) y la de la orden de venta.</summary>

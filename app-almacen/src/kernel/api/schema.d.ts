@@ -37667,6 +37667,152 @@ export interface paths {
         };
         trace?: never;
     };
+    "/api/v1/sales-dispatch/board": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: {
+                    warehousePublicId?: string;
+                    search?: string;
+                    zoneGroupIds?: number[];
+                    zoneIds?: number[];
+                    noZone?: boolean;
+                    urgentOnly?: boolean;
+                    from?: string;
+                    to?: string;
+                    skip?: number;
+                    take?: number;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["SalesDispatchBoardDto"];
+                        "application/json": components["schemas"]["SalesDispatchBoardDto"];
+                        "text/json": components["schemas"]["SalesDispatchBoardDto"];
+                    };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sales-dispatch/documents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["SalesDispatchDocumentsRequest"];
+                    "text/json": components["schemas"]["SalesDispatchDocumentsRequest"];
+                    "application/*+json": components["schemas"]["SalesDispatchDocumentsRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["SalesDispatchDocumentDto"][];
+                        "application/json": components["schemas"]["SalesDispatchDocumentDto"][];
+                        "text/json": components["schemas"]["SalesDispatchDocumentDto"][];
+                    };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Unprocessable Content */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/sales-field/config": {
         parameters: {
             query?: never;
@@ -38773,6 +38919,9 @@ export interface paths {
                     routeId?: number;
                     sellerUserId?: number;
                     chainPublicId?: string[];
+                    zoneGroupIds?: number[];
+                    zoneIds?: number[];
+                    noZone?: boolean;
                 };
                 header?: never;
                 path?: never;
@@ -50271,6 +50420,12 @@ export interface components {
             assigned?: number;
             /** Format: int32 */
             unresolved?: number;
+            /** Format: int32 */
+            salesOrdersExamined?: number;
+            /** Format: int32 */
+            salesOrdersAssigned?: number;
+            /** Format: int32 */
+            salesOrdersUnresolved?: number;
         };
         AssignableCompanyDto: {
             /** Format: int32 */
@@ -51147,6 +51302,9 @@ export interface components {
             chainIsActive?: boolean;
             noticeLang?: string | null;
             overdueGuard?: string | null;
+            forcedDispatchZoneCode?: string | null;
+            forcedDispatchZoneName?: string | null;
+            forcedDispatchZoneIsActive?: boolean;
         };
         ClientDocumentDto: {
             /** Format: uuid */
@@ -51411,6 +51569,8 @@ export interface components {
             requireOrderSignature?: boolean | null;
             noticeLang?: string | null;
             overdueGuard?: string | null;
+            forcedDispatchZoneCode?: string | null;
+            clearForcedDispatchZone?: boolean | null;
         };
         ClientReceivableDto: {
             /** Format: uuid */
@@ -53233,6 +53393,7 @@ export interface components {
             theme?: string | null;
             defaultWarehouseReceivingMode?: string | null;
             receiptRequirement?: string | null;
+            salesDispatchMode?: string | null;
         };
         DeviceHeartbeatDto: {
             isActive?: boolean;
@@ -53243,6 +53404,7 @@ export interface components {
             serverTimeUtc?: string;
             defaultWarehouseReceivingMode?: string | null;
             receiptRequirement?: string | null;
+            salesDispatchMode?: string | null;
         };
         DeviceLoginRequest: {
             /** Format: uuid */
@@ -56496,6 +56658,7 @@ export interface components {
             subjectEn?: string | null;
             bodyEs?: string | null;
             bodyEn?: string | null;
+            singleMessage?: boolean | null;
         };
         NotificationChannelStatusDto: {
             channel?: string | null;
@@ -56614,6 +56777,7 @@ export interface components {
             bodyEs?: string | null;
             bodyEn?: string | null;
             isConfigured?: boolean;
+            singleMessage?: boolean;
         };
         NotificationRuleDto: {
             /** Format: uuid */
@@ -61782,6 +61946,163 @@ export interface components {
             pickBatchPublicId?: string | null;
             order?: components["schemas"]["OrderCreateRequest"];
         };
+        SalesDispatchBoardDto: {
+            today?: components["schemas"]["SalesDispatchBoardItemDto"][] | null;
+            later?: components["schemas"]["SalesDispatchBoardItemDto"][] | null;
+            dispatched?: components["schemas"]["SalesDispatchBoardItemDtoPagedResult"];
+            /** Format: date */
+            companyToday?: string;
+            /** Format: date */
+            from?: string;
+            /** Format: date */
+            to?: string;
+        };
+        SalesDispatchBoardItemDto: {
+            /** Format: uuid */
+            publicId?: string;
+            number?: string | null;
+            status?: string | null;
+            statusLabel?: string | null;
+            statusColor?: string | null;
+            /** Format: uuid */
+            clientPublicId?: string;
+            clientName?: string | null;
+            clientCode?: string | null;
+            /** Format: uuid */
+            warehousePublicId?: string;
+            warehouseName?: string | null;
+            deliveryMode?: string | null;
+            consigneeName?: string | null;
+            consigneeCity?: string | null;
+            dispatchZoneCode?: string | null;
+            dispatchZoneName?: string | null;
+            zoneGroupCode?: string | null;
+            /** Format: date */
+            dispatchDate?: string | null;
+            dispatchDay?: string | null;
+            afterCutoff?: boolean;
+            isUrgent?: boolean;
+            awaitingClientApproval?: boolean;
+            /** Format: date-time */
+            requestedAtUtc?: string | null;
+            /** Format: date */
+            requiredDate?: string | null;
+            /** Format: int32 */
+            lineCount?: number;
+            /** Format: double */
+            qtyReserved?: number;
+            /** Format: double */
+            qtyShipped?: number;
+            hasBackorder?: boolean;
+            /** Format: double */
+            total?: number;
+            /** Format: int32 */
+            assignedToUserId?: number | null;
+            assignedToName?: string | null;
+            dispatchDocumentNumber?: string | null;
+            /** Format: int32 */
+            dispatchDocumentPrintCount?: number;
+            /** Format: date-time */
+            lastCollectedAtUtc?: string | null;
+            pickBatchNumbers?: string[] | null;
+        };
+        SalesDispatchBoardItemDtoPagedResult: {
+            items?: components["schemas"]["SalesDispatchBoardItemDto"][] | null;
+            /** Format: int32 */
+            total?: number;
+            /** Format: int32 */
+            skip?: number;
+            /** Format: int32 */
+            take?: number;
+        };
+        SalesDispatchDocumentDto: {
+            /** Format: uuid */
+            publicId?: string;
+            number?: string | null;
+            /** Format: date-time */
+            issuedAtUtc?: string;
+            /** Format: int32 */
+            printCount?: number;
+            /** Format: date-time */
+            lastPrintedAtUtc?: string | null;
+            /** Format: uuid */
+            orderPublicId?: string;
+            orderNumber?: string | null;
+            orderStatus?: string | null;
+            orderStatusLabel?: string | null;
+            /** Format: date-time */
+            requestedAtUtc?: string | null;
+            /** Format: date */
+            requiredDate?: string | null;
+            isUrgent?: boolean;
+            notes?: string | null;
+            /** Format: uuid */
+            clientPublicId?: string;
+            clientName?: string | null;
+            clientCode?: string | null;
+            warehouseName?: string | null;
+            deliveryMode?: string | null;
+            consigneeName?: string | null;
+            addressLine1?: string | null;
+            addressLine2?: string | null;
+            city?: string | null;
+            state?: string | null;
+            postalCode?: string | null;
+            dispatchZoneCode?: string | null;
+            dispatchZoneName?: string | null;
+            zoneGroupCode?: string | null;
+            /** Format: date */
+            dispatchDate?: string | null;
+            dispatchDay?: string | null;
+            lines?: components["schemas"]["SalesDispatchDocumentLineDto"][] | null;
+            taxes?: components["schemas"]["SalesDispatchDocumentTaxDto"][] | null;
+            /** Format: double */
+            subtotal?: number;
+            /** Format: double */
+            taxAmount?: number;
+            /** Format: double */
+            shippingCharge?: number;
+            /** Format: double */
+            shippingTaxAmount?: number;
+            /** Format: double */
+            total?: number;
+        };
+        SalesDispatchDocumentLineDto: {
+            /** Format: int32 */
+            lineNo?: number;
+            sku?: string | null;
+            productName?: string | null;
+            lots?: components["schemas"]["SalesDispatchDocumentLotDto"][] | null;
+            /** Format: double */
+            quantity?: number;
+            /** Format: double */
+            unitPrice?: number;
+            /** Format: double */
+            amount?: number;
+            /** Format: double */
+            taxAmount?: number;
+            isTaxExempt?: boolean;
+        };
+        SalesDispatchDocumentLotDto: {
+            sku?: string | null;
+            lotNumber?: string | null;
+            /** Format: date */
+            expiryDate?: string | null;
+            /** Format: double */
+            quantity?: number;
+        };
+        SalesDispatchDocumentTaxDto: {
+            kind?: string | null;
+            label?: string | null;
+            /** Format: double */
+            percent?: number | null;
+            /** Format: double */
+            amount?: number;
+            isExempt?: boolean;
+        };
+        SalesDispatchDocumentsRequest: {
+            orderPublicIds?: string[] | null;
+        };
         SalesDispatchInfoDto: {
             /** Format: uuid */
             pickBatchPublicId?: string;
@@ -62527,6 +62848,15 @@ export interface components {
             overdue?: components["schemas"]["SalesOverdueDto"];
             awaitingAuthorization?: boolean;
             authorization?: components["schemas"]["SalesOrderAuthStateDto"];
+            dispatchZoneCode?: string | null;
+            dispatchZoneName?: string | null;
+            zoneGroupCode?: string | null;
+            zoneGroupCutoffTime?: string | null;
+            dispatchZoneForced?: boolean;
+            /** Format: date */
+            dispatchDate?: string | null;
+            dispatchDay?: string | null;
+            afterCutoff?: boolean;
         };
         SalesOrderEditOptionsDto: {
             /** Format: uuid */
@@ -62710,6 +63040,12 @@ export interface components {
             hasPendingChange?: boolean;
             awaitingAuthorization?: boolean;
             paymentLoosened?: boolean;
+            dispatchZoneCode?: string | null;
+            zoneGroupCode?: string | null;
+            /** Format: date */
+            dispatchDate?: string | null;
+            dispatchDay?: string | null;
+            afterCutoff?: boolean;
         };
         SalesOrderListItemDtoPagedResult: {
             items?: components["schemas"]["SalesOrderListItemDto"][] | null;
@@ -64621,6 +64957,13 @@ export interface components {
             assignedToUserId?: number | null;
             isUrgent?: boolean;
             awaitingClientApproval?: boolean;
+            dispatchZoneCode?: string | null;
+            zoneGroupCode?: string | null;
+            /** Format: date */
+            dispatchDate?: string | null;
+            /** Format: int32 */
+            boardRank?: number | null;
+            dispatchDocumentNumber?: string | null;
         };
         SyncSalesOrderDtoSyncPage: {
             items?: components["schemas"]["SyncSalesOrderDto"][] | null;
@@ -65353,6 +65696,7 @@ export interface components {
             authRequestExpiryHours?: number;
             salesSubmitReauthMode?: string | null;
             trustedNetworkEnabled?: boolean;
+            salesDispatchMode?: string | null;
         };
         TenantSettingsUpdateRequest: {
             name?: string | null;
@@ -65433,6 +65777,7 @@ export interface components {
             /** Format: int32 */
             authRequestExpiryHours?: number | null;
             salesSubmitReauthMode?: string | null;
+            salesDispatchMode?: string | null;
         };
         TenantSummaryDto: {
             /** Format: int32 */
@@ -66659,6 +67004,7 @@ export interface components {
             /** Format: int32 */
             zoneCount?: number;
             isActive?: boolean;
+            cutoffTime?: string | null;
         };
         ZoneGroupRequest: {
             code?: string | null;
@@ -66668,6 +67014,8 @@ export interface components {
             /** Format: uuid */
             defaultDriverPublicId?: string | null;
             clearDefaultDriver?: boolean;
+            cutoffTime?: string | null;
+            clearCutoff?: boolean;
         };
         ZoneReassignRequest: {
             /** Format: date */

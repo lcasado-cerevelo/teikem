@@ -77705,6 +77705,10 @@
           "receiptRequirement": {
             "type": "string",
             "nullable": true
+          },
+          "salesDispatchMode": {
+            "type": "string",
+            "nullable": true
           }
         },
         "additionalProperties": false
@@ -77733,6 +77737,10 @@
             "nullable": true
           },
           "receiptRequirement": {
+            "type": "string",
+            "nullable": true
+          },
+          "salesDispatchMode": {
             "type": "string",
             "nullable": true
           }
@@ -112701,6 +112709,28 @@
           },
           "awaitingClientApproval": {
             "type": "boolean"
+          },
+          "dispatchZoneCode": {
+            "type": "string",
+            "nullable": true
+          },
+          "zoneGroupCode": {
+            "type": "string",
+            "nullable": true
+          },
+          "dispatchDate": {
+            "type": "string",
+            "format": "date",
+            "nullable": true
+          },
+          "boardRank": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          },
+          "dispatchDocumentNumber": {
+            "type": "string",
+            "nullable": true
           }
         },
         "additionalProperties": false

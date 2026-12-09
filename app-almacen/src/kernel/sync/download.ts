@@ -535,6 +535,14 @@ type SyncSalesOrder = {
   requestedAtUtc?: string | null
   isActive?: boolean
   assignedToUserId?: number | null
+  /** Lote 265 (despacho por orden): urgente, espera la aprobación del cliente nuevo (no se despacha), zona y nivel, día en que sale, lugar en el tablero y documento DSP impreso. */
+  isUrgent?: boolean
+  awaitingClientApproval?: boolean
+  dispatchZoneCode?: string | null
+  zoneGroupCode?: string | null
+  dispatchDate?: string | null
+  boardRank?: number | null
+  dispatchDocumentNumber?: string | null
   lines?: Array<{
     id?: number
     productPublicId?: string
@@ -559,9 +567,13 @@ export function applySalesOrders(db: SQLiteDatabase, warehousePublicId: string, 
     if (o.isActive === false) continue
     keep.add(o.id)
     db.runSync(
-      `INSERT INTO sales_order (id, public_id, number, warehouse_public_id, client_name, consignee_name, status_code, required_date, requested_at_utc, assigned_to_user_id)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      [o.id, o.publicId ?? '', o.number ?? '', o.warehousePublicId ?? warehousePublicId, o.clientName ?? null, o.consigneeName ?? null, o.statusCode ?? null, o.requiredDate ?? null, o.requestedAtUtc ?? null, o.assignedToUserId ?? null],
+      `INSERT INTO sales_order (id, public_id, number, warehouse_public_id, client_name, consignee_name, status_code, required_date, requested_at_utc, assigned_to_user_id,
+                                dispatch_date, zone_code, zone_group_code, board_rank, is_urgent, awaiting_client_approval, dispatch_doc_number)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [
+        o.id, o.publicId ?? '', o.number ?? '', o.warehousePublicId ?? warehousePublicId, o.clientName ?? null, o.consigneeName ?? null, o.statusCode ?? null, o.requiredDate ?? null, o.requestedAtUtc ?? null, o.assignedToUserId ?? null,
+        o.dispatchDate ?? null, o.dispatchZoneCode ?? null, o.zoneGroupCode ?? null, o.boardRank ?? null, o.isUrgent ? 1 : 0, o.awaitingClientApproval ? 1 : 0, o.dispatchDocumentNumber ?? null,
+      ],
     )
     for (const l of o.lines ?? []) {
       db.runSync(

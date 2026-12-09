@@ -5,6 +5,7 @@ using Microsoft.Extensions.Caching.Memory;
 using Teikem.Domain.Common;
 using Teikem.Domain.Constants;
 using Teikem.Domain.Entities;
+using Teikem.Domain.Sales;
 using Teikem.Domain.Security;
 using Teikem.Domain.Tenancy;
 using Teikem.Domain.Wms;
@@ -294,7 +295,8 @@ public sealed class DeviceService(
 
         var tenantName = await db.Tenants.AsNoTracking().IgnoreQueryFilters().Where(t => t.TenantId == device.TenantId).Select(t => t.Name).FirstAsync(ct);
         var (warehousePublicId, theme, receivingMode) = await PreferencesAsync(device, ct);
-        return new DeviceEnrolledDto(device.PublicId, secret, tenantName, warehousePublicId, theme, receivingMode, await ReceiptRequirementAsync(device.TenantId, ct));
+        var (receiptRequirement, salesDispatchMode) = await CompanyModesAsync(device.TenantId, ct);
+        return new DeviceEnrolledDto(device.PublicId, secret, tenantName, warehousePublicId, theme, receivingMode, receiptRequirement, salesDispatchMode);
     }
 
     /// <summary>
@@ -324,9 +326,16 @@ public sealed class DeviceService(
         return list.OrderBy(u => u.FullName, StringComparer.CurrentCultureIgnoreCase).ToList();
     }
 
-    /// <summary>«El recibo exige documento» de la compañía del aparato (Lote 149); la app lo usa para no ofrecer el recibo a ciegas.</summary>
-    private async Task<string> ReceiptRequirementAsync(int tenantId, CancellationToken ct)
-        => ReceiptRequirementRules.Parse(await db.Tenants.AsNoTracking().IgnoreQueryFilters().Where(t => t.TenantId == tenantId).Select(t => t.ReceiptRequirement).FirstOrDefaultAsync(ct)) ?? ReceiptRequirements.Free;
+    /// <summary>
+    /// «El recibo exige documento» de la compañía del aparato (Lote 149; la app lo usa para no ofrecer el recibo a ciegas) y, Lote 265, su modo de despacho de órdenes de
+    /// venta (BATCH | ORDER; en ORDER la pistola lista solo las órdenes listas para despachar, «Hoy» / «Más tarde»). Una sola lectura de la compañía.
+    /// </summary>
+    private async Task<(string ReceiptRequirement, string SalesDispatchMode)> CompanyModesAsync(int tenantId, CancellationToken ct)
+    {
+        var row = await db.Tenants.AsNoTracking().IgnoreQueryFilters().Where(t => t.TenantId == tenantId)
+            .Select(t => new { t.ReceiptRequirement, t.SalesDispatchMode }).FirstOrDefaultAsync(ct);
+        return (ReceiptRequirementRules.Parse(row?.ReceiptRequirement) ?? ReceiptRequirements.Free, SalesDispatchModeRules.Normalize(row?.SalesDispatchMode));
+    }
 
     /// <summary>
     /// Heartbeat: aparato + secreto → LastSeenUtc y AppVersion; devuelve estado, almacén por defecto, tema y hora del
@@ -340,7 +349,8 @@ public sealed class DeviceService(
         var usable = device.IsActive && await TenantUsableAsync(device.TenantId, ct);
         await TouchAsync(device, null, req.AppVersion, ct);
         var (warehousePublicId, theme, receivingMode) = await PreferencesAsync(device, ct);
-        return new DeviceHeartbeatDto(usable, warehousePublicId, theme, DateTime.UtcNow, receivingMode, await ReceiptRequirementAsync(device.TenantId, ct));
+        var (receiptRequirement, salesDispatchMode) = await CompanyModesAsync(device.TenantId, ct);
+        return new DeviceHeartbeatDto(usable, warehousePublicId, theme, DateTime.UtcNow, receivingMode, receiptRequirement, salesDispatchMode);
     }
 
     // ---------------------------------------------------------------- costuras para AuthService

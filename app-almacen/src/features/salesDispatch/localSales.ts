@@ -21,6 +21,15 @@ export interface LocalSalesOrder {
   reserved: number
   /** Lote 195: a quién se asignó (NULL = sin asignar). */
   assignedToUserId?: number | null
+  /** Lote 265 (despacho por orden): día en que sale ('YYYY-MM-DD'; null = sale hoy), zona y nivel, lugar en el tablero de la web (1 = la primera), urgente, espera la
+   *  aprobación del cliente nuevo (no se despacha) y el documento de despacho impreso (DSP-#####). Opcionales: una copia de antes de la v24 no los tiene. */
+  dispatchDate?: string | null
+  zoneCode?: string | null
+  zoneGroupCode?: string | null
+  boardRank?: number | null
+  isUrgent?: boolean
+  awaitingClientApproval?: boolean
+  dispatchDocNumber?: string | null
 }
 
 interface OrderRow {
@@ -34,6 +43,13 @@ interface OrderRow {
   required_date: string | null
   reserved: number | null
   assigned_to_user_id?: number | null
+  dispatch_date?: string | null
+  zone_code?: string | null
+  zone_group_code?: string | null
+  board_rank?: number | null
+  is_urgent?: number | null
+  awaiting_client_approval?: number | null
+  dispatch_doc_number?: string | null
 }
 
 function mapOrder(r: OrderRow): LocalSalesOrder {
@@ -48,6 +64,13 @@ function mapOrder(r: OrderRow): LocalSalesOrder {
     requiredDate: r.required_date,
     reserved: r.reserved ?? 0,
     assignedToUserId: r.assigned_to_user_id ?? null,
+    dispatchDate: r.dispatch_date ?? null,
+    zoneCode: r.zone_code ?? null,
+    zoneGroupCode: r.zone_group_code ?? null,
+    boardRank: r.board_rank ?? null,
+    isUrgent: r.is_urgent === 1,
+    awaitingClientApproval: r.awaiting_client_approval === 1,
+    dispatchDocNumber: r.dispatch_doc_number ?? null,
   }
 }
 
@@ -59,6 +82,32 @@ export function listSalesOrders(warehousePublicId: string, scope?: DispatchScope
     .getAllSync<OrderRow>(`${SELECT_ORDER} WHERE o.warehouse_public_id = ? ORDER BY (o.required_date IS NULL), o.required_date, o.id`, [warehousePublicId])
     .map(mapOrder)
     .filter((o) => o.reserved > 0 && (!scope || noticeInScope(scope, o.assignedToUserId)))   // Lote 193/195: sin warehouse.pick.any solo las asignadas a la persona
+}
+
+/**
+ * Lote 265 — las órdenes del almacén con algo reservado en el orden del tablero de la web (el lugar que manda el servidor, `board_rank`; sin lugar al final, luego urgente, día de
+ * despacho, solicitud y número, la misma regla). Las que esperan la aprobación del cliente también vienen: la pantalla las separa.
+ */
+export function listBoardOrders(warehousePublicId: string, scope?: DispatchScope): LocalSalesOrder[] {
+  return getDb()
+    .getAllSync<OrderRow>(
+      `${SELECT_ORDER} WHERE o.warehouse_public_id = ?
+       ORDER BY (o.board_rank IS NULL), o.board_rank, o.is_urgent DESC, (o.dispatch_date IS NOT NULL), o.dispatch_date, (o.requested_at_utc IS NULL), o.requested_at_utc, o.number`,
+      [warehousePublicId],
+    )
+    .map(mapOrder)
+    .filter((o) => o.reserved > 0 && (!scope || noticeInScope(scope, o.assignedToUserId)))
+}
+
+/** Lote 265 — los productos que se controlan por número de serie entre los dados (catálogo local): «Todo despachado» no los confirma. */
+export function serialProductIds(productPublicIds: readonly string[]): Set<string> {
+  const ids = [...new Set(productPublicIds.filter(Boolean))]
+  if (ids.length === 0) return new Set()
+  const rows = getDb().getAllSync<{ public_id: string }>(
+    `SELECT public_id FROM product WHERE tracking_type_code = 'SERIAL' AND public_id IN (${ids.map(() => '?').join(', ')})`,
+    ids,
+  )
+  return new Set(rows.map((r) => r.public_id))
 }
 
 /** Busca la orden por su número (el escaneado o escrito, sin distinguir mayúsculas); también acepta solo los dígitos finales si es una sola coincidencia. */
@@ -73,6 +122,9 @@ function findSalesOrderByNumberAny(warehousePublicId: string, code: string): Loc
   const db = getDb()
   const exact = db.getFirstSync<OrderRow>(`${SELECT_ORDER} WHERE o.warehouse_public_id = ? AND o.number = ? COLLATE NOCASE LIMIT 1`, [warehousePublicId, wanted])
   if (exact) return mapOrder(exact)
+  // Lote 265: el documento de despacho impreso (DSP-#####) también abre su orden
+  const doc = db.getFirstSync<OrderRow>(`${SELECT_ORDER} WHERE o.warehouse_public_id = ? AND o.dispatch_doc_number = ? COLLATE NOCASE LIMIT 1`, [warehousePublicId, wanted])
+  if (doc) return mapOrder(doc)
   const tail = db.getAllSync<OrderRow>(`${SELECT_ORDER} WHERE o.warehouse_public_id = ? AND o.number LIKE ? ESCAPE '\\'`, [
     warehousePublicId,
     '%' + wanted.replace(/[\\%_]/g, (c) => '\\' + c),

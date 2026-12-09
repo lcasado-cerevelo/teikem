@@ -31,6 +31,8 @@ import { assigneeName, reassign } from '../features/assign/assignApi'
 import { ReassignModal } from '../features/assign/ReassignModal'
 import { readDispatchRequirement } from '../features/dispatch/stockExit'
 import { mineFirst, takeDispatchIfFree } from '../features/dispatch/dispatchTake'
+import { OrderBoard } from '../features/salesDispatch/OrderBoard'
+import { useOrderMode } from '../features/salesDispatch/useOrderMode'
 import {
   buildTasks,
   checkPickQty,
@@ -80,6 +82,8 @@ export default function ExitDispatchScreen() {
   const [chosen, setChosen] = useState<LocalExitNotice[]>([])
   const [group, setGroup] = useState<LocalExitNotice[] | null>(null)
   const lock = useRef(false)
+  // Lote 265: la compañía despacha por orden → solo las órdenes de venta listas, «Hoy» / «Más tarde» (sin avisos de salida ni «Recolectar juntos»)
+  const orderMode = useOrderMode()
 
   // tick fuerza releer la copia local tras volver de enviar.
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -302,6 +306,27 @@ export default function ExitDispatchScreen() {
         <Text style={styles.title}>{t('exitDispatch.title')}</Text>
         <ActivityIndicator color={colors.brand} />
         <Text style={styles.help}>{t('exitDispatch.sending')}</Text>
+      </KeyboardScreen>
+    )
+  }
+
+  if (orderMode && step === 'list') {
+    return (
+      <KeyboardScreen contentContainerStyle={styles.fill}>
+        <Text style={styles.title}>{t('orderBoard.title')}</Text>
+        <OrderBoard
+          warehousePublicId={warehousePublicId}
+          scope={scope}
+          myId={myId}
+          tick={tick}
+          notice={info}
+          error={scanError}
+          onOpen={(o) => router.push({ pathname: '/sales-dispatch', params: { order: o.number } })}
+        />
+        {requirement === 'FREE' ? <BigButton label={t('exitDispatch.noDocument')} variant="secondary" onPress={() => router.replace('/dispatch')} testID="exit-no-document" /> : null}
+        <View style={styles.bottom}>
+          <BigButton label={t('common.back')} variant="danger" onPress={() => router.replace('/home')} />
+        </View>
       </KeyboardScreen>
     )
   }

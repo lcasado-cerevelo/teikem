@@ -137,6 +137,32 @@ public class DeviceServiceTests
         Assert.Equal(ReceiptRequirements.Asn, strict.ReceiptRequirement);
     }
 
+    [Fact]
+    public async Task Enroll_carries_the_company_sales_dispatch_mode()
+    {
+        // Lote 265: la pistola sabe desde el registro si la compañía despacha por lotes (BATCH, por omisión) o por orden (ORDER). El latido se prueba con SQL real
+        // (Lote265DeviceSyncSqlTests: usa ExecuteUpdate, que el proveedor en memoria no traduce).
+        await using var f = await FixtureAsync();
+        f.Db.ChangeTracker.Clear();
+        var (_, batch) = await EnrolledDeviceAsync(f, "AP-265");
+        Assert.Equal(("BATCH", "FREE"), (batch.SalesDispatchMode, batch.ReceiptRequirement));   // la misma lectura de la compañía sigue trayendo la exigencia de recibo
+
+        var tenant = await f.Db.Tenants.IgnoreQueryFilters().SingleAsync(t => t.TenantId == WmsFixture.TenantId);
+        tenant.SalesDispatchMode = "ORDER";
+        tenant.ReceiptRequirement = ReceiptRequirements.Asn;
+        await f.Db.SaveChangesAsync();
+        f.Db.ChangeTracker.Clear();
+        var (_, order) = await EnrolledDeviceAsync(f, "AP-266");
+        Assert.Equal(("ORDER", ReceiptRequirements.Asn), (order.SalesDispatchMode, order.ReceiptRequirement));
+
+        // un valor que no se reconoce (no lo deja el CHECK del SQL, pero el servicio no lo inventa) se manda como BATCH: lo de siempre
+        tenant = await f.Db.Tenants.IgnoreQueryFilters().SingleAsync(t => t.TenantId == WmsFixture.TenantId);
+        tenant.SalesDispatchMode = "otro";
+        await f.Db.SaveChangesAsync();
+        f.Db.ChangeTracker.Clear();
+        Assert.Equal("BATCH", (await EnrolledDeviceAsync(f, "AP-267")).Enrolled.SalesDispatchMode);
+    }
+
     /// <summary>SecurityEvent escritos por el servicio (tipo, resultado, compañía y detalle serializado).</summary>
     private sealed class RecordingSecurityEventWriter : ISecurityEventWriter
     {

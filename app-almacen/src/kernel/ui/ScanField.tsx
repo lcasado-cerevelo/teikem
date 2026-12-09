@@ -40,6 +40,8 @@ export interface ScanFieldProps {
   excludeZoneTypes?: readonly string[] | null
   /** Identificador del campo para los recorridos Maestro (`tapOn: id:`). */
   testID?: string
+  /** Lote 265: lo escrito mientras se escribe (p. ej. para filtrar una lista); al aceptar o leer un código el campo se vacía y avisa con ''. */
+  onChangeValue?: (text: string) => void
 }
 
 /** Una misma lectura que llega dos veces seguidas (por teclas y por intent, si el perfil del lector quedara mal) se toma
@@ -69,6 +71,7 @@ export function ScanField({
   onlyProductIds,
   excludeZoneTypes,
   testID,
+  onChangeValue,
 }: ScanFieldProps) {
   const { t } = useT()
   const activeWarehouse = useActiveWarehouse()
@@ -99,8 +102,9 @@ export function ScanField({
       onSubmit(trimmed)
       valueRef.current = ''
       setValue('')
+      onChangeValue?.('')
     },
-    [onSubmit, clearBurstTimer],
+    [onSubmit, clearBurstTimer, onChangeValue],
   )
 
   useScanner(submit)
@@ -116,6 +120,7 @@ export function ScanField({
     burst.current = step.state
     valueRef.current = text
     setValue(text)
+    onChangeValue?.(text)
     clearBurstTimer()
     if (keyboard || !step.scanning) return
     burstTimer.current = setTimeout(() => submit(valueRef.current), BURST_QUIET_MS)

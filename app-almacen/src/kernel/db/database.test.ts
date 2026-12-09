@@ -221,3 +221,28 @@ describe('migración v11 (despacho manual, 2026-10-11)', () => {
     expect(db.getFirstSync('SELECT kind, status, projection_json FROM outbox')).toEqual({ kind: 'collect', status: 'pending', projection_json: null })
   })
 })
+
+describe('migración v24 (Lote 265: despacho por orden en la pistola)', () => {
+  it('un aparato en v23 con una orden de venta copiada migra sin perderla: la orden gana día, zona, nivel, lugar en el tablero, urgente, aprobación y documento', () => {
+    const raw = openDatabaseSync('teikem_almacen.db')
+    for (let v = 0; v < 23; v++) raw.execSync(MIGRATIONS[v])
+    raw.execSync('PRAGMA user_version = 23;')
+    raw.runSync("INSERT INTO sales_order (id, public_id, number, warehouse_public_id, client_name) VALUES (5, 'so-5', 'OV-00005', 'wh-1', 'Cliente 1')")
+    raw.runSync("INSERT INTO sync_watermark (resource, since_utc, last_run_utc) VALUES ('asns', '2026-12-01T00:00:00Z', '2026-12-01T00:00:00Z')")
+    const db = getDb()
+    expect(SCHEMA_VERSION).toBe(24)
+    expect(db.getFirstSync<{ user_version: number }>('PRAGMA user_version')?.user_version).toBe(24)
+    expect(db.getFirstSync('SELECT number, dispatch_date, zone_code, zone_group_code, board_rank, is_urgent, awaiting_client_approval, dispatch_doc_number FROM sales_order')).toEqual({
+      number: 'OV-00005',
+      dispatch_date: null,
+      zone_code: null,
+      zone_group_code: null,
+      board_rank: null,
+      is_urgent: 0,
+      awaiting_client_approval: 0,
+      dispatch_doc_number: null,
+    })
+    // las órdenes se reemplazan completas en cada sincronización: la v24 no toca las marcas de agua de nadie
+    expect(db.getAllSync<{ resource: string }>('SELECT resource FROM sync_watermark').map((r) => r.resource)).toEqual(['asns'])
+  })
+})

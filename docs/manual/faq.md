@@ -15230,3 +15230,62 @@ Por omisión el aviso solo va a la campana. La regla «Almacén: orden nueva (co
 **¿Quién recibe el aviso «Orden de venta por despachar (almacén)» en la campana?**
 <!-- kemi:staff -->
 Las personas activas de la compañía con el permiso `warehouse.pick` («Personal del almacén»), una vez por orden. Cada persona lo puede silenciar en su campana.
+
+**No veo el tablero de despacho en Recolección y empaque. ¿Por qué?**
+<!-- kemi:staff -->
+El tablero solo aparece con **Modo de despacho = Por orden** (Sistema → Ajustes de la compañía → Operación) y pide `sales.view` además del permiso de la pantalla, con el módulo de órdenes de venta. En el modo por lotes la pantalla queda como siempre (recolección libre a la izquierda y la lista a la derecha).
+
+**¿Qué significa «Se imprimen las primeras 100 de {total} órdenes (máximo por impresión). Filtre más para imprimir el resto.»?**
+<!-- kemi:staff -->
+«Imprimir todas» trajo más de 100 órdenes en las dos columnas y el servidor imprime hasta 100 por vez: salieron las primeras 100 (en el orden del tablero). Filtre por nivel, zona, almacén o buscador y vuelva a imprimir las que faltan; las ya impresas conservan su número.
+
+**¿Por qué una orden del tablero no tiene el botón «Recolectar»?**
+<!-- kemi:staff -->
+Espera la aprobación del cliente nuevo (distintivo «Esperando aprobación del cliente»): no se puede despachar hasta que aprueben al cliente (capítulo 18). Sí se puede imprimir su documento. También falta si su usuario no tiene `warehouse.pick`.
+
+**En el modo por orden no veo «Recolectar juntos», «Cargas» ni «Empacar». ¿Es un error?**
+<!-- kemi:staff -->
+No. En el despacho por orden se despacha orden por orden desde el tablero y el empaque y el label se hacen en otro programa, así que esas opciones se esconden. «Despacho manual» queda en una ventana solo si la compañía no exige documento para despachar.
+
+## Lote 265 — Despacho por orden en la pistola
+Capítulo [74 — Despacho por orden en la pistola](74-pistola-despacho-por-orden.md): con la compañía en modo por orden, la pistola muestra solo las órdenes listas para despachar («Hoy» / «Más tarde», en el orden del tablero), se buscan escaneando la orden o el DSP o escribiendo, y al abrir una orden salen sus ítems para despachar escaneando el producto, tocando el ítem o con «Todo despachado».
+
+**¿Qué significa «"X" no es una orden lista para despachar en este almacén. Si es nueva, toca Sincronizar ahora.» en la pistola?**
+<!-- kemi:staff -->
+Lo que se escaneó o escribió no es una orden de la lista ni el número de su documento de despacho. Revise el número; si la orden es nueva o el documento se imprimió hace poco, toque Sincronizar ahora con señal.
+
+**¿Qué significa «La orden OV-##### espera la aprobación del cliente nuevo: no se puede despachar hasta que lo aprueben.» en la pistola?**
+<!-- kemi:staff -->
+La orden es de un cliente nuevo que todavía no se aprueba (Lote 222). El servidor no deja despacharla. Cuando Ventas apruebe al cliente, la orden sale en «Hoy» en la siguiente sincronización.
+
+**¿Qué significa «"X" no es un producto de esta orden. No se sumó nada.» en la pistola?**
+<!-- kemi:staff -->
+El producto escaneado no está entre los ítems de la orden abierta. No se confirmó nada. Revise que sea el producto correcto y escanee uno de la lista.
+
+**¿Qué significa «SKU ya está completo en esta orden. No se sumó nada.» en la pistola?**
+<!-- kemi:staff -->
+El producto es de la orden pero ya se confirmó todo lo reservado. Siga con otro ítem; si confirmó de más, toque el ítem y «Deshacer lo confirmado».
+
+**¿Qué significa «No puedes confirmar más de lo pendiente (N).» en la pistola?**
+<!-- kemi:staff -->
+La cantidad escrita pasa de lo que falta del ítem (lo reservado menos lo ya confirmado). Escriba N o menos; si sacó más, devuelva lo que sobra a la posición.
+
+**En la pistola no veo «Hoy» y «Más tarde», sino la lista de siempre. ¿Por qué?**
+<!-- kemi:staff -->
+La compañía está en modo por lotes (Ajustes → Operación), el aparato todavía no recibió el latido con el modo (sincronice con señal) o la compañía exige avisos de salida: con esa exigencia la pistola se queda con la lista de siempre.
+
+**¿Por qué «Todo despachado» no confirmó un ítem?**
+<!-- kemi:staff -->
+No entran los productos por número de serie ni los kits que con lo reservado no cierran en kits completos. Confírmelos uno por uno escaneando el producto o tocando el ítem.
+
+**¿Puedo enviar una orden si faltan ítems?**
+<!-- kemi:staff -->
+Sí. En Terminar sale «Dejar para después»: se envía lo confirmado y lo que falta queda reservado para otro despacho. Con todo confirmado sale «Enviar el despacho».
+
+**¿Por qué en la pistola por orden no salen «Retiro» ni «Entrega»?**
+<!-- kemi:staff -->
+En el modo por orden el empaque y la entrega no se hacen desde la pistola (decisión D-9 del diseño). El despacho baja el inventario y deja la recolección; la entrega se crea después desde la web si hace falta.
+
+**¿El despacho por orden funciona sin señal?**
+<!-- kemi:staff -->
+Sí. Todo va por la cola local: la existencia del aparato baja al momento y el despacho se envía cuando hay señal. El servidor valida al sincronizar que no se saque más de lo reservado; si lo rechaza, la pistola muestra su mensaje exacto.

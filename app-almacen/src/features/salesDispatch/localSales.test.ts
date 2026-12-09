@@ -153,3 +153,43 @@ describe('kits en la copia local', () => {
     expect(getSalesOrderLines(9)[0].qtyReserved).toBe(2)
   })
 })
+
+// ---------------------------------------------------------------- Lote 265: despacho por orden
+import { listBoardOrders, serialProductIds } from './localSales'
+
+describe('Lote 265: la copia de la orden trae zona, día, lugar en el tablero y documento', () => {
+  const board = (id: number, over: Record<string, unknown>) => ({ ...ORDER, id, publicId: `so-${id}`, number: `OV-0000${id}`, ...over, lines: ORDER.lines.map((l) => ({ ...l, id: id * 10 })) })
+
+  it('la sincronización guarda los campos nuevos y la lista sale en el orden del tablero (sin lugar al final)', () => {
+    applySalesOrders(getDb(), WH, [
+      board(1, { boardRank: 3, dispatchDate: '2026-12-10', dispatchZoneCode: 'PONCE', zoneGroupCode: 'ISLA' }),
+      board(2, { boardRank: 1, isUrgent: true, dispatchDocumentNumber: 'DSP-00007' }),
+      board(3, { boardRank: null }),
+      board(4, { boardRank: 2, awaitingClientApproval: true }),
+    ])
+    expect(getDb().getFirstSync('SELECT dispatch_date, zone_code, zone_group_code, board_rank, is_urgent, awaiting_client_approval, dispatch_doc_number FROM sales_order WHERE id = 1')).toEqual({
+      dispatch_date: '2026-12-10', zone_code: 'PONCE', zone_group_code: 'ISLA', board_rank: 3, is_urgent: 0, awaiting_client_approval: 0, dispatch_doc_number: null,
+    })
+    const list = listBoardOrders(WH)
+    expect(list.map((o) => o.id)).toEqual([2, 4, 1, 3])
+    expect(list[0]).toMatchObject({ isUrgent: true, dispatchDocNumber: 'DSP-00007', boardRank: 1 })
+    expect(list[1].awaitingClientApproval).toBe(true)
+    expect(list[2]).toMatchObject({ dispatchDate: '2026-12-10', zoneCode: 'PONCE', zoneGroupCode: 'ISLA' })
+  })
+
+  it('una copia sin los campos (servidor de antes) queda en BATCH de siempre: sin lugar, no urgente, sin día', () => {
+    seed()
+    expect(listBoardOrders(WH)[0]).toMatchObject({ boardRank: null, isUrgent: false, awaitingClientApproval: false, dispatchDate: null, dispatchDocNumber: null })
+  })
+
+  it('el número del documento de despacho también encuentra la orden', () => {
+    applySalesOrders(getDb(), WH, [board(2, { dispatchDocumentNumber: 'DSP-00007' })])
+    expect(findSalesOrderByNumber(WH, 'dsp-00007')?.number).toBe('OV-00002')
+  })
+
+  it('los productos por serie salen del catálogo local', () => {
+    getDb().runSync("INSERT INTO product (id, public_id, sku, name, tracking_type_code, is_active) VALUES (1, 'p1', 'MED', 'Medicina', 'NONE', 1), (2, 'p2', 'CAM', 'Cámara', 'SERIAL', 1)")
+    expect([...serialProductIds(['p1', 'p2', 'p9'])]).toEqual(['p2'])
+    expect(serialProductIds([]).size).toBe(0)
+  })
+})

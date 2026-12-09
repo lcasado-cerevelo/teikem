@@ -52,6 +52,7 @@ describe('auth del aparato', () => {
       theme: 'light',
       defaultWarehouseReceivingMode: null,
       receiptRequirement: null,
+      salesDispatchMode: null,
       dbName: 'teikem_almacen_dev1.db',
     })
   })
@@ -194,6 +195,21 @@ describe('auth del aparato', () => {
       jsonResponse(200, { isActive: true, defaultWarehousePublicId: 'wh-2', defaultWarehouseReceivingMode: 'PUTAWAY', serverTimeUtc: '2026-01-01T00:01:00Z' })
     await sendHeartbeat()
     expect(getSessionState().device?.defaultWarehouseReceivingMode).toBe('PUTAWAY')
+  })
+
+  it('Lote 265: el modo de despacho llega en el registro y cada latido lo actualiza (sin valor en el latido, se queda el guardado)', async () => {
+    handlers['/api/v1/devices/enroll'] = () =>
+      jsonResponse(200, { devicePublicId: 'dev-1', deviceSecret: 's', tenantName: 'T', defaultWarehousePublicId: 'wh-1', theme: null, salesDispatchMode: 'BATCH' })
+    await enrollDevice('ABC12345')
+    expect(getSessionState().device?.salesDispatchMode).toBe('BATCH')
+
+    handlers['/api/v1/devices/heartbeat'] = () => jsonResponse(200, { isActive: true, defaultWarehousePublicId: 'wh-1', salesDispatchMode: 'ORDER', serverTimeUtc: '2026-01-01T00:00:00Z' })
+    await sendHeartbeat()
+    expect(getSessionState().device?.salesDispatchMode).toBe('ORDER')
+
+    handlers['/api/v1/devices/heartbeat'] = () => jsonResponse(200, { isActive: true, defaultWarehousePublicId: 'wh-1', serverTimeUtc: '2026-01-01T00:01:00Z' })
+    await sendHeartbeat()
+    expect(getSessionState().device?.salesDispatchMode).toBe('ORDER')
   })
 
   it('sendHeartbeat sin red no desactiva el aparato (sigue trabajando sin señal)', async () => {
