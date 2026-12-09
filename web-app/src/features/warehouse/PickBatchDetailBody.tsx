@@ -19,6 +19,7 @@ import { PICK_BATCH_STATUS_DOMAIN, usePickBatchCanDelete } from './pickBatchView
 import { JoinOrderShipmentDialog } from './JoinOrderShipmentDialog'
 import { ReopenPackDialog } from './ReopenPackDialog'
 import './warehouse.css'
+import { useOrderDispatch } from './dispatchBoard/orderDispatchContext'
 
 type PickLine = components['schemas']['PickBatchLineDto']
 
@@ -37,7 +38,9 @@ export function PickBatchDetailActions({ batch, onPack, onDelete }: PickBatchDet
   // Lote 249: reabrir el empaque (una recolección empacada que no está en una maestra) y unirla al envío de su orden (la orden, su raíz o sus adiciones)
   const [reopening, setReopening] = useState(false)
   const [joining, setJoining] = useState(false)
-  const canJoin = batch.statusCode === 'COLLECTED' && Boolean(batch.salesOrderPublicId) && !batch.groupPublicId && !batch.isManual
+  // Lote 264: en el despacho por orden el empaque (y el envío) se hacen en otro programa: sin Empacar ni Unir al envío
+  const orderMode = useOrderDispatch()
+  const canJoin = !orderMode && batch.statusCode === 'COLLECTED' && Boolean(batch.salesOrderPublicId) && !batch.groupPublicId && !batch.isManual
   return (
     <>
       {/* la guarda de permiso va dentro de canDelete: warehouse.pick (empaque) o warehouse.issue (despacho manual) */}
@@ -61,7 +64,7 @@ export function PickBatchDetailActions({ batch, onPack, onDelete }: PickBatchDet
         )}
       </Can>
       <Can perm={['warehouse.pick', 'orders.create']}>
-        {batch.canPack && (
+        {batch.canPack && !orderMode && (
           <button type="button" className="btn flow" onClick={onPack}>
             {t('warehouse.pickBatches.detail.pack')}
           </button>

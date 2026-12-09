@@ -168,3 +168,84 @@ No hay estatus nuevos. Imprimir el documento **no cambia** el estatus de la orde
 - No hay «mover de día» manual.
 - El PDF lo arma el navegador (parte web del lote); el servidor solo da el contenido.
 - En modo por orden el despacho no crea entrega ni orden de transporte (decisión D-9 del Lote 263, a confirmar con Luis).
+
+## 12. En pantalla (web)
+
+Lote 264 (web, 2026-12-09). El tablero vive en **Almacén → Recolección y empaque** (`/warehouse/pick-batches`), pestaña **Recolecciones**, y solo aparece cuando la compañía trabaja **por orden** (**Sistema → Ajustes de la compañía → Operación → Modo de despacho = Por orden**, capítulo 72). En el modo **por lotes** la pantalla queda exactamente como siempre. Textos en español y en inglés, tema claro y oscuro, y todo cabe a 360 px sin desplazamiento de lado.
+
+### 12.1 Cómo se ve la pantalla
+
+De arriba abajo:
+
+1. **La lista de recolecciones a todo el ancho**: las pestañas **Por documento** (abre con 10 filas por página) y **Por movimiento**, con sus filtros de siempre. En el modo por orden **no** están la recolección libre (el panel «Recolección» de la izquierda), la pestaña **Cargas** (maestras), **«Recolectar juntos»** ni **Empacar** / **Unir al envío** (el empaque y el label se hacen en otro programa). Despachar desde la ficha de un documento tampoco hace la pregunta «¿Qué sigue con lo despachado?».
+2. **«Despacho manual»**: un botón arriba a la derecha que abre el despacho manual (sin documento) en una ventana. Solo aparece con `warehouse.issue` y si la compañía **no** exige documento para despachar (**Exigencia de despacho = Libre**); con cualquier otra exigencia no se ve (el servidor también lo bloquea, capítulo 72).
+3. **El tablero de despacho** (pide `sales.view` y el módulo de órdenes de venta; sin ellos solo se ve la lista de arriba): el filtro único, **«Imprimir todas»** y las columnas **«Sale hoy»** y **«Sale después»**.
+4. **«Despachados»**: la tabla de lo ya recolectado en los días del filtro.
+
+![Recolección y empaque en el modo por orden: la lista por documento arriba, el tablero y «Despachados» debajo](frontend/img/l264-web-pantalla.png)
+
+### 12.2 El filtro (uno solo para las tres listas)
+
+| Filtro | Qué hace |
+|---|---|
+| Buscador | Número de la orden, nombre o número del cliente o consignatario (va al servidor) |
+| Nivel | Niveles de zona y la opción **«Sin zona»** |
+| Zona | Zonas de despacho (con `fleet.view`) |
+| Solo urgentes | Solo las órdenes urgentes |
+| Despachados | Días de «Despachados» (Hoy por omisión, Ayer, Últimos 7 días…, Personalizado con Desde/Hasta); no cambia las columnas |
+| Almacén | Solo si la compañía tiene más de un almacén |
+
+**Limpiar** vuelve a lo de por omisión (Despachados de hoy). Cambiar el filtro vuelve «Despachados» a la página 1.
+
+![El filtro «Solo urgentes»: en las columnas queda solo la orden urgente](frontend/img/l264-web-filtro.png)
+
+### 12.3 Las columnas «Sale hoy» y «Sale después»
+
+Una tarjeta por orden, en el orden del servidor (urgentes primero, luego el día de despacho, la hora de solicitud y el número):
+
+- **Número** de la orden (abre la orden), **Urgente**, **Esperando aprobación del cliente** y el **total**.
+- **Cliente** (con su número y el pueblo del consignatario).
+- **A dónde va**: «ZONA · NIVEL», **Sin zona** o **Recoge**; en «Sale después» además «Sale jue, 10 dic» y «Entró después del corte»; en «Sale hoy», **«Salía {fecha}»** si su día ya pasó.
+- **Líneas: n** y, si ya se imprimió, **«DSP-00012 · impreso 2»**.
+- El ícono de **imprimir** (el documento de esa orden) y **«Recolectar»** (con `warehouse.pick`): abre el despacho de la orden (lo reservado por línea, se puede cambiar la cantidad) y, al despachar, **termina ahí** (sin la pregunta de retiro o entrega). La orden sale de su columna y entra en «Despachados» sin recargar.
+- Una orden que **espera la aprobación del cliente nuevo** no tiene «Recolectar» (sí se puede imprimir).
+
+Cada columna se desplaza por dentro cuando es larga; bajo 900 px las columnas van una debajo de la otra.
+
+![Las dos columnas: la urgente primero, la de recogida y la que espera la aprobación del cliente (sin «Recolectar»); a la derecha, la que entró después del corte](frontend/img/l264-web-tablero.png)
+
+![«Recolectar»: el despacho de la orden con lo reservado por línea](frontend/img/l264-web-recolectar.png)
+
+![El tablero en tema oscuro](frontend/img/l264-web-tablero-oscuro.png)
+
+![A 360 px: el filtro, «Imprimir todas» y las columnas una debajo de la otra](frontend/img/l264-web-movil-tablero.png)
+
+### 12.4 «Despachados»
+
+Tabla paginada por el servidor (25 por página): Orden (con su estatus), Cliente, Zona, Recolectada, Recolecciones, Documento («Sin imprimir» o «DSP-… · impreso n») y Total, con la acción **«Reimprimir el documento de despacho»**. Ordenar por una columna o **Exportar** leen **todo** lo que dice el filtro, no solo la página. En el teléfono la tabla pasa a tarjetas.
+
+![«Despachados» con la reimpresión](frontend/img/l264-web-despachados.png)
+
+![«Despachados» a 360 px, en tarjetas](frontend/img/l264-web-movil-despachados.png)
+
+### 12.5 El documento de despacho impreso
+
+El ícono de imprimir, **«Imprimir todas»** y **«Reimprimir»** piden el contenido al servidor (`POST /api/v1/sales-dispatch/documents`, que asigna el DSP-##### en la primera impresión) y el navegador arma el PDF en **carta**:
+
+- banda con el logo de la compañía (o «TEIKEM») y el nombre de la compañía;
+- el **DSP-#####** en grande, la **orden de venta**, su estatus y **URGENTE** si lo es;
+- **dos códigos de barras** (Code 128): el de la **orden** (lo que escanea la pistola para abrirla, Lote 265) y el del **documento**;
+- recuadros **Cliente**, **Entregar en** (la dirección del consignatario) o **Recoge**, y **Despacho** (zona, nivel, día de salida y almacén); la fecha de solicitud y la requerida, y las notas;
+- las **líneas**: SKU, producto con sus **lotes** (lote, vencimiento y cantidad; en un kit, el SKU de la pieza), cantidad, precio, importe e IVU («Exento» si aplica);
+- los **totales** en dólares y centavos: Subtotal, cada componente del IVU con su %, IVU total, Envío (si hay) y Total;
+- al pie de cada hoja: cuándo se imprimió, la impresión n.º y **«DSP-… · OV-… — Página X de Y»** (contada por documento).
+
+**«Imprimir todas»** manda las órdenes de las dos columnas con el filtro actual en **un solo PDF** (cada documento en hoja nueva). Como el servidor acepta hasta **100**, con más se imprimen las primeras 100 y sale el aviso «Se imprimen las primeras 100 de {total} órdenes (máximo por impresión). Filtre más para imprimir el resto.». Sale por la **impresora de documentos de esta estación** (QZ Tray directo si está configurada; si no, el diálogo de impresión del navegador; en un teléfono se descarga el PDF), con el aviso «Documento DSP-00012.» o «4 documentos.» y por dónde salió. Los errores del servidor (sección 9) salen tal cual en un aviso rojo.
+
+![El documento de despacho de una orden con lote: el número, los dos códigos de barras, a dónde va y los totales](frontend/img/l264-web-documento.png)
+
+### 12.6 Reglas de aviso: «Un solo correo para todos los destinatarios»
+
+En **Sistema → Reglas de aviso**, dentro del canal **Correo** (cuando el correo está configurado en Teikem) está la casilla **«Un solo correo para todos los destinatarios»** con su explicación. Solo existe en el canal Correo; si el servidor la rechaza, su mensaje (sección 9: «"Un solo correo para todos" solo vale para el canal correo.») sale tal cual debajo de la ventana. La regla **«Almacén: orden nueva (correo al grupo)»** la trae marcada. El evento **«Orden de venta por despachar (almacén)»** está en la lista de eventos de **Nueva regla** (grupo Ventas) y prellena **«Personal del almacén (quienes pueden recolectar)»**.
+
+![El canal Correo de la regla del correo al grupo con la casilla marcada](frontend/img/l264-web-regla.png)

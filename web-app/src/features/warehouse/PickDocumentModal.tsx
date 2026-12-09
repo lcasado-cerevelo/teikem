@@ -12,6 +12,7 @@ import { useExitNotice } from './exitNoticeApi'
 import { ExitNoticeDispatchModal } from './ExitNoticeDispatchModal'
 import { PickBatchDetailModal } from './PickBatchDetailModal'
 import { documentProgress, preloadFromDocument } from './pickDocumentView'
+import { useOrderDispatch } from './dispatchBoard/orderDispatchContext'
 
 export function PickDocumentModal({ document: d, onClose, onCollect }: { document: PickDocumentDto; onClose: () => void; onCollect?: (d: PickDocumentDto) => void }) {
   const t = useT()
@@ -19,6 +20,8 @@ export function PickDocumentModal({ document: d, onClose, onCollect }: { documen
   const f = useFormat()
   const [batch, setBatch] = useState<string | null>(null)
   const [dispatching, setDispatching] = useState(false)
+  // Lote 264: en el despacho por orden se despacha sin la pregunta de después (retiro / entrega)
+  const orderMode = useOrderDispatch()
   const p = documentProgress(d)
   const moves = d.batches ?? []
   const lines = d.lines ?? []
@@ -161,7 +164,7 @@ export function PickDocumentModal({ document: d, onClose, onCollect }: { documen
         )}
       </Modal>
       <PickBatchDetailModal publicId={batch} onClose={() => setBatch(null)} />
-      {dispatching && d.kind === 'SALES_ORDER' && <SalesDispatchFlow orderPublicId={d.publicId} onClose={() => setDispatching(false)} onDone={() => { setDispatching(false); onClose() }} />}
+      {dispatching && d.kind === 'SALES_ORDER' && <SalesDispatchFlow orderPublicId={d.publicId} skipNext={orderMode} onClose={() => setDispatching(false)} onDone={() => { setDispatching(false); onClose() }} />}
       {dispatching && d.kind === 'EXIT_NOTICE' && <ExitNoticeDispatchFromDocument publicId={d.publicId} onClose={() => setDispatching(false)} onDone={() => { setDispatching(false); onClose() }} />}
     </>
   )

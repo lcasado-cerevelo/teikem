@@ -1,6 +1,7 @@
 // Lote 242 — despachar una orden de venta DESDE «Recolección y empaque» (la ficha del documento): es el mismo despacho de Ventas → la orden → «Despachar» (consume la reserva, baja el
 // inventario y crea la recolección EMP-##### enlazada a la orden), con la misma pregunta de después («¿Qué sigue con lo despachado?»: retiro, entrega o después). Reutiliza las ventanas de
 // `OrderModal` para que haya UN solo despacho de órdenes de venta en la web. Permiso: warehouse.pick (lo exige el botón y el servidor).
+// Lote 264: con `skipNext` (despacho por orden: el empaque y el label se hacen en otro programa) no se hace la pregunta de después: al despachar termina.
 import { useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { applyProblemDetails } from '../../kernel/api/problem'
@@ -11,7 +12,15 @@ import { PackModal } from '../warehouse/PackModal'
 import { DispatchModal, NextDialog } from './OrderModal'
 import { useSalesOrder, type SalesDispatchResultDto } from './salesApi'
 
-export function SalesDispatchFlow({ orderPublicId, onClose, onDone }: { orderPublicId: string; onClose: () => void; onDone?: () => void }) {
+export interface SalesDispatchFlowProps {
+  orderPublicId: string
+  onClose: () => void
+  onDone?: () => void
+  /** Lote 264: sin la pregunta «¿Qué sigue con lo despachado?» (retiro, entrega o después): al despachar se termina. */
+  skipNext?: boolean
+}
+
+export function SalesDispatchFlow({ orderPublicId, onClose, onDone, skipNext = false }: SalesDispatchFlowProps) {
   const t = useT()
   const qc = useQueryClient()
   const order = useSalesOrder(orderPublicId)
@@ -56,7 +65,8 @@ export function SalesDispatchFlow({ orderPublicId, onClose, onDone }: { orderPub
       onClose={onClose}
       onDone={(r) => {
         toast.success(t('sales.dispatch.done', { number: r.pickBatchNumber ?? '' }))
-        setNext(r)
+        if (skipNext) finish()
+        else setNext(r)
       }}
     />
   )

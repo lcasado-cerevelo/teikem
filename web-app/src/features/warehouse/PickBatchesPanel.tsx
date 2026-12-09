@@ -40,6 +40,7 @@ import { PickBatchDetailModal } from './PickBatchDetailModal'
 import { batchClientName, batchProductsText, PICK_BATCH_STATUS_DOMAIN, usePickBatchCanDelete } from './pickBatchView'
 import { ProductSearchSelect, type ProductFilterItem } from './pickers'
 import './warehouse.css'
+import { useOrderDispatch } from './dispatchBoard/orderDispatchContext'
 
 const PAGE_SIZE = 25
 const NO_ROWS: never[] = []
@@ -55,6 +56,8 @@ export function PickBatchesPanel({ highlight }: PickBatchesPanelProps) {
   const t = useT()
   const lang = useLang()
   const canDelete = usePickBatchCanDelete()
+  // Lote 264: en el despacho por orden no se empaca aquí (otro programa)
+  const orderMode = useOrderDispatch()
   const boxRef = useRef<HTMLDivElement>(null)
   const width = useElementWidth(boxRef)
   const [range, setRange] = useState<DateRange>(EMPTY_RANGE)
@@ -167,7 +170,7 @@ export function PickBatchesPanel({ highlight }: PickBatchesPanelProps) {
         icon: <IconBox />,
         tone: 'flow',
         perm: ['warehouse.pick', 'orders.create'],
-        visible: (b) => b.canPack === true,
+        visible: (b) => b.canPack === true && !orderMode,
         onClick: (b) => setPacking(b),
       },
       {
@@ -180,7 +183,7 @@ export function PickBatchesPanel({ highlight }: PickBatchesPanelProps) {
         onClick: (b) => setDeleting(b),
       },
     ],
-    [t, canDelete],
+    [t, canDelete, orderMode],
   )
 
   return (

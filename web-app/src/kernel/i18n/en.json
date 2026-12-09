@@ -3408,7 +3408,7 @@
       "noZone": "No zone",
       "dispatch": "Dispatch",
       "level": "Level: {level}",
-      "dayLine": "Ships: {day}",
+      "dayLine": "Ship day: {day}",
       "today": "Ships today",
       "later": "Ships on {date}",
       "laterNoDate": "Ships later",

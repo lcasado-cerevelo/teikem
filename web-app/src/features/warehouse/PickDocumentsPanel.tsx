@@ -16,7 +16,8 @@ const NO_ROWS: never[] = []
 /** Bajo este ancho del panel la tabla pasa a tarjetas. */
 const CARDS_BELOW_PX = 640
 
-export function PickDocumentsPanel({ highlight, onCollect }: { highlight?: string | null; onCollect?: (d: PickDocumentDto) => void }) {
+/** `initialPageSize` (Lote 264): filas por página al abrir (el tablero de despacho por orden la abre con 10 para que las columnas queden cerca). */
+export function PickDocumentsPanel({ highlight, onCollect, initialPageSize = PAGE_SIZE }: { highlight?: string | null; onCollect?: (d: PickDocumentDto) => void; initialPageSize?: number }) {
   const t = useT()
   const lang = useLang()
   const boxRef = useRef<HTMLDivElement>(null)
@@ -25,7 +26,7 @@ export function PickDocumentsPanel({ highlight, onCollect }: { highlight?: strin
   const [pendingOnly, setPendingOnly] = useState(false)
   const [q, setQ] = useState('')
   const [page, setPage] = useState(1)
-  const [pageSize, setPageSize] = useState(PAGE_SIZE)
+  const [pageSize, setPageSize] = useState(initialPageSize)
   const [open, setOpen] = useState<PickDocumentDto | null>(null)
   const search = useDebounced(q.trim())
 

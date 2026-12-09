@@ -29,6 +29,8 @@ import {
   NEEDS_SUBJECT,
   recipientKey,
   recipientsForEvent,
+  serverErrorText,
+  SINGLE_MESSAGE_CHANNEL,
   validateForm,
   type ChannelForm,
   type FormErrors,
@@ -131,7 +133,8 @@ export function RuleModal({ rule, onClose }: { rule: NotificationRuleDto | null;
       toast.success(t(creating ? 'notifications.rules.created' : 'notifications.rules.saved', { name: saved.name ?? form.name.trim() }))
       onClose()
     } catch (e) {
-      setServerError(applyProblemDetails(e).title)
+      // Lote 264: los errores por campo del servidor (p. ej. «Un solo correo para todos» fuera del correo) se muestran tal cual
+      setServerError(serverErrorText(applyProblemDetails(e)))
     } finally {
       setSaving(false)
     }
@@ -421,6 +424,15 @@ export function RuleModal({ rule, onClose }: { rule: NotificationRuleDto | null;
                         </button>
                       )}
                     </div>
+                    {ok && code === SINGLE_MESSAGE_CHANNEL && (
+                      <div className="nr-single">
+                        <label className="nr-check">
+                          <input type="checkbox" checked={c.singleMessage} onChange={(e) => setChannel(code, { singleMessage: e.target.checked })} />
+                          <span>{t('notifications.rules.form.singleMessage')}</span>
+                        </label>
+                        <p className="help">{t('notifications.rules.form.singleMessageHelp')}</p>
+                      </div>
+                    )}
                     {ok && (
                       <div className="nr-texts">
                         {NEEDS_SUBJECT.includes(code) && (

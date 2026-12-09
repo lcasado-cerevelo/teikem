@@ -18,7 +18,12 @@ export interface ChannelForm {
   subjectEn: string
   bodyEs: string
   bodyEn: string
+  /** Lote 264: «Un solo correo para todos» (solo vale en el canal EMAIL; el servidor responde 400 en otro canal). */
+  singleMessage: boolean
 }
+
+/** Canal donde vale «Un solo correo para todos». */
+export const SINGLE_MESSAGE_CHANNEL = 'EMAIL'
 
 /** CONTEXT (Lote 243) = «Del evento»: la clave (value) la declara el evento, p. ej. SELLER o CLIENT. */
 export type RecipientKind = 'ROLE' | 'USER' | 'EMAIL' | 'PHONE' | 'CONTEXT'
@@ -50,6 +55,7 @@ export function defaultChannels(event: NotificationEventDto | undefined): Channe
       subjectEn: own?.subjectEn ?? event?.defaultSubjectEn ?? '',
       bodyEs: own?.body ?? event?.defaultBody ?? '',
       bodyEn: own?.bodyEn ?? event?.defaultBodyEn ?? '',
+      singleMessage: false,
     }
   })
 }
@@ -99,7 +105,7 @@ export function formOfRule(rule: NotificationRuleDto): RuleForm {
     isActive: !!rule.isActive,
     channels: CHANNELS.map((channel) => {
       const c = (rule.channels ?? []).find((x) => x.channel === channel)
-      return { channel, enabled: !!c?.isEnabled, subjectEs: c?.subjectEs ?? '', subjectEn: c?.subjectEn ?? '', bodyEs: c?.bodyEs ?? '', bodyEn: c?.bodyEn ?? '' }
+      return { channel, enabled: !!c?.isEnabled, subjectEs: c?.subjectEs ?? '', subjectEn: c?.subjectEn ?? '', bodyEs: c?.bodyEs ?? '', bodyEn: c?.bodyEn ?? '', singleMessage: !!c?.singleMessage }
     }),
     recipients: (rule.recipients ?? []).map((r) => ({
       kind: r.kind as RecipientKind,
@@ -132,6 +138,12 @@ export function recipientRequests(recipients: readonly RecipientForm[]) {
   return recipients.map((r) => ({ kind: r.kind, roleId: r.roleId, userId: r.userId, value: r.value }))
 }
 
+/** Mensaje del servidor para mostrar al guardar: los errores por campo (p. ej. `channels`: «"Un solo correo para todos" solo vale para el canal correo.») o el título. */
+export function serverErrorText(problem: { title: string; errors: Record<string, string[]> }): string {
+  const details = Object.values(problem.errors ?? {}).flat().filter(Boolean)
+  return details.length > 0 ? details.join(' ') : problem.title
+}
+
 /** Alta: todo. Edición: nombre, activa, los cuatro canales con su texto y la lista COMPLETA de destinatarios (reemplaza) + rowVersion. */
 export function buildRequest(f: RuleForm, original: NotificationRuleDto | null): NotificationRuleRequest {
   const channels = f.channels.map((c) => ({
@@ -141,6 +153,8 @@ export function buildRequest(f: RuleForm, original: NotificationRuleDto | null):
     subjectEn: c.subjectEn.trim(),
     bodyEs: c.bodyEs.trim(),
     bodyEn: c.bodyEn.trim(),
+    // Lote 264: se manda tal cual en cada canal; fuera del correo la pantalla no lo deja encender y el servidor responde 400 si llegara encendido
+    singleMessage: c.singleMessage,
   }))
   const common = { name: f.name.trim(), isActive: f.isActive, channels, recipients: recipientRequests(f.recipients) }
   return original ? { ...common, rowVersion: original.rowVersion } : { eventCode: f.eventCode, ...common }

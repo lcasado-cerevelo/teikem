@@ -168,3 +168,84 @@ There are no new statuses. Printing the document **does not change** the order s
 - There is no manual “move day”.
 - The PDF is built by the browser (web part of the batch); the server only provides the content.
 - In by-order mode dispatching does not create a delivery or a transport order (decision D-9 of Batch 263, to be confirmed with Luis).
+
+## 12. On screen (web)
+
+Batch 264 (web, 2026-12-09). The board lives in **Warehouse → Picking & packing** (`/warehouse/pick-batches`), **Picks** tab, and only appears when the company works **by order** (**System → Company settings → Operations → Dispatch mode = By order**, chapter 72). In **by batch** mode the screen stays exactly as always. Texts in Spanish and English, light and dark theme, and everything fits at 360 px without sideways scrolling.
+
+### 12.1 What the screen looks like
+
+From top to bottom:
+
+1. **The pick list at full width**: the **By document** tab (opens with 10 rows per page) and **By movement**, with their usual filters. In by-order mode there is **no** free picking (the left «Picking» panel), no **Loads** tab (masters), no **«Collect together»** and no **Pack** / **Join the shipment** (packing and the label are done in another program). Dispatching from a document's card does not ask «What's next with what was dispatched?» either.
+2. **«Manual dispatch»**: a button at the top right that opens the manual dispatch (no document) in a window. It only appears with `warehouse.issue` and if the company does **not** require a document to dispatch (**Dispatch requirement = Free**); with any other requirement it is hidden (the server also blocks it, chapter 72).
+3. **The dispatch board** (requires `sales.view` and the sales orders module; without them only the list above is shown): the single filter, **«Print all»** and the **«Ships today»** and **«Ships later»** columns.
+4. **«Dispatched»**: the table of what was already collected on the filter's days.
+
+![Picking & packing in by-order mode: the by-document list on top, the board and «Dispatched» below](frontend/img/l264-web-pantalla.png)
+
+### 12.2 The filter (one for the three lists)
+
+| Filter | What it does |
+|---|---|
+| Search | Order number, customer or consignee name or number (goes to the server) |
+| Level | Zone levels and the **«No zone»** option |
+| Zone | Dispatch zones (with `fleet.view`) |
+| Urgent only | Only urgent orders |
+| Dispatched | Days of «Dispatched» (Today by default, Yesterday, Last 7 days…, Custom with From/To); it does not change the columns |
+| Warehouse | Only if the company has more than one warehouse |
+
+**Clear** goes back to the defaults (today's Dispatched). Changing the filter takes «Dispatched» back to page 1.
+
+![The «Urgent only» filter: only the urgent order remains in the columns](frontend/img/l264-web-filtro.png)
+
+### 12.3 The «Ships today» and «Ships later» columns
+
+One card per order, in the server's order (urgent first, then the dispatch day, the request time and the number):
+
+- Order **number** (opens the order), **Urgent**, **Awaiting customer approval** and the **total**.
+- **Customer** (with its number and the consignee's town).
+- **Where it goes**: «ZONE · LEVEL», **No zone** or **Pickup**; in «Ships later» also «Ships Thu, Dec 10» and «Came in after the cutoff»; in «Ships today», **«Was due {date}»** if its day already passed.
+- **Lines: n** and, if already printed, **«DSP-00012 · printed 2»**.
+- The **print** icon (that order's document) and **«Collect»** (with `warehouse.pick`): opens the order's dispatch (what is reserved per line; the quantity can be changed) and, when dispatched, **ends there** (no pickup or delivery question). The order leaves its column and enters «Dispatched» without reloading.
+- An order that **awaits the new customer's approval** has no «Collect» (it can be printed).
+
+Each column scrolls inside itself when it is long; below 900 px the columns go one below the other.
+
+![The two columns: the urgent one first, the pickup one and the one awaiting customer approval (no «Collect»); on the right, the one that came in after the cutoff](frontend/img/l264-web-tablero.png)
+
+![«Collect»: the order's dispatch with what is reserved per line](frontend/img/l264-web-recolectar.png)
+
+![The board in dark theme](frontend/img/l264-web-tablero-oscuro.png)
+
+![At 360 px: the filter, «Print all» and the columns one below the other](frontend/img/l264-web-movil-tablero.png)
+
+### 12.4 «Dispatched»
+
+Server-paginated table (25 per page): Order (with its status), Customer, Zone, Collected, Picks, Document («Not printed» or «DSP-… · printed n») and Total, with the **«Reprint the dispatch document»** action. Sorting by a column or **Export** read **everything** the filter says, not just the page. On a phone the table turns into cards.
+
+![«Dispatched» with the reprint](frontend/img/l264-web-despachados.png)
+
+![«Dispatched» at 360 px, as cards](frontend/img/l264-web-movil-despachados.png)
+
+### 12.5 The printed dispatch document
+
+The print icon, **«Print all»** and **«Reprint»** ask the server for the content (`POST /api/v1/sales-dispatch/documents`, which assigns the DSP-##### on the first print) and the browser builds the PDF in **letter** size:
+
+- band with the company logo (or «TEIKEM») and the company name;
+- the **DSP-#####** in large type, the **sales order**, its status and **URGENT** when it is;
+- **two barcodes** (Code 128): the **order** one (what the scanner reads to open it, Batch 265) and the **document** one;
+- **Customer**, **Ship to** (the consignee's address) or **Pickup**, and **Dispatch** boxes (zone, level, ship day and warehouse); the requested and required dates, and the notes;
+- the **lines**: SKU, product with its **lots** (lot, expiry and quantity; in a kit, the piece's SKU), quantity, price, amount and IVU («Exempt» when it applies);
+- the **totals** in dollars and cents: Subtotal, each IVU component with its %, Total IVU, Shipping (if any) and Total;
+- at the foot of each sheet: when it was printed, the print number and **«DSP-… · OV-… — Page X of Y»** (counted per document).
+
+**«Print all»** sends the orders of both columns with the current filter in **one single PDF** (each document on a new sheet). Since the server accepts up to **100**, with more the first 100 are printed and the notice «Printing the first 100 of {total} orders (the maximum per print). Narrow the filter to print the rest.» appears. It goes to **this station's document printer** (QZ Tray directly if configured; otherwise the browser's print dialog; on a phone the PDF is downloaded), with the notice «Document DSP-00012.» or «4 documents.» and where it went. Server errors (section 9) appear as they are in a red notice.
+
+![The dispatch document of an order with a lot: the number, the two barcodes, where it goes and the totals](frontend/img/l264-web-documento.png)
+
+### 12.6 Notification rules: «One single email for all recipients»
+
+In **System → Notification rules**, inside the **Email** channel (when email is configured in Teikem) there is the **«One single email for all recipients»** checkbox with its explanation. It only exists in the Email channel; if the server rejects it, its message (section 9: «"One email for everyone" only applies to the email channel.») appears as is at the bottom of the window. The **«Almacén: orden nueva (correo al grupo)»** rule comes with it checked. The **«Sales order to dispatch (warehouse)»** event is in the event list of **New rule** (Sales group) and pre-fills **«Warehouse staff (those who can pick)»**.
+
+![The Email channel of the group email rule with the checkbox checked](frontend/img/l264-web-regla.png)

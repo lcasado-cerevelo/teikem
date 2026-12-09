@@ -7,11 +7,15 @@
 // Una recolección admite productos de un solo dueño; sin posición ni lote el servidor elige por FEFO. Manual 06 §7.
 // Pestaña 'Reabasto' (?tab=replenish): cola de tareas REPLENISH (iniciar/completar con warehouse.pick, asignar/cancelar con
 // warehouse.manage) y 'Correr reabasto' (warehouse.pick); ver taskQueue.tsx.
+// Lote 264: con el modo de despacho «Por orden» (Ajustes → Operación; `salesDispatchMode` = ORDER) la pestaña Recolecciones es el TABLERO DE DESPACHO
+// (`dispatchBoard/DispatchBoard`): arriba la lista por documento / por movimiento a todo el ancho, debajo «Sale hoy» / «Sale después» y «Despachados».
+// En el modo por lotes (el de siempre) la pantalla no cambia.
 import { useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { Can, useCan } from '../../kernel/access'
+import { useTenantSettings } from '../../kernel/catalogs/api'
 import { useT } from '../../kernel/i18n'
-import { SplitPane, Tabs } from '../../kernel/ui'
+import { SplitPane, Spinner, Tabs } from '../../kernel/ui'
 import { IconBasket } from '../../kernel/ui/screenIcons'
 import { CollectPanel } from './CollectPanel'
 import { PickBatchesPanel } from './PickBatchesPanel'
@@ -20,6 +24,8 @@ import { PickGroupsPanel } from './PickGroupsPanel'
 import { PickDocumentsPanel } from './PickDocumentsPanel'
 import { preloadFromDocument, type CollectPreload } from './pickDocumentView'
 import { ReplenishButton, TaskQueue } from './taskQueue'
+import { DispatchBoard } from './dispatchBoard/DispatchBoard'
+import { dispatchModeOf } from '../system/settings/dispatchMode'
 import './warehouse.css'
 
 const TAB_KEYS = ['batches', 'replenish'] as const
@@ -107,6 +113,9 @@ function BatchesTab() {
 
 export default function PickBatchListScreen() {
   const t = useT()
+  // Lote 264: modo de despacho de la compañía (BATCH por omisión; ORDER = tablero de despacho por orden)
+  const settings = useTenantSettings()
+  const orderMode = dispatchModeOf(settings.data) === 'ORDER'
   // La pestaña va en la URL (?tab=replenish) para poder enlazarla (Actividad reciente).
   const [params, setParams] = useSearchParams()
   const raw = params.get('tab')
@@ -118,7 +127,7 @@ export default function PickBatchListScreen() {
       <div className="head">
         <div>
           <h1>{t('warehouse.pickBatches.title')}</h1>
-          <p>{t('warehouse.pickBatches.subtitle')}</p>
+          <p>{orderMode ? t('dispatchBoard.subtitle') : t('warehouse.pickBatches.subtitle')}</p>
         </div>
         {tab === 'replenish' && (
           <div className="act">
@@ -139,7 +148,7 @@ export default function PickBatchListScreen() {
         />
       </div>
 
-      {tab === 'batches' && <BatchesTab />}
+      {tab === 'batches' && (settings.isPending ? <Spinner block /> : orderMode ? <DispatchBoard /> : <BatchesTab />)}
       {tab === 'replenish' && <TaskQueue types={REPLENISH_TYPES} title={t('warehouse.pickBatches.replenishTitle')} icon={<IconBasket />} />}
     </div>
   )
