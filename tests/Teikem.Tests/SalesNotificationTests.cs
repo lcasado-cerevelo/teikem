@@ -67,8 +67,9 @@ public sealed class SalesNotificationTests
         Assert.Empty(await OutboxAsync(f));   // un borrador no avisa
         var r = await svc.RequestAsync(d.PublicId, null, default);
 
-        var row = Assert.Single(await OutboxAsync(f));
+        var row = Assert.Single(await OutboxAsync(f, SalesEventCodes.OrderRequested));   // Lote 264: junto con él sale el aviso al almacén (SALES_ORDER_TO_DISPATCH)
         Assert.Equal(SalesEventCodes.OrderRequested, row.EventCode);
+        Assert.Single(await OutboxAsync(f, SalesEventCodes.OrderToDispatch));
         var values = NotificationRules.ParseValues(row.PayloadJson);
         Assert.Equal((r.Number, "Cliente C1", "1", "Quedó todo reservado."), (values["orderNumber"], values["client"], values["lineCount"], values["detail"]));
         Assert.Equal(w.Name, values["warehouse"]);
@@ -128,7 +129,7 @@ public sealed class SalesNotificationTests
         await Assert.ThrowsAnyAsync<TeikemException>(() => svc.RequestAsync(d.PublicId, null, default));   // faltante sin backorder: 409
         Assert.Empty(await OutboxAsync(f));
         await svc.RequestAsync(d.PublicId, new SalesOrderRequestRequest(AllowBackorder: true), default);
-        var values = NotificationRules.ParseValues((await OutboxAsync(f)).Single().PayloadJson);
+        var values = NotificationRules.ParseValues((await OutboxAsync(f, SalesEventCodes.OrderRequested)).Single().PayloadJson);   // Lote 264: además sale el aviso al almacén
         Assert.Equal("1 línea(s) con faltante en backorder.", values["detail"]);
     }
 

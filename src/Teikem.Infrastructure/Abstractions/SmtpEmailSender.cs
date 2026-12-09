@@ -51,11 +51,12 @@ public sealed class SmtpEmailSender(IConfiguration config, ILogger<SmtpEmailSend
         await client.ConnectAsync(Host!.Trim(), Port, SecureSocketOptions.None, ct);
         await client.SendAsync(mime, ct);
         await client.DisconnectAsync(true, ct);
-        logger.LogInformation("Correo '{Subject}' enviado a {Email} por el buzón local ({Host}:{Port}).", message.Subject, message.ToEmail, Host, Port);
+        logger.LogInformation("Correo '{Subject}' enviado a {Email} por el buzón local ({Host}:{Port}).", message.Subject, string.Join(", ", message.Recipients), Host, Port);
     }
 
     /// <summary>
     /// Arma el mensaje MIME (público para probarlo sin red): remitente <c>Email:Smtp:From</c> con el nombre de la compañía
+    /// (Lote 264: el correo de grupo lleva a todos en «Para»; el buzón local no aplica el desvío de TEST)
     /// (<see cref="EmailSenderNames.Resolve"/>), destinatario, asunto, cuerpo HTML y los adjuntos que caben en
     /// <see cref="EmailAttachmentRules.MaxTotalBytes"/> (los demás se omiten con una advertencia: nombre y tamaño, nunca el contenido).
     /// </summary>
@@ -64,8 +65,13 @@ public sealed class SmtpEmailSender(IConfiguration config, ILogger<SmtpEmailSend
         ArgumentNullException.ThrowIfNull(message);
         var mime = new MimeMessage();
         mime.From.Add(new MailboxAddress(EmailSenderNames.Resolve(message.CompanyName, DefaultFromName), From));
-        var to = message.ToEmail.Trim();
-        mime.To.Add(new MailboxAddress(string.IsNullOrWhiteSpace(message.ToName) ? to : message.ToName.Trim(), to));
+        if (message.IsGroup)
+            foreach (var e in message.Recipients) mime.To.Add(new MailboxAddress(e, e));   // Lote 264: correo de grupo, todos en «Para»
+        else
+        {
+            var to = message.ToEmail.Trim();
+            mime.To.Add(new MailboxAddress(string.IsNullOrWhiteSpace(message.ToName) ? to : message.ToName.Trim(), to));
+        }
         mime.Subject = message.Subject ?? string.Empty;
 
         var body = new BodyBuilder { HtmlBody = message.HtmlContent ?? string.Empty };

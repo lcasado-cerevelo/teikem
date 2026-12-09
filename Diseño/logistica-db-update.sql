@@ -10031,3 +10031,46 @@ BEGIN
     INSERT INTO dbo.AppliedMigration (Code) VALUES ('L263_ISLA_CUTOFF');
 END
 GO
+
+/* ----------------------------------------------------------------------------
+   2026-12-09 — Lote 264: Despacho por orden: tablero, documento de despacho DSP-##### y aviso al almacén (docs/lote264-decisiones.md).
+   - dbo.SalesDispatchDocument: el documento de despacho de una orden de venta (número DSP-##### asignado en la PRIMERA impresión, uno por orden; PrintCount sube en
+     cada impresión, con quién y cuándo). Únicos UQ_SalesDispatchDocument_Order (TenantId, SalesOrderId) y UQ_SalesDispatchDocument_Number (TenantId, Number);
+     FK compuesta FK_SalesDispatchDocument_Order (SalesOrderId, TenantId) → SalesOrder; CHECK CK_SalesDispatchDocument_PrintCount (>= 0). Nunca se borra.
+   - CK_NumberSequence_Kind admite DISPATCHDOC (el contador del documento de despacho; patrón de fábrica DSP-#####, configurable en Ajustes → Numeración).
+   - dbo.NotificationRuleChannel.SingleMessage BIT NOT NULL DEFAULT 0: «Un solo correo para todos» (solo el canal EMAIL): un correo por grupo con todos en «Para»
+     y un solo renglón en el Registro de avisos. Las reglas que ya existen quedan en 0 (un correo por persona, como siempre).
+   - El evento SALES_ORDER_TO_DISPATCH («Orden de venta por despachar (almacén)») vive en código; sus dos reglas administradas (campana activa y correo al grupo
+     apagado) las crea el servidor solo, con la primera orden que se solicite en cada compañía. Sin permisos ni estatus nuevos.
+   Solo AGREGA. Idempotente.
+   ---------------------------------------------------------------------------- */
+IF OBJECT_ID(N'dbo.SalesDispatchDocument', N'U') IS NULL CREATE TABLE dbo.SalesDispatchDocument (
+    SalesDispatchDocumentId INT IDENTITY(1,1) CONSTRAINT PK_SalesDispatchDocument PRIMARY KEY,
+    PublicId                UNIQUEIDENTIFIER NOT NULL CONSTRAINT DF_SalesDispatchDocument_PublicId DEFAULT NEWID(),
+    TenantId                INT NOT NULL CONSTRAINT FK_SalesDispatchDocument_Tenant REFERENCES dbo.Tenant(TenantId),
+    SalesOrderId            INT NOT NULL,
+    Number                  NVARCHAR(40) NOT NULL,
+    IssuedAtUtc             DATETIME2 NOT NULL CONSTRAINT DF_SalesDispatchDocument_IssuedAtUtc DEFAULT SYSUTCDATETIME(),
+    IssuedBy                INT NULL CONSTRAINT FK_SalesDispatchDocument_IssuedBy REFERENCES dbo.AspNetUsers(Id),
+    PrintCount              INT NOT NULL CONSTRAINT DF_SalesDispatchDocument_PrintCount DEFAULT 0,
+    LastPrintedAtUtc        DATETIME2 NULL,
+    LastPrintedBy           INT NULL CONSTRAINT FK_SalesDispatchDocument_LastPrintedBy REFERENCES dbo.AspNetUsers(Id),
+    RowVersion              ROWVERSION NOT NULL,
+    CONSTRAINT UQ_SalesDispatchDocument_PublicId UNIQUE (PublicId),
+    CONSTRAINT UQ_SalesDispatchDocument_Order UNIQUE (TenantId, SalesOrderId),
+    CONSTRAINT UQ_SalesDispatchDocument_Number UNIQUE (TenantId, Number),
+    CONSTRAINT FK_SalesDispatchDocument_Order FOREIGN KEY (SalesOrderId, TenantId) REFERENCES dbo.SalesOrder(SalesOrderId, TenantId),
+    CONSTRAINT CK_SalesDispatchDocument_PrintCount CHECK (PrintCount >= 0)
+);
+GO
+-- tipo de contador DISPATCHDOC (documento de despacho)
+IF EXISTS (SELECT 1 FROM sys.check_constraints WHERE name = 'CK_NumberSequence_Kind' AND parent_object_id = OBJECT_ID('dbo.NumberSequence')
+           AND definition NOT LIKE '%DISPATCHDOC%')
+    ALTER TABLE dbo.NumberSequence DROP CONSTRAINT CK_NumberSequence_Kind;
+GO
+IF NOT EXISTS (SELECT 1 FROM sys.check_constraints WHERE name = 'CK_NumberSequence_Kind' AND parent_object_id = OBJECT_ID('dbo.NumberSequence'))
+    ALTER TABLE dbo.NumberSequence ADD CONSTRAINT CK_NumberSequence_Kind CHECK (Kind IN ('ORDER','INVOICE','PACKAGE','PACKBATCH','WORKORDER','TRIP','RECEIPT','CYCLECOUNT','CROSSDOCK','PURCHASE','RENTAL','RENTALRETURN','MANUALISSUE','MULTIADJUST','SALESORDER','BILLINVOICE','CREDITNOTE','SALESRETURN','CODREMIT','DRIVERSETTLE','WAYBILL','EXITNOTICE','ASN','ACCTPURCH','ACCTDISP','RECEIPTGROUP','KITASSEMBLY','KITDISASSEMBLY','CLAIM','DISPATCHDOC'));
+GO
+IF COL_LENGTH(N'dbo.NotificationRuleChannel', N'SingleMessage') IS NULL
+    ALTER TABLE dbo.NotificationRuleChannel ADD SingleMessage BIT NOT NULL CONSTRAINT DF_NotificationRuleChannel_SingleMessage DEFAULT 0;
+GO

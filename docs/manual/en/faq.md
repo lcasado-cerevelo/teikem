@@ -15270,7 +15270,7 @@ A value that does not exist was sent in “Dispatch mode” (`errors.salesDispat
 
 **What does «La hora de corte debe tener el formato HH:mm (de 00:00 a 23:59).» («The cutoff time must use the HH:mm format (from 00:00 to 23:59).», 400) mean?**
 <!-- kemi:staff -->
-The level's cutoff time was not understood (`errors.cutoffTime`): it must be hours and minutes, like `11:00` or `9:30`, without seconds and without “a.m.”. To leave the level without a cutoff, do not type an empty time: use “Remove cutoff time” (`clearCutoff`).
+The level's cutoff time was not understood (`errors.cutoffTime`): it must be hours and minutes, like `11:00` or `9:30`, without seconds and without “a.m.”. To leave the level without a cutoff, do not type an empty time: check “No cutoff” in the level window (Fleet → Dispatch zones → Zone levels → Edit; `clearCutoff`).
 
 **What does «La zona de despacho «{código}» no existe o está inactiva.» («The dispatch zone «{code}» does not exist or is inactive.», 400) mean when saving the client?**
 <!-- kemi:staff -->
@@ -15306,11 +15306,11 @@ The dispatch day is set when the order is requested and does not move afterwards
 
 **Why does my order have no zone?**
 <!-- kemi:staff -->
-It is a pickup, it has no consignee, or no zone covers the consignee's postal code or town (or two zones cover them at once). Add the postal code or town to the right zone in Fleet → Dispatch zones and use “Assign zone”. An order without a zone ships on the day it is requested.
+It is a pickup, it has no consignee, or no zone covers the consignee's postal code or town (or two zones cover them at once). Add the postal code or town to the right zone in Fleet → Dispatch zones and use “Recalculate zones” (“Zone levels” panel). An order without a zone ships on the day it is requested.
 
 **I set a forced zone on the client and its already requested orders still have the previous zone.**
 <!-- kemi:staff -->
-Requested orders keep their zone. Use “Assign zone” with “all” in Dispatch zones: it recalculates the zone of requested and partially dispatched orders with the new forced zone, without changing their dispatch day.
+Requested orders keep their zone. Use “Recalculate zones” with “Also recalculate the ones that already have a zone (all)” in Fleet → Dispatch zones → Zone levels: it recalculates the zone of requested and partially dispatched orders with the new forced zone, without changing their dispatch day.
 
 **The order was held for overdue invoices for several days. From when does the cutoff count?**
 <!-- kemi:staff -->
@@ -15319,3 +15319,70 @@ From when it was **authorized**: when it is authorized the order is requested at
 **Does the “by order” mode change the zone or the day of the orders?**
 <!-- kemi:staff -->
 No. The zone and the day are calculated the same way in both modes; the mode only decides how the warehouse works (board and scanner, Batches 264 and 265).
+
+**What does «Escriba la hora de corte (HH:mm) o marque «Sin corte».» («Enter the cutoff time (HH:mm) or check “No cutoff”.») mean?**
+<!-- kemi:staff -->
+The level window says it (Fleet → Dispatch zones → Zone levels → Edit) when “No cutoff” was turned off and no time was typed. It comes from the screen: it does not reach the server. Type the time (for example 11:00) or check “No cutoff” again.
+
+**Why don't I see the “Zone level” and “Dispatch zone” filters in Sales orders?**
+<!-- kemi:staff -->
+The level and zone lists belong to Fleet: the `fleet.view` permission is needed (and the Catalogs and shipments modules). Without it the “Zone and day” column shows the same, but those two filters do not appear. Ask whoever manages the roles for the permission.
+
+**In Picking the “Pick (take out of inventory)” button is off and it says “The company requires dispatching against…”. What do I do?**
+<!-- kemi:staff -->
+The company has the document requirement turned on: the screen warns with the same message the server would give (409) and does not allow free picking. Dispatch from the sales order or the exit notice (the link in the warning takes you there), or ask for the requirement to be set to Free.
+
+## Batch 264 — Dispatch by order: board, dispatch document and warehouse notice
+Chapter [73 — Dispatch by order: board, dispatch document and warehouse notice](73-tablero-y-documento-de-despacho.md): the “Ships today” / “Ships later” / “Dispatched” board, the DSP-##### dispatch document of each order, the warehouse notice and “One email for everyone” in notification rules.
+
+**What does «Indique al menos una orden.» («Indicate at least one order.», 400) mean when printing dispatch documents?**
+<!-- kemi:staff -->
+A print was requested without any order (`errors.orderPublicIds`). Check at least one order on the board, or use “Print all” with a filter that brings orders.
+
+**What does «Se pueden imprimir como máximo 100 documentos a la vez.» («You can print at most 100 documents at a time.», 400) mean?**
+<!-- kemi:staff -->
+More than 100 different orders were sent in a single print (`errors.orderPublicIds`). Filter the board more (warehouse, zone, search) or print in two or more parts.
+
+**What does «La orden {número} no está solicitada: no tiene documento de despacho.» («Order {number} is not requested: it has no dispatch document.», 422) mean?**
+<!-- kemi:staff -->
+The order is a draft or cancelled: only requested, partially dispatched and dispatched orders have a dispatch document. Request the order first or remove it from the list. Since all are checked before numbering, no other order of that print was numbered or counted.
+
+**What does «La fecha inicial de «Despachados» no puede ser posterior a la final.» («The start date of «Dispatched» cannot be after the end date.», 400) mean?**
+<!-- kemi:staff -->
+The range of days of “Dispatched” is backwards (`errors.from`). Put the oldest day first; without dates the board shows what was dispatched today.
+
+**What does «El rango de «Despachados» no puede pasar de 366 días.» («The «Dispatched» range cannot exceed 366 days.», 400) mean?**
+<!-- kemi:staff -->
+The “Dispatched” range is longer than a year (`errors.to`). Use a range of one year or less; for long histories use the sales order list or Views.
+
+**What does «"Un solo correo para todos" solo vale para el canal correo.» («"One email for everyone" only applies to the email channel.», 400) mean?**
+<!-- kemi:staff -->
+“One email for everyone” was turned on in the bell, SMS or push (`errors.channels`). That switch only exists in the Email channel: turn it off in the other channels.
+
+**What does «El documento de despacho cambió mientras se imprimía. Vuelva a intentarlo.» («The dispatch document changed while it was being printed. Try again.», 409) mean?**
+<!-- kemi:staff -->
+Two prints of the same order collided at the same instant (very rare: the order is locked while it is numbered). Print again; the number does not change.
+
+**What does «Nadie en la compañía tiene el permiso para recolectar (warehouse.pick).» («Nobody in the company has the permission to pick (warehouse.pick).») mean in the Notification log?**
+<!-- kemi:staff -->
+The notice “Sales order to dispatch (warehouse)” found nobody in the warehouse: no active person has `warehouse.pick`. Give that permission to whoever picks, or change the recipients of the rule «Almacén: orden nueva (campana)».
+
+**I reprinted the dispatch document and got the same number. Is that right?**
+<!-- kemi:staff -->
+Yes. The DSP-##### number is assigned on the first print and is only one per order; each print increases the print counter (`printCount`).
+
+**Why does the dispatch document show a lower quantity than the order?**
+<!-- kemi:staff -->
+The order has backorder. The document only carries what ships with the order: what was already dispatched plus what is still reserved. The subtotal and the sales tax are proportional.
+
+**Why does an order appear in “Ships today” and also in “Dispatched”?**
+<!-- kemi:staff -->
+It was partially dispatched today and still has something reserved: it is still to dispatch and already has a pick of the day.
+
+**Why do I not get an email of the warehouse notice?**
+<!-- kemi:staff -->
+By default the notice only goes to the bell. The rule «Almacén: orden nueva (correo al grupo)» starts off and without recipients: whoever administers notifications adds the group mailbox and activates it. It sends a single email for everyone.
+
+**Who gets the notice “Sales order to dispatch (warehouse)” in the bell?**
+<!-- kemi:staff -->
+The company's active people with the `warehouse.pick` permission (“Warehouse staff”), once per order. Each person can mute it in their bell.

@@ -57,6 +57,7 @@ public sealed class NumberExistence(TeikemDbContext db) : INumberExistence
         [NumberKinds.RentalReturn] = new(typeof(RentalReturn), nameof(RentalReturn.Number)),
         [SalesCodes.NumberKind] = new(typeof(SalesOrder), nameof(SalesOrder.Number)),
         [ReturnCodes.NumberKind] = new(typeof(SalesReturn), nameof(SalesReturn.Number)),
+        [SalesDispatchDocumentCodes.NumberKind] = new(typeof(SalesDispatchDocument), nameof(SalesDispatchDocument.Number)),   // Lote 264
         [BillingCodes.NumberKind] = new(typeof(Invoice), nameof(Invoice.InvoiceNumber)),
         [CreditCodes.NumberKind] = new(typeof(CreditNote), nameof(CreditNote.CreditNumber)),
         [RemittanceCodes.NumberKind] = new(typeof(CodRemittanceBatch), nameof(CodRemittanceBatch.Number)),

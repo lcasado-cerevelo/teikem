@@ -414,6 +414,7 @@ public static class DependencyInjection
         services.AddScoped<INotificationContentProvider, SalesChangeNoticeContent>();   // Lote 249: destinatarios SELLER, REGISTRANT y ASSIGNEE de esos avisos
         services.AddSingleton<INotificationEventProvider, SalesAuthEventProvider>();   // Lote 258: orden por autorizar (vencido) y su resolución
         services.AddScoped<INotificationContentProvider, SalesAuthNoticeContent>();   // Lote 258: autorizadores + ruta sin repetir; el vendedor que pidió
+        services.AddScoped<INotificationContentProvider, SalesDispatchNoticeContent>();   // Lote 264: aviso al almacén «Orden de venta por despachar» (personal con warehouse.pick)
         services.AddSingleton<NotificationEventCatalog>();
         services.AddScoped<INotificationPublisher, NotificationPublisher>();
         services.AddScoped<INotificationChannelSender, EmailChannelSender>();
@@ -456,6 +457,7 @@ public static class DependencyInjection
         services.AddScoped<ISalesDispatchReversal>(sp => sp.GetRequiredService<SalesOrderService>());   // Lote 62: deshacer una recolección de venta
         services.AddScoped<SalesOrderChangeService>();   // Lote 249: modificaciones de órdenes de venta (registrar, aprobar, adición, ajustes)
         services.AddScoped<SalesDeliveryService>();   // Lote 62: entrega de una orden de venta
+        services.AddScoped<SalesDispatchService>();   // Lote 264: tablero de despacho por orden y documento de despacho DSP-#####
         services.AddScoped<LinkedTenantScope>();   // Lote 227: el contexto acotado de la otra compañía (puente entre compañías)
         services.AddScoped<TenantLinkService>();   // Lote 227: enlaces entre compañías (proponer, aceptar, rechazar, terminar)
         services.AddScoped<TenantLinkBridge>();   // Lote 227: entregas por la compañía enlazada (mandar y traer de vuelta)

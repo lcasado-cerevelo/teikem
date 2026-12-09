@@ -111,6 +111,8 @@ public static class NumberDocumentCatalog
         // Ventas
         new(SalesCodes.NumberKind, "Orden de venta", "Sales order", Groups.Sales, ModuleKeys.SalesOrders, SalesCodes.NumberPattern, Never, true, true),
         new(ReturnCodes.NumberKind, "Devolución de venta", "Sales return", Groups.Sales, ModuleKeys.SalesOrders, ReturnCodes.NumberPattern, Never, true, false),
+        // Lote 264: documento de despacho de la orden de venta (DSP-#####), asignado en la primera impresión
+        new(SalesDispatchDocumentCodes.NumberKind, "Documento de despacho", "Dispatch document", Groups.Sales, ModuleKeys.SalesOrders, SalesDispatchDocumentCodes.NumberPattern, Never, true, false),
         // Facturación
         new(BillingCodes.NumberKind, "Factura", "Invoice", Groups.Billing, ModuleKeys.Billing, BillingCodes.NumberPattern, Never, true, false),
         new(CreditCodes.NumberKind, "Nota de crédito", "Credit note", Groups.Billing, ModuleKeys.Billing, CreditCodes.NumberPattern, Never, true, false),

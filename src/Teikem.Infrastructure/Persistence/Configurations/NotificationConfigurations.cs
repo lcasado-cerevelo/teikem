@@ -35,6 +35,8 @@ public sealed class NotificationRuleChannelConfiguration : IEntityTypeConfigurat
         b.Property(c => c.Channel).HasMaxLength(10).IsUnicode(false).IsRequired();
         b.Property(c => c.SubjectJson).HasMaxLength(1000);
         b.Property(c => c.BodyJson).HasMaxLength(4000);
+        // Lote 264 (sección «Lote 264» de update.sql): BIT NOT NULL DEFAULT 0
+        b.Property(c => c.SingleMessage);
         b.HasIndex(c => new { c.NotificationRuleId, c.Channel }).IsUnique().HasDatabaseName("UX_NotificationRuleChannel");
     }
 }

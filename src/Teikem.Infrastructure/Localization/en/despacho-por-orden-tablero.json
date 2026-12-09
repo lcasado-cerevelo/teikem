@@ -1,0 +1,12 @@
+{
+  "$comment": "Lote 264 — despacho por orden: tablero (SalesDispatchBoardQueryRules), documento de despacho DSP-##### (SalesDispatchDocumentRules, SalesDispatchService) y «Un solo correo para todos» de las reglas de aviso (NotificationRules.SingleMessageOnlyEmailMessage). Llave = español exacto del código; {0}, {1}… = valores.",
+  "Indique al menos una orden.": "Indicate at least one order.",
+  "Se pueden imprimir como máximo 100 documentos a la vez.": "You can print at most 100 documents at a time.",
+  "La orden {0} no está solicitada: no tiene documento de despacho.": "Order {0} is not requested: it has no dispatch document.",
+  "El documento de despacho cambió mientras se imprimía. Vuelva a intentarlo.": "The dispatch document changed while it was being printed. Try again.",
+  "La fecha inicial de «Despachados» no puede ser posterior a la final.": "The start date of «Dispatched» cannot be after the end date.",
+  "El rango de «Despachados» no puede pasar de 366 días.": "The «Dispatched» range cannot exceed 366 days.",
+  "\"Un solo correo para todos\" solo vale para el canal correo.": "\"One email for everyone\" only applies to the email channel.",
+  "Nadie en la compañía tiene el permiso para recolectar (warehouse.pick).": "Nobody in the company has the permission to pick (warehouse.pick).",
+  "grupo ({0}): {1}": "group ({0}): {1}"
+}

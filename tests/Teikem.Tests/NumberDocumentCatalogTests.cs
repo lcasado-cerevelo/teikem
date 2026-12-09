@@ -55,6 +55,7 @@ public class NumberDocumentCatalogTests
         [AccountingCodes.NumberKindPurchases] = "CMP-00007",
         [AccountingCodes.NumberKindDispatches] = "DSP-00007",
         [NumberDocumentCatalog.ClaimKind] = "RCL-00007",
+        [SalesDispatchDocumentCodes.NumberKind] = "DSP-00007",   // Lote 264: documento de despacho (mismo aspecto que la corrida de despachos; contador propio)
         // Lote 252: los números por cliente de la orden de envío (el de la factura del cliente pasa a FCL-, decisión 2)
         [NumberKinds.Order] = "ORD-00007",
         [NumberKinds.Invoice] = "FCL-00007",
@@ -109,7 +110,8 @@ public class NumberDocumentCatalogTests
     public void Client_and_consignee_wildcards_follow_the_plan_table()
     {
         string[] withClient = [AsnCodes.NumberKind, ReceiptGroupCodes.NumberKind, ExitNoticeCodes.NumberKind, NumberKinds.PackBatch, NumberKinds.Rental, NumberKinds.RentalReturn,
-            SalesCodes.NumberKind, ReturnCodes.NumberKind, BillingCodes.NumberKind, CreditCodes.NumberKind, RemittanceCodes.NumberKind, NumberDocumentCatalog.ClaimKind];
+            SalesCodes.NumberKind, ReturnCodes.NumberKind, BillingCodes.NumberKind, CreditCodes.NumberKind, RemittanceCodes.NumberKind, NumberDocumentCatalog.ClaimKind,
+            SalesDispatchDocumentCodes.NumberKind];   // Lote 264
         string[] withConsignee = [SalesCodes.NumberKind, NumberDocumentCatalog.ClaimKind, NumberKinds.Order, NumberKinds.Invoice];   // Lote 252: el envío y la factura del cliente (decisión 8)
         Assert.Equal(withClient.OrderBy(k => k), NumberDocumentCatalog.All.Where(d => d.AcceptsClient).Select(d => d.Kind).OrderBy(k => k));
         Assert.Equal(withConsignee.OrderBy(k => k), NumberDocumentCatalog.All.Where(d => d.AcceptsConsignee).Select(d => d.Kind).OrderBy(k => k));
@@ -176,10 +178,16 @@ public class NumberDocumentCatalogTests
             Assert.Contains("IF EXISTS", Lote248SqlTests.Statements(batch));
     }
 
+    /// <summary>
+    /// El CHECK vigente es el ÚLTIMO que define el archivo (las secciones publicadas no se reescriben: cada lote que agrega un tipo de contador lo vuelve a crear
+    /// al final, p. ej. DISPATCHDOC en el Lote 264); la sección del Lote 250 tiene el suyo.
+    /// </summary>
     [Fact]
     public void The_kind_check_admits_every_catalog_kind_and_the_per_client_ones()
     {
-        var check = Regex.Match(Section(), @"CK_NumberSequence_Kind CHECK \(Kind IN \(([^)]*)\)\)").Groups[1].Value;
+        var sql = File.ReadAllText(Path.Combine(DatabaseInitializer.ResolveRepoRoot(null), "Diseño", "logistica-db-update.sql")).Replace("\r\n", "\n");
+        Assert.Matches(@"CK_NumberSequence_Kind CHECK \(Kind IN \(", Section());
+        var check = Regex.Matches(sql, @"CK_NumberSequence_Kind CHECK \(Kind IN \(([^)]*)\)\)").Last().Groups[1].Value;
         var kinds = Regex.Matches(check, "'([A-Z]+)'").Select(m => m.Groups[1].Value).ToHashSet();
         foreach (var d in NumberDocumentCatalog.All) Assert.Contains(d.Kind, kinds);
         foreach (var k in new[] { NumberKinds.Order, NumberKinds.Invoice, NumberKinds.Package, WaybillCodes.NumberKind }) Assert.Contains(k, kinds);

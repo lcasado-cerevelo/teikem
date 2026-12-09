@@ -328,6 +328,11 @@ public sealed class NotificationRuleService(
                 ? NotificationRules.ChannelRequiredMessage : NotificationRules.UnknownChannelMessage(req.Channel.Trim()));
             var row = rule.Channels.First(c => c.Channel == channel);
             if (req.IsEnabled is bool on) row.IsEnabled = on;
+            if (req.SingleMessage is bool single)   // Lote 264: «Un solo correo para todos» solo en el canal correo
+            {
+                if (single && channel != NotificationChannels.Email) throw new ValidationException("channels", NotificationRules.SingleMessageOnlyEmailMessage);
+                row.SingleMessage = single;
+            }
             row.SubjectJson = Merge(row.SubjectJson, req.SubjectEs, req.SubjectEn, NotificationRules.MaxSubjectLength, NotificationRules.SubjectTooLongMessage(channel));
             row.BodyJson = Merge(row.BodyJson, req.BodyEs, req.BodyEn, NotificationRules.MaxBodyLength, NotificationRules.BodyTooLongMessage(channel));
         }
@@ -462,7 +467,7 @@ public sealed class NotificationRuleService(
                 var s = MultilingualText.Parse(c.SubjectJson);
                 var b = MultilingualText.Parse(c.BodyJson);
                 return new NotificationRuleChannelDto(c.Channel, c.IsEnabled, s.GetValueOrDefault("es"), s.GetValueOrDefault("en"), b.GetValueOrDefault("es"), b.GetValueOrDefault("en"),
-                    _senders.TryGetValue(c.Channel, out var sender) && sender.IsConfigured);
+                    _senders.TryGetValue(c.Channel, out var sender) && sender.IsConfigured) { SingleMessage = c.SingleMessage };   // Lote 264
             }).ToList(),
             r.Recipients.OrderBy(x => x.NotificationRuleRecipientId).Select(x => new NotificationRecipientDto(x.Kind, x.RoleId, x.UserId, x.Value,
                 x.Kind switch

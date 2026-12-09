@@ -31,6 +31,8 @@ public sealed class NotificationsOptions
 /// por grupo (personal o cliente × idioma) y canal; el correo lleva las variables bloque en HTML y los adjuntos (solo si el texto usó un
 /// bloque). Un destinatario del evento que no deja a nadie alcanzable anota una fila SKIPPED «(etiqueta)» con el motivo; un contenido
 /// con SkipReason (p. ej. la orden se canceló) deja SKIPPED a cada destinatario de la regla; un error del proveedor reintenta el aviso.
+/// Lote 264: un canal de correo con «Un solo correo para todos» (NotificationRuleChannel.SingleMessage) manda UN correo por grupo de personal (idioma) con
+/// todos en «Para» y anota UN renglón «grupo (n): …» (máx. 200 caracteres) en el registro; los clientes siguen recibiendo el suyo, uno por uno.
 /// Los métodos son públicos para las pruebas (xunit los llama sin esperar al ciclo del worker).
 /// </summary>
 public sealed class NotificationProcessor(IServiceScopeFactory scopes, NotificationEventCatalog catalog, ILogger<NotificationProcessor> logger)
@@ -235,6 +237,40 @@ public sealed class NotificationProcessor(IServiceScopeFactory scopes, Notificat
                     var html = isEmail ? NotificationHtml.Compose(bodyTpl, vals, blocks) : NotificationHtml.Paragraphs(text);
                     var attachments = isEmail && usesBlock && content is { Attachments.Count: > 0 } ? content.Attachments : null;
                     var link = def.LinkTemplate is null ? null : NotificationRules.Render(def.LinkTemplate, vals);
+
+                    // Lote 264: «Un solo correo para todos» — el personal de este idioma recibe UN correo con todos en «Para» y queda UN renglón en el registro.
+                    // Los clientes nunca van en el correo de grupo: su grupo sigue abajo, uno por uno.
+                    if (isEmail && channel.SingleMessage && group.Key.Audience == NotificationAudience.Staff)
+                    {
+                        var emails = group.Select(x => x.Email!.Trim()).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+                        if (emails.Count == 0) continue;
+                        var groupKey = NotificationRules.GroupLogRecipient(emails);
+                        var groupLog = await db.NotificationLogs.FirstOrDefaultAsync(l => l.NotificationOutboxId == outbox.NotificationOutboxId && l.NotificationRuleId == rule.NotificationRuleId
+                            && l.Channel == channel.Channel && l.Recipient == groupKey, ct);
+                        if (groupLog is not null && groupLog.Status is NotificationLogStatuses.Sent or NotificationLogStatuses.Skipped) continue;   // ya resuelto en un intento anterior
+                        if (groupLog is null)
+                        {
+                            groupLog = NewLog(outbox, rule, channel.Channel, groupKey);
+                            db.NotificationLogs.Add(groupLog);
+                        }
+                        SendOutcome groupOutcome;
+                        if (content?.SkipReason is { } groupSkip) groupOutcome = SendOutcome.Skipped(groupSkip);
+                        else
+                            try
+                            {
+                                groupOutcome = await sender.SendAsync(new NotificationDelivery(outbox.TenantId, tenant.Name, outbox.EventCode, outbox.NotificationOutboxId, rule.NotificationRuleId,
+                                    null, emails[0], null, subject, text, html, link, def.IsOptional, attachments, emails), ct);
+                            }
+                            catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
+                            catch (Exception ex) { groupOutcome = SendOutcome.Failed(ex.Message); }
+                        groupLog.Attempts++;
+                        groupLog.Status = groupOutcome.Status;
+                        groupLog.Error = groupOutcome.Message is { Length: > 1000 } gm ? gm[..1000] : groupOutcome.Message;
+                        groupLog.SentAtUtc = groupOutcome.Status == NotificationLogStatuses.Sent ? DateTime.UtcNow : null;
+                        await db.SaveChangesAsync(ct);
+                        if (groupOutcome.Status == NotificationLogStatuses.Failed) anyFailed = true;
+                        continue;
+                    }
 
                     foreach (var person in group)
                     {

@@ -178,6 +178,7 @@ public sealed partial class SalesOrderService
             }
         }
 
+        await EnsureWarehouseDispatchRulesAsync(ct);   // Lote 264: las reglas del aviso al almacén (campana activa, correo al grupo apagado), una vez por compañía
         for (var attempt = 1; ; attempt++)
         {
             try
@@ -220,6 +221,7 @@ public sealed partial class SalesOrderService
                     order.StatusCodeId = to.StatusCodeId;
                     order.RequestedAtUtc = requestedAt;
                     await NotifyRequestedAsync(order, ct2);
+                    await NotifyToDispatchAsync(order, ct2);   // Lote 264: el almacén se entera (campana; correo al grupo si lo encienden), una vez por orden
                     if (order.IsUrgent) await NotifyUrgentAsync(order, ct2);   // Lote 222: el almacén se entera del pedido urgente
                     if (approval is not null) await approval.OnRequestedAsync(order, ct2);   // Lote 258: la solicitud queda APPROVED en la misma transacción
                     await db.SaveGuardedAsync(SalesRules.Concurrency, ct2);

@@ -90,6 +90,8 @@ jobs:
           scripts/smoke-recibo-lotes.sh http://localhost:5000
           # Lote 263: despacho por orden, zonas con hora de corte y día de despacho (salesDispatchMode con su 400, niveles con cutoffTime y su 400, zona y día al crear y solicitar: Isla con corte 00:00 sale después, Metro hoy, recogida sin zona; filtros zoneGroupIds/zoneIds/noZone; zona forzada del cliente con su 400; cambiar el consignatario; assign-orders sin tocar el día; D-11: recolección libre 409 con la exigencia de documento). Sin correo: nunca Brevo.
           scripts/smoke-despacho-zonas.sh http://localhost:5000
+          # Lote 264: despacho por orden, tablero y documento de despacho (board: urgente primero en «Sale hoy», buscador, rango al revés 400, 403 sin pickbatches.view y sin WMS_LOTSERIAL; documents: 400 vacío y >100, 422 del borrador, DSP-##### asignado una vez y printCount; la recolectada pasa a «Despachados»; aviso SALES_ORDER_TO_DISPATCH: campana a quien recolecta, reglas administradas y 0 renglones de correo; 400 de «Un solo correo para todos» fuera del correo). Sin correo: nunca Brevo.
+          scripts/smoke-despacho-por-orden.sh http://localhost:5000
           # scripts/smoke.sh retirado del CI (decidido por Luis, 2026-10-21): sigue el modelo viejo de estatus de órdenes (DRIVER → INBOUND, etc.); los humos de arriba cubren lo reciente.
       # Recorrido Playwright del frontend (Lote F1) contra el mismo API, que sigue arriba desde el paso anterior
       # (los procesos en segundo plano viven hasta el fin del job). Vite sirve la app en :5173 (CORS permitido en appsettings).

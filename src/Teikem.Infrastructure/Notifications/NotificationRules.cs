@@ -85,6 +85,24 @@ public static partial class NotificationRules
     /// <summary>Lo que se anota como destinatario en el Registro de avisos para un destinatario del evento que no resolvió: «(etiqueta)».</summary>
     public static string ContextLogRecipient(string label) => "(" + ShortContextLabel(label) + ")";
 
+    // ---- Lote 264: «Un solo correo para todos» (NotificationRuleChannel.SingleMessage) ----
+
+    /// <summary>400 (campo channels): «Un solo correo para todos» encendido en un canal que no es el correo.</summary>
+    public const string SingleMessageOnlyEmailMessage = "\"Un solo correo para todos\" solo vale para el canal correo.";
+
+    /// <summary>Tope de caracteres del destinatario en el Registro de avisos (columna Recipient).</summary>
+    public const int MaxLogRecipientLength = 200;
+
+    /// <summary>
+    /// Registro de avisos: el renglón ÚNICO del correo de grupo, «grupo (3): ana@x.com, beto@x.com, caro@x.com», cortado a 200 caracteres con «…» al final si no
+    /// cabe. Es la clave de idempotencia del envío (un reintento con las mismas personas no repite el correo).
+    /// </summary>
+    public static string GroupLogRecipient(IReadOnlyCollection<string> emails)
+    {
+        var text = $"grupo ({emails.Count}): " + string.Join(", ", emails);
+        return text.Length <= MaxLogRecipientLength ? text : text[..(MaxLogRecipientLength - 1)] + "…";
+    }
+
     /// <summary>
     /// Igual que <see cref="Render"/> pero cada variable bloque sale como su versión de una línea (<see cref="NotificationBlock.Text"/>):
     /// el texto de la campanita, del SMS y el texto plano del correo. Un bloque que no vino sale vacío.

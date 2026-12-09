@@ -15114,7 +15114,7 @@ Se mandó un valor que no existe en «Modo de despacho» (`errors.salesDispatchM
 
 **¿Qué significa «La hora de corte debe tener el formato HH:mm (de 00:00 a 23:59).» (400)?**
 <!-- kemi:staff -->
-La hora de corte del nivel no se entendió (`errors.cutoffTime`): debe ser hora y minutos, como `11:00` o `9:30`, sin segundos y sin «a. m.». Para dejar el nivel sin corte, no escriba una hora vacía: use «Quitar hora de corte» (`clearCutoff`).
+La hora de corte del nivel no se entendió (`errors.cutoffTime`): debe ser hora y minutos, como `11:00` o `9:30`, sin segundos y sin «a. m.». Para dejar el nivel sin corte, no escriba una hora vacía: marque «Sin corte» en la ventana del nivel (Flota → Zonas de despacho → Niveles de zona → Editar; `clearCutoff`).
 
 **¿Qué significa «La zona de despacho «{código}» no existe o está inactiva.» (400) al guardar el cliente?**
 <!-- kemi:staff -->
@@ -15150,11 +15150,11 @@ El día de despacho se fija al solicitar la orden y no se mueve después. La hor
 
 **¿Por qué mi orden no tiene zona?**
 <!-- kemi:staff -->
-Es de recogida, no tiene consignatario, o ninguna zona cubre el código postal ni el pueblo del consignatario (o los cubren dos zonas a la vez). Agregue el código postal o el pueblo a la zona correcta en Flota → Zonas de despacho y use «Asignar zona». Una orden sin zona sale el día en que se solicita.
+Es de recogida, no tiene consignatario, o ninguna zona cubre el código postal ni el pueblo del consignatario (o los cubren dos zonas a la vez). Agregue el código postal o el pueblo a la zona correcta en Flota → Zonas de despacho y use «Recalcular zonas» (panel «Niveles de zona»). Una orden sin zona sale el día en que se solicita.
 
 **Le puse zona forzada al cliente y sus órdenes ya solicitadas siguen con la zona de antes.**
 <!-- kemi:staff -->
-Las órdenes solicitadas conservan su zona. Use «Asignar zona» con «todas» en Zonas de despacho: recalcula la zona de las solicitadas y despachadas en parte con la zona forzada nueva, sin cambiar su día de despacho.
+Las órdenes solicitadas conservan su zona. Use «Recalcular zonas» con «Recalcular también las que ya tienen zona (todas)» en Flota → Zonas de despacho → Niveles de zona: recalcula la zona de las solicitadas y despachadas en parte con la zona forzada nueva, sin cambiar su día de despacho.
 
 **La orden estuvo detenida por facturas vencidas varios días. ¿Desde cuándo cuenta el corte?**
 <!-- kemi:staff -->
@@ -15163,3 +15163,70 @@ Desde que se **autorizó**: al autorizarla la orden se solicita en ese momento y
 **¿El modo «por orden» cambia la zona o el día de las órdenes?**
 <!-- kemi:staff -->
 No. La zona y el día se calculan igual en los dos modos; el modo solo decide cómo trabaja el almacén (tablero y pistola, Lotes 264 y 265).
+
+**¿Qué significa «Escriba la hora de corte (HH:mm) o marque «Sin corte».»?**
+<!-- kemi:staff -->
+Lo dice la ventana del nivel (Flota → Zonas de despacho → Niveles de zona → Editar) cuando se apagó «Sin corte» y no se escribió la hora. Es de la pantalla: no llega al servidor. Escriba la hora (por ejemplo 11:00) o vuelva a marcar «Sin corte».
+
+**¿Por qué no veo los filtros «Nivel de zona» y «Zona de despacho» en Órdenes de venta?**
+<!-- kemi:staff -->
+Las listas de niveles y de zonas son de Flota: hace falta el permiso `fleet.view` (y los módulos de Catálogos y de envíos). Sin él la columna «Zona y día» se ve igual, pero esos dos filtros no aparecen. Pida el permiso a quien administra los roles.
+
+**En Recolección el botón «Recolectar (bajar de inventario)» está apagado y sale «La compañía exige despachar contra…». ¿Qué hago?**
+<!-- kemi:staff -->
+La compañía tiene encendida la exigencia de documento: la pantalla avisa con el mismo mensaje que daría el servidor (409) y no deja recolectar libre. Despache desde la orden de venta o el aviso de salida (el enlace del aviso lleva ahí), o pida que la exigencia se ponga en Libre.
+
+## Lote 264 — Despacho por orden: tablero, documento de despacho y aviso al almacén
+Capítulo [73 — Despacho por orden: tablero, documento de despacho y aviso al almacén](73-tablero-y-documento-de-despacho.md): el tablero «Sale hoy» / «Sale después» / «Despachados», el documento de despacho DSP-##### de cada orden, el aviso al almacén y «Un solo correo para todos» en las reglas de aviso.
+
+**¿Qué significa «Indique al menos una orden.» (400) al imprimir documentos de despacho?**
+<!-- kemi:staff -->
+Se pidió imprimir sin ninguna orden (`errors.orderPublicIds`). Marque al menos una orden en el tablero, o use «Imprimir todas» con un filtro que traiga órdenes.
+
+**¿Qué significa «Se pueden imprimir como máximo 100 documentos a la vez.» (400)?**
+<!-- kemi:staff -->
+Se mandaron más de 100 órdenes distintas en una sola impresión (`errors.orderPublicIds`). Filtre más el tablero (almacén, zona, buscador) o imprima en dos o más partes.
+
+**¿Qué significa «La orden {número} no está solicitada: no tiene documento de despacho.» (422)?**
+<!-- kemi:staff -->
+La orden está en borrador o cancelada: solo las solicitadas, despachadas en parte y despachadas tienen documento de despacho. Solicite la orden primero o quítela de la lista. Como se revisan todas antes de numerar, ninguna otra orden de esa impresión se numeró ni se contó.
+
+**¿Qué significa «La fecha inicial de «Despachados» no puede ser posterior a la final.» (400)?**
+<!-- kemi:staff -->
+El rango de días de «Despachados» está al revés (`errors.from`). Ponga primero el día más antiguo; sin fechas el tablero muestra lo despachado hoy.
+
+**¿Qué significa «El rango de «Despachados» no puede pasar de 366 días.» (400)?**
+<!-- kemi:staff -->
+El rango de «Despachados» es de más de un año (`errors.to`). Use un rango de un año o menos; para historiales largos use la lista de órdenes de venta o Vistas.
+
+**¿Qué significa «"Un solo correo para todos" solo vale para el canal correo.» (400)?**
+<!-- kemi:staff -->
+Se encendió «Un solo correo para todos» en la campana, el SMS o el push (`errors.channels`). Ese interruptor solo existe en el canal Correo: apáguelo en los demás canales.
+
+**¿Qué significa «El documento de despacho cambió mientras se imprimía. Vuelva a intentarlo.» (409)?**
+<!-- kemi:staff -->
+Dos impresiones de la misma orden chocaron en el mismo instante (muy raro: la orden se bloquea mientras se numera). Vuelva a imprimir; el número no cambia.
+
+**¿Qué significa «Nadie en la compañía tiene el permiso para recolectar (warehouse.pick).» en el Registro de avisos?**
+<!-- kemi:staff -->
+El aviso «Orden de venta por despachar (almacén)» no encontró a nadie del almacén: ninguna persona activa tiene `warehouse.pick`. Dé ese permiso a quien recolecta, o cambie los destinatarios de la regla «Almacén: orden nueva (campana)».
+
+**Reimprimí el documento de despacho y salió el mismo número. ¿Está bien?**
+<!-- kemi:staff -->
+Sí. El número DSP-##### se asigna en la primera impresión y es uno solo por orden; cada impresión sube el contador de impresiones (`printCount`).
+
+**¿Por qué el documento de despacho dice menos cantidad que la orden?**
+<!-- kemi:staff -->
+La orden tiene backorder. El documento lleva solo lo que sale con la orden: lo ya despachado más lo que sigue reservado. El subtotal y el IVU van en proporción.
+
+**¿Por qué una orden aparece en «Sale hoy» y también en «Despachados»?**
+<!-- kemi:staff -->
+Se despachó en parte hoy y todavía tiene algo reservado: sigue por despachar y ya tiene una recolección del día.
+
+**¿Por qué no me llega correo del aviso al almacén?**
+<!-- kemi:staff -->
+Por omisión el aviso solo va a la campana. La regla «Almacén: orden nueva (correo al grupo)» nace apagada y sin destinatarios: quien administra los avisos le pone el buzón del grupo y la activa. Manda un solo correo para todos.
+
+**¿Quién recibe el aviso «Orden de venta por despachar (almacén)» en la campana?**
+<!-- kemi:staff -->
+Las personas activas de la compañía con el permiso `warehouse.pick` («Personal del almacén»), una vez por orden. Cada persona lo puede silenciar en su campana.

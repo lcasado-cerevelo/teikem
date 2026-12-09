@@ -220,7 +220,9 @@ public static class NumberingRules
         // Lote 232: armado ARM-##### y desarmado DES-##### de kits armados (por tenant, ClientId NULL)
         or Teikem.Domain.Wms.AssembledKitCodes.AssemblyNumberKind or Teikem.Domain.Wms.AssembledKitCodes.DisassemblyNumberKind
         // Lote 250: reclamación RCL-##### con su propio contador (antes el número era el id)
-        or Teikem.Domain.Numbering.NumberDocumentCatalog.ClaimKind;
+        or Teikem.Domain.Numbering.NumberDocumentCatalog.ClaimKind
+        // Lote 264: documento de despacho de la orden de venta DSP-##### (por compañía)
+        or Teikem.Domain.Sales.SalesDispatchDocumentCodes.NumberKind;
 
     private static string Coalesce(string? pattern, string fallback) => string.IsNullOrWhiteSpace(pattern) ? fallback : pattern.Trim();
 

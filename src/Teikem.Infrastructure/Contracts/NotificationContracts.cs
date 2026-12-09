@@ -53,7 +53,11 @@ public sealed record NotificationRuleChannelDto(
     string? SubjectEn,
     string? BodyEs,
     string? BodyEn,
-    bool IsConfigured);
+    bool IsConfigured)
+{
+    /// <summary>Lote 264: «Un solo correo para todos» (solo EMAIL): un correo por grupo con todos en «Para» y un solo renglón en el registro.</summary>
+    public bool SingleMessage { get; init; }
+}
 
 /// <summary>
 /// Un destinatario: Kind ROLE (RoleId) | USER (UserId) | EMAIL | PHONE | CONTEXT (Value; CONTEXT = clave del evento, Lote 243).
@@ -76,7 +80,8 @@ public sealed record NotificationChannelRequest(
     string? SubjectEs = null,
     string? SubjectEn = null,
     string? BodyEs = null,
-    string? BodyEn = null);
+    string? BodyEn = null,
+    bool? SingleMessage = null);   // Lote 264: «Un solo correo para todos» (solo EMAIL; en otro canal, true = 400); null = sin cambio
 
 public sealed record NotificationRecipientRequest(string? Kind = null, int? RoleId = null, int? UserId = null, string? Value = null);
 

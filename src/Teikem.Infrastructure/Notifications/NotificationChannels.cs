@@ -10,6 +10,8 @@ namespace Teikem.Infrastructure.Notifications;
 /// <summary>
 /// Un aviso ya armado (texto resuelto) para UN destinatario por UN canal. Attachments (Lote 243) = adjuntos del correo (solo EMAIL y
 /// solo si el cuerpo usó una variable bloque); null = sin adjuntos.
+/// GroupEmails (Lote 264) = correo de GRUPO («Un solo correo para todos»): todos los correos en «Para» de un solo envío (Email = el primero; UserId null);
+/// null = un destinatario, como siempre.
 /// </summary>
 public sealed record NotificationDelivery(
     int TenantId,
@@ -25,7 +27,8 @@ public sealed record NotificationDelivery(
     string BodyHtml,
     string? LinkUrl,
     bool EventIsOptional,
-    IReadOnlyList<EmailAttachment>? Attachments = null);
+    IReadOnlyList<EmailAttachment>? Attachments = null,
+    IReadOnlyList<string>? GroupEmails = null);
 
 /// <summary>Resultado de un envío: SENT, SKIPPED (no corresponde o no está configurado; se explica) o FAILED (se reintenta).</summary>
 public sealed record SendOutcome(string Status, string? Message)
@@ -63,10 +66,13 @@ public sealed class EmailChannelSender(ITransactionalEmailSender email) : INotif
     public async Task<SendOutcome> SendAsync(NotificationDelivery d, CancellationToken ct)
     {
         if (!email.IsConfigured) return SendOutcome.Skipped(NotificationRules.NotConfiguredMessage(Channel));
-        if (string.IsNullOrWhiteSpace(d.Email)) return SendOutcome.Skipped("El destinatario no tiene correo.");
+        var group = d.GroupEmails is { Count: > 0 } ? EmailRecipientRules.Normalize(d.GroupEmails) : null;   // Lote 264: correo de grupo
+        if (string.IsNullOrWhiteSpace(d.Email) && group is not { Count: > 0 }) return SendOutcome.Skipped("El destinatario no tiene correo.");
         try
         {
-            await email.SendAsync(new EmailMessage(d.Email.Trim(), null, d.Subject, d.BodyHtml, d.CompanyName, d.Attachments is { Count: > 0 } ? d.Attachments : null), ct);
+            var to = group is { Count: > 0 } ? group[0] : d.Email!.Trim();
+            await email.SendAsync(new EmailMessage(to, null, d.Subject, d.BodyHtml, d.CompanyName, d.Attachments is { Count: > 0 } ? d.Attachments : null,
+                group is { Count: > 1 } ? group : null), ct);
             return SendOutcome.Sent();
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }

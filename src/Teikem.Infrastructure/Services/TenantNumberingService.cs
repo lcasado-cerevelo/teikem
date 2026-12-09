@@ -221,6 +221,7 @@ public sealed class TenantNumberingService(
         NumberKinds.RentalReturn => await db.Set<RentalReturn>().AnyAsync(x => x.Number == number, ct),
         SalesCodes.NumberKind => await db.Set<SalesOrder>().AnyAsync(x => x.Number == number, ct),
         ReturnCodes.NumberKind => await db.Set<SalesReturn>().AnyAsync(x => x.Number == number, ct),
+        SalesDispatchDocumentCodes.NumberKind => await db.Set<SalesDispatchDocument>().AnyAsync(x => x.Number == number, ct),   // Lote 264
         BillingCodes.NumberKind => await db.Set<Invoice>().AnyAsync(x => x.InvoiceNumber == number, ct),
         CreditCodes.NumberKind => await db.Set<CreditNote>().AnyAsync(x => x.CreditNumber == number, ct),
         NumberKinds.Trip => await db.Set<Trip>().AnyAsync(x => x.Code == number, ct),

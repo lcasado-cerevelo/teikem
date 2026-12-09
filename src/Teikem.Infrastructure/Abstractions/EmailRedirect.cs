@@ -55,4 +55,35 @@ public static class EmailRedirectRules
         var banner = $"<div style=\"background:#DC2626;color:#fff;padding:8px 12px;font-family:sans-serif;font-size:13px\"><strong>{label}</strong> · Ambiente de pruebas: este correo iba para <strong>{System.Net.WebUtility.HtmlEncode(who)}</strong> y se redirigió aquí; el destinatario real no lo recibió.</div>";
         return new RedirectedEmail(target, string.IsNullOrWhiteSpace(toName) ? null : toName, newSubject, banner + htmlContent, true);
     }
+
+    /// <summary>
+    /// Lote 264 — la redirección de un correo de GRUPO (lógica pura). Sin redirección, la lista tal cual. Con redirección, si TODOS los destinatarios son de un dominio
+    /// exceptuado el correo sale igual; si no, la LISTA ENTERA se desvía a un solo buzón (RedirectTo; con PlusAddressing, «+grupo»), con «[TEST → grupo (n)]» en el
+    /// asunto y la franja roja con los destinatarios originales al inicio del cuerpo. Nadie de la lista lo recibe de verdad (tampoco los exceptuados que vengan
+    /// mezclados con otros: un correo de grupo no se parte).
+    /// </summary>
+    public static RedirectedGroupEmail ApplyGroup(EmailRedirectOptions? o, IReadOnlyList<string> toEmails, string subject, string htmlContent)
+    {
+        var list = EmailRecipientRules.Normalize(toEmails);
+        if (!IsEnabled(o)) return new RedirectedGroupEmail(list, subject, htmlContent, false);
+        static string DomainOf(string e) => e.Contains('@') ? e[(e.LastIndexOf('@') + 1)..] : string.Empty;
+        var excepted = list.Count > 0 && list.All(e => o!.ExceptDomains.Any(d => !string.IsNullOrWhiteSpace(d)
+            && string.Equals(d.Trim().TrimStart('@'), DomainOf(e), StringComparison.OrdinalIgnoreCase)));
+        if (excepted) return new RedirectedGroupEmail(list, subject, htmlContent, false);
+
+        var label = string.IsNullOrWhiteSpace(o!.Label) ? "TEST" : o.Label.Trim().ToUpperInvariant();
+        var target = o.RedirectTo!.Trim();
+        if (o.PlusAddressing)
+        {
+            var at = target.LastIndexOf('@');
+            target = $"{target[..at]}+grupo{target[at..]}";
+        }
+        var who = System.Net.WebUtility.HtmlEncode(string.Join(", ", list));
+        var newSubject = $"[{label} → grupo ({list.Count})] {subject}";
+        var banner = $"<div style=\"background:#DC2626;color:#fff;padding:8px 12px;font-family:sans-serif;font-size:13px\"><strong>{label}</strong> · Ambiente de pruebas: este correo de grupo iba para <strong>{who}</strong> y se redirigió aquí; ningún destinatario real lo recibió.</div>";
+        return new RedirectedGroupEmail(new[] { target }, newSubject, banner + htmlContent, true);
+    }
 }
+
+/// <summary>Lote 264: resultado de aplicar la redirección a un correo de grupo.</summary>
+public sealed record RedirectedGroupEmail(IReadOnlyList<string> ToEmails, string Subject, string HtmlContent, bool Redirected);

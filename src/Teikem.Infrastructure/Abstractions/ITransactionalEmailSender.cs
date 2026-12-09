@@ -31,6 +31,8 @@ public interface ITransactionalEmailSender
     /// Lote 243: correo con adjuntos (p. ej. la firma de la orden de venta). La implementación por omisión llama al
     /// <see cref="SendAsync(string, string?, string, string, CancellationToken, string?)"/> de siempre y DESCARTA los adjuntos, para que
     /// las implementaciones que no los soportan (los correos falsos de las pruebas) sigan funcionando sin cambios.
+    /// Lote 264: el correo de grupo (<see cref="EmailMessage.ToEmails"/>) lo soportan Brevo y el buzón local; la implementación por omisión solo
+    /// lo manda a <see cref="EmailMessage.ToEmail"/> (nunca manda un correo por persona: eso es lo que el correo de grupo evita).
     /// </summary>
     Task SendAsync(EmailMessage message, CancellationToken ct)
         => SendAsync(message.ToEmail, message.ToName, message.Subject, message.HtmlContent, ct, message.CompanyName);
@@ -39,14 +41,33 @@ public interface ITransactionalEmailSender
 /// <summary>Lote 243: un archivo adjunto de un correo (nombre con extensión, tipo MIME y contenido).</summary>
 public sealed record EmailAttachment(string FileName, string ContentType, byte[] Content);
 
-/// <summary>Lote 243: un correo completo; <paramref name="Attachments"/> null o vacío = sin adjuntos.</summary>
+/// <summary>
+/// Lote 243: un correo completo; <paramref name="Attachments"/> null o vacío = sin adjuntos.
+/// Lote 264: <paramref name="ToEmails"/> = correo de GRUPO (todos en «Para», un solo envío); null o vacío = solo <paramref name="ToEmail"/>, como siempre.
+/// </summary>
 public sealed record EmailMessage(
     string ToEmail,
     string? ToName,
     string Subject,
     string HtmlContent,
     string? CompanyName = null,
-    IReadOnlyList<EmailAttachment>? Attachments = null);
+    IReadOnlyList<EmailAttachment>? Attachments = null,
+    IReadOnlyList<string>? ToEmails = null)
+{
+    /// <summary>true si es un correo de grupo (más de un destinatario distinto).</summary>
+    public bool IsGroup => Recipients.Count > 1;
+
+    /// <summary>Los destinatarios, sin espacios a la orilla, sin vacíos y sin repetir (sin distinguir mayúsculas): ToEmails si viene; si no, ToEmail.</summary>
+    public IReadOnlyList<string> Recipients => EmailRecipientRules.Normalize(ToEmails is { Count: > 0 } ? ToEmails : new[] { ToEmail });
+}
+
+/// <summary>Lote 264: reglas puras de los destinatarios de un correo de grupo.</summary>
+public static class EmailRecipientRules
+{
+    /// <summary>Sin espacios a la orilla, sin vacíos, sin repetir (sin distinguir mayúsculas; gana el primero) y en el orden en que vinieron.</summary>
+    public static IReadOnlyList<string> Normalize(IEnumerable<string?>? emails)
+        => (emails ?? Array.Empty<string?>()).Where(e => !string.IsNullOrWhiteSpace(e)).Select(e => e!.Trim()).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+}
 
 /// <summary>Lote 243: tope de los adjuntos de un correo (lógica pura; la prueba unitaria la cubre).</summary>
 public static class EmailAttachmentRules
@@ -111,9 +132,49 @@ public sealed class BrevoEmailSender(HttpClient http, IConfiguration config, ILo
     public Task SendAsync(string toEmail, string? toName, string subject, string htmlContent, CancellationToken ct, string? companyName = null)
         => SendCoreAsync(toEmail, toName, subject, htmlContent, companyName, null, ct);
 
-    /// <summary>Lote 243: con adjuntos. Sin adjuntos el JSON que se manda a Brevo es idéntico al de siempre.</summary>
+    /// <summary>
+    /// Lote 243: con adjuntos. Sin adjuntos el JSON que se manda a Brevo es idéntico al de siempre.
+    /// Lote 264: correo de grupo (<see cref="EmailMessage.ToEmails"/>): UN envío con todos en «to»; en TEST (Email:RedirectTo) la lista entera se desvía.
+    /// </summary>
     public Task SendAsync(EmailMessage message, CancellationToken ct)
-        => SendCoreAsync(message.ToEmail, message.ToName, message.Subject, message.HtmlContent, message.CompanyName, message.Attachments, ct);
+        => message.IsGroup
+            ? SendGroupAsync(message, ct)
+            : SendCoreAsync(message.ToEmail, message.ToName, message.Subject, message.HtmlContent, message.CompanyName, message.Attachments, ct);
+
+    /// <summary>Lote 264: el correo de grupo. Del correo solo se anota el asunto y cuántos destinatarios, nunca el contenido.</summary>
+    private async Task SendGroupAsync(EmailMessage message, CancellationToken ct)
+    {
+        var recipients = message.Recipients;
+        if (!IsConfigured)
+        {
+            logger.LogWarning("Sin Brevo configurado (Brevo__ApiKey / Brevo__FromEmail): el correo de grupo '{Subject}' para {Count} destinatarios no se envió.", message.Subject, recipients.Count);
+            return;
+        }
+        var r = EmailRedirectRules.ApplyGroup(Redirect(), recipients, message.Subject, message.HtmlContent);
+        if (r.Redirected) logger.LogInformation("Correo de grupo '{Subject}' para {Count} destinatarios redirigido a {Target} (Email:RedirectTo, ambiente de pruebas).", message.Subject, recipients.Count, string.Join(", ", r.ToEmails));
+        var (kept, omitted) = EmailAttachmentRules.Fit(message.Attachments);
+        foreach (var a in omitted)
+            logger.LogWarning("El adjunto '{FileName}' ({Bytes} bytes) del correo de grupo '{Subject}' se omitió: vacío o pasa el tope de {Max} bytes por correo.",
+                a.FileName, a.Content?.Length ?? 0, r.Subject, EmailAttachmentRules.MaxTotalBytes);
+        var sender = new { email = FromEmail, name = EmailSenderNames.Resolve(message.CompanyName, FromName) };
+        var to = r.ToEmails.Select(e => new { email = e, name = e }).ToArray();
+        var (subject, htmlContent) = (r.Subject, r.HtmlContent);
+        object payload = kept.Count == 0
+            ? new { sender, to, subject, htmlContent }
+            : new { sender, to, subject, htmlContent, attachment = kept.Select(a => new { name = a.FileName, content = Convert.ToBase64String(a.Content) }).ToArray() };
+        using var req = new HttpRequestMessage(HttpMethod.Post, "https://api.brevo.com/v3/smtp/email");
+        req.Headers.Add("api-key", ApiKey);
+        req.Headers.Add("accept", "application/json");
+        req.Content = JsonContent.Create(payload, payload.GetType());
+        using var res = await http.SendAsync(req, ct);
+        if (!res.IsSuccessStatusCode)
+        {
+            var body = await res.Content.ReadAsStringAsync(ct);
+            logger.LogError("Brevo rechazó el correo de grupo '{Subject}' ({Count} destinatarios): {Status} {Body}", subject, to.Length, (int)res.StatusCode, body.Length > 300 ? body[..300] : body);
+            throw new InvalidOperationException("No se pudo enviar el correo.");
+        }
+        logger.LogInformation("Correo de grupo '{Subject}' enviado a {Count} destinatarios por Brevo.", subject, to.Length);
+    }
 
     private async Task SendCoreAsync(string toEmail, string? toName, string subject, string htmlContent, string? companyName, IReadOnlyList<EmailAttachment>? attachments, CancellationToken ct)
     {

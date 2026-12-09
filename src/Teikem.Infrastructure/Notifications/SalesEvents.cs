@@ -16,8 +16,54 @@ public static class SalesEventCodes
     public const string OrderUrgent = "SALES_ORDER_URGENT";
     /// <summary>Lote 225: el aviso del día «Facturas por pasar a QuickBooks: N» (lo publica el trabajo SALES_QUICKBOOKS_PENDING, uno al día y solo si hay algo).</summary>
     public const string QuickBooksPending = "SALES_QUICKBOOKS_PENDING";
+    /// <summary>Lote 264: una orden se solicitó (o se autorizó) y el almacén ya la puede despachar: aviso al almacén con zona, nivel, día de salida y total.</summary>
+    public const string OrderToDispatch = "SALES_ORDER_TO_DISPATCH";
 
-    public static readonly string[] All = { OrderRequested, OrderShipped, OrderCancelled, CreditOverrideNeeded, BackorderAvailable, ClientPendingApproval, OrderUrgent, QuickBooksPending };
+    public static readonly string[] All = { OrderRequested, OrderShipped, OrderCancelled, CreditOverrideNeeded, BackorderAvailable, ClientPendingApproval, OrderUrgent, QuickBooksPending, OrderToDispatch };
+}
+
+/// <summary>Lote 264 — destinatario del evento (Kind CONTEXT) del aviso «Orden de venta por despachar (almacén)».</summary>
+public static class SalesDispatchContextRecipients
+{
+    /// <summary>«Personal del almacén»: las personas activas de la compañía (usuario activo y membresía ACTIVE) con el permiso warehouse.pick (por rol o directo).</summary>
+    public const string WarehouseStaff = "WAREHOUSE_STAFF";
+}
+
+/// <summary>
+/// Lote 264 — el aviso al almacén: la clave de sus reglas administradas (NotificationRule.ScopeKey), sus nombres y los textos de sus variables en español o inglés
+/// (reglas puras: los usan el publicador, el proveedor de contenido y las pruebas).
+/// </summary>
+public static class SalesDispatchNotice
+{
+    /// <summary>ScopeKey de las dos reglas que crea Teikem (campana activa y correo al grupo apagado) y del aviso.</summary>
+    public const string ScopeKey = "sales:to-dispatch";
+    public const string BellRuleName = "Almacén: orden nueva (campana)";
+    public const string GroupEmailRuleName = "Almacén: orden nueva (correo al grupo)";
+    /// <summary>Clave de no repetición: una vez por orden.</summary>
+    public static string DedupKey(Guid orderPublicId) => $"WH-{orderPublicId:N}";
+    public const string LinkTemplate = "/sales-orders?order={orderPublicId}";
+
+    private static bool En(string? lang) => string.Equals(lang?.Trim(), "en", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>{zone}: «PONCE · Ponce»; sin zona «Sin zona»; recogida «Recoge (no sale camión)».</summary>
+    public static string Zone(string? code, string? name, bool isPickup, string? lang)
+    {
+        if (isPickup) return En(lang) ? "Pickup (no truck)" : "Recoge (no sale camión)";
+        if (string.IsNullOrWhiteSpace(code)) return En(lang) ? "No zone" : "Sin zona";
+        return string.IsNullOrWhiteSpace(name) || string.Equals(name.Trim(), code.Trim(), StringComparison.Ordinal) ? code.Trim() : $"{code.Trim()} · {name.Trim()}";
+    }
+
+    /// <summary>{zoneGroup}: el código del nivel (Isla/Metro…) o «—».</summary>
+    public static string ZoneGroup(string? code) => string.IsNullOrWhiteSpace(code) ? "—" : code.Trim();
+
+    /// <summary>{dispatchDay}: «Sale hoy» si su día ya llegó (o no tiene); si no, «Sale el {fecha}».</summary>
+    public static string DispatchDay(DateOnly? dispatchDate, DateOnly today, string formattedDate, string? lang)
+        => Teikem.Domain.Sales.DispatchDayRules.Classify(dispatchDate, today) == Teikem.Domain.Sales.SalesDispatchDays.Today
+            ? (En(lang) ? "Ships today" : "Sale hoy")
+            : (En(lang) ? $"Ships on {formattedDate}" : $"Sale el {formattedDate}");
+
+    /// <summary>{urgent}: «URGENTE» / «URGENT» o vacío.</summary>
+    public static string Urgent(bool isUrgent, string? lang) => isUrgent ? (En(lang) ? "URGENT" : "URGENTE") : string.Empty;
 }
 
 /// <summary>Lote 243 — claves de los destinatarios del evento (Kind CONTEXT) de la orden de venta solicitada.</summary>
@@ -130,6 +176,27 @@ public sealed class SalesEventProvider : INotificationEventProvider
             "Pedido urgente {orderNumber} de {client}", "Urgent order {orderNumber} for {client}",
             "{seller} solicitó el pedido URGENTE {orderNumber} de {client} para {warehouse}. {note}",
             "{seller} requested the URGENT order {orderNumber} for {client} for {warehouse}. {note}"),
+        // Lote 264 (despacho por orden): el aviso al almacén. Lo publica la solicitud (y la autorización) UNA vez por orden (WH-{guid}); el destinatario del evento es
+        // «Personal del almacén» (warehouse.pick). Teikem crea solas dos reglas con ScopeKey propio: la campana (activa) y el correo al grupo (apagada, sin destinatarios).
+        new NotificationEventDef(
+            SalesEventCodes.OrderToDispatch, ModuleKeys.SalesOrders, "Orden de venta por despachar (almacén)", "Sales order to dispatch (warehouse)",
+            Base(
+                new NotificationVariable("zone", "Zona de despacho", "Dispatch zone", "PONCE · Ponce"),
+                new NotificationVariable("zoneGroup", "Nivel de la zona", "Zone level", "ISLA"),
+                new NotificationVariable("dispatchDay", "Día de salida", "Ship day", "Sale hoy"),
+                new NotificationVariable("total", "Total", "Total", "$123.45"),
+                new NotificationVariable("urgent", "Urgente (URGENTE o vacío)", "Urgent (URGENT or empty)", "URGENTE"),
+                new NotificationVariable("orderLink", "Enlace a la orden", "Link to the order", "https://teikem.example/sales-orders?order=0f8fad5bd9cb469fa16570867728950e"),
+                new NotificationVariable("orderPublicId", "Identificador de la orden", "Order identifier", "0f8fad5bd9cb469fa16570867728950e")),
+            IsOptional: true, LinkTemplate: SalesDispatchNotice.LinkTemplate,
+            "Orden {orderNumber} por despachar: {client}", "Order {orderNumber} to dispatch: {client}",
+            "La orden {orderNumber} de {client} está lista para despachar desde {warehouse}. Zona: {zone} ({zoneGroup}). {dispatchDay}. Total: {total}. {urgent}",
+            "Order {orderNumber} for {client} is ready to dispatch from {warehouse}. Zone: {zone} ({zoneGroup}). {dispatchDay}. Total: {total}. {urgent}",
+            ContextRecipients: new[]
+            {
+                new NotificationContextRecipientDef(SalesDispatchContextRecipients.WarehouseStaff, "Personal del almacén (quienes pueden recolectar)",
+                    "Warehouse staff (who can pick)", IsDefault: true),
+            }),
         // Lote 225 (pedido de vendedores): el aviso de la mañana de QuickBooks
         new NotificationEventDef(
             SalesEventCodes.QuickBooksPending, ModuleKeys.SalesOrders, "Facturas por pasar a QuickBooks", "Invoices to pass to QuickBooks",

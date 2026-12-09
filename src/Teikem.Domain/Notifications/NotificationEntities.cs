@@ -83,6 +83,11 @@ public class NotificationRuleChannel : ITenantScoped
     public bool IsEnabled { get; set; }
     public string? SubjectJson { get; set; }
     public string? BodyJson { get; set; }
+    /// <summary>
+    /// Lote 264: «Un solo correo para todos» (solo el canal EMAIL): en vez de un correo por persona, UN correo por grupo (personal × idioma) con todos en «Para»
+    /// y un solo renglón en el Registro de avisos. Los clientes nunca van en el correo de grupo (siguen con el suyo). false = un correo por persona, como siempre.
+    /// </summary>
+    public bool SingleMessage { get; set; }
 }
 
 /// <summary>Destinatario de una regla: un rol, un usuario, un correo suelto o un teléfono suelto (guardado, sin uso hasta que haya SMS).</summary>
