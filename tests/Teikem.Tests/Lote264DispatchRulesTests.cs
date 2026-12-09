@@ -153,7 +153,7 @@ public sealed class Lote264DispatchRulesTests
         Assert.Equal("Ships today", content.Sample(SalesEventCodes.OrderToDispatch, NotificationAudience.Staff, "en").Values["dispatchDay"]);
         Assert.Equal(string.Empty, content.OrderLink(Guid.NewGuid()));   // sin Notifications:WebBaseUrl no hay enlace
         var withBase = new SalesDispatchNoticeContent(null!, new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["Notifications:WebBaseUrl"] = "https://teikem.example/" }).Build());
-        Assert.Equal("https://teikem.example/sales-orders?order=0f8fad5bd9cb469fa16570867728950e", withBase.OrderLink(Guid.Parse("0f8fad5b-d9cb-469f-a165-70867728950e")));
+        Assert.Equal("https://teikem.example/warehouse/pick-batches?order=0f8fad5bd9cb469fa16570867728950e", withBase.OrderLink(Guid.Parse("0f8fad5b-d9cb-469f-a165-70867728950e")));
         Assert.Equal(new[] { SalesEventCodes.OrderToDispatch }, content.EventCodes);
     }
 

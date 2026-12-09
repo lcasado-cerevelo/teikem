@@ -41,7 +41,7 @@ public static class SalesDispatchNotice
     public const string GroupEmailRuleName = "Almacén: orden nueva (correo al grupo)";
     /// <summary>Clave de no repetición: una vez por orden.</summary>
     public static string DedupKey(Guid orderPublicId) => $"WH-{orderPublicId:N}";
-    public const string LinkTemplate = "/sales-orders?order={orderPublicId}";
+    public const string LinkTemplate = "/warehouse/pick-batches?order={orderPublicId}";
 
     private static bool En(string? lang) => string.Equals(lang?.Trim(), "en", StringComparison.OrdinalIgnoreCase);
 
