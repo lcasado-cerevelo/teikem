@@ -23,7 +23,7 @@ import { useStyles, useTheme } from '@hooks/ThemeContext';
 import type { Colors } from '@constants/theme';
 import { authenticate, isBiometricAvailable } from '@services/auth/biometricAuth';
 import {
-  checkAvailability, createDraft, fetchClientForOrder, fetchClientReceivable, fetchLookups, fetchMfaEnabled, fetchSalesOrder, fetchSalesStock, removeSignature,
+  checkAvailability, createDraft, fetchCatalog, fetchClientForOrder, fetchClientReceivable, fetchLookups, fetchMfaEnabled, fetchSalesOrder, fetchSalesStock, removeSignature,
   requestAuthorization, submitOrder, updateDraft, uploadSignature, type ClientForOrder, type SalesAvailability, type SalesOrder,
 } from '@services/salesApi';
 import {
@@ -33,6 +33,9 @@ import {
 } from '@utils/salesOrderRules';
 import { doneOverdueNote, overdueBlockedAction, overdueBlockFrom, overdueChip, OVERDUE_OVERRIDE_PERMISSION, type OverdueBlock } from '@utils/overdueRules';
 import { authBlockExtras, authRequestBody, blockedOffer, orderAuthView, promiseKey, type AuthBlockExtras, type AuthView } from '@utils/authRequestRules';
+import {
+  fixedChoice, keptChoice, noteAfterPick, paymentNoteError, paymentProblem, paymentView, withOption, withPaymentNote, type OptionView, type PaymentNoteError, type PaymentProblem,
+} from '@utils/paymentOptionsRules';
 
 // Lote 226 (P4 del pedido de vendedores) — NUEVO PEDIDO en la app del personal (sales.create): los mismos cuatro pasos del pedido guiado de la web (Cliente →
 // Productos → Entrega → Autorización) con su barra de progreso. «Siguiente» guarda el BORRADOR de la orden de venta en el servidor con el paso (POST la primera
@@ -46,8 +49,11 @@ import { authBlockExtras, authRequestBody, blockedOffer, orderAuthView, promiseK
 // Lote 258: sin el permiso, el mismo aviso ofrece «Pedir autorización» (nota opcional) → POST request-authorization y vuelve a «Mis pedidos» con «Solicitud
 // enviada; le avisaremos cuando la autoricen». Si la orden ya tiene una solicitud pendiente, lo dice. Un borrador pendiente no se retoma aquí (no se edita); uno
 // rechazado o vencido se retoma con el motivo o «Venció» arriba de los pasos.
+// Lote 260: la forma de pago sale del catálogo del cliente (GET sales-orders/catalog: el mismo que usa Productos): sin sales.payment.loosen solo las iguales o más
+// estrictas que la del perfil; con el permiso todas y, si se escoge una más flexible, el «Motivo» obligatorio que viaja en paymentChangeNote. El 403 (falta el
+// permiso, con su explicación) y el 400 (falta el motivo) se muestran tal cual y regresan al paso Cliente.
 
-type StepErr = WizardErrorKey | 'requiredDate';
+type StepErr = WizardErrorKey | 'requiredDate' | PaymentNoteError;
 type PasswordReason = 'NO_BIOMETRIC' | 'BIOMETRIC_FAILED' | 'EXPIRED';
 
 export default function NewSalesOrder() {
@@ -82,6 +88,9 @@ export default function NewSalesOrder() {
   const [overdue, setOverdue] = useState<{ block: OverdueBlock; extras: AuthBlockExtras | null; authorized: boolean; error: string | null } | null>(null);
   // Lote 258: el borrador retomado fue rechazado o venció (se muestra el motivo o «Venció» hasta que se envíe o se empiece otro)
   const [resumedAuth, setResumedAuth] = useState<AuthView | null>(null);
+  // Lote 260: el motivo de una forma de pago más flexible (solo con sales.payment.loosen) y el último error del servidor sobre la forma de pago
+  const [payNote, setPayNote] = useState('');
+  const [payErr, setPayErr] = useState<PaymentProblem | null>(null);
   const auth = useRef<SubmitAuth | null>(null);
   // Lote 257: lo que ya se decidió en ESTE envío (se conserva al repetirlo desde cualquier hoja); se limpia al empezar a enviar otra vez
   const overrideOverdue = useRef(false);
@@ -107,6 +116,15 @@ export default function NewSalesOrder() {
     enabled: !!tenantId && !!state.clientPublicId,
     staleTime: 60_000,
   });
+  // Lote 260: las formas de pago del cliente (lista corta, completa y si puede aflojar) vienen en el catálogo del pedido (misma consulta que Productos)
+  const catalog = useQuery({
+    queryKey: ['sales-catalog', tenantId, state.clientPublicId ?? ''],
+    queryFn: () => fetchCatalog(tenantId, state.clientPublicId!),
+    enabled: !!tenantId && !!state.clientPublicId,
+    staleTime: 60_000,
+  });
+  const kept = keptChoice(saved, state.clientPublicId);
+  const payView = paymentView(catalog.data, { method: state.paymentMethod, term: state.paymentTerm }, kept);
   const companyPerms = company?.permissions ?? [];
   const overdueView = state.clientPublicId ? overdueChip(receivable.data, companyPerms.includes(OVERDUE_OVERRIDE_PERMISSION)) : null;
 
@@ -147,6 +165,10 @@ export default function NewSalesOrder() {
     setState((s) => (s.clientPublicId === prefillFor ? withClientPayment(s, term) : s));
   }
 
+  // Lote 260: sin el permiso y con una sola forma posible, esa es la del pedido (de solo lectura)
+  const fixed = state.clientPublicId && !prefillFor ? fixedChoice(payView, { method: state.paymentMethod, term: state.paymentTerm }) : null;
+  if (fixed) setState((s) => withOption(s, fixed));
+
   // al cambiar de paso, la vista vuelve arriba
   useEffect(() => {
     scrollRef.current?.scrollTo({ y: 0, animated: false });
@@ -154,7 +176,15 @@ export default function NewSalesOrder() {
 
   const problem = (e: unknown) => {
     const api = toApiError(e);
-    return api.network ? t('SALES_ORDER.NO_SIGNAL') : errorMessage(api) ?? t('SALES_ORDER.ERROR');
+    if (api.network) return t('SALES_ORDER.NO_SIGNAL');
+    // Lote 260: 403 (falta sales.payment.loosen, con la explicación) o 400 del motivo: tal cual, y de vuelta al paso Cliente donde se corrige
+    const pay = paymentProblem(api);
+    if (pay) {
+      setPayErr(pay);
+      setStep('CLIENT');
+      return pay.message;
+    }
+    return errorMessage(api) ?? t('SALES_ORDER.ERROR');
   };
 
   const change = (next: (s: WizardState) => WizardState) => {
@@ -164,6 +194,8 @@ export default function NewSalesOrder() {
 
   const pickClient = (publicId: string | null, label: string) => {
     setStepErr(null);
+    setPayNote('');
+    setPayErr(null);
     setState((s) => withClient(s, publicId, label));
     setPrefillFor(publicId);
   };
@@ -171,17 +203,29 @@ export default function NewSalesOrder() {
   /** Guarda el borrador con lo que exige `which` y deja los precios y el número que devolvió el servidor. */
   const save = async (which: WizardStep, s: WizardState): Promise<SalesOrder> => {
     // con varios almacenes viaja el que se ve escogido (el principal por omisión)
-    const body = stepRequest(which, needsWarehouse && !s.warehousePublicId ? { ...s, warehousePublicId: warehouseId } : s);
+    const base = stepRequest(which, needsWarehouse && !s.warehousePublicId ? { ...s, warehousePublicId: warehouseId } : s);
+    // Lote 260: el motivo viaja solo si se escoge AHORA una forma más flexible (con el permiso)
+    const body = withPaymentNote(base, paymentView(catalog.data, { method: s.paymentMethod, term: s.paymentTerm }, keptChoice(saved, s.clientPublicId)), payNote);
     const dto = s.orderPublicId ? await updateDraft(tenantId, s.orderPublicId, body) : await createDraft(tenantId, body);
     setSaved(dto);
     setState((cur) => ({ ...cur, orderPublicId: dto.publicId ?? cur.orderPublicId, number: dto.number ?? cur.number, cart: withServerPrices(cur.cart, dto.lines) }));
+    setPayErr(null);
     void qc.invalidateQueries({ queryKey: ['my-sales-orders'] });
     return dto;
   };
 
+  /** Lote 260: escoger otra forma de pago; si la nueva ya no pide motivo (volvió a una permitida), el motivo se limpia. */
+  const pickPayment = (o: OptionView) => {
+    const next = withOption(state, o);
+    setPayNote((n) => noteAfterPick(n, paymentView(catalog.data, { method: next.paymentMethod, term: next.paymentTerm }, kept)));
+    setPayErr(null);
+    change(() => next);
+  };
+
   const goNext = async () => {
     setServerErr(null);
-    const err = stepError(step, state, ctx) ?? (step === 'DELIVERY' && !requiredDateValid(state.requiredDate) ? 'requiredDate' : null);
+    const err = stepError(step, state, ctx) ?? (step === 'DELIVERY' && !requiredDateValid(state.requiredDate) ? 'requiredDate' : null)
+      ?? (step === 'CLIENT' ? paymentNoteError(payView, payNote) : null);
     if (err) return setStepErr(err);
     let s = state;
     // a la entrega se llega con la dirección física del cliente ya escogida (se puede cambiar)
@@ -339,6 +383,12 @@ export default function NewSalesOrder() {
   const startSubmit = async () => {
     setServerErr(null);
     overrideOverdue.current = false;
+    const noteBad = paymentNoteError(payView, payNote);
+    if (noteBad) {
+      setStep('CLIENT');
+      setStepErr(noteBad);
+      return;
+    }
     const bad = firstInvalidStep(state, ctx);
     if (bad) {
       setStep(bad.step);
@@ -380,6 +430,8 @@ export default function NewSalesOrder() {
     setShortage(null);
     setOverdue(null);
     setResumedAuth(null);
+    setPayNote('');
+    setPayErr(null);
     overrideOverdue.current = false;
     setStep('CLIENT');
   };
@@ -463,8 +515,19 @@ export default function NewSalesOrder() {
               methods={methods.data ?? []}
               terms={terms.data ?? []}
               overdue={overdueView}
+              payment={state.clientPublicId ? {
+                view: payView,
+                loading: catalog.isPending && catalog.fetchStatus !== 'idle',
+                note: payNote,
+                onNote: (v) => { setStepErr(null); setPayErr(null); setPayNote(v); },
+                onPick: pickPayment,
+                noteError: stepErr === 'paymentNoteRequired' || stepErr === 'paymentNoteMax' ? t(`SALES_ORDER.ERRORS.${stepErr}`) : payErr?.kind === 'note' ? payErr.message : null,
+                keptNote: saved?.terms?.paymentChangeNote ?? null,
+              } : null}
               onClientCreated={(c: ClientForOrder) => {
                 setStepErr(null);
+                setPayNote('');
+                setPayErr(null);
                 qc.setQueryData(['sales-client', tenantId, c.publicId], c);
                 setState((s) => withClientPayment(withClient(s, c.publicId, `${c.code} · ${c.name}`), c.paymentTerm));
               }}

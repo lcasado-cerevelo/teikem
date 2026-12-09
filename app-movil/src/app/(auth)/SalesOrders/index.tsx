@@ -18,6 +18,7 @@ import type { Colors } from '@constants/theme';
 import { fetchSalesOrder, listMyAuthRequests, listSalesOrders, withdrawAuthorization, type SalesAuthRequestItem, type SalesOrderRow } from '@services/salesApi';
 import { MY_ORDER_STATUSES, errorMessage, money, myOrders, orderBadges, orderSummary, toApiError, type MyOrderStatus } from '@utils/salesOrderRules';
 import { latestByOrder, orderAuthView, rowOpens } from '@utils/authRequestRules';
+import { loosenedChip } from '@utils/paymentOptionsRules';
 
 // Lote 226 (P4 del pedido de vendedores) — PEDIDOS en la app del personal (Home → Pedidos, con sales.create): «Mis pedidos» (los que capturé yo, por estatus y
 // con buscador por número, cliente o producto) y «Nuevo pedido». Un borrador se abre en el pedido donde se quedó; lo demás se mira en una hoja (líneas y totales).
@@ -25,6 +26,7 @@ import { latestByOrder, orderAuthView, rowOpens } from '@utils/authRequestRules'
 // Lote 258: chip «Pendiente de autorización · Vence en N h» (la orden pendiente abre su detalle, no el pedido: no se edita; ahí se retira la solicitud), y en los
 // borradores rechazados o vencidos el motivo o «Venció» (se siguen en el pedido). La caducidad y el motivo salen de GET /sales-orders/authorizations?mine=true.
 // Al volver de «Pedir autorización» (params.requested = número) se ve «Solicitud enviada; le avisaremos cuando la autoricen».
+// Lote 260: chip ámbar «Forma de pago más flexible» en la lista (paymentLoosened) y en el detalle, con el motivo (terms.paymentChangeNote).
 export default function SalesOrders() {
   const { t } = useTranslation();
   const { colors } = useTheme();
@@ -136,12 +138,14 @@ export default function SalesOrders() {
         renderItem={({ item }) => {
           const authView = orderAuthView(item, now, authByOrder.get(item.publicId));
           const opens = rowOpens(item);
+          const loosened = loosenedChip(item);
+          const badges = orderBadges(item);
           return (
           <Pressable
             style={[styles.row, authView?.status === 'PENDING' ? { borderColor: colors.warning } : null]}
             onPress={() => open(item)}
             accessibilityRole="button"
-            accessibilityLabel={[item.number, item.clientName ?? '', item.statusLabel ?? item.status, money(item.total), authView ? authChipText(t, authView) : ''].filter(Boolean).join(', ')}
+            accessibilityLabel={[item.number, item.clientName ?? '', item.statusLabel ?? item.status, money(item.total), loosened ? t('SALES_ORDER.BADGE.LOOSENED') : '', authView ? authChipText(t, authView) : ''].filter(Boolean).join(', ')}
             testID={`sales-row-${item.number}`}
           >
             <View style={styles.rowTop}>
@@ -150,9 +154,10 @@ export default function SalesOrders() {
             </View>
             <Text style={styles.client}>{item.clientName ?? ''}</Text>
             <Text style={styles.sub}>{[item.requestedDate ?? '', t('SALES_ORDER.LINES', { n: item.lineCount ?? 0 }), money(item.total)].filter(Boolean).join(' · ')}</Text>
-            {orderBadges(item).length > 0 ? (
+            {badges.length > 0 || loosened ? (
               <View style={styles.badges}>
-                {orderBadges(item).map((b) => <Badge key={b} tone={b === 'URGENT' || b === 'AWAITING' ? 'warn' : 'info'} label={t(`SALES_ORDER.BADGE.${b}`)} />)}
+                {badges.map((b) => <Badge key={b} tone={b === 'URGENT' || b === 'AWAITING' ? 'warn' : 'info'} label={t(`SALES_ORDER.BADGE.${b}`)} />)}
+                {loosened ? <Badge tone="caution" label={t('SALES_ORDER.BADGE.LOOSENED')} testID={`loosened-chip-${item.number}`} /> : null}
               </View>
             ) : null}
             {authView ? <AuthChip view={authView} /> : null}
@@ -225,6 +230,7 @@ function OrderSheet({ tenantId, publicId, authReq, onClose, onEdit }: {
     }
   };
   const canEdit = !!o && (o.status ?? '').toUpperCase() === 'DRAFT' && !o.awaitingAuthorization;
+  const loosened = loosenedChip(o);
   return (
     <Modal visible animationType="slide" onRequestClose={onClose}>
       <SafeAreaView style={styles.container}>
@@ -241,8 +247,14 @@ function OrderSheet({ tenantId, publicId, authReq, onClose, onEdit }: {
                 {o.terms?.awaitingClientApproval ? <Badge tone="warn" label={t('SALES_ORDER.BADGE.AWAITING')} /> : null}
                 {o.terms?.isConsignment ? <Badge label={t('SALES_ORDER.BADGE.CONSIGNMENT')} /> : null}
                 {(o.terms?.deliveryMode ?? '').toUpperCase() === 'PICKUP' ? <Badge label={t('SALES_ORDER.BADGE.PICKUP')} /> : null}
+                {loosened ? <Badge tone="caution" label={t('SALES_ORDER.BADGE.LOOSENED')} testID="loosened-chip-detail" /> : null}
               </View>
               {o.terms?.paymentMethodLabel ? <SumRow label={t('SALES_ORDER.CLIENT.PAYMENT')} value={[o.terms.paymentMethodLabel, o.terms.paymentTermLabel].filter(Boolean).join(' · ')} /> : null}
+              {loosened?.note ? (
+                <View style={[styles.loosenedBox, { borderColor: colors.warning }]} testID="loosened-note">
+                  <Text style={styles.loosenedNote}>{t('SALES_ORDER.PAYMENT_OPTIONS.CHIP_NOTE', { note: loosened.note })}</Text>
+                </View>
+              ) : null}
               {o.consigneeName ? <SumRow label={t('SALES_ORDER.DELIVERY.WHERE')} value={o.consigneeName} /> : null}
               {(o.lines ?? []).map((l) => (
                 <View key={l.id ?? l.lineNo} style={styles.line}>
@@ -299,6 +311,8 @@ const createStyles = (colors: Colors) => StyleSheet.create({
   sheetFoot: { padding: 16, gap: 10, borderTopWidth: 1, borderTopColor: colors.gray },
   authNote: { fontSize: 13, color: colors.text },
   okText: { fontSize: 14, fontWeight: '700', color: colors.primary },
+  loosenedBox: { borderWidth: 1, borderRadius: 10, padding: 10, backgroundColor: colors.backgroundSecondary },
+  loosenedNote: { fontSize: 13, color: colors.text },
   sent: { borderWidth: 1, borderColor: colors.primary, borderRadius: 12, padding: 12, gap: 8, backgroundColor: colors.backgroundSecondary },
   sentHead: { flexDirection: 'row', alignItems: 'flex-start', gap: 8 },
   sentTitle: { fontSize: 15, fontWeight: '700', color: colors.text, flex: 1, minWidth: 0 },

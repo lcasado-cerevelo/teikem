@@ -1,6 +1,7 @@
 import { Platform } from 'react-native';
 import { api } from '@config/axios';
 import type { StockInput } from '@utils/salesStockRules';
+import type { PaymentCatalog } from '@utils/paymentOptionsRules';
 
 // Lote 226 (P4) — el PEDIDO desde el teléfono del vendedor: los mismos endpoints del pedido guiado de la web (Lotes 221-223). Cada llamada lleva la compañía
 // (`tenantId`: decide con qué token se firma) y `silentForbidden`: un 403 lo muestra la pantalla (sin el aviso general que corta el trabajo).
@@ -32,7 +33,8 @@ export interface SalesCatalogBrand {
   products: SalesCatalogItem[];
 }
 
-export interface SalesCatalog {
+/** Lote 260: con cliente, también las formas de pago (lista corta, completa, la del perfil y si quien pregunta puede aflojar; ver paymentOptionsRules.ts). */
+export interface SalesCatalog extends PaymentCatalog {
   clientPublicId?: string | null;
   date?: string;
   brands: SalesCatalogBrand[];
@@ -49,6 +51,9 @@ export interface SalesOrderTerms {
   paymentTerm?: string | null;
   paymentTermLabel?: string | null;
   paymentChanged?: boolean;
+  /** Lote 260: la forma de pago se aflojó (más flexible que la del cliente) con sales.payment.loosen; el motivo en paymentChangeNote. */
+  paymentLoosened?: boolean;
+  paymentChangeNote?: string | null;
   shippingCharge?: number;
   shippingTaxAmount?: number;
   shippingReason?: string | null;
@@ -187,6 +192,8 @@ export interface SalesOrderRow {
   awaitingClientApproval?: boolean;
   isConsignment?: boolean;
   paymentChanged?: boolean;
+  /** Lote 260: chip «Forma de pago más flexible» (el motivo solo viene en el detalle). */
+  paymentLoosened?: boolean;
   deliveryMode?: string | null;
   /** Lote 258: chip «Pendiente de autorización». */
   awaitingAuthorization?: boolean;

@@ -33,21 +33,34 @@ export function SwitchRow({ label, help, value, onChange, disabled }: { label: s
 }
 
 /** Una opción de una lista corta (entrega o recogido, a dónde, forma de pago): tarjeta con su marca de escogida. */
-export function Choice({ label, help, selected, onPress, disabled }: { label: string; help?: string | null; selected: boolean; onPress: () => void; disabled?: boolean }) {
+export function Choice({ label, help, selected, onPress, disabled, badge, badgeText, testID }: {
+  label: string;
+  help?: string | null;
+  selected: boolean;
+  onPress: () => void;
+  disabled?: boolean;
+  /** Lote 260: un distintivo debajo de la etiqueta (p. ej. «Más flexible»); `badgeText` es lo que lee el lector de pantalla. */
+  badge?: ReactNode;
+  badgeText?: string | null;
+  testID?: string;
+}) {
   const styles = useStyles(createStyles);
   const { colors } = useTheme();
   return (
     <Pressable
+      testID={testID}
       style={[styles.choice, selected && { borderColor: colors.primary, borderWidth: 2 }, disabled && styles.disabled]}
       onPress={onPress}
       disabled={disabled}
       accessibilityRole="radio"
       accessibilityState={{ selected, disabled }}
-      accessibilityLabel={help ? `${label}. ${help}` : label}
+      aria-checked={selected}
+      accessibilityLabel={[label, badgeText, help].filter(Boolean).join('. ')}
     >
       <View style={[styles.dot, { borderColor: selected ? colors.primary : colors.muted }]}>{selected ? <View style={[styles.dotIn, { backgroundColor: colors.primary }]} /> : null}</View>
-      <View style={styles.flex}>
+      <View style={[styles.flex, badge ? styles.choiceBody : null]}>
         <Text style={styles.choiceLabel}>{label}</Text>
+        {badge ?? null}
         {help ? <Text style={styles.help}>{help}</Text> : null}
       </View>
     </Pressable>
@@ -85,12 +98,13 @@ export function Button({ label, onPress, kind = 'primary', busy, disabled, flex,
   );
 }
 
-export function Badge({ label, tone = 'info' }: { label: string; tone?: 'info' | 'warn' }) {
+/** Distintivo: info (primario), warn (rojo) o caution (ámbar, Lote 260: «Más flexible»). */
+export function Badge({ label, tone = 'info', testID }: { label: string; tone?: 'info' | 'warn' | 'caution'; testID?: string }) {
   const styles = useStyles(createStyles);
   const { colors } = useTheme();
-  const color = tone === 'warn' ? colors.danger : colors.primary;
+  const color = tone === 'warn' ? colors.danger : tone === 'caution' ? colors.warning : colors.primary;
   return (
-    <View style={[styles.badge, { borderColor: color }]}>
+    <View style={[styles.badge, { borderColor: color }]} testID={testID}>
       <Text style={[styles.badgeText, { color }]} numberOfLines={1}>{label}</Text>
     </View>
   );
@@ -139,6 +153,7 @@ export const createStyles = (colors: Colors) => StyleSheet.create({
   switchLabel: { fontSize: 15, color: colors.text, fontWeight: '600' },
   choice: { flexDirection: 'row', alignItems: 'center', gap: 12, borderWidth: 1, borderColor: colors.gray, borderRadius: 12, padding: 12, backgroundColor: colors.background },
   choiceLabel: { fontSize: 15, fontWeight: '600', color: colors.text },
+  choiceBody: { gap: 3 },
   dot: { width: 20, height: 20, borderRadius: 10, borderWidth: 2, alignItems: 'center', justifyContent: 'center' },
   dotIn: { width: 10, height: 10, borderRadius: 5 },
   primary: { backgroundColor: colors.primary, borderRadius: 12, paddingVertical: 13, paddingHorizontal: 16, alignItems: 'center', justifyContent: 'center', minHeight: 48 },

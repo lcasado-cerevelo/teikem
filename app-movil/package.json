@@ -66,7 +66,7 @@
     "web": "expo start --web",
     "lint": "expo lint",
     "typecheck": "tsc --noEmit",
-    "test": "npm run test:tracking && npm run test:fieldroute && npm run test:chat && npm run test:staff && npm run test:street && npm run test:scan && npm run test:lookup && npm run test:login && npm run test:sales && npm run test:overdue && npm run test:authrequest && npm run test:language && npm run test:i18n",
+    "test": "npm run test:tracking && npm run test:fieldroute && npm run test:chat && npm run test:staff && npm run test:street && npm run test:scan && npm run test:lookup && npm run test:login && npm run test:sales && npm run test:overdue && npm run test:authrequest && npm run test:paymentoptions && npm run test:language && npm run test:i18n",
     "test:tracking": "node --experimental-strip-types scripts/test-tracking-core.mjs",
     "test:fieldroute": "node --experimental-strip-types scripts/test-fieldroute.mjs",
     "test:chat": "node --experimental-strip-types scripts/test-chat-core.mjs",
@@ -78,12 +78,14 @@
     "test:sales": "node --experimental-strip-types scripts/test-sales-order.mjs",
     "test:overdue": "node --experimental-strip-types scripts/test-overdue.mjs",
     "test:authrequest": "node --experimental-strip-types scripts/test-authrequest.mjs",
+    "test:paymentoptions": "node --experimental-strip-types scripts/test-paymentoptions.mjs",
     "test:language": "node --experimental-strip-types scripts/test-language-sync.mjs",
     "test:i18n": "node --experimental-strip-types scripts/test-i18n.mjs",
     "export:visual": "expo export --platform web --output-dir dist-visual",
     "visual": "node scripts/visual-check.cjs",
     "visual:overdue": "node scripts/visual-overdue.cjs",
-    "visual:authrequest": "node scripts/visual-authrequest.cjs"
+    "visual:authrequest": "node scripts/visual-authrequest.cjs",
+    "visual:paymentoptions": "node scripts/visual-paymentoptions.cjs"
   },
   "private": true
 }

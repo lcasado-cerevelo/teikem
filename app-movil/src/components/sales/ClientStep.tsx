@@ -11,11 +11,15 @@ import { isCreditTerm, NOTES_MAX, withPaymentMethod, type WizardState } from '@u
 import type { OverdueChipView } from '@utils/overdueRules';
 import NewClientModal from './NewClientModal';
 import OverdueChip from './OverdueChip';
+import PaymentOptionsPicker from './PaymentOptionsPicker';
+import type { OptionView, PaymentView } from '@utils/paymentOptionsRules';
 import { Badge, Button, Choice, Field, Help, SectionTitle, SwitchRow } from './ui';
 
 // Lote 226 — paso 1 del pedido en el teléfono: el CLIENTE (buscador por número, nombre o teléfono; «Cliente nuevo» con el alta mínima), Urgente con su nota y la
 // forma de pago del pedido, prellenada con la del cliente y editable (si cambia, queda la marca). El almacén solo se pide si la compañía tiene más de uno.
-export default function ClientStep({ tenantId, state, onChange, onPickClient, client, clientLoading, paymentChanged, warehouses, warehouseId, canCreateClient, methods, terms, onClientCreated, overdue }: {
+// Lote 260: con el catálogo nuevo del cliente (`payment`), la forma de pago sale de PaymentOptionsPicker (lista corta sin sales.payment.loosen, todas con el
+// permiso y el motivo); sin cliente o sin catálogo nuevo, el selector de siempre (formas y términos de los catálogos).
+export default function ClientStep({ tenantId, state, onChange, onPickClient, client, clientLoading, paymentChanged, warehouses, warehouseId, canCreateClient, methods, terms, onClientCreated, overdue, payment }: {
   tenantId: number;
   state: WizardState;
   onChange: (next: (s: WizardState) => WizardState) => void;
@@ -33,6 +37,16 @@ export default function ClientStep({ tenantId, state, onChange, onPickClient, cl
   onClientCreated: (client: ClientForOrder) => void;
   /** Lote 257: el chip de facturas vencidas del cliente escogido (null = nada que mostrar). */
   overdue?: OverdueChipView | null;
+  /** Lote 260: el selector con las formas del cliente (null o modo LEGACY = el de siempre). */
+  payment?: {
+    view: PaymentView;
+    loading: boolean;
+    note: string;
+    onNote: (text: string) => void;
+    onPick: (option: OptionView) => void;
+    noteError?: string | null;
+    keptNote?: string | null;
+  } | null;
 }) {
   const { t } = useTranslation();
   const { colors } = useTheme();
@@ -114,17 +128,31 @@ export default function ClientStep({ tenantId, state, onChange, onPickClient, cl
             <Help>{t('SALES_ORDER.CLIENT.PAYMENT_CHANGED_HELP')}</Help>
           </View>
         ) : null}
-        {methods.map((m) => (
-          <Choice key={m.code} label={m.label} selected={state.paymentMethod === m.code} onPress={() => onChange((s) => withPaymentMethod(s, m.code))} />
-        ))}
-        {state.paymentMethod === 'CREDIT' ? (
-          <View style={styles.block}>
-            <Text style={styles.subTitle}>{t('SALES_ORDER.CLIENT.TERM')}</Text>
-            {creditTerms.map((o) => (
-              <Choice key={o.code} label={o.label} selected={state.paymentTerm === o.code} onPress={() => onChange((s) => ({ ...s, paymentTerm: o.code }))} />
+        {payment && (payment.loading || payment.view.mode !== 'LEGACY') ? (
+          <PaymentOptionsPicker
+            view={payment.view}
+            loading={payment.loading}
+            note={payment.note}
+            onNote={payment.onNote}
+            onPick={payment.onPick}
+            noteError={payment.noteError}
+            keptNote={payment.keptNote}
+          />
+        ) : (
+          <>
+            {methods.map((m) => (
+              <Choice key={m.code} label={m.label} selected={state.paymentMethod === m.code} onPress={() => onChange((s) => withPaymentMethod(s, m.code))} />
             ))}
-          </View>
-        ) : null}
+            {state.paymentMethod === 'CREDIT' ? (
+              <View style={styles.block}>
+                <Text style={styles.subTitle}>{t('SALES_ORDER.CLIENT.TERM')}</Text>
+                {creditTerms.map((o) => (
+                  <Choice key={o.code} label={o.label} selected={state.paymentTerm === o.code} onPress={() => onChange((s) => ({ ...s, paymentTerm: o.code }))} />
+                ))}
+              </View>
+            ) : null}
+          </>
+        )}
       </View>
 
       <NewClientModal
