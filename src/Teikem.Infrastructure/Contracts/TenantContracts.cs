@@ -84,6 +84,9 @@ public sealed record TenantSettingsDto(
     /// tablero «Sale hoy» / «Sale después»). La zona y el día de despacho de cada orden se calculan en los dos modos.
     /// </summary>
     public string SalesDispatchMode { get; init; } = "BATCH";
+
+    /// <summary>Lote 266 (Ajustes → Operación → Ventas): horas que vale la descarga de ventas de la app del vendedor para tomar pedidos sin conexión (1 a 720; por omisión 72).</summary>
+    public int SalesOfflineMaxAgeHours { get; init; } = 72;
 }
 
 /// <summary>2026-10-26: una dirección de la compañía (domicilio o postal); Country es el código ISO de 2 letras y CountryLabel su nombre en el idioma de la persona.</summary>
@@ -161,6 +164,9 @@ public sealed record TenantSettingsUpdateRequest(
 
     /// <summary>Lote 263: cómo despacha la compañía (BATCH | ORDER); null = sin cambio; otro valor → 400 en salesDispatchMode.</summary>
     public string? SalesDispatchMode { get; init; }
+
+    /// <summary>Lote 266: horas que vale la descarga de ventas sin conexión (1 a 720); null = sin cambio; fuera de rango → 400 en salesOfflineMaxAgeHours.</summary>
+    public int? SalesOfflineMaxAgeHours { get; init; }
 }
 
 /// <summary>Juego de valores de región y formatos (los de una región en <see cref="TenantFormatOptionsDto"/>).</summary>

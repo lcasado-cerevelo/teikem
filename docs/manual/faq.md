@@ -15289,3 +15289,70 @@ En el modo por orden el empaque y la entrega no se hacen desde la pistola (decis
 **¿El despacho por orden funciona sin señal?**
 <!-- kemi:staff -->
 Sí. Todo va por la cola local: la existencia del aparato baja al momento y el despacho se envía cuando hay señal. El servidor valida al sincronizar que no se saque más de lo reservado; si lo rechaza, la pistola muestra su mensaje exacto.
+
+## Lote 266 — Ventas sin conexión: descarga del vendedor y envío de pedidos
+Capítulo [75 — Ventas sin conexión](75-ventas-sin-conexion.md): el servidor del pedido de venta sin conexión. La app del vendedor descarga la cartera, los productos, los precios ya calculados y las existencias (`/api/v1/sync/sales`), y al volver la señal envía los pedidos en modo CHECK (borrador, sin reservar ni correo) o SUBMIT (con la confirmación del envío: solicita la orden). Repetir el envío nunca duplica la orden.
+
+**¿Qué significa «El modo debe ser CHECK o SUBMIT.» (400)?**
+<!-- kemi:staff -->
+El envío de pedidos (`POST /api/v1/sync/sales/orders`) trajo en `mode` otro valor. CHECK sube los pedidos como borrador y devuelve los problemas; SUBMIT los solicita con la confirmación del vendedor. No se tocó ningún pedido: corrija el modo y envíe otra vez.
+
+**¿Qué significa «Mande entre 1 y 20 pedidos por sincronización.» (400)?**
+<!-- kemi:staff -->
+El envío no traía pedidos o traía más de 20. La app los manda en tandas de hasta 20; si llegan más, se mandan en varios envíos. No se tocó ningún pedido.
+
+**¿Qué significa «Cada pedido necesita su clave y no se puede repetir en el mismo envío.» (400)?**
+<!-- kemi:staff -->
+Un pedido llegó sin `clientOrderKey` (la clave que crea el teléfono) o dos pedidos del mismo envío traían la misma. El campo `orders[i].clientOrderKey` dice cuál. Es un error de la app: repórtelo a soporte con el envío.
+
+**¿Qué significa «La revisión del pedido debe ser 1 o mayor.» (400)?**
+<!-- kemi:staff -->
+La revisión del pedido (`orders[i].revision`) llegó en cero, negativa o vacía. Cada pedido nace con la revisión 1 y sube con cada edición. Es un error de la app: repórtelo a soporte.
+
+**¿Qué significa «La fecha en que se tomó el pedido no puede ser futura.» (400)?**
+<!-- kemi:staff -->
+La fecha de captura del pedido está más de 10 minutos adelante de la hora del servidor. Casi siempre es el reloj del teléfono adelantado: póngalo en hora automática y envíe otra vez.
+
+**¿Qué significa «La confirmación en el teléfono debe ser BIOMETRIC o NONE.» (400)?**
+<!-- kemi:staff -->
+El campo `localConfirmation` del pedido trajo otro valor. Solo dice si el teléfono pidió la huella al guardar el pedido. Es un error de la app: repórtelo a soporte.
+
+**¿Qué significa «Las horas de antigüedad de la descarga de ventas deben estar entre 1 y 720.» (400)?**
+<!-- kemi:staff -->
+En Ajustes → Operación → Ventas se escribió un número fuera de 1 a 720 en las horas que vale la descarga del vendedor (`salesOfflineMaxAgeHours`). Escriba un valor dentro del rango; el de fábrica es 72.
+
+**Envié el mismo pedido dos veces (se cortó la señal). ¿Quedó repetida la orden?**
+<!-- kemi:staff -->
+No. El servidor reconoce el pedido por su clave: la segunda vez devuelve la misma orden con su número, sin crear otra ni mandar un segundo correo.
+
+**¿Qué significa el motivo «Ese pedido pertenece a otro usuario.»?**
+<!-- kemi:staff -->
+La clave del pedido ya está en una orden que tomó otra persona de la compañía. No se tocó esa orden. El pedido del teléfono se descarta; si es un pedido real, tómelo de nuevo.
+
+**¿Qué significa el motivo «La orden OV-##### se modificó en la oficina; revise antes de enviar.»?**
+<!-- kemi:staff -->
+Alguien de la oficina cambió el borrador que subió el vendedor después de lo último que vio el teléfono. El servidor no pisa ese cambio. El vendedor trae la versión del servidor y la revisa, o descarta su pedido.
+
+**¿Qué significa el motivo «La orden OV-##### se canceló en la oficina; este pedido ya no se puede enviar.»?**
+<!-- kemi:staff -->
+La oficina canceló el borrador que había subido el pedido. Ya no se puede enviar: el vendedor lo descarta y, si el cliente todavía lo quiere, toma un pedido nuevo.
+
+**¿Qué significa el motivo «Cambió el precio de N producto(s) desde la descarga: el total pasa de $X a $Y.»?**
+<!-- kemi:staff -->
+Algún precio subió desde que el teléfono descargó los precios, así que el total que firmó el cliente ya no es el mismo. El pedido queda en atención y no se solicita hasta que el vendedor acepte los precios nuevos (o edite el pedido). Si un precio bajó, se toma el nuevo y solo se avisa.
+
+**¿Qué significa el motivo «El producto SKU ya no se vende (dado de baja o fuera de oferta).»?**
+<!-- kemi:staff -->
+El producto se dio de baja, dejó de ser propio o es un kit de oferta cuya oferta ya no está vigente para ese cliente. Quite el producto del pedido y envíe otra vez; el resto del pedido no se perdió.
+
+**¿Por qué un vendedor no puede descargar y le sale 403?**
+<!-- kemi:staff -->
+Le falta `sales.offline` o `sales.create` (se exigen los dos), o la compañía tiene apagado el módulo Órdenes de venta («El módulo 'SALES_ORDERS' no está habilitado para esta compañía.»). Agréguele el permiso a su rol en Sistema → Roles o pida que se encienda el módulo.
+
+**¿El modo CHECK reserva inventario o manda el correo de la orden?**
+<!-- kemi:staff -->
+No. CHECK solo sube el pedido como borrador y revisa lo que pasaría al solicitar (faltante, crédito, vencido). El inventario se reserva y el correo sale solo con SUBMIT, o cuando se autoriza una orden que esperaba autorización por vencido.
+
+**¿Por qué el vendedor ve todos los clientes en la descarga?**
+<!-- kemi:staff -->
+No es titular ni apoyo de ninguna ruta ni es vendedor preferido de ningún cliente, así que su cartera son todos los clientes activos (hasta 3 000). Asígnele su ruta en Análisis de ventas y la descarga trae solo la suya.

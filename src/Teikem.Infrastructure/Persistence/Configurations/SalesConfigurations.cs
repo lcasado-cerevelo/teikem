@@ -37,6 +37,9 @@ public sealed class SalesOrderConfiguration : IEntityTypeConfiguration<SalesOrde
         b.Property(o => o.DispatchDate).HasColumnType("date");
         b.HasOne<Teikem.Domain.Fleet.DispatchZone>().WithMany().HasForeignKey(o => o.DispatchZoneId).OnDelete(DeleteBehavior.NoAction);
         b.HasIndex(o => new { o.TenantId, o.StatusCodeId, o.DispatchDate }).HasDatabaseName("IX_SalesOrder_DispatchBoard");
+        // Lote 266 (sección «Lote 266» de update.sql): clave y revisión del pedido tomado sin conexión; índice único filtrado por compañía
+        b.Property(o => o.CapturedOfflineAtUtc).HasColumnType("datetime2");
+        b.HasIndex(o => new { o.TenantId, o.ClientOrderKey }).IsUnique().HasFilter("[ClientOrderKey] IS NOT NULL").HasDatabaseName("UX_SalesOrder_ClientOrderKey");
         b.Property(o => o.RowVersion).IsRowVersion();
         b.HasMany(o => o.Lines).WithOne().HasForeignKey(l => l.SalesOrderId);
         b.HasIndex(o => o.PublicId).IsUnique().HasDatabaseName("UQ_SalesOrder_PublicId");

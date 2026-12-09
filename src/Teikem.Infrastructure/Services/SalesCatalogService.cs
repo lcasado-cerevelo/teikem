@@ -125,16 +125,10 @@ public sealed class SalesCatalogService(TeikemDbContext db, ITenantClock clock, 
             clientTermId = client.PaymentTermLookupId;
         }
         var today = clock.Today;
-        var serialId = await lookups.GetIdAsync(LookupDomains.TrackingType, TrackingTypes.Serial, ct);
         var kitTypeId = await lookups.TryGetIdAsync(KitCodes.ProductTypeDomain, ProductTypes.Kit, ct);
-        var products = await db.Set<Product>().AsNoTracking().Where(p => p.IsActive && p.ClientId == null && p.TrackingTypeLookupId != serialId).ToListAsync(ct);
-
-        // Lote 247: la cadena ACTIVA del cliente (una vez): sus listas y ofertas compiten con las del cliente y gana el precio más bajo
-        var chainId = await ClientChainQueries.ActiveChainOfClientAsync(db, clientId, ct);
-        var lists = await PriceListQueries.InEffectAsync(db, clientId, today, null, ct, chainId);
-        var offers = await PriceListQueries.OffersInEffectAsync(db, clientId, today, null, ct, chainId);
-        // Lote 231: un kit de oferta solo se vende mientras esté en alguna oferta publicada y vigente que aplique al cliente (Lote 247: o a su cadena)
-        products = products.Where(p => !p.IsOfferKit || OfferKitRules.IsOnSale(p.ProductId, clientId, today, offers, chainId)).ToList();
+        // Lote 266: la resolución por cliente vive en PricingAsync (la usa también la descarga de precios sin conexión); la salida del catálogo no cambia
+        var pricing = await PricingAsync(clientId, today, await SellableProductsAsync(ct), ct);
+        var (products, chainId, lists, offers, resolved, offerOf) = (pricing.Products, pricing.ChainId, pricing.Lists, pricing.Offers, pricing.Resolved, pricing.OfferOf);
         var chain = chainId is int chid ? (await ClientChainQueries.ChainsByIdAsync(db, new[] { chid }, ct)).GetValueOrDefault(chid) : null;
         var listIds = lists.Select(x => x.PriceListId).ToList();
         var listInfo = listIds.Count == 0 ? new Dictionary<int, (Guid PublicId, string Name)>()
@@ -144,15 +138,6 @@ public sealed class SalesCatalogService(TeikemDbContext db, ITenantClock clock, 
         var offerIds = offers.Select(o => o.OfferId).ToList();
         var offerPublic = offerIds.Count == 0 ? new Dictionary<int, Guid>()
             : await db.Set<Offer>().AsNoTracking().Where(o => offerIds.Contains(o.OfferId)).ToDictionaryAsync(o => o.OfferId, o => o.PublicId, ct);
-        var offerById = offers.ToDictionary(o => o.OfferId);
-        var resolved = products.ToDictionary(p => p.ProductId, p => OfferRules.Resolve(p.ProductId, clientId, today, lists, offers, p.SalePrice, chainId));
-        // la oferta que «presenta» al producto (la más barata que lo trae), aunque gane el negociado
-        var offerOf = new Dictionary<int, (OfferView Offer, OfferItemView Item)>();
-        foreach (var o in offers)
-            foreach (var i in o.Items)
-                if (!offerOf.TryGetValue(i.ProductId, out var cur) || i.Price < cur.Item.Price
-                    || (i.Price == cur.Item.Price && (o.ValidFrom > cur.Offer.ValidFrom || (o.ValidFrom == cur.Offer.ValidFrom && o.OfferId > cur.Offer.OfferId))))
-                    offerOf[i.ProductId] = (o, i);
 
         var productImages = await PriceListQueries.ProductImagesAsync(db, products, kitTypeId, ct);
         var images = await PriceListQueries.FilePublicIdsAsync(db, productImages.Values.Concat(resolved.Values.Select(r => r.ImageFileId)).Concat(offerOf.Values.Select(x => x.Item.ImageFileId)), ct);
@@ -189,6 +174,55 @@ public sealed class SalesCatalogService(TeikemDbContext db, ITenantClock clock, 
             .ToList();
         var dto = new SalesCatalogDto(clientPublicId, today, brands, await PriceListQueries.PhotosEnabledAsync(db, ct));
         return clientId is null ? dto : await WithPaymentOptionsAsync(dto, clientTermId, ct);
+    }
+
+    // ---------------------------------------------------------------- resolución de precios (compartida con la descarga sin conexión, Lote 266)
+
+    /// <summary>
+    /// Lote 266 — la resolución de precios de un cliente (null = sin cliente) a la fecha: los productos que se le venden (los vendibles menos los kits de oferta que no
+    /// están en una oferta publicada y vigente para él o su cadena), su cadena activa, las listas y ofertas que le aplican, el precio resuelto de cada producto
+    /// (OfferRules.Resolve) y la oferta que «presenta» a cada producto (la más barata que lo trae, aunque gane el negociado). Es EXACTAMENTE lo que usa CatalogAsync.
+    /// </summary>
+    internal sealed record ClientPricing(IReadOnlyList<Product> Products, int? ChainId, IReadOnlyList<PriceListView> Lists, IReadOnlyList<OfferView> Offers,
+        IReadOnlyDictionary<int, ResolvedPrice> Resolved, IReadOnlyDictionary<int, (OfferView Offer, OfferItemView Item)> OfferOf);
+
+    /// <summary>Lote 266 — los productos vendibles del catálogo del pedido: propios, activos y sin serie (los kits de oferta se filtran por cliente en PricingAsync).</summary>
+    internal async Task<List<Product>> SellableProductsAsync(CancellationToken ct)
+    {
+        var serialId = await lookups.GetIdAsync(LookupDomains.TrackingType, TrackingTypes.Serial, ct);
+        return await db.Set<Product>().AsNoTracking().Where(p => p.IsActive && p.ClientId == null && p.TrackingTypeLookupId != serialId).ToListAsync(ct);
+    }
+
+    /// <summary>Lote 266 — ver <see cref="ClientPricing"/>. <paramref name="sellable"/> = <see cref="SellableProductsAsync"/> (se lee una vez para varios clientes).</summary>
+    internal async Task<ClientPricing> PricingAsync(int? clientId, DateOnly today, IReadOnlyList<Product> sellable, CancellationToken ct)
+    {
+        // Lote 247: la cadena ACTIVA del cliente (una vez): sus listas y ofertas compiten con las del cliente y gana el precio más bajo
+        var chainId = await ClientChainQueries.ActiveChainOfClientAsync(db, clientId, ct);
+        var lists = await PriceListQueries.InEffectAsync(db, clientId, today, null, ct, chainId);
+        var offers = await PriceListQueries.OffersInEffectAsync(db, clientId, today, null, ct, chainId);
+        // Lote 231: un kit de oferta solo se vende mientras esté en alguna oferta publicada y vigente que aplique al cliente (Lote 247: o a su cadena)
+        var products = sellable.Where(p => !p.IsOfferKit || OfferKitRules.IsOnSale(p.ProductId, clientId, today, offers, chainId)).ToList();
+        var resolved = products.ToDictionary(p => p.ProductId, p => OfferRules.Resolve(p.ProductId, clientId, today, lists, offers, p.SalePrice, chainId));
+        // la oferta que «presenta» al producto (la más barata que lo trae), aunque gane el negociado
+        var offerOf = new Dictionary<int, (OfferView Offer, OfferItemView Item)>();
+        foreach (var o in offers)
+            foreach (var i in o.Items)
+                if (!offerOf.TryGetValue(i.ProductId, out var cur) || i.Price < cur.Item.Price
+                    || (i.Price == cur.Item.Price && (o.ValidFrom > cur.Offer.ValidFrom || (o.ValidFrom == cur.Offer.ValidFrom && o.OfferId > cur.Offer.OfferId))))
+                    offerOf[i.ProductId] = (o, i);
+        return new ClientPricing(products, chainId, lists, offers, resolved, offerOf);
+    }
+
+    /// <summary>
+    /// Lote 266 — las formas de pago del Lote 260 para un cliente ya leído (término de su perfil): la lista corta, la completa y si quien pregunta puede aflojar. Lo
+    /// mismo que trae CatalogAsync con cliente.
+    /// </summary>
+    internal async Task<(string? ClientTerm, string? ClientTermLabel, IReadOnlyList<SalesPaymentOptionDto> Allowed, IReadOnlyList<SalesPaymentOptionDto> All, bool CanLoosen)>
+        PaymentOptionsForAsync(int? clientTermId, CancellationToken ct)
+    {
+        var dto = await WithPaymentOptionsAsync(new SalesCatalogDto(null, clock.Today, Array.Empty<SalesCatalogBrandDto>()), clientTermId, ct);
+        return (dto.ClientPaymentTerm, dto.ClientPaymentTermLabel, dto.AllowedPaymentOptions ?? Array.Empty<SalesPaymentOptionDto>(),
+            dto.PaymentOptions ?? Array.Empty<SalesPaymentOptionDto>(), dto.CanLoosenPayment);
     }
 
     /// <summary>

@@ -92,6 +92,8 @@ jobs:
           scripts/smoke-despacho-zonas.sh http://localhost:5000
           # Lote 264: despacho por orden, tablero y documento de despacho (board: urgente primero en «Sale hoy», buscador, rango al revés 400, 403 sin pickbatches.view y sin WMS_LOTSERIAL; documents: 400 vacío y >100, 422 del borrador, DSP-##### asignado una vez y printCount; la recolectada pasa a «Despachados»; aviso SALES_ORDER_TO_DISPATCH: campana a quien recolecta, reglas administradas y 0 renglones de correo; 400 de «Un solo correo para todos» fuera del correo). Sin correo: nunca Brevo.
           scripts/smoke-despacho-por-orden.sh http://localhost:5000
+          # Lote 266: pedido de venta sin conexión — servidor (salesOfflineMaxAgeHours con su 400, descarga /sync/sales: meta, cartera, productos, precios y existencias; take 501 y cursor ajeno 400; 403 sin sales.offline y con SALES_ORDERS apagado; validación del envío; CHECK en borrador sin reservar; repetir no duplica; SUBMIT con contraseña, una sola orden solicitada; contraseña equivocada 400; REAUTH con offline = true). Sin correo: nunca Brevo.
+          scripts/smoke-ventas-sin-conexion.sh http://localhost:5000
           # scripts/smoke.sh retirado del CI (decidido por Luis, 2026-10-21): sigue el modelo viejo de estatus de órdenes (DRIVER → INBOUND, etc.); los humos de arriba cubren lo reciente.
       # Recorrido Playwright del frontend (Lote F1) contra el mismo API, que sigue arriba desde el paso anterior
       # (los procesos en segundo plano viven hasta el fin del job). Vite sirve la app en :5173 (CORS permitido en appsettings).

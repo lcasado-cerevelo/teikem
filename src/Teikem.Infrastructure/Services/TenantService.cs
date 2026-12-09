@@ -163,6 +163,12 @@ public sealed class TenantService(TeikemDbContext db, ITenantContext tenant, ILo
         if (req.SalesDispatchMode is not null)
             t.SalesDispatchMode = SalesDispatchModeRules.Parse(req.SalesDispatchMode)
                 ?? throw new ValidationException("salesDispatchMode", SalesDispatchModeRules.Invalid);
+        // Lote 266: cuánto vale la descarga de ventas sin conexión de la app del vendedor
+        if (req.SalesOfflineMaxAgeHours is int offlineHours)
+        {
+            if (SalesOfflineRules.MaxAgeError(offlineHours) is { } offlineError) throw new ValidationException("salesOfflineMaxAgeHours", offlineError);
+            t.SalesOfflineMaxAgeHours = offlineHours;
+        }
         if (req.DefaultProductCategoryId.HasValue) await ApplyDefaultProductCategoryAsync(t, req.DefaultProductCategoryId.Value, ct);
         var formatChanges = FormatChanges(req);
         if (!formatChanges.IsEmpty) ApplyFormat(t, TenantFormatRules.Read(t), formatChanges);
@@ -331,5 +337,6 @@ public sealed class TenantService(TeikemDbContext db, ITenantContext tenant, ILo
         SalesSubmitReauthMode = SalesSubmitReauthRules.Normalize(t.SalesSubmitReauthMode),   // Lote 261
         TrustedNetworkEnabled = trustedNetworkOptions?.Value.Enabled ?? false,
         SalesDispatchMode = SalesDispatchModeRules.Normalize(t.SalesDispatchMode),   // Lote 263
+        SalesOfflineMaxAgeHours = t.SalesOfflineMaxAgeHours,   // Lote 266
     };
 }

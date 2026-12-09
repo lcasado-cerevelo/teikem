@@ -15445,3 +15445,70 @@ In by-order mode packing and delivery are not done from the scanner (design deci
 **Does dispatch by order work without signal?**
 <!-- kemi:staff -->
 Yes. Everything goes through the local queue: the device's stock goes down right away and the dispatch is sent when there is signal. The server validates when syncing that no more than what is reserved is taken; if it rejects it, the scanner shows its exact message.
+
+## Batch 266 — Offline sales: seller download and order upload
+Chapter [75 — Offline sales](75-ventas-sin-conexion.md): the server of the offline sales order. The seller's app downloads the portfolio, the products, the prices already calculated and the stock (`/api/v1/sync/sales`), and when the signal comes back it sends the orders in CHECK mode (draft, without reserving or email) or SUBMIT mode (with the submit confirmation: it requests the order). Repeating the upload never duplicates the order.
+
+**What does «The mode must be CHECK or SUBMIT.» (400) mean?**
+<!-- kemi:staff -->
+The order upload (`POST /api/v1/sync/sales/orders`) brought another value in `mode`. CHECK uploads the orders as drafts and returns the problems; SUBMIT requests them with the seller's confirmation. No order was touched: fix the mode and send again.
+
+**What does «Send between 1 and 20 orders per sync.» (400) mean?**
+<!-- kemi:staff -->
+The upload brought no orders or more than 20. The app sends them in batches of up to 20; if there are more, they are sent in several uploads. No order was touched.
+
+**What does «Each order needs its key and it cannot be repeated in the same upload.» (400) mean?**
+<!-- kemi:staff -->
+An order arrived without `clientOrderKey` (the key the phone creates) or two orders in the same upload had the same one. The field `orders[i].clientOrderKey` says which. It is an app error: report it to support with the upload.
+
+**What does «The order revision must be 1 or greater.» (400) mean?**
+<!-- kemi:staff -->
+The order revision (`orders[i].revision`) arrived as zero, negative or empty. Each order is born with revision 1 and it goes up with every edit. It is an app error: report it to support.
+
+**What does «The date the order was taken cannot be in the future.» (400) mean?**
+<!-- kemi:staff -->
+The order's capture date is more than 10 minutes ahead of the server time. It is almost always the phone's clock running ahead: set it to automatic time and send again.
+
+**What does «The confirmation on the phone must be BIOMETRIC or NONE.» (400) mean?**
+<!-- kemi:staff -->
+The order's `localConfirmation` field brought another value. It only says whether the phone asked for the fingerprint when saving the order. It is an app error: report it to support.
+
+**What does «The maximum age of the sales download must be between 1 and 720 hours.» (400) mean?**
+<!-- kemi:staff -->
+In Settings → Operation → Sales a number outside 1 to 720 was typed in the hours the seller's download is valid (`salesOfflineMaxAgeHours`). Type a value within the range; the factory value is 72.
+
+**I sent the same order twice (the signal dropped). Was the order duplicated?**
+<!-- kemi:staff -->
+No. The server recognizes the order by its key: the second time it returns the same order with its number, without creating another one or sending a second email.
+
+**What does the reason «That order belongs to another user.» mean?**
+<!-- kemi:staff -->
+The order key is already on an order taken by another person in the company. That order was not touched. The phone's order is discarded; if it is a real order, take it again.
+
+**What does the reason «Order OV-##### was modified at the office; review it before sending.» mean?**
+<!-- kemi:staff -->
+Someone at the office changed the draft the seller uploaded after the last thing the phone saw. The server does not overwrite that change. The seller brings the server version and reviews it, or discards the order.
+
+**What does the reason «Order OV-##### was cancelled at the office; this order can no longer be sent.» mean?**
+<!-- kemi:staff -->
+The office cancelled the draft the order had uploaded. It can no longer be sent: the seller discards it and, if the client still wants it, takes a new order.
+
+**What does the reason «The price of N product(s) changed since the download: the total goes from $X to $Y.» mean?**
+<!-- kemi:staff -->
+Some price went up since the phone downloaded the prices, so the total the client signed is no longer the same. The order needs attention and is not requested until the seller accepts the new prices (or edits the order). If a price went down, the new one is used and only a notice is given.
+
+**What does the reason «Product SKU is no longer sold (deactivated or no longer on offer).» mean?**
+<!-- kemi:staff -->
+The product was deactivated, is no longer owned by the company or is an offer kit whose offer is no longer current for that client. Remove the product from the order and send again; the rest of the order was not lost.
+
+**Why can a seller not download and gets a 403?**
+<!-- kemi:staff -->
+The seller lacks `sales.offline` or `sales.create` (both are required), or the company has the Sales orders module turned off («The 'SALES_ORDERS' module is not enabled for this company.»). Add the permission to the seller's role in System → Roles or ask for the module to be turned on.
+
+**Does CHECK mode reserve inventory or send the order email?**
+<!-- kemi:staff -->
+No. CHECK only uploads the order as a draft and checks what would happen when requesting (shortage, credit, overdue). The inventory is reserved and the email is sent only with SUBMIT, or when an order that awaited authorization for overdue invoices is authorized.
+
+**Why does the seller see all the clients in the download?**
+<!-- kemi:staff -->
+The seller is not the primary or support of any route nor the preferred seller of any client, so the portfolio is all active clients (up to 3,000). Assign the seller's route in Sales analysis and the download brings only that one.

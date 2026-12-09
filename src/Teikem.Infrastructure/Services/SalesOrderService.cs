@@ -146,7 +146,11 @@ public sealed partial class SalesOrderService(TeikemDbContext db, ITenantContext
     /// <see cref="CreateAdditionCoreAsync"/>; POST /sales-orders no la acepta).
     /// </summary>
     /// <remarks>Lote 260: PaymentBaseline = la orden de la que se hereda la forma de pago (la madre de la adición): si es la misma, no se revisa contra el perfil.</remarks>
-    internal sealed record SalesOrderCreateOptions(int? ParentSalesOrderId = null, SalesOrder? PaymentBaseline = null);
+    /// <remarks>Lote 266: Offline = la clave, la revisión y la fecha de captura del pedido tomado sin conexión (se guardan en el mismo INSERT: el índice único corta un duplicado).</remarks>
+    internal sealed record SalesOrderCreateOptions(int? ParentSalesOrderId = null, SalesOrder? PaymentBaseline = null, OfflineStamp? Offline = null);
+
+    /// <summary>Lote 266 — lo que el pedido sin conexión deja en la orden: su clave del teléfono, la revisión aplicada y cuándo se tomó.</summary>
+    internal sealed record OfflineStamp(Guid ClientOrderKey, int Revision, DateTime CapturedAtUtc);
 
     /// <summary>
     /// El alta de siempre (borrador). Lote 249: con <paramref name="options"/> la orden nace con ParentSalesOrderId. Dentro de una transacción ajena (la de la
@@ -185,6 +189,8 @@ public sealed partial class SalesOrderService(TeikemDbContext db, ITenantContext
                 ClientId = client.ClientId, ConsigneeId = consigneeId, RequestedBy = tenant.UserId, RequestedDate = today, RequiredDate = req.RequiredDate, Notes = notes,
                 StatusCodeId = initial.StatusCodeId, SellerUserId = sellerUserId,
                 ParentSalesOrderId = options?.ParentSalesOrderId,   // Lote 249: la adición cuelga de su orden raíz
+                // Lote 266: el pedido tomado sin conexión (UX_SalesOrder_ClientOrderKey corta la segunda subida con la misma clave)
+                ClientOrderKey = options?.Offline?.ClientOrderKey, ClientRevision = options?.Offline?.Revision, CapturedOfflineAtUtc = options?.Offline?.CapturedAtUtc,
             };
             ApplyLines(order, priced);
             ApplyTerms(order, terms);   // Lote 222

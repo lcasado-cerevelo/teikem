@@ -78,13 +78,7 @@ public sealed class SalesDraftService(TeikemDbContext db, ITenantContext tenant,
     public async Task<SalesOrderDto> SubmitAsync(Guid publicId, SalesOrderSubmitRequest? req, long sessionId, CancellationToken ct)
     {
         req ??= new SalesOrderSubmitRequest();
-        var (method, error) = SalesOrderExtraRules.ParseSubmitAuth(req.AuthMethod);
-        if (error is not null) throw new ValidationException("authMethod", error);
-        if (method is null) throw new ValidationException("authMethod", SalesDraftStepRules.SubmitAuthRequired);
-        var userId = T.RequireUserId();
-        var policy = await PolicyAsync(ct);
-        if (method == SalesSubmitAuth.Session && policy.Mode != SalesSubmitReauthModes.Window)
-            throw new ValidationException("authMethod", SalesSubmitReauthRules.SessionNotAllowed);
+        var (method, policy) = await ParseSubmitMethodAsync(req, ct);
 
         // la orden primero: no se gasta un intento de contraseña en un pedido que no se puede enviar
         var order = await db.Set<SalesOrder>().AsNoTracking().Where(o => o.PublicId == publicId)
@@ -97,6 +91,42 @@ public sealed class SalesDraftService(TeikemDbContext db, ITenantContext tenant,
         if (SalesOrderExtraRules.MissingRequiredSignature(requiresSignature, order.AuthorizedByName, order.SignatureFileId))
             throw new ValidationException("signature", SalesOrderExtraRules.SignatureRequired);
 
+        var confirmation = await VerifySubmitterAsync(method, policy, req, sessionId, ct);
+
+        var result = await sales.RequestAsync(publicId, new SalesOrderRequestRequest(req.AllowBackorder, req.OverrideCredit, req.Comment, req.OverrideOverdue), ct, method);
+        await WriteSubmitEventAsync(confirmation, publicId, result.Number, sessionId, null, ct);
+        return result;
+    }
+
+    /// <summary>
+    /// Lote 266 — la confirmación que ya pasó (método, modo de la compañía y, si se saltó el MFA desde la red de confianza, cuál): la usan «Enviar pedido» y la
+    /// sincronización de pedidos sin conexión (que confirma UNA vez por envío de varios pedidos).
+    /// </summary>
+    public sealed record SubmitConfirmation(string Method, string Mode, string? TrustedNetworkName, string? TrustedNetworkCidr);
+
+    /// <summary>
+    /// Lote 266 (extraído de SubmitAsync) — lee el método de confirmación (400 sin él o desconocido) y el modo de la compañía; SESSION fuera del modo WINDOW = 400 en
+    /// authMethod. No toca la contraseña.
+    /// </summary>
+    public async Task<(string Method, (string Mode, int Window) Policy)> ParseSubmitMethodAsync(SalesOrderSubmitRequest req, CancellationToken ct)
+    {
+        var (method, error) = SalesOrderExtraRules.ParseSubmitAuth(req.AuthMethod);
+        if (error is not null) throw new ValidationException("authMethod", error);
+        if (method is null) throw new ValidationException("authMethod", SalesDraftStepRules.SubmitAuthRequired);
+        T.RequireUserId();
+        var policy = await PolicyAsync(ct);
+        if (method == SalesSubmitAuth.Session && policy.Mode != SalesSubmitReauthModes.Window)
+            throw new ValidationException("authMethod", SalesSubmitReauthRules.SessionNotAllowed);
+        return (method, policy);
+    }
+
+    /// <summary>
+    /// Lote 266 (extraído de SubmitAsync) — verifica al vendedor según el modo (Lote 261): contraseña y MFA, solo contraseña desde la red de confianza, o la verificación
+    /// reciente de la sesión (SESSION / BIOMETRIC; si no la hay, 403 aal2_required). Contraseña o código incorrectos = 400 (cuenta para el bloqueo de la cuenta).
+    /// </summary>
+    public async Task<SubmitConfirmation> VerifySubmitterAsync(string method, (string Mode, int Window) policy, SalesOrderSubmitRequest req, long sessionId, CancellationToken ct)
+    {
+        var userId = T.RequireUserId();
         // Lote 261: la red de confianza solo cuenta con PASSWORD en TRUSTED_NETWORK (la misma elegibilidad que el inicio de sesión; trae MFA confirmado)
         var trusted = method == SalesSubmitAuth.Password && policy.Mode == SalesSubmitReauthModes.TrustedNetwork
             ? await auth.SalesSubmitTrustedNetworkAsync(sessionId, ct)
@@ -111,21 +141,27 @@ public sealed class SalesDraftService(TeikemDbContext db, ITenantContext tenant,
             case SalesSubmitAuthOutcome.StepUpRequired: throw new StepUpRequiredException();
             case SalesSubmitAuthOutcome.Accepted: break;
         }
+        return new SubmitConfirmation(method, policy.Mode, trusted?.Name, trusted?.Cidr);
+    }
 
-        var result = await sales.RequestAsync(publicId, new SalesOrderRequestRequest(req.AllowBackorder, req.OverrideCredit, req.Comment, req.OverrideOverdue), ct, method);
-        // la bitácora de seguridad: quién, con qué método y modo, desde qué sesión (la IP va en su propia columna del evento); si se saltó el MFA, por qué y con qué entrada
+    /// <summary>
+    /// Lote 266 (extraído de SubmitAsync) — la bitácora de seguridad del envío: quién, con qué método y modo, desde qué sesión (la IP va en su propia columna del
+    /// evento); si se saltó el MFA, por qué y con qué entrada. <paramref name="extra"/> agrega datos (la sincronización sin conexión: offline, capturedAtUtc…).
+    /// </summary>
+    public async Task WriteSubmitEventAsync(SubmitConfirmation confirmation, Guid publicId, string number, long sessionId, IReadOnlyDictionary<string, object?>? extra, CancellationToken ct)
+    {
         var detail = new Dictionary<string, object?>
         {
-            ["stage"] = "sales_submit", ["method"] = method, ["mode"] = policy.Mode, ["salesOrder"] = publicId, ["number"] = result.Number, ["session"] = sessionId,
+            ["stage"] = "sales_submit", ["method"] = confirmation.Method, ["mode"] = confirmation.Mode, ["salesOrder"] = publicId, ["number"] = number, ["session"] = sessionId,
         };
-        if (trusted is not null)
+        if (confirmation.TrustedNetworkName is not null)
         {
             detail["mfaSkipped"] = "trusted_network";
-            detail["network"] = trusted.Name;
-            detail["cidr"] = trusted.Cidr;
+            detail["network"] = confirmation.TrustedNetworkName;
+            detail["cidr"] = confirmation.TrustedNetworkCidr;
         }
-        await security.WriteAsync(SecurityEventTypes.Reauth, SecurityOutcomes.Success, userId, tenant.TenantId, detail, ct);
-        return result;
+        if (extra is not null) foreach (var kv in extra) detail[kv.Key] = kv.Value;
+        await security.WriteAsync(SecurityEventTypes.Reauth, SecurityOutcomes.Success, T.RequireUserId(), tenant.TenantId, detail, ct);
     }
 
     /// <summary>

@@ -194,6 +194,11 @@ public class Tenant : ISoftDeletable
     /// con el tablero «Sale hoy» / «Sale después»). Reglas en SalesDispatchModeRules; CHECK CK_Tenant_SalesDispatchMode en el SQL. Lo audita la compañía.
     /// </summary>
     public string SalesDispatchMode { get; set; } = "BATCH";
+    /// <summary>
+    /// Lote 266 (Ajustes → Operación → Ventas): cuántas horas vale la descarga de ventas en la app del vendedor para tomar pedidos sin conexión (1 a 720; por omisión 72).
+    /// Pasado ese tiempo la app no toma pedidos nuevos hasta sincronizar (el servidor igual vuelve a evaluar todo al recibirlos). CHECK CK_Tenant_SalesOfflineMaxAgeHours.
+    /// </summary>
+    public int SalesOfflineMaxAgeHours { get; set; } = 72;
 
     // --- Despacho manual (2026-10-11 b) ---
     /// <summary>

@@ -154,6 +154,32 @@ public static class SalesSellerQueries
         return new SalesOrderSellerRef(seller, active.Contains(seller), names.GetValueOrDefault(seller), order.SalesCopyAtUtc);
     }
 
+    /// <summary>
+    /// Lote 266 (DECISIÓN D9) — la CARTERA de una persona para el pedido sin conexión: los clientes activos de las rutas donde es titular o apoyo VIGENTE (asignación
+    /// activa y sin fecha de cierre; la ruta efectiva del cliente: la directa o, si no tiene, la de su representante) más los que la tienen de vendedor preferido.
+    /// Si no tiene ninguno (ni ruta ni preferidos), todos los clientes activos de la compañía hasta <paramref name="cap"/> (los de id más bajo; Capped = hubo más).
+    /// Mode = ROUTE | ALL. La consulta es diferida (quien llama pagina por ClientId).
+    /// </summary>
+    public static async Task<(string Mode, IQueryable<Teikem.Domain.Clients.Client> Clients, bool Capped)> PortfolioAsync(TeikemDbContext db, int tenantId, int userId, int cap,
+        CancellationToken ct)
+    {
+        var routeIds = await db.Set<SalesRouteAssignment>().AsNoTracking()
+            .Where(a => a.TenantId == tenantId && a.UserId == userId && a.IsActive && a.ValidTo == null)
+            .Select(a => a.SalesRouteId).Distinct().ToListAsync(ct);
+        var repIds = routeIds.Count == 0 ? new List<int>()
+            : await db.Set<SalesRep>().AsNoTracking().Where(r => r.TenantId == tenantId && r.SalesRouteId != null && routeIds.Contains(r.SalesRouteId.Value))
+                .Select(r => r.SalesRepId).ToListAsync(ct);
+        var active = db.Clients.AsNoTracking().Where(c => c.TenantId == tenantId && c.IsActive);
+        var mine = active.Where(c => c.PreferredSalesUserId == userId
+            || (c.SalesRouteId != null && routeIds.Contains(c.SalesRouteId.Value))
+            || (c.SalesRouteId == null && c.SalesRepId != null && repIds.Contains(c.SalesRepId.Value)));
+        if (await mine.AnyAsync(ct)) return (Teikem.Domain.Sales.SalesOfflineRules.PortfolioRoute, mine, false);
+        // sin cartera: todos los activos, con tope (el corte es el id del cliente número «cap»)
+        var cutoff = await active.OrderBy(c => c.ClientId).Skip(cap - 1).Select(c => (int?)c.ClientId).FirstOrDefaultAsync(ct);
+        var capped = cutoff is int last && await active.AnyAsync(c => c.ClientId > last, ct);
+        return (Teikem.Domain.Sales.SalesOfflineRules.PortfolioAll, cutoff is int limit ? active.Where(c => c.ClientId <= limit) : active, capped);
+    }
+
     // ---------------------------------------------------------------- apoyo
 
     /// <summary>La ruta efectiva: la directa del cliente o, si no tiene, la de su representante (RouteFromRep = true).</summary>

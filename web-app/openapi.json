@@ -51125,6 +51125,253 @@
         }
       }
     },
+    "/api/v1/sync/sales/meta": {
+      "get": {
+        "tags": [
+          "SalesOfflineSync"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/SalesOfflineMetaDto"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SalesOfflineMetaDto"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SalesOfflineMetaDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/sync/sales/clients": {
+      "get": {
+        "tags": [
+          "SalesOfflineSync"
+        ],
+        "parameters": [
+          {
+            "name": "cursor",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "take",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 500
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/SyncSalesClientDtoSyncPage"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SyncSalesClientDtoSyncPage"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SyncSalesClientDtoSyncPage"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/sync/sales/products": {
+      "get": {
+        "tags": [
+          "SalesOfflineSync"
+        ],
+        "parameters": [
+          {
+            "name": "cursor",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "take",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 500
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/SyncSalesProductDtoSyncPage"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SyncSalesProductDtoSyncPage"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SyncSalesProductDtoSyncPage"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/sync/sales/prices": {
+      "get": {
+        "tags": [
+          "SalesOfflineSync"
+        ],
+        "parameters": [
+          {
+            "name": "cursor",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "take",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 500
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/SyncSalesPriceDtoSyncPage"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SyncSalesPriceDtoSyncPage"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SyncSalesPriceDtoSyncPage"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/sync/sales/stock": {
+      "get": {
+        "tags": [
+          "SalesOfflineSync"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/SalesStockDto"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SalesStockDto"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SalesStockDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/sync/sales/orders": {
+      "post": {
+        "tags": [
+          "SalesOfflineSync"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SalesOfflinePushRequest"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SalesOfflinePushRequest"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/SalesOfflinePushRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/SalesOfflinePushResultDto"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SalesOfflinePushResultDto"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SalesOfflinePushResultDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/sales-orders/{publicId}/edit-options": {
       "get": {
         "tags": [
@@ -105654,6 +105901,485 @@
         },
         "additionalProperties": false
       },
+      "SalesOfflineAuthRequest": {
+        "type": "object",
+        "properties": {
+          "authMethod": {
+            "type": "string",
+            "nullable": true
+          },
+          "password": {
+            "type": "string",
+            "nullable": true
+          },
+          "mfaCode": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "SalesOfflineAuthorizationRequest": {
+        "type": "object",
+        "properties": {
+          "note": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "SalesOfflineCodeLabelDto": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "nullable": true
+          },
+          "label": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "SalesOfflineCountsDto": {
+        "type": "object",
+        "properties": {
+          "clients": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "products": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "offerPhotos": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "clientsCapped": {
+            "type": "boolean"
+          }
+        },
+        "additionalProperties": false
+      },
+      "SalesOfflineLineRequest": {
+        "type": "object",
+        "properties": {
+          "productPublicId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "quantity": {
+            "type": "number",
+            "format": "double",
+            "nullable": true
+          },
+          "unitPrice": {
+            "type": "number",
+            "format": "double",
+            "nullable": true
+          },
+          "expectedUnitPrice": {
+            "type": "number",
+            "format": "double",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "SalesOfflineMetaDto": {
+        "type": "object",
+        "properties": {
+          "serverTimeUtc": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "generatedAtUtc": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "today": {
+            "type": "string",
+            "format": "date"
+          },
+          "maxAgeHours": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "warnAgeHours": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "photosEnabled": {
+            "type": "boolean"
+          },
+          "submitMode": {
+            "type": "string",
+            "nullable": true
+          },
+          "submitWindowMinutes": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "paymentMethods": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SalesOfflineCodeLabelDto"
+            },
+            "nullable": true
+          },
+          "paymentTerms": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SalesOfflineCodeLabelDto"
+            },
+            "nullable": true
+          },
+          "warehouses": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SalesStockWarehouseDto"
+            },
+            "nullable": true
+          },
+          "sharedConsignees": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SyncSalesConsigneeDto"
+            },
+            "nullable": true
+          },
+          "permissions": {
+            "$ref": "#/components/schemas/SalesOfflinePermissionsDto"
+          },
+          "portfolioMode": {
+            "type": "string",
+            "nullable": true
+          },
+          "counts": {
+            "$ref": "#/components/schemas/SalesOfflineCountsDto"
+          },
+          "maxOrdersPerPush": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "maxPageSize": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "additionalProperties": false
+      },
+      "SalesOfflineOrderRequest": {
+        "type": "object",
+        "properties": {
+          "clientOrderKey": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          },
+          "capturedAtUtc": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "catalogGeneratedAtUtc": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "serverUpdatedAtUtc": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "clientPublicId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "warehousePublicId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "isUrgent": {
+            "type": "boolean",
+            "nullable": true
+          },
+          "notes": {
+            "type": "string",
+            "nullable": true
+          },
+          "paymentMethod": {
+            "type": "string",
+            "nullable": true
+          },
+          "paymentTerm": {
+            "type": "string",
+            "nullable": true
+          },
+          "paymentChangeNote": {
+            "type": "string",
+            "nullable": true
+          },
+          "isConsignment": {
+            "type": "boolean",
+            "nullable": true
+          },
+          "deliveryMode": {
+            "type": "string",
+            "nullable": true
+          },
+          "consigneePublicId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "requiredDate": {
+            "type": "string",
+            "format": "date",
+            "nullable": true
+          },
+          "authorizedByName": {
+            "type": "string",
+            "nullable": true
+          },
+          "signaturePngBase64": {
+            "type": "string",
+            "nullable": true
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SalesOfflineLineRequest"
+            },
+            "nullable": true
+          },
+          "expectedTotal": {
+            "type": "number",
+            "format": "double",
+            "nullable": true
+          },
+          "allowBackorder": {
+            "type": "boolean",
+            "nullable": true
+          },
+          "overrideCredit": {
+            "type": "boolean",
+            "nullable": true
+          },
+          "overrideOverdue": {
+            "type": "boolean",
+            "nullable": true
+          },
+          "acceptNewPrices": {
+            "type": "boolean",
+            "nullable": true
+          },
+          "requestAuthorization": {
+            "$ref": "#/components/schemas/SalesOfflineAuthorizationRequest"
+          },
+          "discard": {
+            "type": "boolean",
+            "nullable": true
+          },
+          "localConfirmation": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "SalesOfflineOrderResultDto": {
+        "type": "object",
+        "properties": {
+          "clientOrderKey": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "outcome": {
+            "type": "string",
+            "nullable": true
+          },
+          "order": {
+            "$ref": "#/components/schemas/SalesOfflineOrderStateDto"
+          },
+          "problems": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SalesOfflineProblemDto"
+            },
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "SalesOfflineOrderStateDto": {
+        "type": "object",
+        "properties": {
+          "publicId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "number": {
+            "type": "string",
+            "nullable": true
+          },
+          "status": {
+            "type": "string",
+            "nullable": true
+          },
+          "statusLabel": {
+            "type": "string",
+            "nullable": true
+          },
+          "total": {
+            "type": "number",
+            "format": "double"
+          },
+          "hasBackorder": {
+            "type": "boolean"
+          },
+          "awaitingClientApproval": {
+            "type": "boolean"
+          },
+          "awaitingAuthorization": {
+            "type": "boolean"
+          },
+          "overdue": {
+            "$ref": "#/components/schemas/SalesOverdueDto"
+          },
+          "updatedAtUtc": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "SalesOfflinePermissionsDto": {
+        "type": "object",
+        "properties": {
+          "canPrice": {
+            "type": "boolean"
+          },
+          "canLoosenPayment": {
+            "type": "boolean"
+          },
+          "canOverrideCredit": {
+            "type": "boolean"
+          },
+          "canOverrideOverdue": {
+            "type": "boolean"
+          }
+        },
+        "additionalProperties": false
+      },
+      "SalesOfflineProblemDto": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "nullable": true
+          },
+          "message": {
+            "type": "string",
+            "nullable": true
+          },
+          "field": {
+            "type": "string",
+            "nullable": true
+          },
+          "lineNo": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          },
+          "productPublicId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "ordered": {
+            "type": "number",
+            "format": "double",
+            "nullable": true
+          },
+          "available": {
+            "type": "number",
+            "format": "double",
+            "nullable": true
+          },
+          "oldPrice": {
+            "type": "number",
+            "format": "double",
+            "nullable": true
+          },
+          "newPrice": {
+            "type": "number",
+            "format": "double",
+            "nullable": true
+          },
+          "actions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "SalesOfflinePushRequest": {
+        "type": "object",
+        "properties": {
+          "mode": {
+            "type": "string",
+            "nullable": true
+          },
+          "auth": {
+            "$ref": "#/components/schemas/SalesOfflineAuthRequest"
+          },
+          "orders": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SalesOfflineOrderRequest"
+            },
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "SalesOfflinePushResultDto": {
+        "type": "object",
+        "properties": {
+          "serverTimeUtc": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "results": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SalesOfflineOrderResultDto"
+            },
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
       "SalesOrderAdditionRefDto": {
         "type": "object",
         "properties": {
@@ -112626,6 +113352,114 @@
         },
         "additionalProperties": false
       },
+      "SyncSalesClientDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "publicId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "code": {
+            "type": "string",
+            "nullable": true
+          },
+          "name": {
+            "type": "string",
+            "nullable": true
+          },
+          "status": {
+            "type": "string",
+            "nullable": true
+          },
+          "statusLabel": {
+            "type": "string",
+            "nullable": true
+          },
+          "paymentTerm": {
+            "type": "string",
+            "nullable": true
+          },
+          "paymentTermLabel": {
+            "type": "string",
+            "nullable": true
+          },
+          "requireOrderSignature": {
+            "type": "boolean"
+          },
+          "taxExempt": {
+            "type": "string",
+            "nullable": true
+          },
+          "chainPublicId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "chainName": {
+            "type": "string",
+            "nullable": true
+          },
+          "physicalAddress": {
+            "$ref": "#/components/schemas/SyncSalesConsigneeDto"
+          },
+          "consignees": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SyncSalesConsigneeDto"
+            },
+            "nullable": true
+          },
+          "credit": {
+            "$ref": "#/components/schemas/SyncSalesCreditDto"
+          },
+          "overdue": {
+            "$ref": "#/components/schemas/SyncSalesOverdueDto"
+          },
+          "allowedPaymentOptions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SalesPaymentOptionDto"
+            },
+            "nullable": true
+          },
+          "paymentOptions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SalesPaymentOptionDto"
+            },
+            "nullable": true
+          },
+          "canLoosenPayment": {
+            "type": "boolean"
+          }
+        },
+        "additionalProperties": false
+      },
+      "SyncSalesClientDtoSyncPage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SyncSalesClientDto"
+            },
+            "nullable": true
+          },
+          "nextCursor": {
+            "type": "string",
+            "nullable": true
+          },
+          "serverTimeUtc": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "additionalProperties": false
+      },
       "SyncSalesComponentDto": {
         "type": "object",
         "properties": {
@@ -112644,6 +113478,56 @@
           "qtyPerKit": {
             "type": "number",
             "format": "double"
+          }
+        },
+        "additionalProperties": false
+      },
+      "SyncSalesConsigneeDto": {
+        "type": "object",
+        "properties": {
+          "publicId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string",
+            "nullable": true
+          },
+          "code": {
+            "type": "string",
+            "nullable": true
+          },
+          "line1": {
+            "type": "string",
+            "nullable": true
+          },
+          "city": {
+            "type": "string",
+            "nullable": true
+          },
+          "postalCode": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "SyncSalesCreditDto": {
+        "type": "object",
+        "properties": {
+          "limit": {
+            "type": "number",
+            "format": "double",
+            "nullable": true
+          },
+          "exposure": {
+            "type": "number",
+            "format": "double"
+          },
+          "available": {
+            "type": "number",
+            "format": "double",
+            "nullable": true
           }
         },
         "additionalProperties": false
@@ -112807,6 +113691,244 @@
               "$ref": "#/components/schemas/SyncSalesComponentDto"
             },
             "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "SyncSalesOverdueDto": {
+        "type": "object",
+        "properties": {
+          "decision": {
+            "type": "string",
+            "nullable": true
+          },
+          "overdue": {
+            "type": "number",
+            "format": "double"
+          },
+          "oldestDays": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          },
+          "message": {
+            "type": "string",
+            "nullable": true
+          },
+          "stale": {
+            "type": "boolean"
+          },
+          "cutoffDate": {
+            "type": "string",
+            "format": "date",
+            "nullable": true
+          },
+          "promiseValidUntil": {
+            "type": "string",
+            "format": "date",
+            "nullable": true
+          },
+          "promiseRemaining": {
+            "type": "number",
+            "format": "double",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "SyncSalesPriceDto": {
+        "type": "object",
+        "properties": {
+          "clientPublicId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "productPublicId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "available": {
+            "type": "boolean"
+          },
+          "price": {
+            "type": "number",
+            "format": "double",
+            "nullable": true
+          },
+          "priceSource": {
+            "type": "string",
+            "nullable": true
+          },
+          "priceListPublicId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "isPromotion": {
+            "type": "boolean"
+          },
+          "offerPublicId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "offerName": {
+            "type": "string",
+            "nullable": true
+          },
+          "offerValidFrom": {
+            "type": "string",
+            "format": "date",
+            "nullable": true
+          },
+          "offerValidTo": {
+            "type": "string",
+            "format": "date",
+            "nullable": true
+          },
+          "offerPrice": {
+            "type": "number",
+            "format": "double",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "SyncSalesPriceDtoSyncPage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SyncSalesPriceDto"
+            },
+            "nullable": true
+          },
+          "nextCursor": {
+            "type": "string",
+            "nullable": true
+          },
+          "serverTimeUtc": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "additionalProperties": false
+      },
+      "SyncSalesProductDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "publicId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "sku": {
+            "type": "string",
+            "nullable": true
+          },
+          "name": {
+            "type": "string",
+            "nullable": true
+          },
+          "brand": {
+            "type": "string",
+            "nullable": true
+          },
+          "isKit": {
+            "type": "boolean"
+          },
+          "kitAdjustable": {
+            "type": "boolean"
+          },
+          "isOfferKit": {
+            "type": "boolean"
+          },
+          "soldToAll": {
+            "type": "boolean"
+          },
+          "price": {
+            "type": "number",
+            "format": "double",
+            "nullable": true
+          },
+          "priceSource": {
+            "type": "string",
+            "nullable": true
+          },
+          "priceListPublicId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "isPromotion": {
+            "type": "boolean"
+          },
+          "offerPublicId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "offerName": {
+            "type": "string",
+            "nullable": true
+          },
+          "offerValidFrom": {
+            "type": "string",
+            "format": "date",
+            "nullable": true
+          },
+          "offerValidTo": {
+            "type": "string",
+            "format": "date",
+            "nullable": true
+          },
+          "offerPrice": {
+            "type": "number",
+            "format": "double",
+            "nullable": true
+          },
+          "salePrice": {
+            "type": "number",
+            "format": "double",
+            "nullable": true
+          },
+          "imagePublicId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "taxRatePct": {
+            "type": "number",
+            "format": "double"
+          },
+          "barcode": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "SyncSalesProductDtoSyncPage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SyncSalesProductDto"
+            },
+            "nullable": true
+          },
+          "nextCursor": {
+            "type": "string",
+            "nullable": true
+          },
+          "serverTimeUtc": {
+            "type": "string",
+            "format": "date-time"
           }
         },
         "additionalProperties": false
@@ -115074,6 +116196,10 @@
           "salesDispatchMode": {
             "type": "string",
             "nullable": true
+          },
+          "salesOfflineMaxAgeHours": {
+            "type": "integer",
+            "format": "int32"
           }
         },
         "additionalProperties": false
@@ -115340,6 +116466,11 @@
           },
           "salesDispatchMode": {
             "type": "string",
+            "nullable": true
+          },
+          "salesOfflineMaxAgeHours": {
+            "type": "integer",
+            "format": "int32",
             "nullable": true
           }
         },

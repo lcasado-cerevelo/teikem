@@ -117,6 +117,17 @@ public class SalesOrder : ITenantScoped, IHasStatus, IAuditStamped
     /// </summary>
     public DateOnly? DispatchDate { get; set; }
 
+    // --- Lote 266 (pedido de venta sin conexión) ---
+    /// <summary>
+    /// Clave del pedido creada en el teléfono del vendedor (UUID): repetir la subida nunca duplica la orden (índice único filtrado UX_SalesOrder_ClientOrderKey por
+    /// compañía). NULL = la orden no vino de la app sin conexión.
+    /// </summary>
+    public Guid? ClientOrderKey { get; set; }
+    /// <summary>Revisión del pedido en el teléfono que quedó aplicada (sube con cada edición; una menor o igual no se vuelve a aplicar). NULL sin ClientOrderKey.</summary>
+    public int? ClientRevision { get; set; }
+    /// <summary>Cuándo se tomó el pedido en el teléfono (UTC, la hora del teléfono, nunca después de la llegada). NULL = no se tomó sin conexión.</summary>
+    public DateTime? CapturedOfflineAtUtc { get; set; }
+
     public List<SalesOrderLine> Lines { get; set; } = new();
 }
 

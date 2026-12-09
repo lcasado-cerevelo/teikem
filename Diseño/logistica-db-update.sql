@@ -10074,3 +10074,58 @@ GO
 IF COL_LENGTH(N'dbo.NotificationRuleChannel', N'SingleMessage') IS NULL
     ALTER TABLE dbo.NotificationRuleChannel ADD SingleMessage BIT NOT NULL CONSTRAINT DF_NotificationRuleChannel_SingleMessage DEFAULT 0;
 GO
+
+/* ----------------------------------------------------------------------------
+   2026-12-09 — Lote 266: Pedido de venta sin conexión en la app del vendedor — servidor y contrato (docs/lote266-decisiones.md).
+   - dbo.SalesOrder.ClientOrderKey UNIQUEIDENTIFIER NULL: la clave del pedido creada en el teléfono (UUID); repetir la subida nunca duplica la orden. NULL = la orden no
+     vino de la app sin conexión (todas las de antes del lote).
+   - dbo.SalesOrder.ClientRevision INT NULL: la revisión del pedido del teléfono que quedó aplicada (una igual o menor no se vuelve a aplicar).
+   - dbo.SalesOrder.CapturedOfflineAtUtc DATETIME2 NULL: cuándo se tomó el pedido en el teléfono.
+   - Índice único filtrado UX_SalesOrder_ClientOrderKey (TenantId, ClientOrderKey) WHERE ClientOrderKey IS NOT NULL: una sola orden por clave en cada compañía (dos
+     subidas a la vez con la misma clave: la segunda choca con el índice y relee la primera).
+   - dbo.Tenant.SalesOfflineMaxAgeHours INT NOT NULL DEFAULT 72 (Ajustes → Operación → Ventas): horas que vale la descarga de ventas del teléfono para tomar pedidos sin
+     conexión; CHECK CK_Tenant_SalesOfflineMaxAgeHours (1 a 720). Las compañías existentes quedan en 72.
+   - Permiso sales.offline (BILLING) «Tomar pedidos sin conexión» / «Take orders offline». Se agrega a las plantillas Sales, SalesOffice, SalesSupervisor y TenantAdmin y
+     se propaga, UNA sola vez (marca L266_SALES_OFFLINE_PERM), a los roles YA clonados de cada compañía con esos nombres y a todo rol activo que ya tenga sales.create
+     (los endpoints exigen los dos). Solo agrega, nunca quita.
+   - No hay estatus nuevos (el pedido usa los de la orden de venta vía StatusService) ni datos que cargar.
+   Solo AGREGA. Idempotente.
+   ---------------------------------------------------------------------------- */
+IF COL_LENGTH(N'dbo.SalesOrder', N'ClientOrderKey') IS NULL
+    ALTER TABLE dbo.SalesOrder ADD ClientOrderKey UNIQUEIDENTIFIER NULL;
+GO
+IF COL_LENGTH(N'dbo.SalesOrder', N'ClientRevision') IS NULL
+    ALTER TABLE dbo.SalesOrder ADD ClientRevision INT NULL;
+GO
+IF COL_LENGTH(N'dbo.SalesOrder', N'CapturedOfflineAtUtc') IS NULL
+    ALTER TABLE dbo.SalesOrder ADD CapturedOfflineAtUtc DATETIME2 NULL;
+GO
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'UX_SalesOrder_ClientOrderKey' AND object_id = OBJECT_ID('dbo.SalesOrder'))
+    EXEC(N'CREATE UNIQUE INDEX UX_SalesOrder_ClientOrderKey ON dbo.SalesOrder(TenantId, ClientOrderKey) WHERE ClientOrderKey IS NOT NULL;');
+GO
+IF COL_LENGTH(N'dbo.Tenant', N'SalesOfflineMaxAgeHours') IS NULL
+    ALTER TABLE dbo.Tenant ADD SalesOfflineMaxAgeHours INT NOT NULL CONSTRAINT DF_Tenant_SalesOfflineMaxAgeHours DEFAULT 72;
+GO
+IF OBJECT_ID(N'dbo.CK_Tenant_SalesOfflineMaxAgeHours', N'C') IS NULL
+    ALTER TABLE dbo.Tenant ADD CONSTRAINT CK_Tenant_SalesOfflineMaxAgeHours CHECK (SalesOfflineMaxAgeHours BETWEEN 1 AND 720);
+GO
+IF NOT EXISTS (SELECT 1 FROM dbo.Permission WHERE Code = 'sales.offline')
+    INSERT INTO dbo.Permission (Code, CategoryLookupId, LabelJson, IsSystem)
+    VALUES ('sales.offline', (SELECT LookupCodeId FROM dbo.LookupCode WHERE Entity = 'PermissionCategory' AND InternalCode = 'BILLING'),
+            N'{"es":"Tomar pedidos sin conexión","en":"Take orders offline"}', 1);
+GO
+IF NOT EXISTS (SELECT 1 FROM dbo.AppliedMigration WHERE Code = 'L266_SALES_OFFLINE_PERM')
+BEGIN
+    -- las plantillas (TenantId NULL) y los roles YA clonados de cada compañía que se llaman como ellas, más todo rol activo que ya tenga sales.create (solo agrega)
+    INSERT INTO dbo.RolePermission (RoleId, PermissionId)
+    SELECT DISTINCT r.RoleId, pm.PermissionId
+    FROM dbo.Role r
+    JOIN dbo.Permission pm ON pm.Code = 'sales.offline'
+    WHERE r.IsActive = 1
+      AND (r.Name IN ('Sales', 'SalesOffice', 'SalesSupervisor', 'TenantAdmin')
+           OR EXISTS (SELECT 1 FROM dbo.RolePermission c JOIN dbo.Permission pc ON pc.PermissionId = c.PermissionId
+                      WHERE c.RoleId = r.RoleId AND pc.Code = 'sales.create'))
+      AND NOT EXISTS (SELECT 1 FROM dbo.RolePermission x WHERE x.RoleId = r.RoleId AND x.PermissionId = pm.PermissionId);
+    INSERT INTO dbo.AppliedMigration (Code) VALUES ('L266_SALES_OFFLINE_PERM');
+END
+GO

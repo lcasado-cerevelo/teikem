@@ -509,6 +509,12 @@ public static class PermissionCatalog
     /// </summary>
     public const string SalesPaymentLoosen = "sales.payment.loosen";
 
+    /// <summary>
+    /// Lote 266: tomar pedidos de venta SIN CONEXIÓN en la app del vendedor (descargar la cartera, productos, precios y existencias en /sync/sales y subir los
+    /// pedidos). Va junto con sales.create (los endpoints exigen los dos). Lo traen Ventas, Oficina de ventas, Supervisor de ventas y el administrador.
+    /// </summary>
+    public const string SalesOffline = "sales.offline";
+
     /// <summary>Lote 143 (2026-10-20): crear, modificar y cancelar avisos de salida y atender su pendiente (ver usa inventory.view y despachar warehouse.pick).</summary>
 
     public const string ExitNoticeCreate = "exitnotice.create";
@@ -831,6 +837,9 @@ public static class PermissionCatalog
 
         // Lote 260 — forma de pago más flexible que la del cliente
         new(SalesPaymentLoosen, "BILLING", "Cambiar la forma de pago de una orden a una más flexible", "Change an order's payment method to a more flexible one"),
+
+        // Lote 266 — pedido de venta sin conexión
+        new(SalesOffline, "BILLING", "Tomar pedidos sin conexión", "Take orders offline"),
 
         new(ExitNoticeCreate, "WAREHOUSE", "Crear, modificar y cancelar avisos de salida y atender su pendiente", "Create, edit and cancel exit notices and handle their backorder"),
 
@@ -1314,7 +1323,8 @@ public static class PermissionCatalog
 
         ["Sales"] = new[] { MobileUse, SalesView, SalesCreate, SalesCancel, SalesReturn, InventoryView, ClientsRead,
             ClientsCreateBasic, PulseSales,   // Lote 222: el vendedor da de alta al cliente nuevo desde el pedido (nace prospecto) y ve el panel Ventas
-            SalesFieldTrack },   // Lote 256: registra su ruta de visitas desde la app
+            SalesFieldTrack,   // Lote 256: registra su ruta de visitas desde la app
+            SalesOffline },   // Lote 266: toma pedidos sin conexión en la app
 
         // Lote 222 (pedido de vendedores): el supervisor de ventas fija las listas de precios y aprueba o rechaza los clientes nuevos;
         // la oficina de ventas captura pedidos (los permisos de QuickBooks y de consignación los suma su propio lote).
@@ -1324,14 +1334,16 @@ public static class PermissionCatalog
             SalesModify, SalesTax, SalesModifyApprove,   // Lote 249: modifica órdenes ya solicitadas, cambia el IVU de una línea y da la segunda aprobación
             SalesFieldTrack,   // Lote 256: también sale a campo con la ruta de visitas
             SalesReceivablesImport,   // Lote 257: importa el reporte de cobros de QuickBooks (administra el análisis de ventas)
-            SalesPaymentLoosen },   // Lote 260: autoriza una forma de pago más flexible que la del cliente (con motivo)
+            SalesPaymentLoosen,   // Lote 260: autoriza una forma de pago más flexible que la del cliente (con motivo)
+            SalesOffline },   // Lote 266: pedidos sin conexión (DECISIÓN D3; sirve junto con sales.create)
 
         ["SalesOffice"] = new[] { MobileUse, SalesView, SalesCreate, PulseSales,
             SalesQuickBooksView, SalesQuickBooksMark, SalesQuickBooksExport,   // Lote 225: la oficina pasa las facturas a QuickBooks
             BillingConsignmentPay,   // Lote 224: y registra los pagos de consignación
             SalesAnalysisView,   // Lote 238: ve el análisis de ventas
             SalesModify,   // Lote 249: modifica órdenes ya solicitadas (con quién autorizó y cómo)
-            SalesFieldTrack },   // Lote 256: captura ventas (sales.create), así que también puede registrar su ruta de visitas
+            SalesFieldTrack,   // Lote 256: captura ventas (sales.create), así que también puede registrar su ruta de visitas
+            SalesOffline },   // Lote 266: toma pedidos sin conexión en la app
 
         // Lote 104: el rol «Servicio al cliente» atiende los mensajes de los clientes (si un cliente no tiene equipo designado, lo atiende quien tenga ClientMessagesReply)
 
