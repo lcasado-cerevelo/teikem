@@ -40,6 +40,8 @@ internal static class SalesDataSourceHelpers
 /// elección del borrador no es la copia) y en las órdenes solicitadas antes del lote.
 /// Lote 245: ChainId/ChainName = la cadena ACTUAL del cliente, EN VIVO (sin copia en la orden), para Gráficos e Indicadores de órdenes.
 /// Lote 249: IsAddition = la orden es una orden interna de ADICIÓN (ParentSalesOrderId); ParentOrderNumber = el número de la orden que complementa.
+/// Lote 263: DispatchZoneId/DispatchZoneCode, ZoneGroupId/ZoneGroupCode (nivel de la zona, en vivo), DispatchDate (día de despacho fijado al solicitar), DispatchDay
+/// (TODAY | LATER, solo en las solicitadas o parciales) y AfterCutoff (sale un día después del que se solicitó).
 /// </summary>
 public sealed class SalesOrderDataSource(TeikemDbContext db, ILookupCache lookups, ITenantContext tenant, ITenantClock? clock = null) : IDataSource
 {
@@ -90,6 +92,13 @@ public sealed class SalesOrderDataSource(TeikemDbContext db, ILookupCache lookup
         new DataField("ChainName", "Cadena", "Chain", DataFieldType.Text),
         new DataField("IsAddition", "Es adición", "Is addition", DataFieldType.Bool),   // Lote 249
         new DataField("ParentOrderNumber", "Orden que complementa", "Complements order", DataFieldType.Text),
+        new DataField("DispatchZoneId", "Id de la zona de despacho", "Dispatch zone id", DataFieldType.Number),   // Lote 263
+        new DataField("DispatchZoneCode", "Zona de despacho", "Dispatch zone", DataFieldType.Text),
+        new DataField("ZoneGroupId", "Id del nivel de zona", "Zone level id", DataFieldType.Number),
+        new DataField("ZoneGroupCode", "Nivel de zona", "Zone level", DataFieldType.Text),
+        new DataField("DispatchDate", "Día de despacho", "Dispatch day", DataFieldType.Date),
+        new DataField("DispatchDay", "Sale", "Ships", DataFieldType.Text),
+        new DataField("AfterCutoff", "Después del corte", "After cutoff", DataFieldType.Bool),
     };
 
     public IReadOnlyList<DataRelation> Relations { get; } = new[]
@@ -150,10 +159,15 @@ public sealed class SalesOrderDataSource(TeikemDbContext db, ILookupCache lookup
         var parentNumbers = parentIds.Count == 0 ? new Dictionary<int, string>()
             : await db.Set<SalesOrder>().AsNoTracking().Where(o => parentIds.Contains(o.SalesOrderId)).ToDictionaryAsync(o => o.SalesOrderId, o => o.Number, ct);
 
+        // Lote 263: zona, nivel y día de despacho
+        var zones = await Teikem.Infrastructure.Orders.SalesOrderZoneResolver.ViewsAsync(db, orders.Where(o => o.DispatchZoneId != null).Select(o => o.DispatchZoneId!.Value), ct);
+        var tz = (clock ?? TenantClock.Default).Zone;
+
         var rows = new List<DataRow>(orders.Count);
         foreach (var o in orders)
         {
             var code = ClientDataSourceHelpers.StatusCodeOf(statusMap, o.StatusCodeId);
+            var zone = o.DispatchZoneId is int zid ? zones.GetValueOrDefault(zid) : null;
             var l = lines.GetValueOrDefault(o.SalesOrderId);
             var done = code == SalesOrderStatuses.Shipped;
             DateTime? shipped = done && shippedAt.TryGetValue(o.SalesOrderId, out var at) ? at : null;
@@ -196,6 +210,13 @@ public sealed class SalesOrderDataSource(TeikemDbContext db, ILookupCache lookup
                 ["ChainName"] = clientChain.TryGetValue(o.ClientId, out var chainId2) && chains.TryGetValue(chainId2, out var chain) ? chain.Name : null,
                 ["IsAddition"] = o.ParentSalesOrderId != null,
                 ["ParentOrderNumber"] = o.ParentSalesOrderId is int pid ? parentNumbers.GetValueOrDefault(pid) : null,
+                ["DispatchZoneId"] = o.DispatchZoneId,
+                ["DispatchZoneCode"] = zone?.Code,
+                ["ZoneGroupId"] = zone?.ZoneGroupId,
+                ["ZoneGroupCode"] = zone?.ZoneGroupCode,
+                ["DispatchDate"] = o.DispatchDate,
+                ["DispatchDay"] = code is SalesOrderStatuses.Requested or SalesOrderStatuses.Partial ? DispatchDayRules.Classify(o.DispatchDate, today) : null,
+                ["AfterCutoff"] = DispatchDayRules.MovedPastRequestDay(o.DispatchDate, o.RequestedAtUtc, tz),
             });
         }
         return rows;

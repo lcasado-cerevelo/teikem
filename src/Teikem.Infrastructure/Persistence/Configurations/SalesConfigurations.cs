@@ -33,6 +33,10 @@ public sealed class SalesOrderConfiguration : IEntityTypeConfiguration<SalesOrde
         // Lote 249: la orden de la que esta es la adición (en la base la FK es compuesta FK_SalesOrder_Parent (ParentSalesOrderId, TenantId); aquí la simple)
         b.HasOne<SalesOrder>().WithMany().HasForeignKey(o => o.ParentSalesOrderId).OnDelete(DeleteBehavior.NoAction);
         b.HasIndex(o => new { o.TenantId, o.ParentSalesOrderId }).HasFilter("[ParentSalesOrderId] IS NOT NULL").HasDatabaseName("IX_SalesOrder_Parent");
+        // Lote 263 (sección «Lote 263» de update.sql): zona y día de despacho; el índice del tablero (en la base con INCLUDE (DispatchZoneId, IsUrgent, RequestedAtUtc))
+        b.Property(o => o.DispatchDate).HasColumnType("date");
+        b.HasOne<Teikem.Domain.Fleet.DispatchZone>().WithMany().HasForeignKey(o => o.DispatchZoneId).OnDelete(DeleteBehavior.NoAction);
+        b.HasIndex(o => new { o.TenantId, o.StatusCodeId, o.DispatchDate }).HasDatabaseName("IX_SalesOrder_DispatchBoard");
         b.Property(o => o.RowVersion).IsRowVersion();
         b.HasMany(o => o.Lines).WithOne().HasForeignKey(l => l.SalesOrderId);
         b.HasIndex(o => o.PublicId).IsUnique().HasDatabaseName("UQ_SalesOrder_PublicId");

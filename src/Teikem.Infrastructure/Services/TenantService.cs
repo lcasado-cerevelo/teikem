@@ -159,6 +159,10 @@ public sealed class TenantService(TeikemDbContext db, ITenantContext tenant, ILo
         if (req.SalesSubmitReauthMode is not null)
             t.SalesSubmitReauthMode = SalesSubmitReauthRules.ParseMode(req.SalesSubmitReauthMode)
                 ?? throw new ValidationException("salesSubmitReauthMode", SalesSubmitReauthRules.ModeInvalid);
+        // Lote 263: cómo despacha la compañía sus órdenes de venta (por lotes o por orden)
+        if (req.SalesDispatchMode is not null)
+            t.SalesDispatchMode = SalesDispatchModeRules.Parse(req.SalesDispatchMode)
+                ?? throw new ValidationException("salesDispatchMode", SalesDispatchModeRules.Invalid);
         if (req.DefaultProductCategoryId.HasValue) await ApplyDefaultProductCategoryAsync(t, req.DefaultProductCategoryId.Value, ct);
         var formatChanges = FormatChanges(req);
         if (!formatChanges.IsEmpty) ApplyFormat(t, TenantFormatRules.Read(t), formatChanges);
@@ -326,5 +330,6 @@ public sealed class TenantService(TeikemDbContext db, ITenantContext tenant, ILo
         AuthRequestExpiryHours = t.AuthRequestExpiryHours,   // Lote 258
         SalesSubmitReauthMode = SalesSubmitReauthRules.Normalize(t.SalesSubmitReauthMode),   // Lote 261
         TrustedNetworkEnabled = trustedNetworkOptions?.Value.Enabled ?? false,
+        SalesDispatchMode = SalesDispatchModeRules.Normalize(t.SalesDispatchMode),   // Lote 263
     };
 }

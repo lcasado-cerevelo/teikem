@@ -252,6 +252,10 @@ public sealed class ClientService(TeikemDbContext db, ITenantContext tenant, ILo
         var chain = client.ChainId is int chainId
             ? (await ClientChainQueries.ChainsByIdAsync(db, new[] { chainId }, ct)).GetValueOrDefault(chainId)
             : null;
+        // Lote 263: la zona de despacho forzada (activa o no; una inactiva no se usa al calcular la zona de las órdenes)
+        var forcedZone = client.ForcedDispatchZoneId is int fzId
+            ? await db.DispatchZones.AsNoTracking().Where(z => z.DispatchZoneId == fzId).Select(z => new { z.Code, z.Name, z.IsActive }).FirstOrDefaultAsync(ct)
+            : null;
         return new ClientDetailDto(
             client.ClientId, client.PublicId, client.Code, client.Name, client.LegalName, client.TaxId, client.CreditLimit,
             paymentTerm?.InternalCode, Label(paymentTerm), currency?.InternalCode, Label(currency),
@@ -272,7 +276,11 @@ public sealed class ClientService(TeikemDbContext db, ITenantContext tenant, ILo
             client.SalesRouteId, salesRouteFromRep, client.PreferredSalesUserId, preferredName,   // Lote 244
             chain?.PublicId, chain?.Name, chain?.IsActive ?? false,   // Lote 245
             PreferredLanguageRules.Pick(client.NoticeLang),   // 2026-12-02: idioma de los avisos al cliente
-            Teikem.Domain.Sales.ReceivableRules.ParseClientMode(client.OverdueGuard) ?? Teikem.Domain.Sales.ArCodes.ClientInherit);   // Lote 257
+            Teikem.Domain.Sales.ReceivableRules.ParseClientMode(client.OverdueGuard) ?? Teikem.Domain.Sales.ArCodes.ClientInherit)   // Lote 257
+        {
+            ForcedDispatchZoneCode = forcedZone?.Code, ForcedDispatchZoneName = forcedZone is null ? null : forcedZone.Name ?? forcedZone.Code,   // Lote 263
+            ForcedDispatchZoneIsActive = forcedZone?.IsActive ?? false,
+        };
     }
 
     // ---------------- Perfil ----------------
@@ -305,6 +313,7 @@ public sealed class ClientService(TeikemDbContext db, ITenantContext tenant, ILo
             client.OverdueGuard = Teikem.Domain.Sales.ReceivableRules.ParseClientMode(req.OverdueGuard)
                 ?? throw new ValidationException("overdueGuard", Teikem.Domain.Sales.ReceivableRules.ClientModeInvalidMessage);
         ApplySalesProfile(client, req);   // Lote 222: SURI, regla de envío y firma de quien autoriza el pedido
+        await ApplyForcedDispatchZoneAsync(client, req, ct);   // Lote 263: zona de despacho forzada (queda en la bitácora del cliente)
         // servicio y paquete que la entrada rápida trae puestos (el código tiene que ser de ese catálogo; vacío = los de la compañía)
         if (req.DefaultServiceType is not null) client.DefaultServiceTypeLookupId = await OptionalLookupAsync(LookupDomains.ServiceType, req.DefaultServiceType, ct);
         if (req.DefaultPackageType is not null) client.DefaultPackageTypeLookupId = await OptionalLookupAsync(LookupDomains.PackageType, req.DefaultPackageType, ct);
@@ -326,6 +335,23 @@ public sealed class ClientService(TeikemDbContext db, ITenantContext tenant, ILo
 
         await db.SaveGuardedAsync("Ya existe un cliente con ese código.", ct);
         return await GetAsync(publicId, ct);
+    }
+
+    /// <summary>
+    /// Lote 263: «Zona de despacho forzada» del cliente. ClearForcedDispatchZone = true o un código vacío la quitan; un código debe ser de una zona ACTIVA de la compañía
+    /// (400 en forcedDispatchZoneCode «La zona de despacho «X» no existe o está inactiva.»). Volver a mandar la que ya tiene no se revalida (guardar el resto del perfil
+    /// nunca falla por una zona que se inactivó después). Las órdenes ya solicitadas conservan su zona hasta «Asignar zona».
+    /// </summary>
+    private async Task ApplyForcedDispatchZoneAsync(Client client, ClientProfileUpdateRequest req, CancellationToken ct)
+    {
+        if (req.ClearForcedDispatchZone == true) { client.ForcedDispatchZoneId = null; return; }
+        if (req.ForcedDispatchZoneCode is null) return;
+        var code = req.ForcedDispatchZoneCode.Trim();
+        if (code.Length == 0) { client.ForcedDispatchZoneId = null; return; }
+        if (client.ForcedDispatchZoneId is int current
+            && await db.DispatchZones.AsNoTracking().AnyAsync(z => z.DispatchZoneId == current && z.Code == code, ct)) return;
+        client.ForcedDispatchZoneId = await db.DispatchZones.AsNoTracking().Where(z => z.Code == code && z.IsActive).Select(z => (int?)z.DispatchZoneId).FirstOrDefaultAsync(ct)
+            ?? throw new ValidationException("forcedDispatchZoneCode", SalesDispatchZoneRules.ForcedZoneNotFound(code));
     }
 
     // ---------------- Numeración ----------------

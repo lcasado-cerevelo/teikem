@@ -105,6 +105,18 @@ public class SalesOrder : ITenantScoped, IHasStatus, IAuditStamped
     /// </summary>
     public int? ParentSalesOrderId { get; set; }
 
+    // --- Lote 263 (despacho por orden) ---
+    /// <summary>
+    /// Zona de despacho de la orden (SalesOrderZoneResolver): la forzada del cliente o la del código postal y pueblo del consignatario; NULL en una recogida, sin
+    /// consignatario o sin zona que lo cubra. Se calcula al crear, al cambiar el consignatario y al solicitar, en los dos modos de despacho; «Asignar zona» la recalcula.
+    /// </summary>
+    public int? DispatchZoneId { get; set; }
+    /// <summary>
+    /// Día en que sale la orden (día local de la compañía), fijado al SOLICITAR (o al autorizar una orden detenida por vencido) con DispatchDayRules: hora de corte del
+    /// nivel de su zona, días hábiles y feriados. NULL en borrador y en las órdenes solicitadas antes del lote. No se mueve después (sin «mover de día» manual).
+    /// </summary>
+    public DateOnly? DispatchDate { get; set; }
+
     public List<SalesOrderLine> Lines { get; set; } = new();
 }
 

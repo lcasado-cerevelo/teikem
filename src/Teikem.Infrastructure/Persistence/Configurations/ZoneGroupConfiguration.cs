@@ -13,6 +13,7 @@ public sealed class ZoneGroupConfiguration : IEntityTypeConfiguration<ZoneGroup>
         b.HasKey(g => g.ZoneGroupId);
         b.Property(g => g.Code).HasMaxLength(ZoneGroupRules.CodeMaxLength).IsRequired();
         b.Property(g => g.Name).HasMaxLength(ZoneGroupRules.NameMaxLength);
+        b.Property(g => g.CutoffTime).HasColumnType("time(0)");   // Lote 263: hora de corte del nivel (NULL = sin corte)
         b.HasIndex(g => new { g.TenantId, g.Code }).IsUnique().HasDatabaseName("UQ_ZoneGroup");
         b.HasOne(g => g.DefaultDriver).WithMany().HasForeignKey(g => g.DefaultDriverId).OnDelete(DeleteBehavior.NoAction);
     }

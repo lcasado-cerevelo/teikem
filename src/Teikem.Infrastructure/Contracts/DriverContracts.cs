@@ -148,13 +148,34 @@ public sealed record DispatchZoneDto(int Id, string Code, string? Name, int Driv
 public sealed record DispatchZoneRequest(string? Code = null, string? Name = null, int? ZoneGroupId = null, bool ClearZoneGroup = false);
 
 /// <summary>Lote 129 — nivel de zona.</summary>
-public sealed record ZoneGroupDto(int Id, string Code, string? Name, int SortOrder, Guid? DefaultDriverPublicId, string? DefaultDriverCode, string? DefaultDriverName, int ZoneCount, bool IsActive);
+public sealed record ZoneGroupDto(int Id, string Code, string? Name, int SortOrder, Guid? DefaultDriverPublicId, string? DefaultDriverCode, string? DefaultDriverName, int ZoneCount, bool IsActive)
+{
+    /// <summary>Lote 263: hora de corte del nivel «HH:mm» (null = sin corte). Hasta esa hora inclusive la orden de venta sale ese día; después, el siguiente día hábil.</summary>
+    public string? CutoffTime { get; init; }
+}
 
 /// <summary>Alta/edición del nivel. Code solo al crear. DefaultDriverPublicId pone el chofer por omisión; ClearDefaultDriver lo quita.</summary>
-public sealed record ZoneGroupRequest(string? Code = null, string? Name = null, int? SortOrder = null, Guid? DefaultDriverPublicId = null, bool ClearDefaultDriver = false);
+public sealed record ZoneGroupRequest(string? Code = null, string? Name = null, int? SortOrder = null, Guid? DefaultDriverPublicId = null, bool ClearDefaultDriver = false)
+{
+    /// <summary>Lote 263: hora de corte «HH:mm» (00:00 a 23:59; 400 en cutoffTime si no); null = sin cambio.</summary>
+    public string? CutoffTime { get; init; }
+
+    /// <summary>Lote 263: true = quitar la hora de corte (el nivel queda sin corte, como Metro).</summary>
+    public bool ClearCutoff { get; init; }
+}
 
 /// <summary>Resultado de asignar zona a las órdenes existentes (Lote 129).</summary>
-public sealed record AssignOrderZonesResultDto(int Examined, int Assigned, int Unresolved);
+public sealed record AssignOrderZonesResultDto(int Examined, int Assigned, int Unresolved)
+{
+    /// <summary>Lote 263: órdenes de venta solicitadas o despachadas en parte que se examinaron (sin zona, o todas con all = true); su día de despacho no se toca.</summary>
+    public int SalesOrdersExamined { get; init; }
+
+    /// <summary>Lote 263: de ellas, cuántas quedaron con zona.</summary>
+    public int SalesOrdersAssigned { get; init; }
+
+    /// <summary>Lote 263: de ellas, cuántas quedaron sin zona (recogida, sin consignatario, ambigua o sin zona que la cubra).</summary>
+    public int SalesOrdersUnresolved { get; init; }
+}
 
 /// <summary>
 /// 2026-10-21 — Por qué unos envíos activos siguen sin zona: una fila por (código postal, pueblo) con cuántos envíos son y el motivo (NO_DATA = la parada no trae código postal ni pueblo; NO_MATCH = ninguna zona activa lo cubre;

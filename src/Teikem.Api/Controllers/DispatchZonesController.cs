@@ -44,7 +44,10 @@ public sealed class DispatchZonesController(DispatchZoneService zones) : Control
     public Task<ZoneResolutionDto> Resolve([FromQuery] string? postalCode, [FromQuery] string? city, CancellationToken ct)
         => zones.ResolveAsync(postalCode, city, ct);
 
-    /// <summary>Lote 129: pone la zona de entrega a las órdenes activas que no la tienen (all = true: a todas, después de cambiar miembros). Devuelve cuántas se examinaron, asignaron y quedaron sin zona.</summary>
+    /// <summary>
+    /// Lote 129: pone la zona de entrega a las órdenes activas que no la tienen (all = true: a todas, después de cambiar miembros). Devuelve cuántas se examinaron, asignaron y quedaron sin zona.
+    /// Lote 263: también recalcula la zona de las órdenes de venta solicitadas o despachadas en parte (salesOrdersExamined / Assigned / Unresolved), sin tocar su día de despacho.
+    /// </summary>
     [HttpPost("assign-orders"), RequirePermission(PermissionCatalog.FleetManage)]
     public Task<AssignOrderZonesResultDto> AssignOrders([FromQuery] bool all, CancellationToken ct) => zones.AssignOrdersAsync(all, ct);
 

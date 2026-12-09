@@ -192,7 +192,18 @@ public sealed class PickBatchService(
     public async Task<PickBatchDto> CollectAsync(PickBatchCreateRequest req, CancellationToken ct)
     {
         if (req?.Pack is not null) throw new ValidationException("pack", PickBatchRules.PackUseCollectAndPack);
+        await EnsureFreeCollectAllowedAsync(ct);   // Lote 263 (D-11)
         return await GetAsync(await CollectCoreAsync(req!, ct), ct);
+    }
+
+    /// <summary>
+    /// Lote 263 (D-11): con «el despacho exige documento» distinto de FREE, la recolección LIBRE (sin documento: recolectar y recolectar-y-empacar) tampoco se permite:
+    /// 409 con el mensaje de DispatchRequirementRules.CollectBlocked. Se despacha desde el aviso de salida o la orden de venta.
+    /// </summary>
+    private async Task EnsureFreeCollectAllowedAsync(CancellationToken ct)
+    {
+        var requirement = await db.Tenants.AsNoTracking().Where(t => t.TenantId == db.CurrentTenantId).Select(t => t.DispatchRequirement).FirstOrDefaultAsync(ct);
+        if (DispatchRequirementRules.Requires(requirement)) throw new ConflictException(DispatchRequirementRules.CollectBlocked(requirement));
     }
 
     /// <summary>
@@ -204,6 +215,7 @@ public sealed class PickBatchService(
     {
         if (req is null) throw new ValidationException("body", "El cuerpo de la solicitud es obligatorio.");
         if (req.Pack is null) throw new ValidationException("pack", PickBatchRules.OrderRequired);
+        await EnsureFreeCollectAllowedAsync(ct);   // Lote 263 (D-11)
         var pack = req.Pack with { RowVersion = null };
         // Permiso y forma del empaque ANTES de sacar inventario (mismo orden de mensajes que empacar por separado).
         await ValidatePackRequestAsync(pack, ct);

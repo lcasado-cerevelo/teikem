@@ -94,7 +94,7 @@ public sealed class PickBatchesController(PickBatchService batches, PickBatchDoc
     /// Recolecta (COLLECTED, EMP-#####): productos activos de un solo dueño; posición y lote por FEFO o explícitos; los
     /// productos con serie se recolectan escaneando la serie. Saca el inventario con un ISSUE por porción. Inventario
     /// insuficiente → 409 insufficient_stock sin efecto parcial (el número tampoco se consume). Con 'pack' en el cuerpo → 400
-    /// (use collect-and-pack).
+    /// (use collect-and-pack). Lote 263: si la compañía exige despachar contra un documento (dispatchRequirement ≠ FREE) → 409.
     /// </summary>
     [HttpPost, RequirePermission(PermissionCatalog.WarehousePick)]
     public Task<PickBatchDto> Collect([FromBody] PickBatchCreateRequest req, CancellationToken ct)
@@ -104,6 +104,7 @@ public sealed class PickBatchesController(PickBatchService batches, PickBatchDoc
     /// Lote 8A (cola del aparato): recolecta y empaca en UNA transacción (+ orders.create, mismas reglas y mensajes que
     /// POST / y POST /{publicId}/pack) y devuelve { batch, order }. 'pack' es obligatorio (sin él → 400 'pack'); si el
     /// empaque falla tampoco queda la recolección (ni sale inventario ni se consume el número). Respeta Idempotency-Key.
+    /// Lote 263: si la compañía exige despachar contra un documento (dispatchRequirement ≠ FREE) → 409.
     /// </summary>
     [HttpPost("collect-and-pack"), RequirePermission(PermissionCatalog.WarehousePick)]
     public Task<PickBatchPackResultDto> CollectAndPack([FromBody] PickBatchCreateRequest req, CancellationToken ct)

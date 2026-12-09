@@ -78,6 +78,12 @@ public sealed record TenantSettingsDto(
     /// la pantalla lo avisa.
     /// </summary>
     public bool TrustedNetworkEnabled { get; init; }
+
+    /// <summary>
+    /// Lote 263 (Ajustes → Operación → Ventas): cómo despacha la compañía sus órdenes de venta: BATCH (por omisión: por lotes, como hasta hoy) | ORDER (por orden, con el
+    /// tablero «Sale hoy» / «Sale después»). La zona y el día de despacho de cada orden se calculan en los dos modos.
+    /// </summary>
+    public string SalesDispatchMode { get; init; } = "BATCH";
 }
 
 /// <summary>2026-10-26: una dirección de la compañía (domicilio o postal); Country es el código ISO de 2 letras y CountryLabel su nombre en el idioma de la persona.</summary>
@@ -152,6 +158,9 @@ public sealed record TenantSettingsUpdateRequest(
 
     /// <summary>Lote 261: cómo se confirma el envío del pedido (ALWAYS | WINDOW | TRUSTED_NETWORK); null = sin cambio; otro valor → 400 en salesSubmitReauthMode.</summary>
     public string? SalesSubmitReauthMode { get; init; }
+
+    /// <summary>Lote 263: cómo despacha la compañía (BATCH | ORDER); null = sin cambio; otro valor → 400 en salesDispatchMode.</summary>
+    public string? SalesDispatchMode { get; init; }
 }
 
 /// <summary>Juego de valores de región y formatos (los de una región en <see cref="TenantFormatOptionsDto"/>).</summary>

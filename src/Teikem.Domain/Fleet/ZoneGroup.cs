@@ -16,6 +16,11 @@ public class ZoneGroup : ITenantScoped, ISoftDeletable
     public string? Name { get; set; }
     public int SortOrder { get; set; }
     public int? DefaultDriverId { get; set; }
+    /// <summary>
+    /// Lote 263: hora de corte del nivel (TIME(0); NULL = sin corte, como Metro). Una orden de venta solicitada hasta esta hora INCLUSIVE (hora de la compañía) sale ese
+    /// día; después, el siguiente día hábil (DispatchDayRules). El SQL le puso 11:00 a ISLA una sola vez (marca L263_ISLA_CUTOFF).
+    /// </summary>
+    public TimeOnly? CutoffTime { get; set; }
     public bool IsActive { get; set; } = true;
 
     public Driver? DefaultDriver { get; set; }
@@ -34,6 +39,27 @@ public static class ZoneGroupRules
     public const string NotFoundMessage = "El nivel de zona no existe o está inactivo.";
     public const string DriverNotFoundMessage = "El chofer por omisión no existe o está inactivo.";
     public const string InUseMessage = "El nivel tiene zonas activas; quíteselo a las zonas antes de inactivarlo.";
+    /// <summary>Lote 263: 400 en cutoffTime.</summary>
+    public const string CutoffInvalidMessage = "La hora de corte debe tener el formato HH:mm (de 00:00 a 23:59).";
+
+    /// <summary>
+    /// Lote 263: la hora de corte «HH:mm» (también «H:mm»), de 00:00 a 23:59, sin segundos. (hora, null) si es válida; (null, mensaje) si no. Vacío también es error: para
+    /// quitar el corte se manda clearCutoff.
+    /// </summary>
+    public static (TimeOnly? Cutoff, string? Error) ParseCutoff(string? raw)
+    {
+        var text = (raw ?? string.Empty).Trim();
+        var parts = text.Split(':');
+        if (parts.Length != 2 || parts[0].Length is < 1 or > 2 || parts[1].Length != 2
+            || !parts[0].All(char.IsAsciiDigit) || !parts[1].All(char.IsAsciiDigit)) return (null, CutoffInvalidMessage);
+        var (h, m) = (int.Parse(parts[0], System.Globalization.CultureInfo.InvariantCulture), int.Parse(parts[1], System.Globalization.CultureInfo.InvariantCulture));
+        if (h > 23 || m > 59) return (null, CutoffInvalidMessage);
+        return (new TimeOnly(h, m), null);
+    }
+
+    /// <summary>La hora de corte como «HH:mm» (null sin corte).</summary>
+    public static string? FormatCutoff(TimeOnly? cutoff)
+        => cutoff is TimeOnly c ? c.ToString("HH:mm", System.Globalization.CultureInfo.InvariantCulture) : null;
 
     public static (string? Code, string? Error) NormalizeCode(string? raw)
     {

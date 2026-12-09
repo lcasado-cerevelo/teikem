@@ -136,6 +136,13 @@ public class Client : ITenantScoped, ISoftDeletable, IHasStatus, IAuditStamped
     /// </summary>
     public string OverdueGuard { get; set; } = "INHERIT";
 
+    // --- Lote 263 (despacho por orden) ---
+    /// <summary>
+    /// Zona de despacho FORZADA del cliente (DispatchZone de la compañía; NULL = la que dé el código postal y el pueblo del consignatario). Gana sobre la resolución por
+    /// dirección en sus órdenes de venta de entrega (SalesOrderZoneResolver). Se cambia en PATCH /clients/{id}/profile (forcedDispatchZoneCode / clearForcedDispatchZone).
+    /// </summary>
+    public int? ForcedDispatchZoneId { get; set; }
+
     public StatusCode? Status { get; set; }
     public LookupCode? PaymentTerm { get; set; }
     public LookupCode? Currency { get; set; }

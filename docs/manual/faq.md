@@ -15096,3 +15096,70 @@ Porque desde el Lote 262 un producto que está en el documento entra como herman
 **La pantalla me avisa que el lote vence pronto o ya venció. ¿Puedo recibir?**
 <!-- kemi:staff -->
 Sí: un vencimiento ya pasado o a 30 días o menos solo se **avisa**, no bloquea. Revise que la fecha esté bien escrita y, si la mercancía de verdad vence, apártela según el procedimiento de la compañía (por ejemplo, a cuarentena).
+
+**En la web, «Confirmar recibo» está apagado y dice «Falta el lote o su vencimiento en {n} línea(s) por lote.». ¿Qué hago?**
+<!-- kemi:staff -->
+Hay líneas de productos por lote que recibieron algo sin lote o con un lote sin fecha de vencimiento (la fila dice «Falta el lote…» o «Falta el vencimiento del lote…»). Abra **Lote y series** en esa fila, escriba el lote y su vencimiento y guarde; el botón se enciende solo. Es el mismo bloqueo que haría el servidor al confirmar (400), detectado antes de enviar. En una devolución solo cuenta la falta del lote. Detalle en el [capítulo 71](71-recibo-lotes-y-reparto.md) §10.
+
+**Al repartir en la web dice «La parte 1 no puede bajar de lo ya confirmado en tandas ({n}).». ¿Por qué?**
+<!-- kemi:staff -->
+La línea ya tiene {n} unidades confirmadas en tandas y esas se quedan en la línea (la parte 1). Ponga en la parte 1 al menos esa cantidad (su lote no se puede cambiar) y el resto en las demás partes. Si se manda igual, el servidor responde 409 «La línea ya tiene unidades confirmadas en tandas…».
+
+## Lote 263 — Despacho por orden: zonas con hora de corte y día de despacho
+Capítulo [72 — Despacho por orden: zonas con hora de corte y día de despacho](72-despacho-por-orden-zonas-y-corte.md): el modo de despacho de la compañía (por lotes o por orden), la hora de corte de cada nivel de zona, la zona forzada del cliente, la zona y el día de despacho de cada orden de venta y la recolección libre bloqueada por la exigencia de documento.
+
+**¿Qué significa «El modo de despacho debe ser BATCH (por lotes) u ORDER (por orden).» (400)?**
+<!-- kemi:staff -->
+Se mandó un valor que no existe en «Modo de despacho» (`errors.salesDispatchMode`). Solo hay dos: `BATCH` (por lotes, el de siempre) y `ORDER` (por orden). Escoja uno de los dos en Ajustes de la compañía → Operación → Ventas.
+
+**¿Qué significa «La hora de corte debe tener el formato HH:mm (de 00:00 a 23:59).» (400)?**
+<!-- kemi:staff -->
+La hora de corte del nivel no se entendió (`errors.cutoffTime`): debe ser hora y minutos, como `11:00` o `9:30`, sin segundos y sin «a. m.». Para dejar el nivel sin corte, no escriba una hora vacía: use «Quitar hora de corte» (`clearCutoff`).
+
+**¿Qué significa «La zona de despacho «{código}» no existe o está inactiva.» (400) al guardar el cliente?**
+<!-- kemi:staff -->
+La zona forzada que escribió no es una zona de despacho activa de la compañía (`errors.forcedDispatchZoneCode`). Revise el código en Flota → Zonas de despacho; si la zona está inactiva, reactívela o escoja otra. Para quitar la zona forzada, deje el campo vacío.
+
+**¿Qué significa «La compañía exige despachar contra una orden de venta. Despache desde la orden; no se puede recolectar sin documento.» (409)?**
+<!-- kemi:staff -->
+La compañía tiene «El despacho exige documento» en Orden de venta y por eso ya no se puede recolectar libre (ni recolectar y empacar). Despache desde la orden de venta (Almacén → Despachar, o la pistola). Si de verdad necesita recolectar sin documento, quien administra la compañía debe poner la exigencia en Libre.
+
+**¿Qué significa «La compañía exige despachar contra un aviso de salida. Despache desde el aviso; no se puede recolectar sin documento.» (409)?**
+<!-- kemi:staff -->
+Igual que la anterior, con la exigencia en Aviso de salida: cree el aviso de salida (o use el que ya existe) y despache desde él.
+
+**¿Qué significa «La compañía exige despachar contra un documento (aviso de salida u orden de venta). Despache desde él; no se puede recolectar sin documento.» (409)?**
+<!-- kemi:staff -->
+La exigencia está en Cualquier documento: la recolección libre no es un documento. Despache desde un aviso de salida o desde una orden de venta.
+
+**Solicité una orden de Isla a las 11:00 en punto. ¿Sale hoy o mañana?**
+<!-- kemi:staff -->
+Sale hoy: el corte es **inclusivo** hasta las 11:00:00 (hora de la compañía). Desde las 11:00:01 sale el siguiente día hábil.
+
+**¿Por qué una orden de Metro solicitada el sábado dice que sale el sábado?**
+<!-- kemi:staff -->
+Metro no tiene hora de corte: sus órdenes salen el día en que se solicitan. Como el sábado no se despacha, el lunes aparece en «Sale hoy» junto con las del lunes (lo que no salió pasa solo a «hoy»).
+
+**Una orden de Isla solicitada el sábado a las 9:00 sale el lunes aunque fue antes del corte. ¿Está bien?**
+<!-- kemi:staff -->
+Sí. En un nivel con corte, una orden solicitada en un día que no es hábil sale el siguiente día hábil. «Después del corte» (`afterCutoff`) sale marcado porque la orden sale después del día en que se solicitó.
+
+**Cambié la hora de corte de Isla y las órdenes que ya estaban no cambiaron de día. ¿Por qué?**
+<!-- kemi:staff -->
+El día de despacho se fija al solicitar la orden y no se mueve después. La hora nueva vale para las órdenes que se soliciten desde ese momento.
+
+**¿Por qué mi orden no tiene zona?**
+<!-- kemi:staff -->
+Es de recogida, no tiene consignatario, o ninguna zona cubre el código postal ni el pueblo del consignatario (o los cubren dos zonas a la vez). Agregue el código postal o el pueblo a la zona correcta en Flota → Zonas de despacho y use «Asignar zona». Una orden sin zona sale el día en que se solicita.
+
+**Le puse zona forzada al cliente y sus órdenes ya solicitadas siguen con la zona de antes.**
+<!-- kemi:staff -->
+Las órdenes solicitadas conservan su zona. Use «Asignar zona» con «todas» en Zonas de despacho: recalcula la zona de las solicitadas y despachadas en parte con la zona forzada nueva, sin cambiar su día de despacho.
+
+**La orden estuvo detenida por facturas vencidas varios días. ¿Desde cuándo cuenta el corte?**
+<!-- kemi:staff -->
+Desde que se **autorizó**: al autorizarla la orden se solicita en ese momento y el día de despacho se calcula con esa hora, no con la de creación.
+
+**¿El modo «por orden» cambia la zona o el día de las órdenes?**
+<!-- kemi:staff -->
+No. La zona y el día se calculan igual en los dos modos; el modo solo decide cómo trabaja el almacén (tablero y pistola, Lotes 264 y 265).

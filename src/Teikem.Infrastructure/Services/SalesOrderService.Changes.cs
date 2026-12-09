@@ -599,7 +599,14 @@ public sealed partial class SalesOrderService
 
         // 5) términos y notas
         TermsPlan? termsPlan = null;
-        if (ops.Any(o => o.Kind == ChangeOpKinds.Terms)) termsPlan = await ApplyTermsInputAsync(order, order, input.Terms, ct);
+        if (ops.Any(o => o.Kind == ChangeOpKinds.Terms))
+        {
+            var (consigneeBefore, modeBefore) = (order.ConsigneeId, order.DeliveryMode);
+            termsPlan = await ApplyTermsInputAsync(order, order, input.Terms, ct);
+            // Lote 263: cambió a dónde va (consignatario o entrega/recogida): la zona se vuelve a calcular; el día de despacho fijado al solicitar no se mueve
+            if (order.ConsigneeId != consigneeBefore || order.DeliveryMode != modeBefore)
+                order.DispatchZoneId = await Teikem.Infrastructure.Orders.SalesOrderZoneResolver.ResolveAsync(db, order.ClientId, order.ConsigneeId, order.DeliveryMode, ct);
+        }
         if (ops.Any(o => o.Kind == ChangeOpKinds.Notes)) order.Notes = NormalizedNotes(input.Notes);
 
         // 6) impuesto, envío y estatus; el verificador decide si se guarda

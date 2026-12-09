@@ -189,6 +189,11 @@ public class Tenant : ISoftDeletable
     /// confianza solo la contraseña). Reglas en SalesSubmitReauthRules; CHECK CK_Tenant_SalesSubmitReauthMode en el SQL. Lo audita la compañía (EntityTypes.Tenant).
     /// </summary>
     public string SalesSubmitReauthMode { get; set; } = "ALWAYS";
+    /// <summary>
+    /// Lote 263 (Ajustes → Operación → Ventas): cómo despacha la compañía sus órdenes de venta: 'BATCH' (por omisión: por lotes, como hasta hoy) | 'ORDER' (por orden,
+    /// con el tablero «Sale hoy» / «Sale después»). Reglas en SalesDispatchModeRules; CHECK CK_Tenant_SalesDispatchMode en el SQL. Lo audita la compañía.
+    /// </summary>
+    public string SalesDispatchMode { get; set; } = "BATCH";
 
     // --- Despacho manual (2026-10-11 b) ---
     /// <summary>

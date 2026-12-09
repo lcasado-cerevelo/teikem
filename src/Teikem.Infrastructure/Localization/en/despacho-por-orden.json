@@ -1,0 +1,9 @@
+{
+  "$comment": "Lote 263 — despacho por orden: modo de despacho de la compañía (SalesDispatchModeRules), hora de corte del nivel de zona (ZoneGroupRules), zona forzada del cliente (SalesDispatchZoneRules) y recolección libre bloqueada por la exigencia de documento (DispatchRequirementRules.CollectBlocked). Llave = español exacto del código; {0}, {1}… = valores.",
+  "El modo de despacho debe ser BATCH (por lotes) u ORDER (por orden).": "The dispatch mode must be BATCH (in batches) or ORDER (by order).",
+  "La hora de corte debe tener el formato HH:mm (de 00:00 a 23:59).": "The cutoff time must use the HH:mm format (from 00:00 to 23:59).",
+  "La zona de despacho «{0}» no existe o está inactiva.": "The dispatch zone «{0}» does not exist or is inactive.",
+  "La compañía exige despachar contra un aviso de salida. Despache desde el aviso; no se puede recolectar sin documento.": "The company requires dispatching against an exit notice. Dispatch from the notice; you cannot pick without a document.",
+  "La compañía exige despachar contra una orden de venta. Despache desde la orden; no se puede recolectar sin documento.": "The company requires dispatching against a sales order. Dispatch from the order; you cannot pick without a document.",
+  "La compañía exige despachar contra un documento (aviso de salida u orden de venta). Despache desde él; no se puede recolectar sin documento.": "The company requires dispatching against a document (exit notice or sales order). Dispatch from it; you cannot pick without a document."
+}

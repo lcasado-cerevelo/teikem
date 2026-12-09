@@ -212,9 +212,13 @@ public sealed partial class SalesOrderService
                     if (submittedWithAuth is not null) order.SubmittedWithAuth = submittedWithAuth;   // Lote 223: la «firma» del vendedor al enviar el pedido
                     if (coveringPromise is not null) await ConsumePromiseAsync(order, coveringPromise, orderTotal, overdueEval!, ct2);   // Lote 258
                     await FreezeSellerAsync(order, ct2);   // Lote 244: copia congelada de la ruta y el vendedor, antes de la transición y del aviso (que la lee)
+                    // Lote 263: la zona con las zonas de hoy y el día de despacho contra ESTE momento (solicitar, o autorizar la orden detenida por vencido)
+                    var requestedAt = DateTime.UtcNow;
+                    order.DispatchZoneId = await Teikem.Infrastructure.Orders.SalesOrderZoneResolver.ResolveAsync(db, order.ClientId, order.ConsigneeId, order.DeliveryMode, ct2);
+                    order.DispatchDate = (await Teikem.Infrastructure.Orders.SalesOrderZoneResolver.ComputeDispatchDayAsync(db, clock.Zone, order.TenantId, order.DispatchZoneId, requestedAt, ct2)).DispatchDate;
                     var to = await statuses.TransitionAsync(SalesCodes.StatusDomain, SalesCodes.EntityType, order.SalesOrderId, order.StatusCodeId, SalesOrderStatuses.Requested, comment, ct2);
                     order.StatusCodeId = to.StatusCodeId;
-                    order.RequestedAtUtc = DateTime.UtcNow;
+                    order.RequestedAtUtc = requestedAt;
                     await NotifyRequestedAsync(order, ct2);
                     if (order.IsUrgent) await NotifyUrgentAsync(order, ct2);   // Lote 222: el almacén se entera del pedido urgente
                     if (approval is not null) await approval.OnRequestedAsync(order, ct2);   // Lote 258: la solicitud queda APPROVED en la misma transacción

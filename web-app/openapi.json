@@ -51572,6 +51572,36 @@
                 "format": "uuid"
               }
             }
+          },
+          {
+            "name": "zoneGroupIds",
+            "in": "query",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "integer",
+                "format": "int32"
+              }
+            }
+          },
+          {
+            "name": "zoneIds",
+            "in": "query",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "integer",
+                "format": "int32"
+              }
+            }
+          },
+          {
+            "name": "noZone",
+            "in": "query",
+            "schema": {
+              "type": "boolean",
+              "default": false
+            }
           }
         ],
         "responses": {
@@ -68442,6 +68472,18 @@
           "unresolved": {
             "type": "integer",
             "format": "int32"
+          },
+          "salesOrdersExamined": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "salesOrdersAssigned": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "salesOrdersUnresolved": {
+            "type": "integer",
+            "format": "int32"
           }
         },
         "additionalProperties": false
@@ -71102,6 +71144,17 @@
           "overdueGuard": {
             "type": "string",
             "nullable": true
+          },
+          "forcedDispatchZoneCode": {
+            "type": "string",
+            "nullable": true
+          },
+          "forcedDispatchZoneName": {
+            "type": "string",
+            "nullable": true
+          },
+          "forcedDispatchZoneIsActive": {
+            "type": "boolean"
           }
         },
         "additionalProperties": false
@@ -71931,6 +71984,14 @@
           },
           "overdueGuard": {
             "type": "string",
+            "nullable": true
+          },
+          "forcedDispatchZoneCode": {
+            "type": "string",
+            "nullable": true
+          },
+          "clearForcedDispatchZone": {
+            "type": "boolean",
             "nullable": true
           }
         },
@@ -105592,6 +105653,37 @@
           },
           "authorization": {
             "$ref": "#/components/schemas/SalesOrderAuthStateDto"
+          },
+          "dispatchZoneCode": {
+            "type": "string",
+            "nullable": true
+          },
+          "dispatchZoneName": {
+            "type": "string",
+            "nullable": true
+          },
+          "zoneGroupCode": {
+            "type": "string",
+            "nullable": true
+          },
+          "zoneGroupCutoffTime": {
+            "type": "string",
+            "nullable": true
+          },
+          "dispatchZoneForced": {
+            "type": "boolean"
+          },
+          "dispatchDate": {
+            "type": "string",
+            "format": "date",
+            "nullable": true
+          },
+          "dispatchDay": {
+            "type": "string",
+            "nullable": true
+          },
+          "afterCutoff": {
+            "type": "boolean"
           }
         },
         "additionalProperties": false
@@ -106115,6 +106207,26 @@
             "type": "boolean"
           },
           "paymentLoosened": {
+            "type": "boolean"
+          },
+          "dispatchZoneCode": {
+            "type": "string",
+            "nullable": true
+          },
+          "zoneGroupCode": {
+            "type": "string",
+            "nullable": true
+          },
+          "dispatchDate": {
+            "type": "string",
+            "format": "date",
+            "nullable": true
+          },
+          "dispatchDay": {
+            "type": "string",
+            "nullable": true
+          },
+          "afterCutoff": {
             "type": "boolean"
           }
         },
@@ -114178,6 +114290,10 @@
           },
           "trustedNetworkEnabled": {
             "type": "boolean"
+          },
+          "salesDispatchMode": {
+            "type": "string",
+            "nullable": true
           }
         },
         "additionalProperties": false
@@ -114439,6 +114555,10 @@
             "nullable": true
           },
           "salesSubmitReauthMode": {
+            "type": "string",
+            "nullable": true
+          },
+          "salesDispatchMode": {
             "type": "string",
             "nullable": true
           }
@@ -118135,6 +118255,10 @@
           },
           "isActive": {
             "type": "boolean"
+          },
+          "cutoffTime": {
+            "type": "string",
+            "nullable": true
           }
         },
         "additionalProperties": false
@@ -118161,6 +118285,13 @@
             "nullable": true
           },
           "clearDefaultDriver": {
+            "type": "boolean"
+          },
+          "cutoffTime": {
+            "type": "string",
+            "nullable": true
+          },
+          "clearCutoff": {
             "type": "boolean"
           }
         },

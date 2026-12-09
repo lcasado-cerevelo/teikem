@@ -26,17 +26,20 @@ public sealed class SalesOrdersController(SalesOrderService sales, SalesOrderCha
     /// Lista paginada (más reciente primero). Filtros: status (DRAFT, REQUESTED, PARTIAL, SHIPPED, CANCELLED), cliente, buscador q (número, cliente, producto),
     /// solo con backorder y fechas. 2026-11-09: status, clientPublicId y productPublicId se pueden REPETIR (varios valores = cualquiera de ellos; un solo valor
     /// funciona como antes) y dateField dice qué fecha filtran from/to: REQUESTED (solicitada, por omisión) o REQUIRED (requerida).
+    /// Lote 263: zoneGroupIds (niveles), zoneIds (zonas de despacho) y noZone (sin zona) filtran por la zona de la orden; son un solo filtro «a dónde va»: entra la orden
+    /// que cumpla cualquiera de los tres. Cada fila trae dispatchZoneCode, zoneGroupCode, dispatchDate, dispatchDay (TODAY | LATER) y afterCutoff.
     /// </summary>
     [HttpGet, RequirePermission(PermissionCatalog.SalesView)]
     public Task<PagedResult<SalesOrderListItemDto>> List([FromQuery] string[]? status, [FromQuery] Guid[]? clientPublicId, [FromQuery] string? q, [FromQuery] bool backorderOnly,
         [FromQuery] DateOnly? from, [FromQuery] DateOnly? to, [FromQuery] int skip, [FromQuery] int take, CancellationToken ct,
         [FromQuery] bool assignedToMe = false, [FromQuery] int? assignedUserId = null, [FromQuery] bool urgent = false,
         [FromQuery] Guid[]? productPublicId = null, [FromQuery] string? dateField = null, [FromQuery] int? routeId = null, [FromQuery] int? sellerUserId = null,
-        [FromQuery] Guid[]? chainPublicId = null)
+        [FromQuery] Guid[]? chainPublicId = null, [FromQuery] int[]? zoneGroupIds = null, [FromQuery] int[]? zoneIds = null, [FromQuery] bool noZone = false)
         => sales.ListAsync(null, null, q, backorderOnly, from, to, skip, take, ct, assignedToMe, assignedUserId, urgent,   // Lote 222: urgent = solo urgentes
             statuses: status, clientPublicIds: clientPublicId, productPublicIds: productPublicId, dateField: dateField,
             routeId: routeId, sellerUserId: sellerUserId,   // Lote 244: por la ruta de venta y el vendedor guardados en la orden
-            chainPublicIds: chainPublicId);   // Lote 245: por la cadena ACTUAL del cliente (repetible: cualquiera de ellas)
+            chainPublicIds: chainPublicId,   // Lote 245: por la cadena ACTUAL del cliente (repetible: cualquiera de ellas)
+            zoneGroupIds: zoneGroupIds, zoneIds: zoneIds, noZone: noZone);   // Lote 263: por nivel, zona o «Sin zona» (repetibles; los tres juntos = cualquiera de ellos)
 
     /// <summary>
     /// Lote 244 — para el campo «Vendedor» del borrador: la ruta de venta efectiva del cliente, el vendedor propuesto y las opciones que se pueden escoger

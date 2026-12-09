@@ -283,7 +283,8 @@ public sealed class DispatchZoneService(TeikemDbContext db, ITenantContext tenan
             : await db.ZoneGroups.AsNoTracking().FirstOrDefaultAsync(g => g.ZoneGroupId == id && g.IsActive, ct) ?? throw new ValidationException("zoneGroupId", Teikem.Domain.Fleet.ZoneGroupRules.NotFoundMessage);
 
     /// <summary>
-    /// Lote 129: pone la zona de entrega (DeliveryZoneId) a las órdenes activas que no la tienen (o a todas, con all = true: después de cambiar los miembros de las zonas). Resuelve por ZIP y
+    /// Lote 129: pone la zona de entrega (DeliveryZoneId) a las órdenes activas que no la tienen (Lote 263: y la zona de despacho a las órdenes de venta solicitadas o
+    /// despachadas en parte, sin tocar su día de despacho) (o a todas, con all = true: después de cambiar los miembros de las zonas). Resuelve por ZIP y
     /// pueblo de la parada de entrega (de la recogida si el tipo de servicio es de ida y vuelta) como al crear la orden; las ambiguas o sin coincidencia quedan sin zona. Devuelve cuántas se examinaron, cuántas quedaron con zona y cuántas sin resolver.
     /// </summary>
     public async Task<AssignOrderZonesResultDto> AssignOrdersAsync(bool all, CancellationToken ct)
@@ -314,7 +315,54 @@ public sealed class DispatchZoneService(TeikemDbContext db, ITenantContext tenan
                 var target = zoneId;
                 await db.TransportOrders.Where(o => chunk.Contains(o.TransportOrderId)).ExecuteUpdateAsync(u => u.SetProperty(o => o.DeliveryZoneId, target), ct);
             }
-        return new AssignOrderZonesResultDto(rows.Count, assigned, unresolved);
+        var sales = await AssignSalesOrdersAsync(all, members, codes, ct);   // Lote 263
+        return new AssignOrderZonesResultDto(rows.Count, assigned, unresolved)
+        {
+            SalesOrdersExamined = sales.Examined, SalesOrdersAssigned = sales.Assigned, SalesOrdersUnresolved = sales.Unresolved,
+        };
+    }
+
+    /// <summary>
+    /// Lote 263: la zona de las órdenes de VENTA solicitadas o despachadas en parte (sin zona, o todas con all = true), con la misma regla que al solicitar
+    /// (SalesOrderZoneResolver: recogida sin zona; zona forzada ACTIVA del cliente; código postal y pueblo del consignatario). El día de despacho NO se toca (se fijó al
+    /// solicitar). Por lotes con ExecuteUpdate, como los envíos.
+    /// </summary>
+    private async Task<(int Examined, int Assigned, int Unresolved)> AssignSalesOrdersAsync(bool all, IReadOnlyList<ZoneMember> members, IReadOnlyDictionary<string, int> codes,
+        CancellationToken ct)
+    {
+        var openStatusIds = await db.StatusCodes.AsNoTracking()
+            .Where(x => x.Entity == Teikem.Domain.Sales.SalesCodes.StatusDomain
+                        && (x.InternalCode == Teikem.Domain.Sales.SalesOrderStatuses.Requested || x.InternalCode == Teikem.Domain.Sales.SalesOrderStatuses.Partial))
+            .Select(x => x.StatusCodeId).ToListAsync(ct);
+        var query = db.Set<Teikem.Domain.Sales.SalesOrder>().AsNoTracking().Where(o => openStatusIds.Contains(o.StatusCodeId));
+        if (!all) query = query.Where(o => o.DispatchZoneId == null);
+        var rows = await query.Select(o => new
+        {
+            o.SalesOrderId, o.DispatchZoneId, o.DeliveryMode, o.ConsigneeId,
+            Forced = db.Clients.Where(c => c.ClientId == o.ClientId).Select(c => c.ForcedDispatchZoneId).FirstOrDefault(),
+            Address = db.Locations.Where(l => l.LocationId == o.ConsigneeId).Select(l => new { l.PostalCode, l.City }).FirstOrDefault(),
+        }).ToListAsync(ct);
+        if (rows.Count == 0) return (0, 0, 0);
+        var activeZoneIds = codes.Values.ToHashSet();
+        var (assigned, unresolved) = (0, 0);
+        var changes = new Dictionary<int?, List<int>>();
+        foreach (var row in rows)
+        {
+            var forced = row.Forced is int f && activeZoneIds.Contains(f) ? f : (int?)null;
+            var mode = Teikem.Domain.Sales.ShippingRules.EffectiveMode(row.DeliveryMode, row.ConsigneeId is not null);
+            var zoneId = Teikem.Infrastructure.Orders.SalesOrderZoneResolver.Resolve(mode, forced, row.ConsigneeId is not null, row.Address?.PostalCode, row.Address?.City, members, codes);
+            if (zoneId is null) unresolved++; else assigned++;
+            if (row.DispatchZoneId == zoneId) continue;
+            if (!changes.TryGetValue(zoneId, out var list)) changes[zoneId] = list = new List<int>();
+            list.Add(row.SalesOrderId);
+        }
+        foreach (var (zoneId, ids) in changes)
+            foreach (var chunk in ids.Chunk(500))
+            {
+                var target = zoneId;
+                await db.Set<Teikem.Domain.Sales.SalesOrder>().Where(o => chunk.Contains(o.SalesOrderId)).ExecuteUpdateAsync(u => u.SetProperty(o => o.DispatchZoneId, target), ct);
+            }
+        return (rows.Count, assigned, unresolved);
     }
 
     /// <summary>

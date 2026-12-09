@@ -9987,3 +9987,47 @@ GO
 IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'IX_ReceiptLine_AsnLine' AND object_id = OBJECT_ID('dbo.ReceiptLine'))
     CREATE INDEX IX_ReceiptLine_AsnLine ON dbo.ReceiptLine(AsnLineId) INCLUDE (ReceivedQty, PostedQty) WHERE AsnLineId IS NOT NULL;
 GO
+
+/* ----------------------------------------------------------------------------
+   2026-12-09 — Lote 263: Despacho por orden: modo de despacho, zonas con hora de corte y día de despacho de la orden de venta (docs/lote263-decisiones.md).
+   - dbo.Tenant.SalesDispatchMode VARCHAR(10) NOT NULL DEFAULT 'BATCH' (Ajustes → Operación → Ventas): BATCH (por lotes, como hasta hoy) | ORDER (por orden).
+     CHECK CK_Tenant_SalesDispatchMode. Las compañías existentes quedan en BATCH (sin cambio).
+   - dbo.ZoneGroup.CutoffTime TIME(0) NULL: hora de corte del nivel de zona (NULL = sin corte, como Metro). Una orden solicitada hasta esa hora INCLUSIVE sale ese día;
+     después, el siguiente día hábil. UNA SOLA VEZ (marca L263_ISLA_CUTOFF) se le pone 11:00 a los niveles ISLA que no tengan corte; si después alguien lo quita o lo
+     cambia, el script no lo vuelve a poner.
+   - dbo.Client.ForcedDispatchZoneId INT NULL (FK_Client_ForcedDispatchZone → DispatchZone): zona de despacho forzada del cliente; gana sobre la del consignatario.
+   - dbo.SalesOrder.DispatchZoneId INT NULL (FK_SalesOrder_DispatchZone → DispatchZone) y dbo.SalesOrder.DispatchDate DATE NULL: la zona de la orden (forzada del cliente o
+     por código postal y pueblo del consignatario; NULL en recogida o sin zona) y el día en que sale (fijado al solicitar o autorizar). Las órdenes de antes quedan en
+     NULL (no se rellenan; «Asignar zona» en Zonas de despacho les pone la zona a las solicitadas y parciales).
+   - Índice IX_SalesOrder_DispatchBoard (TenantId, StatusCodeId, DispatchDate) INCLUDE (DispatchZoneId, IsUrgent, RequestedAtUtc) para el tablero de despacho.
+   - No hay permiso nuevo (el modo se cambia con admin.tenant; la hora de corte con fleet.manage; la zona forzada con clients.update) ni estatus nuevos.
+   Solo AGREGA. Idempotente.
+   ---------------------------------------------------------------------------- */
+IF COL_LENGTH(N'dbo.Tenant', N'SalesDispatchMode') IS NULL
+    ALTER TABLE dbo.Tenant ADD SalesDispatchMode VARCHAR(10) NOT NULL CONSTRAINT DF_Tenant_SalesDispatchMode DEFAULT 'BATCH';
+GO
+IF OBJECT_ID(N'dbo.CK_Tenant_SalesDispatchMode', N'C') IS NULL
+    ALTER TABLE dbo.Tenant ADD CONSTRAINT CK_Tenant_SalesDispatchMode CHECK (SalesDispatchMode IN ('BATCH', 'ORDER'));
+GO
+IF COL_LENGTH(N'dbo.ZoneGroup', N'CutoffTime') IS NULL
+    ALTER TABLE dbo.ZoneGroup ADD CutoffTime TIME(0) NULL;
+GO
+IF COL_LENGTH(N'dbo.Client', N'ForcedDispatchZoneId') IS NULL
+    ALTER TABLE dbo.Client ADD ForcedDispatchZoneId INT NULL CONSTRAINT FK_Client_ForcedDispatchZone REFERENCES dbo.DispatchZone(DispatchZoneId);
+GO
+IF COL_LENGTH(N'dbo.SalesOrder', N'DispatchZoneId') IS NULL
+    ALTER TABLE dbo.SalesOrder ADD DispatchZoneId INT NULL CONSTRAINT FK_SalesOrder_DispatchZone REFERENCES dbo.DispatchZone(DispatchZoneId);
+GO
+IF COL_LENGTH(N'dbo.SalesOrder', N'DispatchDate') IS NULL
+    ALTER TABLE dbo.SalesOrder ADD DispatchDate DATE NULL;
+GO
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'IX_SalesOrder_DispatchBoard' AND object_id = OBJECT_ID('dbo.SalesOrder'))
+    CREATE INDEX IX_SalesOrder_DispatchBoard ON dbo.SalesOrder(TenantId, StatusCodeId, DispatchDate) INCLUDE (DispatchZoneId, IsUrgent, RequestedAtUtc);
+GO
+IF NOT EXISTS (SELECT 1 FROM dbo.AppliedMigration WHERE Code = 'L263_ISLA_CUTOFF')
+BEGIN
+    -- el nivel ISLA de cada compañía (código exacto, como lo crea la migración de Colavora) sale a las 11:00 si no tenía corte; Metro y los demás quedan sin corte
+    UPDATE dbo.ZoneGroup SET CutoffTime = '11:00' WHERE Code = N'ISLA' AND CutoffTime IS NULL;
+    INSERT INTO dbo.AppliedMigration (Code) VALUES ('L263_ISLA_CUTOFF');
+END
+GO

@@ -84,7 +84,17 @@ public sealed record ClientDetailDto(
     // 2026-12-02: idioma de los avisos al cliente («es»/«en», siempre uno). Lo cambian el cliente en su portal y el personal con clients.update (PATCH /profile)
     string NoticeLang = "es",
     // Lote 257: excepción del cliente al bloqueo por vencido (INHERIT = el de la compañía | WARN | BLOCK | NEVER). Se cambia en PATCH /profile (overdueGuard)
-    string OverdueGuard = "INHERIT");
+    string OverdueGuard = "INHERIT")
+{
+    /// <summary>Lote 263: código de la zona de despacho forzada del cliente (null = la del consignatario). Se cambia en PATCH /profile (forcedDispatchZoneCode).</summary>
+    public string? ForcedDispatchZoneCode { get; init; }
+
+    /// <summary>Lote 263: nombre de la zona forzada (o su código si no tiene nombre); null sin zona forzada.</summary>
+    public string? ForcedDispatchZoneName { get; init; }
+
+    /// <summary>Lote 263: la zona forzada está activa (una inactiva se ignora al calcular la zona de las órdenes).</summary>
+    public bool ForcedDispatchZoneIsActive { get; init; }
+}
 
 // ---------------- Edición ----------------
 
@@ -106,7 +116,17 @@ public sealed record ClientProfileUpdateRequest(
     // 2026-12-02: «Idioma de los avisos» del cliente («es»/«en»; null o vacío = sin cambio; otro valor → 400). Queda en la bitácora del cliente.
     string? NoticeLang = null,
     // Lote 257: «Bloqueo por vencido» del cliente: INHERIT (usar el de la compañía) | WARN | BLOCK | NEVER; null = sin cambio; otro valor → 400 en overdueGuard.
-    string? OverdueGuard = null);
+    string? OverdueGuard = null)
+{
+    /// <summary>
+    /// Lote 263: código de la zona de despacho forzada del cliente (una zona ACTIVA de la compañía; 400 en forcedDispatchZoneCode «La zona de despacho «X» no existe o está
+    /// inactiva.»); vacío = quitarla; null = sin cambio.
+    /// </summary>
+    public string? ForcedDispatchZoneCode { get; init; }
+
+    /// <summary>Lote 263: true = quitar la zona forzada (sus órdenes vuelven a tomar la zona del consignatario).</summary>
+    public bool? ClearForcedDispatchZone { get; init; }
+}
 
 /// <summary>Cadena vacía en un patrón = NULL = patrón por defecto del sistema.</summary>
 public sealed record ClientNumberSettingsRequest(

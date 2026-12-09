@@ -50,7 +50,8 @@ public sealed partial class SalesOrderService(TeikemDbContext db, ITenantContext
     public async Task<PagedResult<SalesOrderListItemDto>> ListAsync(string? status, Guid? clientPublicId, string? q, bool backorderOnly, DateOnly? from, DateOnly? to,
         int skip, int take, CancellationToken ct, bool assignedToMe = false, int? assignedUserId = null, bool urgentOnly = false,
         IReadOnlyCollection<string>? statuses = null, IReadOnlyCollection<Guid>? clientPublicIds = null, IReadOnlyCollection<Guid>? productPublicIds = null,
-        string? dateField = null, int? routeId = null, int? sellerUserId = null, IReadOnlyCollection<Guid>? chainPublicIds = null)
+        string? dateField = null, int? routeId = null, int? sellerUserId = null, IReadOnlyCollection<Guid>? chainPublicIds = null,
+        IReadOnlyCollection<int>? zoneGroupIds = null, IReadOnlyCollection<int>? zoneIds = null, bool noZone = false)
     {
         skip = Math.Max(0, skip);
         take = Math.Clamp(take <= 0 ? 50 : take, 1, MaxPageSize);
@@ -85,6 +86,13 @@ public sealed partial class SalesOrderService(TeikemDbContext db, ITenantContext
             if (chainIds.Count == 0) return new PagedResult<SalesOrderListItemDto>(Array.Empty<SalesOrderListItemDto>(), 0, skip, take);
             query = query.Where(o => db.Set<Client>().Any(c => c.ClientId == o.ClientId && c.ChainId != null && chainIds.Contains(c.ChainId.Value)));
         }
+        // Lote 263: a dónde va la orden. Niveles (zoneGroupIds), zonas (zoneIds) y «Sin zona» (noZone) son UN filtro: entra la orden que cumpla cualquiera de ellos
+        var groupFilter = (zoneGroupIds ?? Array.Empty<int>()).Distinct().ToList();
+        var zoneFilter = (zoneIds ?? Array.Empty<int>()).Distinct().ToList();
+        if (groupFilter.Count > 0 || zoneFilter.Count > 0 || noZone)
+            query = query.Where(o => (noZone && o.DispatchZoneId == null)
+                || (o.DispatchZoneId != null && zoneFilter.Contains(o.DispatchZoneId.Value))
+                || (o.DispatchZoneId != null && db.DispatchZones.Any(z => z.DispatchZoneId == o.DispatchZoneId && z.ZoneGroupId != null && groupFilter.Contains(z.ZoneGroupId.Value))));
         if (byRequired)
         {
             if (from is DateOnly f) query = query.Where(o => o.RequiredDate != null && o.RequiredDate >= f);
@@ -182,6 +190,7 @@ public sealed partial class SalesOrderService(TeikemDbContext db, ITenantContext
             ApplyTerms(order, terms);   // Lote 222
             await RecalculateShippingAsync(order, ct2);
             await NoteLoosenForAuditAsync(terms, ct2);   // Lote 260: el motivo va a la bitácora de la orden
+            order.DispatchZoneId = await SalesOrderZoneResolver.ResolveAsync(db, order.ClientId, order.ConsigneeId, order.DeliveryMode, ct2);   // Lote 263
             db.Set<SalesOrder>().Add(order);
             await db.SaveGuardedAsync(SalesRules.NumberTaken, ct2);
             var born = await statuses.TransitionAsync(SalesCodes.StatusDomain, SalesCodes.EntityType, order.SalesOrderId, null, initial.InternalCode, null, ct2);
@@ -285,6 +294,8 @@ public sealed partial class SalesOrderService(TeikemDbContext db, ITenantContext
             ApplyTerms(order, terms);   // Lote 222
             await RecalculateShippingAsync(order, ct2);
             await NoteLoosenForAuditAsync(terms, ct2);   // Lote 260
+            // Lote 263: la zona del borrador con el cliente, el consignatario y la entrega como quedan (el día de despacho se fija al solicitar)
+            order.DispatchZoneId = await SalesOrderZoneResolver.ResolveAsync(db, order.ClientId, order.ConsigneeId, order.DeliveryMode, ct2);
             await db.SaveGuardedAsync(SalesRules.Concurrency, ct2);
         }, ct);
         return await WithLinePricesAsync(await GetAsync(publicId, ct), planned, clientId, clock.Today, ct);   // Lote 229
@@ -536,6 +547,8 @@ public sealed partial class SalesOrderService(TeikemDbContext db, ITenantContext
         // Lote 245: la cadena ACTUAL de cada cliente (en vivo), con los nombres en una consulta
         var chains = await Teikem.Infrastructure.Clients.ClientChainQueries.ChainsByIdAsync(db, clients.Values.Where(c => c.ChainId != null).Select(c => c.ChainId!.Value), ct);
         var awaiting = await AwaitingAuthorizationAsync(ids, ct);   // Lote 258: chip «Pendiente de autorización»
+        var zones = await SalesOrderZoneResolver.ViewsAsync(db, orders.Where(o => o.DispatchZoneId != null).Select(o => o.DispatchZoneId!.Value), ct);   // Lote 263
+        var today = clock.Today;
         return orders.Select(o =>
         {
             var s = map[o.StatusCodeId];
@@ -543,6 +556,7 @@ public sealed partial class SalesOrderService(TeikemDbContext db, ITenantContext
             var w = warehouses[o.WarehouseId];
             var st = lineStats.GetValueOrDefault(o.SalesOrderId);
             var chain = c.ChainId is int chId ? chains.GetValueOrDefault(chId) : null;
+            var z = o.DispatchZoneId is int zid ? zones.GetValueOrDefault(zid) : null;
             return new SalesOrderListItemDto(o.PublicId, o.Number, s.Code, s.Label, s.Color, c.PublicId, c.Name, w.PublicId, w.Name, o.RequestedDate, o.RequiredDate,
                 o.Subtotal, o.TaxAmount, TotalOf(o), st?.Count ?? 0, st?.Back ?? false, o.RequestedBy is int u ? users.GetValueOrDefault(u) : null, o.CreatedAtUtc,
                 o.AssignedToUserId, o.AssignedToUserId is int au ? assignees.GetValueOrDefault(au) : null,
@@ -553,9 +567,16 @@ public sealed partial class SalesOrderService(TeikemDbContext db, ITenantContext
             {
                 AwaitingAuthorization = awaiting.Contains(o.SalesOrderId),   // Lote 258
                 PaymentLoosened = o.PaymentChangeNote is not null,   // Lote 260
+                // Lote 263: zona, nivel y día de despacho
+                DispatchZoneCode = z?.Code, ZoneGroupCode = z?.ZoneGroupCode, DispatchDate = o.DispatchDate,
+                DispatchDay = IsOpenForDispatch(s.Code) ? DispatchDayRules.Classify(o.DispatchDate, today) : null,
+                AfterCutoff = DispatchDayRules.MovedPastRequestDay(o.DispatchDate, o.RequestedAtUtc, clock.Zone),
             };
         }).ToList();
     }
+
+    /// <summary>Lote 263: una orden que el almacén todavía tiene que despachar (solicitada o despachada en parte).</summary>
+    private static bool IsOpenForDispatch(string statusCode) => statusCode is SalesOrderStatuses.Requested or SalesOrderStatuses.Partial;
 
     private async Task<IReadOnlyList<SalesOrderDto>> ToDtosAsync(IReadOnlyList<SalesOrder> orders, CancellationToken ct)
     {
@@ -577,6 +598,8 @@ public sealed partial class SalesOrderService(TeikemDbContext db, ITenantContext
         var origins = await PriceOriginNamesAsync(orders.SelectMany(o => o.Lines).ToList(), ct);   // Lote 247: nombres ACTUALES de lista, oferta y cadena
         var family = await ChangeFamilyOfAsync(orders, map, ct);   // Lote 249: madre, adiciones y modificaciones
         var authStates = await AuthorizationStatesAsync(orders.Select(o => o.SalesOrderId).ToList(), ct);   // Lote 258: la autorización por vencido
+        var zones = await SalesOrderZoneResolver.ViewsAsync(db, orders.Where(o => o.DispatchZoneId != null).Select(o => o.DispatchZoneId!.Value), ct);   // Lote 263
+        var today = clock.Today;
         // Lote 69: kits — la foto de componentes de cada línea y lo reservado de cada componente
         var allLineIds = orders.SelectMany(o => o.Lines.Select(l => l.SalesOrderLineId)).ToList();
         var snapshots = (await db.Set<SalesOrderLineComponent>().AsNoTracking().Where(c => allLineIds.Contains(c.SalesOrderLineId)).ToListAsync(ct))
@@ -599,6 +622,7 @@ public sealed partial class SalesOrderService(TeikemDbContext db, ITenantContext
             var cons = o.ConsigneeId is int ci ? consignees.GetValueOrDefault(ci) : null;
             var sv = sellerViews.GetValueOrDefault(o.SalesOrderId);
             var fam = family.GetValueOrDefault(o.SalesOrderId);
+            var z = o.DispatchZoneId is int zid ? zones.GetValueOrDefault(zid) : null;
             var lines = o.Lines.OrderBy(l => l.LineNo).Select(l =>
             {
                 var p = products[l.ProductId];
@@ -635,6 +659,13 @@ public sealed partial class SalesOrderService(TeikemDbContext db, ITenantContext
                 // Lote 258: la solicitud de autorización más reciente y si está pendiente
                 Authorization = authStates.GetValueOrDefault(o.SalesOrderId),
                 AwaitingAuthorization = authStates.GetValueOrDefault(o.SalesOrderId)?.Status == SalesAuthCodes.Pending,
+                // Lote 263: zona (forzada o por dirección), nivel con su hora de corte y día de despacho
+                DispatchZoneCode = z?.Code, DispatchZoneName = z is null ? null : z.Name ?? z.Code, ZoneGroupCode = z?.ZoneGroupCode,
+                ZoneGroupCutoffTime = Teikem.Domain.Fleet.ZoneGroupRules.FormatCutoff(z?.CutoffTime),
+                DispatchZoneForced = z is not null && c.ForcedDispatchZoneId == z.ZoneId,
+                DispatchDate = o.DispatchDate,
+                DispatchDay = IsOpenForDispatch(s.Code) ? DispatchDayRules.Classify(o.DispatchDate, today) : null,
+                AfterCutoff = DispatchDayRules.MovedPastRequestDay(o.DispatchDate, o.RequestedAtUtc, clock.Zone),
             };
         }).ToList();
     }

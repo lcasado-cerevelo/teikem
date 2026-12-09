@@ -69,6 +69,21 @@ public sealed record SalesOrderListItemDto(Guid PublicId, string Number, string 
 
     /// <summary>Lote 260: la forma de pago se aflojó (más flexible que la del perfil del cliente, autorizada con sales.payment.loosen y un motivo).</summary>
     public bool PaymentLoosened { get; init; }
+
+    /// <summary>Lote 263: código de la zona de despacho de la orden (null = sin zona: recogida, sin consignatario o sin zona que lo cubra).</summary>
+    public string? DispatchZoneCode { get; init; }
+
+    /// <summary>Lote 263: código del nivel de esa zona (Isla/Metro…; null sin nivel o sin zona).</summary>
+    public string? ZoneGroupCode { get; init; }
+
+    /// <summary>Lote 263: día en que sale la orden (fijado al solicitar o autorizar; null en borrador y en las de antes del lote).</summary>
+    public DateOnly? DispatchDate { get; init; }
+
+    /// <summary>Lote 263: solo en órdenes solicitadas o despachadas en parte: TODAY («Sale hoy»: su día ya llegó o no tiene) | LATER («Sale después»); null en las demás.</summary>
+    public string? DispatchDay { get; init; }
+
+    /// <summary>Lote 263: la orden sale un día después del que se solicitó (pasó la hora de corte de su nivel, o se solicitó en un día no hábil).</summary>
+    public bool AfterCutoff { get; init; }
 }
 
 public sealed record SalesOrderDto(Guid PublicId, string Number, string Status, string StatusLabel, string StatusColor, Guid ClientPublicId, string ClientName,
@@ -95,6 +110,30 @@ public sealed record SalesOrderDto(Guid PublicId, string Number, string Status, 
 
     /// <summary>Lote 258: la solicitud de autorización más reciente de la orden (cualquier estado; null = nunca se pidió).</summary>
     public SalesOrderAuthStateDto? Authorization { get; init; }
+
+    /// <summary>Lote 263: código de la zona de despacho de la orden (null = sin zona: recogida, sin consignatario o sin zona que lo cubra).</summary>
+    public string? DispatchZoneCode { get; init; }
+
+    /// <summary>Lote 263: nombre de esa zona (o su código si no tiene nombre).</summary>
+    public string? DispatchZoneName { get; init; }
+
+    /// <summary>Lote 263: código del nivel de esa zona (Isla/Metro…; null sin nivel o sin zona).</summary>
+    public string? ZoneGroupCode { get; init; }
+
+    /// <summary>Lote 263: hora de corte del nivel «HH:mm» (null = sin corte).</summary>
+    public string? ZoneGroupCutoffTime { get; init; }
+
+    /// <summary>Lote 263: la zona salió de la zona forzada del cliente (y no de la dirección del consignatario).</summary>
+    public bool DispatchZoneForced { get; init; }
+
+    /// <summary>Lote 263: día en que sale la orden (fijado al solicitar o autorizar; null en borrador y en las de antes del lote).</summary>
+    public DateOnly? DispatchDate { get; init; }
+
+    /// <summary>Lote 263: solo en órdenes solicitadas o despachadas en parte: TODAY («Sale hoy») | LATER («Sale después»); null en las demás.</summary>
+    public string? DispatchDay { get; init; }
+
+    /// <summary>Lote 263: la orden sale un día después del que se solicitó (pasó la hora de corte de su nivel, o se solicitó en un día no hábil).</summary>
+    public bool AfterCutoff { get; init; }
 }
 
 /// <summary>Lote 249 — una orden interna de adición de la orden: su número, su estatus (con etiqueta) y su total con el envío.</summary>

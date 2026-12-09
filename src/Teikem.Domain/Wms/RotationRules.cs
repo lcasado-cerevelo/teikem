@@ -59,6 +59,17 @@ public static class DispatchRequirementRules
         DispatchRequirements.SalesOrder => "La compañía exige despachar contra una orden de venta. Cree la orden y despache desde ella.",
         _ => "La compañía exige despachar contra un documento (aviso de salida u orden de venta). Cree uno y despache desde él.",
     };
+
+    /// <summary>
+    /// Lote 263 (D-11): mensaje 409 de la recolección LIBRE (POST /pick-batches y /pick-batches/collect-and-pack, sin documento) cuando la compañía exige despachar contra
+    /// un documento.
+    /// </summary>
+    public static string CollectBlocked(string? value) => Parse(value) switch
+    {
+        DispatchRequirements.ExitNotice => "La compañía exige despachar contra un aviso de salida. Despache desde el aviso; no se puede recolectar sin documento.",
+        DispatchRequirements.SalesOrder => "La compañía exige despachar contra una orden de venta. Despache desde la orden; no se puede recolectar sin documento.",
+        _ => "La compañía exige despachar contra un documento (aviso de salida u orden de venta). Despache desde él; no se puede recolectar sin documento.",
+    };
 }
 
 /// <summary>

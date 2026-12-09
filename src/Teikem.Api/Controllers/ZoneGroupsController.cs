@@ -22,7 +22,10 @@ public sealed class ZoneGroupsController(ZoneGroupService groups) : ControllerBa
     [HttpPost, RequirePermission(PermissionCatalog.FleetManage)]
     public Task<ZoneGroupDto> Create([FromBody] ZoneGroupRequest req, CancellationToken ct) => groups.CreateAsync(req, ct);
 
-    /// <summary>Nombre, orden y chofer por omisión; el código no cambia (400).</summary>
+    /// <summary>
+    /// Nombre, orden, chofer por omisión y (Lote 263) hora de corte: cutoffTime «HH:mm» (400 «La hora de corte debe tener el formato HH:mm (de 00:00 a 23:59).») o
+    /// clearCutoff = true para quitarla. El código no cambia (400).
+    /// </summary>
     [HttpPatch("{id:int}"), RequirePermission(PermissionCatalog.FleetManage)]
     public Task<ZoneGroupDto> Update(int id, [FromBody] ZoneGroupRequest req, CancellationToken ct) => groups.UpdateAsync(id, req, ct);
 

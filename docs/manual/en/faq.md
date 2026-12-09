@@ -15252,3 +15252,70 @@ Because since Batch 262 a product that is on the document goes in as a sibling o
 **The screen warns me that the lot expires soon or has already expired. Can I receive?**
 <!-- kemi:staff -->
 Yes: an expiration date already past or 30 days or fewer away is only **warned about**, it does not block. Check that the date is typed correctly and, if the goods really expire, set them aside following the company's procedure (for example, to quarantine).
+
+**On the web, “Confirm receipt” is off and says “The lot or its expiration date is missing on {n} lot-tracked line(s).”. What do I do?**
+<!-- kemi:staff -->
+There are lot-tracked lines that received something without a lot or with a lot without an expiration date (the row says “The lot is missing…” or “The lot's expiration date is missing…”). Open **Lot and serials** on that row, enter the lot and its expiration date and save; the button turns on by itself. It is the same block the server would apply when confirming (400), detected before sending. On a return only the missing lot counts. Details in [chapter 71](71-recibo-lotes-y-reparto.md) §10.
+
+**When splitting on the web it says “Part 1 cannot go below what was already confirmed in batches ({n}).”. Why?**
+<!-- kemi:staff -->
+The line already has {n} units confirmed in batches and they stay on the line (part 1). Put at least that quantity in part 1 (its lot cannot be changed) and the rest in the other parts. If it is sent anyway, the server answers 409 «La línea ya tiene unidades confirmadas en tandas…» («The line already has units confirmed in batches…»).
+
+## Batch 263 — Dispatch by order: zones with a cutoff time and dispatch day
+Chapter [72 — Dispatch by order: zones with a cutoff time and dispatch day](72-despacho-por-orden-zonas-y-corte.md): the company's dispatch mode (in batches or by order), the cutoff time of each zone level, the client's forced zone, the zone and dispatch day of each sales order and free picking blocked by the document requirement.
+
+**What does «El modo de despacho debe ser BATCH (por lotes) u ORDER (por orden).» («The dispatch mode must be BATCH (in batches) or ORDER (by order).», 400) mean?**
+<!-- kemi:staff -->
+A value that does not exist was sent in “Dispatch mode” (`errors.salesDispatchMode`). There are only two: `BATCH` (in batches, the usual one) and `ORDER` (by order). Choose one of them in Company settings → Operations → Sales.
+
+**What does «La hora de corte debe tener el formato HH:mm (de 00:00 a 23:59).» («The cutoff time must use the HH:mm format (from 00:00 to 23:59).», 400) mean?**
+<!-- kemi:staff -->
+The level's cutoff time was not understood (`errors.cutoffTime`): it must be hours and minutes, like `11:00` or `9:30`, without seconds and without “a.m.”. To leave the level without a cutoff, do not type an empty time: use “Remove cutoff time” (`clearCutoff`).
+
+**What does «La zona de despacho «{código}» no existe o está inactiva.» («The dispatch zone «{code}» does not exist or is inactive.», 400) mean when saving the client?**
+<!-- kemi:staff -->
+The forced zone you typed is not an active dispatch zone of the company (`errors.forcedDispatchZoneCode`). Check the code in Fleet → Dispatch zones; if the zone is inactive, reactivate it or choose another one. To remove the forced zone, leave the field empty.
+
+**What does «La compañía exige despachar contra una orden de venta. Despache desde la orden; no se puede recolectar sin documento.» («The company requires dispatching against a sales order. Dispatch from the order; you cannot pick without a document.», 409) mean?**
+<!-- kemi:staff -->
+The company has “Dispatch requires a document” set to Sales order, so free picking (and pick and pack) is no longer allowed. Dispatch from the sales order (Warehouse → Dispatch, or the scanner). If you really need to pick without a document, whoever administers the company must set the requirement to Free.
+
+**What does «La compañía exige despachar contra un aviso de salida. Despache desde el aviso; no se puede recolectar sin documento.» («The company requires dispatching against an exit notice. Dispatch from the notice; you cannot pick without a document.», 409) mean?**
+<!-- kemi:staff -->
+The same as the previous one, with the requirement set to Exit notice: create the exit notice (or use the existing one) and dispatch from it.
+
+**What does «La compañía exige despachar contra un documento (aviso de salida u orden de venta). Despache desde él; no se puede recolectar sin documento.» («The company requires dispatching against a document (exit notice or sales order). Dispatch from it; you cannot pick without a document.», 409) mean?**
+<!-- kemi:staff -->
+The requirement is set to Any document: free picking is not a document. Dispatch from an exit notice or from a sales order.
+
+**I requested an Island order at exactly 11:00. Does it ship today or tomorrow?**
+<!-- kemi:staff -->
+It ships today: the cutoff is **inclusive** up to 11:00:00 (company time). From 11:00:01 it ships the next work day.
+
+**Why does a Metro order requested on Saturday say it ships on Saturday?**
+<!-- kemi:staff -->
+Metro has no cutoff time: its orders ship on the day they are requested. Since nothing is dispatched on Saturday, on Monday it shows up in “Ships today” together with Monday's orders (what did not ship moves to “today” by itself).
+
+**An Island order requested on Saturday at 9:00 ships on Monday even though it was before the cutoff. Is that right?**
+<!-- kemi:staff -->
+Yes. On a level with a cutoff, an order requested on a non-work day ships the next work day. “After cutoff” (`afterCutoff`) shows as marked because the order ships after the day it was requested.
+
+**I changed the Island cutoff time and the existing orders did not change day. Why?**
+<!-- kemi:staff -->
+The dispatch day is set when the order is requested and does not move afterwards. The new time applies to orders requested from that moment on.
+
+**Why does my order have no zone?**
+<!-- kemi:staff -->
+It is a pickup, it has no consignee, or no zone covers the consignee's postal code or town (or two zones cover them at once). Add the postal code or town to the right zone in Fleet → Dispatch zones and use “Assign zone”. An order without a zone ships on the day it is requested.
+
+**I set a forced zone on the client and its already requested orders still have the previous zone.**
+<!-- kemi:staff -->
+Requested orders keep their zone. Use “Assign zone” with “all” in Dispatch zones: it recalculates the zone of requested and partially dispatched orders with the new forced zone, without changing their dispatch day.
+
+**The order was held for overdue invoices for several days. From when does the cutoff count?**
+<!-- kemi:staff -->
+From when it was **authorized**: when it is authorized the order is requested at that moment and the dispatch day is calculated with that time, not the creation time.
+
+**Does the “by order” mode change the zone or the day of the orders?**
+<!-- kemi:staff -->
+No. The zone and the day are calculated the same way in both modes; the mode only decides how the warehouse works (board and scanner, Batches 264 and 265).
