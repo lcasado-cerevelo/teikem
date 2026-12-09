@@ -99,6 +99,18 @@ Los valores de seguridad de la compañía (`GET`/`PUT /api/v1/tenant/settings`, 
 | Ventana de reautenticación | 15, 30 o 60 minutos | "La ventana de reautenticación debe ser de 15, 30 o 60 minutos." | Servidor, 400 bajo el campo (la pantalla solo ofrece esos valores, más el guardado si era otro) |
 | Confirmación del envío del pedido | `ALWAYS`, `WINDOW` o `TRUSTED_NETWORK` | "El modo de confirmación del envío debe ser ALWAYS, WINDOW o TRUSTED_NETWORK." | Servidor, 400 en `salesSubmitReauthMode` (la pantalla solo ofrece esos tres) |
 
+**En pantalla (web): «Confirmación del envío del pedido»** (Lote 261; se ve con el módulo SALES_ORDERS). Debajo de las duraciones de la sesión, tres opciones con su ayuda en lenguaje de negocio; se guarda con el mismo **Guardar política** (y **Descartar** vuelve a lo guardado):
+- **Siempre contraseña y MFA** (por omisión): «Cada pedido pide la contraseña y, si la persona tiene MFA, el código. Es lo de siempre y la opción más segura.»
+- **Una vez por ventana**: «El primer pedido pide la contraseña y el MFA; los siguientes, dentro de la ventana de reautenticación (N minutos), se envían sin pedir nada. Riesgo: en una computadora desatendida, cualquiera puede enviar pedidos a nombre del vendedor mientras dure la ventana.» (N son los minutos escogidos arriba, aunque todavía no se hayan guardado).
+- **Desde la red preferida, solo la contraseña**: «Desde las IPs preferidas de la compañía no se pide el código de MFA al enviar pedidos; la contraseña sí. Fuera de esas IPs, como «Siempre».» Con esta opción marcada la pantalla avisa «La función de redes de confianza está apagada en el servidor: esta opción se comporta como “Siempre”.» (si `trustedNetworkEnabled` es falso) y, si no hay IPs preferidas activas, «Todavía no hay IPs preferidas cargadas…» con el enlace **Ir a IPs preferidas**, que lleva al panel de §2.3.
+- Sin `admin.tenant` las opciones se ven apagadas. El 400 del servidor queda debajo de las opciones.
+
+![Política de MFA de la compañía con «Confirmación del envío del pedido» en «Una vez por ventana»](img/l261-web-politica.png)
+
+![«Desde la red preferida, solo la contraseña» con la función apagada en el servidor y sin IPs preferidas](img/l261-web-politica-red.png)
+
+![La misma política a 360 px](img/l261-web-movil-politica.png)
+
 ### 2.3 IPs preferidas (red de confianza)
 
 Debajo de la política de MFA hay un panel **IPs preferidas (red de confianza)** (solo con `admin.tenant`). Es la lista de IPs o rangos de la compañía desde los que **no se pide el código de verificación al iniciar sesión**. Sirve para una localidad (almacén, oficina) que sale a internet por una IP pública fija: quien se conecta por cable o Wi-Fi desde esa red entra con su contraseña, sin el código.

@@ -84,3 +84,88 @@
 .aud-policy .set-d {
   margin: 4px 0 16px;
 }
+
+/* Lote 261: «Confirmación del envío del pedido», tres opciones con su ayuda (envuelven a 360 px) */
+.aud-submit {
+  border: 0;
+  padding: 0;
+  margin: 18px 0 0;
+  min-width: 0;
+}
+.aud-submit legend {
+  padding: 0;
+  margin-bottom: 4px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text);
+}
+.aud-submit-opt {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  margin-top: 8px;
+  padding: 9px 11px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  cursor: pointer;
+}
+.aud-submit-opt:has(input:checked) {
+  border-color: var(--flow);
+  background: var(--panel-2);
+}
+.aud-submit-opt input {
+  flex: 0 0 auto;
+  margin: 3px 0 0;
+  accent-color: var(--flow);
+}
+.aud-submit-opt input:focus-visible {
+  outline: 2px solid var(--flow);
+  outline-offset: 2px;
+}
+.aud-submit-txt {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.aud-policy .aud-submit-txt .set-d {
+  margin: 0;
+}
+.aud-policy .aud-submit > .set-d {
+  margin: 0 0 4px;
+}
+.aud-submit-txt strong {
+  font-size: 13px;
+  color: var(--text);
+}
+.aud-submit-warn {
+  margin: 10px 0 0;
+  padding: 8px 10px;
+  border: 1px solid var(--warn);
+  border-radius: 8px;
+  background: var(--warnbg);
+  color: var(--text);
+  font-size: 12.5px;
+  overflow-wrap: anywhere;
+}
+.aud-linklike {
+  border: 0;
+  background: none;
+  padding: 0;
+  color: var(--flow);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  text-decoration: underline;
+}
+.aud-linklike:focus-visible {
+  outline: 2px solid var(--flow);
+  outline-offset: 2px;
+}
+.aud-trusted-anchor {
+  scroll-margin-top: 12px;
+}
+.aud-trusted-anchor:focus {
+  outline: none;
+}

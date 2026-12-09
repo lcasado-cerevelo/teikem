@@ -99,6 +99,18 @@ The security values of the company (`GET`/`PUT /api/v1/tenant/settings`, only wh
 | Reauthentication window | 15, 30 or 60 minutes | "The reauthentication window must be 15, 30 or 60 minutes." | Server, 400 under the field (the screen only offers those values, plus the saved one if it was another) |
 | Order submission confirmation | `ALWAYS`, `WINDOW` or `TRUSTED_NETWORK` | "The order submission confirmation mode must be ALWAYS, WINDOW or TRUSTED_NETWORK." | Server, 400 in `salesSubmitReauthMode` (the screen only offers those three) |
 
+**On screen (web): “Order submission confirmation”** (Batch 261; shown with the SALES_ORDERS module). Below the session lifetimes, three options with their business-language help; it is saved with the same **Save policy** (and **Discard** goes back to what is saved):
+- **Always password and MFA** (default): “Every order asks for the password and, if the person has MFA, the code. This is the usual behavior and the safest option.”
+- **Once per window**: “The first order asks for the password and MFA; the next ones, within the re-authentication window (N minutes), are sent without asking for anything. Risk: on an unattended computer, anyone can send orders on the salesperson's behalf while the window lasts.” (N is the minutes chosen above, even if not saved yet).
+- **From the preferred network, password only**: “From the company's preferred IPs the MFA code is not requested when sending orders; the password still is. Outside those IPs, same as “Always”.” With this option selected the screen warns “The trusted networks feature is turned off on the server: this option behaves like “Always”.” (if `trustedNetworkEnabled` is false) and, if there are no active preferred IPs, “No preferred IPs have been added yet…” with the **Go to preferred IPs** link, which takes you to the §2.3 panel.
+- Without `admin.tenant` the options are shown disabled. The server's 400 stays below the options.
+
+![Tenant MFA policy with “Order submission confirmation” set to “Once per window”](img/l261-web-politica.png)
+
+![“From the preferred network, password only” with the feature off on the server and no preferred IPs](img/l261-web-politica-red.png)
+
+![The same policy at 360 px](img/l261-web-movil-politica.png)
+
 ### 2.3 Preferred IPs (trusted network)
 
 Below the MFA policy there is a panel **Preferred IPs (trusted network)** (only with `admin.tenant`). It is the list of the company's IPs or ranges from which **the verification code is not requested when signing in**. It is for a location (warehouse, office) that goes out to the internet through a fixed public IP: whoever connects by cable or Wi-Fi from that network enters with their password, without the code.

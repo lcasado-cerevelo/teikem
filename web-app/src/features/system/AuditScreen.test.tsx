@@ -19,6 +19,8 @@ const mock = vi.hoisted(() => ({
   requests: [] as Req[],
   settings: {} as Record<string, unknown>,
   sessions: [] as Record<string, unknown>[],
+  trusted: { items: [] as Record<string, unknown>[], maxEntries: null, featureEnabled: true, currentIp: '10.0.0.1', currentIpNetworkName: null } as Record<string, unknown>,
+  rejectMode: false,
   exported: [] as { format: string; columns: unknown[]; rows: unknown[]; opts: Record<string, unknown> }[],
 }))
 
@@ -65,11 +67,15 @@ vi.mock('../../kernel/api/client', async (importOriginal) => {
       mock.sessions = mock.sessions.filter((s) => s.isCurrent)
       return json({ revoked: n })
     }
+    if (p === '/api/v1/tenant/trusted-networks' && req.method === 'GET') return json(mock.trusted)
     if (p === '/api/v1/tenant/settings' && req.method === 'GET') return json(mock.settings)
     if (p === '/api/v1/tenant/settings' && req.method === 'PUT') {
       const b = body as Record<string, unknown>
       if (b.deviceSessionMinutes === 12000) {
         return problem(400, { title: 'La duración debe estar entre 1 minuto y 365 días (8760 horas).', code: 'validation', errors: { deviceSessionMinutes: ['La duración debe estar entre 1 minuto y 365 días (8760 horas).'] } })
+      }
+      if (b.salesSubmitReauthMode && mock.rejectMode) {
+        return problem(400, { title: 'El modo de confirmación del envío debe ser ALWAYS, WINDOW o TRUSTED_NETWORK.', code: 'validation', errors: { salesSubmitReauthMode: ['El modo de confirmación del envío debe ser ALWAYS, WINDOW o TRUSTED_NETWORK.'] } })
       }
       mock.settings = { ...mock.settings, ...b }
       return json(mock.settings)
@@ -109,11 +115,11 @@ const SETTINGS = { id: 1, name: 'Advance Logistics', mfaRequired: false, aal2Win
 
 const ALL = ['admin.audit', 'admin.tenant', 'admin.users']
 
-function wrap(path = '/system/audit', permissions = ALL) {
+function wrap(path = '/system/audit', permissions = ALL, modules = ['SYSTEM']) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   const ui: ReactNode = (
     <QueryClientProvider client={client}>
-      <AccessProvider permissions={permissions} modules={['SYSTEM']}>
+      <AccessProvider permissions={permissions} modules={modules}>
         <MemoryRouter initialEntries={[path]}>
           <Routes>
             <Route path="/system/audit" element={<AuditScreen />} />
@@ -135,6 +141,8 @@ beforeEach(() => {
   mock.exported = []
   mock.settings = { ...SETTINGS }
   mock.sessions = SESSIONS.map((s) => ({ ...s }))
+  mock.trusted = { items: [], maxEntries: null, featureEnabled: true, currentIp: '10.0.0.1', currentIpNetworkName: null }
+  mock.rejectMode = false
 })
 afterEach(() => resetFormatSettings())
 
@@ -280,5 +288,91 @@ describe('Seguridad y auditoría', () => {
     await screen.findByRole('table', { name: 'Sesiones activas' })
     expect(screen.queryByRole('button', { name: 'Revocar' })).toBeNull()
     expect(screen.queryByRole('button', { name: /Cerrar las demás sesiones/ })).toBeNull()
+  })
+
+  // ---------------------------------------------------------------- Lote 261: confirmación del envío del pedido
+  const SALES = ['SYSTEM', 'SALES_ORDERS']
+  const modeRadio = (name: RegExp) => within(screen.getByRole('group', { name: 'Confirmación del envío del pedido' })).getByRole('radio', { name })
+
+  it('Lote 261: la confirmación del envío (con SALES_ORDERS): ALWAYS por omisión, la ayuda con los minutos de la ventana, se guarda con «Guardar política» y se descarta', async () => {
+    mock.trusted = { ...mock.trusted, items: [{ publicId: 'n-1', name: 'Oficina', cidr: '203.0.113.0/29', isActive: true, isExpired: false }] }
+    const user = userEvent.setup()
+    wrap('/system/audit?tab=sessions', ALL, SALES)
+    const group = await screen.findByRole('group', { name: 'Confirmación del envío del pedido' })
+    expect(within(group).getAllByRole('radio').map((r) => (r as HTMLInputElement).value)).toEqual(['ALWAYS', 'WINDOW', 'TRUSTED_NETWORK'])
+    // servidor sin el campo = ALWAYS
+    expect(modeRadio(/Siempre contraseña y MFA/)).toBeChecked()
+    expect(modeRadio(/Una vez por ventana/)).toHaveAccessibleDescription(/dentro de la ventana de reautenticación \(30 minutos\).*computadora desatendida/)
+    // cambiar la ventana cambia los minutos de la ayuda
+    await user.selectOptions(screen.getByLabelText('Ventana de reautenticación (AAL2)'), '15')
+    expect(modeRadio(/Una vez por ventana/)).toHaveAccessibleDescription(/\(15 minutos\)/)
+    await user.selectOptions(screen.getByLabelText('Ventana de reautenticación (AAL2)'), '30')
+
+    // descartar vuelve a lo guardado sin mandar nada
+    await user.click(modeRadio(/Una vez por ventana/))
+    expect(screen.getByText('Hay cambios sin guardar.')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Descartar' }))
+    expect(modeRadio(/Siempre contraseña y MFA/)).toBeChecked()
+    expect(putReqs()).toHaveLength(0)
+
+    await user.click(modeRadio(/Una vez por ventana/))
+    await user.click(screen.getByRole('button', { name: 'Guardar política' }))
+    await waitFor(() => expect(putReqs()).toHaveLength(1))
+    expect(putReqs()[0].body).toEqual({ salesSubmitReauthMode: 'WINDOW' })
+    expect(await screen.findByText('Política guardada')).toBeInTheDocument()
+    await waitFor(() => expect(modeRadio(/Una vez por ventana/)).toBeChecked())
+    expect(screen.queryByText('Hay cambios sin guardar.')).toBeNull()
+  })
+
+  it('Lote 261: «Desde la red preferida» avisa si la función está apagada en el servidor y, sin IPs preferidas, enlaza a su panel', async () => {
+    mock.settings = { ...SETTINGS, salesSubmitReauthMode: 'TRUSTED_NETWORK', trustedNetworkEnabled: false }
+    const user = userEvent.setup()
+    wrap('/system/audit?tab=sessions', ALL, SALES)
+    await screen.findByRole('group', { name: 'Confirmación del envío del pedido' })
+    expect(modeRadio(/Desde la red preferida, solo la contraseña/)).toBeChecked()
+    expect(await screen.findByText('La función de redes de confianza está apagada en el servidor: esta opción se comporta como “Siempre”.')).toBeInTheDocument()
+    expect(await screen.findByText(/Todavía no hay IPs preferidas cargadas: sin ellas/)).toBeInTheDocument()
+    const anchor = document.getElementById('aud-trusted-networks')!
+    await user.click(screen.getByRole('button', { name: 'Ir a IPs preferidas' }))
+    expect(document.activeElement).toBe(anchor)
+    // otra opción: sin avisos
+    await user.click(modeRadio(/Siempre contraseña y MFA/))
+    expect(screen.queryByText(/redes de confianza está apagada en el servidor/)).toBeNull()
+    expect(screen.queryByText(/IPs preferidas cargadas/)).toBeNull()
+    await user.click(screen.getByRole('button', { name: 'Guardar política' }))
+    await waitFor(() => expect(putReqs()).toHaveLength(1))
+    expect(putReqs()[0].body).toEqual({ salesSubmitReauthMode: 'ALWAYS' })
+  })
+
+  it('Lote 261: con la función encendida y una IP activa no hay avisos; el 400 del servidor queda bajo el control (no repetido arriba)', async () => {
+    mock.settings = { ...SETTINGS, salesSubmitReauthMode: 'PIN', trustedNetworkEnabled: true }
+    mock.trusted = { ...mock.trusted, items: [{ publicId: 'n-1', name: 'Oficina', cidr: '203.0.113.0/29', isActive: true, isExpired: false }] }
+    mock.rejectMode = true
+    const user = userEvent.setup()
+    wrap('/system/audit?tab=sessions', ALL, SALES)
+    await screen.findByRole('group', { name: 'Confirmación del envío del pedido' })
+    // un valor guardado desconocido se lee como ALWAYS (como el servidor)
+    expect(modeRadio(/Siempre contraseña y MFA/)).toBeChecked()
+    await user.click(modeRadio(/Desde la red preferida/))
+    await waitFor(() => expect(mock.requests.some((r) => r.url.pathname === '/api/v1/tenant/trusted-networks')).toBe(true))
+    expect(screen.queryByText(/redes de confianza está apagada en el servidor/)).toBeNull()
+    expect(screen.queryByText(/IPs preferidas cargadas/)).toBeNull()
+    await user.click(screen.getByRole('button', { name: 'Guardar política' }))
+    await waitFor(() => expect(putReqs()).toHaveLength(1))
+    expect(putReqs()[0].body).toEqual({ salesSubmitReauthMode: 'TRUSTED_NETWORK' })
+    const err = await within(screen.getByRole('group', { name: 'Confirmación del envío del pedido' })).findByText('El modo de confirmación del envío debe ser ALWAYS, WINDOW o TRUSTED_NETWORK.')
+    expect(err).toHaveClass('ferr')
+    expect(screen.getAllByText('El modo de confirmación del envío debe ser ALWAYS, WINDOW o TRUSTED_NETWORK.')).toHaveLength(1)
+  })
+
+  it('Lote 261: sin admin.tenant el control se ve apagado; sin SALES_ORDERS no aparece', async () => {
+    const { unmount } = wrap('/system/audit?tab=sessions', ['admin.audit'], SALES)
+    await screen.findByRole('group', { name: 'Confirmación del envío del pedido' })
+    for (const r of within(screen.getByRole('group', { name: 'Confirmación del envío del pedido' })).getAllByRole('radio')) expect(r).toBeDisabled()
+    expect(mock.requests.some((r) => r.url.pathname === '/api/v1/tenant/trusted-networks')).toBe(false)
+    unmount()
+    wrap('/system/audit?tab=sessions')
+    await screen.findByRole('switch', { name: 'Requerir MFA a todos los usuarios' })
+    expect(screen.queryByRole('group', { name: 'Confirmación del envío del pedido' })).toBeNull()
   })
 })

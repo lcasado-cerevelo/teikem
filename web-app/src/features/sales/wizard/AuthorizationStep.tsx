@@ -1,11 +1,14 @@
 // Lote 223 (P3) — paso 4 del pedido guiado: AUTORIZACIÓN. Nombre de quien autoriza el pedido en el negocio del cliente y su firma dibujada (obligatorias solo si
 // el cliente las exige; si no, opcionales), el resumen final y, aparte, la ventana que pide la contraseña al «Enviar pedido» (`SubmitPasswordModal`).
+// Lote 261: según la política de la compañía (`submit-auth`), con la sesión verificada (WINDOW) el paso avisa «Verificado hasta las HH:MM» y no se pide nada; desde la
+// red de confianza (TRUSTED_NETWORK) la ventana pide solo la contraseña y lo dice.
 import { useId, useState } from 'react'
 import { useFormat } from '../../../kernel/format'
 import { useT } from '../../../kernel/i18n'
 import { Modal, SignaturePad, type SignatureStroke } from '../../../kernel/ui'
 import { PasswordBox } from '../../../kernel/ui/PasswordBox'
 import type { SalesOrderDto } from '../salesApi'
+import type { SubmitAuthPlan } from './submitAuthRules'
 import { TaxNoticeBanner } from './TaxNoticeBanner'
 import { AUTHORIZED_BY_MAX, orderSummary, type WizardState } from './wizardRules'
 
@@ -18,9 +21,11 @@ export interface AuthorizationStepProps {
   /** La orden ya tiene una firma subida (y no se ha vuelto a dibujar). */
   hasSavedSignature: boolean
   saved: SalesOrderDto | null
+  /** Lote 261: qué pedirá «Enviar pedido» (sin él, lo de siempre). */
+  submitPlan?: SubmitAuthPlan
 }
 
-export function AuthorizationStep({ state, onChange, strokes, onStrokes, requiresSignature, hasSavedSignature, saved }: AuthorizationStepProps) {
+export function AuthorizationStep({ state, onChange, strokes, onStrokes, requiresSignature, hasSavedSignature, saved, submitPlan }: AuthorizationStepProps) {
   const t = useT()
   const f = useFormat()
   const summary = orderSummary(saved)
@@ -53,15 +58,25 @@ export function AuthorizationStep({ state, onChange, strokes, onStrokes, require
         <div><dt>{t('salesWizard.summary.total')}</dt><dd className="mono">{f.money(summary.total)}</dd></div>
       </dl>
       <TaxNoticeBanner clientPublicId={state.clientPublicId} />
-      <p className="help">{t('salesWizard.auth.sendHelp')}</p>
+      {submitPlan?.kind === 'session' && (
+        <p className="wz-verified" role="status">
+          {submitPlan.verifiedUntilUtc ? t('salesWizard.submitAuth.verifiedUntil', { time: f.time(submitPlan.verifiedUntilUtc) }) : t('salesWizard.submitAuth.verified')}
+        </p>
+      )}
+      {submitPlan?.kind === 'password' && submitPlan.trustedNetwork && <p className="wz-verified" role="status">{t('salesWizard.submitAuth.trustedNetwork')}</p>}
+      <p className="help">{submitPlan?.kind === 'session' ? t('salesWizard.submitAuth.sendHelpSession') : t('salesWizard.auth.sendHelp')}</p>
     </section>
   )
 }
 
 /** La contraseña (y el código MFA si la cuenta lo tiene) para confirmar el envío del pedido. */
-export function SubmitPasswordModal({ open, mfa, busy, error, field, onCancel, onConfirm }: {
+export function SubmitPasswordModal({ open, mfa, trustedNetwork = false, notice = null, busy, error, field, onCancel, onConfirm }: {
   open: boolean
   mfa: boolean
+  /** Lote 261: la red de confianza salta el código (se avisa en la ventana). */
+  trustedNetwork?: boolean
+  /** Lote 261: por qué se pide la contraseña cuando se esperaba enviar sin pedir nada (la verificación de la sesión venció). */
+  notice?: string | null
   busy: boolean
   error: string | null
   /** Campo del error del servidor ('password' | 'mfaCode'), para marcarlo. */
@@ -101,7 +116,9 @@ export function SubmitPasswordModal({ open, mfa, busy, error, field, onCancel, o
             submit()
           }}
         >
+          {notice && <p className="note" role="status">{notice}</p>}
           <p className="help">{t('salesWizard.submit.help')}</p>
+          {trustedNetwork && !mfa && <p className="wz-verified" role="status">{t('salesWizard.submitAuth.trustedNetwork')}</p>}
           <div className="f">
             <label htmlFor="wz-pwd">{t('salesWizard.submit.password')}</label>
             <PasswordBox

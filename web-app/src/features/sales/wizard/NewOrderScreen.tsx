@@ -9,6 +9,9 @@
 // Lote 258: quien no puede autorizar ve «Pedir autorización» en ese diálogo; al pedirla se abre la orden (pendiente, en solo lectura) en Órdenes de venta.
 // Lote 260: la forma de pago sigue la regla del perfil del cliente (catálogo del pedido: lista corta, completa y si puede aflojar); una más flexible exige el motivo
 // antes de «Siguiente», y el 403 / 400 del servidor se muestran tal cual en el campo (se vuelve al paso Cliente si hace falta).
+// Lote 261: al llegar al paso de enviar (y al cambiar de sesión o de cliente) se consulta `submit-auth` y se pide solo lo que hace falta: con WINDOW y la sesión
+// verificada «Enviar pedido» manda `authMethod = SESSION` sin pedir nada (si el servidor responde 403 aal2_required o 400 en authMethod, cae sola a la ventana de
+// la contraseña y reintenta); con TRUSTED_NETWORK desde la red de confianza, solo la contraseña; si no, lo de siempre. Sin respuesta, lo de siempre.
 import { useContext, useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { Can } from '../../../kernel/access'
@@ -29,7 +32,8 @@ import { ClientStep } from './ClientStep'
 import { DeliveryStep } from './DeliveryStep'
 import { CartBar, ProductsStep } from './ProductsStep'
 import { needsPaymentNote, paymentPolicy, paymentServerErrors, type PaymentServerErrors, type StoredPayment } from '../paymentChoice'
-import { useSalesCatalog, useWizardMutations } from './wizardApi'
+import { useSalesCatalog, useSubmitAuth, useWizardMutations } from './wizardApi'
+import { sessionSubmitRejected, submitAuthPlan } from './submitAuthRules'
 import {
   emptyWizard,
   firstInvalidStep,
@@ -54,6 +58,8 @@ import '../sales.css'
 import './wizard.css'
 
 type SubmitError = { message: string; field: 'password' | 'mfaCode' | null }
+/** Cómo se confirma el envío en curso (se repite igual desde el diálogo de faltante). */
+type SubmitCredentials = { method: 'SESSION' } | { method: 'PASSWORD'; password: string; mfaCode: string }
 
 export default function NewOrderScreen() {
   const t = useT()
@@ -63,7 +69,9 @@ export default function NewOrderScreen() {
   const [resumeId] = useState(() => params.get('order'))
   const resumed = useSalesOrder(resumeId)
   const [resumeDone, setResumeDone] = useState(resumeId === null)
-  const mfa = useContext(SessionContext)?.me?.mfaEnabled ?? false
+  const session = useContext(SessionContext)
+  const mfa = session?.me?.mfaEnabled ?? false
+  const sessionKey = `${session?.tenantId ?? ''}:${session?.me?.userId ?? ''}`
   const navigate = useNavigate()
   const { remove } = useSalesMutations()
   const [deleting, setDeleting] = useState(false)
@@ -85,9 +93,14 @@ export default function NewOrderScreen() {
   const [preparing, setPreparing] = useState(false)
   const [passwordOpen, setPasswordOpen] = useState(false)
   const [submitErr, setSubmitErr] = useState<SubmitError | null>(null)
+  // Lote 261: qué pide la ventana de la contraseña (código sí/no, red de confianza) y el aviso si se esperaba enviar sin pedir nada
+  const [passwordAsk, setPasswordAsk] = useState<{ mfa: boolean; trustedNetwork: boolean }>({ mfa: false, trustedNetwork: false })
+  const [sessionNotice, setSessionNotice] = useState<string | null>(null)
   const [checking, setChecking] = useState<{ order: SalesOrderDto; check: SalesAvailabilityDto } | null>(null)
   const [done, setDone] = useState<SalesOrderDto | null>(null)
-  const credentials = useRef<{ password: string; mfaCode: string } | null>(null)
+  const credentials = useRef<SubmitCredentials | null>(null)
+  // Lote 261: la respuesta de submit-auth con la que el servidor rechazó SESSION (por su `dataUpdatedAt`): con ella ya no se intenta sin contraseña
+  const [sessionFailedAt, setSessionFailedAt] = useState<number | null>(null)
   const bodyRef = useRef<HTMLDivElement>(null)
   const firstRender = useRef(true)
 
@@ -111,6 +124,11 @@ export default function NewOrderScreen() {
   const ctx: StepContext = { requiresSignature, hasSignature: hasInk(strokes) || hasSavedSignature, paymentNoteNeeded }
   const physicalId = client.data?.physicalAddress?.isActive === false ? null : client.data?.physicalAddress?.publicId ?? null
   const idx = stepIndex(step)
+  // Lote 261: qué pedirá «Enviar pedido» (se consulta al abrir el paso de enviar; un error o sin respuesta = lo de siempre)
+  const submitAuth = useSubmitAuth(step === 'AUTHORIZATION' && !done, sessionKey, state.clientPublicId)
+  const submitAuthInfo = submitAuth.isSuccess ? submitAuth.data : null
+  const sessionFailed = sessionFailedAt !== null && sessionFailedAt === submitAuth.dataUpdatedAt
+  const submitPlan = submitAuthPlan(submitAuthInfo, { mfaEnabled: mfa, sessionFailed })
   const busy = create.isPending || update.isPending || signature.isPending || removeSignature.isPending || preparing
 
   const change = (next: (s: WizardState) => WizardState) => {
@@ -247,7 +265,11 @@ export default function NewOrderScreen() {
       const dto = await save('AUTHORIZATION', state)
       await syncSignature(dto.publicId!)
       setSubmitErr(null)
-      setPasswordOpen(true)
+      setSessionNotice(null)
+      // la hora se compara al pulsar: si la verificación ya venció no se intenta sin contraseña
+      const plan = submitAuthPlan(submitAuthInfo, { mfaEnabled: mfa, sessionFailed, nowMs: Date.now() })
+      if (plan.kind === 'session') await sendWithSession(dto)
+      else openPassword(plan.mfa, plan.trustedNetwork)
     } catch (e) {
       showServerError(e)
     } finally {
@@ -255,20 +277,62 @@ export default function NewOrderScreen() {
     }
   }
 
-  /** POST /submit con la contraseña que se tiene en memoria; lanza el error tal cual (el diálogo de faltante lo muestra). */
+  const openPassword = (withMfa: boolean, trustedNetwork: boolean) => {
+    setPasswordAsk({ mfa: withMfa, trustedNetwork })
+    setPasswordOpen(true)
+  }
+
+  /** Lote 261 (WINDOW): envía con la verificación de la sesión; si el servidor ya no la acepta, cae a la contraseña (+ código) y se reintenta desde ahí. */
+  const sendWithSession = async (order: SalesOrderDto) => {
+    credentials.current = { method: 'SESSION' }
+    try {
+      await sendDefault(order)
+    } catch (e) {
+      const err = toApiError(e)
+      if (sessionSubmitRejected(err)) {
+        credentials.current = null
+        setSessionFailedAt(submitAuth.dataUpdatedAt)
+        setSessionNotice(t('salesWizard.submitAuth.sessionExpired'))
+        openPassword(mfa, false)
+        return
+      }
+      if (!(await toAvailability(err, order))) {
+        credentials.current = null
+        setServerErr(err.title)
+      }
+    }
+  }
+
+  /** Faltante, crédito o vencido: el diálogo de siempre, que repite el envío con la misma confirmación. Devuelve false si no era uno de esos. */
+  const toAvailability = async (err: { status?: number; code?: string; errors?: Record<string, string[]> }, order: SalesOrderDto | null): Promise<boolean> => {
+    const outcome = submitOutcome(err)
+    if (outcome !== 'shortage' && outcome !== 'credit' && outcome !== 'overdue') return false
+    try {
+      const check = await availability.mutateAsync(state.orderPublicId!)
+      setPasswordOpen(false)
+      setChecking({ order: order ?? saved!, check })
+    } catch (e2) {
+      const title = applyProblemDetails(e2).title
+      if (passwordOpen) setSubmitErr({ message: title, field: null })
+      else setServerErr(title)
+    }
+    return true
+  }
+
+  /** Lote 235: si alguna línea pasa de lo disponible, el vendedor ya vio el distintivo «Backorder: N» al capturar: se envía con backorder sin volver a preguntar. */
+  const sendDefault = (order: SalesOrderDto | null) =>
+    send(anyBackorder(stock.data, warehouseId, state.cart.map((l) => ({ ...l, components: orderKitPieces(l.components, (order ?? saved)?.lines?.find((x) => x.productPublicId === l.productPublicId)) }))), false)
+
+  /** POST /submit con la confirmación que se tiene en memoria (contraseña o, Lote 261, la sesión); lanza el error tal cual (el diálogo de faltante lo muestra). */
   const send = async (allowBackorder: boolean, overrideCredit: boolean, overrideOverdue = false) => {
     const id = state.orderPublicId!
-    const c = credentials.current ?? { password: '', mfaCode: '' }
+    const c: SubmitCredentials = credentials.current ?? { method: 'PASSWORD', password: '', mfaCode: '' }
+    const flags = { allowBackorder: allowBackorder || undefined, overrideCredit: overrideCredit || undefined, overrideOverdue: overrideOverdue || undefined }
     const dto = await submit.mutateAsync({
       id,
-      body: {
-        authMethod: 'PASSWORD',
-        password: c.password,
-        mfaCode: mfa && c.mfaCode ? c.mfaCode : undefined,
-        allowBackorder: allowBackorder || undefined,
-        overrideCredit: overrideCredit || undefined,
-        overrideOverdue: overrideOverdue || undefined,
-      },
+      body: c.method === 'SESSION'
+        ? { authMethod: 'SESSION', ...flags }
+        : { authMethod: 'PASSWORD', password: c.password, mfaCode: passwordAsk.mfa && c.mfaCode ? c.mfaCode : undefined, ...flags },
     })
     credentials.current = null
     setDone(dto)
@@ -276,27 +340,17 @@ export default function NewOrderScreen() {
   }
 
   const confirmPassword = async (password: string, mfaCode: string) => {
-    credentials.current = { password, mfaCode }
+    credentials.current = { method: 'PASSWORD', password, mfaCode }
     setSubmitErr(null)
     try {
-      // Lote 235: si alguna línea pasa de lo disponible, el vendedor ya vio el distintivo «Backorder: N» al capturar: se envía con backorder sin volver a preguntar
-      await send(anyBackorder(stock.data, warehouseId, state.cart.map((l) => ({ ...l, components: orderKitPieces(l.components, saved?.lines?.find((x) => x.productPublicId === l.productPublicId)) }))), false)
+      await sendDefault(null)
       setPasswordOpen(false)
     } catch (e) {
       const err = toApiError(e)
       const outcome = submitOutcome(err)
       if (outcome === 'password' || outcome === 'mfa') return setSubmitErr({ message: err.title, field: outcome === 'mfa' ? 'mfaCode' : 'password' })
-      if (outcome === 'shortage' || outcome === 'credit' || outcome === 'overdue') {
-        // la contraseña ya se verificó: el diálogo de faltante repite con ella (backorder, crédito o vencido autorizado)
-        try {
-          const check = await availability.mutateAsync(state.orderPublicId!)
-          setPasswordOpen(false)
-          setChecking({ order: saved!, check })
-        } catch (e2) {
-          setSubmitErr({ message: applyProblemDetails(e2).title, field: null })
-        }
-        return
-      }
+      // la contraseña ya se verificó: el diálogo de faltante repite con ella (backorder, crédito o vencido autorizado)
+      if (await toAvailability(err, null)) return
       setSubmitErr({ message: err.title, field: null })
     }
   }
@@ -311,6 +365,8 @@ export default function NewOrderScreen() {
     setPayErrs({})
     setDone(null)
     setChecking(null)
+    setSessionFailedAt(null)
+    setSessionNotice(null)
     setStep('CLIENT')
     setParams({}, { replace: true })
   }
@@ -442,6 +498,7 @@ export default function NewOrderScreen() {
             requiresSignature={requiresSignature}
             hasSavedSignature={hasSavedSignature}
             saved={saved}
+            submitPlan={submitPlan}
           />
         )}
       </div>
@@ -464,7 +521,9 @@ export default function NewOrderScreen() {
       <SubmitPasswordModal
         key={passwordOpen ? 'open' : 'closed'}
         open={passwordOpen}
-        mfa={mfa}
+        mfa={passwordAsk.mfa}
+        trustedNetwork={passwordAsk.trustedNetwork}
+        notice={sessionNotice}
         busy={submit.isPending || availability.isPending}
         error={submitErr?.message ?? null}
         field={submitErr?.field ?? null}

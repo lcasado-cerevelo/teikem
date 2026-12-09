@@ -732,6 +732,19 @@ Decisión de Luis (2026-11-10). Aplica a la ventana **Nueva orden**, al **pedido
 | Código MFA incorrecto o faltante (cuando se pide) | `Código MFA inválido.` | 400 (`mfaCode`) |
 | Método desconocido (p. ej. `PIN`) | `La reautenticación debe ser BIOMETRIC o PASSWORD.` | 400 (`authMethod`) |
 
+**En pantalla (web).** Al llegar al paso «Autorización» del pedido guiado la pantalla consulta `submit-auth` (también al cambiar de sesión o de cliente) y pide solo lo que hace falta:
+- **`ALWAYS`**: como siempre, la ventana «Confirme con su contraseña» (y el «Código de verificación (MFA)» si `requiresMfaCode`).
+- **`WINDOW` con la sesión verificada**: el paso avisa «Verificado hasta las HH:MM: el pedido se envía sin pedirle la contraseña.» y «Enviar pedido» lo manda con `SESSION`, sin abrir ninguna ventana. Si el servidor ya no lo acepta (403 `aal2_required`: la ventana venció; 400 en `authMethod`: la compañía cambió de modo) la pantalla abre sola la ventana de la contraseña con el aviso «La verificación de la sesión ya no vale: confirme el envío con su contraseña.» y reintenta con `PASSWORD` (no se abre la ventana general de reautenticación). Si falta inventario o crédito, el diálogo de siempre repite el envío con `SESSION`.
+- **`TRUSTED_NETWORK` desde la red preferida**: la ventana pide solo la contraseña, sin el campo del código, y dice «Está en una red de confianza de la compañía: no se pide el código.». Fuera de la red, como `ALWAYS`.
+- Si `submit-auth` no responde o falla, la pantalla pide lo de siempre: nunca bloquea el envío por esa consulta.
+- La ficha de la orden (Órdenes de venta) agrega el renglón **«Confirmación del envío»**: «Confirmado con contraseña», «Confirmado con huella» o «Confirmado con la verificación de la sesión» (sin `submittedWithAuth`, no se pinta).
+
+![Pedido guiado en modo «Una vez por ventana»: «Verificado hasta las HH:MM» y el pedido sale sin pedir la contraseña](frontend/img/l261-web-enviar-ventana.png)
+
+![La ventana de la contraseña de siempre (modo «Siempre», o «Desde la red preferida» fuera de la red)](frontend/img/l261-web-enviar-siempre.png)
+
+![La ficha de la orden: «Confirmación del envío — Confirmado con la verificación de la sesión»](frontend/img/l261-web-orden-sesion.png)
+
 **Para soporte.**
 - «Me pide la contraseña y el MFA en cada pedido»: la compañía está en `ALWAYS` (lo de siempre). El administrador puede escoger `WINDOW` o `TRUSTED_NETWORK` en la política de seguridad.
 - «Estoy en la oficina y me sigue pidiendo el código»: revise que el modo sea `TRUSTED_NETWORK`, que la función esté encendida en el servidor (el panel de IPs preferidas lo dice), que su IP esté en la lista (el panel muestra «Su IP actual») y que la persona no tenga «siempre MFA».

@@ -5,6 +5,7 @@
 import type { components } from '../../../kernel/api/schema'
 import { utcFromZonedInput } from '../../../kernel/api/tenantZone'
 import type { DateRange } from '../../../kernel/ui/dateRange'
+import { normalizeSubmitMode, type SubmitReauthMode } from '../../sales/wizard/submitAuthRules'
 
 export type ActivityRowDto = components['schemas']['ActivityRowDto']
 export type CompanySessionDto = components['schemas']['CompanySessionDto']
@@ -184,6 +185,8 @@ export interface PolicyValues {
   deviceSessionHours: number | null
   /** 2026-10-23: sesión del chofer en la app, en HORAS; null = vale la sesión general. */
   driverSessionHours: number | null
+  /** Lote 261: cómo se confirma «Enviar pedido» (ALWAYS, WINDOW o TRUSTED_NETWORK). */
+  salesSubmitReauthMode: SubmitReauthMode
 }
 
 export interface PolicySettings {
@@ -194,6 +197,8 @@ export interface PolicySettings {
   deviceSessionMinutes?: number
   /** Valor propio del chofer en minutos; null/ausente = vale la sesión general. */
   driverSessionMinutes?: number | null
+  /** Lote 261: ausente (servidor anterior) = ALWAYS. */
+  salesSubmitReauthMode?: string | null
 }
 
 /** Mínimo y máximo de la duración de la sesión en minutos (1 minuto a 365 días), como `SessionRules` del servidor. */
@@ -220,6 +225,7 @@ export function toPolicyValues(s: PolicySettings): PolicyValues {
     sessionHours: minutesToHours(s.sessionMinutes ?? 30 * 1440),
     deviceSessionHours: minutesToHours(s.deviceSessionMinutes ?? 30 * 1440),
     driverSessionHours: minutesToHours(s.driverSessionMinutes),
+    salesSubmitReauthMode: normalizeSubmitMode(s.salesSubmitReauthMode),
   }
 }
 
@@ -242,7 +248,7 @@ export function policyErrors(v: PolicyValues): Partial<Record<keyof PolicyValues
 
 /** Cuerpo del `PUT /tenant/settings` parcial: solo lo que cambió (la duración viaja en minutos; null = sin cambio en el API). */
 export function policyRequestBody(saved: PolicySettings, v: PolicyValues) {
-  const body: { mfaRequired?: boolean; aal2WindowMinutes?: number; sessionMinutes?: number; deviceSessionMinutes?: number; driverSessionMinutes?: number } = {}
+  const body: { mfaRequired?: boolean; aal2WindowMinutes?: number; sessionMinutes?: number; deviceSessionMinutes?: number; driverSessionMinutes?: number; salesSubmitReauthMode?: SubmitReauthMode } = {}
   if (v.mfaRequired !== (saved.mfaRequired ?? false)) body.mfaRequired = v.mfaRequired
   const minutes = Number(v.aal2WindowMinutes)
   if (minutes !== saved.aal2WindowMinutes) body.aal2WindowMinutes = minutes
@@ -253,5 +259,7 @@ export function policyRequestBody(saved: PolicySettings, v: PolicyValues) {
   // sesión del chofer: vacío = quitarla (0 en el API: vale la general)
   const driver = hoursToMinutes(v.driverSessionHours)
   if ((driver ?? 0) !== (saved.driverSessionMinutes ?? 0)) body.driverSessionMinutes = driver ?? 0
+  // Lote 261: el modo de confirmación del envío (sin cambio no viaja: un servidor anterior no lo conoce)
+  if (v.salesSubmitReauthMode !== normalizeSubmitMode(saved.salesSubmitReauthMode)) body.salesSubmitReauthMode = v.salesSubmitReauthMode
   return body
 }

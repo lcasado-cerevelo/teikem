@@ -294,6 +294,28 @@ describe('OrderModal — Lote 222', () => {
     expect(within(dialog).queryByLabelText('Vendedor')).toBeNull()
   })
 
+  it('lote 261: la ficha dice cómo se confirmó el envío (contraseña, huella o la verificación de la sesión); sin dato o desconocido, nada', async () => {
+    const cases: [string | null, string | null][] = [
+      ['PASSWORD', 'Confirmado con contraseña'],
+      ['BIOMETRIC', 'Confirmado con huella'],
+      ['SESSION', 'Confirmado con la verificación de la sesión'],
+      [null, null],
+      ['PIN', null],
+    ]
+    for (const [auth, text] of cases) {
+      REQUESTED_ORDER = { ...BASE, publicId: REQ, number: 'OV-00002', status: 'REQUESTED', statusLabel: 'Solicitada', terms: { ...TERMS, submittedWithAuth: auth } }
+      const { unmount } = wrap(REQ)
+      const dialog = await screen.findByRole('dialog', { name: /Orden OV-00002/ })
+      if (text) {
+        const dd = within(dialog).getByText(text)
+        expect(dd.previousElementSibling).toHaveTextContent('Confirmación del envío')
+      } else {
+        expect(within(dialog).queryByText('Confirmación del envío')).toBeNull()
+      }
+      unmount()
+    }
+  })
+
   it('lote 247: una orden solicitada dice el origen guardado de cada precio (cadena, precio especial, oferta) y el precio manual con el de lista; sin origen, sin chip', async () => {
     const line = (id: number, extra: object) => ({ ...LINE, id, lineNo: id, sku: `S${id}`, productPublicId: `${PROD}-${id}`, ...extra })
     REQUESTED_ORDER = {

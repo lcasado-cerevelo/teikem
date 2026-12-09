@@ -32,6 +32,7 @@ import { LinePriceOrigin, PriceNoticeList } from './wizard/PriceNotices'
 import { TaxNoticeBanner } from './wizard/TaxNoticeBanner'
 import { priceSourceOf, savedLineOrigin } from './wizard/priceSource'
 import { useSalesCatalog } from './wizard/wizardApi'
+import { submittedWithAuthOf } from './wizard/submitAuthRules'
 import { keepPaymentNote, needsPaymentNote, paymentNoteIssue, paymentPolicy, paymentServerErrors, type PaymentServerErrors, type StoredPayment } from './paymentChoice'
 import { PaymentFields } from './PaymentFields'
 import { AUTHORIZED_BY_MAX, authorizerMissing, DELIVERY_MODES, draftError, draftSubtotal, effectivePrice, EXTRA_DEFAULTS, lineAmount, parseNumber, paymentChanged, prefillPayment, toRequest, withMethod, type DeliveryMode, type LineDraft, type OrderDraft } from './salesRules'
@@ -719,6 +720,7 @@ function OrderView({ order, onClose, onReturn, onOpenOrder }: { order: SalesOrde
   const canDispatch = open && (order.lines ?? []).some((l) => (l.qtyReserved ?? 0) > 0)
   const anyShipped = (order.lines ?? []).some((l) => (l.qtyShipped ?? 0) > 0)
   const terms = order.terms
+  const submittedWith = submittedWithAuthOf(terms?.submittedWithAuth)
   const canModify = order.status === 'REQUESTED' || order.status === 'PARTIAL' || order.status === 'SHIPPED'
 
   const run = async (p: Promise<unknown>, ok: string) => {
@@ -842,6 +844,8 @@ function OrderView({ order, onClose, onReturn, onOpenOrder }: { order: SalesOrde
           {(order.salesRouteName || order.sellerName) && <div className="so-seller-fact"><dt>{t('sales.seller.route')} · {t('sales.seller.label')}</dt><dd>{[order.salesRouteName, order.sellerName].filter(Boolean).join(' · ')}</dd></div>}
           <div><dt>{t('sales.requestedDate')}</dt><dd>{f.date(order.requestedDate)}{order.requestedByName ? ` · ${order.requestedByName}` : ''}</dd></div>
           <div><dt>{t('sales.requiredDate')}</dt><dd>{order.requiredDate ? f.date(order.requiredDate) : '—'}</dd></div>
+          {/* Lote 261: cómo se confirmó el envío del pedido (contraseña, huella en la app o la verificación de la sesión) */}
+          {submittedWith && <div className="so-submitted-fact"><dt>{t('sales.extra.submitted.label')}</dt><dd>{t(`sales.extra.submitted.${submittedWith}`)}</dd></div>}
           {order.notes && <div><dt>{t('sales.notes')}</dt><dd>{order.notes}</dd></div>}
           {terms?.paymentMethodLabel && <div><dt>{t('sales.extra.payment')}</dt><dd>{[terms.paymentMethodLabel, terms.paymentTermLabel].filter(Boolean).join(' · ')}</dd></div>}
           {/* Lote 260: el motivo de la forma de pago más flexible que la del cliente (lo escribió quien tiene sales.payment.loosen) */}

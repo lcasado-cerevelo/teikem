@@ -205,4 +205,18 @@ describe('política de la compañía', () => {
     expect(policyErrors({ ...v, driverSessionHours: 0 })).toEqual({ driverSessionHours: 'hoursRange' })
     expect(policyErrors({ ...v, driverSessionHours: null })).toEqual({})
   })
+
+  it('Lote 261: la confirmación del envío del pedido (sin dato = ALWAYS; solo viaja si cambió)', () => {
+    const saved = { mfaRequired: false, aal2WindowMinutes: 30, sessionMinutes: 43200, deviceSessionMinutes: 43200 }
+    // servidor anterior (sin el campo) o un valor raro: ALWAYS, y no se manda
+    expect(toPolicyValues(saved).salesSubmitReauthMode).toBe('ALWAYS')
+    expect(toPolicyValues({ ...saved, salesSubmitReauthMode: 'window' }).salesSubmitReauthMode).toBe('WINDOW')
+    expect(toPolicyValues({ ...saved, salesSubmitReauthMode: 'PIN' }).salesSubmitReauthMode).toBe('ALWAYS')
+    expect(policyRequestBody(saved, toPolicyValues(saved))).toEqual({})
+    expect(policyRequestBody(saved, { ...toPolicyValues(saved), salesSubmitReauthMode: 'WINDOW' })).toEqual({ salesSubmitReauthMode: 'WINDOW' })
+    const tn = { ...saved, salesSubmitReauthMode: 'TRUSTED_NETWORK' }
+    expect(policyRequestBody(tn, toPolicyValues(tn))).toEqual({})
+    expect(policyRequestBody(tn, { ...toPolicyValues(tn), salesSubmitReauthMode: 'ALWAYS' })).toEqual({ salesSubmitReauthMode: 'ALWAYS' })
+    expect(policyErrors(toPolicyValues(tn))).toEqual({})
+  })
 })

@@ -9423,7 +9423,20 @@
         "readOnly": "Read only: changing the policy requires the permission to manage the tenant (admin.tenant).",
         "loadError": "The tenant settings could not be loaded.",
         "driverHoursLabel": "Driver session in the app (hours; empty = the general one)",
-        "driverHoursHint": "How long the driver session lasts in the app without asking for password and code again. Empty uses the general session above. If the driver works for several companies the longest wins; the cap is set by the server (30 days by default)."
+        "driverHoursHint": "How long the driver session lasts in the app without asking for password and code again. Empty uses the general session above. If the driver works for several companies the longest wins; the cap is set by the server (30 days by default).",
+        "submitMode": {
+          "label": "Order submission confirmation",
+          "hint": "What the salesperson is asked for when pressing “Send order” in the guided order.",
+          "ALWAYS": "Always password and MFA",
+          "WINDOW": "Once per window",
+          "TRUSTED_NETWORK": "From the preferred network, password only",
+          "helpALWAYS": "Every order asks for the password and, if the person has MFA, the code. This is the usual behavior and the safest option.",
+          "helpWINDOW": "The first order asks for the password and MFA; the next ones, within the re-authentication window ({n} minutes), are sent without asking for anything. Risk: on an unattended computer, anyone can send orders on the salesperson's behalf while the window lasts.",
+          "helpTRUSTED_NETWORK": "From the company's preferred IPs the MFA code is not requested when sending orders; the password still is. Outside those IPs, same as “Always”.",
+          "featureOff": "The trusted networks feature is turned off on the server: this option behaves like “Always”.",
+          "noNetworks": "No preferred IPs have been added yet: without them this option behaves like “Always”.",
+          "goNetworks": "Go to preferred IPs"
+        }
       },
       "note": "\"Activity\" combines, in one table, two logs the system keeps separately: what changed (change log) and who attempted what (security events); each row keeps its type. Dates and times are in the tenant's time zone (Region & formats)."
     }
@@ -11187,7 +11200,13 @@
       "authorizedBy": "Who authorizes the order",
       "authorizedByRequired": "Who authorizes the order (required)",
       "authorizedByHelp": "Name of the person at the business who authorizes this order (optional).",
-      "signatureRequired": "This client requires the name and signature of whoever authorizes the order."
+      "signatureRequired": "This client requires the name and signature of whoever authorizes the order.",
+      "submitted": {
+        "label": "Submission confirmation",
+        "PASSWORD": "Confirmed with password",
+        "BIOMETRIC": "Confirmed with fingerprint",
+        "SESSION": "Confirmed with the session verification"
+      }
     },
     "ship": {
       "line": "Shipping charge: {amount}",
@@ -11565,6 +11584,13 @@
       "expired": "This client's IVU exemption certificate expired on {date}: IVU will be charged.",
       "expiring": "This client's IVU exemption certificate expires on {date} (in {n} days): IVU will be charged afterwards.",
       "certificate": "(certificate {number})"
+    },
+    "submitAuth": {
+      "verifiedUntil": "Verified until {time}: the order is sent without asking for your password.",
+      "verified": "Session verified: the order is sent without asking for your password.",
+      "trustedNetwork": "You are on one of the company's trusted networks: the code is not requested.",
+      "sessionExpired": "Your session verification is no longer valid: confirm the submission with your password.",
+      "sendHelpSession": "“Send order” sends it with your session verification, without asking for your password, and then checks inventory and credit and reserves."
     }
   },
   "tax": {

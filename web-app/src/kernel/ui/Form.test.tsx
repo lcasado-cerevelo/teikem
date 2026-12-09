@@ -1,12 +1,13 @@
 import { zodResolver } from '@hookform/resolvers/zod'
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { useForm } from 'react-hook-form'
+import { useForm, useFormContext } from 'react-hook-form'
 import { beforeAll, describe, expect, it, vi } from 'vitest'
 import { z } from 'zod'
 import { ApiError } from '../api/problem'
 import { setLang } from '../i18n/i18n'
 import { Field, Form, NumberInput, Select, TextInput, Toggle } from './Form'
+import { useFormFieldName } from './formContext'
 
 const schema = z.object({
   code: z.string(),
@@ -82,6 +83,40 @@ describe('Form + Field', () => {
     // el error de un campo que el formulario no pinta va al aviso superior, con el título
     const alert = screen.getByText('Hay errores de validación.')
     expect(alert).toHaveTextContent('El título no puede exceder 200 caracteres.')
+  })
+
+  it('useFormFieldName: un control propio que pinta su error no lo repite en el aviso de arriba', async () => {
+    function ModeGroup() {
+      useFormFieldName('mode')
+      const { register, formState } = useFormContext<{ mode: string }>()
+      return (
+        <fieldset>
+          <legend>Modo</legend>
+          <label><input type="radio" value="A" {...register('mode')} /> A</label>
+          {formState.errors.mode?.message && <p className="ferr">{formState.errors.mode.message}</p>}
+        </fieldset>
+      )
+    }
+    function ModeForm() {
+      const form = useForm<{ mode: string }>({ defaultValues: { mode: 'A' } })
+      return (
+        <Form
+          form={form}
+          onSubmit={async () => {
+            throw new ApiError(400, { title: 'El modo no vale.', code: 'validation', errors: { mode: ['El modo no vale.'] } })
+          }}
+        >
+          <ModeGroup />
+          <button type="submit">Guardar</button>
+        </Form>
+      )
+    }
+    const user = userEvent.setup()
+    render(<ModeForm />)
+    await user.click(screen.getByRole('button', { name: 'Guardar' }))
+    expect(await screen.findByText('El modo no vale.')).toHaveClass('ferr')
+    expect(screen.getAllByText('El modo no vale.')).toHaveLength(1)
+    expect(document.querySelector('.form-alert')).toBeNull()
   })
 
   it('error sin campos (409, 422): solo el título arriba', async () => {

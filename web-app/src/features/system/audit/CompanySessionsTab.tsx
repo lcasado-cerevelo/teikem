@@ -4,9 +4,11 @@
 // la política de la compañía (`Tenant.MfaRequired`, `Aal2WindowMinutes`, `SessionDays`, `DeviceSessionDays` por
 // `PUT /tenant/settings` parcial). La política se edita con `admin.tenant`; sin él, solo lectura. Los 400 del servidor quedan
 // bajo su campo (`Form` + `applyProblemDetails`).
+// Lote 261: «Confirmación del envío del pedido» (`salesSubmitReauthMode`, con el módulo SALES_ORDERS): tres opciones con su ayuda, guardadas con el mismo «Guardar
+// política»; con «Desde la red preferida» avisa si la función está apagada en el servidor (`trustedNetworkEnabled`) o si no hay IPs preferidas cargadas.
 import { useCallback, useMemo, useState } from 'react'
-import { useForm } from 'react-hook-form'
-import { Can, useCan } from '../../../kernel/access'
+import { useForm, type UseFormReturn } from 'react-hook-form'
+import { Can, useCan, useModule } from '../../../kernel/access'
 import { ApiError, applyProblemDetails } from '../../../kernel/api/client'
 import { useTenantSettings } from '../../../kernel/catalogs'
 import { useFormat } from '../../../kernel/format'
@@ -27,12 +29,15 @@ import {
   Spinner,
   Toggle,
   toast,
+  useFormFieldName,
   type DataColumn,
   type RowAction,
 } from '../../../kernel/ui'
 import { describeDevice } from '../../account/format'
 import { useCompanySessions, useRevokeCompanySession, useRevokeOtherSessions } from '../auditApi'
 import { useSaveTenantSettings, type TenantSettingsDto } from '../tenantSettingsApi'
+import { useTrustedNetworks } from '../trustedNetworksApi'
+import { SUBMIT_REAUTH_MODES, trustedNetworkNotice } from '../../sales/wizard/submitAuthRules'
 import { TrustedNetworksPanel } from './TrustedNetworksPanel'
 import {
   policyErrors,
@@ -45,6 +50,7 @@ import {
 } from './auditView'
 
 const NO_SESSIONS: CompanySessionDto[] = []
+const TRUSTED_ANCHOR = 'aud-trusted-networks'
 
 /** Nombre del usuario de una sesión (sin nombre, el correo; sin ninguno, su id). */
 const userText = (s: CompanySessionDto) => s.userName ?? s.userEmail ?? `#${s.userId}`
@@ -56,8 +62,10 @@ export function CompanySessionsTab() {
         <SessionsPanel />
         <PolicyPanel />
       </div>
-      {/* IP preferida (2026-10-12): redes desde las que no se pide el código MFA al entrar; solo admin.tenant */}
-      <TrustedNetworksPanel />
+      {/* IP preferida (2026-10-12): redes desde las que no se pide el código MFA al entrar; solo admin.tenant. El ancla la usa «Ir a IPs preferidas» (Lote 261) */}
+      <div id={TRUSTED_ANCHOR} className="aud-trusted-anchor" tabIndex={-1}>
+        <TrustedNetworksPanel />
+      </div>
     </>
   )
 }
@@ -232,6 +240,7 @@ function PolicyPanel() {
 function PolicyForm({ settings }: { settings: TenantSettingsDto }) {
   const t = useT()
   const canEdit = useCan('admin.tenant')
+  const salesOn = useModule('SALES_ORDERS')
   const save = useSaveTenantSettings()
   const values = useMemo(() => toPolicyValues(settings), [settings])
   const form = useForm<PolicyValues>({ values })
@@ -297,6 +306,7 @@ function PolicyForm({ settings }: { settings: TenantSettingsDto }) {
         <Field name="driverSessionHours" label={t('system.audit.policy.driverHoursLabel')} help={t('system.audit.policy.driverHoursHint')}>
           <NumberInput className="mono" min={0.02} max={8760} step={0.25} inputMode="decimal" />
         </Field>
+        {salesOn && <SubmitModeField form={form} trustedNetworkEnabled={settings.trustedNetworkEnabled} canEdit={canEdit} />}
       </fieldset>
       {canEdit && (
         <div className="set-actions">
@@ -310,5 +320,61 @@ function PolicyForm({ settings }: { settings: TenantSettingsDto }) {
         </div>
       )}
     </Form>
+  )
+}
+
+// ------------------------------------------------------------------------------------------------ confirmación del envío del pedido (Lote 261)
+
+function SubmitModeField({ form, trustedNetworkEnabled, canEdit }: { form: UseFormReturn<PolicyValues>; trustedNetworkEnabled: boolean | undefined; canEdit: boolean }) {
+  const t = useT()
+  useFormFieldName('salesSubmitReauthMode')   // el 400 del servidor se pinta aquí, no arriba
+  const mode = form.watch('salesSubmitReauthMode')
+  const minutes = Number(form.watch('aal2WindowMinutes')) || 30
+  // la lista de IPs preferidas es de admin.tenant: sin el permiso no se consulta ni se avisa que falta
+  const networks = useTrustedNetworks({ enabled: canEdit })
+  const active = canEdit && networks.data ? (networks.data.items ?? []).filter((n) => n.isActive && !n.isExpired).length : null
+  const notice = trustedNetworkNotice(mode, trustedNetworkEnabled, active)
+  const error = form.formState.errors.salesSubmitReauthMode?.message
+  const goNetworks = () => {
+    const el = document.getElementById(TRUSTED_ANCHOR)
+    el?.scrollIntoView?.({ behavior: 'smooth', block: 'start' })
+    el?.focus({ preventScroll: true })
+  }
+  return (
+    <fieldset className="aud-submit" aria-describedby="aud-submit-hint">
+      <legend>{t('system.audit.policy.submitMode.label')}</legend>
+      <p id="aud-submit-hint" className="set-d">
+        {t('system.audit.policy.submitMode.hint')}
+      </p>
+      {SUBMIT_REAUTH_MODES.map((m) => (
+        <label key={m} className="aud-submit-opt">
+          <input type="radio" value={m} aria-describedby={`aud-submit-${m}`} {...form.register('salesSubmitReauthMode')} />
+          <span className="aud-submit-txt">
+            <strong>{t(`system.audit.policy.submitMode.${m}`)}</strong>
+            <span id={`aud-submit-${m}`} className="set-d">
+              {t(`system.audit.policy.submitMode.help${m}`, { n: minutes })}
+            </span>
+          </span>
+        </label>
+      ))}
+      {notice.featureOff && (
+        <p className="aud-submit-warn" role="status">
+          {t('system.audit.policy.submitMode.featureOff')}
+        </p>
+      )}
+      {notice.noNetworks && (
+        <p className="aud-submit-warn" role="status">
+          {t('system.audit.policy.submitMode.noNetworks')}{' '}
+          <button type="button" className="aud-linklike" onClick={goNetworks}>
+            {t('system.audit.policy.submitMode.goNetworks')}
+          </button>
+        </p>
+      )}
+      {error && (
+        <p className="ferr" role="alert">
+          {error}
+        </p>
+      )}
+    </fieldset>
   )
 }

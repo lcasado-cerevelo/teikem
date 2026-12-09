@@ -9423,7 +9423,20 @@
         "readOnly": "Solo lectura: cambiar la política exige el permiso para administrar la compañía (admin.tenant).",
         "loadError": "No se pudieron leer los ajustes de la compañía.",
         "driverHoursLabel": "Sesión del chofer en la app (horas; vacío = la general)",
-        "driverHoursHint": "Cuánto dura la sesión del chofer en la app sin volver a pedir contraseña y código. Vacío vale la sesión general de arriba. Si el chofer trabaja en varias compañías manda la más larga; el tope lo fija el servidor (30 días por omisión)."
+        "driverHoursHint": "Cuánto dura la sesión del chofer en la app sin volver a pedir contraseña y código. Vacío vale la sesión general de arriba. Si el chofer trabaja en varias compañías manda la más larga; el tope lo fija el servidor (30 días por omisión).",
+        "submitMode": {
+          "label": "Confirmación del envío del pedido",
+          "hint": "Qué se le pide al vendedor al pulsar «Enviar pedido» en el pedido guiado.",
+          "ALWAYS": "Siempre contraseña y MFA",
+          "WINDOW": "Una vez por ventana",
+          "TRUSTED_NETWORK": "Desde la red preferida, solo la contraseña",
+          "helpALWAYS": "Cada pedido pide la contraseña y, si la persona tiene MFA, el código. Es lo de siempre y la opción más segura.",
+          "helpWINDOW": "El primer pedido pide la contraseña y el MFA; los siguientes, dentro de la ventana de reautenticación ({n} minutos), se envían sin pedir nada. Riesgo: en una computadora desatendida, cualquiera puede enviar pedidos a nombre del vendedor mientras dure la ventana.",
+          "helpTRUSTED_NETWORK": "Desde las IPs preferidas de la compañía no se pide el código de MFA al enviar pedidos; la contraseña sí. Fuera de esas IPs, como «Siempre».",
+          "featureOff": "La función de redes de confianza está apagada en el servidor: esta opción se comporta como “Siempre”.",
+          "noNetworks": "Todavía no hay IPs preferidas cargadas: sin ellas esta opción se comporta como “Siempre”.",
+          "goNetworks": "Ir a IPs preferidas"
+        }
       },
       "note": "«Actividad» junta en una sola tabla dos bitácoras que el sistema guarda por separado: qué cambió (bitácora de cambios) y quién intentó qué (eventos de seguridad); cada fila conserva su tipo. Las fechas y horas están en la zona de la compañía (Región y formatos)."
     }
@@ -11187,7 +11200,13 @@
       "authorizedBy": "Quién autoriza el pedido",
       "authorizedByRequired": "Quién autoriza el pedido (obligatorio)",
       "authorizedByHelp": "Nombre de la persona del negocio que autoriza este pedido (opcional).",
-      "signatureRequired": "Este cliente exige el nombre y la firma de quien autoriza el pedido."
+      "signatureRequired": "Este cliente exige el nombre y la firma de quien autoriza el pedido.",
+      "submitted": {
+        "label": "Confirmación del envío",
+        "PASSWORD": "Confirmado con contraseña",
+        "BIOMETRIC": "Confirmado con huella",
+        "SESSION": "Confirmado con la verificación de la sesión"
+      }
     },
     "ship": {
       "line": "Cargo de envío: {amount}",
@@ -11565,6 +11584,13 @@
       "expired": "El certificado de exención de IVU de este cliente venció el {date}: se cobrará el IVU.",
       "expiring": "El certificado de exención de IVU de este cliente vence el {date} (en {n} días): después se cobrará el IVU.",
       "certificate": "(certificado {number})"
+    },
+    "submitAuth": {
+      "verifiedUntil": "Verificado hasta las {time}: el pedido se envía sin pedirle la contraseña.",
+      "verified": "Sesión verificada: el pedido se envía sin pedirle la contraseña.",
+      "trustedNetwork": "Está en una red de confianza de la compañía: no se pide el código.",
+      "sessionExpired": "La verificación de la sesión ya no vale: confirme el envío con su contraseña.",
+      "sendHelpSession": "«Enviar pedido» lo envía con la verificación de su sesión, sin pedirle la contraseña, y luego valida el inventario y el crédito y reserva."
     }
   },
   "tax": {

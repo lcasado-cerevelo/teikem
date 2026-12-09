@@ -81,6 +81,7 @@ export type { DateRangeFilterProps, FilterOption, FiltersProps, SelectFilterProp
 export { HelpTip } from './HelpTip'
 export type { HelpTipProps } from './HelpTip'
 export { DateInput, DateTimeInput, Field, Form, NumberInput, Select, TextArea, TextInput, Toggle } from './Form'
+export { useFormFieldName } from './formContext'
 export { DateField } from './DateField'
 export type { DateFieldProps } from './DateField'
 export { DateTimeField } from './DateTimeField'

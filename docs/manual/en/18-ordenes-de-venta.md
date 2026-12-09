@@ -734,6 +734,19 @@ Luis's decision (2026-11-10). It applies to the **New order** window, the **guid
 | Wrong or missing MFA code (when it is asked) | `Invalid MFA code.` | 400 (`mfaCode`) |
 | Unknown method (e.g. `PIN`) | `Reauthentication must be BIOMETRIC or PASSWORD.` | 400 (`authMethod`) |
 
+**On screen (web).** When the guided order reaches the “Authorization” step the screen queries `submit-auth` (also when the session or the client changes) and asks only for what is needed:
+- **`ALWAYS`**: as usual, the “Confirm with your password” window (and the “Verification code (MFA)” if `requiresMfaCode`).
+- **`WINDOW` with the session verified**: the step shows “Verified until HH:MM: the order is sent without asking for your password.” and “Send order” sends it with `SESSION`, without opening any window. If the server no longer accepts it (403 `aal2_required`: the window expired; 400 in `authMethod`: the company changed the mode) the screen opens the password window by itself with the notice “Your session verification is no longer valid: confirm the submission with your password.” and retries with `PASSWORD` (the general re-authentication window does not open). If inventory or credit falls short, the usual dialog repeats the submission with `SESSION`.
+- **`TRUSTED_NETWORK` from the preferred network**: the window asks only for the password, without the code field, and says “You are on one of the company's trusted networks: the code is not requested.”. Outside the network, same as `ALWAYS`.
+- If `submit-auth` does not answer or fails, the screen asks for the usual: it never blocks the submission because of that query.
+- The order view (Sales orders) adds the **“Submission confirmation”** row: “Confirmed with password”, “Confirmed with fingerprint” or “Confirmed with the session verification” (without `submittedWithAuth`, it is not shown).
+
+![Guided order in “Once per window” mode: “Verified until HH:MM” and the order goes out without asking for the password](frontend/img/l261-web-enviar-ventana.png)
+
+![The usual password window (“Always” mode, or “From the preferred network” outside the network)](frontend/img/l261-web-enviar-siempre.png)
+
+![The order view: “Submission confirmation — Confirmed with the session verification”](frontend/img/l261-web-orden-sesion.png)
+
 **For support.**
 - “It asks me for the password and the MFA on every order”: the company is in `ALWAYS` (the usual). The administrator can choose `WINDOW` or `TRUSTED_NETWORK` in the security policy.
 - “I am at the office and it keeps asking me for the code”: check that the mode is `TRUSTED_NETWORK`, that the feature is on in the server (the preferred IPs panel says so), that your IP is in the list (the panel shows “Your current IP”) and that the person does not have “always MFA”.

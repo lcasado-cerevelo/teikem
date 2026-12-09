@@ -3,7 +3,7 @@
 // - Accept-Language: idioma actual de la interfaz.
 // - 401 → refresca el token UNA vez (una sola petición de refresh aunque fallen varias a la vez) y reintenta; si el
 //   refresh falla, avisa al shell (vuelve al login).
-// - 403 aal2_required → pide reautenticación (modal) y reintenta una vez.
+// - 403 aal2_required → pide reautenticación (modal) y reintenta una vez (salvo con la cabecera NO_STEP_UP_HEADER).
 import createClient from 'openapi-fetch'
 import { getAccessToken, getRefreshToken, getTokens, setTokens } from '../auth/tokens'
 import { getLang } from '../i18n/i18n'
@@ -27,6 +27,13 @@ const NO_REFRESH = [
 // Rutas autenticadas cuyo servicio también responde 401 por credenciales (con `code` en el cuerpo, p. ej.
 // 'Contraseña incorrecta.'): solo se refresca el 401 del esquema JwtBearer (access token vencido, sin cuerpo ni `code`).
 const REFRESH_ONLY_WITHOUT_CODE = ['/api/v1/auth/reauth']
+
+/**
+ * Lote 261: una llamada que maneja ella misma el 403 `aal2_required` (p. ej. «Enviar pedido» con `authMethod = SESSION`, que cae al
+ * formulario de contraseña del asistente) lleva esta cabecera: el cliente no abre el modal de reautenticación ni reintenta, y la
+ * cabecera se quita antes de salir (el servidor nunca la ve). `api.POST(url, { headers: { [NO_STEP_UP_HEADER]: '1' } })`.
+ */
+export const NO_STEP_UP_HEADER = 'X-Teikem-No-Step-Up'
 
 let authLostHandler: (() => void) | null = null
 let stepUpHandler: (() => Promise<boolean>) | null = null
@@ -115,6 +122,7 @@ export function createApiClient(options: ApiClientOptions) {
 
   function prepare(template: Request): { request: Request; token: string | null; explicitAuth: boolean } {
     const request = template.clone()
+    request.headers.delete(NO_STEP_UP_HEADER)
     const explicitAuth = request.headers.has('Authorization')
     const token = explicitAuth ? null : getAccessToken()
     if (token) request.headers.set('Authorization', `Bearer ${token}`)
@@ -144,7 +152,7 @@ export function createApiClient(options: ApiClientOptions) {
       response = await baseFetch(prepare(template).request)
     }
 
-    if (response.status === 403 && stepUpHandler && (await readCode(response)) === 'aal2_required') {
+    if (response.status === 403 && stepUpHandler && !template.headers.has(NO_STEP_UP_HEADER) && (await readCode(response)) === 'aal2_required') {
       if (await stepUpOnce(stepUpHandler)) response = await baseFetch(prepare(template).request)
     }
     return response

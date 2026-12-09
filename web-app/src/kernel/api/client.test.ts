@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { clearTokens, getTokens, setTokens } from '../auth/tokens'
-import { createApiClient, setAuthLostHandler, setStepUpHandler, unwrap } from './client'
+import { createApiClient, NO_STEP_UP_HEADER, setAuthLostHandler, setStepUpHandler, unwrap } from './client'
 import { ApiError } from './problem'
 
 const BASE = 'http://api.test'
@@ -125,5 +125,19 @@ describe('cliente del API', () => {
     const { response } = await api.DELETE('/api/v1/auth/mfa/totp')
     expect(response.status).toBe(204)
     expect(fetch).toHaveBeenCalledTimes(2)
+  })
+
+  it('con NO_STEP_UP_HEADER el 403 aal2_required llega a la pantalla sin modal ni reintento, y la cabecera no sale al servidor', async () => {
+    const stepUp = vi.fn(async () => true)
+    setStepUpHandler(stepUp)
+    const fetch = vi.fn(async (_r: Request) => json({ title: 'Esta acción requiere reautenticación reciente (AAL2).', code: 'aal2_required' }, 403))
+    const api = createApiClient({ baseUrl: BASE, fetch })
+    await expect(
+      unwrap(api.POST('/api/v1/sales-orders/{publicId}/submit', { params: { path: { publicId: 'o-1' } }, body: { authMethod: 'SESSION' }, headers: { [NO_STEP_UP_HEADER]: '1' } })),
+    ).rejects.toMatchObject({ status: 403, code: 'aal2_required' })
+    expect(stepUp).not.toHaveBeenCalled()
+    expect(fetch).toHaveBeenCalledTimes(1)
+    expect(fetch.mock.calls[0][0].headers.has(NO_STEP_UP_HEADER)).toBe(false)
+    expect(fetch.mock.calls[0][0].headers.get('Authorization')).toBe('Bearer old-access')
   })
 })
