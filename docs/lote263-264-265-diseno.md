@@ -1,0 +1,32 @@
+# Lotes 263, 264 y 265 — Despacho por orden (diseño aprobado, 2026-12-09)
+
+Pedido de Luis (2026-12-09). Resumen del plan del lector (solo lectura, con archivo:línea; ver el historial de la sesión) y decisiones tomadas.
+
+## Hallazgos que cambian el alcance
+- **El aparato (app-almacen) ya despacha contra órdenes de venta** (`/exit-dispatch` lista avisos de salida y órdenes juntos; `/sales-dispatch` con cola sin conexión). Lo nuevo es el modo y el orden Hoy/Más tarde.
+- **Las exigencias ya existen como ajustes de compañía:** `Tenant.DispatchRequirement` (FREE/ANY_DOCUMENT/EXIT_NOTICE/SALES_ORDER) y `Tenant.ReceiptRequirement` (FREE/ANY_DOCUMENT/ASN/PURCHASE_ORDER), en Ajustes → Operación. Solo faltan: que la exigencia de despacho bloquee también la recolección libre (D-11) y verificar que todo camino de recibo respete `ReceiptRequirement` (después del cierre del 262).
+- **La orden de venta no tiene zona.** Tiene consignatario (`Location` con ciudad y código postal). `ZoneGroup` (nivel Metro/Isla) no tiene hora de corte.
+- **No existe documento impreso de la orden de venta.** Los PDF se arman en el navegador (jsPDF, `printPdf.ts`).
+- **Reglas de aviso no tienen «grupo»**: un correo por persona. Hay que agregar «un solo correo para todos».
+- **Sin empaque no nace la orden de transporte** (`SalesDeliveryService`), por eso en modo por orden hay que decidir D-9.
+
+## División
+1. **Lote 263** (servidor + web): `Tenant.SalesDispatchMode` (BATCH por omisión | ORDER), `ZoneGroup.CutoffTime`, `Client.ForcedDispatchZoneId`, `SalesOrder.DispatchZoneId` y `DispatchDate`, resolución de zona y día al solicitar/autorizar, recálculo, filtros, Ajustes, niveles con hora de corte, cliente con zona forzada. Más D-11.
+2. **Lote 264** (servidor + web): tablero `GET /sales-dispatch/board` (hoy, después, despachados; un filtro para las tres), documento de despacho `DSP-#####` (tabla `SalesDispatchDocument`, `POST /sales-dispatch/documents`), PDF en el navegador, aviso al almacén (evento `SALES_ORDER_TO_DISPATCH`; campana siempre; correo de grupo apagado), `NotificationRuleChannel.SingleMessage`.
+3. **Lote 265** (servidor sync + app de almacén): `salesDispatchMode` al aparato, `SyncSalesOrderDto` con zona/fecha/rango, migración local v23, listas Hoy / Más tarde en `/exit-dispatch`, ocultar «Recolectar juntos» y «Entregar» en modo ORDER.
+4. G2 (recibo): verificación de lectura tras el cierre del 262.
+
+## Reglas
+- Corte: hasta la hora de corte **inclusive** sale hoy; después, el siguiente **día hábil** (`WorkDaysMask` + feriados). Sin corte (Metro) o sin zona: hoy. Isla 11:00 (marca única `L263_ISLA_CUTOFF` en el SQL). Se mide contra el momento de **solicitar/autorizar** (`RequestedAtUtc`), no contra la creación: una orden detenida por morosidad cuenta desde que se autoriza.
+- Clasificación: `DispatchDate <= hoy` (o NULL) → «Sale hoy»; si no, «Sale después». Lo no despachado pasa solo a «hoy» al día siguiente, sin trabajos programados.
+- Orden del tablero: urgente primero, luego `DispatchDate` ascendente, luego `RequestedAtUtc`, luego número.
+- Zona de la orden: zona forzada del cliente; si no, `OrderZoneResolver` con código postal (y pueblo de respaldo) del consignatario; recogida o sin consignatario → sin zona. Se calcula siempre, en los dos modos.
+- Estatus: sin estatus nuevos; todo por `StatusService`.
+
+## Decisiones tomadas (revisables)
+- D-1 códigos BATCH / ORDER. D-2 corte contra solicitar/autorizar; 11:00:00 aún sale hoy. D-3 «mañana» = siguiente día hábil. D-4 el SQL pone 11:00 a ISLA una vez. D-5 sin zona o recogida sale hoy. D-6 número propio `DSP-#####`, asignado en la primera impresión, una vez por orden. D-7 sin «mover de día» manual (sin permiso nuevo). D-8 «Imprimir todas» imprime las dos columnas con el filtro actual (máx. 100). D-10 el aviso al almacén sale en los dos modos y se puede silenciar. D-11 **sí**: con `DispatchRequirement` ≠ FREE también se bloquea la recolección libre y recolectar-y-empacar (409 con mensaje propio). D-12 los ajustes de exigencia se quedan con sus cuatro valores actuales.
+- **D-9 (a confirmar con Luis):** en modo ORDER el despacho **no** crea entrega/orden de transporte (el empaque y el label los hacen en otro software). Si la compañía usa el módulo de transporte, habría que crearla al recolectar con `DispatchAndDeliverAsync`; se deja como ajuste futuro si Luis lo pide.
+- Correo de grupo: la cuota de Brevo probablemente cuenta cada destinatario aunque vayan en un solo mensaje; Luis lo confirma en su cuenta. Por eso nace apagado.
+
+## Pruebas
+Reglas puras (corte inclusive, Metro sin corte, sin zona, sábado, feriado, otra zona horaria, `Classify`, orden), SQL real (zona/fecha al solicitar, zona forzada, aislamiento por compañía, número único, 422 borrador/cancelada, aviso una vez, un solo registro de correo con `SingleMessage`, SQL dos veces, `FrozenSqlTests`), vitest, Playwright `lote264-despacho-por-orden` (escritorio y 360 px, claro/oscuro, es/en, mirar capturas), jest de la app, humo `scripts/smoke-despacho-por-orden.sh` sin correo, manual (caps nuevos es/en + FAQ) y `lote26X-decisiones.md`.
