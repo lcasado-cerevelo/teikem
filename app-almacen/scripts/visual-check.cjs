@@ -27,13 +27,15 @@ const CLIENT = '22222222-2222-4222-8222-222222222222'
 const now = new Date().toISOString()
 const prod = (id, sku, name, barcode) => ({ id, publicId: `33333333-3333-4333-8333-${String(id).padStart(12, '0')}`, sku, name, barcode, trackingTypeCode: 'NONE', baseUomCode: 'EA', categoryId: null, ownerClientPublicId: CLIENT, ownerName: 'AxisCare', preferredBinId: null, isActive: true })
 const products = [prod(1, '10270KDRSV-1', 'EXERCISE PEDDLE SILVER VEIN', '7501001'), prod(2, '171-AC-201-M', T('GUANTES DE EXAMEN M', 'EXAM GLOVES M'), '7501002'), prod(3, '1040P', T('CAMA 1040 P PEDRIATICA', 'PEDIATRIC BED 1040 P'), '7501003')]
+// Lote 262: un producto por lote; la línea del aviso trae lote y vencimiento (la app los propone y el vencimiento es obligatorio)
+products.push({ ...prod(4, 'JRB-500', T('JARABE PARA LA TOS 500 ML', 'COUGH SYRUP 500 ML'), '7501004'), trackingTypeCode: 'LOT' })
 const bins = [
   { id: 1, code: 'R1', warehousePublicId: WH, zoneId: 1, zoneCode: 'STG', zoneName: T('Recepción', 'Receiving'), zoneTypeCode: 'STAGING', isActive: true, isProvisional: false, maxCapacityQty: 40 },
   { id: 2, code: '01-A-04', warehousePublicId: WH, zoneId: 2, zoneCode: 'PCK', zoneName: 'Picking', zoneTypeCode: 'PICKING', isActive: true, isProvisional: false, maxCapacityQty: 100 },
   { id: 3, code: '01-E-03', warehousePublicId: WH, zoneId: 2, zoneCode: 'PCK', zoneName: 'Picking', zoneTypeCode: 'PICKING', isActive: true, isProvisional: false, maxCapacityQty: 40 },
 ]
 const asns = [
-  { id: 5, number: 'LLE-00005', warehousePublicId: WH, clientPublicId: CLIENT, clientName: 'AxisCare', reference: T('PRUEBA-N1', 'TEST-N1'), expectedDate: now.slice(0, 10), statusCode: 'EXPECTED', isActive: true, assignedToUserId: 1, lines: [{ id: 51, productPublicId: products[0].publicId, sku: products[0].sku, productName: products[0].name, expectedQty: 15, postedQty: 0 }, { id: 52, productPublicId: products[1].publicId, sku: products[1].sku, productName: products[1].name, expectedQty: 6, postedQty: 0 }] },
+  { id: 5, number: 'LLE-00005', warehousePublicId: WH, clientPublicId: CLIENT, clientName: 'AxisCare', reference: T('PRUEBA-N1', 'TEST-N1'), expectedDate: now.slice(0, 10), statusCode: 'EXPECTED', isActive: true, assignedToUserId: 1, lines: [{ id: 51, productPublicId: products[0].publicId, sku: products[0].sku, productName: products[0].name, expectedQty: 15, postedQty: 0 }, { id: 52, productPublicId: products[1].publicId, sku: products[1].sku, productName: products[1].name, expectedQty: 6, postedQty: 0 }, { id: 53, productPublicId: products[3].publicId, sku: products[3].sku, productName: products[3].name, expectedQty: 12, postedQty: 0, lotNumber: 'L-2030A', expiryDate: '2030-03-31' }] },
   { id: 6, number: 'LLE-00006', warehousePublicId: WH, clientPublicId: CLIENT, clientName: 'AxisCare', reference: T('PRUEBA-N2', 'TEST-N2'), expectedDate: now.slice(0, 10), statusCode: 'EXPECTED', isActive: true, assignedToUserId: null, lines: [{ id: 61, productPublicId: products[2].publicId, sku: products[2].sku, productName: products[2].name, expectedQty: 4, postedQty: 0 }] },
 ]
 const exits = [{ id: 9, publicId: '44444444-4444-4444-8444-000000000009', number: 'SAL-00009', warehousePublicId: WH, clientName: 'AxisCare', reference: T('PRUEBA-S1', 'TEST-S1'), destination: T('Cliente de prueba, San Juan', 'Test customer, San Juan'), statusCode: 'REQUESTED', requiredDate: now.slice(0, 10), requestedAtUtc: now, isActive: true, assignedToUserId: 1, lines: [{ id: 91, productPublicId: products[0].publicId, sku: products[0].sku, productName: products[0].name, qtyOrdered: 5, qtyReserved: 5, qtyShipped: 0, qtyBackordered: 0, reservations: [{ id: 1, binId: 2, binCode: '01-A-04', quantity: 5 }] }] }]
@@ -213,6 +215,46 @@ async function main() {
     await pg.getByText(T('Agregar', 'Add'), { exact: true }).first().click()
     await pg.waitForTimeout(1200)
     await shot('09-recibir-parte')
+  })
+  // Lote 262: producto por lote contra el aviso — lote y vencimiento propuestos, vencimiento obligatorio y aviso de «vence pronto» (no bloquea)
+  const noHScroll = async () => pg.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)
+  await tryStep('lote propuesto', async () => {
+    await pg.getByTestId('receive-expected-JRB-500').click()
+    await pg.waitForTimeout(1000)
+    check('lote propuesto del aviso', (await pg.getByTestId('receive-lot').inputValue()) === 'L-2030A')
+    check('vencimiento propuesto del aviso (MM/DD/AAAA)', (await pg.getByTestId('receive-expiry').inputValue()) === '03/31/2030')
+    await shot('14-recibir-lote')
+    await pg.setViewportSize({ width: 360, height: 800 })
+    await pg.waitForTimeout(500)
+    check('360 px: sin desplazamiento horizontal', await noHScroll())
+    await shot('14b-recibir-lote-360')
+    await pg.setViewportSize({ width: 390, height: 844 })
+  })
+  await tryStep('lote sin vencimiento', async () => {
+    await pg.getByTestId('receive-expiry').fill('')
+    await pg.waitForTimeout(500)
+    check('sin vencimiento: lo pide', (await pg.getByText(T('Escribe la fecha de vencimiento del lote: sin ella no se puede recibir.', 'Type the lot expiry date: it cannot be received without it.'), { exact: true }).count()) > 0)
+    // «Agregar» queda apagado (Playwright ni lo deja tocar): se intenta con poco tiempo y la captura sigue abierta
+    await pg.getByText(T('Agregar', 'Add'), { exact: true }).first().click({ timeout: 1500 }).catch(() => undefined)
+    await pg.waitForTimeout(500)
+    check('sin vencimiento: Agregar no agrega', (await pg.getByTestId('receive-lot').count()) > 0)
+    await pg.getByTestId('receive-expiry').scrollIntoViewIfNeeded()
+    await shot('15-recibir-lote-sin-vencimiento')
+  })
+  await tryStep('lote por vencer', async () => {
+    const soon = new Date(Date.now() + 20 * 86400000)
+    const mdy = `${String(soon.getMonth() + 1).padStart(2, '0')}/${String(soon.getDate()).padStart(2, '0')}/${soon.getFullYear()}`
+    await pg.getByTestId('receive-expiry').fill(mdy)
+    await pg.waitForTimeout(500)
+    check('por vencer: solo avisa', (await pg.getByTestId('receive-expiry-warning').count()) > 0)
+    await pg.getByTestId('receive-expiry').scrollIntoViewIfNeeded()
+    await shot('16-recibir-lote-por-vencer')
+    await pg.getByTestId('receive-expiry').fill('03/31/2030')
+    await pg.waitForTimeout(300)
+    await pg.getByText(T('Agregar', 'Add'), { exact: true }).first().click()
+    await pg.waitForTimeout(1200)
+    check('la línea muestra lote y vencimiento', (await pg.getByText(T('L-2030A · vence 03/31/2030', 'L-2030A · exp. 03/31/2030'), { exact: false }).count()) > 0)
+    await shot('17-recibir-lineas-lote')
   })
   console.log(checks.every(Boolean) ? 'COMPROBACIONES: todas bien' : 'COMPROBACIONES: HAY FALLOS')
   console.log('errores de página:', errors.length ? errors.slice(0, 3).join(' | ') : 'ninguno')

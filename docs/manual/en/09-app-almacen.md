@@ -250,6 +250,7 @@ How it is used:
    receipt" is tapped to receive without a document.
 2. Each product is scanned (by barcode or SKU, from what is already synced); depending on how it is tracked
    (`trackingTypeCode`) it asks for a quantity, or a lot with its expiration date (both mandatory since Batch 262; if the notice line already carries them, it proposes them), or serial numbers one by one.
+   **Lot and expiration (Batch 262).** On a lot-tracked product, **Add / Next** stays off until there is a **lot number** and a **valid expiration date** (in the company's date order, e.g. `MM/DD/YYYY` in Puerto Rico, or `YYYY-MM-DD`); below the missing field it says what to type. If the receipt is **against an arrival notice** and the notice line carries a lot, the app **proposes** that lot and its expiration (they can be changed): the one of the first notice line of that product that still has something pending (expected minus what was already received in parts and what was already captured in this receipt with that lot); so, with a two-lot notice, once the first is complete it proposes the second. An old notice with a lot and no date proposes only the lot and asks for the expiration. The purchase order carries no lot: it is typed by hand. An expiration **already past** or **30 days or less** away is only **warned** in orange (it does not block; decision 4 of Batch 262). In the line list each line with a lot shows `{lot} · exp. {date}`.
 3. "Add" adds the line to what was captured. Each line has its **Remove** button: it asks for confirmation (`Remove this line?` / `{qty} {sku} will be removed from this receipt. The other lines do not change.`) and only with **Remove** in the notice is it deleted; **No** keeps it. Only lines of the receipt **in progress** are removed (before Confirm receipt); a receipt already confirmed and sent is not edited from the app: it is corrected on the web.
 4. "Confirm receipt" closes the receipt and returns to Home. In a **with putaway** warehouse the server creates the putaway tasks; in a **direct to bin** one
    each line stays in its destination bin and there are no tasks (see "Receive in a direct to bin warehouse", below).
@@ -261,8 +262,12 @@ How it is used:
 |---|---|---|
 | Scanned code is not of a known order or notice | `No order or ASN matches that code. You can continue with a blind receipt.` | Local (search in local database) |
 | Product code does not match any synced one | `There is no product with that code.` | Local |
-| Lot-tracked product, without a lot number or without a quantity | "Add" button disabled (`canAddLine`) | Local, no message |
-| Expiration (optional) typed with a date that does not exist (Batch A3: it is typed in the company's date order, the field's example shows it —Puerto Rico `MM/DD/YYYY`—; `YYYY-MM-DD` is also accepted) | `The date is not valid. Write it like this: {format}` and "Add" disabled | Local |
+| Lot-tracked product, without a quantity | "Add" button disabled (`canAddLine`) | Local, no message |
+| Lot-tracked product without a lot number (Batch 262) | `Type the lot number: it cannot be received without it.` and "Add"/"Next" disabled | Local |
+| Lot-tracked product without an expiration (Batch 262: mandatory; it used to be optional) | `Type the lot expiry date: it cannot be received without it.` and "Add"/"Next" disabled | Local (the server would answer 400 `Product {sku} is lot-tracked: specify the lot's expiration date.`, see [chapter 71](71-recibo-lotes-y-reparto.md)) |
+| Expiration typed with a date that does not exist (Batch A3: it is typed in the company's date order, the field's example shows it —Puerto Rico `MM/DD/YYYY`—; `YYYY-MM-DD` is also accepted) | `The date is not valid. Write it like this: {format}` and "Add" disabled | Local |
+| Expiration already past (Batch 262, warning only) | `This lot has already expired ({date}). It can still be received; check the date.` | Local, does not block |
+| Expiration 30 days or less away (Batch 262, warning only) | `This lot expires in {days} days ({date}). It can still be received.` | Local, does not block |
 | Serial-tracked product, without any serial number captured | "Add" button disabled | Local, no message |
 | There is already a receipt in progress on this device (attempt to start another) | `There is already a receipt in progress; it must be confirmed or cancelled before starting another.` | Local (`startLocalReceipt` throws; the screen always resumes the open one, it never gets to show it) |
 | Confirm without signal | It is saved anyway, sent only when there is a connection (`errors.network`) | Outbound queue |
@@ -316,7 +321,7 @@ How it is used (in a direct warehouse):
 
 **Two destinations or two lots for the same product (Batch 262; formerly H11).** In a receipt **with an arrival notice or a purchase order** the same product can now be left in **two bins** or received in **two lots**:
 the server creates a **sibling** line of the same document line and shares the expected quantity among them, so the receipt and the purchase order count the total with no false variance ([chapter 71](71-recibo-lotes-y-reparto.md)).
-The app no longer stops with “Can't send it like this”; the warehouse app is updated together with the Batch 262 server.
+The app no longer stops with “Can't send it like this” (that local check was removed): scan the product again and leave it in another bin or with another lot, or use the split per bin below; everything travels in the same receipt. With several documents marked together, what was captured is still shared among them as always, and each piece keeps its lot, its expiration and its bin. The warehouse app is updated together with the Batch 262 server (an older app still stops the second destination, and a lot without an expiration would be rejected in the queue with the 400).
 
 Fields and validations (direct receipt):
 
@@ -342,8 +347,7 @@ Each row has its **✕** (`Remove {bin}`) and the quantities are recalculated. *
 **fixed alert** `{bin} gets only {qty} (what was left), not {per}.` (and, if the bin has a capacity and it is not enough, below its row `Room for {free}: it will receive {qty}. You can confirm anyway.`: it only warns, with signal) (it stays at the top even if the screen scrolls; it is closed with the ✕); a fourth one is rejected with
 `No units left to place: all {total} are split. Confirm the split.` If it is confirmed with fewer bins than fit, what is missing
 **stays in the capture**: the bin where it goes is scanned (a single one).
-In a receipt with a notice or purchase order, the same product cannot end up in two bins: if the split would cause it, it shows the usual
-conflict notice and adds nothing (use a blind or return receipt to split).
+Since Batch 262 the split also works **in a receipt with a notice or purchase order** (the app used to stop it with “{sku} was already captured with destination {bin}…”): each bin becomes a line and the server joins them as siblings of the same document line. The split lines of a lot-tracked product all carry the lot and expiration of the capture; to split into **two lots**, capture each lot separately (scan the product again).
 
 ### Statuses and frequent cases
 

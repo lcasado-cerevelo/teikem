@@ -13,10 +13,13 @@ import {
   draftDamagedQty,
   draftExpiry,
   draftQuantity,
-  type DocLine,
+  docLotPrefill,
+  type DocLotLine,
   type DraftLine,
-  findTargetConflict,
+  EXPIRY_WARNING_DAYS,
+  expiryWarning,
   linesMissingTarget,
+  lotBlock,
   newLineDraft,
   parseReceivingMode,
   removeSerial,
@@ -56,11 +59,13 @@ describe('canAddLine', () => {
     expect(canAddLine({ ...newLineDraft(NONE_PRODUCT), qtyText: '2,5' })).toBe(true)
   })
 
-  it('LOT: necesita cantidad y el número de lote', () => {
+  it('LOT: necesita cantidad, el número de lote y su vencimiento (Lote 262: los dos obligatorios)', () => {
     const draft = newLineDraft(LOT_PRODUCT)
     expect(canAddLine(draft)).toBe(false)
-    expect(canAddLine({ ...draft, lot: 'L-001' })).toBe(true)
-    expect(canAddLine({ ...draft, lot: '   ' })).toBe(false)
+    expect(canAddLine({ ...draft, lot: 'L-001' })).toBe(false)
+    expect(canAddLine({ ...draft, lot: 'L-001', expiry: '01/31/2027' })).toBe(true)
+    expect(canAddLine({ ...draft, lot: '   ', expiry: '01/31/2027' })).toBe(false)
+    expect(canAddLine({ ...draft, lot: 'L-001', expiry: '01/31/2027', qtyText: '0' })).toBe(false)
   })
 
   it('SERIAL: necesita al menos un número de serie (la cantidad no importa)', () => {
@@ -105,7 +110,7 @@ describe('buildLine', () => {
     })
   })
 
-  it('LOT: incluye el lote y el vencimiento si se capturó', () => {
+  it('LOT: incluye el lote y el vencimiento', () => {
     const line = buildLine({ ...newLineDraft(LOT_PRODUCT), qtyText: '10', lot: ' L-9 ', expiry: '2027-01-01' })
     expect(line.receivedQty).toBe(10)
     expect(line.lotNumber).toBe('L-9')
@@ -115,7 +120,6 @@ describe('buildLine', () => {
   it('LOT: el vencimiento se escribe en el orden de fecha de la compañía (Puerto Rico: MM/DD/AAAA) y sale en ISO', () => {
     const line = buildLine({ ...newLineDraft(LOT_PRODUCT), qtyText: '10', lot: 'L-9', expiry: '01/31/2027' })
     expect(line.expiryDate).toBe('2027-01-31')
-    expect(buildLine({ ...newLineDraft(LOT_PRODUCT), qtyText: '10', lot: 'L-9', expiry: '' }).expiryDate).toBeNull()
   })
 
   it('LOT: un vencimiento que no es una fecha real no deja agregar la línea (el servidor rechazaría el recibo)', () => {
@@ -123,7 +127,9 @@ describe('buildLine', () => {
     expect(draftExpiry(draft, PR_FORMAT)).toBeNull()
     expect(canAddLine(draft)).toBe(false)
     expect(draftExpiry({ expiry: '31/01/2027' }, { ...PR_FORMAT, dateOrder: 'DMY' })).toBe('2027-01-31')
-    expect(canAddLine({ ...draft, expiry: '' })).toBe(true)
+    // Lote 262: vacío tampoco (antes era opcional)
+    expect(canAddLine({ ...draft, expiry: '' })).toBe(false)
+    expect(canAddLine({ ...draft, expiry: '   ' })).toBe(false)
   })
 
   it('SERIAL: la cantidad es el número de series capturadas', () => {
@@ -204,6 +210,9 @@ describe('canAddLine en recibo directo', () => {
   it('la posición destino no suple una cantidad inválida ni el lote que falta', () => {
     expect(canAddLine({ ...newLineDraft(NONE_PRODUCT), qtyText: '0', targetBinCode: 'R-01' }, true)).toBe(false)
     expect(canAddLine({ ...newLineDraft(LOT_PRODUCT), targetBinCode: 'R-01' }, true)).toBe(false)
+    // ni el vencimiento que falta (Lote 262)
+    expect(canAddLine({ ...newLineDraft(LOT_PRODUCT), lot: 'L-1', targetBinCode: 'R-01' }, true)).toBe(false)
+    expect(canAddLine({ ...newLineDraft(LOT_PRODUCT), lot: 'L-1', expiry: '2027-01-31', targetBinCode: 'R-01' }, true)).toBe(true)
   })
 })
 
@@ -263,58 +272,64 @@ describe('linesMissingTarget', () => {
   })
 })
 
-describe('findTargetConflict (H11)', () => {
-  const line = (productPublicId: string, target: string | null, lot: string | null = null): DraftLine => ({
+describe('lotBlock (Lote 262: lote y vencimiento obligatorios)', () => {
+  const lot = newLineDraft(LOT_PRODUCT)
+
+  it('dice qué falta, en orden: número de lote, vencimiento, vencimiento válido', () => {
+    expect(lotBlock({ ...lot, lot: '', expiry: '' }, PR_FORMAT)).toBe('lot')
+    expect(lotBlock({ ...lot, lot: ' ', expiry: '01/31/2027' }, PR_FORMAT)).toBe('lot')
+    expect(lotBlock({ ...lot, lot: 'L-1', expiry: '' }, PR_FORMAT)).toBe('expiryRequired')
+    expect(lotBlock({ ...lot, lot: 'L-1', expiry: '  ' }, PR_FORMAT)).toBe('expiryRequired')
+    expect(lotBlock({ ...lot, lot: 'L-1', expiry: '31/01/2027' }, PR_FORMAT)).toBe('expiryInvalid')
+    expect(lotBlock({ ...lot, lot: 'L-1', expiry: '02/30/2027' }, PR_FORMAT)).toBe('expiryInvalid')
+    expect(lotBlock({ ...lot, lot: 'L-1', expiry: '01/31/2027' }, PR_FORMAT)).toBeNull()
+    expect(lotBlock({ ...lot, lot: 'L-1', expiry: '2027-01-31' }, PR_FORMAT)).toBeNull()
+  })
+
+  it('productos sin lote o con serie: nada que pedir', () => {
+    expect(lotBlock(newLineDraft(NONE_PRODUCT), PR_FORMAT)).toBeNull()
+    expect(lotBlock(newLineDraft(SERIAL_PRODUCT), PR_FORMAT)).toBeNull()
+  })
+})
+
+describe('expiryWarning (Lote 262, decisión 4: solo aviso)', () => {
+  it('vencido, por vencer a 30 días o menos (contando hoy), o nada', () => {
+    expect(EXPIRY_WARNING_DAYS).toBe(30)
+    expect(expiryWarning('2026-12-08', '2026-12-09')).toEqual({ kind: 'expired' })
+    expect(expiryWarning('2026-12-09', '2026-12-09')).toEqual({ kind: 'soon', days: 0 })
+    expect(expiryWarning('2027-01-08', '2026-12-09')).toEqual({ kind: 'soon', days: 30 })
+    expect(expiryWarning('2027-01-09', '2026-12-09')).toBeNull()
+    expect(expiryWarning(null, '2026-12-09')).toBeNull()
+  })
+})
+
+describe('docLotPrefill (Lote 262: lote y vencimiento que trae el aviso)', () => {
+  const doc = (productPublicId: string, lotNumber: string | null, expiryDate: string | null, expectedQty: number, postedQty = 0): DocLotLine => ({
     productPublicId,
-    sku: productPublicId.toUpperCase(),
-    productName: productPublicId,
-    trackingTypeCode: lot ? 'LOT' : 'NONE',
-    receivedQty: 1,
-    lotNumber: lot,
-    expiryDate: null,
-    serialNumbers: null,
-    targetBinCode: target,
-    damagedQty: 0,
-    damageCause: null,
-    damageNote: null,
-    damageBinCode: null,
-    damageDiscard: false,
-    damageDestination: null,
+    lotNumber,
+    expiryDate,
+    expectedQty,
+    postedQty,
+  })
+  const got = (productPublicId: string, lotNumber: string | null, receivedQty: number) => ({ productPublicId, lotNumber, receivedQty })
+
+  it('propone el lote y el vencimiento de la línea del aviso de ese producto', () => {
+    expect(docLotPrefill([doc('p1', null, null, 5), doc('p2', 'L-1', '2027-03-31', 10)], 'p2', [])).toEqual({ lot: 'L-1', expiryDate: '2027-03-31' })
   })
 
-  it('el mismo producto dos veces con destinos distintos en un documento de una sola línea choca en la segunda', () => {
-    const doc: DocLine[] = [{ productPublicId: 'p1', lotNumber: null }]
-    expect(findTargetConflict(doc, [line('p1', 'R-01'), line('p1', 'R-02')])).toEqual({ index: 1, sku: 'P1', bin: 'R-01' })
+  it('un aviso viejo con lote y sin fecha propone solo el lote; sin lote en el documento no propone nada', () => {
+    expect(docLotPrefill([doc('p2', 'L-1', null, 10)], 'p2', [])).toEqual({ lot: 'L-1', expiryDate: null })
+    expect(docLotPrefill([doc('p2', null, null, 10)], 'p2', [])).toBeNull()
+    expect(docLotPrefill([doc('p2', 'L-1', '2027-03-31', 10)], 'p9', [])).toBeNull()
+    expect(docLotPrefill([], 'p2', [])).toBeNull()
   })
 
-  it('con el mismo destino no choca (el servidor las suma); sin distinguir mayúsculas', () => {
-    const doc: DocLine[] = [{ productPublicId: 'p1', lotNumber: null }]
-    expect(findTargetConflict(doc, [line('p1', 'R-01'), line('p1', 'r-01')])).toBeNull()
-  })
-
-  it('si el documento trae dos líneas del producto, cada una puede ir a su posición', () => {
-    const doc: DocLine[] = [
-      { productPublicId: 'p1', lotNumber: null },
-      { productPublicId: 'p1', lotNumber: null },
-    ]
-    expect(findTargetConflict(doc, [line('p1', 'R-01'), line('p1', 'R-02')])).toBeNull()
-    expect(findTargetConflict(doc, [line('p1', 'R-01'), line('p1', 'R-02'), line('p1', 'R-03')])).toEqual({ index: 2, sku: 'P1', bin: 'R-01' })
-  })
-
-  it('un producto que no está en el documento entra como línea extra y nunca choca', () => {
-    const doc: DocLine[] = [{ productPublicId: 'p1', lotNumber: null }]
-    expect(findTargetConflict(doc, [line('p9', 'R-01'), line('p9', 'R-02')])).toBeNull()
-  })
-
-  it('con lote: solo se suma (y choca) con la línea aplicada del mismo lote', () => {
-    const doc: DocLine[] = [{ productPublicId: 'p2', lotNumber: 'L-1' }]
-    // L-2 no encuentra línea libre ni aplicada de su lote → extra, sin choque.
-    expect(findTargetConflict(doc, [line('p2', 'R-01', 'L-1'), line('p2', 'R-02', 'L-2')])).toBeNull()
-    expect(findTargetConflict(doc, [line('p2', 'R-01', 'L-1'), line('p2', 'R-02', 'l-1')])).toEqual({ index: 1, sku: 'P2', bin: 'R-01' })
-  })
-
-  it('sin líneas del documento (recibo ciego) no hay choque', () => {
-    expect(findTargetConflict([], [line('p1', 'R-01'), line('p1', 'R-02')])).toBeNull()
+  it('dos lotes en el aviso: el primero con algo pendiente (descuenta lo ya recibido por partes y lo capturado de ese lote)', () => {
+    const lines = [doc('p2', 'L-A', '2027-01-31', 6, 2), doc('p2', 'L-B', '2027-09-30', 4)]
+    expect(docLotPrefill(lines, 'p2', [])?.lot).toBe('L-A')
+    expect(docLotPrefill(lines, 'p2', [got('p2', 'l-a', 3)])?.lot).toBe('L-A')
+    expect(docLotPrefill(lines, 'p2', [got('p2', 'l-a', 3), got('p2', 'L-A', 1)])).toEqual({ lot: 'L-B', expiryDate: '2027-09-30' })
+    expect(docLotPrefill(lines, 'p2', [got('p2', 'L-A', 4), got('p2', 'L-B', 4)])).toBeNull()
   })
 })
 

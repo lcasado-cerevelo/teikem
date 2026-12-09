@@ -25,7 +25,6 @@ import {
   findLocalBinCodeByZoneType,
   findLocalBinsByCode,
   findProductByCode,
-  getDocLines,
   getDocExpected,
   getDocProgress,
   getOpenReceipt,
@@ -60,7 +59,9 @@ import {
   draftDamagedQty,
   draftExpiry,
   draftQuantity,
-  findTargetConflict,
+  docLotPrefill,
+  expiryWarning,
+  lotBlock,
   buildReceiptPartBody,
   newClientKey,
   partBlock,
@@ -283,7 +284,10 @@ export default function ReceiveScreen() {
       return
     }
     setProductError(null)
-    setDraft(newLineDraft(product))
+    // Lote 262: si la línea del aviso trae lote (y su vencimiento), se proponen; se pueden cambiar
+    const fresh = newLineDraft(product)
+    const prefill = requiresLot(fresh) ? docLotPrefill(batch.flatMap((d) => getDocExpected(d)), product.publicId, openReceipt?.lines ?? []) : null
+    setDraft(prefill ? { ...fresh, lot: prefill.lot, expiry: prefill.expiryDate ? f.date(prefill.expiryDate) : '' } : fresh)
     vibrateOk()
   }
 
@@ -379,8 +383,8 @@ export default function ReceiveScreen() {
     commitLines([buildLine(draft)])
   }
 
-  /** Lote 16: la posición destino escaneada. Valida sin señal contra las posiciones locales y, en recibos con aviso u
-   *  orden de compra, que el mismo producto no quede con dos destinos (H11); si todo cuadra agrega la línea. */
+  /** Lote 16: la posición destino escaneada. Valida sin señal contra las posiciones locales; si cuadra agrega la línea.
+   *  Lote 262: contra un aviso u orden de compra el mismo producto ya puede quedar en varias posiciones (el servidor crea líneas hermanas). */
   function scanTarget(code: string) {
     if (!draft || !openReceipt) return
     const fail = (message: string) => {
@@ -415,42 +419,19 @@ export default function ReceiveScreen() {
     }
     const withTarget = { ...draft, targetBinCode: check.code }
     if (!canAddLine(withTarget, true)) return
-    const line = buildLine(withTarget)
-    if (openReceipt.doc) {
-      const lines = [...openReceipt.lines, line]
-      const conflict = findTargetConflict(batch.flatMap((d) => getDocLines(d)), lines)
-      if (conflict && conflict.index === lines.length - 1) return fail(t('receive.targetConflict', { sku: conflict.sku, bin: conflict.bin }))
-    }
-    commitLines([line])
+    commitLines([buildLine(withTarget)])
   }
 
   /** Recibe en las posiciones marcadas del listado: una línea por posición con lo que se tomó de cada una. */
   function receiveInMarkedBins(rows: Array<{ binCode: string; qty: number }>) {
     if (!draft || !openReceipt || rows.length === 0) return
-    const added = rows.map((r) => buildLine({ ...draft, qtyText: String(r.qty), targetBinCode: r.binCode }))
-    if (openReceipt.doc) {
-      const conflict = findTargetConflict(batch.flatMap((d) => getDocLines(d)), [...openReceipt.lines, ...added])
-      if (conflict) {
-        setTargetError(t('receive.targetConflict', { sku: conflict.sku, bin: conflict.bin }))
-        vibrateError()
-        return
-      }
-    }
-    commitLines(added)
+    commitLines(rows.map((r) => buildLine({ ...draft, qtyText: String(r.qty), targetBinCode: r.binCode })))
   }
 
   /** Confirma el reparto: agrega una línea por posición; lo que no cupo en posiciones llenas queda en la captura para ubicarlo aparte. */
   function confirmSplit() {
     if (!draft || !openReceipt || splitCodes.length === 0 || perBin <= 0) return
     const { lines: added, left } = splitDraftLines(draft, perBin, splitCodes)
-    if (openReceipt.doc) {
-      const conflict = findTargetConflict(batch.flatMap((d) => getDocLines(d)), [...openReceipt.lines, ...added])
-      if (conflict) {
-        setTargetError(t('receive.targetConflict', { sku: conflict.sku, bin: conflict.bin }))
-        vibrateError()
-        return
-      }
-    }
     commitLines(added, left > 0 ? { ...draft, qtyText: String(left) } : null)
   }
 
@@ -474,15 +455,6 @@ export default function ReceiveScreen() {
 
   function confirmReceipt() {
     if (!openReceipt || openReceipt.lines.length === 0) return
-    if (direct && openReceipt.doc) {
-      // H11: el servidor rechazaría el recibo completo y un envío rechazado en la cola ya no se edita; se avisa aquí.
-      const conflict = findTargetConflict(batch.flatMap((d) => getDocLines(d)), openReceipt.lines)
-      if (conflict) {
-        vibrateError()
-        Alert.alert(t('receive.targetConflictTitle'), t('receive.targetConflict', { sku: conflict.sku, bin: conflict.bin }))
-        return
-      }
-    }
     // Lote 199: con varios documentos marcados, lo capturado se reparte entre ellos en el orden en que se marcaron y sale un recibo por documento (con la llave de la carga si son 2 o más)
     const slices = batch.length > 1 ? allocateLines(openReceipt.lines, batch, batch.map((d) => getDocExpected(d))) : []
     if (slices.length > 0) {
@@ -763,6 +735,10 @@ export default function ReceiveScreen() {
     const pack = findProductPack({ publicId: draft.productPublicId, sku: draft.sku })
     const split = pack ? splitByPack(Number(draft.qtyText.replace(',', '.')) || 0, pack) : null
     const packHint = pack ? (split ? t('receive.packSplit', { packs: split.packs, name: pack.name, loose: split.loose }) : t('receive.packInfo', { pack: packLabel(pack, t('calc.of')) })) : null
+    // Lote 262: qué le falta al lote (número / vencimiento / vencimiento válido) y el aviso de vencido o por vencer
+    const lotIssue = lotBlock(draft, f.settings)
+    const expiryIso = requiresLot(draft) ? draftExpiry(draft, f.settings) || null : null
+    const warning = expiryWarning(expiryIso, f.today())
     return (
       <KeyboardScreen contentContainerStyle={styles.fill}>
         <Text style={styles.title}>{draft.productName}</Text>
@@ -861,9 +837,11 @@ export default function ReceiveScreen() {
               <KeyboardInput
                 value={draft.lot}
                 onChangeText={(v) => setDraft((d) => (d ? { ...d, lot: v } : d))}
-                style={styles.input}
+                style={[styles.input, lotIssue === 'lot' && styles.inputMissing]}
                 accessibilityLabel={t('receive.lotLabel')}
+                testID="receive-lot"
               />
+              {lotIssue === 'lot' ? <Text style={styles.error}>{t('receive.lotRequired')}</Text> : null}
             </View>
             <View style={styles.field}>
               <Text style={styles.label}>{t('receive.expiryLabel')}</Text>
@@ -872,12 +850,20 @@ export default function ReceiveScreen() {
                 onChangeText={(v) => setDraft((d) => (d ? { ...d, expiry: v } : d))}
                 placeholder={f.datePlaceholder()}
                 placeholderTextColor={colors.muted}
-                style={styles.input}
+                style={[styles.input, (lotIssue === 'expiryRequired' || lotIssue === 'expiryInvalid') && styles.inputMissing]}
                 accessibilityLabel={t('receive.expiryLabel')}
+                testID="receive-expiry"
               />
-              {/* región y formatos: la fecha se escribe en el orden de la compañía (o en ISO) */}
-              {draftExpiry(draft, f.settings) === null ? (
-                <Text style={styles.error}>{t('receive.expiryInvalid', { format: f.datePlaceholder() })}</Text>
+              {/* región y formatos: la fecha se escribe en el orden de la compañía (o en ISO). Lote 262: obligatoria en producto por lote */}
+              {lotIssue === 'expiryInvalid' ? <Text style={styles.error}>{t('receive.expiryInvalid', { format: f.datePlaceholder() })}</Text> : null}
+              {lotIssue === 'expiryRequired' ? <Text style={styles.error}>{t('receive.expiryRequired')}</Text> : null}
+              {/* Lote 262 (decisión 4): vencido o a 30 días o menos solo se avisa; no bloquea */}
+              {warning ? (
+                <Text style={styles.warnText} testID="receive-expiry-warning">
+                  {warning.kind === 'expired'
+                    ? t('receive.expiryPast', { date: f.date(expiryIso ?? '') })
+                    : t('receive.expirySoon', { days: warning.days, date: f.date(expiryIso ?? '') })}
+                </Text>
               ) : null}
             </View>
           </>
@@ -951,6 +937,7 @@ export default function ReceiveScreen() {
           subtitle:
             [
               l.lotNumber,
+              l.lotNumber && l.expiryDate ? t('receive.lineExpiry', { date: f.date(l.expiryDate) }) : null,
               l.targetBinCode ? t('receive.lineTarget', { bin: l.targetBinCode }) : null,
               l.damagedQty > 0 ? t(l.damageDiscard ? 'receive.lineDamagedDiscard' : 'receive.lineDamaged', { qty: f.qty(l.damagedQty) }) : null,
             ]
@@ -1041,6 +1028,8 @@ const styles = StyleSheet.create({
   box: { width: 32, height: 32, borderRadius: 8, borderWidth: 2, borderColor: colors.line, backgroundColor: colors.panelAlt, alignItems: 'center', justifyContent: 'center' },
   boxOn: { borderColor: colors.brand, backgroundColor: colors.brand },
   boxMark: { color: colors.onStrong, fontSize: 20, fontWeight: '700' },
+  // Lote 262: campo obligatorio vacío o mal escrito (borde de error de la paleta)
+  inputMissing: { borderColor: colors.error },
   input: {
     minHeight: 56,
     borderWidth: 2,

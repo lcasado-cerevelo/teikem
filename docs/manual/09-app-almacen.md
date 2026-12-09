@@ -250,6 +250,7 @@ Cómo se usa:
    ciego" para recibir sin documento.
 2. Se escanea cada producto (por código de barras o SKU, de lo ya sincronizado); según cómo se rastree
    (`trackingTypeCode`) pide cantidad, o lote con su vencimiento (los dos obligatorios desde el Lote 262; si la línea del aviso ya los trae, los propone), o números de serie uno por uno.
+   **Lote y vencimiento (Lote 262).** En un producto por lote, **Agregar / Siguiente** se queda apagado hasta que estén el **número de lote** y una **fecha de vencimiento válida** (en el orden de fecha de la compañía, p. ej. `MM/DD/AAAA` en Puerto Rico, o `AAAA-MM-DD`); debajo del campo que falta se lee qué escribir. Si el recibo es **contra un aviso de llegada** y la línea del aviso trae lote, la app **propone** ese lote y su vencimiento (se pueden cambiar): el de la primera línea del aviso de ese producto que todavía tenga algo pendiente (lo esperado menos lo ya recibido por partes y lo ya capturado en este recibo con ese lote); así, con un aviso de dos lotes, al completar el primero propone el segundo. Un aviso viejo con lote y sin fecha propone solo el lote y pide el vencimiento. La orden de compra no trae lote: se escribe a mano. Un vencimiento **ya pasado** o a **30 días o menos** solo se **avisa** en naranja (no bloquea; decisión 4 del Lote 262). En la lista de líneas cada línea con lote muestra `{lote} · vence {fecha}`.
 3. "Agregar" suma la línea a lo capturado. Cada línea tiene su botón **Quitar**: pide confirmar (`¿Quitar esta línea?` / `Se quita {qty} {sku} de este recibo. Las demás líneas no cambian.`) y solo con **Quitar** en el aviso se borra; **No** la deja. Solo se quitan líneas del recibo **en curso** (antes de Confirmar recibo); un recibo ya confirmado y enviado no se edita desde la app: se corrige en la web.
 4. "Confirmar recibo" cierra el recibo y vuelve a Inicio. En un almacén **con acomodo** el servidor crea las tareas de acomodo; en uno **directo a posición**
    cada línea queda en su posición destino y no hay tareas (ver "Recibir en un almacén directo a posición", abajo).
@@ -261,8 +262,12 @@ Cómo se usa:
 |---|---|---|
 | Código escaneado no es de una orden ni un aviso conocidos | `No se encontró una orden ni un aviso con ese código. Puede seguir con recibo ciego.` | Local (búsqueda en base local) |
 | Código de producto no coincide con ninguno sincronizado | `No hay un producto con ese código.` | Local |
-| Producto con rastreo por lote, sin número de lote o sin cantidad | Botón "Agregar" deshabilitado (`canAddLine`) | Local, sin mensaje |
-| Vencimiento (opcional) escrito con una fecha que no existe (Lote A3: se escribe en el orden de fecha de la compañía, el ejemplo del campo lo muestra —Puerto Rico `MM/DD/AAAA`—; también se acepta `AAAA-MM-DD`) | `La fecha no es válida. Escríbela así: {formato}` y "Agregar" deshabilitado | Local |
+| Producto con rastreo por lote, sin cantidad | Botón "Agregar" deshabilitado (`canAddLine`) | Local, sin mensaje |
+| Producto por lote sin número de lote (Lote 262) | `Escribe el número de lote: sin él no se puede recibir.` y "Agregar"/"Siguiente" deshabilitado | Local |
+| Producto por lote sin vencimiento (Lote 262: obligatorio; antes era opcional) | `Escribe la fecha de vencimiento del lote: sin ella no se puede recibir.` y "Agregar"/"Siguiente" deshabilitado | Local (el servidor respondería 400 `El producto {sku} se controla por lote: indique la fecha de vencimiento del lote.`, ver [capítulo 71](71-recibo-lotes-y-reparto.md)) |
+| Vencimiento escrito con una fecha que no existe (Lote A3: se escribe en el orden de fecha de la compañía, el ejemplo del campo lo muestra —Puerto Rico `MM/DD/AAAA`—; también se acepta `AAAA-MM-DD`) | `La fecha no es válida. Escríbela así: {formato}` y "Agregar" deshabilitado | Local |
+| Vencimiento ya pasado (Lote 262, solo aviso) | `Este lote ya venció ({fecha}). Se puede recibir igual; revisa la fecha.` | Local, no bloquea |
+| Vencimiento a 30 días o menos (Lote 262, solo aviso) | `Este lote vence en {días} días ({fecha}). Se puede recibir igual.` | Local, no bloquea |
 | Producto con rastreo por serie, sin ningún número de serie capturado | Botón "Agregar" deshabilitado | Local, sin mensaje |
 | Ya hay un recibo en curso en este aparato (intento de empezar otro) | `Ya hay un recibo en curso; hay que confirmarlo o cancelarlo antes de empezar otro.` | Local (`startLocalReceipt` lanza; la pantalla siempre retoma el abierto, nunca llega a mostrarlo) |
 | Confirmar sin señal | Se guarda igual, se manda solo cuando haya conexión (`errors.network`) | Cola de salida |
@@ -316,7 +321,7 @@ Cómo se usa (en un almacén directo):
 
 **Dos destinos o dos lotes para el mismo producto (Lote 262; antes H11).** En un recibo **con aviso de llegada o con orden de compra** el mismo producto ya se puede dejar en **dos posiciones** o recibir en **dos lotes**:
 el servidor crea una línea **hermana** de la misma línea del documento y reparte lo esperado entre ellas, así el recibo y la orden de compra cuentan el total sin diferencia falsa ([capítulo 71](71-recibo-lotes-y-reparto.md)).
-La app ya no frena con «No se puede enviar así»; la app de almacén se actualiza junto con el servidor del Lote 262.
+La app ya no frena con «No se puede enviar así» (se quitó esa revisión local): escanee el producto otra vez y déjelo en otra posición o con otro lote, o use el reparto por posición de abajo; todo viaja en el mismo recibo. Con varios documentos marcados juntos, lo capturado se sigue repartiendo entre ellos como siempre, y cada pedazo conserva su lote, su vencimiento y su posición. La app de almacén se actualiza junto con el servidor del Lote 262 (una app anterior todavía frena el segundo destino, y un lote sin vencimiento se rechazaría en la cola con el 400).
 
 Campos y validaciones (recibo directo):
 
@@ -342,8 +347,7 @@ Cada renglón tiene su **✕** (`Quitar {bin}`) y las cantidades se recalculan. 
 **alerta fija** `{bin} recibe solo {qty} (lo que quedaba), no {per}.` (y, si la posición tiene cupo y no alcanza, debajo de su renglón `Cupo para {free}: recibirá {qty}. Se puede confirmar igual.`: solo avisa, con señal) (se queda arriba aunque se desplace la pantalla; se cierra con la ✕); una cuarta se rechaza con
 `Ya no hay unidades por ubicar: los {total} están repartidos. Confirma el reparto.` Si se confirma con menos posiciones de las que caben, lo que falta
 **sigue en la captura**: se escanea la posición donde queda (una sola).
-En un recibo con aviso u orden de compra, el mismo producto no puede quedar en dos posiciones: si el reparto lo causara muestra el aviso de
-conflicto de siempre y no agrega nada (use un recibo ciego o de devolución para repartir).
+Desde el Lote 262 el reparto también vale **en un recibo con aviso u orden de compra** (antes la app lo frenaba con «Ya se capturó {sku} con destino {bin}…»): cada posición sale como una línea y el servidor las une como hermanas de la misma línea del documento. Las líneas del reparto de un producto por lote llevan todas el lote y el vencimiento de la captura; para repartir en **dos lotes**, capture cada lote por separado (escanee el producto otra vez).
 
 ### Estatus y casos frecuentes
 

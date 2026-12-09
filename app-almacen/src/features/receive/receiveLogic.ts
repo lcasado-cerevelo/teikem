@@ -116,19 +116,50 @@ export function requiresSerials(draft: Pick<LineDraft, 'trackingTypeCode'>): boo
 
 /**
  * Vencimiento escrito en el borrador → 'YYYY-MM-DD' para el API (región y formatos: se escribe en el orden de fecha de la
- * compañía, p. ej. 01/31/2027 en Puerto Rico, o en ISO 2027-01-31). '' = sin vencimiento (es opcional); null = no es una
- * fecha válida (no deja agregar la línea: el servidor rechazaría el recibo entero y en la cola ya no se corrige).
+ * compañía, p. ej. 01/31/2027 en Puerto Rico, o en ISO 2027-01-31). '' = no se escribió nada; null = no es una fecha válida.
+ * Lote 262: en un producto por lote el vencimiento es OBLIGATORIO ('' tampoco deja agregar la línea, ver lotBlock): el servidor
+ * rechazaría el recibo entero (400) y un envío rechazado en la cola ya no se corrige.
  */
 export function draftExpiry(draft: Pick<LineDraft, 'expiry'>, s: FormatSettings = getFormatSettings()): string | null {
   const text = draft.expiry.trim()
   return text ? parseDateInput(text, s) : ''
 }
 
+/** Lote 262: qué le falta al lote del borrador (null = completo, o el producto no es por lote): el número, el vencimiento o un vencimiento válido. */
+export type LotBlock = 'lot' | 'expiryRequired' | 'expiryInvalid' | null
+
+export function lotBlock(draft: Pick<LineDraft, 'trackingTypeCode' | 'lot' | 'expiry'>, s: FormatSettings = getFormatSettings()): LotBlock {
+  if (!requiresLot(draft)) return null
+  if (!draft.lot.trim()) return 'lot'
+  const expiry = draftExpiry(draft, s)
+  if (expiry === null) return 'expiryInvalid'
+  if (expiry === '') return 'expiryRequired'
+  return null
+}
+
+/** Lote 262 (decisión 4): días del aviso «vence pronto» (el mismo umbral que el servidor, ReceiptRules.ExpiryWarningDays). */
+export const EXPIRY_WARNING_DAYS = 30
+
+export type ExpiryWarning = { kind: 'expired' } | { kind: 'soon'; days: number } | null
+
+/**
+ * Lote 262 (decisión 4): un vencimiento ya pasado o a 30 días o menos solo se AVISA en pantalla, no bloquea. Fechas 'YYYY-MM-DD'
+ * (`todayIso` en la zona de la compañía). null = sin fecha, o vence más adelante.
+ */
+export function expiryWarning(expiryIso: string | null, todayIso: string): ExpiryWarning {
+  if (!expiryIso) return null
+  const day = (iso: string) => Date.UTC(Number(iso.slice(0, 4)), Number(iso.slice(5, 7)) - 1, Number(iso.slice(8, 10)))
+  const days = Math.round((day(expiryIso) - day(todayIso)) / 86_400_000)
+  if (!Number.isFinite(days)) return null
+  if (days < 0) return { kind: 'expired' }
+  return days <= EXPIRY_WARNING_DAYS ? { kind: 'soon', days } : null
+}
+
 /** ¿Está completa la captura de cantidad/lote/series? (sin mirar la posición destino). */
 function hasQuantityData(draft: LineDraft): boolean {
   if (damageBlock(draft) !== null) return false
   if (requiresSerials(draft)) return draft.serials.length > 0
-  if (requiresLot(draft)) return draft.lot.trim().length > 0 && parseQty(draft.qtyText) > 0 && draftExpiry(draft) !== null
+  if (requiresLot(draft)) return parseQty(draft.qtyText) > 0 && lotBlock(draft) === null
   return parseQty(draft.qtyText) > 0
 }
 
@@ -272,56 +303,37 @@ export function linesMissingTarget(lines: readonly DraftLine[]): number {
   return lines.filter((l) => !l.targetBinCode).length
 }
 
-/** Línea del documento (aviso u orden de compra) tal como la tiene el aparato: producto y lote esperado. */
-export interface DocLine {
+/**
+ * Lote 262: línea del aviso de llegada tal como la tiene el aparato, con su lote y el vencimiento de ese lote. (Aquí vivía
+ * findTargetConflict, la regla H11: contra un documento el mismo producto no podía quedar en dos posiciones. El servidor del
+ * Lote 262 ya lo admite —crea líneas hermanas de la misma línea del documento—, así que la app ya no lo frena.)
+ */
+export interface DocLotLine {
   productPublicId: string
   lotNumber: string | null
-}
-
-export interface TargetConflict {
-  /** Índice de la línea capturada que choca. */
-  index: number
-  sku: string
-  /** Posición que ya tiene la línea del documento con la que se sumaría. */
-  bin: string
+  /** 'YYYY-MM-DD' o null (sin lote, o un aviso viejo con lote y sin fecha). */
+  expiryDate: string | null
+  expectedQty: number
+  postedQty: number
 }
 
 const sameLot = (a: string | null, b: string | null) => (a ?? '').trim().toUpperCase() === (b ?? '').trim().toUpperCase()
 
 /**
- * H11: en un recibo con aviso u orden de compra el servidor aplica cada línea capturada sobre una línea libre del
- * documento del mismo producto (primero la del mismo lote, luego una sin lote) y, si ya no queda libre, la SUMA a la
- * ya aplicada del mismo producto (y lote); si esa ya tiene otra posición destino rechaza el recibo completo (400,
- * ReceivingModeRules.SameProductOtherTarget). Esta función repite ese reparto con las líneas del documento que tiene el
- * aparato para avisar ANTES de mandarlo (un envío rechazado en la cola ya no se edita). Producto que no está en el
- * documento = línea extra: nunca choca.
+ * Lote 262: el lote (y su vencimiento) que se propone al escanear un producto por lote en un recibo con aviso: el de la primera
+ * línea del documento de ese producto que trae lote y todavía tiene algo pendiente (esperado − ya recibido por partes − lo ya
+ * capturado en este recibo con ese mismo lote). null = el documento no trae lote para ese producto, o ya se completó: se escribe a mano.
  */
-export function findTargetConflict(docLines: readonly DocLine[], lines: readonly DraftLine[]): TargetConflict | null {
-  const applied = new Map<number, { lot: string | null; target: string | null }>()
-  for (let i = 0; i < lines.length; i++) {
-    const line = lines[i]
-    const free = (j: number) => !applied.has(j) && docLines[j].productPublicId === line.productPublicId
-    const indexes = docLines.map((_, j) => j)
-    const match = line.lotNumber
-      ? (indexes.find((j) => free(j) && sameLot(docLines[j].lotNumber, line.lotNumber)) ??
-        indexes.find((j) => free(j) && !docLines[j].lotNumber))
-      : indexes.find(free)
-    if (match !== undefined) {
-      applied.set(match, { lot: line.lotNumber ?? docLines[match].lotNumber, target: line.targetBinCode })
-      continue
-    }
-    const same = indexes.find(
-      (j) =>
-        applied.has(j) &&
-        docLines[j].productPublicId === line.productPublicId &&
-        (!line.lotNumber || sameLot(applied.get(j)!.lot, line.lotNumber)),
-    )
-    if (same === undefined) continue
-    const current = applied.get(same)!
-    if (line.targetBinCode && current.target && line.targetBinCode.toUpperCase() !== current.target.toUpperCase()) {
-      return { index: i, sku: line.sku, bin: current.target }
-    }
-    current.target ??= line.targetBinCode
+export function docLotPrefill(
+  docLines: readonly DocLotLine[],
+  productPublicId: string,
+  captured: readonly Pick<DraftLine, 'productPublicId' | 'lotNumber' | 'receivedQty'>[],
+): { lot: string; expiryDate: string | null } | null {
+  for (const l of docLines) {
+    const lot = l.lotNumber?.trim()
+    if (l.productPublicId !== productPublicId || !lot) continue
+    const already = captured.filter((c) => c.productPublicId === productPublicId && sameLot(c.lotNumber, lot)).reduce((n, c) => n + c.receivedQty, 0)
+    if (l.expectedQty - l.postedQty - already > 1e-9) return { lot, expiryDate: l.expiryDate || null }
   }
   return null
 }

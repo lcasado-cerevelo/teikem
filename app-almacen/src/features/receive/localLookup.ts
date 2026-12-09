@@ -5,7 +5,7 @@ import { getDb } from '../../kernel/db/database'
 import { likeTerm } from '../../kernel/warehouse/pickerSearch'
 import { findProductByCode, type LocalProduct, type TrackingType } from '../../kernel/warehouse/productLookup'
 import { getTruck, ownerKeyOf, setTruckOwner } from './receiveTruck'
-import { parseReceivingMode, type DocLine, type DraftLine, type LocalBin, type ReceivingMode } from './receiveLogic'
+import { parseReceivingMode, type DraftLine, type LocalBin, type ReceivingMode } from './receiveLogic'
 
 export { findProductByCode }
 export type { LocalProduct, TrackingType }
@@ -260,29 +260,6 @@ export function countLocalBins(warehousePublicId: string): number {
   )
 }
 
-/** Líneas del documento del recibo tal como las tiene el aparato (para receiveLogic.findTargetConflict): las del aviso con
- *  su lote; las de la orden de compra con algo pendiente (el aviso del servidor nace de lo pendiente), sin lote. */
-export function getDocLines(doc: LocalDoc | null): DocLine[] {
-  if (!doc) return []
-  const db = getDb()
-  if (doc.asnId != null) {
-    return db
-      .getAllSync<{ product_public_id: string; lot_number: string | null }>(
-        'SELECT product_public_id, lot_number FROM asn_line WHERE asn_id = ? ORDER BY id',
-        [doc.asnId],
-      )
-      .map((l) => ({ productPublicId: l.product_public_id, lotNumber: l.lot_number }))
-  }
-  if (!doc.purchaseOrderPublicId) return []
-  return db
-    .getAllSync<{ product_public_id: string }>(
-      `SELECT l.product_public_id FROM purchase_order_line l JOIN purchase_order po ON po.id = l.purchase_order_id
-       WHERE po.public_id = ? AND l.qty_pending > 0 ORDER BY l.id`,
-      [doc.purchaseOrderPublicId],
-    )
-    .map((l) => ({ productPublicId: l.product_public_id, lotNumber: null }))
-}
-
 export interface DocProgressLine {
   sku: string
   expectedQty: number
@@ -309,6 +286,8 @@ export interface ExpectedLine {
   /** Lo que el documento ya lleva recibido por partes (solo el aviso). */
   postedQty: number
   lotNumber: string | null
+  /** Lote 262: vencimiento del lote de la línea del aviso ('YYYY-MM-DD'); null sin lote, sin fecha o en la orden de compra (no trae lote). */
+  expiryDate: string | null
 }
 
 /** Lote 191: lo que dice el aviso o la orden de compra del recibo, producto por producto (la lista que se elige en vez de escanear). Un recibo ciego no tiene. */
@@ -317,11 +296,19 @@ export function getDocExpected(doc: LocalDoc | null): ExpectedLine[] {
   const db = getDb()
   if (doc.asnId != null) {
     return db
-      .getAllSync<{ product_public_id: string; sku: string | null; product_name: string | null; expected_qty: number; posted_qty: number; lot_number: string | null }>(
-        'SELECT product_public_id, sku, product_name, expected_qty, posted_qty, lot_number FROM asn_line WHERE asn_id = ? ORDER BY id',
+      .getAllSync<{ product_public_id: string; sku: string | null; product_name: string | null; expected_qty: number; posted_qty: number; lot_number: string | null; expiry_date: string | null }>(
+        'SELECT product_public_id, sku, product_name, expected_qty, posted_qty, lot_number, expiry_date FROM asn_line WHERE asn_id = ? ORDER BY id',
         [doc.asnId],
       )
-      .map((l) => ({ productPublicId: l.product_public_id, sku: l.sku ?? '', productName: l.product_name ?? '', expectedQty: l.expected_qty, postedQty: l.posted_qty, lotNumber: l.lot_number }))
+      .map((l) => ({
+        productPublicId: l.product_public_id,
+        sku: l.sku ?? '',
+        productName: l.product_name ?? '',
+        expectedQty: l.expected_qty,
+        postedQty: l.posted_qty,
+        lotNumber: l.lot_number,
+        expiryDate: l.lot_number ? l.expiry_date : null,
+      }))
   }
   if (!doc.purchaseOrderPublicId) return []
   return db
@@ -330,5 +317,5 @@ export function getDocExpected(doc: LocalDoc | null): ExpectedLine[] {
        WHERE po.public_id = ? AND l.qty_pending > 0 ORDER BY l.id`,
       [doc.purchaseOrderPublicId],
     )
-    .map((l) => ({ productPublicId: l.product_public_id, sku: l.sku ?? '', productName: l.product_name ?? '', expectedQty: l.qty_pending, postedQty: 0, lotNumber: null }))
+    .map((l) => ({ productPublicId: l.product_public_id, sku: l.sku ?? '', productName: l.product_name ?? '', expectedQty: l.qty_pending, postedQty: 0, lotNumber: null, expiryDate: null }))
 }
