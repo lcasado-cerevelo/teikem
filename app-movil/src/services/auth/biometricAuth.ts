@@ -12,6 +12,28 @@ import * as LocalAuthentication from 'expo-local-authentication';
 
 const KEY = 'teikem.choferes.biometric';
 
+// Lote 261 — SOLO para el recorrido visual (scripts/visual-submitauth.cjs): la web no tiene huella, así que el export compilado con
+// EXPO_PUBLIC_VISUAL_BIOMETRIC=1 lee una huella simulada de localStorage («teikem.visual.biometric» = { available, enabled, ok, prompts }). En el teléfono
+// (Android/iOS) y en cualquier otro export esto no existe: Platform.OS no es 'web' o la variable no viene, y todo sigue igual que antes.
+const VISUAL_KEY = 'teikem.visual.biometric';
+const VISUAL_SIM = Platform.OS === 'web' && process.env.EXPO_PUBLIC_VISUAL_BIOMETRIC === '1';
+type VisualSim = { available?: boolean; enabled?: boolean; ok?: boolean; prompts?: number };
+function visualSim(): VisualSim | null {
+  if (!VISUAL_SIM) return null;
+  try {
+    return (JSON.parse(localStorage.getItem(VISUAL_KEY) ?? 'null') as VisualSim | null) ?? {};
+  } catch {
+    return {};
+  }
+}
+function saveVisualSim(next: VisualSim): void {
+  try {
+    localStorage.setItem(VISUAL_KEY, JSON.stringify(next));
+  } catch {
+    /* sin almacenamiento */
+  }
+}
+
 /** Minutos en segundo plano antes de volver a pedir la huella. */
 export const LOCK_AFTER_MINUTES = 2;
 /** Fallos seguidos de la huella antes de pedir la contraseña de nuevo (se cierra la sesión del teléfono). */
@@ -25,7 +47,7 @@ export function shouldLock(enabled: boolean, backgroundedAt: number | null, now:
 
 // Hay lector Y al menos una huella o rostro registrado.
 export async function isBiometricAvailable(): Promise<boolean> {
-  if (Platform.OS === 'web') return false;
+  if (Platform.OS === 'web') return !!visualSim()?.available;
   try {
     if (!(await LocalAuthentication.hasHardwareAsync())) return false;
     return await LocalAuthentication.isEnrolledAsync();
@@ -35,7 +57,7 @@ export async function isBiometricAvailable(): Promise<boolean> {
 }
 
 export async function getBiometricEnabled(): Promise<boolean> {
-  if (Platform.OS === 'web') return false;
+  if (Platform.OS === 'web') return !!visualSim()?.enabled;
   try {
     return (await SecureStore.getItemAsync(KEY)) === '1';
   } catch {
@@ -44,13 +66,22 @@ export async function getBiometricEnabled(): Promise<boolean> {
 }
 
 export async function setBiometricEnabled(value: boolean): Promise<void> {
-  if (Platform.OS === 'web') return;
+  if (Platform.OS === 'web') {
+    const sim = visualSim();
+    if (sim) saveVisualSim({ ...sim, enabled: value });
+    return;
+  }
   if (value) await SecureStore.setItemAsync(KEY, '1');
   else await SecureStore.deleteItemAsync(KEY);
 }
 
 // Pide la huella (o el PIN del teléfono). true = el dueño del teléfono se identificó.
 export async function authenticate(promptMessage: string, cancelLabel: string): Promise<boolean> {
+  const sim = visualSim();
+  if (sim) {
+    saveVisualSim({ ...sim, prompts: (sim.prompts ?? 0) + 1 });
+    return sim.ok !== false;
+  }
   try {
     const result = await LocalAuthentication.authenticateAsync({
       promptMessage,

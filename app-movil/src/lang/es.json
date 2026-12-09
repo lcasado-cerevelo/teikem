@@ -851,7 +851,12 @@
         "MFA": "Código de verificación (MFA)",
         "CONFIRM": "Enviar",
         "PASSWORD_MISSING": "Escriba su contraseña para enviar el pedido.",
-        "MFA_MISSING": "Escriba el código de verificación."
+        "MFA_MISSING": "Escriba el código de verificación.",
+        "SESSION_READY": "La sesión está verificada: el pedido se envía sin pedir contraseña ni huella.",
+        "SESSION_UNTIL": "Verificado hasta las {{time}}",
+        "WHY_VERIFY": "La huella sirve cuando la sesión se verificó hace poco: esta vez escribe tu contraseña para enviar el pedido.",
+        "WHY_ENABLED": "Huella activada para abrir la app. Para este envío hace falta tu contraseña.",
+        "TRUSTED_NOTE": "Está en una red de confianza: no se pide el código."
       },
       "CHECK": {
         "TITLE": "Antes de enviar {{number}}",
@@ -929,6 +934,17 @@
         "NONE_AVAILABLE": "No hay formas de pago para escoger: el pedido va sin forma de pago.",
         "LOADING": "Cargando las formas de pago…",
         "CHIP_NOTE": "Motivo: {{note}}"
+      },
+      "BIO_OFFER": {
+        "TITLE": "¿Quiere usar su huella para enviar pedidos y abrir la app?",
+        "BODY": "Con «Abrir con huella» activo, la app se abre con su huella o rostro y los pedidos se confirman con ella cuando la compañía lo permite. Primero se le pedirá la huella del teléfono.",
+        "ENABLE": "Activar",
+        "LATER": "Ahora no"
+      },
+      "SUBMITTED_WITH": {
+        "PASSWORD": "Confirmado con contraseña",
+        "BIOMETRIC": "Confirmado con huella",
+        "SESSION": "Confirmado con la verificación de la sesión"
       }
     },
     "SALES_AUTH": {

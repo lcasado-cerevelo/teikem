@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import { Image, StyleSheet, View } from 'react-native';
 import Signature, { type SignatureViewRef } from 'react-native-signature-canvas';
 import { useTranslation } from 'react-i18next';
@@ -14,11 +14,13 @@ import { Button, Field, Help, SectionTitle, SumRow } from './ui';
 // (obligatorias solo si el cliente las exige) y el resumen final. La firma es el MISMO lienzo que usa el chofer al entregar (react-native-signature-canvas) y,
 // como allí, va FUERA del ScrollView (`SignatureBlock`, en el pie): un ancestro desplazable le roba el trazo rápido.
 
-export function AuthorizationStep({ state, onChange, requiresSignature, saved }: {
+export function AuthorizationStep({ state, onChange, requiresSignature, saved, sendNote }: {
   state: WizardState;
   onChange: (next: (s: WizardState) => WizardState) => void;
   requiresSignature: boolean;
   saved: SalesOrder | null;
+  /** Lote 261: lo que reemplaza la ayuda de cómo se confirma (p. ej. «La sesión está verificada…» en el modo WINDOW). */
+  sendNote?: ReactNode;
 }) {
   const { t } = useTranslation();
   const styles = useStyles(createStyles);
@@ -40,7 +42,7 @@ export function AuthorizationStep({ state, onChange, requiresSignature, saved }:
         <SumRow label={t('SALES_ORDER.AUTH.LINES')} value={String(state.cart.length)} />
         <SumRow label={t('SALES_ORDER.SUMMARY.TOTAL')} value={money(summary.total)} strong />
       </View>
-      <Help>{t('SALES_ORDER.AUTH.SEND_HELP')}</Help>
+      {sendNote ?? <Help>{t('SALES_ORDER.AUTH.SEND_HELP')}</Help>}
     </View>
   );
 }

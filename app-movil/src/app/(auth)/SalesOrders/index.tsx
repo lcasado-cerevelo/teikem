@@ -19,6 +19,7 @@ import { fetchSalesOrder, listMyAuthRequests, listSalesOrders, withdrawAuthoriza
 import { MY_ORDER_STATUSES, errorMessage, money, myOrders, orderBadges, orderSummary, toApiError, type MyOrderStatus } from '@utils/salesOrderRules';
 import { latestByOrder, orderAuthView, rowOpens } from '@utils/authRequestRules';
 import { loosenedChip } from '@utils/paymentOptionsRules';
+import { submittedWith } from '@utils/submitAuthRules';
 
 // Lote 226 (P4 del pedido de vendedores) — PEDIDOS en la app del personal (Home → Pedidos, con sales.create): «Mis pedidos» (los que capturé yo, por estatus y
 // con buscador por número, cliente o producto) y «Nuevo pedido». Un borrador se abre en el pedido donde se quedó; lo demás se mira en una hoja (líneas y totales).
@@ -27,6 +28,7 @@ import { loosenedChip } from '@utils/paymentOptionsRules';
 // borradores rechazados o vencidos el motivo o «Venció» (se siguen en el pedido). La caducidad y el motivo salen de GET /sales-orders/authorizations?mine=true.
 // Al volver de «Pedir autorización» (params.requested = número) se ve «Solicitud enviada; le avisaremos cuando la autoricen».
 // Lote 260: chip ámbar «Forma de pago más flexible» en la lista (paymentLoosened) y en el detalle, con el motivo (terms.paymentChangeNote).
+// Lote 261: en el detalle, cómo se confirmó el envío (terms.submittedWithAuth): «Confirmado con contraseña», «con huella» o «con la verificación de la sesión».
 export default function SalesOrders() {
   const { t } = useTranslation();
   const { colors } = useTheme();
@@ -231,6 +233,8 @@ function OrderSheet({ tenantId, publicId, authReq, onClose, onEdit }: {
   };
   const canEdit = !!o && (o.status ?? '').toUpperCase() === 'DRAFT' && !o.awaitingAuthorization;
   const loosened = loosenedChip(o);
+  // Lote 261: cómo se confirmó el envío (contraseña, huella o la verificación de la sesión); las órdenes de antes o las de la web sin dato no dicen nada
+  const confirmedWith = submittedWith(o?.terms?.submittedWithAuth);
   return (
     <Modal visible animationType="slide" onRequestClose={onClose}>
       <SafeAreaView style={styles.container}>
@@ -240,6 +244,7 @@ function OrderSheet({ tenantId, publicId, authReq, onClose, onEdit }: {
               <Text style={styles.sheetTitle} accessibilityRole="header">{o.number}</Text>
               <Text style={styles.client}>{o.clientName}</Text>
               <Text style={styles.statusLabel}>{o.statusLabel ?? o.status}</Text>
+              {confirmedWith ? <Text style={styles.confirmedWith} testID="submitted-with">{t(`SALES_ORDER.SUBMITTED_WITH.${confirmedWith}`)}</Text> : null}
               {withdrawn ? <Text style={styles.okText} accessibilityRole="alert" testID="auth-withdrawn">{t('SALES_AUTH.WITHDRAWN')}</Text> : null}
               {shownView ? <AuthPanel view={shownView} number={o.number} busy={withdrawing} error={withdrawErr} onWithdraw={() => void withdraw()} /> : null}
               <View style={styles.badges}>
@@ -313,6 +318,7 @@ const createStyles = (colors: Colors) => StyleSheet.create({
   okText: { fontSize: 14, fontWeight: '700', color: colors.primary },
   loosenedBox: { borderWidth: 1, borderRadius: 10, padding: 10, backgroundColor: colors.backgroundSecondary },
   loosenedNote: { fontSize: 13, color: colors.text },
+  confirmedWith: { fontSize: 13, color: colors.text },
   sent: { borderWidth: 1, borderColor: colors.primary, borderRadius: 12, padding: 12, gap: 8, backgroundColor: colors.backgroundSecondary },
   sentHead: { flexDirection: 'row', alignItems: 'flex-start', gap: 8 },
   sentTitle: { fontSize: 15, fontWeight: '700', color: colors.text, flex: 1, minWidth: 0 },

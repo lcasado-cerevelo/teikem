@@ -7,16 +7,21 @@ import { useAccess } from '@hooks/access';
 import { useStyles } from '@hooks/ThemeContext';
 import type { Colors } from '@constants/theme';
 import type { SalesAvailability } from '@services/salesApi';
+import type { PasswordReason } from '@utils/submitAuthRules';
 import { Button, ErrorText, Field, Help, SwitchRow } from './ui';
 
 // Lote 226 — las dos hojas de «Enviar pedido»: la CONTRASEÑA (cuando el teléfono no tiene huella, la huella falló o la verificación de la sesión venció: 403
 // aal2_required) con el código MFA si la cuenta lo tiene, y el FALTANTE de inventario o el crédito excedido (como el diálogo de la web), que repite el envío.
+// Lote 261: la contraseña sola en la red de confianza de la compañía (aviso «no se pide el código») y la OFERTA de activar «Abrir con huella» antes de
+// escribir la contraseña (BiometricOfferSheet: una hoja propia y no un Alert, para que se vea con el tema y en la web del recorrido visual).
 
-export function PasswordSheet({ visible, reason, mfa, busy, error, field, onCancel, onConfirm }: {
+export function PasswordSheet({ visible, reason, mfa, trustedNetwork = false, busy, error, field, onCancel, onConfirm }: {
   visible: boolean;
-  /** Por qué se pide: no hay huella / la huella no se confirmó / la verificación venció. */
-  reason: 'NO_BIOMETRIC' | 'BIOMETRIC_FAILED' | 'EXPIRED';
+  /** Por qué se pide: no hay huella / la huella no se confirmó / la verificación venció / la huella pide una verificación reciente / red de confianza / huella recién activada. */
+  reason: PasswordReason;
   mfa: boolean;
+  /** Lote 261: en la red de confianza de la compañía (TRUSTED_NETWORK) no se pide el código: se dice. */
+  trustedNetwork?: boolean;
   busy: boolean;
   error: string | null;
   field: 'password' | 'mfaCode' | null;
@@ -40,7 +45,8 @@ export function PasswordSheet({ visible, reason, mfa, busy, error, field, onCanc
       <KeyboardAvoidingView style={styles.backdrop} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <View style={styles.card}>
           <Text style={styles.title} accessibilityRole="header">{t('SALES_ORDER.SEND.PASSWORD_TITLE')}</Text>
-          <Help>{t(`SALES_ORDER.SEND.WHY_${reason}`)}</Help>
+          {reason !== 'TRUSTED' ? <Help>{t(`SALES_ORDER.SEND.WHY_${reason}`)}</Help> : null}
+          {trustedNetwork || reason === 'TRUSTED' ? <Text style={styles.trusted} testID="trusted-network-note">{t('SALES_ORDER.SEND.TRUSTED_NOTE')}</Text> : null}
           <View style={styles.field}>
             <Text style={styles.label}>{t('SALES_ORDER.SEND.PASSWORD')}</Text>
             <PasswordInput
@@ -64,6 +70,29 @@ export function PasswordSheet({ visible, reason, mfa, busy, error, field, onCanc
           </View>
         </View>
       </KeyboardAvoidingView>
+    </Modal>
+  );
+}
+
+/**
+ * Lote 261 (pedido de Luis): antes de escribir la contraseña, si el teléfono tiene huella o rostro y «Abrir con huella» no está activo, se ofrece activarlo.
+ * «Activar» pide primero la huella del teléfono (lo hace quien llama); «Ahora no» sigue con la contraseña y no se vuelve a preguntar en 7 días.
+ */
+export function BiometricOfferSheet({ visible, busy, onEnable, onLater }: { visible: boolean; busy: boolean; onEnable: () => void; onLater: () => void }) {
+  const { t } = useTranslation();
+  const styles = useStyles(createStyles);
+  return (
+    <Modal visible={visible} transparent animationType="fade" onRequestClose={onLater}>
+      <View style={styles.backdrop}>
+        <View style={styles.card} testID="biometric-offer">
+          <Text style={styles.title} accessibilityRole="header">{t('SALES_ORDER.BIO_OFFER.TITLE')}</Text>
+          <Help>{t('SALES_ORDER.BIO_OFFER.BODY')}</Help>
+          <View style={styles.actions}>
+            <Button kind="outline" flex={1} label={t('SALES_ORDER.BIO_OFFER.LATER')} onPress={onLater} disabled={busy} testID="biometric-offer-later" />
+            <Button flex={1} label={t('SALES_ORDER.BIO_OFFER.ENABLE')} onPress={onEnable} busy={busy} testID="biometric-offer-enable" />
+          </View>
+        </View>
+      </View>
     </Modal>
   );
 }
@@ -136,6 +165,7 @@ const createStyles = (colors: Colors) => StyleSheet.create({
   label: { fontSize: 14, fontWeight: '600', color: colors.text },
   input: { borderWidth: 1, borderColor: colors.gray, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 10, fontSize: 16, color: colors.text },
   inputError: { borderColor: colors.danger },
+  trusted: { fontSize: 14, fontWeight: '600', color: colors.text, borderLeftWidth: 3, borderLeftColor: colors.primary, paddingLeft: 10, paddingVertical: 4 },
   actions: { flexDirection: 'row', gap: 10 },
   list: { gap: 8 },
   line: { borderWidth: 1, borderColor: colors.gray, borderRadius: 10, padding: 10, gap: 4 },

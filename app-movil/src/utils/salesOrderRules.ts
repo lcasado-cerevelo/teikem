@@ -504,7 +504,8 @@ export function errorMessage(err: ApiErrorLike & { network?: boolean }): string 
 
 // ---------------------------------------------------------------- reautenticación al enviar (propio del teléfono)
 
-export type SubmitAuth = { method: 'BIOMETRIC' } | { method: 'PASSWORD'; password: string; mfaCode: string };
+/** Lote 261: SESSION = sin pedir nada (modo WINDOW de la compañía con la sesión verificada; ver submitAuthRules.ts). */
+export type SubmitAuth = { method: 'BIOMETRIC' } | { method: 'SESSION' } | { method: 'PASSWORD'; password: string; mfaCode: string };
 
 /**
  * El cuerpo de POST /sales-orders/{id}/submit. BIOMETRIC: el teléfono ya validó la huella o el rostro (el servidor exige además una verificación reciente de la

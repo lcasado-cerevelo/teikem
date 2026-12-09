@@ -12,18 +12,20 @@ import { anyBackorder, orderWarehouseId, showWarehouseField, stockWarehouses } f
 import ProductsStep, { CartBar } from '@components/sales/ProductsStep';
 import DeliveryStep from '@components/sales/DeliveryStep';
 import { AuthorizationStep, SignatureBlock } from '@components/sales/AuthorizationStep';
-import { PasswordSheet, ShortageSheet } from '@components/sales/SubmitSheets';
+import { BiometricOfferSheet, PasswordSheet, ShortageSheet } from '@components/sales/SubmitSheets';
 import OverdueChip from '@components/sales/OverdueChip';
 import OverdueBlockedNotice from '@components/sales/OverdueBlockedNotice';
 import AuthRequestSlot from '@components/sales/AuthRequestSlot';
 import { AuthPanel } from '@components/sales/AuthStatus';
 import { Badge, Button, ErrorText, Help, SumRow } from '@components/sales/ui';
 import { useAccess } from '@hooks/access';
+import { useAuth } from '@hooks/AuthContext';
 import { useStyles, useTheme } from '@hooks/ThemeContext';
 import type { Colors } from '@constants/theme';
-import { authenticate, isBiometricAvailable } from '@services/auth/biometricAuth';
+import { authenticate, getBiometricEnabled, isBiometricAvailable } from '@services/auth/biometricAuth';
+import { prefsStorage } from '@services/prefsStorage';
 import {
-  checkAvailability, createDraft, fetchCatalog, fetchClientForOrder, fetchClientReceivable, fetchLookups, fetchMfaEnabled, fetchSalesOrder, fetchSalesStock, removeSignature,
+  checkAvailability, createDraft, fetchCatalog, fetchClientForOrder, fetchClientReceivable, fetchLookups, fetchMfaEnabled, fetchSalesOrder, fetchSalesStock, fetchSubmitAuth, removeSignature,
   requestAuthorization, submitOrder, updateDraft, uploadSignature, type ClientForOrder, type SalesAvailability, type SalesOrder,
 } from '@services/salesApi';
 import {
@@ -36,6 +38,10 @@ import { authBlockExtras, authRequestBody, blockedOffer, orderAuthView, promiseK
 import {
   fixedChoice, keptChoice, noteAfterPick, paymentNoteError, paymentProblem, paymentView, withOption, withPaymentNote, type OptionView, type PaymentNoteError, type PaymentProblem,
 } from '@utils/paymentOptionsRules';
+import {
+  afterOffer, BIOMETRIC_OFFER_KEY, parseAskedAt, passwordPlan, planSubmit, sessionRejected, sessionSubmitAllowed, shouldOfferBiometric, submittedWith, verifiedUntilTime,
+  type PasswordPlan, type PasswordReason, type SubmitAuthInfo,
+} from '@utils/submitAuthRules';
 
 // Lote 226 (P4 del pedido de vendedores) — NUEVO PEDIDO en la app del personal (sales.create): los mismos cuatro pasos del pedido guiado de la web (Cliente →
 // Productos → Entrega → Autorización) con su barra de progreso. «Siguiente» guarda el BORRADOR de la orden de venta en el servidor con el paso (POST la primera
@@ -52,9 +58,14 @@ import {
 // Lote 260: la forma de pago sale del catálogo del cliente (GET sales-orders/catalog: el mismo que usa Productos): sin sales.payment.loosen solo las iguales o más
 // estrictas que la del perfil; con el permiso todas y, si se escoge una más flexible, el «Motivo» obligatorio que viaja en paymentChangeNote. El 403 (falta el
 // permiso, con su explicación) y el 400 (falta el motivo) se muestran tal cual y regresan al paso Cliente.
+// Lote 261: al llegar a Autorización y al tocar «Enviar pedido» se consulta GET sales-orders/submit-auth y se decide sin adivinar (submitAuthRules.ts): modo WINDOW
+// con la sesión verificada → se envía sin pedir nada (authMethod SESSION, «Verificado hasta las HH:MM»; si el servidor ya no lo acepta, 403 aal2_required o 400
+// en authMethod, se cae solo a la huella o la contraseña); TRUSTED_NETWORK desde la red de confianza → solo la contraseña («no se pide el código»); si no, como
+// antes. Sin respuesta de submit-auth, como antes. Antes de la contraseña, si el teléfono tiene huella y «Abrir con huella» está apagado, se ofrece activarlo
+// (una vez por envío y no más de una vez cada 7 días).
 
 type StepErr = WizardErrorKey | 'requiredDate' | PaymentNoteError;
-type PasswordReason = 'NO_BIOMETRIC' | 'BIOMETRIC_FAILED' | 'EXPIRED';
+type PasswordState = { reason: PasswordReason; error: string | null; field: 'password' | 'mfaCode' | null; mfa: boolean | null; trusted: boolean };
 
 export default function NewSalesOrder() {
   const { t } = useTranslation();
@@ -64,6 +75,7 @@ export default function NewSalesOrder() {
   const router = useRouter();
   const qc = useQueryClient();
   const access = useAccess();
+  const { setBiometricEnabled } = useAuth();
   const params = useLocalSearchParams<{ tenantId?: string; order?: string }>();
   const companies = useMemo(() => access.companiesWith('sales.create'), [access]);
   const [tenantPick, setTenantPick] = useState<number | null>(params.tenantId ? Number(params.tenantId) : null);
@@ -82,7 +94,12 @@ export default function NewSalesOrder() {
   const [prefillFor, setPrefillFor] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [recalculating, setRecalculating] = useState(false);
-  const [password, setPassword] = useState<{ reason: PasswordReason; error: string | null; field: 'password' | 'mfaCode' | null } | null>(null);
+  const [password, setPassword] = useState<PasswordState | null>(null);
+  // Lote 261: la oferta de activar «Abrir con huella» (con la contraseña que se iba a pedir) y si ya se preguntó en este envío
+  const [bioOffer, setBioOffer] = useState<{ pending: PasswordPlan } | null>(null);
+  const [offerBusy, setOfferBusy] = useState(false);
+  const askedOffer = useRef(false);
+  const lastInfo = useRef<SubmitAuthInfo | null>(null);
   const [shortage, setShortage] = useState<{ check: SalesAvailability; error: string | null } | null>(null);
   const [done, setDone] = useState<SalesOrder | null>(null);
   const [overdue, setOverdue] = useState<{ block: OverdueBlock; extras: AuthBlockExtras | null; authorized: boolean; error: string | null } | null>(null);
@@ -109,6 +126,10 @@ export default function NewSalesOrder() {
   // Lote 235: los almacenes activos (con el principal) y lo disponible por producto y almacén, en una sola consulta
   const stock = useQuery({ queryKey: ['sales-stock', tenantId], queryFn: () => fetchSalesStock(tenantId), enabled: !!tenantId, staleTime: 30_000 });
   const mfa = useQuery({ queryKey: ['sales-mfa', tenantId], queryFn: () => fetchMfaEnabled(tenantId), enabled: !!tenantId, staleTime: 600_000 });
+  // Lote 261: qué pedirá «Enviar pedido» (se vuelve a consultar al tocarlo); fetchSubmitAuth nunca falla: null = como antes
+  const submitAuth = useQuery({ queryKey: ['sales-submit-auth', tenantId], queryFn: () => fetchSubmitAuth(tenantId), enabled: !!tenantId && step === 'AUTHORIZATION' && !done, staleTime: 0 });
+  const sessionReady = step === 'AUTHORIZATION' && sessionSubmitAllowed(submitAuth.data);
+  const sessionUntil = sessionReady ? verifiedUntilTime(submitAuth.data?.sessionVerifiedUntilUtc) : null;
   // Lote 257: el vencido del cliente escogido (informativo: el servidor vuelve a decidir al enviar; sin permiso o sin señal no hay chip)
   const receivable = useQuery({
     queryKey: ['sales-client-receivable', tenantId, state.clientPublicId ?? ''],
@@ -294,14 +315,14 @@ export default function NewSalesOrder() {
     const api = toApiError(e);
     const outcome = submitOutcome(api);
     if (outcome === 'password' || outcome === 'mfa') {
-      setPassword((p) => ({ reason: p?.reason ?? 'NO_BIOMETRIC', error: errorMessage(api), field: outcome === 'mfa' ? 'mfaCode' : 'password' }));
+      setPassword((p) => (p ? { ...p, error: errorMessage(api), field: outcome === 'mfa' ? 'mfaCode' : 'password' } : { ...expiredPassword(), reason: 'NO_BIOMETRIC', error: errorMessage(api), field: outcome === 'mfa' ? 'mfaCode' : 'password' }));
       return;
     }
     if (outcome === 'reauth') {
       auth.current = null;
       setShortage(null);
       setOverdue(null);
-      setPassword({ reason: 'EXPIRED', error: null, field: null });
+      setPassword(expiredPassword());
       return;
     }
     if (outcome === 'overdue') {
@@ -340,13 +361,18 @@ export default function NewSalesOrder() {
     // nunca se manda sin haber confirmado antes (huella o contraseña) en esta misma acción
     if (!auth.current) {
       setShortage(null);
-      setPassword({ reason: 'EXPIRED', error: null, field: null });
+      setPassword(expiredPassword());
       return;
     }
     setBusy(true);
     try {
       await send(allowBackorder, overrideCredit);
     } catch (e) {
+      // Lote 261: SESSION ya no vale (403 aal2_required) o la compañía ya no lo permite (400 en authMethod): se cae solo a la huella o la contraseña
+      if (auth.current?.method === 'SESSION' && sessionRejected(toApiError(e))) {
+        await fallbackFromSession();
+        return;
+      }
       const outcome = submitOutcome(toApiError(e));
       if (shortage && outcome !== 'reauth' && outcome !== 'overdue') setShortage({ ...shortage, error: problem(e) });
       else if (overdue && outcome === 'other') setOverdue({ ...overdue, error: problem(e) });
@@ -404,19 +430,99 @@ export default function NewSalesOrder() {
       setBusy(false);
       return;
     }
+    // Lote 261: qué pide la compañía para ESTE envío (consulta fresca; sin respuesta, null = como antes)
+    const info = await qc.fetchQuery({ queryKey: ['sales-submit-auth', tenantId], queryFn: () => fetchSubmitAuth(tenantId), staleTime: 0 });
     setBusy(false);
-    // la huella (o el rostro, o el PIN del teléfono) como en la pantalla de bloqueo; sin huella, la contraseña
-    if (firstAuthStep(await isBiometricAvailable()) === 'PASSWORD') return setPassword({ reason: 'NO_BIOMETRIC', error: null, field: null });
-    const ok = await authenticate(t('SALES_ORDER.SEND.BIOMETRIC_PROMPT'), t('LOCK.CANCEL'));
-    if (afterBiometric(ok) === 'password') return setPassword({ reason: 'BIOMETRIC_FAILED', error: null, field: null });
-    auth.current = { method: 'BIOMETRIC' };
-    await trySend(anyBackorder(stock.data, warehouseId, state.cart));   // Lote 235: el vendedor ya vio el distintivo de backorder
+    await authorize(info);
+  };
+
+  /** Lote 235: el vendedor ya vio el distintivo de backorder. */
+  const backorder = () => anyBackorder(stock.data, warehouseId, state.cart);
+
+  /** La hoja de la contraseña con lo que pide el servidor (código o no, red de confianza). */
+  const openPassword = (plan: PasswordPlan) => setPassword({ reason: plan.reason, error: null, field: null, mfa: plan.mfa, trusted: plan.trustedNetwork });
+
+  /** La verificación venció (403 aal2_required con la huella) o no hay confirmación en memoria: la contraseña con lo que pedía el servidor. */
+  const expiredPassword = (): PasswordState => {
+    const plan = passwordPlan(lastInfo.current, false, 'EXPIRED');
+    return { reason: 'EXPIRED', error: null, field: null, mfa: plan.mfa, trusted: plan.trustedNetwork };
+  };
+
+  /**
+   * Lote 261 — confirma y envía según submit-auth (planSubmit): SESSION sin pedir nada; la huella (o el rostro, o el PIN del teléfono) como en la pantalla de
+   * bloqueo; si no, la contraseña (antes, la oferta de activar «Abrir con huella» si corresponde). `rejected` = el servidor acaba de rechazar SESSION.
+   */
+  const authorize = async (info: SubmitAuthInfo | null, rejected = false) => {
+    lastInfo.current = info;
+    const bio = await isBiometricAvailable();
+    const plan = planSubmit(info, { biometricAvailable: firstAuthStep(bio) === 'BIOMETRIC' }, { sessionRejected: rejected });
+    if (plan.kind === 'SESSION') {
+      auth.current = { method: 'SESSION' };
+      return trySend(backorder());
+    }
+    if (plan.kind === 'BIOMETRIC') {
+      const ok = await authenticate(t('SALES_ORDER.SEND.BIOMETRIC_PROMPT'), t('LOCK.CANCEL'));
+      if (afterBiometric(ok) === 'password') return askPassword(plan.fallback, bio);
+      auth.current = { method: 'BIOMETRIC' };
+      return trySend(backorder());
+    }
+    return askPassword(plan, bio);
+  };
+
+  /** Antes de la hoja de la contraseña: la oferta de la huella (teléfono con huella, «Abrir con huella» apagado, no preguntado en este envío ni en 7 días). */
+  const askPassword = async (plan: PasswordPlan, bio: boolean) => {
+    const offerNow = shouldOfferBiometric({
+      plan, biometricAvailable: bio, biometricEnabled: await getBiometricEnabled(), askedThisSubmit: askedOffer.current,
+      lastAskedAt: parseAskedAt(await prefsStorage.get(BIOMETRIC_OFFER_KEY)), now: Date.now(),
+    });
+    if (offerNow) return setBioOffer({ pending: plan });
+    openPassword(plan);
+  };
+
+  /** SESSION rechazado: se cierran las hojas, se vuelve a preguntar al servidor (sin señal, lo último que dijo) y se sigue con la huella o la contraseña. */
+  const fallbackFromSession = async () => {
+    auth.current = null;
+    const hadSheet = !!shortage || !!overdue;
+    setShortage(null);
+    setOverdue(null);
+    const fresh = await qc.fetchQuery({ queryKey: ['sales-submit-auth', tenantId], queryFn: () => fetchSubmitAuth(tenantId), staleTime: 0 });
+    if (hadSheet) await new Promise((r) => setTimeout(r, 400));   // iOS: una hoja no se abre mientras otra se cierra
+    await authorize(fresh ?? lastInfo.current, true);
+  };
+
+  /** «Activar»: primero la huella del teléfono (como useBiometricOffer); si pasa, «Abrir con huella» queda activo y el envío sigue con ella o con la contraseña. */
+  const offerEnable = async () => {
+    if (!bioOffer) return;
+    setOfferBusy(true);
+    askedOffer.current = true;
+    await prefsStorage.set(BIOMETRIC_OFFER_KEY, String(Date.now()));
+    const ok = await authenticate(t('LOGIN.BIOMETRIC_ENABLE_PROMPT'), t('LOGIN.BIOMETRIC_CANCEL'));
+    if (ok) await setBiometricEnabled(true);
+    setOfferBusy(false);
+    const next = afterOffer(ok ? 'ENABLED' : 'FAILED', bioOffer.pending, lastInfo.current);
+    setBioOffer(null);
+    if (next.kind === 'BIOMETRIC_SEND') {
+      auth.current = { method: 'BIOMETRIC' };
+      await trySend(backorder());
+      return;
+    }
+    setTimeout(() => openPassword(next), 400);
+  };
+
+  /** «Ahora no»: la contraseña; no se vuelve a preguntar en este envío ni en 7 días. */
+  const offerLater = () => {
+    if (!bioOffer) return;
+    askedOffer.current = true;
+    void prefsStorage.set(BIOMETRIC_OFFER_KEY, String(Date.now()));
+    const pending = bioOffer.pending;
+    setBioOffer(null);
+    setTimeout(() => openPassword(pending), 400);
   };
 
   const confirmPassword = async (pw: string, code: string) => {
     auth.current = { method: 'PASSWORD', password: pw, mfaCode: code };
     setPassword((p) => (p ? { ...p, error: null, field: null } : p));
-    await trySend(anyBackorder(stock.data, warehouseId, state.cart));   // Lote 235: el vendedor ya vio el distintivo de backorder
+    await trySend(backorder());
   };
 
   const startOver = () => {
@@ -433,6 +539,7 @@ export default function NewSalesOrder() {
     setPayNote('');
     setPayErr(null);
     overrideOverdue.current = false;
+    askedOffer.current = false;
     setStep('CLIENT');
   };
 
@@ -457,6 +564,7 @@ export default function NewSalesOrder() {
   if (done) {
     const sum = orderSummary(done);
     const overdueNote = doneOverdueNote(done.overdue);
+    const doneWith = submittedWith(done.terms?.submittedWithAuth);   // Lote 261: cómo se confirmó
     return (
       <SafeAreaView style={styles.container} edges={['top']}>
         <ScreenHeader title={t('SALES_ORDER.NEW')} />
@@ -467,6 +575,7 @@ export default function NewSalesOrder() {
             <SumRow label={t('SALES_ORDER.AUTH.CLIENT')} value={done.clientName ?? ''} />
             <SumRow label={t('SALES_ORDER.SUMMARY.TOTAL')} value={money(sum.total)} strong />
           </View>
+          {doneWith ? <Text style={styles.doneWith} testID="done-submitted-with">{t(`SALES_ORDER.SUBMITTED_WITH.${doneWith}`)}</Text> : null}
           {done.terms?.awaitingClientApproval ? <Help>{t('SALES_ORDER.DONE.AWAITING')}</Help> : null}
           {done.hasBackorder ? <Help>{t('SALES_ORDER.DONE.BACKORDER')}</Help> : null}
           {overdueNote ? <Help>{t(`SALES_ORDER.OVERDUE.DONE_${overdueNote}`)}</Help> : null}
@@ -538,7 +647,20 @@ export default function NewSalesOrder() {
             <DeliveryStep tenantId={tenantId} state={state} onChange={change} onRecalc={(p) => void recalc(p)} client={client.data} saved={saved} recalculating={recalculating} canPickOther={access.can('locations.read')} stock={stock.data} warehouseId={warehouseId} />
           ) : null}
           {step === 'AUTHORIZATION' && overdueView ? <OverdueChip view={overdueView} /> : null}
-          {step === 'AUTHORIZATION' ? <AuthorizationStep state={state} onChange={change} requiresSignature={requiresSignature} saved={saved} /> : null}
+          {step === 'AUTHORIZATION' ? (
+            <AuthorizationStep
+              state={state}
+              onChange={change}
+              requiresSignature={requiresSignature}
+              saved={saved}
+              sendNote={sessionReady ? (
+                <View style={styles.sessionBox} testID="session-verified">
+                  <Text style={styles.sessionText}>{t('SALES_ORDER.SEND.SESSION_READY')}</Text>
+                  {sessionUntil ? <Text style={styles.sessionUntil}>{t('SALES_ORDER.SEND.SESSION_UNTIL', { time: sessionUntil })}</Text> : null}
+                </View>
+              ) : undefined}
+            />
+          ) : null}
         </ScrollView>
 
         <View style={[styles.foot, { paddingBottom: 10 + insets.bottom }]}>
@@ -563,7 +685,11 @@ export default function NewSalesOrder() {
               <Button flex={1.5} label={t('SALES_ORDER.NEXT')} onPress={() => void goNext()} busy={busy} disabled={recalculating} testID="sales-next" />
             )}
           </View>
-          <Text style={styles.draftHelp}>{t('SALES_ORDER.DRAFT_HELP')}</Text>
+          {last && sessionUntil ? (
+            <Text style={styles.sessionFoot} testID="session-until-foot">{t('SALES_ORDER.SEND.SESSION_UNTIL', { time: sessionUntil })}</Text>
+          ) : (
+            <Text style={styles.draftHelp}>{t('SALES_ORDER.DRAFT_HELP')}</Text>
+          )}
         </View>
       </KeyboardAvoidingView>
 
@@ -571,13 +697,15 @@ export default function NewSalesOrder() {
         key={password ? `open-${password.reason}` : 'closed'}
         visible={!!password}
         reason={password?.reason ?? 'NO_BIOMETRIC'}
-        mfa={!!mfa.data}
+        mfa={password?.mfa ?? !!mfa.data}
+        trustedNetwork={password?.trusted ?? false}
         busy={busy}
         error={password?.error ?? null}
         field={password?.field ?? null}
         onCancel={() => { auth.current = null; setPassword(null); }}
         onConfirm={(pw, code) => void confirmPassword(pw, code)}
       />
+      <BiometricOfferSheet visible={!!bioOffer} busy={offerBusy} onEnable={() => void offerEnable()} onLater={offerLater} />
       <ShortageSheet
         visible={!!shortage}
         number={state.number ?? ''}
@@ -618,7 +746,12 @@ const createStyles = (colors: Colors) => StyleSheet.create({
   foot: { paddingHorizontal: 20, paddingTop: 8, gap: 8, borderTopWidth: 1, borderTopColor: colors.gray, backgroundColor: colors.background },
   nav: { flexDirection: 'row', gap: 10 },
   draftHelp: { fontSize: 11, color: colors.muted, textAlign: 'center' },
+  sessionFoot: { fontSize: 13, fontWeight: '700', color: colors.primary, textAlign: 'center' },
+  sessionBox: { borderWidth: 1, borderColor: colors.primary, borderRadius: 12, padding: 12, gap: 4, backgroundColor: colors.backgroundSecondary },
+  sessionText: { fontSize: 14, color: colors.text },
+  sessionUntil: { fontSize: 14, fontWeight: '700', color: colors.primary },
   doneTitle: { fontSize: 20, fontWeight: '700', color: colors.text, textAlign: 'center', marginTop: 10 },
   doneNumber: { fontSize: 28, fontWeight: '700', color: colors.primary, textAlign: 'center' },
+  doneWith: { fontSize: 13, color: colors.muted, textAlign: 'center' },
   sumBox: { borderWidth: 1, borderColor: colors.gray, borderRadius: 12, padding: 12, backgroundColor: colors.backgroundSecondary },
 });

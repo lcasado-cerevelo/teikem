@@ -2,6 +2,7 @@ import { Platform } from 'react-native';
 import { api } from '@config/axios';
 import type { StockInput } from '@utils/salesStockRules';
 import type { PaymentCatalog } from '@utils/paymentOptionsRules';
+import type { SubmitAuthInfo } from '@utils/submitAuthRules';
 
 // Lote 226 (P4) — el PEDIDO desde el teléfono del vendedor: los mismos endpoints del pedido guiado de la web (Lotes 221-223). Cada llamada lleva la compañía
 // (`tenantId`: decide con qué token se firma) y `silentForbidden`: un 403 lo muestra la pantalla (sin el aviso general que corta el trabajo).
@@ -387,6 +388,19 @@ export async function checkAvailability(tenantId: number, publicId: string): Pro
 }
 
 /** «Enviar pedido»: reautenticación (BIOMETRIC o PASSWORD) y solicitar en la misma llamada. */
+/**
+ * Lote 261: qué pedir para confirmar el próximo «Enviar pedido» (GET sales-orders/submit-auth, sales.create). Nunca falla: sin respuesta (sin señal, un API
+ * anterior al Lote 261 o un error) devuelve null y la pantalla sigue como antes (huella o contraseña); el servidor vuelve a decidir al enviar.
+ */
+export async function fetchSubmitAuth(tenantId: number): Promise<SubmitAuthInfo | null> {
+  try {
+    const { data } = await api.get<SubmitAuthInfo>('sales-orders/submit-auth', opts(tenantId));
+    return data && typeof data === 'object' ? data : null;
+  } catch {
+    return null;
+  }
+}
+
 export async function submitOrder(tenantId: number, publicId: string, body: object): Promise<SalesOrder> {
   const { data } = await api.post<SalesOrder>(`sales-orders/${publicId}/submit`, body, opts(tenantId));
   return data;

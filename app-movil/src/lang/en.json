@@ -851,7 +851,12 @@
         "MFA": "Verification code (MFA)",
         "CONFIRM": "Send",
         "PASSWORD_MISSING": "Enter your password to send the order.",
-        "MFA_MISSING": "Enter the verification code."
+        "MFA_MISSING": "Enter the verification code.",
+        "SESSION_READY": "The session is verified: the order is sent without asking for a password or fingerprint.",
+        "SESSION_UNTIL": "Verified until {{time}}",
+        "WHY_VERIFY": "The fingerprint works when the session was verified recently: this time enter your password to send the order.",
+        "WHY_ENABLED": "Fingerprint enabled to open the app. This time your password is needed to send the order.",
+        "TRUSTED_NOTE": "You are on a trusted network: the code is not requested."
       },
       "CHECK": {
         "TITLE": "Before sending {{number}}",
@@ -929,6 +934,17 @@
         "NONE_AVAILABLE": "There are no payment methods to choose: the order goes without one.",
         "LOADING": "Loading payment methods…",
         "CHIP_NOTE": "Reason: {{note}}"
+      },
+      "BIO_OFFER": {
+        "TITLE": "Do you want to use your fingerprint to send orders and open the app?",
+        "BODY": "With «Open with fingerprint» on, the app opens with your fingerprint or face and orders are confirmed with it when the company allows it. You will be asked for the phone's fingerprint first.",
+        "ENABLE": "Enable",
+        "LATER": "Not now"
+      },
+      "SUBMITTED_WITH": {
+        "PASSWORD": "Confirmed with password",
+        "BIOMETRIC": "Confirmed with fingerprint",
+        "SESSION": "Confirmed with the session verification"
       }
     },
     "SALES_AUTH": {
