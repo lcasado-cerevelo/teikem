@@ -145,6 +145,33 @@ public static class ReceiptRules
     public static string LotCreatedConcurrently(string lotNumber)
         => $"El lote {lotNumber} se acaba de crear en otra operación; intente de nuevo.";
 
+    // ---------------------------------------------------------------- Lote 262: vencimiento obligatorio en productos por lote
+
+    /// <summary>Lote 262: al capturar un lote (nuevo o ya existente sin fecha) de un producto por lote sin su vencimiento (claves lot, line.lot, lines[i].lot, parts[i].lot).</summary>
+    public static string LotExpiryRequired(string sku) => $"El producto {sku} se controla por lote: indique la fecha de vencimiento del lote.";
+    /// <summary>Lote 262: al confirmar (o confirmar una tanda) una línea que recibe algo con un lote sin vencimiento (clave lines[i]).</summary>
+    public static string LotWithoutExpiry(string sku, string lotNumber) => $"El lote {lotNumber} de {sku} no tiene fecha de vencimiento; indíquela para poder recibirlo.";
+    /// <summary>Lote 262: una línea del aviso de llegada con número de lote y sin vencimiento (clave lines[i].expiryDate).</summary>
+    public const string AsnLotExpiryRequired = "Indique el vencimiento del lote.";
+    /// <summary>Lote 262: días hacia adelante en que un vencimiento ya se avisa en pantalla (solo aviso, no bloquea).</summary>
+    public const int ExpiryWarningDays = 30;
+
+    /// <summary>
+    /// Lote 262: ¿el recibo exige el vencimiento de este lote? Solo en productos por lote (LOT; en SERIAL el lote es opcional y su
+    /// vencimiento también). En una devolución (RETURN) solo si el lote es nuevo: un lote que ya existía sin fecha se acepta tal cual.
+    /// </summary>
+    public static bool ExpiryRequired(string trackingCode, bool isReturn, bool lotIsNew)
+        => trackingCode == TrackingTypes.Lot && (!isReturn || lotIsNew);
+
+    /// <summary>Lote 262: ¿el vencimiento ya pasó o vence dentro de <see cref="ExpiryWarningDays"/> días? Solo aviso (no bloquea).</summary>
+    public static bool ExpiresSoon(DateOnly? expiry, DateOnly today) => expiry is DateOnly e && e <= today.AddDays(ExpiryWarningDays);
+
+    /// <summary>
+    /// Lote 262 (excepción a D34, solo en el recibo): un lote que ya existe SIN vencimiento lo toma del capturado; con una fecha
+    /// distinta a la guardada sigue siendo «otras fechas» (409). La fabricación no se completa.
+    /// </summary>
+    public static bool FillsMissingExpiry(DateOnly? existingExpiry, DateOnly? capturedExpiry) => existingExpiry is null && capturedExpiry is not null;
+
     /// <summary>
     /// ¿Las fechas capturadas coinciden con las del lote existente? Una fecha no capturada (null) no se compara; una
     /// capturada debe ser igual a la guardada (si la guardada es null, es 'otra fecha': las fechas no se sobrescriben, D34).
@@ -239,15 +266,18 @@ public static class ReceiptRules
     /// <summary>
     /// Seguimiento de una línea al confirmar (o al capturar): NONE sin lote ni series; LOT con lote cuando se recibió algo
     /// (una línea LOT en 0 sin lote no mueve inventario) y sin series; SERIAL con cantidad entera igual al número de series
-    /// (el lote es opcional). Devuelve el mensaje o null.
+    /// (el lote es opcional). Lote 262: en LOT, el lote de una línea que recibe algo debe tener vencimiento (lotHasExpiry; el
+    /// servicio pasa true en las devoluciones, donde se exigió solo al nacer el lote). Devuelve el mensaje o null.
     /// </summary>
-    public static string? ValidateTracking(string trackingCode, string sku, decimal received, bool hasLot, int serialCount)
+    public static string? ValidateTracking(string trackingCode, string sku, decimal received, bool hasLot, int serialCount,
+        bool lotHasExpiry = true, string? lotNumber = null)
     {
         switch (trackingCode)
         {
             case TrackingTypes.Lot:
                 if (serialCount > 0) return SerialsNotAllowed(sku);
                 if (!hasLot && received > 0m) return LotRequired(sku);
+                if (hasLot && !lotHasExpiry && received > 0m) return LotWithoutExpiry(sku, lotNumber ?? string.Empty);
                 return null;
             case TrackingTypes.Serial:
                 if (!IsInteger(received)) return SerialIntegerQty(sku);
@@ -262,14 +292,17 @@ public static class ReceiptRules
 
     /// <summary>
     /// Captura (sin exigir aún la cuadratura de series): NONE no admite lote ni series; LOT no admite series; SERIAL exige
-    /// cantidad entera. La cuadratura series = cantidad se exige al confirmar.
+    /// cantidad entera. La cuadratura series = cantidad se exige al confirmar. Lote 262: en LOT, un lote capturado sin vencimiento
+    /// (ni el que trae el lote ya existente) → LotExpiryRequired; el servicio pasa lotHasExpiry = true cuando no aplica (devolución
+    /// con lote existente, o el lote no se tocó en esta captura).
     /// </summary>
-    public static string? ValidateCapture(string trackingCode, string sku, decimal received, bool hasLot, int serialCount)
+    public static string? ValidateCapture(string trackingCode, string sku, decimal received, bool hasLot, int serialCount, bool lotHasExpiry = true)
     {
         switch (trackingCode)
         {
             case TrackingTypes.Lot:
-                return serialCount > 0 ? SerialsNotAllowed(sku) : null;
+                if (serialCount > 0) return SerialsNotAllowed(sku);
+                return hasLot && !lotHasExpiry ? LotExpiryRequired(sku) : null;
             case TrackingTypes.Serial:
                 return IsInteger(received) ? null : SerialIntegerQty(sku);
             default:

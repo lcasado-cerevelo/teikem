@@ -3751,9 +3751,8 @@ The bin id does not exist, belongs to another warehouse or to another company. T
 Choose it again from the list.
 
 **What does "{sku} was already captured with destination {bin}; on a receipt with an ASN or purchase order each line goes to a single bin." mean? (400)**
-On a receipt **with an arrival notice or with a purchase order**, each line of the document goes to **a single** bin. The same product arrived with two different bins (for example, from the app).
-Leave the whole product in one bin (and transfer later the part that should go to another) or, if the goods are received in two bins, use a **blind** or return receipt, where two
-lines of the same product can be entered. The app warns **before** sending (see below). The error comes in `errors["lines[i].targetBinCode"]`.
+**Since Batch 262 it no longer appears** (the H11 rule was retired): with an arrival notice or purchase order, the same product with two different bins (or two lots) goes in as two **sibling** lines
+of the same document line and the expected quantity is shared among them ([chapter 71](71-recibo-lotes-y-reparto.md)). If you still see it, the app or the server are older than Batch 262: update them together.
 
 **What does "Target bin {code} is deactivated." or "The zone of target bin {code} is inactive." mean? (422)**
 The bin (or its zone) was deactivated after choosing it, or an attempt was made to choose a deactivated one. Reactivate it in Warehouses → Bins or choose another one. It is checked when saving the line and again **on confirming**: an
@@ -3815,7 +3814,7 @@ it yet, sync with signal ("Sync now") and scan again.
 The device has not downloaded the bins of the default warehouse (the first time they all download, about 3,886 at Advance Depot). With signal, press "Sync now" and scan again.
 
 **In the app: "Can't send it like this" / "{sku} was already captured with destination {bin}; on a receipt with an ASN or purchase order each line goes to a single bin."**
-It is the same case as the 400 above, detected **before sending**. See "Why won't the scanner let me send?".
+It is the same case as the 400 above, detected **before sending** by an app older than Batch 262. With the updated app it no longer appears: the same product can stay in two bins or two lots ([chapter 71](71-recibo-lotes-y-reparto.md)).
 
 ### Frequently asked questions
 
@@ -5456,7 +5455,7 @@ Scan a third bin: it receives the 5 (with the sticky alert). If you confirmed wi
 (or tap Cancel to discard them from this receipt; the 2 lines already added stay).
 
 **Splitting on a receipt with an ASN shows me the bin conflict.**
-With an ASN or purchase order each line goes into a single bin (`{sku} was already captured with destination {bin}; on a receipt with an ASN or purchase order each line goes to a single bin.`). To split a product across several bins use a blind or return receipt.
+That was the H11 rule, retired in Batch 262: with the app and the server updated, splitting on a receipt with an ASN or purchase order creates sibling lines of the same document line and there is no conflict anymore ([chapter 71](71-recibo-lotes-y-reparto.md)).
 
 **In Dispatch I asked for 50 and I get "20 from P-01 and 30 from R-02". Can I change where I take it from?**
 Yes: tap **Change** on the row and scan the bin you will take it from. It is accepted if it has stock of that product; if not, it says
@@ -15206,3 +15205,50 @@ That the preferred network is on in the server (if it is off, the policy says so
 **From the preferred network I submitted an order with only the password and now the fingerprint or a sensitive action ask me for the password and the code. Is that normal?**
 <!-- kemi:staff -->
 Yes. The submission from the preferred network carries no MFA code, so it does not count as a recent verification: the phone's fingerprint and the sensitive actions (permissions, roles, modules…) keep asking for a full verification.
+
+## Batch 262 — Receiving: lots with a mandatory expiration date and split receipts
+Chapter [71 — Receiving: lots with a mandatory expiration date and split receipts](71-recibo-lotes-y-reparto.md): a lot-tracked product is no longer received without a lot or an expiration date, and the same product of a purchase order or a notice can be received into several bins and several lots (sibling lines). Staff only.
+
+**What does «El producto {sku} se controla por lote: indique la fecha de vencimiento del lote.» («Product {sku} is lot-tracked: specify the lot's expiration date.», 400) mean?**
+<!-- kemi:staff -->
+You captured a lot of a lot-tracked product without its expiration date, or the lot already existed without a date and you did not type it. Type the package's expiration date together with the lot number. If the lot already existed without a date, it is completed with the one you type. The error comes on the lot's key (`lot`, `line.lot`, `lines[i].lot` or `parts[i].lot`). On a return it is only asked for if the lot is new.
+
+**What does «El lote {lote} de {sku} no tiene fecha de vencimiento; indíquela para poder recibirlo.» («Lot {lot} of {sku} has no expiration date; enter it to be able to receive it.», 400) mean when confirming?**
+<!-- kemi:staff -->
+A receipt line has an old lot (from before Batch 262, or from an old notice) without an expiration date. Open the line, type **the same** lot number again with its expiration date and confirm again: the lot is completed. It can be done even if the line already has confirmed batches (it does not count as changing the lot). It appears the same way when confirming a batch.
+
+**What does «Indique el vencimiento del lote.» («Enter the lot's expiration date.», 400) mean when saving an arrival notice?**
+<!-- kemi:staff -->
+The notice line carries a lot number but not its expiration date (`errors["lines[i].expiryDate"]`). The lot on the notice is optional: remove the lot, or also type the expiration date. The same applies to the notices the client creates in the portal.
+
+**I typed the date and I get «El lote {lote} ya existe con otras fechas; corrija las fechas o use otro número de lote.» («Lot {lot} already exists with different dates; correct the dates or use another lot number.», 409). Why?**
+<!-- kemi:staff -->
+That lot already has an expiration date and the date you typed is different. Only a **missing** date is completed; one that is already there is not changed from the receipt. Check the label (maybe it is another lot) or type the date it already has (or type none: the number is enough).
+
+**What does «Indique al menos dos partes para repartir la línea.» («Enter at least two parts to split the line.») or «Una línea se reparte en como máximo 20 partes.» («A line can be split into at most 20 parts.», 400) mean?**
+<!-- kemi:staff -->
+Splitting a line takes between 2 and 20 parts (`errors.parts`). With a single part there is nothing to split: change the quantity, the lot or the bin on the line itself. If you need more than 20 bins, split in two rounds (split one of the parts again).
+
+**What does «El producto {sku} se controla por serie: sus series se capturan en una sola línea.» («Product {sku} is serial-tracked: its serial numbers are captured on a single line.», 400) mean?**
+<!-- kemi:staff -->
+Serial-tracked products are not split: all their serial numbers go on the same line. If the pieces are stored in different bins, put them away afterwards with the putaway task (which does allow splitting) or with a transfer.
+
+**I tried to split a line and got «La línea tiene asignaciones de cruce de plataforma; cancélelas antes de eliminarla.» («The line has cross-dock assignments; cancel them before deleting it.», 409). What do I do?**
+<!-- kemi:staff -->
+The line has goods set aside for cross-dock and that is why it is not split. Cancel the assignment in Cross-dock, split the line and assign again, or leave the line as it is.
+
+**I split a line with batches and got «La línea ya tiene unidades confirmadas en tandas: no se puede cambiar su producto ni su lote, ni quitarla del recibo.» («The line already has units confirmed in batches: its product or lot cannot be changed, and it cannot be removed from the receipt.», 409).**
+<!-- kemi:staff -->
+What already went in through batches stays on the line: the **first part** of the split must keep the line's lot and cannot be less than what was already confirmed. Put at least what was confirmed in the first part with the same lot and the rest in the other parts.
+
+**I received a purchase order of 100 in two lots (60 and 40) and it ended «Received» with no variance. Is that right?**
+<!-- kemi:staff -->
+Yes. Since Batch 262 both lines are siblings of the same order line: the expected 100 is shared as 60 and 40 and the order receives 100. Before, the second one went in as an extra line and showed a variance that did not exist.
+
+**I added a line with a product that was already on the order and now it shows as part of that line. Why?**
+<!-- kemi:staff -->
+Because since Batch 262 a product that is on the document goes in as a sibling of its line (it counts against the purchase order). If it was a mistake, remove it: a sibling can be removed, and the expected quantity goes back to the other one. Only the **only** line of a document line still cannot be removed («Las líneas del aviso de llegada no se eliminan; capture 0 como recibido.», «Arrival notice lines are not deleted; capture 0 as received.», 409).
+
+**The screen warns me that the lot expires soon or has already expired. Can I receive?**
+<!-- kemi:staff -->
+Yes: an expiration date already past or 30 days or fewer away is only **warned about**, it does not block. Check that the date is typed correctly and, if the goods really expire, set them aside following the company's procedure (for example, to quarantine).

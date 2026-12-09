@@ -17,8 +17,8 @@ public static class ReceivingModeRules
         => $"La posición {binCode} está en una zona {zoneType}; la posición destino debe ser de guardado.";
     public static string TargetCodeNotFound(string binCode) => $"La posición {binCode} no existe en el almacén del recibo.";
     public const string TargetIdAndCode = "Indique la posición destino por id o por código, no ambos.";
-    public static string SameProductOtherTarget(string sku, string binCode)
-        => $"Ya se capturó {sku} con destino {binCode}; en un recibo con aviso u orden de compra cada línea entra a una sola posición.";
+    // Lote 262: se retiró H11 (SameProductOtherTarget): el mismo producto del documento con otro destino ya no es 400, entra como
+    // línea hermana de la misma línea del documento (ReceiptSplitRules).
     public static string TargetBinInactive(string binCode) => $"La posición destino {binCode} está desactivada.";
     public static string TargetZoneInactive(string binCode) => $"La zona de la posición destino {binCode} está inactiva.";
 

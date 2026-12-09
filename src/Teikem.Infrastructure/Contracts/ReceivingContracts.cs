@@ -109,7 +109,23 @@ public sealed record ReceiptLineDto(int Id, int? AsnLineId, Guid ProductPublicId
     decimal AllocatedToCrossDock, int? TargetBinId = null, string? TargetBinCode = null, string? TargetZoneTypeCode = null,
     decimal? TargetFreeQty = null, decimal DamagedQty = 0m, string? DamageCauseCode = null, string? DamageNote = null, int? DamageBinId = null,
     string? DamageBinCode = null, bool DamageDiscard = false, int? DamageReportId = null, string? DamageReportCode = null,
-    string? DamageFinalDestinationCode = null, string? CostSource = null, decimal PostedQty = 0m);
+    string? DamageFinalDestinationCode = null, string? CostSource = null, decimal PostedQty = 0m,
+    decimal? DocumentExpectedQty = null, int SplitCount = 1);
+// Lote 262: DocumentExpectedQty = lo esperado de la línea del documento (aviso u orden de compra) a la que pertenece la línea (null en una línea
+// extra o sin documento); ExpectedQty es la parte que le toca a esta línea. SplitCount = cuántas líneas del recibo comparten esa línea del
+// documento (las «hermanas», mismo AsnLineId; 1 si no está repartida o es extra).
+
+/// <summary>
+/// Lote 262 — una parte del reparto de una línea (POST /receipts/{id}/lines/{lineId}/split). Lo que la parte no indica (lote, posición destino,
+/// posición de recepción) lo toma de la línea original. Se valida igual que una línea nueva (cantidad, lote con su vencimiento, posición destino).
+/// </summary>
+public sealed record ReceiptLineSplitPart(decimal? ReceivedQty, LotInput? Lot = null, int? TargetBinId = null, string? TargetBinCode = null, int? StagingBinId = null);
+
+/// <summary>
+/// Lote 262 — reparte una línea del recibo abierto en 2..20 partes: la parte 0 reescribe la línea y las demás nacen como líneas hermanas (misma
+/// línea del documento si la tiene). RowVersion = el de la ficha (409 si cambió).
+/// </summary>
+public sealed record ReceiptLineSplitRequest(IReadOnlyList<ReceiptLineSplitPart>? Parts, string? RowVersion = null);
 
 /// <summary>
 /// Lote 16 — posición destino sugerida para una línea (GET /receipts/{id}/lines/{lineId}/target-suggestions): razón (la del

@@ -144,7 +144,7 @@ public sealed class ReceiptDirectModeTests
 
         var confirmed = await f.Get<ReceiptService>().CreateAsync(new ReceiptCreateRequest(Type: ReceiptTypes.Blind, Confirm: true, Lines: new[]
         {
-            new ReceiptLineRequest(f.ProductLotPublicId, 4m, new LotInput("L-16", null, null), TargetBinId: f.ReserveBinId),
+            new ReceiptLineRequest(f.ProductLotPublicId, 4m, new LotInput("L-16", null, new DateOnly(2027, 6, 30)), TargetBinId: f.ReserveBinId),
             new ReceiptLineRequest(serialPublicId, null, SerialNumbers: new[] { "S1", "S2" }, TargetBinId: Reserve2BinId),
         }), default);
         Assert.Equal(ReceiptStatuses.Putaway, confirmed.Header.StatusCode);
@@ -264,16 +264,23 @@ public sealed class ReceiptDirectModeTests
     }
 
     [Fact]
-    public async Task Document_line_enters_a_single_target()
+    public async Task Document_line_with_two_targets_becomes_two_sibling_lines()
     {
+        // Lote 262: se retiró H11. El mismo producto de la orden de compra con otro destino entra como línea HERMANA (mismo AsnLineId) y lo
+        // esperado (10) se reparte: 4 a la primera y 6 a la segunda (el faltante a la última).
         await using var f = await FixtureAsync();
-        var e = await Assert.ThrowsAsync<ValidationException>(() => f.Get<ReceiptService>().CreateAsync(new ReceiptCreateRequest(PurchaseOrderPublicId: f.PoPublicId,
+        var created = await f.Get<ReceiptService>().CreateAsync(new ReceiptCreateRequest(PurchaseOrderPublicId: f.PoPublicId,
             Lines: new[]
             {
                 new ReceiptLineRequest(f.ProductNonePublicId, 4m, TargetBinId: f.ReserveBinId),
                 new ReceiptLineRequest(f.ProductNonePublicId, 3m, TargetBinId: Reserve2BinId),
-            }), default));
-        Assert.Equal(new[] { ReceivingModeRules.SameProductOtherTarget("PN", "R-01") }, e.Errors!["lines[1].targetBinCode"]);
+            }), default);
+        Assert.Equal(2, created.Lines.Count);
+        Assert.Single(created.Lines.Select(l => l.AsnLineId).Distinct());
+        Assert.NotNull(created.Lines[0].AsnLineId);
+        Assert.Equal(new[] { (4m, (decimal?)4m, f.ReserveBinId), (3m, (decimal?)6m, Reserve2BinId) },
+            created.Lines.Select(l => (l.ReceivedQty, l.ExpectedQty, l.TargetBinId!.Value)).ToArray());
+        Assert.All(created.Lines, l => Assert.Equal((10m, 2), (l.DocumentExpectedQty!.Value, l.SplitCount)));
     }
 
     [Fact]

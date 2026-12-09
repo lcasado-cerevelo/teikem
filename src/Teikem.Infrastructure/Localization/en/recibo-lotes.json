@@ -1,0 +1,9 @@
+{
+  "$comment": "Lote 262 — recibo con lotes obligatorios (vencimiento en productos por lote y en el aviso de llegada con lote) y recibo repartido (ReceiptSplitRules). Llave = español exacto del código; {0}, {1}… = valores.",
+  "El producto {0} se controla por lote: indique la fecha de vencimiento del lote.": "Product {0} is lot-tracked: specify the lot's expiration date.",
+  "El lote {0} de {1} no tiene fecha de vencimiento; indíquela para poder recibirlo.": "Lot {0} of {1} has no expiration date; enter it to be able to receive it.",
+  "Indique el vencimiento del lote.": "Enter the lot's expiration date.",
+  "Indique al menos dos partes para repartir la línea.": "Enter at least two parts to split the line.",
+  "Una línea se reparte en como máximo 20 partes.": "A line can be split into at most 20 parts.",
+  "El producto {0} se controla por serie: sus series se capturan en una sola línea.": "Product {0} is serial-tracked: its serial numbers are captured on a single line."
+}

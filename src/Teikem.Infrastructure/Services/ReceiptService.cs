@@ -381,7 +381,8 @@ public sealed class ReceiptService(
                 var errors = new Dictionary<string, string[]>();
                 for (var i = 0; i < requestLines.Count; i++)
                 {
-                    var built = await BuildLineAsync(warehouse.WarehouseId, requestLines[i], $"lines[{i}]", OwnerRule.Any, null, true, errors, ct2);
+                    var built = await BuildLineAsync(warehouse.WarehouseId, requestLines[i], $"lines[{i}]", OwnerRule.Any, null, true, errors, ct2,
+                        isReturn: typeCode == ReceiptTypes.Return);
                     if (built is not null) lines.Add(built);
                 }
                 if (errors.Count > 0) throw new ValidationException(errors);
@@ -422,6 +423,7 @@ public sealed class ReceiptService(
             var born = await statuses.TransitionAsync(StatusDomains.ReceiptStatus, EntityTypes.Receipt, receipt.ReceiptHeaderId, null, initial.InternalCode, null, ct2);
             receipt.StatusCodeId = born.StatusCodeId;
             await SaveReceiptAsync(ct2);
+            await RebalanceDocumentLinesAsync(receipt.ReceiptHeaderId, ct2);   // Lote 262: lo esperado de cada línea del documento entre sus hermanas
             // Lote 13: con líneas pasa a RECEIVING (o DISCREPANCY si lo recibido difiere de lo esperado); sin líneas se queda EXPECTED.
             await SyncOpenStatusAsync(receipt, ct2);
             await SaveReceiptAsync(ct2);
@@ -607,16 +609,18 @@ public sealed class ReceiptService(
             }
 
             var lotId = productChanged ? null : line.LotId;
-            if ((req.ClearLot == true || req.Lot is not null) && line.PostedQty > 0m) throw new ConflictException(ReceiptBatchRules.LineHasBatches);   // Lote 174
+            if (req.ClearLot == true && line.PostedQty > 0m) throw new ConflictException(ReceiptBatchRules.LineHasBatches);   // Lote 174
             if (req.ClearLot == true) lotId = null;
             if (req.Lot is not null)
             {
                 if (trackingCode != TrackingTypes.Lot && trackingCode != TrackingTypes.Serial) errors["lot"] = new[] { ReceiptRules.LotNotAllowed(product.Sku) };
                 else
                 {
-                    var (n, le) = ReceiptRules.NormalizeLot(req.Lot.Number, req.Lot.ManufactureDate, req.Lot.ExpiryDate);
-                    if (le is not null) errors["lot"] = new[] { le };
-                    else lotId = await ReceivingSupport.EnsureLotAsync(db, product.ProductId, n!, req.Lot.ManufactureDate, req.Lot.ExpiryDate, ct2);
+                    var isReturn = (await lookups.GetAsync(r.ReceiptTypeLookupId, ct2))?.InternalCode == ReceiptTypes.Return;
+                    var captured = await CaptureLotAsync(product, trackingCode, req.Lot, isReturn, "lot", errors, ct2);
+                    // Lote 174: con tandas el lote no cambia. Lote 262: volver a mandar EL MISMO lote (para completarle el vencimiento) sí se admite.
+                    if (captured is int c && c != line.LotId && line.PostedQty > 0m) throw new ConflictException(ReceiptBatchRules.LineHasBatches);
+                    if (captured is int c2) lotId = c2;
                 }
             }
 
@@ -668,6 +672,7 @@ public sealed class ReceiptService(
             line.LotId = lotId;
             line.SerialNumbersJson = serials.Count == 0 ? null : JsonSerializer.Serialize(serials, Json);
             await SaveReceiptAsync(ct2);
+            await RebalanceDocumentLinesAsync(r.ReceiptHeaderId, ct2);   // Lote 262
             await SyncOpenStatusAsync(r, ct2);
             await SaveReceiptAsync(ct2);
         }, ct);
@@ -691,15 +696,27 @@ public sealed class ReceiptService(
 
             var (owner, ownerClientId) = await OwnerRuleOfAsync(r, ct2);
             var errors = new Dictionary<string, string[]>();
-            var line = await BuildLineAsync(r.WarehouseId, req, "line", owner, ownerClientId, r.AsnId is null, errors, ct2);
+            var isReturn = (await lookups.GetAsync(r.ReceiptTypeLookupId, ct2))?.InternalCode == ReceiptTypes.Return;
+            var line = await BuildLineAsync(r.WarehouseId, req, "line", owner, ownerClientId, r.AsnId is null, errors, ct2, isReturn);
             if (errors.Count > 0 || line is null) throw new ValidationException(errors);
             line.ReceiptHeaderId = r.ReceiptHeaderId;
+            // Lote 262: un producto que ya está en el documento entra como línea HERMANA de su línea del documento (cuenta contra la orden de compra).
+            if (r.AsnId is not null)
+            {
+                var existing = await db.Set<ReceiptLine>().AsNoTracking().Where(l => l.ReceiptHeaderId == r.ReceiptHeaderId).ToListAsync(ct2);
+                if (DocumentLineFor(line.ProductId, await DocumentLinesAsync(r.AsnId, ct2), existing) is int docLine)
+                {
+                    line.AsnLineId = docLine;
+                    line.ExpectedQty = 0m;
+                }
+            }
             // Lote 16: en un recibo directo la posición de recepción no se exige (solo sirve para el cruce de muelle, D11).
             line.StagingBinId ??= r.DefaultStagingBinId ?? (ReceivingModeRules.IsDirect(await ReceiptModeAsync(r, ct2))
                 ? await DefaultLineStagingOrNullAsync(r, ct2)
                 : await DefaultLineStagingAsync(r, ct2));
             db.Set<ReceiptLine>().Add(line);
             await SaveReceiptAsync(ct2);
+            await RebalanceDocumentLinesAsync(r.ReceiptHeaderId, ct2);   // Lote 262
             await SyncOpenStatusAsync(r, ct2);
             await SaveReceiptAsync(ct2);
         }, ct);
@@ -709,6 +726,8 @@ public sealed class ReceiptService(
     /// <summary>
     /// Elimina una línea extra de un recibo abierto. Las del aviso no se eliminan (409); con cruce de muelle asignado → 409.
     /// Lote 13: sincroniza el estatus (sin líneas queda en RECEIVING: un recibo no vuelve a EXPECTED).
+    /// Lote 262: una línea HERMANA (misma línea del documento) sí se quita si queda otra con la misma línea del documento; lo esperado se
+    /// vuelve a repartir entre las que quedan. La única línea de una línea del documento sigue sin quitarse (409 AsnLineNotRemovable).
     /// </summary>
     public async Task<ReceiptDetailDto> RemoveLineAsync(Guid publicId, int lineId, CancellationToken ct)
     {
@@ -718,13 +737,99 @@ public sealed class ReceiptService(
             var r = await LockOpenAsync(current.ReceiptHeaderId, ct2);
             var line = await db.Set<ReceiptLine>().FirstOrDefaultAsync(l => l.ReceiptLineId == lineId && l.ReceiptHeaderId == r.ReceiptHeaderId, ct2)
                        ?? throw new NotFoundException(ReceiptRules.LineNotFoundWhat, feminine: true);
-            if (line.AsnLineId is not null) throw new ConflictException(ReceiptRules.AsnLineNotRemovable);
+            if (line.AsnLineId is int asnLineId
+                && !await db.Set<ReceiptLine>().AnyAsync(l => l.ReceiptHeaderId == r.ReceiptHeaderId && l.AsnLineId == asnLineId && l.ReceiptLineId != line.ReceiptLineId, ct2))
+                throw new ConflictException(ReceiptRules.AsnLineNotRemovable);
             if (line.PostedQty > 0m) throw new ConflictException(ReceiptBatchRules.LineHasBatches);   // Lote 174
             if ((await CrossDockByLineAsync(new List<int> { line.ReceiptLineId }, ct2)).Count > 0)
                 throw new ConflictException(ReceiptRules.LineHasCrossDock);
             // Línea de un recibo abierto: aún no hay movimiento que la referencie; se retira del documento.
             db.Set<ReceiptLine>().Remove(line);
             await SaveReceiptAsync(ct2);
+            await RebalanceDocumentLinesAsync(r.ReceiptHeaderId, ct2);   // Lote 262: lo esperado vuelve a las hermanas que quedan
+            await SyncOpenStatusAsync(r, ct2);
+            await SaveReceiptAsync(ct2);
+        }, ct);
+        return await GetAsync(publicId, ct);
+    }
+
+    // ================================================================ Lote 262: repartir una línea
+
+    /// <summary>
+    /// Lote 262 — reparte una línea de un recibo abierto (con o sin documento, con acomodo o directo) en 2..20 partes, cada una con su cantidad y,
+    /// si quiere, su lote (con vencimiento), su posición destino y su posición de recepción; lo que una parte no indica lo toma de la línea.
+    /// En una transacción con el encabezado bloqueado y rowVersion (409): cada parte se valida como una línea nueva (mismos mensajes, claves
+    /// parts[i].…); la parte 0 reescribe la línea y las demás nacen como líneas hermanas (misma línea del documento si la tiene; lo esperado se
+    /// reparte solo). Productos por serie → 400; cruce de muelle asignado → 409 LineHasCrossDock; con tandas, la parte 0 conserva el lote y no
+    /// baja de lo ya asentado (409 LineHasBatches); recibo confirmado → 422; más de 200 líneas → 400. Sincroniza el estatus (siempre por StatusService).
+    /// </summary>
+    public async Task<ReceiptDetailDto> SplitLineAsync(Guid publicId, int lineId, ReceiptLineSplitRequest req, CancellationToken ct)
+    {
+        if (req is null) throw new ValidationException("body", "El cuerpo de la solicitud es obligatorio.");
+        var parts = req.Parts ?? Array.Empty<ReceiptLineSplitPart>();
+        var countError = ReceiptSplitRules.ValidatePartCount(parts.Count);
+        if (countError is not null) throw new ValidationException("parts", countError);
+        for (var i = 0; i < parts.Count; i++)
+            if (parts[i] is null) throw new ValidationException($"parts[{i}].receivedQty", ReceiptRules.ReceivedQtyRequired);
+        var current = await ResolveAsync(publicId, ct);
+        await db.RunInTransactionAsync(async ct2 =>
+        {
+            var r = await LockOpenAsync(current.ReceiptHeaderId, ct2);
+            PurchasingSupport.EnsureRowVersion(r.RowVersion, req.RowVersion, DbExtensions.ConcurrencyMessage);
+            var line = await db.Set<ReceiptLine>().FirstOrDefaultAsync(l => l.ReceiptLineId == lineId && l.ReceiptHeaderId == r.ReceiptHeaderId, ct2)
+                       ?? throw new NotFoundException(ReceiptRules.LineNotFoundWhat, feminine: true);
+            var product = await db.Set<Product>().AsNoTracking().FirstAsync(p => p.ProductId == line.ProductId, ct2);
+            var trackingCode = await TrackingOfAsync(product, ct2);
+            if (trackingCode == TrackingTypes.Serial) throw new ValidationException("parts", ReceiptSplitRules.SplitSerialNotAllowed(product.Sku));
+            if ((await CrossDockByLineAsync(new List<int> { line.ReceiptLineId }, ct2)).Count > 0) throw new ConflictException(ReceiptRules.LineHasCrossDock);
+            var count = await db.Set<ReceiptLine>().CountAsync(l => l.ReceiptHeaderId == r.ReceiptHeaderId, ct2);
+            if (count + parts.Count - 1 > ReceiptRules.MaxLines) throw new ValidationException("parts", ReceiptRules.TooManyLines);
+            var isReturn = (await lookups.GetAsync(r.ReceiptTypeLookupId, ct2))?.InternalCode == ReceiptTypes.Return;
+
+            // Cada parte, validada como una línea nueva del mismo producto (el dueño ya se validó cuando la línea entró al recibo).
+            var errors = new Dictionary<string, string[]>();
+            var built = new List<ReceiptLine>();
+            for (var i = 0; i < parts.Count; i++)
+            {
+                var p = parts[i];
+                var request = new ReceiptLineRequest(product.PublicId, p.ReceivedQty, p.Lot, null, p.StagingBinId, null, p.TargetBinId, p.TargetBinCode);
+                var b = await BuildLineAsync(r.WarehouseId, request, $"parts[{i}]", OwnerRule.Any, null, false, errors, ct2, isReturn);
+                if (b is null) continue;
+                // lo que la parte no indica lo toma de la línea original
+                b.LotId ??= line.LotId;
+                b.StagingBinId ??= line.StagingBinId;
+                if (p.TargetBinId is null && string.IsNullOrWhiteSpace(p.TargetBinCode)) b.TargetBinId = line.TargetBinId;
+                built.Add(b);
+            }
+            if (errors.Count > 0) throw new ValidationException(errors);
+
+            var first = built[0];
+            // Lote 174: lo ya asentado en tandas se queda en la línea: la parte 0 conserva su lote y no baja de lo asentado.
+            if (line.PostedQty > 0m && (first.ReceivedQty < line.PostedQty || first.LotId != line.LotId)) throw new ConflictException(ReceiptBatchRules.LineHasBatches);
+            // El daño declarado se queda en la parte 0 (no puede quedar mayor que lo que ella recibe).
+            if (line.DamagedQty > first.ReceivedQty - line.PostedQty + line.DamageReportedQty)
+                throw new ValidationException("parts[0].receivedQty", DamageRules.LineDamagedTooMuch);
+            // Sin documento: lo esperado capturado a mano (ciego o devolución) se reparte una vez entre las partes; con documento lo reparte
+            // RebalanceDocumentLinesAsync; una línea extra (sin esperado) sigue sin esperado.
+            IReadOnlyList<decimal>? manualShares = line.AsnLineId is null && line.ExpectedQty is decimal manual
+                ? ReceiptSplitRules.DistributeExpected(manual, built.Select((b, i) => (b.ReceivedQty, i == 0 ? line.PostedQty : 0m)).ToList())
+                : null;
+
+            line.ReceivedQty = first.ReceivedQty;
+            line.LotId = first.LotId;
+            line.StagingBinId = first.StagingBinId;
+            line.TargetBinId = first.TargetBinId;
+            if (manualShares is not null) line.ExpectedQty = manualShares[0];
+            for (var i = 1; i < built.Count; i++)
+            {
+                var b = built[i];
+                b.ReceiptHeaderId = r.ReceiptHeaderId;
+                b.AsnLineId = line.AsnLineId;
+                b.ExpectedQty = line.AsnLineId is not null ? 0m : manualShares?[i];
+                db.Set<ReceiptLine>().Add(b);
+            }
+            await SaveReceiptAsync(ct2);
+            await RebalanceDocumentLinesAsync(r.ReceiptHeaderId, ct2);
             await SyncOpenStatusAsync(r, ct2);
             await SaveReceiptAsync(ct2);
         }, ct);
@@ -755,11 +860,13 @@ public sealed class ReceiptService(
 
             // 3. ASN después del recibo (orden del lote: Receipt < Asn < PO).
             Asn? asn = r.AsnId is int asnId ? await ReceivingSupport.LockAsnAsync(db, asnId, ct2) : null;
+            await RebalanceDocumentLinesAsync(r.ReceiptHeaderId, ct2);   // Lote 262: lo esperado de cada línea del documento entre sus hermanas
 
             var lines = await db.Set<ReceiptLine>().Where(l => l.ReceiptHeaderId == r.ReceiptHeaderId).OrderBy(l => l.ReceiptLineId).ToListAsync(ct2);
             if (lines.Count == 0) throw new StatusRuleException(ReceiptRules.NoLinesToConfirm);
             var typeCode = (await lookups.GetAsync(r.ReceiptTypeLookupId, ct2))?.InternalCode ?? ReceiptTypes.Blind;
             var expects = ReceiptRules.ExpectsQuantities(typeCode);
+            var lotInfo = await LotInfoAsync(lines.Select(l => l.LotId), ct2);   // Lote 262: vencimiento de cada lote
             // Lote 13: primero el estatus abierto al día (RECEIVING o DISCREPANCY según las líneas), para que el camino a la
             // confirmación salga de él (DISCREPANCY → RECEIVED_VARIANCE; RECEIVING → RECEIVED).
             var enabled = await EnabledReceiptStatusesAsync(ct2);
@@ -792,7 +899,8 @@ public sealed class ReceiptService(
                 var serials = ParseSerials(l.SerialNumbersJson);
                 serialsByLine[l.ReceiptLineId] = serials;
                 var code = tracking.GetValueOrDefault(p.TrackingTypeLookupId, TrackingTypes.None);
-                var te = ReceiptRules.ValidateTracking(code, p.Sku, l.ReceivedQty, l.LotId is not null, serials.Count);
+                var (hasExpiry, lotNumber) = LotExpiryOf(l, lotInfo, typeCode);
+                var te = ReceiptRules.ValidateTracking(code, p.Sku, l.ReceivedQty, l.LotId is not null, serials.Count, hasExpiry, lotNumber);
                 if (te is not null) errors[$"lines[{i}]"] = new[] { te };
                 if (l.DamagedQty > l.ReceivedQty) errors[$"lines[{i}].damagedQty"] = new[] { DamageRules.LineDamagedTooMuch };
                 if (!EntersTarget(l)) continue;
@@ -1014,11 +1122,13 @@ public sealed class ReceiptService(
             db.ApplyRowVersion(r, req?.RowVersion);
             if (ReceivingModeRules.IsDirect(await ReceiptModeAsync(r, ct2))) throw new StatusRuleException(ReceiptBatchRules.NoModeDirect);
             Asn? asn = r.AsnId is int asnId ? await ReceivingSupport.LockAsnAsync(db, asnId, ct2) : null;
+            await RebalanceDocumentLinesAsync(r.ReceiptHeaderId, ct2);   // Lote 262
 
             var lines = await db.Set<ReceiptLine>().Where(l => l.ReceiptHeaderId == r.ReceiptHeaderId).OrderBy(l => l.ReceiptLineId).ToListAsync(ct2);
             if (lines.Count == 0) throw new StatusRuleException(ReceiptRules.NoLinesToConfirm);
             var typeCode = (await lookups.GetAsync(r.ReceiptTypeLookupId, ct2))?.InternalCode ?? ReceiptTypes.Blind;
             var expects = ReceiptRules.ExpectsQuantities(typeCode);
+            var lotInfo = await LotInfoAsync(lines.Select(l => l.LotId), ct2);   // Lote 262
             await SyncOpenStatusAsync(r, ct2, await EnabledReceiptStatusesAsync(ct2));
 
             var productIds = lines.Select(l => l.ProductId).Distinct().ToList();
@@ -1048,7 +1158,9 @@ public sealed class ReceiptService(
 
             foreach (var x in included)
             {
-                var te = ReceiptRules.ValidateTracking(x.Code, x.Product.Sku, x.Line.ReceivedQty, x.Line.LotId is not null, x.Code == TrackingTypes.Serial ? ParseSerials(x.Line.SerialNumbersJson).Count : 0);
+                var (hasExpiry, lotNumber) = LotExpiryOf(x.Line, lotInfo, typeCode);
+                var te = ReceiptRules.ValidateTracking(x.Code, x.Product.Sku, x.Line.ReceivedQty, x.Line.LotId is not null, x.Code == TrackingTypes.Serial ? ParseSerials(x.Line.SerialNumbersJson).Count : 0,
+                    hasExpiry, lotNumber);
                 if (te is not null) errors[$"lines[{x.Index}]"] = new[] { te };
             }
             if (errors.Count > 0) throw new ValidationException(errors);
@@ -1221,7 +1333,8 @@ public sealed class ReceiptService(
     /// <summary>
     /// Suma lo capturado en una parte a las líneas del recibo abierto: la línea del mismo producto (y lote; primero la del mismo lote, luego la de
     /// un aviso, luego la primera) recibe la cantidad adicional; si no hay (o la del producto ya tiene otro lote asentado) entra como línea extra.
-    /// Con series o daño (la confirmación final) se suman a los de la línea.
+    /// Con series o daño (la confirmación final) se suman a los de la línea. Lote 262: con otro lote u otro destino, un producto que está en el
+    /// documento entra como línea HERMANA de su línea del documento (no como extra): cuenta contra la orden de compra y no marca diferencia falsa.
     /// </summary>
     private async Task AddPartLinesAsync(Guid publicId, IReadOnlyList<ReceiptLineRequest> requestLines, CancellationToken ct)
     {
@@ -1231,6 +1344,7 @@ public sealed class ReceiptService(
             var r = await LockOpenAsync(current.ReceiptHeaderId, ct2);
             var lines = await db.Set<ReceiptLine>().Where(l => l.ReceiptHeaderId == r.ReceiptHeaderId).OrderBy(l => l.ReceiptLineId).ToListAsync(ct2);
             var (owner, ownerClientId) = await OwnerRuleOfAsync(r, ct2);
+            var doc = await DocumentLinesAsync(r.AsnId, ct2);   // Lote 262
             var errors = new Dictionary<string, string[]>();
             var extras = new List<ReceiptLine>();
             for (var i = 0; i < requestLines.Count; i++)
@@ -1238,10 +1352,22 @@ public sealed class ReceiptService(
                 var key = $"lines[{i}]";
                 var built = await BuildLineAsync(r.WarehouseId, requestLines[i], key, owner, ownerClientId, false, errors, ct2);
                 if (built is null) continue;
+                // Lote 262: solo se suma a una línea del mismo lote y del mismo destino (o una de las dos sin destino); con otro lote u otro destino,
+                // un producto del documento nace como línea HERMANA de su línea del documento (antes: línea extra sin documento).
                 var match = lines.Concat(extras).Where(l => l.ProductId == built.ProductId
-                        && (built.LotId is null || l.LotId == built.LotId || (l.LotId is null && l.PostedQty == 0m)))
+                        && (built.LotId is null || l.LotId == built.LotId || (l.LotId is null && l.PostedQty == 0m))
+                        && (built.TargetBinId is null || l.TargetBinId is null || l.TargetBinId == built.TargetBinId))
                     .OrderBy(l => built.LotId is not null && l.LotId == built.LotId ? 0 : 1).ThenBy(l => l.AsnLineId is null ? 1 : 0).FirstOrDefault();
-                if (match is null) { extras.Add(built); continue; }
+                if (match is null)
+                {
+                    if (DocumentLineFor(built.ProductId, doc, lines.Concat(extras)) is int docLine)
+                    {
+                        built.AsnLineId = docLine;
+                        built.ExpectedQty = 0m;   // RebalanceDocumentLinesAsync le da su parte
+                    }
+                    extras.Add(built);
+                    continue;
+                }
                 match.ReceivedQty += built.ReceivedQty;
                 if (built.LotId is not null && match.LotId is null) match.LotId = built.LotId;
                 match.StagingBinId = built.StagingBinId ?? match.StagingBinId;
@@ -1265,6 +1391,7 @@ public sealed class ReceiptService(
                 db.Set<ReceiptLine>().Add(x);
             }
             await SaveReceiptAsync(ct2);
+            await RebalanceDocumentLinesAsync(r.ReceiptHeaderId, ct2);   // Lote 262
             await SyncOpenStatusAsync(r, ct2);
             await SaveReceiptAsync(ct2);
         }, ct);
@@ -1510,7 +1637,7 @@ public sealed class ReceiptService(
                 throw new ValidationException("purchaseOrderPublicId", ReceiptRules.OwnProductsOnly(p.Sku));
             int? lotId = null;
             if (!string.IsNullOrWhiteSpace(al.LotNumber) && tracking.GetValueOrDefault(p.TrackingTypeLookupId) == TrackingTypes.Lot)
-                lotId = await ReceivingSupport.EnsureLotAsync(db, p.ProductId, al.LotNumber.Trim(), null, al.ExpiryDate, ct);
+                lotId = (await ReceivingSupport.EnsureReceiptLotAsync(db, p.ProductId, al.LotNumber.Trim(), null, al.ExpiryDate, ct)).LotId;   // Lote 262: completa el vencimiento que le faltaba al lote
             result.Add(new ReceiptLine
             {
                 AsnLineId = al.AsnLineId, ProductId = al.ProductId, LotId = lotId,
@@ -1525,8 +1652,9 @@ public sealed class ReceiptService(
     /// como en la captura por pasos. Cada línea de la solicitud se valida igual que una línea extra (producto activo, dueño
     /// según el aviso, cantidad, lote y series; mismos mensajes con la clave lines[i]) y se aplica sobre la línea del aviso
     /// del mismo producto: primero la del mismo lote, si no la primera libre sin lote (o cualquiera libre del producto si la
-    /// solicitud no trae lote). Si ya no queda línea libre del producto, se suma a la ya aplicada del mismo producto (y lote);
-    /// si el producto no está en el aviso, entra como línea extra (no cuenta contra la PO). Las líneas del aviso que la
+    /// solicitud no trae lote). Si ya no queda línea libre del producto, se suma a la ya aplicada del mismo producto (y lote, y
+    /// destino); Lote 262: con otro lote u otro destino nace una línea HERMANA de esa línea del documento (mismo AsnLineId, cuenta
+    /// contra la PO); si el producto no está en el aviso, entra como línea extra (no cuenta contra la PO). Las líneas del aviso que la
     /// solicitud no menciona quedan recibidas en 0 (faltante visible al confirmar). Máximo 200 líneas en total.
     /// </summary>
     private async Task ApplyRequestLinesToAsnAsync(int warehouseId, Asn asn, List<ReceiptLine> lines, IReadOnlyList<ReceiptLineRequest> requestLines,
@@ -1536,7 +1664,10 @@ public sealed class ReceiptService(
         var owner = asn.PurchaseOrderId is not null ? OwnerRule.OwnOnly : asn.ClientId is not null ? OwnerRule.Client : OwnerRule.Any;
         var fromAsn = lines.ToList();
         foreach (var l in fromAsn) l.ReceivedQty = 0m;
+        // Lote 262: las líneas del documento (para unir como hermana un producto que ya está en él con otro lote u otro destino).
+        var doc = fromAsn.Where(l => l.AsnLineId != null).Select(l => new DocLine(l.AsnLineId!.Value, l.ProductId, l.ExpectedQty ?? 0m)).ToList();
         var applied = new HashSet<ReceiptLine>();
+        var siblings = new List<ReceiptLine>();
         var extras = new List<ReceiptLine>();
         var errors = new Dictionary<string, string[]>();
         for (var i = 0; i < requestLines.Count; i++)
@@ -1561,15 +1692,22 @@ public sealed class ReceiptService(
                 continue;
             }
 
-            var same = fromAsn.FirstOrDefault(c => applied.Contains(c) && c.ProductId == built.ProductId && (built.LotId is null || c.LotId == built.LotId));
-            if (same is null) { extras.Add(built); continue; }
-            // Lote 16 (H11): la línea del documento entra a UNA sola posición; el mismo producto con otro destino → 400.
-            if (built.TargetBinId is int bt && same.TargetBinId is int st && bt != st)
+            // Lote 262: se suma a la ya aplicada del mismo producto solo si es el mismo lote y el mismo destino (o uno de los dos sin destino);
+            // con otro lote u otro destino nace una línea HERMANA de la línea del documento (se retiró H11). Si el producto no está en el
+            // documento, línea extra como siempre.
+            var same = fromAsn.Concat(siblings).FirstOrDefault(c => applied.Contains(c) && c.ProductId == built.ProductId
+                && (built.LotId is null || c.LotId == built.LotId)
+                && (built.TargetBinId is null || c.TargetBinId is null || c.TargetBinId == built.TargetBinId));
+            if (same is null)
             {
-                var sku = await db.Set<Product>().AsNoTracking().Where(p => p.ProductId == built.ProductId).Select(p => p.Sku).FirstAsync(ct);
-                var binCode = await db.Set<WarehouseBin>().AsNoTracking().Where(b => b.WarehouseBinId == st && b.WarehouseId == warehouseId)
-                    .Select(b => b.Code).FirstOrDefaultAsync(ct) ?? st.ToString(System.Globalization.CultureInfo.InvariantCulture);
-                errors[key + ".targetBinCode"] = new[] { ReceivingModeRules.SameProductOtherTarget(sku, binCode) };
+                if (DocumentLineFor(built.ProductId, doc, fromAsn.Concat(siblings)) is int docLine)
+                {
+                    built.AsnLineId = docLine;
+                    built.ExpectedQty = 0m;   // RebalanceDocumentLinesAsync le da su parte de lo esperado
+                    siblings.Add(built);
+                    applied.Add(built);
+                }
+                else extras.Add(built);
                 continue;
             }
             same.TargetBinId ??= built.TargetBinId;
@@ -1588,7 +1726,8 @@ public sealed class ReceiptService(
             }
         }
         if (errors.Count > 0) throw new ValidationException(errors);
-        if (lines.Count + extras.Count > ReceiptRules.MaxLines) throw new ValidationException("lines", ReceiptRules.TooManyLines);
+        if (lines.Count + siblings.Count + extras.Count > ReceiptRules.MaxLines) throw new ValidationException("lines", ReceiptRules.TooManyLines);
+        lines.AddRange(siblings);
         lines.AddRange(extras);
     }
 
@@ -1598,7 +1737,7 @@ public sealed class ReceiptService(
     /// SERIAL); con documento, traerla → 400 '{key}.expectedQty' (lo esperado viene del aviso o de la orden de compra).
     /// </summary>
     private async Task<ReceiptLine?> BuildLineAsync(int warehouseId, ReceiptLineRequest l, string key, OwnerRule owner, int? ownerClientId,
-        bool allowExpected, Dictionary<string, string[]> errors, CancellationToken ct)
+        bool allowExpected, Dictionary<string, string[]> errors, CancellationToken ct, bool isReturn = false)
     {
         if (l.ExpectedQty is not null && !allowExpected) { errors[key + ".expectedQty"] = new[] { ReceiptRules.ExpectedOnlyWithoutDocument }; return null; }
         if (l.ProductPublicId is not Guid pid) { errors[key + ".productPublicId"] = new[] { "Indique el producto." }; return null; }
@@ -1625,9 +1764,8 @@ public sealed class ReceiptService(
         if (l.Lot is not null)
         {
             if (trackingCode != TrackingTypes.Lot && trackingCode != TrackingTypes.Serial) { errors[key + ".lot"] = new[] { ReceiptRules.LotNotAllowed(product.Sku) }; return null; }
-            var (n, le) = ReceiptRules.NormalizeLot(l.Lot.Number, l.Lot.ManufactureDate, l.Lot.ExpiryDate);
-            if (le is not null) { errors[key + ".lot"] = new[] { le }; return null; }
-            lotId = await ReceivingSupport.EnsureLotAsync(db, product.ProductId, n!, l.Lot.ManufactureDate, l.Lot.ExpiryDate, ct);
+            lotId = await CaptureLotAsync(product, trackingCode, l.Lot, isReturn, key + ".lot", errors, ct);
+            if (lotId is null) return null;
         }
         var te = ReceiptRules.ValidateCapture(trackingCode, product.Sku, qty!.Value, lotId is not null, serials.Count);
         if (te is not null) { errors[key] = new[] { te }; return null; }
@@ -1650,6 +1788,99 @@ public sealed class ReceiptService(
         };
         ApplyDamage(line, damage);
         return line;
+    }
+
+    /// <summary>
+    /// Lote 262 — lote capturado en el recibo: número normalizado (400 en <paramref name="key"/>), EnsureLot que completa el vencimiento de un
+    /// lote existente que no lo tenía (otra fecha → 409) y, en un producto por lote, el vencimiento obligatorio: sin él → 400
+    /// LotExpiryRequired en <paramref name="key"/>. En una devolución solo se exige si el lote nace aquí (decisión 2). Devuelve el id o null
+    /// (con el error en <paramref name="errors"/>).
+    /// </summary>
+    private async Task<int?> CaptureLotAsync(Product product, string trackingCode, LotInput input, bool isReturn, string key,
+        Dictionary<string, string[]> errors, CancellationToken ct)
+    {
+        var (n, le) = ReceiptRules.NormalizeLot(input.Number, input.ManufactureDate, input.ExpiryDate);
+        if (le is not null) { errors[key] = new[] { le }; return null; }
+        var lot = await ReceivingSupport.EnsureReceiptLotAsync(db, product.ProductId, n!, input.ManufactureDate, input.ExpiryDate, ct);
+        var required = ReceiptRules.ExpiryRequired(trackingCode, isReturn, lot.Created);
+        var ce = ReceiptRules.ValidateCapture(trackingCode, product.Sku, 0m, true, 0, lotHasExpiry: !required || lot.ExpiryDate is not null);
+        if (ce is not null) { errors[key] = new[] { ce }; return null; }
+        return lot.LotId;
+    }
+
+    // ---------------------------------------------------------------- Lote 262: líneas hermanas (recibo repartido)
+
+    /// <summary>Línea del documento (aviso u orden de compra) con su producto y lo esperado.</summary>
+    private sealed record DocLine(int AsnLineId, int ProductId, decimal Expected);
+
+    private async Task<List<DocLine>> DocumentLinesAsync(int? asnId, CancellationToken ct)
+        => asnId is not int a
+            ? new List<DocLine>()
+            : (await db.Set<AsnLine>().AsNoTracking().Where(al => al.AsnId == a).OrderBy(al => al.AsnLineId)
+                .Select(al => new { al.AsnLineId, al.ProductId, al.ExpectedQty }).ToListAsync(ct))
+                .Select(x => new DocLine(x.AsnLineId, x.ProductId, x.ExpectedQty)).ToList();
+
+    /// <summary>
+    /// Lote 262 — la línea del documento a la que se une como HERMANA un producto que ya está en el documento (con otro lote u otro destino): la
+    /// del mismo producto con más pendiente (lo esperado menos lo recibido por sus hermanas); empate → la primera. null = el producto no está
+    /// en el documento (entra como línea extra, como siempre).
+    /// </summary>
+    private static int? DocumentLineFor(int productId, IReadOnlyList<DocLine> doc, IEnumerable<ReceiptLine> lines)
+    {
+        var candidates = doc.Where(d => d.ProductId == productId).ToList();
+        if (candidates.Count == 0) return null;
+        var received = lines.Where(l => l.AsnLineId != null).GroupBy(l => l.AsnLineId!.Value).ToDictionary(g => g.Key, g => g.Sum(l => l.ReceivedQty));
+        return candidates.OrderByDescending(d => d.Expected - received.GetValueOrDefault(d.AsnLineId)).ThenBy(d => d.AsnLineId).First().AsnLineId;
+    }
+
+    /// <summary>
+    /// Lote 262 — reparte lo esperado de cada línea del documento entre sus hermanas del recibo (ReceiptSplitRules.DistributeExpected, en orden
+    /// de línea): la suma siempre es lo esperado del documento, así la varianza, el estatus y la orden de compra cuentan el total. Se llama con
+    /// las líneas YA guardadas (antes de sincronizar el estatus) y guarda si cambió algo. Las líneas sin documento no se tocan.
+    /// </summary>
+    private async Task RebalanceDocumentLinesAsync(int receiptHeaderId, CancellationToken ct)
+    {
+        var lines = await db.Set<ReceiptLine>().Where(l => l.ReceiptHeaderId == receiptHeaderId && l.AsnLineId != null)
+            .OrderBy(l => l.ReceiptLineId).ToListAsync(ct);
+        if (lines.Count == 0) return;
+        var ids = lines.Select(l => l.AsnLineId!.Value).Distinct().ToList();
+        var expected = await db.Set<AsnLine>().AsNoTracking().Where(al => ids.Contains(al.AsnLineId))
+            .Select(al => new { al.AsnLineId, al.ExpectedQty }).ToDictionaryAsync(x => x.AsnLineId, x => x.ExpectedQty, ct);
+        var changed = false;
+        foreach (var g in lines.GroupBy(l => l.AsnLineId!.Value))
+        {
+            if (!expected.TryGetValue(g.Key, out var e)) continue;
+            var group = g.OrderBy(l => l.ReceiptLineId).ToList();
+            var shares = ReceiptSplitRules.DistributeExpected(e, group.Select(l => (l.ReceivedQty, l.PostedQty)).ToList());
+            for (var i = 0; i < group.Count; i++)
+            {
+                if (group[i].ExpectedQty == shares[i]) continue;
+                group[i].ExpectedQty = shares[i];
+                changed = true;
+            }
+        }
+        if (changed) await SaveReceiptAsync(ct);
+    }
+
+    /// <summary>
+    /// Lote 262 — ¿el lote de la línea cumple el vencimiento al confirmar? Sí si no tiene lote, si es una devolución (allí se exigió solo al
+    /// nacer el lote, decisión 2), si la línea no tiene nada nuevo que asentar (lo de tandas anteriores ya entró) o si el lote tiene vencimiento.
+    /// </summary>
+    private static (bool HasExpiry, string? LotNumber) LotExpiryOf(ReceiptLine l, IReadOnlyDictionary<int, (string LotNumber, DateOnly? ExpiryDate)> lots, string typeCode)
+    {
+        if (l.LotId is not int id || !lots.TryGetValue(id, out var lot)) return (true, null);
+        var exempt = typeCode == ReceiptTypes.Return || l.ReceivedQty - l.PostedQty <= 0m;
+        return (exempt || lot.ExpiryDate is not null, lot.LotNumber);
+    }
+
+    /// <summary>Lote 262: lote y vencimiento por id (para exigir el vencimiento al confirmar).</summary>
+    private async Task<Dictionary<int, (string LotNumber, DateOnly? ExpiryDate)>> LotInfoAsync(IEnumerable<int?> lotIds, CancellationToken ct)
+    {
+        var ids = lotIds.Where(x => x != null).Select(x => x!.Value).Distinct().ToList();
+        if (ids.Count == 0) return new Dictionary<int, (string, DateOnly?)>();
+        return (await db.Set<InventoryLot>().AsNoTracking().Where(x => ids.Contains(x.LotId))
+                .Select(x => new { x.LotId, x.LotNumber, x.ExpiryDate }).ToListAsync(ct))
+            .ToDictionary(x => x.LotId, x => (x.LotNumber, x.ExpiryDate));
     }
 
     // ---------------------------------------------------------------- daño declarado en la línea (2026-10-08)
@@ -2017,6 +2248,14 @@ public sealed class ReceiptService(
                       select new { al.AsnLineId, al.AsnId, pl.UnitCost }).ToListAsync(ct))
                 .ToDictionary(x => x.AsnLineId, x => (x.AsnId, x.UnitCost));
         var crossDock = await CrossDockByLineAsync(lineIds, ct);
+        // Lote 262: lo esperado de la línea del documento (solo del aviso de su recibo) y cuántas hermanas la comparten en cada recibo.
+        var docExpected = asnIds.Count == 0 || asnLineIds.Count == 0
+            ? new Dictionary<int, (int AsnId, decimal Expected)>()
+            : (await db.Set<AsnLine>().AsNoTracking().Where(al => asnIds.Contains(al.AsnId) && asnLineIds.Contains(al.AsnLineId))
+                .Select(al => new { al.AsnLineId, al.AsnId, al.ExpectedQty }).ToListAsync(ct))
+                .ToDictionary(x => x.AsnLineId, x => (AsnId: x.AsnId, Expected: x.ExpectedQty));
+        var splitCounts = lines.Where(x => x.Line.AsnLineId != null).GroupBy(x => (x.Line.ReceiptHeaderId, AsnLine: x.Line.AsnLineId!.Value))
+            .ToDictionary(g => g.Key, g => g.Count());
 
         var receipts = rows.ToDictionary(r => r.ReceiptHeaderId);
         foreach (var x in lines)
@@ -2050,7 +2289,9 @@ public sealed class ReceiptService(
                 l.DamageBinId is int db0 && bins.TryGetValue(db0, out var dbin) && dbin.WarehouseId == r.WarehouseId ? dbin.Code : null, l.DamageDiscard,
                 l.DamageReportId, l.DamageReportId is int dr ? DamageRules.Code(dr) : null,
                 l.DamageFinalDestinationLookupId is int fd ? (await lookups.GetAsync(fd, ct))?.InternalCode : null,
-                l.CostSource, l.PostedQty);
+                l.CostSource, l.PostedQty,
+                l.AsnLineId is int dal && docExpected.TryGetValue(dal, out var de) && de.AsnId == r.AsnId ? de.Expected : null,
+                l.AsnLineId is int sal ? splitCounts.GetValueOrDefault((l.ReceiptHeaderId, sal), 1) : 1);
             if (!byReceipt.TryGetValue(l.ReceiptHeaderId, out var list)) byReceipt[l.ReceiptHeaderId] = list = new List<ReceiptLineDto>();
             list.Add(dto);
         }

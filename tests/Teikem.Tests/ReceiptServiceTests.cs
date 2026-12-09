@@ -181,7 +181,7 @@ public sealed class ReceiptServiceTests
         f.Db.ChangeTracker.Clear();
         var asns = f.Get<AsnService>();
         var asn = await asns.CreateAsync(new AsnCreateRequest(null, f.ClientPublicId,
-            Lines: new[] { new AsnLineRequest(lotPublicId, 5m, "L-1"), new AsnLineRequest(serialPublicId, 3m) }), default);
+            Lines: new[] { new AsnLineRequest(lotPublicId, 5m, "L-1", ExpiryDate: new DateOnly(2027, 6, 30)), new AsnLineRequest(serialPublicId, 3m) }), default);   // Lote 262: lote con vencimiento
         var receipts = f.Get<ReceiptService>();
 
         // Serie repetida entre lecturas del mismo producto → lines[2].serialNumbers; no queda recibo ni asiento.
@@ -455,9 +455,12 @@ public sealed class ReceiptServiceTests
             receipts.AddLineAsync(created.Header.PublicId, new ReceiptLineRequest(f.ProductNonePublicId, 1m), default));
         Assert.Contains(ReceiptRules.OwnerMismatch("PN"), owner.Errors!.Values.SelectMany(v => v));
 
+        // Lote 262: el mismo producto del aviso agregado otra vez entra como línea HERMANA (misma línea del aviso, esperado 0 porque la primera ya
+        // cubre los 6): el asiento es el mismo de antes, RECEIPT 6 + ajuste de entrada 2.
         var withExtra = await receipts.AddLineAsync(created.Header.PublicId, new ReceiptLineRequest(f.ProductClientPublicId, 2m), default);
-        var extra = Assert.Single(withExtra.Lines, l => l.AsnLineId is null);
-        Assert.Null(extra.ExpectedQty);
+        var extra = Assert.Single(withExtra.Lines, l => l.Id != created.Lines[0].Id);
+        Assert.Equal((created.Lines[0].AsnLineId, (decimal?)0m, 2, (decimal?)6m), (extra.AsnLineId, extra.ExpectedQty, extra.SplitCount, extra.DocumentExpectedQty));
+        Assert.Equal(ReceiptStatuses.Discrepancy, withExtra.Header.StatusCode);
         var confirmed = await receipts.ConfirmAsync(created.Header.PublicId, null, default);
 
         var txns = await f.Db.Set<InventoryTransaction>().AsNoTracking().OrderBy(t => t.InventoryTransactionId).ToListAsync();
@@ -485,11 +488,16 @@ public sealed class ReceiptServiceTests
             receipts.AddLineAsync(created.Header.PublicId, new ReceiptLineRequest(f.ProductClientPublicId, 1m), default));
         Assert.Contains(ReceiptRules.OwnProductsOnly("PC"), clientProduct.Errors!.Values.SelectMany(v => v));
 
+        // Lote 262: el producto de la orden agregado otra vez es una línea HERMANA; se quita porque queda la otra de la misma línea del documento.
         var withExtra = await receipts.AddLineAsync(created.Header.PublicId, new ReceiptLineRequest(f.ProductNonePublicId, 1m), default);
         Assert.Equal(2, withExtra.Lines.Count);
-        var extra = withExtra.Lines.Single(l => l.AsnLineId is null);
+        var extra = withExtra.Lines.Single(l => l.Id != created.Lines[0].Id);
+        Assert.Equal(created.Lines[0].AsnLineId, extra.AsnLineId);
         var after = await receipts.RemoveLineAsync(created.Header.PublicId, extra.Id, default);
         Assert.Equal(created.Lines[0].Id, Assert.Single(after.Lines).Id);
+        Assert.Equal(10m, after.Lines[0].ExpectedQty);
+        // la única línea de la línea del documento sigue sin quitarse
+        Assert.Equal(ReceiptRules.AsnLineNotRemovable, (await Assert.ThrowsAsync<ConflictException>(() => receipts.RemoveLineAsync(created.Header.PublicId, created.Lines[0].Id, default))).Message);
     }
 
     [Fact]

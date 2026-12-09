@@ -175,6 +175,8 @@ public sealed class AsnService(TeikemDbContext db, ITenantContext tenant, Status
                 if (code != TrackingTypes.Lot) { errors[key + ".lotNumber"] = new[] { ReceiptRules.LotNotAllowed(product.Sku) }; continue; }
                 var (n, lotError) = ReceiptRules.NormalizeLot(l.LotNumber, null, null);
                 if (lotError is not null) { errors[key + ".lotNumber"] = new[] { lotError }; continue; }
+                // Lote 262: el lote sigue siendo opcional en el aviso, pero si viene trae su vencimiento.
+                if (l.ExpiryDate is null) { errors[key + ".expiryDate"] = new[] { ReceiptRules.AsnLotExpiryRequired }; continue; }
                 lotNumber = n;
             }
             else if (l.ExpiryDate is not null) { errors[key + ".expiryDate"] = new[] { ReceiptRules.AsnExpiryNeedsLot }; continue; }
@@ -567,4 +569,12 @@ internal static class ReceivingSupport
     /// </summary>
     public static Task<int> EnsureLotAsync(TeikemDbContext db, int productId, string lotNumber, DateOnly? manufactureDate, DateOnly? expiryDate, CancellationToken ct)
         => db.EnsureLotAsync(productId, lotNumber, manufactureDate, expiryDate, ct);
+
+    /// <summary>
+    /// Lote 262 — EnsureLot del RECIBO: completa el vencimiento de un lote existente que no lo tenía (fillMissingExpiry; otra fecha distinta
+    /// sigue en 409) y dice si el lote nació aquí y con qué vencimiento quedó (para exigirlo en productos por lote).
+    /// </summary>
+    public static Task<InventoryQueries.EnsuredLot> EnsureReceiptLotAsync(TeikemDbContext db, int productId, string lotNumber, DateOnly? manufactureDate, DateOnly? expiryDate,
+        CancellationToken ct)
+        => db.EnsureLotDetailedAsync(productId, lotNumber, manufactureDate, expiryDate, ct, fillMissingExpiry: true);
 }

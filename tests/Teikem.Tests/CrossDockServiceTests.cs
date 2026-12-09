@@ -163,7 +163,7 @@ public sealed class CrossDockServiceTests
         var receipt = await receipts.CreateAsync(new ReceiptCreateRequest(WarehousePublicId: x.W.PublicId, Type: ReceiptTypes.Blind,
             StagingBinId: x.Staging.WarehouseBinId, Lines: new[]
             {
-                new ReceiptLineRequest(pl.PublicId, 3m, Lot: new LotInput("L-1")),
+                new ReceiptLineRequest(pl.PublicId, 3m, Lot: new LotInput("L-1", ExpiryDate: new DateOnly(2027, 6, 30))),
                 new ReceiptLineRequest(ps.PublicId, 2m, SerialNumbers: new[] { "S1", "S2" }),
             }), default);
         var lotLine = receipt.Lines.Single(l => l.ProductPublicId == pl.PublicId);

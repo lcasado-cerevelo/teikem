@@ -3748,9 +3748,8 @@ El id de la posición no existe, es de otro almacén o es de otra compañía. La
 Vuelva a elegirla de la lista.
 
 **¿Qué significa "Ya se capturó {sku} con destino {bin}; en un recibo con aviso u orden de compra cada línea entra a una sola posición."? (400)**
-En un recibo **con aviso de llegada o con orden de compra**, cada línea del documento entra a **una sola** posición. El mismo producto llegó con dos posiciones distintas (por ejemplo, desde la app).
-Deje todo el producto en una posición (y transfiera después la parte que deba ir a otra) o, si la mercancía se recibe en dos posiciones, use un recibo **ciego** o de devolución, donde sí se pueden poner dos
-líneas del mismo producto. La app lo avisa **antes** de enviar (ver más abajo). El error viene en `errors["lines[i].targetBinCode"]`.
+**Desde el Lote 262 ya no sale** (se retiró la regla H11): con aviso de llegada u orden de compra, el mismo producto con dos posiciones distintas (o dos lotes) entra como dos líneas **hermanas**
+de la misma línea del documento y lo esperado se reparte entre ellas ([capítulo 71](71-recibo-lotes-y-reparto.md)). Si todavía lo ve, la app o el servidor son anteriores al Lote 262: actualícelos juntos.
 
 **¿Qué significa "La posición destino {code} está desactivada." o "La zona de la posición destino {code} está inactiva."? (422)**
 La posición (o su zona) se dio de baja después de elegirla, o se intentó elegir una desactivada. Reactívela en Almacenes → Posiciones o elija otra. Se revisa al guardar la línea y otra vez **al confirmar**: un
@@ -3812,7 +3811,7 @@ la tiene, sincronice con señal ("Sincronizar ahora") y escanee de nuevo.
 El aparato no ha descargado las posiciones del almacén por defecto (la primera vez bajan todas, en Advance Depot unas 3.886). Con señal, pulse "Sincronizar ahora" y vuelva a escanear.
 
 **En la app: "No se puede enviar así" / "Ya se capturó {sku} con destino {bin}; en un recibo con aviso u orden de compra cada línea entra a una sola posición."**
-Es el mismo caso del 400 de arriba, detectado **antes de enviar**. Ver "¿Por qué la pistola no me deja enviar?".
+Es el mismo caso del 400 de arriba, detectado **antes de enviar** por una app anterior al Lote 262. Con la app actualizada ya no sale: el mismo producto puede quedar en dos posiciones o dos lotes ([capítulo 71](71-recibo-lotes-y-reparto.md)).
 
 ### Preguntas frecuentes
 
@@ -5455,7 +5454,7 @@ Escanee una tercera posición: recibe los 5 (con la alerta fija). Si confirmó s
 (o toque Cancelar para descartarlos de este recibo; las 2 líneas ya agregadas se quedan).
 
 **Repartir en un recibo con aviso me muestra el conflicto de posición.**
-Con aviso u orden de compra cada línea entra a una sola posición (`Ya se capturó {sku} con destino {bin}; en un recibo con aviso u orden de compra cada línea entra a una sola posición.`). Para repartir un producto en varias posiciones use un recibo ciego o de devolución.
+Era la regla H11, que se retiró en el Lote 262: con la app y el servidor actualizados, repartir en un recibo con aviso u orden de compra crea líneas hermanas de la misma línea del documento y ya no hay conflicto ([capítulo 71](71-recibo-lotes-y-reparto.md)).
 
 **En Despacho pedí 50 y me sale "20 de P-01 y 30 de R-02". ¿Puedo cambiar de dónde saco?**
 Sí: toque **Cambiar** en el renglón y escanee la posición de donde sacará. Se acepta si tiene existencia de ese producto; si no, dice
@@ -15050,3 +15049,50 @@ Que la red preferida esté encendida en el servidor (si está apagada, la polít
 **Desde la red preferida envié un pedido solo con la contraseña y ahora la huella o una acción sensible me piden la contraseña y el código. ¿Es normal?**
 <!-- kemi:staff -->
 Sí. El envío desde la red preferida no lleva código MFA, así que no cuenta como verificación reciente: la huella del teléfono y las acciones sensibles (permisos, roles, módulos…) siguen pidiendo una verificación completa.
+
+## Lote 262 — Recibo: lotes con vencimiento obligatorio y recibo repartido
+Capítulo [71 — Recibo: lotes con vencimiento obligatorio y recibo repartido](71-recibo-lotes-y-reparto.md): un producto por lote ya no se recibe sin lote ni vencimiento, y el mismo producto de una orden de compra o de un aviso se puede recibir en varias posiciones y varios lotes (líneas hermanas). Solo del personal.
+
+**¿Qué significa «El producto {sku} se controla por lote: indique la fecha de vencimiento del lote.» (400)?**
+<!-- kemi:staff -->
+Capturó un lote de un producto por lote sin su vencimiento, o el lote ya existía sin fecha y no la escribió. Escriba la fecha de vencimiento del empaque junto con el número de lote. Si el lote ya existía sin fecha, queda completado con la que escriba. El error viene en la clave del lote (`lot`, `line.lot`, `lines[i].lot` o `parts[i].lot`). En una devolución solo se pide si el lote es nuevo.
+
+**¿Qué significa «El lote {lote} de {sku} no tiene fecha de vencimiento; indíquela para poder recibirlo.» (400) al confirmar?**
+<!-- kemi:staff -->
+Una línea del recibo tiene un lote viejo (de antes del Lote 262, o de un aviso viejo) sin vencimiento. Abra la línea, vuelva a escribir **el mismo** número de lote con su fecha de vencimiento y confirme de nuevo: el lote queda completado. Se puede aunque la línea ya tenga tandas confirmadas (no cuenta como cambiar el lote). Sale igual al confirmar una tanda.
+
+**¿Qué significa «Indique el vencimiento del lote.» (400) al guardar un aviso de llegada?**
+<!-- kemi:staff -->
+La línea del aviso trae número de lote pero no su vencimiento (`errors["lines[i].expiryDate"]`). El lote en el aviso es opcional: quite el lote, o escriba también la fecha de vencimiento. Vale igual para los avisos que el cliente da de alta en el portal.
+
+**Escribí la fecha y me sale «El lote {lote} ya existe con otras fechas; corrija las fechas o use otro número de lote.» (409). ¿Por qué?**
+<!-- kemi:staff -->
+Ese lote ya tiene un vencimiento y la fecha que escribió es distinta. Solo se completa una fecha que **falta**; una que ya está no se cambia desde el recibo. Revise la etiqueta (quizá es otro lote) o escriba la fecha que ya tiene (o no escriba ninguna: con el número basta).
+
+**¿Qué significa «Indique al menos dos partes para repartir la línea.» o «Una línea se reparte en como máximo 20 partes.» (400)?**
+<!-- kemi:staff -->
+Repartir una línea pide entre 2 y 20 partes (`errors.parts`). Con una sola parte no hay nada que repartir: cambie la cantidad, el lote o la posición en la línea misma. Si necesita más de 20 posiciones, reparta en dos veces (reparta una de las partes otra vez).
+
+**¿Qué significa «El producto {sku} se controla por serie: sus series se capturan en una sola línea.» (400)?**
+<!-- kemi:staff -->
+Los productos por serie no se reparten: sus números de serie van todos en la misma línea. Si las piezas se guardan en posiciones distintas, acomódelas después con la tarea de acomodo (que sí permite repartir) o con una transferencia.
+
+**Quise repartir una línea y salió «La línea tiene asignaciones de cruce de plataforma; cancélelas antes de eliminarla.» (409). ¿Qué hago?**
+<!-- kemi:staff -->
+La línea tiene mercancía apartada para cruce de plataforma y por eso no se reparte. Cancele la asignación en Cruce de plataforma, reparta la línea y vuelva a asignar, o deje la línea como está.
+
+**Repartí una línea con tandas y salió «La línea ya tiene unidades confirmadas en tandas: no se puede cambiar su producto ni su lote, ni quitarla del recibo.» (409).**
+<!-- kemi:staff -->
+Lo que ya entró en tandas se queda en la línea: la **primera parte** del reparto debe conservar el lote de la línea y no puede ser menor que lo ya confirmado. Ponga en la primera parte al menos lo confirmado con el mismo lote y el resto en las demás partes.
+
+**Recibí una orden de compra de 100 en dos lotes (60 y 40) y quedó «Recibido» sin diferencia. ¿Está bien?**
+<!-- kemi:staff -->
+Sí. Desde el Lote 262 las dos líneas son hermanas de la misma línea de la orden: lo esperado (100) se reparte 60 y 40 y la orden recibe 100. Antes, la segunda entraba como línea extra y marcaba una diferencia que no existía.
+
+**Agregué una línea con un producto que ya venía en la orden y ahora aparece como parte de esa línea. ¿Por qué?**
+<!-- kemi:staff -->
+Porque desde el Lote 262 un producto que está en el documento entra como hermana de su línea (cuenta contra la orden de compra). Si fue un error, quítela: una hermana sí se quita, y lo esperado vuelve a la otra. Solo la **única** línea de una línea del documento sigue sin quitarse («Las líneas del aviso de llegada no se eliminan; capture 0 como recibido.», 409).
+
+**La pantalla me avisa que el lote vence pronto o ya venció. ¿Puedo recibir?**
+<!-- kemi:staff -->
+Sí: un vencimiento ya pasado o a 30 días o menos solo se **avisa**, no bloquea. Revise que la fecha esté bien escrita y, si la mercancía de verdad vence, apártela según el procedimiento de la compañía (por ejemplo, a cuarentena).

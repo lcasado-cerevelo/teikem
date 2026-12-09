@@ -132,7 +132,18 @@ public sealed class ReceiptsController(ReceiptService receipts, ReceiptGroupServ
     public Task<ReceiptDetailDto> AddLine(Guid publicId, [FromBody] ReceiptLineRequest req, CancellationToken ct)
         => receipts.AddLineAsync(publicId, req, ct);
 
-    /// <summary>Quita una línea extra (solo abiertos). Las líneas del aviso no se quitan (409); con cruce de muelle asignado → 409.</summary>
+    /// <summary>
+    /// Lote 262 — reparte una línea del recibo abierto en 2..20 partes (cantidad, lote con vencimiento, posición destino y de recepción; lo que una
+    /// parte no indica lo toma de la línea). La parte 0 reescribe la línea; las demás nacen como líneas hermanas de la misma línea del documento y lo
+    /// esperado se reparte entre ellas. Serie → 400; cruce de muelle → 409; con tandas, la parte 0 conserva lote y lo asentado (409); confirmado →
+    /// 422; rowVersion distinto → 409; más de 200 líneas → 400.
+    /// </summary>
+    [HttpPost("{publicId:guid}/lines/{lineId:int}/split"), RequirePermission(PermissionCatalog.WarehouseReceive)]
+    public Task<ReceiptDetailDto> SplitLine(Guid publicId, int lineId, [FromBody] ReceiptLineSplitRequest req, CancellationToken ct)
+        => receipts.SplitLineAsync(publicId, lineId, req, ct);
+
+    /// <summary>Quita una línea extra (solo abiertos). Las líneas del aviso no se quitan (409); con cruce de muelle asignado → 409. Lote 262: una
+    /// línea hermana sí se quita mientras quede otra de la misma línea del documento.</summary>
     [HttpDelete("{publicId:guid}/lines/{lineId:int}"), RequirePermission(PermissionCatalog.WarehouseReceive)]
     public Task<ReceiptDetailDto> RemoveLine(Guid publicId, int lineId, CancellationToken ct)
         => receipts.RemoveLineAsync(publicId, lineId, ct);

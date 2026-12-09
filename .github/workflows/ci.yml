@@ -86,6 +86,8 @@ jobs:
           scripts/smoke-forma-de-pago.sh http://localhost:5000
           # Lote 261: confirmación del envío del pedido (ajuste salesSubmitReauthMode con su 400, submit-auth en cada modo y 403 sin sales.create, SESSION 400 en ALWAYS y TRUSTED_NETWORK, WINDOW con 403 aal2_required, contraseña equivocada 400, PASSWORD y luego SESSION, bitácora REAUTH). Sin correo: nunca Brevo.
           scripts/smoke-confirmacion-pedido.sh http://localhost:5000
+          # Lote 262: recibo con lotes obligatorios y repartido (aviso con lote sin vencimiento 400, captura sin vencimiento 400, OC de 100 = 60 del lote A en P-01 + 40 del lote B en P-02 con POST …/split: 400 una parte, 409 rowVersion, quitar la hermana sí y la única 409; confirmado sin diferencia y OC RECEIVED; FEFO al recolectar; lote viejo sin vencimiento exigido, completado y 409 con otra fecha). Sin correo: nunca Brevo.
+          scripts/smoke-recibo-lotes.sh http://localhost:5000
           # scripts/smoke.sh retirado del CI (decidido por Luis, 2026-10-21): sigue el modelo viejo de estatus de órdenes (DRIVER → INBOUND, etc.); los humos de arriba cubren lo reciente.
       # Recorrido Playwright del frontend (Lote F1) contra el mismo API, que sigue arriba desde el paso anterior
       # (los procesos en segundo plano viven hasta el fin del job). Vite sirve la app en :5173 (CORS permitido en appsettings).

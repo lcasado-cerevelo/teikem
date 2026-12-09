@@ -249,7 +249,7 @@ How it is used:
 1. The purchase order or the arrival notice is scanned (it searches what is already synced locally), or "Blind
    receipt" is tapped to receive without a document.
 2. Each product is scanned (by barcode or SKU, from what is already synced); depending on how it is tracked
-   (`trackingTypeCode`) it asks for a quantity, or a lot (with optional expiration), or serial numbers one by one.
+   (`trackingTypeCode`) it asks for a quantity, or a lot with its expiration date (both mandatory since Batch 262; if the notice line already carries them, it proposes them), or serial numbers one by one.
 3. "Add" adds the line to what was captured. Each line has its **Remove** button: it asks for confirmation (`Remove this line?` / `{qty} {sku} will be removed from this receipt. The other lines do not change.`) and only with **Remove** in the notice is it deleted; **No** keeps it. Only lines of the receipt **in progress** are removed (before Confirm receipt); a receipt already confirmed and sent is not edited from the app: it is corrected on the web.
 4. "Confirm receipt" closes the receipt and returns to Home. In a **with putaway** warehouse the server creates the putaway tasks; in a **direct to bin** one
    each line stays in its destination bin and there are no tasks (see "Receive in a direct to bin warehouse", below).
@@ -314,9 +314,9 @@ How it is used (in a direct warehouse):
 5. **Back** returns to the quantity; **Cancel** discards the line being captured.
 6. **Confirm receipt** stays off while any line has no destination bin. Below the button it says: "Closes the receipt and leaves each line in its destination bin, with no putaway tasks."
 
-**Two destinations for the same product (H11).** In a receipt **with an arrival notice or a purchase order**, each line of the document goes into **a single** bin: the server would reject the whole receipt if the
-same product arrives with two different bins, and a rejected submission in the queue **can no longer be edited**. That is why the app **blocks it beforehand**: when scanning the second bin (the line is not added and the message appears) and again
-when tapping "Confirm receipt". To leave the same product in two bins, the receipt must be **blind** or a **return** (or the surplus part is transferred afterwards).
+**Two destinations or two lots for the same product (Batch 262; formerly H11).** In a receipt **with an arrival notice or a purchase order** the same product can now be left in **two bins** or received in **two lots**:
+the server creates a **sibling** line of the same document line and shares the expected quantity among them, so the receipt and the purchase order count the total with no false variance ([chapter 71](71-recibo-lotes-y-reparto.md)).
+The app no longer stops with “Can't send it like this”; the warehouse app is updated together with the Batch 262 server.
 
 Fields and validations (direct receipt):
 
@@ -329,7 +329,6 @@ Fields and validations (direct receipt):
 | The bin is a receiving or cross-dock one | `That bin is for receiving or cross-docking; scan where the goods are stored.` | Local |
 | The bin is inactive | `That bin is inactive; scan another one.` | Local |
 | The device has no bin of this warehouse saved | `This device doesn't have this warehouse's bins yet. Sync with a signal and try again.` | Local |
-| Same product with two destinations in a receipt with a notice or purchase order (title of the notice when confirming: `Can't send it like this`) | `{sku} was already captured with destination {bin}; on a receipt with an ASN or purchase order each line goes to a single bin.` | Local (repeats the server rule) |
 | Help below "Confirm receipt" | `Closes the receipt and leaves each line in its destination bin, with no putaway tasks.` | Local |
 | The server rejects the receipt when confirming (bin deactivated in the meantime, etc.) | The exact server message: [06 §4.1](06-inventario-y-almacen.md#41-receipt-direct-to-bin-batch-16) | API, via queue |
 

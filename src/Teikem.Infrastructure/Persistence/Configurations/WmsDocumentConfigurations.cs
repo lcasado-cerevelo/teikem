@@ -169,6 +169,9 @@ public sealed class ReceiptLineConfiguration : IEntityTypeConfiguration<ReceiptL
         b.Property(l => l.DamageReportedQty).HasColumnType("decimal(16,3)");   // Lote 187: daño ya reportado por tandas
 
         b.HasIndex(l => l.ReceiptHeaderId).HasDatabaseName("IX_ReceiptLine_Header");
+        // Lote 262: las líneas hermanas de una línea del documento y lo asentado por línea del aviso (logistica-db-update.sql).
+        b.HasIndex(l => l.AsnLineId).HasFilter("[AsnLineId] IS NOT NULL").IncludeProperties(l => new { l.ReceivedQty, l.PostedQty })
+            .HasDatabaseName("IX_ReceiptLine_AsnLine");
 
         b.HasOne<AsnLine>().WithMany().HasForeignKey(l => l.AsnLineId).OnDelete(DeleteBehavior.NoAction);
         b.HasOne<Product>().WithMany().HasForeignKey(l => l.ProductId).OnDelete(DeleteBehavior.NoAction);

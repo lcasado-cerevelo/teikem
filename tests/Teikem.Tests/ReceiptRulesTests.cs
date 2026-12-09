@@ -142,4 +142,57 @@ public sealed class ReceiptRulesTests
         Assert.False(ReceiptRules.LotDatesMatch(mfg, exp, null, exp.AddDays(1)));
         Assert.False(ReceiptRules.LotDatesMatch(null, null, mfg, null));   // no se sobrescriben fechas (D34)
     }
+    // ---------------------------------------------------------------- Lote 262: vencimiento obligatorio en productos por lote
+
+    [Fact]
+    public void Lot262_expiry_messages_are_exact()
+    {
+        Assert.Equal("El producto PL se controla por lote: indique la fecha de vencimiento del lote.", ReceiptRules.LotExpiryRequired("PL"));
+        Assert.Equal("El lote L-1 de PL no tiene fecha de vencimiento; indíquela para poder recibirlo.", ReceiptRules.LotWithoutExpiry("PL", "L-1"));
+        Assert.Equal("Indique el vencimiento del lote.", ReceiptRules.AsnLotExpiryRequired);
+        Assert.Equal(30, ReceiptRules.ExpiryWarningDays);
+    }
+
+    [Fact]
+    public void Lot262_capture_requires_the_expiry_of_a_lot_only_for_lot_products()
+    {
+        Assert.Equal(ReceiptRules.LotExpiryRequired("PL"), ReceiptRules.ValidateCapture(TrackingTypes.Lot, "PL", 1m, true, 0, lotHasExpiry: false));
+        Assert.Null(ReceiptRules.ValidateCapture(TrackingTypes.Lot, "PL", 1m, true, 0, lotHasExpiry: true));
+        Assert.Null(ReceiptRules.ValidateCapture(TrackingTypes.Lot, "PL", 1m, false, 0, lotHasExpiry: false));   // sin lote todavía: se exige al confirmar
+        Assert.Equal(ReceiptRules.SerialsNotAllowed("PL"), ReceiptRules.ValidateCapture(TrackingTypes.Lot, "PL", 1m, true, 1, lotHasExpiry: false));
+        Assert.Null(ReceiptRules.ValidateCapture(TrackingTypes.Serial, "PS", 1m, true, 0, lotHasExpiry: false));   // en serie el lote (y su vencimiento) es opcional
+    }
+
+    [Fact]
+    public void Lot262_confirmation_blocks_a_lot_without_expiry_when_something_is_received()
+    {
+        Assert.Equal(ReceiptRules.LotWithoutExpiry("PL", "L-1"), ReceiptRules.ValidateTracking(TrackingTypes.Lot, "PL", 5m, true, 0, lotHasExpiry: false, lotNumber: "L-1"));
+        Assert.Null(ReceiptRules.ValidateTracking(TrackingTypes.Lot, "PL", 0m, true, 0, lotHasExpiry: false, lotNumber: "L-1"));   // en 0 no mueve inventario
+        Assert.Null(ReceiptRules.ValidateTracking(TrackingTypes.Lot, "PL", 5m, true, 0, lotHasExpiry: true, lotNumber: "L-1"));
+        Assert.Equal(ReceiptRules.LotRequired("PL"), ReceiptRules.ValidateTracking(TrackingTypes.Lot, "PL", 5m, false, 0, lotHasExpiry: false));
+        Assert.Null(ReceiptRules.ValidateTracking(TrackingTypes.Serial, "PS", 1m, true, 1, lotHasExpiry: false, lotNumber: "L-1"));
+    }
+
+    [Theory]
+    [InlineData(TrackingTypes.Lot, false, false, true)]     // recibo normal: siempre
+    [InlineData(TrackingTypes.Lot, false, true, true)]
+    [InlineData(TrackingTypes.Lot, true, true, true)]       // devolución con lote nuevo
+    [InlineData(TrackingTypes.Lot, true, false, false)]     // devolución con lote que ya existía: no se exige (decisión 2)
+    [InlineData(TrackingTypes.Serial, false, true, false)]  // serie: el lote es opcional
+    [InlineData(TrackingTypes.None, false, true, false)]
+    public void Lot262_expiry_is_required_in_every_lot_product_and_in_returns_only_for_new_lots(string tracking, bool isReturn, bool lotIsNew, bool required)
+        => Assert.Equal(required, ReceiptRules.ExpiryRequired(tracking, isReturn, lotIsNew));
+
+    [Fact]
+    public void Lot262_expiry_warning_and_filling_a_missing_expiry()
+    {
+        var today = new DateOnly(2026, 12, 9);
+        Assert.True(ReceiptRules.ExpiresSoon(today.AddDays(-1), today));   // ya vencido
+        Assert.True(ReceiptRules.ExpiresSoon(today.AddDays(30), today));   // a 30 días
+        Assert.False(ReceiptRules.ExpiresSoon(today.AddDays(31), today));
+        Assert.False(ReceiptRules.ExpiresSoon(null, today));
+        Assert.True(ReceiptRules.FillsMissingExpiry(null, today));
+        Assert.False(ReceiptRules.FillsMissingExpiry(today, today.AddDays(1)));   // otra fecha: sigue el 409 (D34)
+        Assert.False(ReceiptRules.FillsMissingExpiry(null, null));
+    }
 }

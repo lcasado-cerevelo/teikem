@@ -94,8 +94,7 @@ public class ReceivingModeRulesTests
         Assert.Equal("Indique la posición destino de PN: el recibo entra directo a posición.", ReceivingModeRules.TargetRequired("PN"));
         Assert.Equal("La posición ZZ no existe en el almacén del recibo.", ReceivingModeRules.TargetCodeNotFound("ZZ"));
         Assert.Equal("Indique la posición destino por id o por código, no ambos.", ReceivingModeRules.TargetIdAndCode);
-        Assert.Equal("Ya se capturó PN con destino R-01; en un recibo con aviso u orden de compra cada línea entra a una sola posición.",
-            ReceivingModeRules.SameProductOtherTarget("PN", "R-01"));
+        // Lote 262: H11 (SameProductOtherTarget) se retiró: el mismo producto con otro destino es una línea hermana (ReceiptSplitRulesTests).
         Assert.Equal("La posición destino R-01 está desactivada.", ReceivingModeRules.TargetBinInactive("R-01"));
         Assert.Equal("La zona de la posición destino R-01 está inactiva.", ReceivingModeRules.TargetZoneInactive("R-01"));
     }

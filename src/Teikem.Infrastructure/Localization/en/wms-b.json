@@ -357,7 +357,6 @@
   "Ya existe una recolección con ese número; intente de nuevo.": "A pick batch with that number already exists; try again.",
   "Ya existe una renta con ese número; intente de nuevo.": "A rental with that number already exists; try again.",
   "Ya existe una zona con ese código en el almacén.": "A zone with that code already exists in the warehouse.",
-  "Ya se capturó {0} con destino {1}; en un recibo con aviso u orden de compra cada línea entra a una sola posición.": "{0} was already captured with destination {1}; in a receipt with a notice or purchase order each line goes into a single bin.",
   "Zona": "Zone",
   "Zona no encontrada por ese código en ese almacén.": "Zone not found by that code in that warehouse.",
   "el dueño": "the owner",

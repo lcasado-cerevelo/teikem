@@ -1196,7 +1196,8 @@ How it is used:
   (what is received is the number of serials). The line is saved once the received quantity and the lot (or the serials) are in and you leave those fields; going from the lot to the dates
   does **not** save it early. It goes in the same `POST …/lines` (`lot` and `serialNumbers`); the API did not change. While the lot (or the serials) is missing the line stays
   “unsaved” and Confirm warns about it. A line **already saved** (or one coming from a notice or purchase order) keeps using the **“Lot and serials”** icon.
-  The messages are the usual ones (`The product … is lot-tracked…`, `The expiry date cannot be earlier than the manufacture date.`, repeated serials, etc.).
+  The messages are the usual ones (`The product … is lot-tracked…`, `The expiry date cannot be earlier than the manufacture date.`, repeated serials, etc.). **Batch 262:** the expiration date
+  is now mandatory on lot-tracked products (400 `Product {sku} is lot-tracked: specify the lot's expiration date.`; see [chapter 71](71-recibo-lotes-y-reparto.md)).
 - `POST/DELETE /api/v1/receipts/{publicId}/lines` (extra line, open receipts only). Batch 13: `expectedQty` only in
   blind and return receipts; a line without `stagingBinId` takes the header's default bin (if there is none, that of another
   line or the first `STAGING`).
@@ -1425,7 +1426,7 @@ Fields and rules:
 | `targetBinId` / `targetBinCode` (line) | Bin **of the receipt's warehouse**, **a storage bin** (not `STAGING` nor `CROSSDOCK`; **quarantine is allowed**), active and with its zone active |
 | `clearTargetBin` (`PUT` of the line) | `true` removes the target |
 | Target required | On confirming, in each line that receives something (received greater than 0). Not required for a **lot-tracked product without a lot** (it moves no inventory) nor for a line with cross-dock assigned |
-| Line quantity | A line goes **entirely to a single bin**. To split it, transfer afterwards (section 3.2) |
+| Line quantity | A line goes to **a single bin**. Batch 262: to leave the same product in several bins (or several lots) the line is **split** (`POST …/lines/{lineId}/split`, [chapter 71](71-recibo-lotes-y-reparto.md)); also with a notice or purchase order |
 
 **Suggestions and capacity.**
 - The suggestion is the usual directed putaway: the product's preferred bin, same lot, same product, empty picking bin if the product rotates a lot (by the
@@ -1462,7 +1463,7 @@ without `receivingMode` and without any target bin in a **direct** warehouse, is
 | `targetBinId` of another warehouse, another company or nonexistent | `Bin not found.` | 404 |
 | Target bin deactivated (when saving the line or confirming) | `Target bin {code} is deactivated.` | 422 |
 | Target bin's zone inactive (when saving the line or confirming) | `The zone of target bin {code} is inactive.` | 422 |
-| Atomic creation with an ASN or purchase order: the same product with two different targets (`errors["lines[i].targetBinCode"]`) | `{sku} was already captured with destination {code}; on a receipt with an ASN or purchase order each line goes to a single bin.` | 400 |
+| Batch 262 — no longer an error: with a notice or purchase order, the same product with two different targets goes in as two sibling lines of the same document line (H11 was retired; [chapter 71](71-recibo-lotes-y-reparto.md)) | (no message: 200) | 200 |
 | `PATCH` of the receipt to `PUTAWAY` without a receiving bin (the warehouse has no `STAGING` zone and the header does not specify one) | `The warehouse has no receiving bin (STAGING zone); specify one.` | 422 |
 | Saving a line, changing the mode or "Use suggested bins" on an already confirmed receipt | `Receipt {n} was already confirmed; it cannot be modified.` | 422 |
 | "Use suggested bins" with an old `rowVersion` | `The record was modified by another user; reload and try again.` | 409 |
@@ -2957,7 +2958,7 @@ The purchase order line (create and edit, `POST/PATCH /purchase-orders`, `unitCo
 
 ## Arrival notice: lot, expiration and editing (Batch 157, 2026-10-20)
 
-**What the lot on the line is for.** The client announces *which lot* comes on that line and *when it expires*, so the receiver can compare against what arrives and so the lot is born with its expiration when received (before, the receiver entered it by hand). That is why **it only appears on lot-tracked products**: on a product without lot neither the lot nor the expiration appears. The expiration is only accepted together with the lot number (400 “The expiration is only given together with the lot number.”).
+**What the lot on the line is for.** The client announces *which lot* comes on that line and *when it expires*, so the receiver can compare against what arrives and so the lot is born with its expiration when received (before, the receiver entered it by hand). That is why **it only appears on lot-tracked products**: on a product without lot neither the lot nor the expiration appears. The expiration is only accepted together with the lot number (400 “The expiration is only given together with the lot number.”). **Batch 262:** the lot is still optional, but if the line carries it, the expiration date is mandatory (400 “Enter the lot's expiration date.” on `lines[i].expiryDate`); when receiving, a lot-tracked product always requires lot and expiration date ([chapter 71](71-recibo-lotes-y-reparto.md)).
 
 **Editing before it arrives** (`PATCH /asns/{id}`, `warehouse.receive`; “Edit” button in the notice list): the warehouse (in case it is received at another one), the reference, the expected arrival and/or the lines (all are replaced, with the same rules as on creation) can be changed. The client does not change. Only while the notice is still expected and has no open receipt; with an open receipt, 409 “The arrival notice has an open receipt; delete it before editing the notice.”; cancelled or already received, 422 “The arrival notice is not pending receipt.”; one born from a purchase order, 409 “An arrival notice born from a purchase order is changed on the purchase order.”
 

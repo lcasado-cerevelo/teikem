@@ -85,8 +85,9 @@ namespace Teikem.Infrastructure.Contracts
     public sealed record SyncSalesReturnDto(int Id, Guid PublicId, string Number, Guid WarehousePublicId, string ClientName, string OrderNumber, string StatusCode, string? Note,
         DateTime RequestedAtUtc, bool IsActive, IReadOnlyList<SyncSalesReturnLineDto> Lines);
 
+    /// <summary>Lote 262: ExpiryDate = vencimiento del lote que anuncia la línea del aviso (el aparato lo prellena junto con el lote).</summary>
     public sealed record SyncAsnLineDto(int Id, Guid ProductPublicId, string Sku, string ProductName, decimal ExpectedQty, string? LotNumber,
-        int? PurchaseOrderLineId, decimal PostedQty = 0m);
+        int? PurchaseOrderLineId, decimal PostedQty = 0m, DateOnly? ExpiryDate = null);
 
     /// <summary>Aviso de llegada. IsActive = activo y EXPECTED; recibido o cancelado → false.</summary>
     public sealed record SyncAsnDto(int Id, Guid WarehousePublicId, Guid? ClientPublicId, string? ClientName, Guid? PurchaseOrderPublicId,
@@ -642,7 +643,8 @@ namespace Teikem.Infrastructure.Services
                                    // Lote 186: lo ya asentado por tandas contra esta línea del aviso (recibos activos).
                                    db.Set<ReceiptLine>().Where(rl => rl.AsnLineId == l.AsnLineId && rl.PostedQty > 0m
                                        && db.Set<ReceiptHeader>().Any(h => h.ReceiptHeaderId == rl.ReceiptHeaderId && h.IsActive))
-                                       .Sum(rl => (decimal?)rl.PostedQty) ?? 0m)))
+                                       .Sum(rl => (decimal?)rl.PostedQty) ?? 0m,
+                                   l.ExpiryDate)))
                 .ToListAsync(ct);
             var linesByAsn = lines.ToLookup(l => l.AsnId, l => l.Line);
 

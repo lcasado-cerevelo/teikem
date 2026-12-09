@@ -9974,3 +9974,16 @@ GO
 IF NOT EXISTS (SELECT 1 FROM sys.check_constraints WHERE name = 'CK_SalesOrder_SubmittedWithAuth' AND parent_object_id = OBJECT_ID(N'dbo.SalesOrder'))
     ALTER TABLE dbo.SalesOrder ADD CONSTRAINT CK_SalesOrder_SubmittedWithAuth CHECK (SubmittedWithAuth IN ('BIOMETRIC', 'PASSWORD', 'SESSION'));
 GO
+
+/* ----------------------------------------------------------------------------
+   2026-12-09 — Lote 262: Recibo con lotes obligatorios y recibo repartido en varias posiciones y lotes (docs/lote262-decisiones.md).
+   - Índice filtrado IX_ReceiptLine_AsnLine sobre dbo.ReceiptLine(AsnLineId) INCLUDE (ReceivedQty, PostedQty) WHERE AsnLineId IS NOT NULL: una línea del aviso de
+     llegada (o de la orden de compra) puede recibirse ahora en varias líneas «hermanas» del recibo (otra posición, otro lote); el servicio reparte lo esperado entre
+     ellas y la sincronización del aparato suma lo asentado por línea del aviso. ReceiptLine.AsnLineId nunca fue único: no cambia la estructura de la tabla.
+   - El vencimiento obligatorio de los productos por lote es una regla del servidor: no hay columnas, permisos ni datos nuevos. ANTES de desplegar, correr la consulta
+     de diagnóstico de docs/lote262-decisiones.md (lotes con existencia y sin vencimiento, recibos abiertos y avisos con lote sin vencimiento).
+   Solo AGREGA. Idempotente.
+   ---------------------------------------------------------------------------- */
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'IX_ReceiptLine_AsnLine' AND object_id = OBJECT_ID('dbo.ReceiptLine'))
+    CREATE INDEX IX_ReceiptLine_AsnLine ON dbo.ReceiptLine(AsnLineId) INCLUDE (ReceivedQty, PostedQty) WHERE AsnLineId IS NOT NULL;
+GO

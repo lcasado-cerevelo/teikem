@@ -220,14 +220,16 @@ public sealed class ReceiptLifecycleTests
         await receipts.UpdateLineAsync(po.Header.PublicId, po.Lines[0].Id, new ReceiptLineUpdateRequest(ProductPublicId: f.ProductNonePublicId), default);
 
         // Línea extra de una OC: solo productos propios (mismo 400 que el alta de línea).
-        var extra = (await receipts.AddLineAsync(po.Header.PublicId, new ReceiptLineRequest(f.ProductNonePublicId, 1m), default)).Lines.Single(l => l.AsnLineId is null);
+        // (Lote 262: PN ya está en la OC y entraría como línea hermana; la línea extra es de un producto que no está en el documento.)
+        var extra = (await receipts.AddLineAsync(po.Header.PublicId, new ReceiptLineRequest(f.ProductLotPublicId, 1m, new LotInput("L-X", null, new DateOnly(2027, 6, 30))), default))
+            .Lines.Single(l => l.AsnLineId is null);
         var owner = await Assert.ThrowsAsync<ValidationException>(() => receipts.UpdateLineAsync(po.Header.PublicId, extra.Id,
             new ReceiptLineUpdateRequest(ProductPublicId: f.ProductClientPublicId), default));
         Assert.Equal(ReceiptRules.OwnProductsOnly("PC"), Assert.Single(owner.Errors!["productPublicId"]));
 
         // Ciego: cambia el producto; el lote del anterior se limpia.
         var blind = await receipts.CreateAsync(new ReceiptCreateRequest(
-            Lines: new[] { new ReceiptLineRequest(f.ProductLotPublicId, 2m, Lot: new LotInput("L-9")) }), default);
+            Lines: new[] { new ReceiptLineRequest(f.ProductLotPublicId, 2m, Lot: new LotInput("L-9", ExpiryDate: new DateOnly(2027, 6, 30))) }), default);
         Assert.Equal("L-9", blind.Lines[0].LotNumber);
         var changed = await receipts.UpdateLineAsync(blind.Header.PublicId, blind.Lines[0].Id,
             new ReceiptLineUpdateRequest(ProductPublicId: f.ProductNonePublicId), default);

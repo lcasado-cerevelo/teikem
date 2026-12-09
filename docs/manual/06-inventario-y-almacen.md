@@ -1197,7 +1197,8 @@ Cómo se usa:
   (lo recibido es el número de series). La línea se graba cuando ya están lo recibido y el lote (o las series) y se sale de esos campos; pasar del lote a las fechas
   **no** la graba antes de tiempo. Va en el mismo `POST …/lines` (`lot` y `serialNumbers`); no cambió el API. Mientras falte el lote (o las series) la línea queda
   «sin guardar» y Confirmar lo avisa. Una línea **ya guardada** (o la que viene de un aviso u orden de compra) sigue usando el ícono **«Lote y series»**.
-  Los mensajes son los de siempre (`El producto … lleva lote…`, `La fecha de vencimiento no puede ser anterior a la de fabricación.`, series repetidas, etc.).
+  Los mensajes son los de siempre (`El producto … lleva lote…`, `La fecha de vencimiento no puede ser anterior a la de fabricación.`, series repetidas, etc.). **Lote 262:** el vencimiento
+  ya es obligatorio en productos por lote (400 `El producto {sku} se controla por lote: indique la fecha de vencimiento del lote.`; ver [capítulo 71](71-recibo-lotes-y-reparto.md)).
 - `POST/DELETE /api/v1/receipts/{publicId}/lines` (línea extra, solo recibos abiertos). Lote 13: `expectedQty` solo en
   ciegos y devoluciones; la línea sin `stagingBinId` toma la posición por defecto del encabezado (si no hay, la de otra
   línea o la primera `STAGING`).
@@ -1426,7 +1427,7 @@ Campos y reglas:
 | `targetBinId` / `targetBinCode` (línea) | Posición **del almacén del recibo**, **de guardado** (no `STAGING` ni `CROSSDOCK`; la **cuarentena sí**), activa y con su zona activa |
 | `clearTargetBin` (`PUT` de la línea) | `true` quita el destino |
 | Destino obligatorio | Al confirmar, en cada línea que recibe algo (recibido mayor que 0). No lo pide un producto **por lote sin lote** (no mueve inventario) ni una línea con cruce de plataforma asignado |
-| Cantidad de la línea | Una línea entra **entera a una sola posición**. Para repartirla, se transfiere después (sección 3.2) |
+| Cantidad de la línea | Una línea entra a **una sola posición**. Lote 262: para dejar el mismo producto en varias posiciones (o varios lotes) se **reparte** la línea (`POST …/lines/{lineId}/split`, [capítulo 71](71-recibo-lotes-y-reparto.md)); también con aviso u orden de compra |
 
 **Sugerencias y cupo.**
 - La sugerencia es el acomodo dirigido de siempre: posición preferida del producto, mismo lote, mismo producto, picking vacía si el producto rota mucho (por las
@@ -1463,7 +1464,7 @@ sin `receivingMode` y sin ninguna posición destino en un almacén **directo**, 
 | `targetBinId` de otro almacén, de otra compañía o inexistente | `Posición no encontrada.` | 404 |
 | Posición destino desactivada (al guardar la línea o al confirmar) | `La posición destino {code} está desactivada.` | 422 |
 | Zona de la posición destino inactiva (al guardar la línea o al confirmar) | `La zona de la posición destino {code} está inactiva.` | 422 |
-| Alta atómica con aviso u orden de compra: el mismo producto con dos destinos distintos (`errors["lines[i].targetBinCode"]`) | `Ya se capturó {sku} con destino {code}; en un recibo con aviso u orden de compra cada línea entra a una sola posición.` | 400 |
+| Lote 262 — ya no es error: con aviso u orden de compra, el mismo producto con dos destinos distintos entra como dos líneas hermanas de la misma línea del documento (se retiró H11; [capítulo 71](71-recibo-lotes-y-reparto.md)) | (sin mensaje: 200) | 200 |
 | `PATCH` del recibo a `PUTAWAY` sin posición de recepción (el almacén no tiene zona `STAGING` y el encabezado no la indica) | `El almacén no tiene una posición de recepción (zona STAGING); indíquela.` | 422 |
 | Guardar una línea, cambiar el modo o "Usar posiciones sugeridas" en un recibo ya confirmado | `El recibo {n} ya fue confirmado; no se puede modificar.` | 422 |
 | "Usar posiciones sugeridas" con un `rowVersion` viejo | `El registro fue modificado por otro usuario; recargue e intente de nuevo.` | 409 |
@@ -2956,7 +2957,7 @@ La línea de la orden de compra (alta y edición, `POST/PATCH /purchase-orders`,
 
 ## Aviso de llegada: lote, vencimiento y edición (Lote 157, 2026-10-20)
 
-**Para qué es el lote en la línea.** El cliente anuncia *qué lote* viene en esa línea y *cuándo vence*, para que el receptor compare contra lo que llega y para que el lote nazca ya con su vencimiento al recibir (antes el receptor lo capturaba a mano). Por eso **solo sale en productos por lote**: en uno sin lote no aparece ni el lote ni el vencimiento. El vencimiento solo se acepta junto con el número de lote (400 «El vencimiento solo se indica junto con el número de lote.»).
+**Para qué es el lote en la línea.** El cliente anuncia *qué lote* viene en esa línea y *cuándo vence*, para que el receptor compare contra lo que llega y para que el lote nazca ya con su vencimiento al recibir (antes el receptor lo capturaba a mano). Por eso **solo sale en productos por lote**: en uno sin lote no aparece ni el lote ni el vencimiento. El vencimiento solo se acepta junto con el número de lote (400 «El vencimiento solo se indica junto con el número de lote.»). **Lote 262:** el lote sigue siendo opcional, pero si la línea lo trae, el vencimiento es obligatorio (400 «Indique el vencimiento del lote.» en `lines[i].expiryDate`); al recibir, un producto por lote siempre exige lote y vencimiento ([capítulo 71](71-recibo-lotes-y-reparto.md)).
 
 **Editar antes de que llegue** (`PATCH /asns/{id}`, `warehouse.receive`; botón «Editar» en la lista de avisos): se cambian el almacén (por si se recibe en otro), la referencia, la llegada esperada y/o las líneas (se reemplazan todas, con las mismas reglas del alta). El cliente no cambia. Solo mientras el aviso siga esperado y sin recibo abierto; con un recibo abierto, 409 «El aviso de llegada tiene un recibo abierto; elimínelo antes de editarlo.»; cancelado o ya recibido, 422 «El aviso de llegada no está pendiente de recibir.»; uno nacido de una orden de compra, 409 «Un aviso de llegada nacido de una orden de compra se cambia en la orden de compra.»
 

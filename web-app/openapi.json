@@ -44544,6 +44544,74 @@
         }
       }
     },
+    "/api/v1/receipts/{publicId}/lines/{lineId}/split": {
+      "post": {
+        "tags": [
+          "Receipts"
+        ],
+        "parameters": [
+          {
+            "name": "publicId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "lineId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReceiptLineSplitRequest"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReceiptLineSplitRequest"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReceiptLineSplitRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReceiptDetailDto"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReceiptDetailDto"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReceiptDetailDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/receipts/{publicId}/confirm": {
       "post": {
         "tags": [
@@ -98582,6 +98650,15 @@
           "postedQty": {
             "type": "number",
             "format": "double"
+          },
+          "documentExpectedQty": {
+            "type": "number",
+            "format": "double",
+            "nullable": true
+          },
+          "splitCount": {
+            "type": "integer",
+            "format": "int32"
           }
         },
         "additionalProperties": false
@@ -98655,6 +98732,51 @@
             "nullable": true
           },
           "damageFinalDestination": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "ReceiptLineSplitPart": {
+        "type": "object",
+        "properties": {
+          "receivedQty": {
+            "type": "number",
+            "format": "double",
+            "nullable": true
+          },
+          "lot": {
+            "$ref": "#/components/schemas/LotInput"
+          },
+          "targetBinId": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          },
+          "targetBinCode": {
+            "type": "string",
+            "nullable": true
+          },
+          "stagingBinId": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "ReceiptLineSplitRequest": {
+        "type": "object",
+        "properties": {
+          "parts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReceiptLineSplitPart"
+            },
+            "nullable": true
+          },
+          "rowVersion": {
             "type": "string",
             "nullable": true
           }
@@ -110998,6 +111120,11 @@
           "postedQty": {
             "type": "number",
             "format": "double"
+          },
+          "expiryDate": {
+            "type": "string",
+            "format": "date",
+            "nullable": true
           }
         },
         "additionalProperties": false

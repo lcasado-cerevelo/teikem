@@ -394,7 +394,19 @@ public static class InventoryQueries
     /// concurrente del mismo lote espera; UQ_Lot es la última línea (409).
     /// </summary>
     public static async Task<int> EnsureLotAsync(this TeikemDbContext db, int productId, string lotNumber, DateOnly? manufactureDate,
-        DateOnly? expiryDate, CancellationToken ct)
+        DateOnly? expiryDate, CancellationToken ct, bool fillMissingExpiry = false)
+        => (await EnsureLotDetailedAsync(db, productId, lotNumber, manufactureDate, expiryDate, ct, fillMissingExpiry)).LotId;
+
+    /// <summary>Lote 262: resultado de EnsureLot con lo que el recibo necesita saber: si el lote nació aquí y su vencimiento final.</summary>
+    public sealed record EnsuredLot(int LotId, bool Created, DateOnly? ExpiryDate);
+
+    /// <summary>
+    /// (17) EnsureLot con detalle. Lote 262: con fillMissingExpiry (solo el recibo) un lote existente SIN vencimiento toma el capturado
+    /// (excepción a D34; el cambio queda en la auditoría del producto, InventoryLot es [AuditEntity(PRODUCT)]); con un vencimiento
+    /// distinto al guardado sigue el 409.
+    /// </summary>
+    public static async Task<EnsuredLot> EnsureLotDetailedAsync(this TeikemDbContext db, int productId, string lotNumber, DateOnly? manufactureDate,
+        DateOnly? expiryDate, CancellationToken ct, bool fillMissingExpiry = false)
     {
         var number = (lotNumber ?? string.Empty).Trim();
         if (number.Length == 0) throw new ValidationException("lot", "Indique el número de lote.");
@@ -416,17 +428,27 @@ public static class InventoryQueries
         if (existing is not null)
         {
             // Una fecha no capturada no se compara; una capturada debe coincidir con la guardada (D34, igual que ReceiptRules,
-            // AdjustmentRules y CycleCountRules.LotDatesMatch).
+            // AdjustmentRules y CycleCountRules.LotDatesMatch). Lote 262: en el recibo, el vencimiento que falta se completa.
+            var fill = fillMissingExpiry && ReceiptRules.FillsMissingExpiry(existing.ExpiryDate, expiryDate);
             var sameMfg = manufactureDate is null || existing.ManufactureDate == manufactureDate;
-            var sameExp = expiryDate is null || existing.ExpiryDate == expiryDate;
+            var sameExp = expiryDate is null || existing.ExpiryDate == expiryDate || fill;
             if (!sameMfg || !sameExp) throw new ConflictException(LotExistsWithOtherDates(existing.LotNumber));
-            return existing.LotId;
+            if (fill)
+            {
+                var tracked = db.ChangeTracker.Entries<InventoryLot>().Where(e => e.Entity.LotId == existing.LotId && e.State != EntityState.Deleted)
+                                  .Select(e => e.Entity).FirstOrDefault()
+                              ?? await db.InventoryLots.AsTracking().FirstAsync(l => l.LotId == existing.LotId, ct);
+                tracked.ExpiryDate = expiryDate;
+                await db.SaveChangesAsync(ct);
+                return new EnsuredLot(tracked.LotId, false, tracked.ExpiryDate);
+            }
+            return new EnsuredLot(existing.LotId, false, existing.ExpiryDate);
         }
         if (!await db.Products.AnyAsync(p => p.ProductId == productId, ct)) throw new NotFoundException("Producto");
         var lot = new InventoryLot { ProductId = productId, LotNumber = number, ManufactureDate = manufactureDate, ExpiryDate = expiryDate, IsActive = true };
         db.InventoryLots.Add(lot);
         await db.SaveGuardedAsync(LotCreatedConcurrently(number), ct);
-        return lot.LotId;
+        return new EnsuredLot(lot.LotId, true, lot.ExpiryDate);
     }
 
     // ================================================================ helpers
