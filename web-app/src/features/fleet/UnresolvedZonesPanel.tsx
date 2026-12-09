@@ -12,6 +12,7 @@ import { Chip, DataTable, Modal, Panel, Spinner, toast, type ChipTone, type Data
 import { IconRoute } from '../../kernel/ui/screenIcons'
 import { useDispatchZones } from '../drivers/api'
 import { useAddZoneMember, useUnresolvedZones, useZoneGroupMutations, type UnresolvedZoneRow } from './api'
+import { assignZonesCounts } from '../sales/dispatchZoneRules'
 
 /** El pueblo de una dirección «BARRIO, PUEBLO» (lo habitual en lo migrado): el último tramo; sin comas, el texto tal cual. Es lo que se agrega a la zona como municipio. */
 export function municipalityOf(city: string | null | undefined): string {
@@ -112,8 +113,9 @@ export function UnresolvedZonesPanel() {
 
   const assign = async () => {
     try {
-      const r = await assignOrders.mutateAsync(false)
-      setNote(t('fleet.levels.assignResult', { examined: r.examined ?? 0, assigned: r.assigned ?? 0, unresolved: r.unresolved ?? 0 }))
+      // Lote 263: el mismo botón recalcula también la zona de las órdenes de venta solicitadas (sin tocar su día de despacho)
+      const r = assignZonesCounts(await assignOrders.mutateAsync(false))
+      setNote(`${t('fleet.levels.assignResult', { examined: r.examined, assigned: r.assigned, unresolved: r.unresolved })} ${t('salesZone.recalc.salesResult', { examined: r.salesExamined, assigned: r.salesAssigned, unresolved: r.salesUnresolved })}`)
     } catch (e) {
       toast.error(applyProblemDetails(e).title)
     }

@@ -85,3 +85,6 @@
   .flt-grid,.flt-state{grid-template-columns:minmax(0,1fr)}
   .flt-node{max-width:none}
 }
+/* Lote 263: interruptor de texto largo del modal «Recalcular zonas»: envuelve a 360 px (el .sw global no envuelve); campo de la hora de corte */
+.sw.szn-sw { white-space: normal; max-width: 100%; }
+.szn-cutoff .szn-time { max-width: 12rem; }

@@ -3389,6 +3389,51 @@
     "code128": {
       "empty": "Code 128: valor vacío.",
       "unsupported": "Code 128: caracteres no admitidos: {chars}"
+    },
+    "dispatchDoc": {
+      "title": "Documento de despacho",
+      "titleMany": "Documentos de despacho ({n})",
+      "fileOne": "documento de despacho",
+      "fileMany": "documentos de despacho",
+      "order": "Orden de venta {number}",
+      "urgent": "Urgente",
+      "barcodeOrder": "Orden {number}",
+      "barcodeDoc": "Documento {number}",
+      "noBarcode": "Sin código de barras (caracteres no admitidos)",
+      "client": "Cliente",
+      "clientCode": "Número {code}",
+      "shipTo": "Entregar en",
+      "pickupTitle": "Recoge",
+      "pickup": "Recoge (no sale camión)",
+      "noZone": "Sin zona",
+      "dispatch": "Despacho",
+      "level": "Nivel: {level}",
+      "dayLine": "Día de salida: {day}",
+      "today": "Sale hoy",
+      "later": "Sale el {date}",
+      "laterNoDate": "Sale después",
+      "warehouse": "Almacén: {name}",
+      "requested": "Solicitada: {date}",
+      "required": "Requerida: {date}",
+      "notes": "Notas: {notes}",
+      "colSku": "SKU",
+      "colProduct": "Producto y lotes",
+      "colQty": "Cantidad",
+      "colPrice": "Precio",
+      "colAmount": "Importe",
+      "colTax": "IVU",
+      "lot": "Lote {lot}",
+      "expires": "vence {date}",
+      "exempt": "Exento",
+      "noLines": "La orden no tiene líneas por despachar.",
+      "subtotal": "Subtotal",
+      "tax": "IVU",
+      "taxTotal": "IVU total",
+      "shipping": "Envío",
+      "total": "Total",
+      "printed": "Impreso el {date} · impresión n.º {n}",
+      "page": "Página {page} de {pages}",
+      "nothing": "No hay documentos para imprimir."
     }
   },
   "examples": {
@@ -12243,7 +12288,9 @@
         "testNeedsSave": "Guarde la regla para poder enviar una prueba.",
         "testSent": "Prueba enviada por {channel} a quien la pidió.",
         "testSkipped": "La prueba por {channel} no salió: {why}",
-        "testFailed": "La prueba por {channel} falló: {why}"
+        "testFailed": "La prueba por {channel} falló: {why}",
+        "singleMessage": "Un solo correo para todos los destinatarios",
+        "singleMessageHelp": "Manda un solo correo con todas las personas en «Para» (y un solo renglón en el Registro de avisos) en vez de uno por persona. Los clientes siguen recibiendo el suyo."
       },
       "channel": {
         "EMAIL": "Correo",
@@ -16259,5 +16306,144 @@
     "badgeHelp": "La forma de pago es más flexible que la del cliente: la escogió alguien con el permiso, con un motivo.",
     "badgeHelpNote": "La forma de pago es más flexible que la del cliente. Motivo: {note}",
     "reasonFact": "Motivo de la forma de pago"
+  },
+  "salesZone": {
+    "col": "Zona y día",
+    "zoneHelp": "Zona de despacho de la orden",
+    "zoneLevelHelp": "Zona de despacho · nivel de la zona (hoy)",
+    "noZone": "Sin zona",
+    "noZoneHelp": "La orden no tiene zona: es de recogida, no tiene consignatario o ninguna zona cubre su código postal ni su pueblo. Sale el día en que se solicita.",
+    "levelHelp": "Nivel de la zona (hoy)",
+    "levelCutoff": "{level} · corte {time}",
+    "levelNoCutoff": "{level} · sin corte",
+    "forced": "Forzada por el cliente",
+    "forcedHelp": "La zona sale de la zona de despacho forzada del cliente, no del consignatario.",
+    "day": {
+      "today": "Sale hoy",
+      "todayHelp": "Su día de despacho es hoy.",
+      "lateHelp": "Debía salir el {date} y sigue sin despacharse: va con las de hoy.",
+      "later": "Sale {date}",
+      "laterHelp": "Se solicitó después de la hora de corte de su nivel (o en un día no hábil): sale el siguiente día hábil.",
+      "afterCutoff": "Entró después del corte",
+      "afterCutoffHelp": "Sale un día después del que se solicitó: pasó la hora de corte de su nivel o se solicitó en un día no hábil."
+    },
+    "fact": {
+      "zone": "Despacho",
+      "day": "Día de despacho"
+    },
+    "filters": {
+      "level": "Nivel de zona",
+      "zone": "Zona de despacho",
+      "noZone": "Sin zona"
+    },
+    "mode": {
+      "title": "Modo de despacho",
+      "subtitle": "Cómo trabaja el almacén las órdenes de venta.",
+      "label": "Modo de despacho",
+      "options": {
+        "BATCH": "Por lotes",
+        "ORDER": "Por orden"
+      },
+      "help": {
+        "BATCH": "Como hasta hoy: el almacén recolecta varias órdenes juntas.",
+        "ORDER": "El almacén trabaja cada orden por separado, primero lo que sale hoy (urgentes, día de despacho, hora de solicitud y número)."
+      },
+      "note": "La zona y el día de despacho de cada orden se calculan igual en los dos modos; cambiar de modo no recalcula nada.",
+      "saved": "Modo de despacho guardado."
+    },
+    "cutoff": {
+      "label": "Hora de corte",
+      "help": "Hasta esa hora (inclusive) la orden solicitada sale hoy; después, el siguiente día hábil. Sin corte (como Metro), sale el día en que se solicita.",
+      "none": "Sin corte",
+      "time": "Hora de corte (HH:mm)",
+      "timeHelp": "De 00:00 a 23:59, en la hora de la compañía. Cambiarla no mueve el día de las órdenes ya solicitadas.",
+      "required": "Escriba la hora de corte (HH:mm) o marque «Sin corte».",
+      "invalid": "La hora de corte debe tener el formato HH:mm (de 00:00 a 23:59).",
+      "col": "Corte",
+      "panelHelp": "La hora de corte del nivel decide qué día sale cada orden de venta."
+    },
+    "recalc": {
+      "button": "Recalcular zonas",
+      "title": "Recalcular zonas",
+      "help": "Pone la zona a los envíos activos y a las órdenes de venta solicitadas o despachadas en parte que no la tienen, con las zonas de hoy. El día de despacho de las órdenes no cambia.",
+      "all": "Recalcular también las que ya tienen zona (todas)",
+      "allHelp": "Úselo después de cambiar los miembros de una zona o la zona forzada de un cliente.",
+      "run": "Recalcular",
+      "salesResult": "Órdenes de venta revisadas: {examined}; con zona: {assigned}; sin zona: {unresolved}."
+    },
+    "forcedZone": {
+      "label": "Zona de despacho forzada",
+      "help": "Sus órdenes de venta van a esta zona sin importar el consignatario (menos las de recogida). Vacía: la zona sale del código postal o el pueblo del consignatario. No cambia las órdenes ya solicitadas: para eso, «Recalcular zonas» en Flota.",
+      "none": "Sin zona forzada (la del consignatario)",
+      "codePlaceholder": "Código de la zona",
+      "inactiveOption": "{zone} (inactiva)",
+      "inactiveNote": "La zona forzada «{zone}» está inactiva: no se usa y sus órdenes toman la zona del consignatario. Escoja otra o reactive la zona."
+    },
+    "collectBlocked": {
+      "SALES_ORDER": "La compañía exige despachar contra una orden de venta. Despache desde la orden; no se puede recolectar sin documento.",
+      "EXIT_NOTICE": "La compañía exige despachar contra un aviso de salida. Despache desde el aviso; no se puede recolectar sin documento.",
+      "ANY_DOCUMENT": "La compañía exige despachar contra un documento (aviso de salida u orden de venta). Despache desde él; no se puede recolectar sin documento.",
+      "goToSalesOrders": "Ir a Órdenes de venta"
+    }
+  },
+  "dispatchBoard": {
+    "subtitle": "Despacho por orden: lo que sale hoy, lo que sale después y lo ya despachado.",
+    "topLabel": "Recolecciones",
+    "title": "Tablero de despacho",
+    "help": "Un solo filtro para las tres listas. «Recolectar» despacha la orden; Desde/Hasta solo cambia «Despachados».",
+    "counts": "Sale hoy: {today} · Sale después: {later}",
+    "filters": {
+      "level": "Nivel",
+      "zone": "Zona",
+      "noZone": "Sin zona",
+      "urgentOnly": "Solo urgentes",
+      "dispatched": "Despachados",
+      "warehouse": "Almacén",
+      "searchPlaceholder": "Buscar por número de orden o cliente…"
+    },
+    "columns": {
+      "today": "Sale hoy",
+      "later": "Sale después",
+      "todayEmpty": "No hay órdenes por despachar hoy con este filtro.",
+      "laterEmpty": "No hay órdenes para después con este filtro."
+    },
+    "print": {
+      "all": "Imprimir todas ({n})",
+      "busy": "Imprimiendo…",
+      "doneOne": "Documento {number}.",
+      "doneMany": "{n} documentos.",
+      "capped": "Se imprimen las primeras {max} de {total} órdenes (máximo por impresión). Filtre más para imprimir el resto."
+    },
+    "card": {
+      "urgent": "Urgente",
+      "awaiting": "Esperando aprobación del cliente",
+      "awaitingHelp": "El cliente es nuevo y todavía no está aprobado: la orden no se puede recolectar hasta que lo aprueben.",
+      "pickup": "Recoge",
+      "noZone": "Sin zona",
+      "late": "Salía {date}",
+      "lines": "Líneas: {n}",
+      "doc": "{number} · impreso {n}",
+      "printedHelp": "Documento impreso {n} veces",
+      "print": "Imprimir el documento de despacho de {number}",
+      "collect": "Recolectar",
+      "collectOf": "Recolectar la orden {number}"
+    },
+    "dispatched": {
+      "title": "Despachados",
+      "order": "Orden",
+      "client": "Cliente",
+      "where": "Zona",
+      "collectedAt": "Recolectada",
+      "batches": "Recolecciones",
+      "document": "Documento",
+      "notPrinted": "Sin imprimir",
+      "total": "Total",
+      "reprint": "Reimprimir el documento de despacho",
+      "empty": "No hay órdenes despachadas en esos días con este filtro."
+    },
+    "manual": {
+      "button": "Despacho manual",
+      "title": "Despacho manual (sin documento)"
+    }
   }
 }

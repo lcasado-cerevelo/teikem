@@ -195,6 +195,20 @@ export function useZoneGroups(includeInactive = false, enabled = true) {
   return useQuery({ queryKey: zoneGroupKeys.list(includeInactive), queryFn: () => unwrap(api.GET('/api/v1/zone-groups', { params: { query: { includeInactive } } })), enabled })
 }
 
+/**
+ * Lote 263: los niveles para un filtro de otra pantalla (Órdenes de venta): sin el permiso (fleet.view) o sin el módulo (CATALOG) la consulta falla en silencio
+ * (no saca al usuario de su pantalla) y el filtro no se pinta. Clave propia para no mezclar su `meta` con la de Flota.
+ */
+export function useZoneGroupOptions(enabled = true) {
+  return useQuery({
+    queryKey: [...zoneGroupKeys.all, 'options'] as const,
+    queryFn: () => unwrap(api.GET('/api/v1/zone-groups', { params: { query: { includeInactive: false } } })),
+    enabled,
+    retry: false,
+    meta: { handleAccessDenied: false },
+  })
+}
+
 /** Alta, edición, baja y reactivación de niveles (fleet.manage); al cambiar se refrescan las zonas (traen su nivel). */
 export function useZoneGroupMutations() {
   const qc = useQueryClient()
@@ -210,8 +224,17 @@ export function useZoneGroupMutations() {
         v.active ? unwrap(api.POST('/api/v1/zone-groups/{id}/reactivate', { params: { path: { id: v.id } } })) : unwrap(api.POST('/api/v1/zone-groups/{id}/deactivate', { params: { path: { id: v.id } } })),
       onSuccess,
     }),
-    /** `POST /dispatch-zones/assign-orders`: pone la zona de entrega a las órdenes que no la tienen (all = a todas). */
-    assignOrders: useMutation({ mutationFn: (all: boolean) => unwrap(api.POST('/api/v1/dispatch-zones/assign-orders', { params: { query: { all } } })), onSuccess: () => void qc.invalidateQueries({ queryKey: unresolvedZoneKeys.all }) }),
+    /**
+     * `POST /dispatch-zones/assign-orders`: pone la zona de entrega a los envíos que no la tienen (all = a todos) y, desde el Lote 263, recalcula la zona de las órdenes de venta
+     * solicitadas o despachadas en parte (sin tocar su día de despacho). Refresca los envíos sin zona y las listas de órdenes de venta (clave 'sales').
+     */
+    assignOrders: useMutation({
+      mutationFn: (all: boolean) => unwrap(api.POST('/api/v1/dispatch-zones/assign-orders', { params: { query: { all } } })),
+      onSuccess: () => {
+        void qc.invalidateQueries({ queryKey: unresolvedZoneKeys.all })
+        void qc.invalidateQueries({ queryKey: ['sales'] })
+      },
+    }),
   }
 }
 

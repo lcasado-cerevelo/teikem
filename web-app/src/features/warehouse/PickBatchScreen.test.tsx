@@ -16,7 +16,7 @@ interface Call {
   url: URL
   body: unknown
 }
-const mock = vi.hoisted(() => ({ calls: [] as Call[], postResponse: null as null | { status: number; body: unknown }, created: false }))
+const mock = vi.hoisted(() => ({ calls: [] as Call[], postResponse: null as null | { status: number; body: unknown }, created: false, requirement: 'FREE' }))
 vi.mock('../../kernel/api/client', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../kernel/api/client')>()
   const fetch = async (req: Request) => {
@@ -119,7 +119,7 @@ function route(method: string, url: URL): [number, unknown] {
         { code: 'PACKED', label: 'Empacada', stageKind: 'PIPELINE', isEnabled: true, sortOrder: 2 },
       ],
     ]
-  if (p === '/api/v1/tenant/settings') return [200, { id: 1, name: 'Advance', defaultServiceType: null, defaultPackageType: null }]
+  if (p === '/api/v1/tenant/settings') return [200, { id: 1, name: 'Advance', defaultServiceType: null, defaultPackageType: null, dispatchRequirement: mock.requirement }]
   return [200, []]
 }
 
@@ -155,6 +155,7 @@ beforeEach(() => {
   mock.calls = []
   mock.postResponse = null
   mock.created = false
+  mock.requirement = 'FREE'
   window.localStorage.clear()
 })
 
@@ -346,5 +347,31 @@ describe('Pestaña Reabasto (sin cambios)', () => {
     expect(tasks().every((c) => c.url.searchParams.getAll('types').join() === 'REPLENISH')).toBe(true)
     expect(screen.getByRole('button', { name: 'Correr reabasto' })).toBeInTheDocument()
     expect(screen.queryByRole('separator')).toBeNull()
+  })
+})
+
+// Lote 263 (D-11): con «el despacho exige documento» la recolección libre también se bloquea (el servidor responde 409 con su mensaje)
+describe('Panel "Recolección" · la compañía exige documento (Lote 263)', () => {
+  const SALES_MSG = 'La compañía exige despachar contra una orden de venta. Despache desde la orden; no se puede recolectar sin documento.'
+
+  it('con la exigencia encendida avisa con el mismo mensaje del servidor, enlaza a Órdenes de venta y no deja recolectar', async () => {
+    mock.requirement = 'SALES_ORDER'
+    wrap(['inventory.view', 'warehouse.pick'])
+    const alert = await screen.findByText(SALES_MSG)
+    expect(alert.closest('[role="alert"]')).not.toBeNull()
+    expect(screen.getByRole('link', { name: 'Ir a Órdenes de venta' })).toHaveAttribute('href', '/sales-orders')
+    expect(screen.getByRole('button', { name: 'Recolectar (bajar de inventario)' })).toBeDisabled()
+    expect(posts()).toHaveLength(0)
+  })
+
+  it('con los ajustes viejos en pantalla, el 409 del servidor sale tal cual arriba del formulario', async () => {
+    const user = userEvent.setup()
+    wrap(['inventory.view', 'warehouse.pick'])
+    await waitFor(() => expect(screen.getByRole('combobox', { name: /^Almacén/ })).toHaveValue('ALM-01 · Almacén principal'))
+    mock.postResponse = { status: 409, body: { title: SALES_MSG, status: 409, code: 'conflict' } }
+    await pickProduct(user, 1, /A-1 · Tornillo/)
+    await user.click(screen.getByRole('button', { name: 'Recolectar (bajar de inventario)' }))
+    expect(await screen.findByText(SALES_MSG)).toBeInTheDocument()
+    expect(posts()).toHaveLength(1)
   })
 })

@@ -154,7 +154,7 @@ The three are **a single** “where it goes” filter: an order that meets **any
 
 ## 8. “Assign zone” for sales orders too
 
-In **Dispatch zones → Assign zone to shipments** (`POST /api/v1/dispatch-zones/assign-orders`, with `all=true` for all of them), besides shipments the zone of **requested** and **partially dispatched** sales orders is recalculated (without a zone, or all of them with `all=true`), with the same rule as section 5.1. **The dispatch day is not touched.** The response adds `salesOrdersExamined`, `salesOrdersAssigned` and `salesOrdersUnresolved`. It is useful after creating a new zone or changing its members, and to give a zone to orders from before this batch.
+In **Fleet → Dispatch zones → Zone levels → Recalculate zones** (formerly “Assign zone to shipments”; the “Shipments without a zone” panel keeps that button, which does the same) (`POST /api/v1/dispatch-zones/assign-orders`, with `all=true` for all of them), besides shipments the zone of **requested** and **partially dispatched** sales orders is recalculated (without a zone, or all of them with `all=true`), with the same rule as section 5.1. **The dispatch day is not touched.** The response adds `salesOrdersExamined`, `salesOrdersAssigned` and `salesOrdersUnresolved`. It is useful after creating a new zone or changing its members, and to give a zone to orders from before this batch.
 
 ## 9. The document requirement blocks free picking
 
@@ -197,3 +197,69 @@ The **Sales orders** source (`SALES_ORDER`) of Views, Indicators and Charts adds
 - There is no manual “move to another day” nor a permission to do it.
 - The dispatch board, the dispatch document and the warehouse notice belong to Batch 264; the scanner in by-order mode, to Batch 265.
 - In by-order mode, dispatching does not create a delivery or a transport order (a decision to confirm with Luis).
+
+## 14. On screen (web)
+
+Batch 263 (web, 2026-12-09). Everything in this chapter is seen and changed on the web; the texts are in Spanish and English and in light and dark theme, and every screen fits at 360 px without sideways scrolling.
+
+### 14.1 Dispatch mode (Settings → Operations)
+
+In **System → Company settings → Operations**, with the sales orders module, the **“Dispatch mode”** panel has the **In batches** / **By order** selector with the explanation of each one below it, and **Save changes** / **Discard changes** (permission `admin.tenant`; without it the selector shows disabled and there are no buttons). Saving shows “Dispatch mode saved.”; the server's 400 (section 11) shows under the selector, as is.
+
+![Settings → Operations: “Dispatch mode” panel with “By order” chosen and its explanation](frontend/img/l263-web-modo.png)
+
+![The same panel in dark theme](frontend/img/l263-web-modo-oscuro.png)
+
+### 14.2 Level cutoff time (Fleet → Dispatch zones → Zone levels)
+
+- The levels table has the **Cutoff** column: the time in the company's format (for example “11:00 AM”) or **“No cutoff”**.
+- In **Edit** (or **New level**) there is **“Cutoff time”**: the **“No cutoff”** switch and, when it is turned off, the **“Cutoff time (HH:mm)”** field (the browser's time picker). Checking “No cutoff” on a level that had a time removes it (`clearCutoff`); if the time did not change, it is not sent.
+- With “No cutoff” off and no time, the window says **“Enter the cutoff time (HH:mm) or check “No cutoff”.”** and does not save (a screen message, not a server one). A badly written time is rejected with the server message from section 11, under the field.
+
+![Edit level: “No cutoff” off and the cutoff time typed](frontend/img/l263-web-corte.png)
+
+![Zone levels with the “Cutoff” column: Island with its time and Metro “No cutoff”](frontend/img/l263-web-niveles.png)
+
+### 14.3 Recalculate zones
+
+The “Zone levels” panel button is now called **“Recalculate zones”** (permission `fleet.manage`). It opens a window that explains what it does (active shipments and requested or partially dispatched sales orders; **the dispatch day does not change**) with the **“Also recalculate the ones that already have a zone (all)”** switch (`all=true`). When it finishes, the result of both parts stays under the panel's help: “Shipments checked: 5; with zone: 3; without zone: 2. Sales orders checked: 4; with zone: 4; without zone: 0.”. The “Assign zone to shipments” button of the “Shipments without a zone” panel shows the same result.
+
+![Recalculate zones: the explanation and the “all” switch](frontend/img/l263-web-recalcular.png)
+
+![The result with the shipments part and the sales orders part](frontend/img/l263-web-recalcular-resultado.png)
+
+### 14.4 Forced dispatch zone (client record)
+
+In the client record, **Tax profile → Sales** panel (with the sales orders module), the **“Forced dispatch zone”** field: a selector with the active zones (“Z-SUR · Sur”) and the **“No forced zone (the consignee's)”** option to remove it. Whoever lacks `fleet.view` types the zone code. It is saved with the panel's **Save** (permission `clients.update`). If the saved zone was deactivated, it shows marked “(inactive)” with the notice “The forced zone “…” is inactive: it is not used and their orders take the consignee's zone. Pick another one or reactivate the zone.”. The server's 400 shows under the field, as is.
+
+![Client profile with “Forced dispatch zone” chosen](frontend/img/l263-web-zona-forzada.png)
+
+### 14.5 Sales order list: “Zone and day” and filters
+
+- **“Zone and day”** column: a chip with the zone and the level (“Z-SUR · ISLA”), **“Ships today”** (green) or **“Ships Thu, Dec 10”** (blue) and, if the order missed the cutoff or was requested on a non-working day, **“Came in after the cutoff”** (amber). An order from a day that already passed and not dispatched says “Ships today” (the chip's help says which day it was due). A draft without a zone, or a dispatched or cancelled one without a zone, only shows “—”. The column sorts by dispatch day and then by zone, and it goes into Export.
+- **“Zone level”** and **“Dispatch zone”** filters (the latter with the **“No zone”** option), multi-value; they are the “where it goes” filter of section 7 (level **or** zone **or** no zone) and combine with the others. They need the `fleet.view` permission (without it they do not appear; the column does). Sorting or exporting reads everything filtered.
+
+![Sales orders filtered by the Island level, a Metro zone and “No zone”](frontend/img/l263-web-lista.png)
+
+![The list in dark theme](frontend/img/l263-web-lista-oscuro.png)
+
+### 14.6 Sales order record
+
+In the record (requested, dispatched or cancelled order) the **“Dispatch”** fact shows the zone with its name (or “No zone”), the level with its cutoff time (“ISLA · cutoff 11:00 AM” or “METRO · no cutoff”), **“Forced by the client”** if the zone came from the forced zone, and the day chips; **“Dispatch day”** gives the full date (“Thursday, December 10”).
+
+![Record of an Island order that came in after the cutoff](frontend/img/l263-web-ficha.png)
+
+![Record of an order with the zone forced by the client: ships today](frontend/img/l263-web-ficha-forzada.png)
+
+### 14.7 Free picking with the document requirement
+
+In **Warehouse → Pick & pack**, with “Dispatch requires a document” other than Free, the picking form warns at the top with **the same 409 message** from section 9 and a link (**“Go to Sales orders”** or “Go to Exit notices”), and the **“Pick (take out of inventory)”** button stays off. If the settings on screen were stale and the server answers 409, its message shows as is at the top of the form.
+
+![Picking with the “Sales order” requirement: the notice and the button off](frontend/img/l263-web-recolectar-bloqueado.png)
+
+### 14.8 On the phone (360 px)
+
+Tables turn into cards (the sales orders one with “Zone and day” as one more fact; the chips wrap without spilling over), filters go one under the other and windows use the full width. Captures of the mobile run: `l263-web-movil-*.png` in `docs/manual/en/frontend/img/`.
+
+![Card of an Island order on the phone: zone and level, “Ships Thu, Dec 10” and “Came in after the cutoff”](frontend/img/l263-web-movil-lista.png)
+

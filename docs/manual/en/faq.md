@@ -9494,9 +9494,9 @@ The database update rewrote the saved order filters that named old statuses: `CO
 
 ## Zone levels: Island and Metro (Batch 129)
 
-**How do I set up Island and Metro?** Fleet → Dispatch zones → “Zone levels” panel: create ISLA and METRO (give Island its default driver) and choose the level for each zone. New orders inherit the level of their delivery zone; for the ones that already existed, press “Assign zone to shipments”.
+**How do I set up Island and Metro?** Fleet → Dispatch zones → “Zone levels” panel: create ISLA and METRO (give Island its default driver) and choose the level for each zone. New orders inherit the level of their delivery zone; for the ones that already existed, press “Recalculate zones” in that same panel.
 
-**An order has no zone.** Its ZIP or town is not in any active zone, or falls in two (ambiguous). Review the zone members and press “Assign zone to shipments” (or edit the order's consignee).
+**An order has no zone.** Its ZIP or town is not in any active zone, or falls in two (ambiguous). Review the zone members and press “Recalculate zones” in the “Zone levels” panel (or edit the order's consignee).
 
 **Do the rates have to change per level?** No. The level in the rate is optional: without a level, the rate is the general one. If you add a rate with a level (Island), that one wins for Island deliveries and the general one continues for the rest.
 

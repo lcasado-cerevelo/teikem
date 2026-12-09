@@ -3389,6 +3389,51 @@
     "code128": {
       "empty": "Code 128: empty value.",
       "unsupported": "Code 128: unsupported characters: {chars}"
+    },
+    "dispatchDoc": {
+      "title": "Dispatch document",
+      "titleMany": "Dispatch documents ({n})",
+      "fileOne": "dispatch document",
+      "fileMany": "dispatch documents",
+      "order": "Sales order {number}",
+      "urgent": "Urgent",
+      "barcodeOrder": "Order {number}",
+      "barcodeDoc": "Document {number}",
+      "noBarcode": "No barcode (unsupported characters)",
+      "client": "Customer",
+      "clientCode": "No. {code}",
+      "shipTo": "Ship to",
+      "pickupTitle": "Pickup",
+      "pickup": "Pickup (no truck)",
+      "noZone": "No zone",
+      "dispatch": "Dispatch",
+      "level": "Level: {level}",
+      "dayLine": "Ships: {day}",
+      "today": "Ships today",
+      "later": "Ships on {date}",
+      "laterNoDate": "Ships later",
+      "warehouse": "Warehouse: {name}",
+      "requested": "Requested: {date}",
+      "required": "Required: {date}",
+      "notes": "Notes: {notes}",
+      "colSku": "SKU",
+      "colProduct": "Product and lots",
+      "colQty": "Quantity",
+      "colPrice": "Price",
+      "colAmount": "Amount",
+      "colTax": "IVU",
+      "lot": "Lot {lot}",
+      "expires": "expires {date}",
+      "exempt": "Exempt",
+      "noLines": "The order has no lines to dispatch.",
+      "subtotal": "Subtotal",
+      "tax": "IVU",
+      "taxTotal": "Total IVU",
+      "shipping": "Shipping",
+      "total": "Total",
+      "printed": "Printed {date} · print no. {n}",
+      "page": "Page {page} of {pages}",
+      "nothing": "There are no documents to print."
     }
   },
   "examples": {
@@ -12243,7 +12288,9 @@
         "testNeedsSave": "Save the rule to be able to send a test.",
         "testSent": "Test sent by {channel} to whoever asked for it.",
         "testSkipped": "The {channel} test did not go out: {why}",
-        "testFailed": "The {channel} test failed: {why}"
+        "testFailed": "The {channel} test failed: {why}",
+        "singleMessage": "One single email for all recipients",
+        "singleMessageHelp": "Sends one email with everyone in «To» (and a single row in the notification log) instead of one per person. Customers still get their own."
       },
       "channel": {
         "EMAIL": "Email",
@@ -16259,5 +16306,144 @@
     "badgeHelp": "The payment method is more flexible than the client's: someone with the permission chose it, with a reason.",
     "badgeHelpNote": "The payment method is more flexible than the client's. Reason: {note}",
     "reasonFact": "Payment method reason"
+  },
+  "salesZone": {
+    "col": "Zone and day",
+    "zoneHelp": "Dispatch zone of the order",
+    "zoneLevelHelp": "Dispatch zone · zone level (today)",
+    "noZone": "No zone",
+    "noZoneHelp": "The order has no zone: it is a pickup, has no consignee, or no zone covers its ZIP code or town. It ships the day it is requested.",
+    "levelHelp": "Zone level (today)",
+    "levelCutoff": "{level} · cutoff {time}",
+    "levelNoCutoff": "{level} · no cutoff",
+    "forced": "Forced by the client",
+    "forcedHelp": "The zone comes from the client’s forced dispatch zone, not from the consignee.",
+    "day": {
+      "today": "Ships today",
+      "todayHelp": "Its dispatch day is today.",
+      "lateHelp": "It was due on {date} and has not shipped yet: it goes with today’s orders.",
+      "later": "Ships {date}",
+      "laterHelp": "It was requested after its level’s cutoff time (or on a non-working day): it ships the next working day.",
+      "afterCutoff": "Came in after the cutoff",
+      "afterCutoffHelp": "It ships one day after it was requested: it missed its level’s cutoff time or was requested on a non-working day."
+    },
+    "fact": {
+      "zone": "Dispatch",
+      "day": "Dispatch day"
+    },
+    "filters": {
+      "level": "Zone level",
+      "zone": "Dispatch zone",
+      "noZone": "No zone"
+    },
+    "mode": {
+      "title": "Dispatch mode",
+      "subtitle": "How the warehouse works sales orders.",
+      "label": "Dispatch mode",
+      "options": {
+        "BATCH": "In batches",
+        "ORDER": "By order"
+      },
+      "help": {
+        "BATCH": "As until now: the warehouse picks several orders together.",
+        "ORDER": "The warehouse works each order separately, what ships today first (urgent, dispatch day, request time and number)."
+      },
+      "note": "Each order’s zone and dispatch day are computed the same way in both modes; changing the mode does not recompute anything.",
+      "saved": "Dispatch mode saved."
+    },
+    "cutoff": {
+      "label": "Cutoff time",
+      "help": "Up to that time (inclusive) a requested order ships today; after it, the next working day. With no cutoff (like Metro), it ships the day it is requested.",
+      "none": "No cutoff",
+      "time": "Cutoff time (HH:mm)",
+      "timeHelp": "From 00:00 to 23:59, in the company’s time. Changing it does not move the day of orders already requested.",
+      "required": "Enter the cutoff time (HH:mm) or check “No cutoff”.",
+      "invalid": "The cutoff time must use the HH:mm format (from 00:00 to 23:59).",
+      "col": "Cutoff",
+      "panelHelp": "The level’s cutoff time decides which day each sales order ships."
+    },
+    "recalc": {
+      "button": "Recalculate zones",
+      "title": "Recalculate zones",
+      "help": "Sets the zone of active shipments and of requested or partly dispatched sales orders that have none, with today’s zones. The orders’ dispatch day does not change.",
+      "all": "Also recalculate the ones that already have a zone (all)",
+      "allHelp": "Use it after changing a zone’s members or a client’s forced zone.",
+      "run": "Recalculate",
+      "salesResult": "Sales orders checked: {examined}; with zone: {assigned}; without zone: {unresolved}."
+    },
+    "forcedZone": {
+      "label": "Forced dispatch zone",
+      "help": "Their sales orders go to this zone regardless of the consignee (except pickups). Empty: the zone comes from the consignee’s ZIP code or town. It does not change orders already requested: for that, “Recalculate zones” in Fleet.",
+      "none": "No forced zone (the consignee’s)",
+      "codePlaceholder": "Zone code",
+      "inactiveOption": "{zone} (inactive)",
+      "inactiveNote": "The forced zone “{zone}” is inactive: it is not used and their orders take the consignee’s zone. Pick another one or reactivate the zone."
+    },
+    "collectBlocked": {
+      "SALES_ORDER": "The company requires dispatching against a sales order. Dispatch from the order; you cannot pick without a document.",
+      "EXIT_NOTICE": "The company requires dispatching against an exit notice. Dispatch from the notice; you cannot pick without a document.",
+      "ANY_DOCUMENT": "The company requires dispatching against a document (exit notice or sales order). Dispatch from it; you cannot pick without a document.",
+      "goToSalesOrders": "Go to Sales orders"
+    }
+  },
+  "dispatchBoard": {
+    "subtitle": "Order dispatch: what ships today, what ships later and what was already dispatched.",
+    "topLabel": "Picks",
+    "title": "Dispatch board",
+    "help": "One filter for the three lists. «Collect» dispatches the order; From/To only changes «Dispatched».",
+    "counts": "Ships today: {today} · Ships later: {later}",
+    "filters": {
+      "level": "Level",
+      "zone": "Zone",
+      "noZone": "No zone",
+      "urgentOnly": "Urgent only",
+      "dispatched": "Dispatched",
+      "warehouse": "Warehouse",
+      "searchPlaceholder": "Search by order number or customer…"
+    },
+    "columns": {
+      "today": "Ships today",
+      "later": "Ships later",
+      "todayEmpty": "No orders to dispatch today with this filter.",
+      "laterEmpty": "No orders for later with this filter."
+    },
+    "print": {
+      "all": "Print all ({n})",
+      "busy": "Printing…",
+      "doneOne": "Document {number}.",
+      "doneMany": "{n} documents.",
+      "capped": "Printing the first {max} of {total} orders (the maximum per print). Narrow the filter to print the rest."
+    },
+    "card": {
+      "urgent": "Urgent",
+      "awaiting": "Awaiting customer approval",
+      "awaitingHelp": "The customer is new and not approved yet: the order cannot be collected until it is approved.",
+      "pickup": "Pickup",
+      "noZone": "No zone",
+      "late": "Was due {date}",
+      "lines": "Lines: {n}",
+      "doc": "{number} · printed {n}",
+      "printedHelp": "Document printed {n} times",
+      "print": "Print the dispatch document of {number}",
+      "collect": "Collect",
+      "collectOf": "Collect order {number}"
+    },
+    "dispatched": {
+      "title": "Dispatched",
+      "order": "Order",
+      "client": "Customer",
+      "where": "Zone",
+      "collectedAt": "Collected",
+      "batches": "Picks",
+      "document": "Document",
+      "notPrinted": "Not printed",
+      "total": "Total",
+      "reprint": "Reprint the dispatch document",
+      "empty": "No orders dispatched on those days with this filter."
+    },
+    "manual": {
+      "button": "Manual dispatch",
+      "title": "Manual dispatch (no document)"
+    }
   }
 }

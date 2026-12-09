@@ -82,3 +82,7 @@
 .sales-backorders { list-style: none; margin: 8px 0 0; padding: 8px 10px; border: 1px solid var(--danger); border-radius: 8px; background: var(--dangerbg); display: flex; flex-direction: column; gap: 6px; }
 .sales-backorders li { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .sales-backorders b { overflow-wrap: anywhere; }
+/* Lote 263: zona, nivel y día de despacho (lista y ficha). Cada chip sin envolver; el grupo sí envuelve a 360 px. Prefijo propio szn-. */
+.szn-badges { display: inline-flex; flex-wrap: wrap; gap: 4px; min-width: 0; max-width: 100%; vertical-align: middle; }
+.szn-fact { grid-column: 1 / -1; }
+.szn-fact dd { font-weight: 400; }

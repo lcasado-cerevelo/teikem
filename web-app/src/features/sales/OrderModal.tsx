@@ -21,6 +21,7 @@ import { useEditOptions } from './changes/changesApi'
 import { PackModal } from '../warehouse/PackModal'
 import { ProductPicker, WarehousePicker } from '../warehouse/pickers'
 import { OrderBadges } from './OrderBadges'
+import { DispatchZoneBadges } from './DispatchZoneBadges'
 import { OverdueBlockedNotice, OverdueClientNotice, OverdueWarnNotice } from './overdue/OverdueNotice'
 import { OrderAuthorizationBanner } from './authorizations/OrderAuthorizationBanner'
 import { RequestAuthorizationAction } from './authorizations/RequestAuthorization'
@@ -844,6 +845,9 @@ function OrderView({ order, onClose, onReturn, onOpenOrder }: { order: SalesOrde
           {(order.salesRouteName || order.sellerName) && <div className="so-seller-fact"><dt>{t('sales.seller.route')} · {t('sales.seller.label')}</dt><dd>{[order.salesRouteName, order.sellerName].filter(Boolean).join(' · ')}</dd></div>}
           <div><dt>{t('sales.requestedDate')}</dt><dd>{f.date(order.requestedDate)}{order.requestedByName ? ` · ${order.requestedByName}` : ''}</dd></div>
           <div><dt>{t('sales.requiredDate')}</dt><dd>{order.requiredDate ? f.date(order.requiredDate) : '—'}</dd></div>
+          {/* Lote 263: a qué zona va (nivel con su corte, «Forzada por el cliente») y qué día sale («Sale hoy» / «Sale {fecha}», «Entró después del corte») */}
+          <div className="szn-fact"><dt>{t('salesZone.fact.zone')}</dt><dd><DispatchZoneBadges info={order} detail /></dd></div>
+          {order.dispatchDate && <div className="szn-fact-day"><dt>{t('salesZone.fact.day')}</dt><dd>{f.dateLong(order.dispatchDate, { weekday: 'long', day: 'numeric', month: 'long' })}</dd></div>}
           {/* Lote 261: cómo se confirmó el envío del pedido (contraseña, huella en la app o la verificación de la sesión) */}
           {submittedWith && <div className="so-submitted-fact"><dt>{t('sales.extra.submitted.label')}</dt><dd>{t(`sales.extra.submitted.${submittedWith}`)}</dd></div>}
           {order.notes && <div><dt>{t('sales.notes')}</dt><dd>{order.notes}</dd></div>}

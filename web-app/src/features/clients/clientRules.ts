@@ -192,6 +192,8 @@ export interface ProfileValues {
   shippingFreeFrom: number | null
   /** Lote 222: «Exige la firma de quien autoriza el pedido». */
   requireOrderSignature: boolean
+  /** Lote 263: zona de despacho forzada de sus órdenes de venta (código; '' = sin zona forzada: la del consignatario). */
+  forcedDispatchZoneCode: string
 }
 
 export type ShippingMode = '' | 'FREE' | 'OWN'
@@ -218,6 +220,7 @@ export function profileValuesOf(c: ClientDetail): ProfileValues {
     shippingCharge: c.shippingCharge ?? null,
     shippingFreeFrom: c.shippingFreeFrom ?? null,
     requireOrderSignature: c.requireOrderSignature ?? false,
+    forcedDispatchZoneCode: c.forcedDispatchZoneCode ?? '',
   }
 }
 
@@ -250,6 +253,7 @@ export function profileSchema(
     shippingCharge: z.number().min(0, m.shippingAmountMin ?? '').nullable(),
     shippingFreeFrom: z.number().min(0, m.shippingAmountMin ?? '').nullable(),
     requireOrderSignature: z.boolean(),
+    forcedDispatchZoneCode: z.string(),
   }).superRefine((v, ctx) => {
     // la regla propia necesita un cargo mayor que cero (el servidor repite la regla)
     if (v.shippingMode === 'OWN' && !((v.shippingCharge ?? 0) > 0)) ctx.addIssue({ code: 'custom', path: ['shippingCharge'], message: m.shippingChargeRequired ?? '' })
@@ -267,6 +271,12 @@ export type ProfileInput = Omit<ProfileValues, 'creditLimit' | 'shippingCharge' 
 function applySalesProfile(req: ClientProfileUpdateRequest, v: ProfileInput, original: ProfileValues) {
   if (v.merchantRegistration.trim() !== original.merchantRegistration.trim()) req.merchantRegistration = v.merchantRegistration.trim()
   if (v.requireOrderSignature !== original.requireOrderSignature) req.requireOrderSignature = v.requireOrderSignature
+  // Lote 263: zona forzada solo si cambió; vacía = quitarla (clearForcedDispatchZone). El servidor responde 400 si el código no existe o está inactivo.
+  const zone = v.forcedDispatchZoneCode.trim()
+  if (zone.toUpperCase() !== original.forcedDispatchZoneCode.trim().toUpperCase()) {
+    if (zone === '') req.clearForcedDispatchZone = true
+    else req.forcedDispatchZoneCode = zone
+  }
   const charge = v.shippingCharge ?? null
   const freeFrom = v.shippingFreeFrom ?? null
   if (v.shippingMode !== original.shippingMode || (v.shippingMode === 'OWN' && (charge !== original.shippingCharge || freeFrom !== original.shippingFreeFrom))) {

@@ -12,6 +12,7 @@ import { useT } from '../../kernel/i18n'
 import { Field, Form, NumberInput, Panel, Select, TextInput, Toggle, toast } from '../../kernel/ui'
 import { IconIdCard } from '../../kernel/ui/screenIcons'
 import { clientKeys, useUpdateClientProfile } from './api'
+import { useDispatchZones } from '../drivers/api'
 import { ClientSalesChangeSettings } from './ClientSalesChangeSettings'
 import {
   buildProfileRequest,
@@ -22,6 +23,39 @@ import {
   TAX_ID_MAX,
   type ClientDetail,
 } from './clientRules'
+
+/**
+ * Lote 263 — «Zona de despacho forzada»: sus órdenes de venta van a esta zona sin importar el consignatario (menos las de recogida). Las zonas salen de Flota
+ * (fleet.view, módulo LTL_GROUND); sin acceso a esa lista se escribe el código. La zona guardada que se inactivó se sigue mostrando (marcada) con su aviso.
+ * El 400 del servidor («La zona de despacho «X» no existe o está inactiva.») sale bajo el campo.
+ */
+function ForcedZoneField({ client }: { client: ClientDetail }) {
+  const t = useT()
+  const canFleet = useCan('fleet.view')
+  const zones = useDispatchZones(false, canFleet)
+  const current = client.forcedDispatchZoneCode ?? ''
+  const inactive = Boolean(current) && client.forcedDispatchZoneIsActive === false
+  const options = useMemo(() => {
+    const list = (zones.data ?? []).map((z) => ({ value: z.code ?? '', label: z.name ? `${z.code} · ${z.name}` : (z.code ?? '') }))
+    if (current && !list.some((o) => o.value.toUpperCase() === current.toUpperCase())) {
+      const name = client.forcedDispatchZoneName ? `${current} · ${client.forcedDispatchZoneName}` : current
+      list.push({ value: current, label: inactive ? t('salesZone.forcedZone.inactiveOption', { zone: name }) : name })
+    }
+    return list
+  }, [zones.data, current, inactive, client.forcedDispatchZoneName, t])
+  return (
+    <>
+      <Field name="forcedDispatchZoneCode" label={t('salesZone.forcedZone.label')} help={t('salesZone.forcedZone.help')}>
+        {canFleet && !zones.isError ? <Select options={options} placeholder={t('salesZone.forcedZone.none')} /> : <TextInput className="mono" maxLength={60} autoComplete="off" placeholder={t('salesZone.forcedZone.codePlaceholder')} />}
+      </Field>
+      {inactive && (
+        <p className="note szn-forced-off" role="status">
+          {t('salesZone.forcedZone.inactiveNote', { zone: current })}
+        </p>
+      )}
+    </>
+  )
+}
 
 /** Opciones de un catálogo: las habilitadas más el valor actual aunque ya esté deshabilitado. */
 function lookupOptions(options: readonly LookupOption[], current: string | null | undefined) {
@@ -145,6 +179,7 @@ export function ClientProfilePanel({ client }: { client: ClientDetail }) {
             <Field name="requireOrderSignature" label={t('clients.sales.requireSignature')} help={t('clients.sales.requireSignatureHelp')}>
               <Toggle text={t('clients.sales.requireSignatureText')} />
             </Field>
+            <ForcedZoneField client={client} />
             </>
           )}
         </fieldset>

@@ -312,9 +312,11 @@ export interface CollectPanelProps {
   preload?: CollectPreload | null
   /** Recolección recién creada (la lista la resalta). */
   onCollected?: (batch: PickBatchDto) => void
+  /** Lote 264: solo «Despacho manual» (sin recolección libre ni el interruptor), sin el panel alrededor: lo abre el tablero de despacho por orden en una ventana. */
+  manualOnly?: boolean
 }
 
-export function CollectPanel({ onCollected, preload }: CollectPanelProps) {
+export function CollectPanel({ onCollected, preload, manualOnly = false }: CollectPanelProps) {
   const t = useT()
   const lang = useLang()
   // Modo «Despacho manual (sin entrega)» (2026-10-11): con warehouse.issue; agrega motivo (obligatorio) y nota y graba en
@@ -323,7 +325,7 @@ export function CollectPanel({ onCollected, preload }: CollectPanelProps) {
   const canPick = useCan('warehouse.pick')
   const [manualOn, setManualOn] = useState(false)
   // quien solo tiene warehouse.issue (sin warehouse.pick) despacha siempre en modo manual
-  const manual = canIssue && (manualOn || !canPick)
+  const manual = canIssue && (manualOnly || manualOn || !canPick)
   const create = useCreatePickBatch()
   const createManual = useCreateManualIssue()
   const reasons = useManualIssueReasons({ enabled: canIssue })
@@ -519,8 +521,10 @@ export function CollectPanel({ onCollected, preload }: CollectPanelProps) {
 
   const submitting = form.formState.isSubmitting
   // Lote 145: con «el despacho exige documento» el despacho manual está bloqueado (el servidor también responde 409)
+  // Lote 263 (D-11): y también la recolección libre (POST /pick-batches): se avisa con el mismo mensaje del 409 del servidor y no se envía.
+  // Si los ajustes en pantalla están viejos y el servidor responde 409, el mensaje sale tal cual en el aviso de arriba del formulario.
   const requirement = tenantSettings.data?.dispatchRequirement ?? 'FREE'
-  const blockedByDocument = manual && requirement !== 'FREE'
+  const blockedByDocument = requirement !== 'FREE' && ['ANY_DOCUMENT', 'EXIT_NOTICE', 'SALES_ORDER'].includes(requirement)
 
   const reasonOptions = (reasons.data ?? []).map((r) => ({ value: r.code ?? '', label: r.label ?? r.code ?? '' }))
 
@@ -565,7 +569,7 @@ export function CollectPanel({ onCollected, preload }: CollectPanelProps) {
         <Field name="warehousePublicId" label={t('warehouse.pickBatches.fields.warehouse')} required>
           <WarehousePickerInput />
         </Field>
-        {canIssue && canPick && (
+        {canIssue && canPick && !manualOnly && (
           <div className="f">
             <label className="sw">
               <input type="checkbox" role="switch" checked={manualOn} onChange={(e) => setManualOn(e.target.checked)} />
@@ -577,8 +581,12 @@ export function CollectPanel({ onCollected, preload }: CollectPanelProps) {
         )}
         {blockedByDocument && (
           <p className="ferr" role="alert">
-            {t(`warehouse.manualIssues.requiresDocument.${requirement}`)}{' '}
-            <Link to="/warehouse/notices?tab=exit-notices">{t('warehouse.manualIssues.goToExitNotices')}</Link>
+            {manual ? t(`warehouse.manualIssues.requiresDocument.${requirement}`) : t(`salesZone.collectBlocked.${requirement}`)}{' '}
+            {requirement === 'SALES_ORDER' ? (
+              <Link to="/sales-orders">{t('salesZone.collectBlocked.goToSalesOrders')}</Link>
+            ) : (
+              <Link to="/warehouse/notices?tab=exit-notices">{t('warehouse.manualIssues.goToExitNotices')}</Link>
+            )}
           </p>
         )}
         {manual && (
@@ -635,6 +643,12 @@ export function CollectPanel({ onCollected, preload }: CollectPanelProps) {
     </Form>
   )
 
+  if (manualOnly)
+    return (
+      <div ref={boxRef} className="collect-panel">
+        {formEl}
+      </div>
+    )
   return (
     <div ref={boxRef} className="collect-panel">
       <Panel flush icon={<IconBasket />} title={t('warehouse.pickBatches.collectPanel.title')}>

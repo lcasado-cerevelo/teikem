@@ -154,7 +154,7 @@ Los tres son **un solo filtro** «a dónde va»: entra la orden que cumpla **cua
 
 ## 8. «Asignar zona» también para las órdenes de venta
 
-En **Zonas de despacho → Asignar zona a los envíos** (`POST /api/v1/dispatch-zones/assign-orders`, con `all=true` para todas) además de los envíos se recalcula la zona de las órdenes de venta **solicitadas** y **despachadas en parte** (sin zona, o todas con `all=true`), con la misma regla de la sección 5.1. **El día de despacho no se toca.** La respuesta suma `salesOrdersExamined`, `salesOrdersAssigned` y `salesOrdersUnresolved`. Sirve después de crear una zona nueva o de cambiar sus miembros, y para darle zona a las órdenes de antes de este lote.
+En **Flota → Zonas de despacho → Niveles de zona → Recalcular zonas** (antes «Asignar zona a los envíos»; el panel «Envíos sin zona» conserva ese botón, que hace lo mismo) (`POST /api/v1/dispatch-zones/assign-orders`, con `all=true` para todas) además de los envíos se recalcula la zona de las órdenes de venta **solicitadas** y **despachadas en parte** (sin zona, o todas con `all=true`), con la misma regla de la sección 5.1. **El día de despacho no se toca.** La respuesta suma `salesOrdersExamined`, `salesOrdersAssigned` y `salesOrdersUnresolved`. Sirve después de crear una zona nueva o de cambiar sus miembros, y para darle zona a las órdenes de antes de este lote.
 
 ## 9. La exigencia de documento bloquea la recolección libre
 
@@ -197,3 +197,69 @@ La fuente **Órdenes de venta** (`SALES_ORDER`) de Vistas, Indicadores y Gráfic
 - No hay «mover de día» manual ni permiso para hacerlo.
 - El tablero de despacho, el documento de despacho y el aviso al almacén son del Lote 264; la pistola en modo por orden, del Lote 265.
 - En modo por orden el despacho no crea entrega ni orden de transporte (decisión a confirmar con Luis).
+
+## 14. En pantalla (web)
+
+Lote 263 (web, 2026-12-09). Todo lo de este capítulo se ve y se cambia en la web; los textos están en español y en inglés y en tema claro y oscuro, y cada pantalla cabe a 360 px sin desplazamiento de lado.
+
+### 14.1 Modo de despacho (Ajustes → Operación)
+
+En **Sistema → Ajustes de la compañía → Operación**, con el módulo de órdenes de venta, el panel **«Modo de despacho»** tiene el selector **Por lotes** / **Por orden** con la explicación de cada uno debajo, y **Guardar cambios** / **Descartar cambios** (permiso `admin.tenant`; sin él el selector se ve apagado y no hay botones). Al guardar sale «Modo de despacho guardado.»; el 400 del servidor (sección 11) sale debajo del selector, tal cual.
+
+![Ajustes → Operación: panel «Modo de despacho» con «Por orden» escogido y su explicación](frontend/img/l263-web-modo.png)
+
+![El mismo panel en tema oscuro](frontend/img/l263-web-modo-oscuro.png)
+
+### 14.2 Hora de corte del nivel (Flota → Zonas de despacho → Niveles de zona)
+
+- La tabla de niveles tiene la columna **Corte**: la hora en el formato de la compañía (por ejemplo «11:00 a. m.») o **«Sin corte»**.
+- En **Editar** (o **Nuevo nivel**) está **«Hora de corte»**: el interruptor **«Sin corte»** y, al apagarlo, el campo **«Hora de corte (HH:mm)»** (el selector de hora del navegador). Marcar «Sin corte» en un nivel que tenía hora la quita (`clearCutoff`); si la hora no cambió, no se manda.
+- Con «Sin corte» apagado y sin hora, la ventana dice **«Escriba la hora de corte (HH:mm) o marque «Sin corte».»** y no guarda (mensaje de la pantalla, no del servidor). Una hora mal escrita se rechaza con el mensaje del servidor de la sección 11, debajo del campo.
+
+![Editar nivel: «Sin corte» apagado y la hora de corte escrita](frontend/img/l263-web-corte.png)
+
+![Niveles de zona con la columna «Corte»: Isla con su hora y Metro «Sin corte»](frontend/img/l263-web-niveles.png)
+
+### 14.3 Recalcular zonas
+
+El botón del panel «Niveles de zona» se llama ahora **«Recalcular zonas»** (permiso `fleet.manage`). Abre una ventana que explica qué hace (envíos activos y órdenes de venta solicitadas o despachadas en parte; **el día de despacho no cambia**) con el interruptor **«Recalcular también las que ya tienen zona (todas)»** (`all=true`). Al terminar, debajo de la ayuda del panel queda el resultado de las dos partes: «Envíos revisados: 5; con zona: 3; sin zona: 2. Órdenes de venta revisadas: 4; con zona: 4; sin zona: 0.». El botón «Asignar zona a los envíos» del panel «Envíos sin zona» muestra el mismo resultado.
+
+![Recalcular zonas: la explicación y el interruptor «todas»](frontend/img/l263-web-recalcular.png)
+
+![El resultado con lo de los envíos y lo de las órdenes de venta](frontend/img/l263-web-recalcular-resultado.png)
+
+### 14.4 Zona de despacho forzada (ficha del cliente)
+
+En la ficha del cliente, panel **Perfil fiscal → Ventas** (con el módulo de órdenes de venta), el campo **«Zona de despacho forzada»**: un selector con las zonas activas («Z-SUR · Sur») y la opción **«Sin zona forzada (la del consignatario)»** para quitarla. Quien no tiene `fleet.view` escribe el código de la zona. Se guarda con **Guardar** del panel (permiso `clients.update`). Si la zona guardada se inactivó, sale marcada «(inactiva)» con el aviso «La zona forzada «…» está inactiva: no se usa y sus órdenes toman la zona del consignatario. Escoja otra o reactive la zona.». El 400 del servidor sale debajo del campo, tal cual.
+
+![Perfil del cliente con «Zona de despacho forzada» escogida](frontend/img/l263-web-zona-forzada.png)
+
+### 14.5 Lista de órdenes de venta: «Zona y día» y filtros
+
+- Columna **«Zona y día»**: un chip con la zona y el nivel («Z-SUR · ISLA»), **«Sale hoy»** (verde) o **«Sale jue, 10 dic»** (azul) y, si la orden pasó el corte o se solicitó en un día no hábil, **«Entró después del corte»** (ámbar). Una orden de un día que ya pasó y sin despachar dice «Sale hoy» (la ayuda del chip dice qué día debía salir). Un borrador sin zona, una despachada o una cancelada sin zona solo muestran «—». La columna se ordena por el día de despacho y luego por la zona, y sale en Exportar.
+- Filtros **«Nivel de zona»** y **«Zona de despacho»** (esta con la opción **«Sin zona»**), de varios valores; son el filtro «a dónde va» de la sección 7 (nivel **o** zona **o** sin zona) y se combinan con los demás. Necesitan el permiso `fleet.view` (sin él no aparecen; la columna sí). Ordenar o exportar lee todo lo filtrado.
+
+![Órdenes de venta filtradas por el nivel Isla, una zona de Metro y «Sin zona»](frontend/img/l263-web-lista.png)
+
+![La lista en tema oscuro](frontend/img/l263-web-lista-oscuro.png)
+
+### 14.6 Ficha de la orden de venta
+
+En la ficha (orden solicitada, despachada o cancelada) el dato **«Despacho»** muestra la zona con su nombre (o «Sin zona»), el nivel con su hora de corte («ISLA · corte 11:00 a. m.» o «METRO · sin corte»), **«Forzada por el cliente»** si la zona salió de la zona forzada, y los chips del día; **«Día de despacho»** dice la fecha completa («jueves, 10 de diciembre»).
+
+![Ficha de una orden de Isla que entró después del corte](frontend/img/l263-web-ficha.png)
+
+![Ficha de una orden con la zona forzada por el cliente: sale hoy](frontend/img/l263-web-ficha-forzada.png)
+
+### 14.7 Recolección libre con la exigencia de documento
+
+En **Almacén → Recolección y empaque**, con «El despacho exige documento» distinto de Libre, el formulario de recolección avisa arriba con **el mismo mensaje del 409** de la sección 9 y un enlace (**«Ir a Órdenes de venta»** o «Ir a Avisos de salida»), y el botón **«Recolectar (bajar de inventario)»** queda apagado. Si los ajustes en pantalla estaban viejos y el servidor responde 409, su mensaje sale tal cual arriba del formulario.
+
+![Recolección con la exigencia «Orden de venta»: el aviso y el botón apagado](frontend/img/l263-web-recolectar-bloqueado.png)
+
+### 14.8 En el teléfono (360 px)
+
+Las tablas pasan a tarjetas (la de órdenes de venta con «Zona y día» como un dato más; los chips envuelven sin salirse), los filtros van uno debajo del otro y las ventanas usan todo el ancho. Capturas del recorrido móvil: `l263-web-movil-*.png` en `docs/manual/frontend/img/`.
+
+![Tarjeta de una orden de Isla en el teléfono: zona y nivel, «Sale jue, 10 dic» y «Entró después del corte»](frontend/img/l263-web-movil-lista.png)
+

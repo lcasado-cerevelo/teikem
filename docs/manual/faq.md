@@ -9493,9 +9493,9 @@ La actualización de la base reescribió los filtros guardados de órdenes que n
 
 ## Niveles de zona: Isla y Metro (Lote 129)
 
-**¿Cómo pongo Isla y Metro?** Flota → Zonas de despacho → panel «Niveles de zona»: cree ISLA y METRO (a Isla póngale su chofer por omisión) y en cada zona elija su nivel. Las órdenes nuevas heredan el nivel de su zona de entrega; para las que ya existían, pulse «Asignar zona a los envíos».
+**¿Cómo pongo Isla y Metro?** Flota → Zonas de despacho → panel «Niveles de zona»: cree ISLA y METRO (a Isla póngale su chofer por omisión) y en cada zona elija su nivel. Las órdenes nuevas heredan el nivel de su zona de entrega; para las que ya existían, pulse «Recalcular zonas» en ese mismo panel.
 
-**Una orden no tiene zona.** Su ZIP o pueblo no está en ninguna zona activa, o cae en dos (ambigua). Revise los miembros de las zonas y pulse «Asignar zona a los envíos» (o edite el consignatario de la orden).
+**Una orden no tiene zona.** Su ZIP o pueblo no está en ninguna zona activa, o cae en dos (ambigua). Revise los miembros de las zonas y pulse «Recalcular zonas» en el panel «Niveles de zona» (o edite el consignatario de la orden).
 
 **¿Las tarifas tienen que cambiar por nivel?** No. El nivel en la tarifa es opcional: sin nivel, la tarifa es la general. Si agrega una tarifa con nivel (Isla), esa gana para las entregas de Isla y la general sigue para el resto.
 

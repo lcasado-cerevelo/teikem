@@ -11,6 +11,8 @@ import { useEntryMode, wizardPath } from './entryMode'
 import { Can, permAllowed, useAccess, useCan, useModule } from '../../kernel/access'
 import { ModuleKeys } from '../../kernel/access/modules'
 import { useChains } from '../chains/chainsApi'
+import { useDispatchZones } from '../drivers/api'
+import { useZoneGroupOptions } from '../fleet/api'
 import { applyProblemDetails } from '../../kernel/api/problem'
 import { fetchAllPages } from '../../kernel/api/fetchAllPages'
 import { useFormat } from '../../kernel/format'
@@ -41,6 +43,8 @@ import { useSalesRoutes, useSellerCandidates } from '../salesAnalysis/salesAnaly
 import { EMPTY_ORDERS_FILTERS, hasOrdersFilters, ordersApiFilters, type OrdersFilterState } from './ordersFilters'
 import { IconCart } from '../../kernel/ui/screenIcons'
 import { OrderBadges } from './OrderBadges'
+import { DispatchZoneBadges } from './DispatchZoneBadges'
+import { dispatchExportText, dispatchSortValue, NO_ZONE } from './dispatchZoneRules'
 import { OrderModal } from './OrderModal'
 import { PendingApprovalsTab } from './changes/PendingApprovalsTab'
 import { AuthorizationsTab } from './authorizations/AuthorizationsTab'
@@ -102,6 +106,21 @@ function OrdersTab({ onOpen, filters, onFilters }: { onOpen: (id: string, status
   const chains = useChains(true, '', salesModule)
   const chainOptions = useMemo(() => (chains.data ?? []).map((c) => ({ value: c.publicId ?? '', label: c.isActive ? (c.name ?? '') : `${c.name} (${t('chains.inactive')})` })), [chains.data, t])
   const sellerOptions = useMemo(() => (sellers.data ?? []).map((u) => ({ value: String(u.userId), label: u.name ?? '' })), [sellers.data])
+  // Lote 263: filtros «Nivel de zona» y «Zona de despacho» (con «Sin zona»). Las listas salen de Flota (fleet.view; niveles con CATALOG y zonas con LTL_GROUND):
+  // sin acceso la consulta falla en silencio y ese filtro no se pinta (la columna «Zona y día» se ve igual).
+  const canFleet = useCan('fleet.view')
+  const levelsQ = useZoneGroupOptions(canFleet)
+  const zonesQ = useDispatchZones(false, canFleet)
+  const levelOptions = useMemo(() => (levelsQ.data ?? []).map((g) => ({ value: String(g.id), label: g.name ? `${g.code} · ${g.name}` : (g.code ?? '') })), [levelsQ.data])
+  const zoneOptions = useMemo(
+    () => [{ value: NO_ZONE, label: t('salesZone.filters.noZone') }, ...(zonesQ.data ?? []).map((z) => ({ value: String(z.id), label: z.name ? `${z.code} · ${z.name}` : (z.code ?? '') }))],
+    [zonesQ.data, t],
+  )
+  const today = f.today()
+  const dayLabels = useMemo(
+    () => ({ today: t('salesZone.day.today'), later: (date: string) => t('salesZone.day.later', { date }), afterCutoff: t('salesZone.day.afterCutoff') }),
+    [t],
+  )
 
   const columns = useMemo<DataColumn<SalesOrderListItemDto>[]>(
     () => [
@@ -119,6 +138,14 @@ function OrdersTab({ onOpen, filters, onFilters }: { onOpen: (id: string, status
         exportValue: (o) => `${o.statusLabel ?? ''}${o.hasBackorder ? ` (${t('sales.withBackorder')})` : ''}${o.awaitingAuthorization ? ` (${t('salesAuth.badge')})` : ''}`,
         sortValue: (o) => o.statusLabel ?? '',
       },
+      // Lote 263: zona, nivel y día de despacho («Sale hoy» / «Sale {fecha}», «Entró después del corte»); ordena por el día y luego la zona
+      {
+        id: 'dispatch',
+        header: t('salesZone.col'),
+        cell: (o) => <DispatchZoneBadges info={o} />,
+        exportValue: (o) => dispatchExportText(o, dayLabels, today, (d) => f.date(d)),
+        sortValue: (o) => dispatchSortValue(o),
+      },
       { id: 'date', header: t('sales.col.date'), cell: (o) => f.date(o.requestedDate), exportValue: (o) => o.requestedDate ?? '', sortValue: (o) => o.requestedDate ?? '' },
       { id: 'required', header: t('sales.col.required'), cell: (o) => (o.requiredDate ? f.date(o.requiredDate) : '—'), exportValue: (o) => o.requiredDate ?? '', sortValue: (o) => o.requiredDate ?? '' },
       { id: 'lines', header: t('sales.col.lines'), cell: (o) => o.lineCount, sortValue: (o) => o.lineCount ?? 0, align: 'end' },
@@ -129,7 +156,7 @@ function OrdersTab({ onOpen, filters, onFilters }: { onOpen: (id: string, status
       { id: 'assignee', header: t('warehouse.assign.column'), cell: (o) => o.assignedToName ?? '—', exportValue: (o) => o.assignedToName ?? '', sortValue: (o) => o.assignedToName ?? '' },
       { id: 'by', header: t('sales.col.by'), cell: (o) => o.requestedByName ?? '—', sortValue: (o) => o.requestedByName ?? '' },
     ],
-    [t, f, salesModule],
+    [t, f, salesModule, dayLabels, today],
   )
 
   // Lote 195: iconos con su ayuda en la tabla (solo en una orden solicitada o despachada en parte)
@@ -192,6 +219,8 @@ function OrdersTab({ onOpen, filters, onFilters }: { onOpen: (id: string, status
             <SelectFilter label={t('sales.seller.filterSeller')} value={filters.seller} onChange={set('seller')} allLabel={t('sales.seller.anySeller')} options={sellerOptions} />
           )}
           {salesModule && <SearchSelect label={t('sales.orders.filters.chain')} options={chainOptions} value={filters.chains} onChange={set('chains')} />}
+          {levelsQ.isSuccess && <SearchSelect label={t('salesZone.filters.level')} options={levelOptions} value={filters.levels} onChange={set('levels')} />}
+          {zonesQ.isSuccess && <SearchSelect label={t('salesZone.filters.zone')} options={zoneOptions} value={filters.zones} onChange={set('zones')} />}
           <ToggleFilter label={t('warehouse.assign.mineOnly')} checked={filters.mine} onChange={set('mine')} />
         </Filters>
         {list.isError ? (

@@ -40,6 +40,10 @@ export interface SalesOrderFilters {
   sellerUserId?: number
   /** Lote 245: cadena ACTUAL del cliente (repetible: cualquiera de ellas). */
   chainPublicIds?: readonly string[]
+  /** Lote 263: «a dónde va» (nivel o zona o sin zona: un solo filtro en el servidor). */
+  zoneGroupIds?: readonly number[]
+  zoneIds?: readonly number[]
+  noZone?: boolean
 }
 
 const many = (v: readonly string[] | undefined) => (v && v.length > 0 ? [...v] : undefined)
@@ -60,6 +64,9 @@ export function salesOrderListQuery(f: SalesOrderFilters): SalesOrderListQuery {
     routeId: f.routeId,
     sellerUserId: f.sellerUserId,
     chainPublicId: many(f.chainPublicIds),
+    zoneGroupIds: f.zoneGroupIds && f.zoneGroupIds.length > 0 ? [...f.zoneGroupIds] : undefined,
+    zoneIds: f.zoneIds && f.zoneIds.length > 0 ? [...f.zoneIds] : undefined,
+    noZone: f.noZone || undefined,
   }
 }
 

@@ -318,3 +318,5 @@
 }
 /* «Por cliente» va en la columna numérica (que no parte el texto): aquí sí puede partir */
 .numb .numb-perclient { white-space: normal; overflow-wrap: anywhere; font-family: var(--ui); }
+/* Lote 263: los interruptores con texto largo de Ajustes («Imprimir los labels automáticamente en los clientes nuevos») envuelven a 360 px en vez de salirse del panel */
+.set-gap > label.sw, .set-fs label.sw { white-space: normal; max-width: 100%; }

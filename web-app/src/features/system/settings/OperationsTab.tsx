@@ -8,6 +8,7 @@
 // - Conteo cíclico (módulo WMS_LOTSERIAL, tarea 25): quién ve lo esperado al contar, margen de reconteo y si se muestra el número.
 // - Recepción por almacén (solo lectura, módulo WMS_LOTSERIAL): modo, posición de recepción, recibos abiertos y acomodos
 //   pendientes, aviso rojo si es con acomodo y no tiene posición de recepción, y "Abrir almacén" (ficha del almacén).
+// - Modo de despacho (módulo SALES_ORDERS, Lote 263): por lotes o por orden (SettingsDispatchModeSection).
 import { useMemo } from 'react'
 import { useForm } from 'react-hook-form'
 import { useNavigate } from 'react-router-dom'
@@ -41,6 +42,7 @@ import { useCapabilities, useSaveTenantSettings, useSetCapabilities, type Tenant
 import { SettingsQuickBooksSection } from './SettingsQuickBooksSection'
 import { SettingsDocumentExpirySection } from './SettingsDocumentExpirySection'
 import { SettingsSalesSection } from './SettingsSalesSection'
+import { SettingsDispatchModeSection } from './SettingsDispatchModeSection'
 import { SettingsOverdueSection } from './SettingsOverdueSection'
 import { capabilityAllowed, ORDER_CAPABILITIES, recvSummaryRows, type RecvRow } from './operations'
 
@@ -788,6 +790,8 @@ export function OperationsTab({ settings, canEdit }: { settings: TenantSettingsD
       {wms && <CountRevealPanel settings={settings} canEdit={canEdit} />}
       {wms && <RecvSummaryPanel />}
       {sales && <SettingsSalesSection canEdit={canEdit} />}
+      {/* Lote 263: modo de despacho de la compañía (por lotes o por orden) */}
+      {sales && <SettingsDispatchModeSection settings={settings} canEdit={canEdit} />}
       {/* Lote 257: clientes con facturas vencidas (bloqueo de órdenes de venta nuevas) */}
       {sales && <SettingsOverdueSection settings={settings} canEdit={canEdit} />}
       {sales && quickBooks && <SettingsQuickBooksSection canEdit={canEdit} />}

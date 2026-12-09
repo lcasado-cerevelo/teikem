@@ -1,13 +1,15 @@
 // Pestaña «Zonas de despacho» (manual 04 §2.7): CRUD mínimo de zonas (código, nombre, choferes, activo). El código se fija al crear la zona;
 // solo el nombre se edita. Inactivar una zona con choferes asignados es 409 (se muestra el mensaje del servidor dentro del diálogo);
 // los miembros de la zona (municipios y códigos postales) quedan para Despacho. Lee `fleet.view`; escribe `fleet.manage`.
+// Lote 263: los niveles llevan su hora de corte («Sin corte» o HH:mm) y «Recalcular zonas» cubre también las órdenes de venta solicitadas.
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useMemo, useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { Can, useCan } from '../../kernel/access'
 import { applyProblemDetails } from '../../kernel/api/problem'
 import { useT } from '../../kernel/i18n'
-import { Chip, ConfirmDialog, DataTable, Field, FilterScope, IconEdit, IconPlus, IconPower, IconRotateCcw, matchesQ, Panel, QBox, Select, Spinner, TextInput, toast, type DataColumn } from '../../kernel/ui'
+import { useFormat } from '../../kernel/format'
+import { Chip, ConfirmDialog, DataTable, Field, FilterScope, IconEdit, IconPlus, IconPower, IconRotateCcw, matchesQ, Modal, Panel, QBox, Select, Spinner, TextInput, Toggle, toast, type DataColumn } from '../../kernel/ui'
 import { IconRoute } from '../../kernel/ui/screenIcons'
 import { FormModal } from '../clients/contractUi'
 import { useDispatchZones, type DispatchZone } from '../drivers/api'
@@ -15,6 +17,7 @@ import { useZoneGroupMutations, useZoneGroups, useZoneMutations, type ZoneGroup 
 import { useDrivers } from '../drivers/api'
 import { buildZoneCreate, emptyZoneValues, zoneSchema, type ZoneValues } from './fleetRules'
 import { UnresolvedZonesPanel } from './UnresolvedZonesPanel'
+import { assignZonesCounts, cutoffRequest } from '../sales/dispatchZoneRules'
 import { ResponsiblesModal } from '../messages/Responsibles'
 import { useMessages } from '../messages/MessagesProvider'
 
@@ -180,16 +183,34 @@ export function DispatchZonesTab() {
   )
 }
 
-// ---------------------------------------------------------------- Lote 129: niveles de zona (Isla/Metro…)
+// ---------------------------------------------------------------- Lote 129: niveles de zona (Isla/Metro…); Lote 263: hora de corte y «Recalcular zonas»
+
+interface LevelValues {
+  code: string
+  name: string
+  sortOrder: number
+  defaultDriverPublicId: string
+  /** Lote 263: «Sin corte» (Metro) o la hora de corte «HH:mm» (hasta esa hora inclusive la orden sale hoy; después, el siguiente día hábil). */
+  noCutoff: boolean
+  cutoffTime: string
+}
 
 function LevelModal({ level, onClose }: { level: ZoneGroup | null; onClose: () => void }) {
   const t = useT()
   const { create, update } = useZoneGroupMutations()
   const drivers = useDrivers(true)
   const driverOptions = useMemo(() => (drivers.data ?? []).map((d) => ({ value: d.publicId ?? '', label: `${d.code} · ${d.fullName}` })), [drivers.data])
-  const form = useForm({
-    defaultValues: { code: level?.code ?? '', name: level?.name ?? '', sortOrder: level?.sortOrder ?? 0, defaultDriverPublicId: level?.defaultDriverPublicId ?? '' },
+  const form = useForm<LevelValues>({
+    defaultValues: {
+      code: level?.code ?? '',
+      name: level?.name ?? '',
+      sortOrder: level?.sortOrder ?? 0,
+      defaultDriverPublicId: level?.defaultDriverPublicId ?? '',
+      noCutoff: !level?.cutoffTime,
+      cutoffTime: level?.cutoffTime ?? '',
+    },
   })
+  const noCutoff = form.watch('noCutoff')
   return (
     <FormModal
       id="zone-level"
@@ -197,14 +218,20 @@ function LevelModal({ level, onClose }: { level: ZoneGroup | null; onClose: () =
       open
       onClose={onClose}
       form={form}
-      onSubmit={async (v: { code: string; name: string; sortOrder: number; defaultDriverPublicId: string }) => {
+      onSubmit={async (v: LevelValues) => {
         if (!level && !v.code.trim()) {
           form.setError('code', { message: t('fleet.levels.codeRequired') })
           return
         }
+        // la hora de corte se valida aquí con el mismo mensaje del servidor (que la vuelve a validar)
+        const cutoff = cutoffRequest(v.noCutoff, v.cutoffTime, level?.cutoffTime)
+        if (cutoff.error) {
+          form.setError('cutoffTime', { message: t(cutoff.error === 'required' ? 'salesZone.cutoff.required' : 'salesZone.cutoff.invalid') })
+          return
+        }
         const driver = v.defaultDriverPublicId || null
-        if (level) await update.mutateAsync({ id: level.id, body: { name: v.name.trim(), sortOrder: Number(v.sortOrder) || 0, defaultDriverPublicId: driver, clearDefaultDriver: !driver } })
-        else await create.mutateAsync({ code: v.code.trim().toUpperCase(), name: v.name.trim(), sortOrder: Number(v.sortOrder) || 0, defaultDriverPublicId: driver })
+        if (level) await update.mutateAsync({ id: level.id, body: { name: v.name.trim(), sortOrder: Number(v.sortOrder) || 0, defaultDriverPublicId: driver, clearDefaultDriver: !driver, ...cutoff.body } })
+        else await create.mutateAsync({ code: v.code.trim().toUpperCase(), name: v.name.trim(), sortOrder: Number(v.sortOrder) || 0, defaultDriverPublicId: driver, ...(cutoff.body.cutoffTime ? { cutoffTime: cutoff.body.cutoffTime } : {}) })
         toast.success(t(level ? 'fleet.levels.saved' : 'fleet.levels.created'))
         onClose()
       }}
@@ -228,18 +255,85 @@ function LevelModal({ level, onClose }: { level: ZoneGroup | null; onClose: () =
       <Field name="defaultDriverPublicId" label={t('fleet.levels.defaultDriver')} help={t('fleet.levels.defaultDriverHelp')}>
         <Select options={driverOptions} placeholder={t('fleet.levels.noDriver')} />
       </Field>
+      <div className="szn-cutoff">
+        <Field name="noCutoff" label={t('salesZone.cutoff.label')} help={t('salesZone.cutoff.help')}>
+          <Toggle text={t('salesZone.cutoff.none')} />
+        </Field>
+        {!noCutoff && (
+          <Field name="cutoffTime" label={t('salesZone.cutoff.time')} required help={t('salesZone.cutoff.timeHelp')}>
+            <TextInput type="time" step={60} className="mono szn-time" />
+          </Field>
+        )}
+      </div>
     </FormModal>
   )
 }
 
-/** Los niveles de zona de la compañía (Isla/Metro…): código, nombre, orden, chofer por omisión y cuántas zonas tienen. */
+/**
+ * «Recalcular zonas» (fleet.manage, módulo LTL_GROUND): pone la zona a los envíos activos y, desde el Lote 263, a las órdenes de venta solicitadas o despachadas
+ * en parte; con «todas» también a las que ya tienen zona. El día de despacho de las órdenes NO cambia. Muestra el resultado (envíos y órdenes de venta).
+ */
+function RecalcZonesModal({ onClose, onDone }: { onClose: () => void; onDone: (text: string) => void }) {
+  const t = useT()
+  const { assignOrders } = useZoneGroupMutations()
+  const [all, setAll] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const run = async () => {
+    setError(null)
+    try {
+      const r = assignZonesCounts(await assignOrders.mutateAsync(all))
+      onDone(`${t('fleet.levels.assignResult', { examined: r.examined, assigned: r.assigned, unresolved: r.unresolved })} ${t('salesZone.recalc.salesResult', { examined: r.salesExamined, assigned: r.salesAssigned, unresolved: r.salesUnresolved })}`)
+      onClose()
+    } catch (e) {
+      setError(applyProblemDetails(e).title)
+    }
+  }
+  return (
+    <Modal
+      open
+      size="sm"
+      title={t('salesZone.recalc.title')}
+      onClose={onClose}
+      dismissible={!assignOrders.isPending}
+      footer={
+        <>
+          <button type="button" className="btn" onClick={onClose} disabled={assignOrders.isPending}>
+            {t('common.cancel')}
+          </button>
+          <button type="button" className="btn flow" onClick={() => void run()} disabled={assignOrders.isPending}>
+            {assignOrders.isPending ? t('common.loading') : t('salesZone.recalc.run')}
+          </button>
+        </>
+      }
+    >
+      <p className="help">{t('salesZone.recalc.help')}</p>
+      <label className="sw szn-sw">
+        <input type="checkbox" role="switch" checked={all} onChange={(e) => setAll(e.target.checked)} disabled={assignOrders.isPending} aria-describedby="szn-recalc-all-help" />
+        <span className="tk" aria-hidden="true" />
+        <span>{t('salesZone.recalc.all')}</span>
+      </label>
+      <p className="help" id="szn-recalc-all-help">
+        {t('salesZone.recalc.allHelp')}
+      </p>
+      {error && (
+        <p className="ferr" role="alert">
+          {error}
+        </p>
+      )}
+    </Modal>
+  )
+}
+
+/** Los niveles de zona de la compañía (Isla/Metro…): código, nombre, orden, chofer por omisión, hora de corte (Lote 263) y cuántas zonas tienen. */
 export function ZoneLevelsPanel() {
   const t = useT()
+  const f = useFormat()
   const canManage = useCan('fleet.manage')
   const [includeInactive, setIncludeInactive] = useState(false)
   const list = useZoneGroups(includeInactive)
-  const { setActive, assignOrders } = useZoneGroupMutations()
+  const { setActive } = useZoneGroupMutations()
   const [editing, setEditing] = useState<{ level: ZoneGroup | null } | null>(null)
+  const [recalc, setRecalc] = useState(false)
   const [assignResult, setAssignResult] = useState<string | null>(null)
   const toggle = async (g: ZoneGroup) => {
     try {
@@ -249,23 +343,22 @@ export function ZoneLevelsPanel() {
       toast.error(applyProblemDetails(err).title)
     }
   }
-  const assign = async () => {
-    try {
-      const r = await assignOrders.mutateAsync(false)
-      setAssignResult(t('fleet.levels.assignResult', { examined: r.examined ?? 0, assigned: r.assigned ?? 0, unresolved: r.unresolved ?? 0 }))
-    } catch (err) {
-      toast.error(applyProblemDetails(err).title)
-    }
-  }
   const columns = useMemo<DataColumn<ZoneGroup>[]>(
     () => [
       { id: 'code', header: t('fleet.levels.code'), cell: (g) => <span className="ref">{g.code}</span>, sortValue: (g) => g.code ?? '', card: 'title' },
       { id: 'name', header: t('fleet.levels.name'), cell: (g) => g.name || '—', sortValue: (g) => g.name ?? '' },
+      {
+        id: 'cutoff',
+        header: t('salesZone.cutoff.col'),
+        cell: (g) => (g.cutoffTime ? <span className="mono">{f.timeOfDay(g.cutoffTime)}</span> : <span className="help">{t('salesZone.cutoff.none')}</span>),
+        exportValue: (g) => (g.cutoffTime ? f.timeOfDay(g.cutoffTime) : t('salesZone.cutoff.none')),
+        sortValue: (g) => g.cutoffTime ?? '99:99',
+      },
       { id: 'driver', header: t('fleet.levels.defaultDriver'), cell: (g) => (g.defaultDriverName ? `${g.defaultDriverCode} · ${g.defaultDriverName}` : '—'), sortValue: (g) => g.defaultDriverName ?? '' },
       { id: 'zones', header: t('fleet.levels.zones'), align: 'end', cell: (g) => <span className="mono">{g.zoneCount}</span>, sortValue: (g) => g.zoneCount },
       { id: 'active', header: t('fleet.zones.active'), cell: (g) => (g.isActive ? <Chip tone="deliv">{t('fleet.vehicle.active')}</Chip> : <Chip tone="cap">{t('fleet.vehicle.inactive')}</Chip>), sortValue: (g) => (g.isActive ? 1 : 0) },
     ],
-    [t],
+    [t, f],
   )
   return (
     <Panel
@@ -275,8 +368,8 @@ export function ZoneLevelsPanel() {
       badge={list.isPending ? undefined : (list.data ?? []).length}
       actions={
         <Can perm="fleet.manage">
-          <button type="button" className="btn sm" disabled={assignOrders.isPending} onClick={() => void assign()}>
-            {t('fleet.levels.assignOrders')}
+          <button type="button" className="btn sm" onClick={() => setRecalc(true)}>
+            {t('salesZone.recalc.button')}
           </button>
           <button type="button" className="btn sm flow" onClick={() => setEditing({ level: null })}>
             <IconPlus /> {t('fleet.levels.new')}
@@ -286,7 +379,7 @@ export function ZoneLevelsPanel() {
     >
       <div className="pb" style={{ paddingBottom: 0 }}>
         <p className="help" style={{ marginTop: 0 }}>
-          {t('fleet.levels.help')}
+          {t('fleet.levels.help')} {t('salesZone.cutoff.panelHelp')}
         </p>
         {assignResult && (
           <p className="help" role="status">
@@ -323,6 +416,7 @@ export function ZoneLevelsPanel() {
         )}
       </div>
       {editing && <LevelModal key={editing.level?.id ?? 'new'} level={editing.level} onClose={() => setEditing(null)} />}
+      {recalc && <RecalcZonesModal onClose={() => setRecalc(false)} onDone={setAssignResult} />}
     </Panel>
   )
 }
