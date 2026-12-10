@@ -57,6 +57,13 @@ public static class PurchaseOrderRules
     public const string CostNegative = "El costo unitario no puede ser negativo.";
     public const string CostDecimals = "El costo unitario admite como máximo 4 decimales.";
     public const string ExpectedBeforeOrder = "La fecha esperada no puede ser anterior a la fecha de la orden.";
+    /// <summary>Lote 269 — 400 en orderDate (alta manual y PATCH): la fecha del documento de la orden no puede ser futura (hoy = día de la compañía).</summary>
+    public const string OrderDateInFuture = "La fecha de la orden no puede ser posterior a hoy.";
+    /// <summary>Lote 269 — 409: cambiar la fecha de una orden ya marcada «en QuickBooks» (QuickBooksAt) la dejaría distinta de la que tiene allá.</summary>
+    public static string OrderDateInQuickBooks(string number)
+        => $"La orden de compra {number} ya está marcada como en QuickBooks: su fecha ya no se cambia aquí. Quítele la marca, cambie la fecha y vuelva a pasarla.";
+    /// <summary>Lote 269: la fecha de la orden es futura respecto de hoy (día de la compañía).</summary>
+    public static bool OrderDateIsFuture(DateOnly orderDate, DateOnly today) => orderDate > today;
     public const string NotesTooLong = "Las notas admiten como máximo 2000 caracteres.";
     public const string SupplierRequired = "Indique el proveedor.";
     public const string SupplierInactive = "El proveedor está dado de baja; no admite órdenes de compra nuevas.";

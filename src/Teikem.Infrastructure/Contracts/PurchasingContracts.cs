@@ -24,9 +24,11 @@ public sealed record PurchaseOrderCreateRequest(int? SupplierId, Guid? Warehouse
 /// PATCH de la orden de compra. SupplierId y WarehousePublicId (ajuste del 2026-09-30, al final: la firma anterior no cambia)
 /// = mismos identificadores que el alta; null = sin cambio. Solo cambian mientras la orden está en DRAFT (409 en otro estatus
 /// si el valor es distinto del actual); se validan como en el alta.
+/// Lote 269 (al final): OrderDate = fecha del documento de la orden (null = sin cambio; futura → 400; con la capacidad EDIT_PURCHASE_ORDER, DRAFT por omisión;
+/// orden ya marcada «en QuickBooks» → 409) y ClearExpectedDate = true quita la fecha esperada. La fecha esperada resultante debe ser ≥ la fecha de la orden resultante.
 /// </summary>
 public sealed record PurchaseOrderPatchRequest(DateOnly? ExpectedDate = null, string? Notes = null, IReadOnlyList<PurchaseOrderLineRequest>? Lines = null,
-    string? RowVersion = null, int? SupplierId = null, Guid? WarehousePublicId = null)
+    string? RowVersion = null, int? SupplierId = null, Guid? WarehousePublicId = null, DateOnly? OrderDate = null, bool? ClearExpectedDate = null)
 {
     [JsonExtensionData]
     public IDictionary<string, JsonElement>? Extra { get; set; }

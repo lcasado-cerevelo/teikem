@@ -15,6 +15,9 @@ namespace Teikem.Infrastructure.Wms;
 /// de su posición (null = AVAILABLE, o RESERVED con FromReserved); TargetSerialStatus = estatus de la serie después del
 /// movimiento (null = la regla de siempre, SerialRules.TargetStatus); ReserveAtDestination = lo que entra al destino queda
 /// reservado (el despacho de una renta: la unidad sigue en mano y su disponible queda en 0).
+/// Lote 269 (al final, por omisión null): EffectiveAtUtc = instante efectivo del movimiento cuando es ANTERIOR al de la captura (recibo con fecha del
+/// documento de ayer); el ledger lo guarda en InventoryTransaction.EffectiveAtUtc (uno igual o posterior a ahora se ignora) y lo usa como fecha de primera
+/// entrada de un saldo que nace o se rellena desde 0.
 /// </summary>
 public sealed record InventoryPosting(
     string TxnType,
@@ -34,7 +37,8 @@ public sealed record InventoryPosting(
     bool FromReserved = false,
     string? ExpectedSerialStatus = null,
     string? TargetSerialStatus = null,
-    bool ReserveAtDestination = false);
+    bool ReserveAtDestination = false,
+    DateTime? EffectiveAtUtc = null);
 
 /// <summary>
 /// Reserva (o liberación) de saldo en una posición: no escribe movimiento, solo QtyReserved. En productos con serie se

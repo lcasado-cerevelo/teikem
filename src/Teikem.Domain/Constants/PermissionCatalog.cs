@@ -515,6 +515,13 @@ public static class PermissionCatalog
     /// </summary>
     public const string SalesOffline = "sales.offline";
 
+    /// <summary>
+    /// Lote 269: registrar un recibo con una fecha del documento ANTERIOR al límite de la compañía (Tenant.ReceiptBackdateDays, por omisión 7 días); sin él, el
+    /// servidor responde 422. El tope duro de 365 días aplica aunque se tenga. Lo revisa ReceiptService (PermissionService.HasPermissionAsync, sin escribir
+    /// PERMISSION_DENIED). Lo traen el administrador y quien administra almacenes (warehouse.manage).
+    /// </summary>
+    public const string WarehouseReceiveBackdate = "warehouse.receive_backdate";
+
     /// <summary>Lote 143 (2026-10-20): crear, modificar y cancelar avisos de salida y atender su pendiente (ver usa inventory.view y despachar warehouse.pick).</summary>
 
     public const string ExitNoticeCreate = "exitnotice.create";
@@ -840,6 +847,9 @@ public static class PermissionCatalog
 
         // Lote 266 — pedido de venta sin conexión
         new(SalesOffline, "BILLING", "Tomar pedidos sin conexión", "Take orders offline"),
+
+        // Lote 269 — fecha del documento en el recibo
+        new(WarehouseReceiveBackdate, "WAREHOUSE", "Recibir con fecha anterior al límite", "Receive with a date before the limit"),
 
         new(ExitNoticeCreate, "WAREHOUSE", "Crear, modificar y cancelar avisos de salida y atender su pendiente", "Create, edit and cancel exit notices and handle their backorder"),
 
@@ -1302,6 +1312,7 @@ public static class PermissionCatalog
         ["WarehouseOperator"] = new[] { MobileUse, WarehouseReceive, WarehousePick, WarehousePickAny, WarehouseCount, WarehouseCountCapture, WarehouseDamage, WarehouseTransfer, WarehouseIssue, WarehouseCrossdock, RentalView, RentalManage, RentalMaintenance, InventoryView,
 
             InventoryAdjust, InventoryManage, WarehouseManage,
+            WarehouseReceiveBackdate,   // Lote 269: administra almacenes, así que puede fechar un recibo antes del límite de la compañía
 
             // AnalyticsView: decisión de Luis (Lote F8a) — sin él, la política de /analytics/activity bloquea a este
 

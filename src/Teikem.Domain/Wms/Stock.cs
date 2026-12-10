@@ -54,4 +54,9 @@ public class InventoryTransaction : ITenantScoped
     public string? Notes { get; set; }
     public DateTime CreatedAtUtc { get; set; }
     public int? CreatedBy { get; set; }
+    /// <summary>
+    /// Lote 269: instante EFECTIVO del movimiento cuando es anterior al de la captura (un recibo con fecha del documento de ayer). NULL = CreatedAtUtc.
+    /// CreatedAtUtc y CreatedBy siguen siendo el momento y la persona reales. El Kárdex y la fuente INVENTORY_TRANSACTION fechan con EffectiveAtUtc ?? CreatedAtUtc.
+    /// </summary>
+    public DateTime? EffectiveAtUtc { get; set; }
 }

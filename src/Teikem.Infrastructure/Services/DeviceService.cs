@@ -295,8 +295,8 @@ public sealed class DeviceService(
 
         var tenantName = await db.Tenants.AsNoTracking().IgnoreQueryFilters().Where(t => t.TenantId == device.TenantId).Select(t => t.Name).FirstAsync(ct);
         var (warehousePublicId, theme, receivingMode) = await PreferencesAsync(device, ct);
-        var (receiptRequirement, salesDispatchMode) = await CompanyModesAsync(device.TenantId, ct);
-        return new DeviceEnrolledDto(device.PublicId, secret, tenantName, warehousePublicId, theme, receivingMode, receiptRequirement, salesDispatchMode);
+        var (receiptRequirement, salesDispatchMode, backdateDays) = await CompanyModesAsync(device.TenantId, ct);
+        return new DeviceEnrolledDto(device.PublicId, secret, tenantName, warehousePublicId, theme, receivingMode, receiptRequirement, salesDispatchMode, backdateDays);
     }
 
     /// <summary>
@@ -330,11 +330,12 @@ public sealed class DeviceService(
     /// «El recibo exige documento» de la compañía del aparato (Lote 149; la app lo usa para no ofrecer el recibo a ciegas) y, Lote 265, su modo de despacho de órdenes de
     /// venta (BATCH | ORDER; en ORDER la pistola lista solo las órdenes listas para despachar, «Hoy» / «Más tarde»). Una sola lectura de la compañía.
     /// </summary>
-    private async Task<(string ReceiptRequirement, string SalesDispatchMode)> CompanyModesAsync(int tenantId, CancellationToken ct)
+    private async Task<(string ReceiptRequirement, string SalesDispatchMode, int ReceiptBackdateDays)> CompanyModesAsync(int tenantId, CancellationToken ct)
     {
         var row = await db.Tenants.AsNoTracking().IgnoreQueryFilters().Where(t => t.TenantId == tenantId)
-            .Select(t => new { t.ReceiptRequirement, t.SalesDispatchMode }).FirstOrDefaultAsync(ct);
-        return (ReceiptRequirementRules.Parse(row?.ReceiptRequirement) ?? ReceiptRequirements.Free, SalesDispatchModeRules.Normalize(row?.SalesDispatchMode));
+            .Select(t => new { t.ReceiptRequirement, t.SalesDispatchMode, t.ReceiptBackdateDays }).FirstOrDefaultAsync(ct);
+        return (ReceiptRequirementRules.Parse(row?.ReceiptRequirement) ?? ReceiptRequirements.Free, SalesDispatchModeRules.Normalize(row?.SalesDispatchMode),
+            row?.ReceiptBackdateDays ?? ReceiptDateRules.DefaultBackdateDays);   // Lote 269
     }
 
     /// <summary>
@@ -349,8 +350,8 @@ public sealed class DeviceService(
         var usable = device.IsActive && await TenantUsableAsync(device.TenantId, ct);
         await TouchAsync(device, null, req.AppVersion, ct);
         var (warehousePublicId, theme, receivingMode) = await PreferencesAsync(device, ct);
-        var (receiptRequirement, salesDispatchMode) = await CompanyModesAsync(device.TenantId, ct);
-        return new DeviceHeartbeatDto(usable, warehousePublicId, theme, DateTime.UtcNow, receivingMode, receiptRequirement, salesDispatchMode);
+        var (receiptRequirement, salesDispatchMode, backdateDays) = await CompanyModesAsync(device.TenantId, ct);
+        return new DeviceHeartbeatDto(usable, warehousePublicId, theme, DateTime.UtcNow, receivingMode, receiptRequirement, salesDispatchMode, backdateDays);
     }
 
     // ---------------------------------------------------------------- costuras para AuthService

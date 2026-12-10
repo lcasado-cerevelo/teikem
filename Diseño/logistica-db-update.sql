@@ -10129,3 +10129,60 @@ BEGIN
     INSERT INTO dbo.AppliedMigration (Code) VALUES ('L266_SALES_OFFLINE_PERM');
 END
 GO
+
+/* ----------------------------------------------------------------------------
+   2026-12-10 (Lote 269) — Fecha del documento en recibo y orden de compra (docs/lote269-diseno.md, docs/lote269-decisiones.md).
+   - dbo.ReceiptHeader.ReceivedDate DATE NULL: la fecha del documento elegida para el recibo (día de la compañía). NULL = «el día en que se confirme» (como antes del
+     lote). Al confirmar, ReceivedAtUtc pasa a ser la fecha EFECTIVA: ahora si la fecha es hoy; 23:59:59 hora de la compañía de ese día si es anterior.
+   - dbo.ReceiptHeader.ConfirmedAtUtc DATETIME2 NULL: el momento REAL de la confirmación. Los recibos ya confirmados se respaldan con su ReceivedAtUtc (sin
+     conversión de zona); los abiertos quedan en NULL.
+   - dbo.InventoryTransaction.EffectiveAtUtc DATETIME2 NULL: instante efectivo del movimiento cuando es anterior a la captura (NULL = CreatedAtUtc; CreatedAtUtc y
+     CreatedBy siguen siendo el momento y la persona reales) + índice filtrado IX_InvTxn_Effective (ProductId, EffectiveAtUtc) WHERE EffectiveAtUtc IS NOT NULL.
+     No se tocan movimientos, saldos, lotes ni capas ya creados.
+   - dbo.Tenant.ReceiptBackdateDays INT NOT NULL DEFAULT 7 (Ajustes → Operación → Almacén): días hacia atrás para fechar un recibo sin el permiso de abajo;
+     CHECK CK_Tenant_ReceiptBackdateDays (0 a 365). Las compañías existentes quedan en 7.
+   - Permiso warehouse.receive_backdate (WAREHOUSE) «Recibir con fecha anterior al límite» / «Receive with a date before the limit». Se propaga UNA sola vez
+     (marca L269_RECEIVE_BACKDATE_PERM) a las plantillas y a los roles YA clonados de cada compañía que tengan warehouse.manage, más TenantAdmin (por nombre).
+     Solo agrega, nunca quita.
+   - Sin estatus nuevos. Solo AGREGA. Idempotente.
+   ---------------------------------------------------------------------------- */
+IF COL_LENGTH(N'dbo.ReceiptHeader', N'ReceivedDate') IS NULL
+    ALTER TABLE dbo.ReceiptHeader ADD ReceivedDate DATE NULL;
+GO
+IF COL_LENGTH(N'dbo.ReceiptHeader', N'ConfirmedAtUtc') IS NULL
+    ALTER TABLE dbo.ReceiptHeader ADD ConfirmedAtUtc DATETIME2 NULL;
+GO
+UPDATE dbo.ReceiptHeader SET ConfirmedAtUtc = ReceivedAtUtc WHERE ReceivedAtUtc IS NOT NULL AND ConfirmedAtUtc IS NULL;
+GO
+IF COL_LENGTH(N'dbo.InventoryTransaction', N'EffectiveAtUtc') IS NULL
+    ALTER TABLE dbo.InventoryTransaction ADD EffectiveAtUtc DATETIME2 NULL;
+GO
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'IX_InvTxn_Effective' AND object_id = OBJECT_ID('dbo.InventoryTransaction'))
+    EXEC(N'CREATE INDEX IX_InvTxn_Effective ON dbo.InventoryTransaction(ProductId, EffectiveAtUtc) WHERE EffectiveAtUtc IS NOT NULL;');
+GO
+IF COL_LENGTH(N'dbo.Tenant', N'ReceiptBackdateDays') IS NULL
+    ALTER TABLE dbo.Tenant ADD ReceiptBackdateDays INT NOT NULL CONSTRAINT DF_Tenant_ReceiptBackdateDays DEFAULT 7;
+GO
+IF OBJECT_ID(N'dbo.CK_Tenant_ReceiptBackdateDays', N'C') IS NULL
+    ALTER TABLE dbo.Tenant ADD CONSTRAINT CK_Tenant_ReceiptBackdateDays CHECK (ReceiptBackdateDays BETWEEN 0 AND 365);
+GO
+IF NOT EXISTS (SELECT 1 FROM dbo.Permission WHERE Code = 'warehouse.receive_backdate')
+    INSERT INTO dbo.Permission (Code, CategoryLookupId, LabelJson, IsSystem)
+    VALUES ('warehouse.receive_backdate', (SELECT LookupCodeId FROM dbo.LookupCode WHERE Entity = 'PermissionCategory' AND InternalCode = 'WAREHOUSE'),
+            N'{"es":"Recibir con fecha anterior al límite","en":"Receive with a date before the limit"}', 1);
+GO
+IF NOT EXISTS (SELECT 1 FROM dbo.AppliedMigration WHERE Code = 'L269_RECEIVE_BACKDATE_PERM')
+BEGIN
+    -- las plantillas (TenantId NULL) y los roles YA clonados de cada compañía que tengan warehouse.manage, más TenantAdmin (solo agrega)
+    INSERT INTO dbo.RolePermission (RoleId, PermissionId)
+    SELECT DISTINCT r.RoleId, pm.PermissionId
+    FROM dbo.Role r
+    JOIN dbo.Permission pm ON pm.Code = 'warehouse.receive_backdate'
+    WHERE r.IsActive = 1
+      AND (r.Name = 'TenantAdmin'
+           OR EXISTS (SELECT 1 FROM dbo.RolePermission c JOIN dbo.Permission pc ON pc.PermissionId = c.PermissionId
+                      WHERE c.RoleId = r.RoleId AND pc.Code = 'warehouse.manage'))
+      AND NOT EXISTS (SELECT 1 FROM dbo.RolePermission x WHERE x.RoleId = r.RoleId AND x.PermissionId = pm.PermissionId);
+    INSERT INTO dbo.AppliedMigration (Code) VALUES ('L269_RECEIVE_BACKDATE_PERM');
+END
+GO

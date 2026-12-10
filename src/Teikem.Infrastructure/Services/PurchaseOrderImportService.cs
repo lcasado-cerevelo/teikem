@@ -47,7 +47,7 @@ public sealed record PurchaseOrderImportResultDto(bool Committed, string Source,
 /// Mensajes bilingües F4 (H3): el resultado no se guarda; lo lee quien hizo la petición, así que los avisos de cada orden salen en su idioma (ImportResultText).
 /// </summary>
 public sealed class PurchaseOrderImportService(TeikemDbContext db, PurchaseOrderService purchaseOrders, ILookupCache lookups, ImportTemplateService templates,
-    IMessageLocalizer? localizer = null, ITenantContext? tenant = null)
+    IMessageLocalizer? localizer = null, ITenantContext? tenant = null, ITenantClock? clock = null)
 {
     /// <summary>Comentario del historial DRAFT → SENT de las órdenes importadas como enviadas.</summary>
     public const string SentComment = "Importada: se marca como enviada al importar.";
@@ -232,12 +232,13 @@ public sealed class PurchaseOrderImportService(TeikemDbContext db, PurchaseOrder
                     issues.Add(new(m.FirstLine, m.Product.Sku, PurchaseOrderImportRules.IssueInvalid, PurchaseOrderRules.ProductInactive(m.Product.Sku), true));
             }
 
-            // Fecha esperada anterior a la de la orden: se ignora (no bloquea).
-            var orderDate = doc.Date;
+            // Fecha esperada anterior a la de la orden: se ignora (no bloquea). Lote 269: un archivo SIN fecha de orden la toma de hoy (la del alta), así que la
+            // esperada se compara contra hoy: antes salía lista en la vista previa y la confirmación fallaba con 400 «La fecha esperada no puede ser anterior…».
+            var orderDate = doc.Date ?? (clock ?? TenantClock.Default).Today;
             var expected = doc.Expected;
-            if (orderDate is DateOnly od && expected is DateOnly ex && ex < od)
+            if (expected is DateOnly ex && ex < orderDate)
             {
-                issues.Add(new(0, null, PurchaseOrderImportRules.IssueExpectedIgnored, PurchaseOrderImportRules.ExpectedIgnored(ex, od), false));
+                issues.Add(new(0, null, PurchaseOrderImportRules.IssueExpectedIgnored, PurchaseOrderImportRules.ExpectedIgnored(ex, orderDate), false));
                 expected = null;
             }
             doc.Expected = expected;

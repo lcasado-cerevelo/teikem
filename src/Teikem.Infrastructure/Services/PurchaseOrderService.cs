@@ -60,7 +60,8 @@ public sealed class PurchaseOrderService(
     /// Campos que el PATCH rechaza aunque lleguen en el cuerpo (van a Extra por no estar en el contrato). Proveedor y almacén
     /// salieron de la lista el 2026-09-30: son parte del contrato y se cambian solo en DRAFT.
     /// </summary>
-    private static readonly string[] ImmutableOnPatch = { "number", "orderDate", "currency", "status", "statusCode" };
+    // Lote 269: orderDate salió de la lista (es parte del contrato del PATCH: PurchaseOrderPatchRequest.OrderDate).
+    private static readonly string[] ImmutableOnPatch = { "number", "currency", "status", "statusCode" };
 
     // ================================================================ lista y ficha
 
@@ -143,6 +144,10 @@ public sealed class PurchaseOrderService(
     /// </summary>
     public async Task<PurchaseOrderDto> CreateAsync(PurchaseOrderCreateRequest req, CancellationToken ct)
     {
+        if (req is null) throw new ValidationException("body", "El cuerpo de la solicitud es obligatorio.");
+        // Lote 269: la orden a mano no admite fecha futura (la importada conserva la del archivo: sus reglas no cambian).
+        if (req.OrderDate is DateOnly requestedDate && PurchaseOrderRules.OrderDateIsFuture(requestedDate, _clock.Today))
+            throw new ValidationException("orderDate", PurchaseOrderRules.OrderDateInFuture);
         var p = await PrepareCreateAsync(req, ct);
         await EnsureNumberingAsync(ct);
         var poId = await db.RunInTransactionAsync(async ct2 =>
@@ -268,8 +273,8 @@ public sealed class PurchaseOrderService(
 
     /// <summary>
     /// PATCH: fecha esperada, notas ("" las quita), reemplazo completo de líneas y, solo en DRAFT, proveedor y almacén. Exige
-    /// la capacidad EDIT_PURCHASE_ORDER en el estatus actual (422 fuera de DRAFT por defecto). Número, fecha y moneda no
-    /// cambian (400). Con un recibo abierto no se cambian las líneas (409). rowVersion opcional (409 si cambió).
+    /// la capacidad EDIT_PURCHASE_ORDER en el estatus actual (422 fuera de DRAFT por defecto). Número y moneda no
+    /// cambian (400). Lote 269: la fecha de la orden sí (no futura, 400; ya marcada «en QuickBooks», 409) y ClearExpectedDate quita la esperada. Con un recibo abierto no se cambian las líneas (409). rowVersion opcional (409 si cambió).
     /// Proveedor y almacén (ajuste del 2026-09-30): un valor igual al actual no es un cambio (se acepta en cualquier estatus
     /// y no se revalida); uno distinto fuera de DRAFT → 409 SupplierWarehouseOnlyDraft, antes de la capacidad. En DRAFT se
     /// validan como en el alta: almacén ajeno o inexistente 404, proveedor ajeno o inexistente 404, dados de baja 422. En
@@ -287,6 +292,9 @@ public sealed class PurchaseOrderService(
             }
         var (notes, notesError) = NormalizeNotes(req.Notes);
         if (notesError is not null) throw new ValidationException("notes", notesError);
+        // Lote 269: fecha de la orden editable (no futura) y «Quitar fecha esperada».
+        if (req.OrderDate is DateOnly newOrderDate && PurchaseOrderRules.OrderDateIsFuture(newOrderDate, _clock.Today))
+            throw new ValidationException("orderDate", PurchaseOrderRules.OrderDateInFuture);
         var requested = req.Lines is null ? null : await ValidateLinesAsync(req.Lines, ct);
         await EnsureProductPriceUpdateAllowedAsync(req.Lines, ct);
         var poId = await ResolveIdAsync(publicId, ct);
@@ -324,11 +332,19 @@ public sealed class PurchaseOrderService(
             if (newSupplierId is int changedSupplier) po.SupplierId = changedSupplier;
             if (newWarehouse is not null) po.WarehouseId = newWarehouse.WarehouseId;
 
-            if (req.ExpectedDate is DateOnly expected)
+            // Lote 269: la fecha de la orden cambia con la misma capacidad (ya revisada arriba); una orden marcada «en QuickBooks» no (409). La esperada
+            // se valida contra los valores RESULTANTES (la nueva fecha de la orden y la esperada nueva, la que quede o ninguna).
+            var orderDateChanged = false;
+            if (req.OrderDate is DateOnly orderDate && orderDate != po.OrderDate)
             {
-                if (expected < po.OrderDate) throw new ValidationException("expectedDate", PurchaseOrderRules.ExpectedBeforeOrder);
-                po.ExpectedDate = expected;
+                if (po.QuickBooksAt is not null) throw new ConflictException(PurchaseOrderRules.OrderDateInQuickBooks(po.Number));
+                po.OrderDate = orderDate;
+                orderDateChanged = true;
             }
+            var expectedAfter = req.ExpectedDate ?? (req.ClearExpectedDate == true ? null : po.ExpectedDate);
+            if ((orderDateChanged || req.ExpectedDate is not null) && expectedAfter is DateOnly expected && expected < po.OrderDate)
+                throw new ValidationException("expectedDate", PurchaseOrderRules.ExpectedBeforeOrder);
+            po.ExpectedDate = expectedAfter;
             if (req.Notes is not null) po.Notes = notes;
 
             if (requested is not null)

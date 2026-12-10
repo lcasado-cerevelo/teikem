@@ -25,7 +25,7 @@ public static class PermissionDisplayOrder
         "bins.view", "bins.manage", "warehouse.manage",
         "products.view", "inventory.view", "inventory.manage", "inventory.value",
         "notices.view", "exitnotice.create",
-        "receipts.view", "warehouse.receive",
+        "receipts.view", "warehouse.receive", "warehouse.receive_backdate",
         "pickbatches.view", "warehouse.pick", "warehouse.issue", "warehouse.reopen-pack",
         "adjustments.view", "inventory.adjust", "inventory.adjust.multi", "warehouse.transfer", "warehouse.adjust",
         "counts.view", "warehouse.count", "warehouse.count.capture",

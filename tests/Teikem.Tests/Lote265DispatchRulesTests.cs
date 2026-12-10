@@ -48,8 +48,9 @@ public sealed class Lote265DispatchRulesTests
     public void The_new_device_fields_go_last_and_are_optional()
     {
         static string[] Last(Type t, int n) => t.GetConstructors().Single().GetParameters().TakeLast(n).Select(p => p.HasDefaultValue ? p.Name! : "!" + p.Name).ToArray();
-        Assert.Equal(new[] { "SalesDispatchMode" }, Last(typeof(DeviceEnrolledDto), 1));
-        Assert.Equal(new[] { "SalesDispatchMode" }, Last(typeof(DeviceHeartbeatDto), 1));
+        // Lote 269: ReceiptBackdateDays va después (también al final y con valor por omisión)
+        Assert.Equal(new[] { "SalesDispatchMode", "ReceiptBackdateDays" }, Last(typeof(DeviceEnrolledDto), 2));
+        Assert.Equal(new[] { "SalesDispatchMode", "ReceiptBackdateDays" }, Last(typeof(DeviceHeartbeatDto), 2));
         Assert.Equal(new[] { "IsUrgent", "AwaitingClientApproval", "DispatchZoneCode", "ZoneGroupCode", "DispatchDate", "BoardRank", "DispatchDocumentNumber" },
             Last(typeof(SyncSalesOrderDto), 7));
         var dto = new SyncSalesOrderDto(1, Guid.NewGuid(), "OV-1", Guid.NewGuid(), "C", null, "REQUESTED", null, null, true, Array.Empty<SyncSalesOrderLineDto>());

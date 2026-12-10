@@ -46,6 +46,7 @@ public sealed class TenantConfiguration : IEntityTypeConfiguration<Tenant>
         b.Property(t => t.SalesSubmitReauthMode).HasMaxLength(16).IsRequired();   // Lote 261 (CHECK CK_Tenant_SalesSubmitReauthMode en el SQL)
         b.Property(t => t.SalesDispatchMode).HasColumnType("varchar(10)").IsRequired();   // Lote 263 (DEFAULT 'BATCH'; CHECK CK_Tenant_SalesDispatchMode en el SQL)
         b.Property(t => t.SalesOfflineMaxAgeHours).IsRequired();   // Lote 266 (DEFAULT 72; CHECK CK_Tenant_SalesOfflineMaxAgeHours 1..720 en el SQL)
+        b.Property(t => t.ReceiptBackdateDays).IsRequired();   // Lote 269 (DEFAULT 7; CHECK CK_Tenant_ReceiptBackdateDays 0..365 en el SQL)
         b.HasKey(t => t.TenantId);
         b.Property(t => t.PublicId).HasDefaultValueSql("NEWID()");
         b.Property(t => t.Name).HasMaxLength(200).IsRequired();

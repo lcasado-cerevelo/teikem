@@ -107,7 +107,7 @@ public sealed class ReceiptGroupService(TeikemDbContext db, ITenantContext tenan
         var comment = string.IsNullOrWhiteSpace(req?.Comment) ? null : req!.Comment.Trim();
         await db.RunInTransactionAsync(async ct2 =>
         {
-            foreach (var id in open) await receipts.ConfirmAsync(id, new ReceiptConfirmRequest(comment), ct2);
+            foreach (var id in open) await receipts.ConfirmAsync(id, new ReceiptConfirmRequest(comment, null, req?.ReceivedDate), ct2);   // Lote 269: la misma fecha para todos
         }, ct);
         return await GetAsync(publicId, ct);
     }

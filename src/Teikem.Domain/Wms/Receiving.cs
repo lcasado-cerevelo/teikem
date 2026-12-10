@@ -54,7 +54,8 @@ public class AsnLine
 
 /// <summary>
 /// Recibo REC-#####: EXPECTED → RECEIVING ↔ DISCREPANCY → RECEIVED / RECEIVED_VARIANCE (confirmación completa, D5) → PUTAWAY
-/// (Lote 13). ReceivedAtUtc = fecha de confirmación (insumo de Contabilización de compras, Lote 10). Un recibo confirmado
+/// (Lote 13). ReceivedAtUtc = fecha EFECTIVA de recepción (Lote 269: la del documento; el momento real va en ConfirmedAtUtc), insumo
+/// de Contabilización de compras (Lote 10), capas de costo y análisis. Un recibo confirmado
 /// queda congelado: ya está en el ledger. Lote 13: posición de recepción por defecto (DefaultStagingBinId, del mismo almacén
 /// por la FK compuesta), transporte (Carrier) y referencia (Reference) del encabezado.
 /// </summary>
@@ -88,6 +89,13 @@ public class ReceiptHeader : ITenantScoped, ISoftDeletable, IHasStatus
     public int? SalesReturnId { get; set; }
     /// <summary>Lote 182 (C4): la recepción maestra (varios documentos del mismo dueño que llegan juntos) a la que pertenece este recibo; NULL = recibo suelto.</summary>
     public int? ReceiptGroupId { get; set; }
+    /// <summary>
+    /// Lote 269: la FECHA DEL DOCUMENTO elegida (día de la compañía). NULL = «el día en que se confirme» (como antes del lote). Al confirmar queda fija (??= hoy) y
+    /// ReceivedAtUtc pasa a ser el instante efectivo de esa fecha (ahora si es hoy; 23:59:59 locales si es anterior, ReceiptDateRules.EffectiveInstant).
+    /// </summary>
+    public DateOnly? ReceivedDate { get; set; }
+    /// <summary>Lote 269: el momento REAL de la confirmación (ReceivedAtUtc es la fecha efectiva). En los recibos de antes del lote se respaldó con ReceivedAtUtc.</summary>
+    public DateTime? ConfirmedAtUtc { get; set; }
 
     public StatusCode? Status { get; set; }
     public ICollection<ReceiptLine> Lines { get; set; } = new List<ReceiptLine>();

@@ -15498,3 +15498,85 @@ La app avisa («Tienes N pedido(s) sin enviar. Si cierras la sesión se perderá
 **¿Por qué «Sincronizar» no me pidió nada?**
 <!-- kemi:staff -->
 La compañía confirma el envío en modo WINDOW y la sesión estaba verificada (Lote 261): se envió con la sesión. En ese modo la sincronización automática también solicita sola.
+
+## Lote 270 — Ventas sin conexión: pedidos que suben solos (segundo plano, recordatorio y avisos)
+Capítulo [75 — Ventas sin conexión](75-ventas-sin-conexion.md), sección 12: la app del vendedor intenta subir sola los pedidos con la app cerrada (mejor esfuerzo, solo CHECK, sin garantía en el iPhone), programa un recordatorio local que sí es confiable y avisa cuando un pedido necesita atención. Son mensajes del teléfono: no tienen código HTTP.
+
+**¿Los pedidos se suben solos con la app cerrada?**
+<!-- kemi:staff -->
+A veces. Desde el Lote 270 el teléfono deja pedida una tarea en segundo plano que los sube como **borrador** (modo CHECK, sin reservar ni correo). En Android suele correr cada 15-30 minutos con señal; en el iPhone **el sistema decide** y puede tardar horas o no correr nunca (sobre todo si la app se cerró deslizándola o con el modo de bajo consumo). Lo seguro: abrir la app con señal; al abrirla se suben solos.
+
+**¿El segundo plano solicita mis pedidos?**
+<!-- kemi:staff -->
+No. Solo los sube como borrador para que el servidor los revise. Solicitar (reservar y mandar el correo de la orden) exige tu confirmación: «Sincronizar» en «Pendientes de enviar» con la sesión, la huella o la contraseña (Lote 261).
+
+**¿Qué significa «Tienes N pedidos sin enviar: abre la app para enviarlos.»?**
+<!-- kemi:staff -->
+Es el recordatorio local: hay pedidos en el teléfono que no han llegado al servidor o falta confirmar o resolver. Abre la app donde haya señal; si alguno dice «Falta confirmar», toca «Sincronizar». Suena cada 2 horas, solo de 8:00 a. m. a 8:00 p. m., y se apaga solo cuando ya no hay pedidos sin enviar.
+
+**¿Por qué no me llega el recordatorio?**
+<!-- kemi:staff -->
+Revisa que los avisos de la app estén permitidos (si no, «Pendientes de enviar» dice «Los avisos de la app están apagados: …» con el botón para activarlos o abrir los ajustes). No suena de noche (solo de 8:00 a 20:00), no aparece con la app abierta al frente y los borradores a medias no cuentan. Si la app no se abre en 3 días, la serie programada se acaba hasta abrirla.
+
+**¿Qué significa «Un pedido necesita tu atención»?**
+<!-- kemi:staff -->
+Una sincronización automática (con la app abierta o en segundo plano) dejó un pedido «Requiere atención»: falta inventario, subió un precio, el cliente está bloqueado o con vencido, la oficina cambió o canceló la orden… Tócalo: abre «Pendientes de enviar» con el motivo y las opciones (por ejemplo «Dejar N (lo disponible)», backorder o quitar el producto). Avisa una sola vez por pedido y revisión.
+
+**¿Qué significa «Hay pedidos sin enviar desde hace más de 6 h»?**
+<!-- kemi:staff -->
+Hay pedidos que esperan señal y pasaron más de 6 horas sin una sincronización buena. Abre la app con señal para enviarlos; con la app cerrada el teléfono no siempre los sube (en el iPhone casi nunca). Regla práctica: antes de cerrar el día, abre la app donde haya señal y sincroniza.
+
+**¿Qué significa «La hizo el teléfono en segundo plano, con la app cerrada.»?**
+<!-- kemi:staff -->
+Que la última sincronización buena («Última sincronización: hace X») la hizo la tarea en segundo plano, no la app abierta. Sirve para saber si en ese teléfono el segundo plano está corriendo.
+
+**¿Por qué la app me pidió permiso para mandar avisos al guardar un pedido sin conexión?**
+<!-- kemi:staff -->
+Para poder recordarte los pedidos sin enviar y avisarte si alguno necesita atención, aunque no haya señal. Se pregunta una sola vez («Ahora no» / «Permitir avisos»). Si dijiste que no, se puede activar después desde «Pendientes de enviar» o en los ajustes del teléfono.
+
+## Lote 269 — Fecha del documento en el recibo y en la orden de compra
+Capítulo [76 — Fecha del documento](76-fecha-del-documento.md): el recibo y la orden de compra llevan una fecha del documento distinta del momento en que se capturan. Un recibo con fecha anterior se fecha a las 23:59:59 de la compañía de ese día en el Kárdex, la capa de costo y la contabilización de compras; el momento real queda en «Registrado el».
+
+**¿Qué significa «La fecha de recepción no puede ser posterior a hoy (AAAA-MM-DD).» (400)?**
+<!-- kemi:staff -->
+Se eligió para el recibo (`receivedDate`) un día después de hoy en la zona horaria de la compañía. Elija hoy o un día anterior. Si vino de la pistola, revise que el aparato tenga la fecha y hora automáticas: la fila de la cola queda «fallida» con este mensaje.
+
+**¿Qué significa «La fecha de recepción no puede ser de hace más de 365 días.» (400)?**
+<!-- kemi:staff -->
+Es el tope duro: ni con el permiso «Recibir con fecha anterior al límite» se registra un recibo de hace más de un año. Hable con contabilidad; un recibo tan viejo se maneja como ajuste, no como recibo.
+
+**¿Qué significa «La compañía permite registrar recibos de hasta N días atrás (desde el AAAA-MM-DD). Para una fecha anterior, pídaselo a quien tenga el permiso «Recibir con fecha anterior al límite».» (422)?**
+<!-- kemi:staff -->
+La fecha es anterior al límite de la compañía (Ajustes → Operación → Almacén, «Días hacia atrás para registrar recibos», por omisión 7) y la persona no tiene `warehouse.receive_backdate`. Pídale a quien lo tenga (el operador de almacén o el administrador) que registre el recibo, o que el administrador suba los días. Desde la pistola sin señal el límite se mide desde el día de captura (hasta 7 días).
+
+**¿Qué significa «La fecha AAAA-MM-DD cae en la contabilización de compras CMP-##### (…), que está aceptada. Use una fecha posterior o cancele esa corrida.» (422)?**
+<!-- kemi:staff -->
+Ese día ya está en una contabilización de compras viva (generada, aceptada o exportada) y el recibo no entraría en ella: quedaría fuera de la contabilidad. Use una fecha posterior al período de la corrida o pida a contabilidad que la cancele (si todavía se puede), registre el recibo y la vuelva a generar. Se revisa al fijar la fecha y otra vez al confirmar; un recibo de hoy no se revisa.
+
+**¿Qué significa «El recibo ya tiene tandas confirmadas: la fecha de recepción ya no se puede cambiar.» (422)?**
+<!-- kemi:staff -->
+La primera tanda dejó la fecha fija para todo el recibo (las tandas ya están en el inventario con esa fecha). Confirme el resto con la misma fecha. Desde la pistola no da error: la parte toma la fecha del recibo.
+
+**¿Qué significa «Los días hacia atrás para registrar recibos deben estar entre 0 y 365.» (400)?**
+<!-- kemi:staff -->
+En Ajustes → Operación → Almacén se escribió un número fuera de 0 a 365 (`receiptBackdateDays`). Escriba un valor dentro del rango; 0 = solo hoy, el de fábrica es 7.
+
+**¿Qué significa «La fecha de la orden no puede ser posterior a hoy.» (400)?**
+<!-- kemi:staff -->
+Se dio a la orden de compra (`orderDate`, al crearla o al editarla) un día después de hoy. Elija hoy o un día anterior. Las órdenes importadas conservan la fecha del archivo y no pasan por esta regla.
+
+**¿Qué significa «La orden de compra PO-##### ya está marcada como en QuickBooks: su fecha ya no se cambia aquí. Quítele la marca, cambie la fecha y vuelva a pasarla.» (409)?**
+<!-- kemi:staff -->
+La orden ya está en QuickBooks con su fecha; cambiarla solo en Teikem las dejaría distintas. Quite la marca «en QuickBooks», cambie la fecha y vuelva a pasar la orden.
+
+**Registré hoy un recibo de ayer. ¿Con qué fecha sale en los reportes?**
+<!-- kemi:staff -->
+Con la de ayer: el Kárdex del día de ayer muestra el movimiento («Fecha» = ayer, «Registrado» = hoy), la contabilización de compras de ayer lo trae y la capa de costo queda con la fecha de ayer. La conciliación del inventario no cambia.
+
+**¿Por qué cambió la valuación de inventario de ayer después de registrar un recibo con fecha anterior?**
+<!-- kemi:staff -->
+Entró una capa de costo con fecha anterior y la valuación por capas se recalcula con ella. Lo que ya salió conserva el costo con que salió; solo cambia el valor de lo que queda.
+
+**Ahora puedo cambiar la fecha de una orden de compra. ¿Cuándo no me deja?**
+<!-- kemi:staff -->
+Fuera de borrador (la edición está cerrada por omisión: 422), si la fecha es futura (400) o si la orden ya está marcada «en QuickBooks» (409). La fecha esperada no puede quedar antes de la nueva fecha de la orden; «Quitar fecha esperada» la borra.

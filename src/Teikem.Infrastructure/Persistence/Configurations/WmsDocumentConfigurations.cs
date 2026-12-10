@@ -132,6 +132,8 @@ public sealed class ReceiptHeaderConfiguration : IEntityTypeConfiguration<Receip
         b.Property(r => r.Number).HasMaxLength(40).IsRequired();
         b.Property(r => r.Carrier).HasMaxLength(80);     // Lote 13
         b.Property(r => r.Reference).HasMaxLength(80);   // Lote 13
+        b.Property(r => r.ReceivedDate).HasColumnType("date");            // Lote 269: fecha del documento (NULL = el día de la confirmación)
+        b.Property(r => r.ConfirmedAtUtc).HasColumnType("datetime2");     // Lote 269: momento real de la confirmación
         b.Property(r => r.RowVersion).IsRowVersion();
 
         b.HasIndex(r => new { r.TenantId, r.Number }).IsUnique().HasDatabaseName("UQ_Receipt_Number");

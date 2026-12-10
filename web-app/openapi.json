@@ -77956,6 +77956,10 @@
           "salesDispatchMode": {
             "type": "string",
             "nullable": true
+          },
+          "receiptBackdateDays": {
+            "type": "integer",
+            "format": "int32"
           }
         },
         "additionalProperties": false
@@ -77990,6 +77994,10 @@
           "salesDispatchMode": {
             "type": "string",
             "nullable": true
+          },
+          "receiptBackdateDays": {
+            "type": "integer",
+            "format": "int32"
           }
         },
         "additionalProperties": false
@@ -84611,6 +84619,11 @@
           },
           "categoryName": {
             "type": "string",
+            "nullable": true
+          },
+          "effectiveAtUtc": {
+            "type": "string",
+            "format": "date-time",
             "nullable": true
           }
         },
@@ -97251,6 +97264,15 @@
             "type": "string",
             "format": "uuid",
             "nullable": true
+          },
+          "orderDate": {
+            "type": "string",
+            "format": "date",
+            "nullable": true
+          },
+          "clearExpectedDate": {
+            "type": "boolean",
+            "nullable": true
           }
         },
         "additionalProperties": { }
@@ -98727,6 +98749,11 @@
           "rowVersion": {
             "type": "string",
             "nullable": true
+          },
+          "receivedDate": {
+            "type": "string",
+            "format": "date",
+            "nullable": true
           }
         },
         "additionalProperties": false
@@ -98789,6 +98816,16 @@
             "type": "string",
             "format": "uuid",
             "nullable": true
+          },
+          "receivedDate": {
+            "type": "string",
+            "format": "date",
+            "nullable": true
+          },
+          "capturedAtUtc": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
           }
         },
         "additionalProperties": false
@@ -98835,6 +98872,11 @@
         "properties": {
           "comment": {
             "type": "string",
+            "nullable": true
+          },
+          "receivedDate": {
+            "type": "string",
+            "format": "date",
             "nullable": true
           }
         },
@@ -99092,6 +99134,15 @@
           },
           "receivingMode": {
             "type": "string",
+            "nullable": true
+          },
+          "receivedDate": {
+            "type": "string",
+            "format": "date",
+            "nullable": true
+          },
+          "clearReceivedDate": {
+            "type": "boolean",
             "nullable": true
           }
         },
@@ -99595,6 +99646,19 @@
           "groupNumber": {
             "type": "string",
             "nullable": true
+          },
+          "receivedDate": {
+            "type": "string",
+            "format": "date",
+            "nullable": true
+          },
+          "confirmedAtUtc": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "isBackdated": {
+            "type": "boolean"
           }
         },
         "additionalProperties": false
@@ -99661,6 +99725,16 @@
           "groupKey": {
             "type": "string",
             "format": "uuid",
+            "nullable": true
+          },
+          "receivedDate": {
+            "type": "string",
+            "format": "date",
+            "nullable": true
+          },
+          "capturedAtUtc": {
+            "type": "string",
+            "format": "date-time",
             "nullable": true
           }
         },
@@ -116200,6 +116274,10 @@
           "salesOfflineMaxAgeHours": {
             "type": "integer",
             "format": "int32"
+          },
+          "receiptBackdateDays": {
+            "type": "integer",
+            "format": "int32"
           }
         },
         "additionalProperties": false
@@ -116469,6 +116547,11 @@
             "nullable": true
           },
           "salesOfflineMaxAgeHours": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          },
+          "receiptBackdateDays": {
             "type": "integer",
             "format": "int32",
             "nullable": true

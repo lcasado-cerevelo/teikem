@@ -46,10 +46,14 @@ public sealed record ReceiptLineRequest(Guid? ProductPublicId, decimal? Received
 /// libre de hasta 80 (vacío = sin dato).
 /// Lote 16: ReceivingMode (PUTAWAY | DIRECT; desconocido → 400) = modo del recibo; sin él, el del almacén. Con Confirm = true,
 /// sin modo y sin ninguna posición destino en las líneas, un almacén directo recibe "Con acomodo" (D9: app anterior).
+/// Lote 269 (al final): ReceivedDate = fecha del documento (null = el día en que se confirme; futura → 400; más de 365 días → 400; antes del límite de la
+/// compañía sin warehouse.receive_backdate → 422; dentro de una contabilización de compras viva → 422). CapturedAtUtc = cuándo se capturó en el aparato (su
+/// cola): el límite se mide desde ese día, recortado a los últimos 7 días.
 /// </summary>
 public sealed record ReceiptCreateRequest(Guid? WarehousePublicId = null, string? Type = null, int? AsnId = null, Guid? PurchaseOrderPublicId = null,
     int? DockId = null, int? StagingBinId = null, IReadOnlyList<ReceiptLineRequest>? Lines = null, bool Confirm = false,
-    string? Carrier = null, string? Reference = null, string? ReceivingMode = null, Guid? GroupKey = null);
+    string? Carrier = null, string? Reference = null, string? ReceivingMode = null, Guid? GroupKey = null,
+    DateOnly? ReceivedDate = null, DateTime? CapturedAtUtc = null);
 
 /// <summary>
 /// Lote 13: ProductPublicId cambia el producto (solo en líneas sin línea del aviso; limpia lote y series si no vienen);
@@ -68,12 +72,15 @@ public sealed record ReceiptLineUpdateRequest(decimal? ReceivedQty = null, LotIn
 /// StagingBinId/ClearStagingBin del almacén del recibo; Carrier y Reference ('' = borrar, máximo 80). RowVersion = el de la
 /// ficha (409 si cambió). Lote 16: ReceivingMode (PUTAWAY | DIRECT) cambia el modo SOLO de este recibo abierto; pasar a
 /// "Con acomodo" exige una posición de recepción (422 si el almacén no tiene zona STAGING y no se indica).
+/// Lote 269: ReceivedDate fija la fecha del documento (mismas reglas que el alta) y ClearReceivedDate = true la quita (vuelve a «el día en que se confirme»);
+/// con tandas ya confirmadas la fecha no cambia (422).
 /// </summary>
 public sealed record ReceiptHeaderUpdateRequest(string? Type = null, Guid? WarehousePublicId = null, int? DockId = null, bool? ClearDock = null,
     int? StagingBinId = null, bool? ClearStagingBin = null, string? Carrier = null, string? Reference = null, string? RowVersion = null,
-    string? ReceivingMode = null);
+    string? ReceivingMode = null, DateOnly? ReceivedDate = null, bool? ClearReceivedDate = null);
 
-public sealed record ReceiptConfirmRequest(string? Comment = null, string? RowVersion = null);
+/// <summary>Lote 269: ReceivedDate (al final) = fecha del documento con que se confirma (null = la que ya tiene el recibo o, sin ella, hoy).</summary>
+public sealed record ReceiptConfirmRequest(string? Comment = null, string? RowVersion = null, DateOnly? ReceivedDate = null);
 
 /// <summary>
 /// Lote 13: Variance (SHORT, OVER, NONE; varias con O) y Phase (OPEN, PENDING_PUTAWAY, DONE). IncludeLines (exportación de
@@ -96,7 +103,10 @@ public sealed record ReceiptListItemDto(int Id, Guid PublicId, string Number, st
     decimal ExpectedQty, decimal ReceivedQty, decimal VarianceQty, bool HasVariance, DateTime CreatedAtUtc, DateTime? ReceivedAtUtc,
     string? Carrier, string? Reference, DateOnly? ExpectedDate, int? DefaultStagingBinId, string? DefaultStagingBinCode, int? DockId,
     bool IsOpen, int PendingPutawayCount, IReadOnlyList<ReceiptLineDto>? Lines = null, string ReceivingModeCode = "PUTAWAY",
-    string? ReceivingMode = null, string? GroupNumber = null);
+    string? ReceivingMode = null, string? GroupNumber = null, DateOnly? ReceivedDate = null, DateTime? ConfirmedAtUtc = null, bool IsBackdated = false);
+// Lote 269: ReceivedAtUtc = fecha EFECTIVA de recepción («Recibido el»); ReceivedDate = la fecha del documento (la elegida; en un recibo confirmado antes del lote,
+// el día de ReceivedAtUtc); ConfirmedAtUtc = cuándo se registró la confirmación («Registrado el»); IsBackdated = la fecha del documento es anterior al día en que
+// se registró (abierto: anterior a hoy).
 
 /// <summary>
 /// Lote 16: posición destino de la línea (id, código y tipo de zona). TargetFreeQty = espacio libre del destino en unidades
@@ -151,9 +161,11 @@ public sealed record ReceiptDetailDto(ReceiptListItemDto Header, IReadOnlyList<R
 /// <summary>
 /// Lote 175 — «Recibir una parte» (POST /receipts/part, cola del aparato): contra un aviso (AsnId) o una orden de compra (uno solo), suma Lines al recibo abierto del
 /// documento (o lo crea) y confirma una tanda. ClientKey = id del envío en la cola (idempotente). Sin series ni daño (van en la confirmación final).
+/// Lote 269 (al final): ReceivedDate y CapturedAtUtc como en el alta; la primera tanda deja la fecha fija para todo el recibo.
 /// </summary>
 public sealed record ReceiptPartRequest(Guid? WarehousePublicId = null, int? AsnId = null, Guid? PurchaseOrderPublicId = null,
-    IReadOnlyList<ReceiptLineRequest>? Lines = null, string? Comment = null, Guid? ClientKey = null, Guid? GroupKey = null);
+    IReadOnlyList<ReceiptLineRequest>? Lines = null, string? Comment = null, Guid? ClientKey = null, Guid? GroupKey = null,
+    DateOnly? ReceivedDate = null, DateTime? CapturedAtUtc = null);
 
 /// <summary>Lote 174 (C2): una tanda del recibo (confirmación parcial): consecutivo, quién y cuándo, líneas y unidades.</summary>
 public sealed record ReceiptBatchDto(int Id, int Number, DateTime ConfirmedAtUtc, string? ConfirmedByName, string? Comment, int LineCount, decimal UnitCount);

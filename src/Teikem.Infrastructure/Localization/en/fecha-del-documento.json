@@ -1,0 +1,14 @@
+{
+  "$comment": "Lote 269 — fecha del documento en el recibo (ReceiptDateRules) y en la orden de compra (PurchaseOrderRules). Llave = español exacto del código; {0}, {1}… = valores.",
+  "La fecha de recepción no puede ser posterior a hoy ({0}).": "The receipt date cannot be later than today ({0}).",
+  "La fecha de recepción no puede ser de hace más de 365 días.": "The receipt date cannot be more than 365 days ago.",
+  "La compañía permite registrar recibos de hasta {0} días atrás (desde el {1}). Para una fecha anterior, pídaselo a quien tenga el permiso «Recibir con fecha anterior al límite».": "The company allows recording receipts up to {0} days back (from {1}). For an earlier date, ask someone with the \"Receive with a date before the limit\" permission.",
+  "La fecha {0} cae en la contabilización de compras {1} ({2} a {3}), que está generada. Use una fecha posterior o cancele esa corrida.": "The date {0} falls in purchase accounting run {1} ({2} to {3}), which is generated. Use a later date or cancel that run.",
+  "La fecha {0} cae en la contabilización de compras {1} ({2} a {3}), que está aceptada. Use una fecha posterior o cancele esa corrida.": "The date {0} falls in purchase accounting run {1} ({2} to {3}), which is accepted. Use a later date or cancel that run.",
+  "La fecha {0} cae en la contabilización de compras {1} ({2} a {3}), que está exportada. Use una fecha posterior o cancele esa corrida.": "The date {0} falls in purchase accounting run {1} ({2} to {3}), which is exported. Use a later date or cancel that run.",
+  "El recibo ya tiene tandas confirmadas: la fecha de recepción ya no se puede cambiar.": "The receipt already has confirmed batches: the receipt date can no longer be changed.",
+  "Los días hacia atrás para registrar recibos deben estar entre 0 y 365.": "The days back for recording receipts must be between 0 and 365.",
+  "Fecha de recepción {0}; registrado el {1}": "Receipt date {0}; recorded on {1}",
+  "La fecha de la orden no puede ser posterior a hoy.": "The order date cannot be later than today.",
+  "La orden de compra {0} ya está marcada como en QuickBooks: su fecha ya no se cambia aquí. Quítele la marca, cambie la fecha y vuelva a pasarla.": "Purchase order {0} is already marked as in QuickBooks: its date can no longer be changed here. Remove the mark, change the date and pass it again."
+}

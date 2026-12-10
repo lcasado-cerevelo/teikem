@@ -169,6 +169,12 @@ public sealed class TenantService(TeikemDbContext db, ITenantContext tenant, ILo
             if (SalesOfflineRules.MaxAgeError(offlineHours) is { } offlineError) throw new ValidationException("salesOfflineMaxAgeHours", offlineError);
             t.SalesOfflineMaxAgeHours = offlineHours;
         }
+        // Lote 269: días hacia atrás para registrar recibos sin el permiso warehouse.receive_backdate
+        if (req.ReceiptBackdateDays is int backdateDays)
+        {
+            if (ReceiptDateRules.BackdateDaysError(backdateDays) is { } backdateError) throw new ValidationException(ReceiptDateRules.BackdateDaysField, backdateError);
+            t.ReceiptBackdateDays = backdateDays;
+        }
         if (req.DefaultProductCategoryId.HasValue) await ApplyDefaultProductCategoryAsync(t, req.DefaultProductCategoryId.Value, ct);
         var formatChanges = FormatChanges(req);
         if (!formatChanges.IsEmpty) ApplyFormat(t, TenantFormatRules.Read(t), formatChanges);
@@ -338,5 +344,6 @@ public sealed class TenantService(TeikemDbContext db, ITenantContext tenant, ILo
         TrustedNetworkEnabled = trustedNetworkOptions?.Value.Enabled ?? false,
         SalesDispatchMode = SalesDispatchModeRules.Normalize(t.SalesDispatchMode),   // Lote 263
         SalesOfflineMaxAgeHours = t.SalesOfflineMaxAgeHours,   // Lote 266
+        ReceiptBackdateDays = t.ReceiptBackdateDays,   // Lote 269
     };
 }

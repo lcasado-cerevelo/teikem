@@ -569,12 +569,14 @@ public class AnalyticsSeedFieldsTests
                 "PurchaseCost", "SalePrice", "QtyOnHand", "QtyReserved", "QtyAvailable", "CostValue", "SaleValue", "MinQty", "IsBelowMin", "IsActive" }, new[] { "PurchaseCost", "SalePrice", "CostValue", "SaleValue" }),
             [EntityTypes.StockBalance] = (null, new[] { "Id", "WarehouseId", "WarehouseCode", "ZoneCode", "ZoneType", "BinCode", "ProductId", "Sku", "ProductName", "Category", "OwnerName",
                 "IsOwn", "LotNumber", "ExpiryDate", "DaysToExpiry", "QtyOnHand", "QtyReserved", "QtyAvailable", "CostValue", "SaleValue", "UpdatedAtUtc" }, new[] { "CostValue", "SaleValue" }),
-            [EntityTypes.InventoryTransaction] = ("CreatedAtUtc", new[] { "Id", "CreatedAtUtc", "Date", "TxnType", "TxnTypeCode", "ProductId", "Sku", "ProductName", "Category",
+            // Lote 269: INVENTORY_TRANSACTION por la fecha efectiva (EffectiveAtUtc); CreatedAtUtc queda como «Registrado el»
+            [EntityTypes.InventoryTransaction] = ("EffectiveAtUtc", new[] { "Id", "EffectiveAtUtc", "CreatedAtUtc", "Date", "TxnType", "TxnTypeCode", "ProductId", "Sku", "ProductName", "Category",
                 "Quantity", "SignedQuantity", "Units", "FromWarehouse", "FromBin", "ToWarehouse", "ToBin", "Position", "LotNumber", "SerialNumber", "RefEntity", "RefId", "RefLabel",
                 "Reason", "ReasonCode", "UserName" }, Array.Empty<string>()),
             [EntityTypes.Receipt] = ("ReceivedAtUtc", new[] { "Id", "PublicId", "Number", "Type", "TypeCode", "Origin", "WarehouseCode", "SupplierName", "ClientName",
                 "PurchaseOrderNumber", "Carrier", "Reference", "Status", "StatusCode", "LineCount", "ExpectedQty", "ReceivedQty", "VarianceQty", "HasVariance", "ReceivedCost", "CreatedAtUtc",
-                "ReceivedAtUtc", "ReceivingMode", "ReceivingModeCode" }, new[] { "ReceivedCost" }),
+                "ReceivedAtUtc", "ReceivingMode", "ReceivingModeCode",
+                "ConfirmedAtUtc", "ReceivedDate", "IsBackdated" }, new[] { "ReceivedCost" }),   // Lote 269
             [EntityTypes.WarehouseTask] = ("CreatedAtUtc", new[] { "Id", "CreatedAtUtc", "Type", "TypeCode", "Status", "StatusCode", "Priority", "WarehouseCode", "Sku",
                 "Quantity", "FromBin", "ToBin", "AssignedTo", "CompletedAtUtc", "AgeHours", "RefLabel" }, Array.Empty<string>()),
             [EntityTypes.PickBatch] = ("CollectedAtUtc", new[] { "Id", "PublicId", "Number", "CollectedAtUtc", "Status", "StatusCode", "WarehouseCode", "LineCount", "TotalQty",

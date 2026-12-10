@@ -12,7 +12,8 @@ public sealed record ReceiptGroupDocumentRequest(int? AsnId = null, Guid? Purcha
 public sealed record ReceiptGroupCreateRequest(IReadOnlyList<ReceiptGroupDocumentRequest>? Documents = null, int? DockId = null, int? StagingBinId = null, string? Carrier = null,
     string? Reference = null, string? ReceivingMode = null, string? Note = null);
 
-public sealed record ReceiptGroupConfirmRequest(string? Comment = null);
+/// <summary>Lote 269: ReceivedDate (al final) = fecha del documento que se aplica a todos los recibos de la maestra (null = la de cada uno o hoy).</summary>
+public sealed record ReceiptGroupConfirmRequest(string? Comment = null, DateOnly? ReceivedDate = null);
 
 public sealed record ReceiptGroupQuery(string? Search = null, string? Status = null, int Skip = 0, int Take = 50);
 

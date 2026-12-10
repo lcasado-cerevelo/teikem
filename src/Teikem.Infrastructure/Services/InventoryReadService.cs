@@ -8,6 +8,7 @@ using Teikem.Infrastructure.Abstractions;
 using Teikem.Infrastructure.Contracts;
 using Teikem.Infrastructure.Exceptions;
 using Teikem.Infrastructure.Persistence;
+using Teikem.Infrastructure.Wms;
 
 namespace Teikem.Infrastructure.Services;
 
@@ -22,7 +23,7 @@ namespace Teikem.Infrastructure.Services;
 /// - QtyAvailable (columna computada) NUNCA se lee: el disponible se calcula en código (en mano − reservado), porque
 ///   InMemory no calcula columnas computadas y la regla vive en InventoryRules.Available.
 /// - Kárdex: Quantity = la cantidad del ledger CON signo (D3, L331); SignedQuantity = perspectiva del filtro de ubicación
-///   (KardexRules.SignedQuantity). Fechas en UTC: desde inclusivo, hasta EXCLUSIVO (+1 día). Orden CreatedAtUtc desc, Id desc.
+///   (KardexRules.SignedQuantity). Fechas en UTC: desde inclusivo, hasta EXCLUSIVO (+1 día). Orden por fecha efectiva desc (Lote 269: EffectiveAtUtc ?? CreatedAtUtc), Id desc.
 ///   Origen legible (RefLabel), motivo y usuario se resuelven por lotes de consultas (sin N+1).
 /// - Lote 14: las fechas del Kárdex son días LOCALES de la compañía (ITenantClock, hora de Puerto Rico); una sola consulta
 ///   (BuildKardexQueryAsync) sirve a la lista, al resumen y a la exportación; filtros de dueño, motivo, dirección, almacén de
@@ -167,7 +168,8 @@ public sealed class InventoryReadService(TeikemDbContext db, ITenantContext tena
         var (query, filter) = await BuildKardexQueryAsync(q, scope, ct);
 
         var total = await query.CountAsync(ct);
-        var page = await query.OrderByDescending(t => t.CreatedAtUtc).ThenByDescending(t => t.InventoryTransactionId)
+        // Lote 269: por la fecha efectiva (la del documento cuando el movimiento se fechó antes de su captura).
+        var page = await query.OrderByDescending(t => t.EffectiveAtUtc ?? t.CreatedAtUtc).ThenByDescending(t => t.InventoryTransactionId)
             .Skip(skip).Take(take).ToListAsync(ct);
         var items = await ToKardexRowsAsync(page, filter, ct);
         return new KardexPageDto(total, skip, take, items);
@@ -253,8 +255,9 @@ public sealed class InventoryReadService(TeikemDbContext db, ITenantContext tena
             var includeSystem = q.IncludeSystem;
             query = query.Where(t => (includeSystem && t.CreatedBy == null) || (t.CreatedBy != null && userIds.Contains(t.CreatedBy.Value)));
         }
-        if (fromUtc is DateTime f) query = query.Where(t => t.CreatedAtUtc >= f);
-        if (toUtc is DateTime to) query = query.Where(t => t.CreatedAtUtc < to);
+        // Lote 269 (DECISIÓN 8): el rango es sobre la fecha EFECTIVA (EffectiveAtUtc ?? CreatedAtUtc), escrito sargable en InventoryQueries.
+        if (fromUtc is DateTime f) query = query.EffectiveOnOrAfter(f);
+        if (toUtc is DateTime to) query = query.EffectiveBefore(to);
 
         if (q.Types is { Length: > 0 })
         {
@@ -802,7 +805,8 @@ public sealed class InventoryReadService(TeikemDbContext db, ITenantContext tena
                 t.CreatedBy, t.CreatedBy is int uid ? refs.Users.GetValueOrDefault(uid) : null,
                 // Lote 14: dueño ('Propio' sin cliente) y categoría del producto.
                 p is null ? null : KardexRules.OwnerLabel(p.ClientId is int oid ? refs.Owners.GetValueOrDefault(oid) : null),
-                p?.CategoryId is int cid ? refs.Categories.GetValueOrDefault(cid) : null));
+                p?.CategoryId is int cid ? refs.Categories.GetValueOrDefault(cid) : null,
+                t.EffectiveAtUtc ?? t.CreatedAtUtc));   // Lote 269
         }
         return result;
     }

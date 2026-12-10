@@ -44,9 +44,10 @@ public sealed record DeviceEnrollRequest(string? EnrollCode, string? Model, stri
 /// Aparato registrado: su PublicId y su secreto (se muestra UNA sola vez; el aparato lo guarda cifrado), compañía, almacén y
 /// tema. Lote 16: DefaultWarehouseReceivingMode = modo de recepción del almacén por defecto (PUTAWAY | DIRECT; null sin almacén).
 /// Lote 265: SalesDispatchMode = cómo despacha la compañía sus órdenes de venta (BATCH | ORDER); en ORDER la pistola muestra solo las órdenes, «Hoy» / «Más tarde».
+/// Lote 269: ReceiptBackdateDays = días hacia atrás para fechar un recibo sin el permiso warehouse.receive_backdate (el permiso de la persona lo trae GET /me).
 /// </summary>
 public sealed record DeviceEnrolledDto(Guid DevicePublicId, string DeviceSecret, string TenantName, Guid? DefaultWarehousePublicId, string? Theme,
-    string? DefaultWarehouseReceivingMode = null, string? ReceiptRequirement = null, string? SalesDispatchMode = null);
+    string? DefaultWarehouseReceivingMode = null, string? ReceiptRequirement = null, string? SalesDispatchMode = null, int ReceiptBackdateDays = 7);
 
 /// <summary>Lista de usuarios que pueden entrar en el aparato (anónimo: se autentica con aparato + secreto).</summary>
 public sealed record DeviceUsersRequest(Guid DevicePublicId, string? DeviceSecret);
@@ -73,7 +74,8 @@ public sealed record HeartbeatRequest(Guid DevicePublicId, string? DeviceSecret,
 /// Respuesta del heartbeat: el aparato desactivado recibe IsActive = false (la app bloquea la entrada). Lote 16:
 /// DefaultWarehouseReceivingMode = modo de recepción del almacén por defecto (PUTAWAY | DIRECT; null sin almacén). Lote 161: ReceiptRequirement = «el recibo exige documento» de la compañía
 /// (FREE | ANY_DOCUMENT | ASN | PURCHASE_ORDER): la app deja de ofrecer el recibo a ciegas cuando se exige documento. Lote 265: SalesDispatchMode = modo de despacho de
-/// las órdenes de venta de la compañía (BATCH | ORDER).
+/// las órdenes de venta de la compañía (BATCH | ORDER). Lote 269: ReceiptBackdateDays = días hacia atrás para fechar un recibo sin el permiso
+/// warehouse.receive_backdate (el latido es del aparato, no de la persona: si ella tiene el permiso lo dice GET /me).
 /// </summary>
 public sealed record DeviceHeartbeatDto(bool IsActive, Guid? DefaultWarehousePublicId, string? Theme, DateTime ServerTimeUtc,
-    string? DefaultWarehouseReceivingMode = null, string? ReceiptRequirement = null, string? SalesDispatchMode = null);
+    string? DefaultWarehouseReceivingMode = null, string? ReceiptRequirement = null, string? SalesDispatchMode = null, int ReceiptBackdateDays = 7);

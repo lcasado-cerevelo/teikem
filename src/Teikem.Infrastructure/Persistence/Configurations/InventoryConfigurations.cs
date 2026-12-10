@@ -77,6 +77,9 @@ public sealed class InventoryTransactionConfiguration : IEntityTypeConfiguration
         b.HasIndex(t => new { t.ProductId, t.CreatedAtUtc }).HasDatabaseName("IX_InvTxn_Product");
         b.HasIndex(t => new { t.RefEntityLookupId, t.RefId }).HasDatabaseName("IX_InvTxn_Ref");
         b.HasIndex(t => new { t.TenantId, t.CreatedAtUtc }).HasDatabaseName("IX_InvTxn_Tenant_Date");
+        // Lote 269: instante efectivo (NULL = CreatedAtUtc) e índice filtrado IX_InvTxn_Effective (solo los movimientos con fecha anterior a la captura)
+        b.Property(t => t.EffectiveAtUtc).HasColumnType("datetime2");
+        b.HasIndex(t => new { t.ProductId, t.EffectiveAtUtc }).HasFilter("[EffectiveAtUtc] IS NOT NULL").HasDatabaseName("IX_InvTxn_Effective");
 
         b.HasOne<Product>().WithMany().HasForeignKey(t => t.ProductId).OnDelete(DeleteBehavior.NoAction);
         b.HasOne<InventoryLot>().WithMany().HasForeignKey(t => t.LotId).OnDelete(DeleteBehavior.NoAction);

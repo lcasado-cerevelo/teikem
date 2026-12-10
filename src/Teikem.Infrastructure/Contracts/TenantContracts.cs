@@ -87,6 +87,9 @@ public sealed record TenantSettingsDto(
 
     /// <summary>Lote 266 (Ajustes → Operación → Ventas): horas que vale la descarga de ventas de la app del vendedor para tomar pedidos sin conexión (1 a 720; por omisión 72).</summary>
     public int SalesOfflineMaxAgeHours { get; init; } = 72;
+
+    /// <summary>Lote 269 (Ajustes → Operación → Almacén): días hacia atrás para registrar recibos sin el permiso warehouse.receive_backdate (0 a 365; por omisión 7).</summary>
+    public int ReceiptBackdateDays { get; init; } = 7;
 }
 
 /// <summary>2026-10-26: una dirección de la compañía (domicilio o postal); Country es el código ISO de 2 letras y CountryLabel su nombre en el idioma de la persona.</summary>
@@ -167,6 +170,9 @@ public sealed record TenantSettingsUpdateRequest(
 
     /// <summary>Lote 266: horas que vale la descarga de ventas sin conexión (1 a 720); null = sin cambio; fuera de rango → 400 en salesOfflineMaxAgeHours.</summary>
     public int? SalesOfflineMaxAgeHours { get; init; }
+
+    /// <summary>Lote 269: días hacia atrás para registrar recibos (0 a 365); null = sin cambio; fuera de rango → 400 en receiptBackdateDays.</summary>
+    public int? ReceiptBackdateDays { get; init; }
 }
 
 /// <summary>Juego de valores de región y formatos (los de una región en <see cref="TenantFormatOptionsDto"/>).</summary>

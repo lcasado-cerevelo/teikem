@@ -15654,3 +15654,85 @@ The app warns (“You have N unsent order(s). If you log out they will be lost.�
 **Why did “Sync” not ask me anything?**
 <!-- kemi:staff -->
 The company confirms sending in WINDOW mode and the session was verified (Batch 261): it was sent with the session. In that mode the automatic sync also requests by itself.
+
+## Batch 270 — Offline sales: orders that upload by themselves (background, reminder and notices)
+Chapter [75 — Offline sales](75-ventas-sin-conexion.md), section 12: the seller's app tries to upload orders by itself with the app closed (best effort, CHECK only, no guarantee on iPhone), schedules a local reminder that is reliable and notifies when an order needs attention. These are phone messages: they have no HTTP code.
+
+**Do orders upload by themselves with the app closed?**
+<!-- kemi:staff -->
+Sometimes. Since Batch 270 the phone leaves a background task requested that uploads them as **drafts** (CHECK mode, no reservation, no email). On Android it usually runs every 15-30 minutes with signal; on iPhone **the system decides** and it may take hours or never run (especially if the app was closed by swiping it away or in low power mode). The safe way: open the app with signal; on opening they upload by themselves.
+
+**Does the background request my orders?**
+<!-- kemi:staff -->
+No. It only uploads them as drafts so the server checks them. Requesting (reserving and sending the order email) needs your confirmation: “Sync” in “Pending to send” with the session, fingerprint or password (Batch 261).
+
+**What does “You have N unsent orders: open the app to send them.” mean?**
+<!-- kemi:staff -->
+It is the local reminder: there are orders on the phone that have not reached the server, or that still need confirmation or fixing. Open the app where there is signal; if any says “Needs confirmation”, tap “Sync”. It rings every 2 hours, only from 8:00 a.m. to 8:00 p.m., and turns off by itself when there are no unsent orders.
+
+**Why does the reminder not reach me?**
+<!-- kemi:staff -->
+Check that the app's notifications are allowed (if not, “Pending to send” says “The app notifications are turned off: …” with the button to turn them on or open the settings). It does not ring at night (only from 8:00 to 20:00), it does not appear with the app open in the foreground, and half-done drafts do not count. If the app is not opened in 3 days, the scheduled series ends until it is opened.
+
+**What does “An order needs your attention” mean?**
+<!-- kemi:staff -->
+An automatic sync (with the app open or in the background) left an order “Needs attention”: not enough inventory, a price went up, the client is blocked or has overdue invoices, the office changed or cancelled the order… Tap it: it opens “Pending to send” with the reason and the options (for example “Keep N (what is available)”, backorder or remove the product). It notifies only once per order and revision.
+
+**What does “Some orders have been unsent for more than 6 h” mean?**
+<!-- kemi:staff -->
+There are orders waiting for signal and more than 6 hours passed without a good sync. Open the app with signal to send them; with the app closed the phone does not always upload them (on iPhone almost never). Practical rule: before ending the day, open the app where there is signal and sync.
+
+**What does “Done by the phone in the background, with the app closed.” mean?**
+<!-- kemi:staff -->
+That the last good sync (“Last sync: X ago”) was done by the background task, not by the open app. It helps to know whether the background is running on that phone.
+
+**Why did the app ask for permission to send notifications when I saved an order offline?**
+<!-- kemi:staff -->
+So it can remind you of unsent orders and let you know if one needs attention, even without signal. It is asked only once (“Not now” / “Allow notifications”). If you said no, it can be turned on later from “Pending to send” or in the phone's settings.
+
+## Batch 269 — Document date on the receipt and on the purchase order
+Chapter [76 — Document date](76-fecha-del-documento.md): the receipt and the purchase order carry a document date different from the moment they are captured. A backdated receipt is dated at 23:59:59 company time of that day in the Kardex, the cost layer and purchase accounting; the real moment stays in “Recorded at”.
+
+**What does “The receipt date cannot be later than today (YYYY-MM-DD).” (400) mean?**
+<!-- kemi:staff -->
+A day after today in the company's time zone was chosen for the receipt (`receivedDate`). Choose today or an earlier day. If it came from the scanner, check the device has automatic date and time: the queue row stays “failed” with this message.
+
+**What does “The receipt date cannot be more than 365 days ago.” (400) mean?**
+<!-- kemi:staff -->
+It is the hard cap: not even with the “Receive with a date before the limit” permission is a receipt from more than a year ago recorded. Talk to accounting; such an old receipt is handled as an adjustment, not as a receipt.
+
+**What does “The company allows recording receipts up to N days back (from YYYY-MM-DD). For an earlier date, ask someone with the "Receive with a date before the limit" permission.” (422) mean?**
+<!-- kemi:staff -->
+The date is earlier than the company's limit (Settings → Operations → Warehouse, “Days back for recording receipts”, 7 by default) and the person does not have `warehouse.receive_backdate`. Ask someone who has it (the warehouse operator or the administrator) to record the receipt, or the administrator to raise the days. From the scanner without signal the limit is measured from the capture day (up to 7 days).
+
+**What does “The date YYYY-MM-DD falls in purchase accounting run CMP-##### (…), which is accepted. Use a later date or cancel that run.” (422) mean?**
+<!-- kemi:staff -->
+That day is already in a live purchase accounting run (generated, accepted or exported) and the receipt would not go into it: it would be left out of accounting. Use a date after the run's period or ask accounting to cancel it (if still possible), record the receipt and generate it again. It is checked when the date is set and again when confirming; a receipt of today is not checked.
+
+**What does “The receipt already has confirmed batches: the receipt date can no longer be changed.” (422) mean?**
+<!-- kemi:staff -->
+The first batch left the date fixed for the whole receipt (the batches are already in inventory with that date). Confirm the rest with the same date. From the scanner it does not give an error: the part takes the receipt's date.
+
+**What does “The days back for recording receipts must be between 0 and 365.” (400) mean?**
+<!-- kemi:staff -->
+A number outside 0 to 365 was entered in Settings → Operations → Warehouse (`receiptBackdateDays`). Enter a value within the range; 0 = today only, the factory value is 7.
+
+**What does “The order date cannot be later than today.” (400) mean?**
+<!-- kemi:staff -->
+The purchase order was given (`orderDate`, when creating or editing it) a day after today. Choose today or an earlier day. Imported orders keep the file's date and do not go through this rule.
+
+**What does “Purchase order PO-##### is already marked as in QuickBooks: its date can no longer be changed here. Remove the mark, change the date and pass it again.” (409) mean?**
+<!-- kemi:staff -->
+The order is already in QuickBooks with its date; changing it only in Teikem would leave them different. Remove the “in QuickBooks” mark, change the date and pass the order again.
+
+**I recorded yesterday's receipt today. With which date does it show in the reports?**
+<!-- kemi:staff -->
+With yesterday's: yesterday's Kardex shows the movement (“Date” = yesterday, “Recorded” = today), yesterday's purchase accounting brings it and the cost layer is left with yesterday's date. Inventory reconciliation does not change.
+
+**Why did yesterday's inventory valuation change after recording a backdated receipt?**
+<!-- kemi:staff -->
+A cost layer with an earlier date came in and layer valuation recalculates with it. What already went out keeps the cost it went out with; only the value of what remains changes.
+
+**I can now change a purchase order's date. When does it not let me?**
+<!-- kemi:staff -->
+Outside draft (the edit is closed by default: 422), if the date is in the future (400) or if the order is already marked “in QuickBooks” (409). The expected date cannot end up before the new order date; “Remove expected date” clears it.

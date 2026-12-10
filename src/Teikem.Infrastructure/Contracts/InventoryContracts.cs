@@ -43,11 +43,14 @@ public sealed record KardexQuery(DateOnly? From = null, DateOnly? To = null, str
 /// <summary>
 /// Fila del Kárdex. Quantity = valor del ledger CON signo; SignedQuantity = según la perspectiva del filtro. Lote 14:
 /// OwnerName (cliente dueño o 'Propio') y CategoryName del producto.
+/// Lote 269: CreatedAtUtc = cuándo se REGISTRÓ (columna «Registrado») y EffectiveAtUtc = la fecha del movimiento («Fecha»): la efectiva si el
+/// movimiento se fechó antes de su captura (recibo con fecha del documento anterior), si no la misma CreatedAtUtc. La lista se ordena y filtra por ella.
 /// </summary>
 public sealed record KardexRowDto(long Id, DateTime CreatedAtUtc, string TypeCode, string Type, Guid ProductPublicId, string Sku,
     string ProductName, decimal Quantity, decimal SignedQuantity, string? FromWarehouseCode, string? FromBinCode, string? ToWarehouseCode,
     string? ToBinCode, string Position, string? LotNumber, string? SerialNumber, string? RefEntityCode, int? RefId, string? RefLabel,
-    string? ReasonCode, string? Reason, string? Notes, int? UserId, string? UserName, string? OwnerName = null, string? CategoryName = null);
+    string? ReasonCode, string? Reason, string? Notes, int? UserId, string? UserName, string? OwnerName = null, string? CategoryName = null,
+    DateTime? EffectiveAtUtc = null);
 
 public sealed record KardexPageDto(int Total, int Skip, int Take, IReadOnlyList<KardexRowDto> Items);
 

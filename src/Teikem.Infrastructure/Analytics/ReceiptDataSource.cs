@@ -20,9 +20,18 @@ namespace Teikem.Infrastructure.Analytics;
 /// - ReceivedCost = Σ recibido × UnitCost de la línea de PO (costo congelado, D35), Round4; NULL si el recibo no es de PO.
 /// - Nombres de campo estables: los usa SystemAnalyticsSeeder (AnalyticsSeedFieldsTests lo verifica).
 /// - Lote 16: ReceivingModeCode (PUTAWAY | DIRECT: el modo con que se abrió el recibo; NULL = PUTAWAY) y su etiqueta.
+/// - Lote 269: ReceivedAtUtc («Recibido el») es la fecha EFECTIVA (la del documento); ConfirmedAtUtc («Registrado el») el momento real; ReceivedDate la
+///   fecha elegida (en los de antes del lote, el día de ReceivedAtUtc) e IsBackdated («Con fecha anterior»).
 /// </summary>
-public sealed class ReceiptDataSource(TeikemDbContext db, ITenantContext tenant, ILookupCache lookups) : IDataSource
+public sealed class ReceiptDataSource(TeikemDbContext db, ITenantContext tenant, ILookupCache lookups, ITenantClock? clock = null) : IDataSource
 {
+    /// <summary>Lote 269: reloj de la compañía (día de la fecha efectiva y de «Con fecha anterior»).</summary>
+    private readonly ITenantClock _clock = clock ?? TenantClock.Default;
+
+    /// <summary>Lote 269: la fecha del documento es anterior al día en que se registró (confirmado) o a hoy (abierto).</summary>
+    private bool ReceiptDateIsBackdated(ReceiptHeader r)
+        => r.ReceivedDate is DateOnly d && ReceiptDateRules.IsBackdated(d, r.ConfirmedAtUtc is DateTime c ? _clock.DayOf(c) : _clock.Today);
+
     public string Key => EntityTypes.Receipt;
     public string LabelEs => "Recepciones";
     public string LabelEn => "Receipts";
@@ -55,7 +64,10 @@ public sealed class ReceiptDataSource(TeikemDbContext db, ITenantContext tenant,
         new DataField("HasVariance", "Con diferencia", "Has variance", DataFieldType.Bool),
         new DataField("ReceivedCost", "Costo recibido", "Received cost", DataFieldType.Number, IsMoney: true),
         new DataField("CreatedAtUtc", "Creado el", "Created at", DataFieldType.Date),
-        new DataField("ReceivedAtUtc", "Confirmado el", "Received at", DataFieldType.Date),
+        new DataField("ReceivedAtUtc", "Recibido el", "Received at", DataFieldType.Date),        // Lote 269: la fecha efectiva (la del documento)
+        new DataField("ConfirmedAtUtc", "Registrado el", "Recorded at", DataFieldType.Date),     // Lote 269: el momento real de la confirmación
+        new DataField("ReceivedDate", "Fecha de recepción", "Receipt date", DataFieldType.Date),  // Lote 269: la fecha del documento elegida
+        new DataField("IsBackdated", "Con fecha anterior", "Backdated", DataFieldType.Bool),     // Lote 269: la fecha del documento es anterior al día en que se registró
         new DataField("ReceivingMode", "Modo de recepción", "Receiving mode", DataFieldType.Text),              // Lote 16
         new DataField("ReceivingModeCode", "Código de modo de recepción", "Receiving mode code", DataFieldType.Text),   // Lote 16
     };
@@ -153,6 +165,9 @@ public sealed class ReceiptDataSource(TeikemDbContext db, ITenantContext tenant,
                 ["ReceivedCost"] = cost,
                 ["CreatedAtUtc"] = r.CreatedAtUtc,
                 ["ReceivedAtUtc"] = r.ReceivedAtUtc,
+                ["ConfirmedAtUtc"] = r.ConfirmedAtUtc,   // Lote 269
+                ["ReceivedDate"] = r.ReceivedDate ?? (r.ReceivedAtUtc is DateTime rat ? _clock.DayOf(rat) : (DateOnly?)null),
+                ["IsBackdated"] = ReceiptDateIsBackdated(r),
                 ["ReceivingMode"] = WarehouseDataSource.ReceivingModeLabel(modes, r.ReceivingModeLookupId),
                 ["ReceivingModeCode"] = WarehouseDataSource.ReceivingModeCode(modes, r.ReceivingModeLookupId),
             });

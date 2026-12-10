@@ -4,6 +4,7 @@ using Teikem.Domain.Wms;
 using Teikem.Infrastructure.Abstractions;
 using Teikem.Infrastructure.Persistence;
 using Teikem.Infrastructure.Services;
+using Teikem.Infrastructure.Wms;
 
 namespace Teikem.Infrastructure.Analytics;
 
@@ -20,6 +21,8 @@ namespace Teikem.Infrastructure.Analytics;
 ///   (exclusivo) sobre CreatedAtUtc, respeto de q.Ids y tope de ClientDataSourceHelpers.MaxRows (los más recientes).
 /// - Producto, ubicaciones, lote, serie, motivo, origen legible y usuario se resuelven por lotes con InventoryReadService.
 /// - Nombres de campo estables: los usa SystemAnalyticsSeeder (AnalyticsSeedFieldsTests lo verifica).
+/// - Lote 269 (DECISIÓN 8): la actividad es por la fecha EFECTIVA del movimiento (EffectiveAtUtc = la del documento cuando se fechó antes de su
+///   captura; si no, CreatedAtUtc): es el DateField, el rango y el orden; Date es su día local. CreatedAtUtc queda como «Registrado el».
 /// </summary>
 public sealed class InventoryTransactionDataSource(TeikemDbContext db, InventoryReadService reads, ITenantClock? clock = null) : IDataSource
 {
@@ -32,14 +35,15 @@ public sealed class InventoryTransactionDataSource(TeikemDbContext db, Inventory
     /// <summary>Los movimientos del ledger no tienen campos personalizados.</summary>
     public string? EntityTypeCode => null;
     /// <summary>Actividad de período por fecha del movimiento.</summary>
-    public string? DateField => "CreatedAtUtc";
+    public string? DateField => "EffectiveAtUtc";
     public string IdField => "Id";
     public string DefaultBusinessModule => BusinessModules.Warehouse;
 
     public IReadOnlyList<DataField> Fields { get; } = new[]
     {
         new DataField("Id", "Id", "Id", DataFieldType.Number),
-        new DataField("CreatedAtUtc", "Fecha y hora", "Date and time", DataFieldType.Date),
+        new DataField("EffectiveAtUtc", "Fecha y hora", "Date and time", DataFieldType.Date),   // Lote 269: fecha efectiva del movimiento
+        new DataField("CreatedAtUtc", "Registrado el", "Recorded at", DataFieldType.Date),        // Lote 269: cuándo se capturó
         new DataField("Date", "Fecha", "Date", DataFieldType.Date),
         new DataField("TxnType", "Tipo", "Type", DataFieldType.Text),
         new DataField("TxnTypeCode", "Código de tipo", "Type code", DataFieldType.Text),
@@ -79,10 +83,10 @@ public sealed class InventoryTransactionDataSource(TeikemDbContext db, Inventory
             var ids = q.Ids.Select(i => (long)i).ToList();
             query = query.Where(t => ids.Contains(t.InventoryTransactionId));
         }
-        if (q.FromUtc.HasValue) query = query.Where(t => t.CreatedAtUtc >= q.FromUtc.Value);
-        if (q.ToUtc.HasValue) query = query.Where(t => t.CreatedAtUtc < q.ToUtc.Value);
+        if (q.FromUtc.HasValue) query = query.EffectiveOnOrAfter(q.FromUtc.Value);   // Lote 269: por la fecha efectiva (sargable)
+        if (q.ToUtc.HasValue) query = query.EffectiveBefore(q.ToUtc.Value);
 
-        var txns = await query.OrderByDescending(t => t.CreatedAtUtc).ThenByDescending(t => t.InventoryTransactionId)
+        var txns = await query.OrderByDescending(t => t.EffectiveAtUtc ?? t.CreatedAtUtc).ThenByDescending(t => t.InventoryTransactionId)
             .Take(ClientDataSourceHelpers.MaxRows).ToListAsync(ct);
         if (txns.Count == 0) return new List<DataRow>();
 
@@ -100,8 +104,9 @@ public sealed class InventoryTransactionDataSource(TeikemDbContext db, Inventory
             rows.Add(new DataRow
             {
                 ["Id"] = t.InventoryTransactionId,
+                ["EffectiveAtUtc"] = t.EffectiveAtUtc ?? t.CreatedAtUtc,   // Lote 269
                 ["CreatedAtUtc"] = t.CreatedAtUtc,
-                ["Date"] = _clock.DayOf(t.CreatedAtUtc),   // Lote 15: día local (hora de Puerto Rico), no el día UTC
+                ["Date"] = _clock.DayOf(t.EffectiveAtUtc ?? t.CreatedAtUtc),   // Lote 15: día local (hora de Puerto Rico), no el día UTC; Lote 269: de la fecha efectiva
                 ["TxnType"] = k.Type,
                 ["TxnTypeCode"] = k.TypeCode,
                 ["ProductId"] = t.ProductId,

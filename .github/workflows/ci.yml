@@ -94,6 +94,8 @@ jobs:
           scripts/smoke-despacho-por-orden.sh http://localhost:5000
           # Lote 266: pedido de venta sin conexión — servidor (salesOfflineMaxAgeHours con su 400, descarga /sync/sales: meta, cartera, productos, precios y existencias; take 501 y cursor ajeno 400; 403 sin sales.offline y con SALES_ORDERS apagado; validación del envío; CHECK en borrador sin reservar; repetir no duplica; SUBMIT con contraseña, una sola orden solicitada; contraseña equivocada 400; REAUTH con offline = true). Sin correo: nunca Brevo.
           scripts/smoke-ventas-sin-conexion.sh http://localhost:5000
+          # Lote 269: fecha del documento en recibo y orden de compra (orden con fecha de ayer 200 y de mañana 400; PATCH de orderDate en borrador, futura 400, quitar la esperada; recibo contra la orden con receivedDate = ayer: Kárdex de ayer y conciliación 0; CMP de ayer aceptada → 422 con el mensaje exacto, cancelada pasa; receiptBackdateDays 400 fuera de 0..365; sin warehouse.receive_backdate 422 y con él 200; futura y más de 365 días 400). Sin correo: nunca Brevo.
+          scripts/smoke-fecha-documento.sh http://localhost:5000
           # scripts/smoke.sh retirado del CI (decidido por Luis, 2026-10-21): sigue el modelo viejo de estatus de órdenes (DRIVER → INBOUND, etc.); los humos de arriba cubren lo reciente.
       # Recorrido Playwright del frontend (Lote F1) contra el mismo API, que sigue arriba desde el paso anterior
       # (los procesos en segundo plano viven hasta el fin del job). Vite sirve la app en :5173 (CORS permitido en appsettings).

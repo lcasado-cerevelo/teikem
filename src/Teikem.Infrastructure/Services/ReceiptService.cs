@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
+using Teikem.Domain.Accounting;
 using Teikem.Domain.Clients;
 using Teikem.Domain.Common;
 using Teikem.Domain.Constants;
@@ -53,8 +54,12 @@ public sealed class ReceiptService(
     IEnumerable<IReceiptConfirmationParticipant> participants,
     IEnumerable<IWarehouseTaskHandler> taskHandlers,
     DamageService damages,
-    IEnumerable<IStockArrivalHook>? arrivalHooks = null)
+    IEnumerable<IStockArrivalHook>? arrivalHooks = null,
+    ITenantClock? clock = null)
 {
+    /// <summary>Lote 269: reloj de la compañía (hoy, día de captura e instante efectivo de la fecha del documento).</summary>
+    private ITenantClock Clock => clock ?? TenantClock.Default;
+
     /// <summary>Lote 194: después de confirmar un recibo (o una tanda) entra mercancía: se avisa a quien deba reaccionar (reservar el pendiente de avisos de salida).</summary>
     private async Task StockArrivedAsync(CancellationToken ct)
     {
@@ -223,6 +228,8 @@ public sealed class ReceiptService(
     public async Task<ReceiptDetailDto> CreateAsync(ReceiptCreateRequest req, CancellationToken ct)
     {
         if (req is null) throw new ValidationException("body", "El cuerpo de la solicitud es obligatorio.");
+        // Lote 269: fecha del documento (reglas 1 a 3) ANTES de toda transacción: el permiso warehouse.receive_backdate se consulta sin escribir nada.
+        if (req.ReceivedDate is DateOnly requestedDate) await EnsureReceivedDateAsync(requestedDate, req.CapturedAtUtc, ct);
         if (!req.Confirm) return await GetAsync(await CreateCoreAsync(req, ct), ct);
 
         // Permisos del recibo contra PO ANTES de la transacción externa: un PERMISSION_DENIED escrito dentro se revertiría
@@ -243,7 +250,8 @@ public sealed class ReceiptService(
             if (open is not null && await db.Set<ReceiptBatch>().AnyAsync(b => b.ReceiptHeaderId == open.ReceiptHeaderId, ct2))
             {
                 if (req.Lines is { Count: > 0 }) await AddPartLinesAsync(open.PublicId, req.Lines, ct2);
-                await ConfirmCoreAsync(open.PublicId, null, ct2);
+                // Lote 269: el cierre conserva la fecha fijada por la primera tanda (DECISIÓN 6); la del aparato no la cambia.
+                await ConfirmCoreAsync(open.PublicId, new ReceiptConfirmRequest(null, null, req.ReceivedDate), ct2, req.CapturedAtUtc, deviceFlow: true);
                 return open.PublicId;
             }
             // Las transacciones internas de alta y confirmación se unen a ésta (RunInTransactionAsync anidado).
@@ -414,6 +422,7 @@ public sealed class ReceiptService(
                 DefaultStagingBinId = headerStagingId, Carrier = carrier, Reference = reference, ReceivingModeLookupId = modeId,
                 ReceiptTypeLookupId = typeLookupId, Number = number,
                 StatusCodeId = initial.StatusCodeId, IsActive = true, CreatedAtUtc = DateTime.UtcNow, CreatedBy = tenant.UserId,
+                ReceivedDate = req.ReceivedDate,   // Lote 269: fecha del documento (validada por el llamador; NULL = el día en que se confirme)
             };
             if (req.GroupKey is Guid groupKey) await ReceiptGroupJoin.JoinAsync(db, numbers, tenant, groupKey, receipt, asn?.ClientId, ct2);   // Lote 184
             db.Set<ReceiptHeader>().Add(receipt);
@@ -427,6 +436,8 @@ public sealed class ReceiptService(
             // Lote 13: con líneas pasa a RECEIVING (o DISCREPANCY si lo recibido difiere de lo esperado); sin líneas se queda EXPECTED.
             await SyncOpenStatusAsync(receipt, ct2);
             await SaveReceiptAsync(ct2);
+            // Lote 269 (regla 4): con las líneas ya guardadas, la fecha no puede caer en una contabilización de compras viva.
+            if (receipt.ReceivedDate is DateOnly chosen) await EnsureNotInPurchaseRunAsync(receipt, chosen, ct2);
             return receipt.PublicId;
         }, ct);
 
@@ -449,6 +460,8 @@ public sealed class ReceiptService(
         if (req is null) throw new ValidationException("body", "El cuerpo de la solicitud es obligatorio.");
         var current = await ResolveAsync(publicId, ct);
         Warehouse? requested = req.WarehousePublicId is Guid wpid ? await ReceivingSupport.ResolveWarehouseOrDefaultAsync(db, wpid, ct) : null;
+        // Lote 269: fecha del documento (reglas 1 a 3) fuera de la transacción.
+        if (req.ReceivedDate is DateOnly requestedDate) await EnsureReceivedDateAsync(requestedDate, null, ct);
 
         await db.RunInTransactionAsync(async ct2 =>
         {
@@ -520,6 +533,19 @@ public sealed class ReceiptService(
                 if (!ReceivingModeRules.IsDirect(newMode) && r.DefaultStagingBinId is null)
                     await ReceivingSupport.DefaultStagingBinAsync(db, r.WarehouseId, ct2);
                 r.ReceivingModeLookupId = await ModeIdAsync(newMode, ct2);
+            }
+            // Lote 269: fecha del documento o «el día en que se confirme» (ClearReceivedDate); con tandas confirmadas ya no cambia (regla 5) y no puede caer en
+            // una contabilización de compras viva (regla 4).
+            if (req.ReceivedDate is not null || req.ClearReceivedDate == true)
+            {
+                var newDate = req.ReceivedDate;
+                if (newDate != r.ReceivedDate)
+                {
+                    if (await db.Set<ReceiptBatch>().AnyAsync(b => b.ReceiptHeaderId == r.ReceiptHeaderId, ct2))
+                        throw new StatusRuleException(ReceiptDateRules.BatchesFixed);
+                    r.ReceivedDate = newDate;
+                    if (newDate is DateOnly nd) await EnsureNotInPurchaseRunAsync(r, nd, ct2);
+                }
             }
             await SaveReceiptAsync(ct2);
         }, ct);
@@ -845,11 +871,18 @@ public sealed class ReceiptService(
         return await GetAsync(publicId, ct);
     }
 
-    private async Task ConfirmCoreAsync(Guid publicId, ReceiptConfirmRequest? req, CancellationToken ct)
+    /// <summary>
+    /// Confirmación final. Lote 269: la fecha del documento es la de la solicitud, la que ya tiene el recibo o hoy; queda fija (ReceivedDate), ReceivedAtUtc es su
+    /// instante efectivo (ahora si es hoy; 23:59:59 de la compañía si es anterior) y ConfirmedAtUtc el momento real. Con una fecha anterior los movimientos llevan
+    /// EffectiveAtUtc y el historial el comentario del sistema. La regla 4 (contabilización de compras viva) se vuelve a revisar aquí, dentro de la transacción.
+    /// <paramref name="deviceFlow"/> = cierre desde el aparato: si el recibo ya tiene tandas, su fecha manda y la de la solicitud se ignora.
+    /// </summary>
+    private async Task ConfirmCoreAsync(Guid publicId, ReceiptConfirmRequest? req, CancellationToken ct, DateTime? capturedAtUtc = null, bool deviceFlow = false)
     {
         var current = await ResolveAsync(publicId, ct);
         var comment = string.IsNullOrWhiteSpace(req?.Comment) ? null : req!.Comment!.Trim();
         var receiptEntityTypeId = await lookups.GetIdAsync(LookupDomains.EntityType, EntityTypes.Receipt, ct);
+        if (req?.ReceivedDate is DateOnly requestedDate) await EnsureReceivedDateAsync(requestedDate, capturedAtUtc, ct);
 
         await db.RunInTransactionAsync(async ct2 =>
         {
@@ -857,6 +890,8 @@ public sealed class ReceiptService(
             // confirmado → 422.
             var r = await LockOpenAsync(current.ReceiptHeaderId, ct2);
             db.ApplyRowVersion(r, req?.RowVersion);
+            // Lote 269: fecha del documento con que se confirma (y su instante efectivo para los movimientos).
+            var (receivedDate, effectiveAt) = await ResolveConfirmDateAsync(r, req?.ReceivedDate, deviceFlow, ct2);
 
             // 3. ASN después del recibo (orden del lote: Receipt < Asn < PO).
             Asn? asn = r.AsnId is int asnId ? await ReceivingSupport.LockAsnAsync(db, asnId, ct2) : null;
@@ -1010,7 +1045,8 @@ public sealed class ReceiptService(
                         LotId: l.LotId, SerialNumber: planned.SerialNumber,
                         FromWarehouseId: planned.Inbound ? null : r.WarehouseId, FromBinId: planned.Inbound ? null : bin,
                         ToWarehouseId: planned.Inbound ? r.WarehouseId : null, ToBinId: planned.Inbound ? bin : null,
-                        RefEntityType: EntityTypes.Receipt, RefId: r.ReceiptHeaderId, ReasonCode: planned.ReasonCode));
+                        RefEntityType: EntityTypes.Receipt, RefId: r.ReceiptHeaderId, ReasonCode: planned.ReasonCode,
+                        EffectiveAtUtc: effectiveAt));
                     owners.Add((l, planned));
                 }
             }
@@ -1033,13 +1069,23 @@ public sealed class ReceiptService(
             // de la Contabilización de compras, Lote 10). El comentario va en el último paso.
             var currentCode = await StatusCodeOfAsync(r.StatusCodeId, ct2);
             var path = ReceiptStatusRules.Path(currentCode, ReceiptStatusRules.ConfirmedTarget(hasVariance, enabled), enabled);
+            // Lote 269: con una fecha anterior, el comentario del sistema «Fecha de recepción …; registrado el …» va junto al del usuario.
+            var today = Clock.Today;
+            var lastComment = ReceiptDateRules.IsBackdated(receivedDate, today)
+                ? (comment is null ? ReceiptDateRules.ConfirmNote(receivedDate, today) : Clip($"{ReceiptDateRules.ConfirmNote(receivedDate, today)}. {comment}"))
+                : comment;
+            // el comentario del usuario ya cabía en 500; con la nota del sistema delante se recorta para no exceder EntityStatusHistory.Comment
+            static string Clip(string text) => text.Length <= StatusService.CommentMaxLength ? text : text[..StatusService.CommentMaxLength];
             for (var i = 0; i < path.Count; i++)
             {
                 var step = await statuses.TransitionAsync(StatusDomains.ReceiptStatus, EntityTypes.Receipt, r.ReceiptHeaderId, r.StatusCodeId,
-                    path[i], i == path.Count - 1 ? comment : null, ct2);
+                    path[i], i == path.Count - 1 ? lastComment : null, ct2);
                 r.StatusCodeId = step.StatusCodeId;
             }
-            r.ReceivedAtUtc = DateTime.UtcNow;
+            var confirmedAt = Clock.UtcNow;
+            r.ReceivedDate = receivedDate;
+            r.ReceivedAtUtc = effectiveAt ?? confirmedAt;   // Lote 269: fecha EFECTIVA
+            r.ConfirmedAtUtc = confirmedAt;                 // Lote 269: momento real
             r.ReceivedBy = tenant.UserId;
             await SaveReceiptAsync(ct2);
 
@@ -1112,15 +1158,20 @@ public sealed class ReceiptService(
         return await GetAsync(publicId, ct);
     }
 
-    private async Task ConfirmBatchCoreAsync(Guid publicId, ReceiptConfirmRequest? req, Guid? clientKey, CancellationToken ct, bool strictSerials = false)
+    private async Task ConfirmBatchCoreAsync(Guid publicId, ReceiptConfirmRequest? req, Guid? clientKey, CancellationToken ct, bool strictSerials = false,
+        DateTime? capturedAtUtc = null, bool deviceFlow = false)
     {
         var current = await ResolveAsync(publicId, ct);
         var comment = string.IsNullOrWhiteSpace(req?.Comment) ? null : req!.Comment!.Trim();
+        if (req?.ReceivedDate is DateOnly requestedDate) await EnsureReceivedDateAsync(requestedDate, capturedAtUtc, ct);   // Lote 269
         await db.RunInTransactionAsync(async ct2 =>
         {
             var r = await LockOpenAsync(current.ReceiptHeaderId, ct2);
             db.ApplyRowVersion(r, req?.RowVersion);
             if (ReceivingModeRules.IsDirect(await ReceiptModeAsync(r, ct2))) throw new StatusRuleException(ReceiptBatchRules.NoModeDirect);
+            // Lote 269 (DECISIÓN 6): la primera tanda fija la fecha del documento del recibo; las tandas y el cierre se fechan con ella.
+            var (receivedDate, effectiveAt) = await ResolveConfirmDateAsync(r, req?.ReceivedDate, deviceFlow, ct2);
+            r.ReceivedDate = receivedDate;
             Asn? asn = r.AsnId is int asnId ? await ReceivingSupport.LockAsnAsync(db, asnId, ct2) : null;
             await RebalanceDocumentLinesAsync(r.ReceiptHeaderId, ct2);   // Lote 262
 
@@ -1217,7 +1268,8 @@ public sealed class ReceiptService(
                         LotId: l.LotId, SerialNumber: planned.SerialNumber,
                         FromWarehouseId: planned.Inbound ? null : r.WarehouseId, FromBinId: planned.Inbound ? null : l.StagingBinId,
                         ToWarehouseId: planned.Inbound ? r.WarehouseId : null, ToBinId: planned.Inbound ? l.StagingBinId : null,
-                        RefEntityType: EntityTypes.Receipt, RefId: r.ReceiptHeaderId, ReasonCode: planned.ReasonCode));
+                        RefEntityType: EntityTypes.Receipt, RefId: r.ReceiptHeaderId, ReasonCode: planned.ReasonCode,
+                        EffectiveAtUtc: effectiveAt));
                     owners.Add((l, planned));
                 }
             }
@@ -1311,19 +1363,23 @@ public sealed class ReceiptService(
             await permissions.EnsureAsync(PermissionCatalog.PurchasingReceive, ct);
             await modules.EnsureEnabledAsync(ModuleKeys.Purchasing, ct);
         }
+        // Lote 269: fecha del documento (reglas 1 a 3, desde el día de captura del aparato) antes de la transacción.
+        if (req.ReceivedDate is DateOnly requestedDate) await EnsureReceivedDateAsync(requestedDate, req.CapturedAtUtc, ct);
         await numbers.EnsureAsync(NumberKinds.Receipt, null, ct);
         var publicId = await db.RunInTransactionAsync(async ct2 =>
         {
             var open = await FindOpenReceiptAsync(req.AsnId, req.PurchaseOrderPublicId, ct2);
             Guid id;
             if (open is null)
-                id = await CreateCoreAsync(new ReceiptCreateRequest(req.WarehousePublicId, null, req.AsnId, req.PurchaseOrderPublicId, Lines: requestLines, GroupKey: req.GroupKey), ct2);
+                id = await CreateCoreAsync(new ReceiptCreateRequest(req.WarehousePublicId, null, req.AsnId, req.PurchaseOrderPublicId, Lines: requestLines, GroupKey: req.GroupKey,
+                    ReceivedDate: req.ReceivedDate, CapturedAtUtc: req.CapturedAtUtc), ct2);
             else
             {
                 id = open.PublicId;
                 await AddPartLinesAsync(id, requestLines, ct2);
             }
-            await ConfirmBatchCoreAsync(id, new ReceiptConfirmRequest(req.Comment), req.ClientKey, ct2, strictSerials: true);
+            await ConfirmBatchCoreAsync(id, new ReceiptConfirmRequest(req.Comment, null, req.ReceivedDate), req.ClientKey, ct2, strictSerials: true,
+                capturedAtUtc: req.CapturedAtUtc, deviceFlow: true);
             return id;
         }, ct);
         await StockArrivedAsync(ct);
@@ -1541,6 +1597,69 @@ public sealed class ReceiptService(
     // ================================================================ helpers
 
     private enum OwnerRule { Any, Client, OwnOnly }
+
+    // ---------------------------------------------------------------- Lote 269: fecha del documento
+
+    /// <summary>
+    /// Reglas 1 a 3 de la fecha del documento (ReceiptDateRules.Validate): futura o de hace más de 365 días → 400; antes del límite de la compañía
+    /// (Tenant.ReceiptBackdateDays, medido desde el día de captura del aparato recortado a 7 días) sin warehouse.receive_backdate → 422. El permiso se consulta
+    /// con HasPermissionAsync (no escribe PERMISSION_DENIED: puede correr dentro de una transacción) y solo si hace falta.
+    /// </summary>
+    private async Task EnsureReceivedDateAsync(DateOnly date, DateTime? capturedAtUtc, CancellationToken ct)
+    {
+        var tenantId = ((TenantContext)tenant).RequireTenantId();
+        var today = Clock.Today;
+        var days = await db.Tenants.AsNoTracking().Where(t => t.TenantId == tenantId).Select(t => (int?)t.ReceiptBackdateDays).FirstOrDefaultAsync(ct)
+                   ?? ReceiptDateRules.DefaultBackdateDays;
+        var captureDay = ReceiptDateRules.CaptureDay(Clock.UtcNow, capturedAtUtc, Clock.Zone);
+        var needsPermission = date <= today && date >= today.AddDays(-ReceiptDateRules.HardLimitDays) && date < ReceiptDateRules.EarliestAllowed(captureDay, days);
+        var canBackdate = needsPermission && await permissions.HasPermissionAsync(PermissionCatalog.WarehouseReceiveBackdate, ct);
+        if (ReceiptDateRules.Validate(date, today, captureDay, days, canBackdate) is { } error)
+            throw error.Unprocessable ? new StatusRuleException(error.Message) : new ValidationException(ReceiptDateRules.Field, error.Message);
+    }
+
+    /// <summary>
+    /// Regla 4: una fecha ANTERIOR a hoy no puede caer en una contabilización de compras viva (CMP no cancelada que cubre el día) → 422. Solo si el recibo cuenta para
+    /// compras: no es la devolución de una venta y tiene al menos una línea de producto propio con algo recibido (las líneas deben estar guardadas).
+    /// </summary>
+    private async Task EnsureNotInPurchaseRunAsync(ReceiptHeader r, DateOnly date, CancellationToken ct)
+    {
+        if (!ReceiptDateRules.IsBackdated(date, Clock.Today) || r.SalesReturnId is not null) return;
+        var counts = await (from l in db.Set<ReceiptLine>().AsNoTracking()
+                            join p in db.Set<Product>().AsNoTracking() on l.ProductId equals p.ProductId
+                            where l.ReceiptHeaderId == r.ReceiptHeaderId && p.ClientId == null && l.ReceivedQty > 0m
+                            select l.ReceiptLineId).AnyAsync(ct);
+        if (!counts) return;
+        var run = await (from x in db.Set<AccountingRun>().AsNoTracking()
+                         join st in db.StatusCodes.AsNoTracking() on x.StatusCodeId equals st.StatusCodeId
+                         where x.Kind == AccountingCodes.KindPurchases && st.InternalCode != AccountingRunStatuses.Cancelled
+                               && x.PeriodStart <= date && x.PeriodEnd >= date
+                         orderby x.PeriodStart, x.AccountingRunId
+                         select new { x.Number, x.PeriodStart, x.PeriodEnd, st.InternalCode }).FirstOrDefaultAsync(ct);
+        if (run is not null)
+            throw new StatusRuleException(ReceiptDateRules.InClosedRun(date, run.Number, run.PeriodStart, run.PeriodEnd, run.InternalCode));
+    }
+
+    /// <summary>
+    /// Fecha con que se confirma (tanda o cierre) un recibo bloqueado: la de la solicitud (ya validada), la que tiene o hoy. Con tandas confirmadas la fecha ya no
+    /// cambia (regla 5: 422; desde el aparato la del recibo manda y la de la solicitud se ignora). Revisa la regla 4 y devuelve el instante efectivo de los
+    /// movimientos (null = hoy: ahora).
+    /// </summary>
+    private async Task<(DateOnly Date, DateTime? EffectiveAt)> ResolveConfirmDateAsync(ReceiptHeader r, DateOnly? requested, bool deviceFlow, CancellationToken ct)
+    {
+        var today = Clock.Today;
+        var date = r.ReceivedDate ?? today;
+        if (requested is DateOnly asked && asked != r.ReceivedDate)
+        {
+            var hasBatches = await db.Set<ReceiptBatch>().AnyAsync(b => b.ReceiptHeaderId == r.ReceiptHeaderId, ct);
+            if (!hasBatches) date = asked;
+            else if (r.ReceivedDate is null) date = asked;   // tandas de antes del lote (sin fecha): se toma la pedida
+            else if (!deviceFlow) throw new StatusRuleException(ReceiptDateRules.BatchesFixed);
+        }
+        await EnsureNotInPurchaseRunAsync(r, date, ct);
+        var effective = ReceiptDateRules.IsBackdated(date, today) ? ReceiptDateRules.EffectiveInstant(date, today, Clock.UtcNow, Clock.Zone) : (DateTime?)null;
+        return (date, effective);
+    }
 
     private async Task<ReceiptHeader> ResolveAsync(Guid publicId, CancellationToken ct)
         => await db.Set<ReceiptHeader>().AsNoTracking().FirstOrDefaultAsync(r => r.PublicId == publicId && r.IsActive, ct)
@@ -2177,7 +2296,10 @@ public sealed class ReceiptService(
                 r.Carrier, r.Reference, a?.ExpectedDate, r.DefaultStagingBinId,
                 r.DefaultStagingBinId is int sb ? stagingBins.GetValueOrDefault(sb) : null, r.DockId,
                 ReceiptStatusRules.IsOpen(s?.Code), pendingPutaway.GetValueOrDefault(r.ReceiptHeaderId), null, mode, modeLabel,
-                r.ReceiptGroupId is int gid ? groupNumbers.GetValueOrDefault(gid) : null);
+                r.ReceiptGroupId is int gid ? groupNumbers.GetValueOrDefault(gid) : null,
+                // Lote 269: fecha del documento (en los confirmados antes del lote, el día de ReceivedAtUtc), registro real y «Con fecha anterior».
+                r.ReceivedDate ?? (r.ReceivedAtUtc is DateTime rat ? Clock.DayOf(rat) : (DateOnly?)null), r.ConfirmedAtUtc,
+                r.ReceivedDate is DateOnly rd && ReceiptDateRules.IsBackdated(rd, r.ConfirmedAtUtc is DateTime cat ? Clock.DayOf(cat) : Clock.Today));
         }
         return result;
     }

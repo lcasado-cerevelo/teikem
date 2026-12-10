@@ -188,17 +188,22 @@ public sealed class InventoryLedger(TeikemDbContext db, ITenantContext tenant, I
         var now = DateTime.UtcNow;
         // Lote 34 (FIFO): fecha de primera entrada del saldo. Una transferencia hereda la del origen (la edad de la mercancía no se reinicia al
         // moverla de posición); cualquier otra entrada, ahora. Se fija al crearse el saldo y cuando un saldo vacío vuelve a llenarse.
+        // Lote 269: sin origen que heredar, la entrada con fecha efectiva anterior (recibo con fecha del documento) usa esa fecha; un saldo que ya
+        // tiene existencia no cambia su fecha (DECISIÓN 7: no se baja).
+        DateTime? Effective(InventoryPosting p) => p.EffectiveAtUtc is DateTime e && e < now ? DateTime.SpecifyKind(e, DateTimeKind.Utc) : null;
         DateTime EntryDate(BalanceKey to)
         {
             DateTime? carried = null;
+            DateTime? effective = null;
             foreach (var p in postings)
             {
                 if (p.ToWarehouseId != to.WarehouseId || p.ToBinId != to.BinId || p.ProductId != to.ProductId || p.LotId != to.LotId) continue;
+                if (Effective(p) is DateTime eff && (effective is null || eff < effective)) effective = eff;
                 if (p.FromWarehouseId is not int fw) continue;
                 var from = balances.GetValueOrDefault(new BalanceKey(p.ProductId, fw, p.FromBinId, p.LotId));
                 if (from?.FirstReceivedAtUtc is DateTime d && (carried is null || d < carried)) carried = d;
             }
-            return carried ?? now;
+            return carried ?? effective ?? now;
         }
         foreach (var (key, value) in running)
         {
@@ -248,6 +253,7 @@ public sealed class InventoryLedger(TeikemDbContext db, ITenantContext tenant, I
                 Notes = string.IsNullOrWhiteSpace(p.Notes) ? null : p.Notes.Trim(),
                 CreatedAtUtc = now,
                 CreatedBy = tenant.UserId,
+                EffectiveAtUtc = Effective(p),   // Lote 269: NULL = CreatedAtUtc
             };
             db.InventoryTransactions.Add(row);
             rows.Add(row);
@@ -391,11 +397,11 @@ public sealed class InventoryLedger(TeikemDbContext db, ITenantContext tenant, I
         balance.QtyOnHand = ledgerQty;
         var now = DateTime.UtcNow;
         balance.UpdatedAtUtc = now;
-        // Lote 34: si el saldo no tenía fecha de primera entrada, la primera entrada que registra el Kárdex en esta posición.
+        // Lote 34: si el saldo no tenía fecha de primera entrada, la primera entrada que registra el Kárdex en esta posición (Lote 269: por su fecha efectiva).
         if (balance.FirstReceivedAtUtc is null && ledgerQty > 0m)
             balance.FirstReceivedAtUtc = await db.InventoryTransactions.AsNoTracking()
                 .Where(t => t.ProductId == p && t.ToWarehouseId == w && t.ToBinId == b && t.LotId == l)
-                .Select(t => (DateTime?)t.CreatedAtUtc).MinAsync(ct);
+                .Select(t => (DateTime?)(t.EffectiveAtUtc ?? t.CreatedAtUtc)).MinAsync(ct);
         await SaveAsync(ct);
         return new BalanceRebuildResult(before, ledgerQty, reserved);
     }

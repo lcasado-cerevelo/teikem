@@ -199,6 +199,11 @@ public class Tenant : ISoftDeletable
     /// Pasado ese tiempo la app no toma pedidos nuevos hasta sincronizar (el servidor igual vuelve a evaluar todo al recibirlos). CHECK CK_Tenant_SalesOfflineMaxAgeHours.
     /// </summary>
     public int SalesOfflineMaxAgeHours { get; set; } = 72;
+    /// <summary>
+    /// Lote 269 (Ajustes → Operación → Almacén): cuántos días hacia atrás se puede fechar un recibo sin el permiso warehouse.receive_backdate (0 a 365; por omisión 7;
+    /// 0 = solo hoy). Con el permiso se llega hasta el tope duro de 365 días (ReceiptDateRules). CHECK CK_Tenant_ReceiptBackdateDays en el SQL. Lo audita la compañía.
+    /// </summary>
+    public int ReceiptBackdateDays { get; set; } = 7;
 
     // --- Despacho manual (2026-10-11 b) ---
     /// <summary>

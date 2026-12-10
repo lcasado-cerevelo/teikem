@@ -38,6 +38,17 @@ namespace Teikem.Infrastructure.Wms;
 /// </summary>
 public static class InventoryQueries
 {
+    /// <summary>
+    /// Lote 269 — movimientos cuya fecha EFECTIVA (EffectiveAtUtc ?? CreatedAtUtc) es ≥ <paramref name="fromUtc"/>, escrito sargable:
+    /// (EffectiveAtUtc IS NULL AND CreatedAtUtc ≥ desde) OR EffectiveAtUtc ≥ desde (usa IX_InvTxn_Tenant_Date / IX_InvTxn_Product e IX_InvTxn_Effective).
+    /// </summary>
+    public static IQueryable<InventoryTransaction> EffectiveOnOrAfter(this IQueryable<InventoryTransaction> query, DateTime fromUtc)
+        => query.Where(t => (t.EffectiveAtUtc == null && t.CreatedAtUtc >= fromUtc) || t.EffectiveAtUtc >= fromUtc);
+
+    /// <summary>Lote 269 — movimientos cuya fecha efectiva es &lt; <paramref name="toUtcExclusive"/> (mismo patrón sargable).</summary>
+    public static IQueryable<InventoryTransaction> EffectiveBefore(this IQueryable<InventoryTransaction> query, DateTime toUtcExclusive)
+        => query.Where(t => (t.EffectiveAtUtc == null && t.CreatedAtUtc < toUtcExclusive) || t.EffectiveAtUtc < toUtcExclusive);
+
     public static string LotExistsWithOtherDates(string lotNumber)
         => $"El lote {lotNumber} ya existe con otras fechas; corrija las fechas o use otro número de lote.";
 
