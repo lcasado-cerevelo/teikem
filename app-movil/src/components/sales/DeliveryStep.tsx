@@ -3,7 +3,9 @@ import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { useStyles, useTheme } from '@hooks/ThemeContext';
 import type { Colors } from '@constants/theme';
-import { fetchClientConsignees, type ClientForOrder, type SalesOrder } from '@services/salesApi';
+import type { ClientForOrder, SalesOrder } from '@services/salesApi';
+import { LIVE_SOURCE, type SalesSource } from '@services/salesSource';
+import type { EstimatedTotals } from '@utils/offlineSalesRules';
 import { addressLine, money, orderSummary, requiredDateValid, type DeliveryChoice, type WizardState } from '@utils/salesOrderRules';
 import { lineStock, type StockInput } from '@utils/salesStockRules';
 import { Text } from '@components/Text';
@@ -13,7 +15,13 @@ import { Choice, Field, Help, SectionTitle, SumRow, SwitchRow } from './ui';
 // Lote 226 — paso 3 del pedido en el teléfono: ENTREGA o RECOGIDO. Con entrega, a dónde (por omisión la dirección física del cliente; con locations.read se puede
 // escoger otro consignatario del cliente). Resumen calculado por el servidor al guardar el borrador: subtotal, IVU, cargo de envío con su porqué y total.
 // «En consignación» solo con esa forma de pago. Fecha requerida opcional (AAAA-MM-DD).
-export default function DeliveryStep({ tenantId, state, onChange, onRecalc, client, saved, recalculating, canPickOther, stock, warehouseId }: {
+// Lote 267: sin conexión (`estimate`) el resumen es el «Total estimado» (subtotal + IVU estimado) y «El envío se calcula al enviar» (D14); los consignatarios
+// salen de lo descargado (propios del cliente y compartidos).
+export default function DeliveryStep({ tenantId, state, onChange, onRecalc, client, saved, recalculating, canPickOther, stock, warehouseId, source = LIVE_SOURCE, estimate }: {
+  /** Lote 267: de dónde salen los consignatarios. */
+  source?: SalesSource;
+  /** Lote 267: el total estimado sin conexión (null = el resumen del servidor). */
+  estimate?: EstimatedTotals | null;
   /** Lote 235: lo disponible y el almacén de la orden, para avisar en el resumen qué líneas quedan en backorder. */
   stock?: StockInput | null;
   warehouseId?: string | null;
@@ -32,8 +40,8 @@ export default function DeliveryStep({ tenantId, state, onChange, onRecalc, clie
   const styles = useStyles(createStyles);
   const physical = client?.physicalAddress?.isActive === false ? null : client?.physicalAddress ?? null;
   const others = useQuery({
-    queryKey: ['sales-consignees', tenantId, state.clientPublicId ?? ''],
-    queryFn: () => fetchClientConsignees(tenantId, state.clientPublicId!),
+    queryKey: ['sales-consignees', source.mode, tenantId, state.clientPublicId ?? ''],
+    queryFn: () => source.consignees(tenantId, state.clientPublicId!),
     enabled: canPickOther && !!state.clientPublicId && state.deliveryMode === 'DELIVERY',
     staleTime: 60_000,
   });
@@ -88,15 +96,27 @@ export default function DeliveryStep({ tenantId, state, onChange, onRecalc, clie
           <SectionTitle>{t('SALES_ORDER.SUMMARY.TITLE')}</SectionTitle>
           {recalculating ? <ActivityIndicator color={colors.primary} accessibilityLabel={t('SALES_ORDER.SUMMARY.CALCULATING')} /> : null}
         </View>
-        <SumRow label={t('SALES_ORDER.SUMMARY.SUBTOTAL')} value={money(summary.subtotal)} />
-        <SumRow label={t('SALES_ORDER.SUMMARY.TAX')} value={money(summary.tax)} />
-        <SumRow
-          label={t('SALES_ORDER.SUMMARY.SHIPPING')}
-          value={summary.shipping > 0 ? money(summary.shipping) : t('SALES_ORDER.SUMMARY.NO_SHIPPING')}
-          note={summary.reasonLabel ? t('SALES_ORDER.SUMMARY.WHY', { reason: summary.reasonLabel }) : null}
-        />
-        <SumRow label={t('SALES_ORDER.SUMMARY.TOTAL')} value={money(summary.total)} strong />
-        <Help>{t('SALES_ORDER.SUMMARY.HELP')}</Help>
+        {estimate ? (
+          <>
+            <SumRow label={t('SALES_ORDER.SUMMARY.SUBTOTAL')} value={money(estimate.subtotal)} />
+            <SumRow label={t('SALES_OFFLINE.TAX_ESTIMATED')} value={money(estimate.tax)} note={estimate.taxExempt ? t('SALES_OFFLINE.TAX_EXEMPT') : estimate.taxPartial ? t('SALES_OFFLINE.TAX_PARTIAL') : null} />
+            <SumRow label={t('SALES_ORDER.SUMMARY.SHIPPING')} value="—" note={t('SALES_OFFLINE.SHIPPING_LATER')} />
+            <SumRow label={t('SALES_OFFLINE.TOTAL_ESTIMATED')} value={money(estimate.total)} strong />
+            <Help>{t('SALES_OFFLINE.SUMMARY_HELP')}</Help>
+          </>
+        ) : (
+          <>
+            <SumRow label={t('SALES_ORDER.SUMMARY.SUBTOTAL')} value={money(summary.subtotal)} />
+            <SumRow label={t('SALES_ORDER.SUMMARY.TAX')} value={money(summary.tax)} />
+            <SumRow
+              label={t('SALES_ORDER.SUMMARY.SHIPPING')}
+              value={summary.shipping > 0 ? money(summary.shipping) : t('SALES_ORDER.SUMMARY.NO_SHIPPING')}
+              note={summary.reasonLabel ? t('SALES_ORDER.SUMMARY.WHY', { reason: summary.reasonLabel }) : null}
+            />
+            <SumRow label={t('SALES_ORDER.SUMMARY.TOTAL')} value={money(summary.total)} strong />
+            <Help>{t('SALES_ORDER.SUMMARY.HELP')}</Help>
+          </>
+        )}
         {/* Lote 235: lo que pasa de lo disponible queda marcado (no bloquea): se puede enviar y eso queda en backorder */}
         {short.map((l) => (
           <View key={l.productPublicId} style={styles.shortLine}>

@@ -15512,3 +15512,66 @@ No. CHECK only uploads the order as a draft and checks what would happen when re
 **Why does the seller see all the clients in the download?**
 <!-- kemi:staff -->
 The seller is not the primary or support of any route nor the preferred seller of any client, so the portfolio is all active clients (up to 3,000). Assign the seller's route in Sales analysis and the download brings only that one.
+
+## Batch 267 — Offline sales: download and order in the seller's app
+Chapter [75 — Offline sales](75-ventas-sin-conexion.md), section 10: the seller's app downloads the portfolio, the products, each client's prices and the stock, and takes the complete order without a signal; it stays “Pending to send” on the phone. The app messages have no HTTP code (they happen on the phone).
+
+**What does «Your user does not have permission to take orders offline: you need a signal to place an order.» mean?**
+<!-- kemi:staff -->
+The person does not have `sales.offline` in that company (or lacks `sales.create`). Without a signal, the app cannot place the order. Give the permission in their role (Sales, Sales office, Sales supervisor and Administrator have it) or place the order with a signal.
+
+**What does «There is no downloaded data to take orders offline. Connect to download your portfolio.» mean?**
+<!-- kemi:staff -->
+The phone never finished a sales download (or the session was closed, which deletes it). With a signal, open “Orders” and wait for “Data from …” or tap “Update data”; after that orders can be taken without a signal.
+
+**What does «The download is more than 72 hours old: sync to take new orders.» mean?**
+<!-- kemi:staff -->
+The data downloaded on the phone passed the company's limit (`salesOfflineMaxAgeHours`, 72 by default; the number in the message is that limit). Offline, new orders cannot be started; saved ones can be corrected. With a signal tap “Update data”.
+
+**What does «The data is more than 12 hours old: update it when you have a signal.» mean?**
+<!-- kemi:staff -->
+It is only a warning: the download is 12 hours old or more. Orders are still taken; it is better to update with a signal to have recent prices, credit and stock.
+
+**What does «Could not download: no signal. The previous data stays.» mean?**
+<!-- kemi:staff -->
+The download was cut off for lack of signal. The phone keeps the previous complete download (it is never left halfway). It repeats by itself when the signal comes back or with “Update data”.
+
+**What does «Could not download: your user does not have the offline sales permission.» mean?**
+<!-- kemi:staff -->
+The server answered 403 to the download: `sales.offline` or `sales.create` was removed from the person, or the `SALES_ORDERS` module is turned off. Check the role and the company's modules.
+
+**What does «Could not download. The previous data stays; try again.» mean?**
+<!-- kemi:staff -->
+The server answered with another error during the download. The previous data stays. Try again with “Update data”; if it repeats, support checks the API errors in `/api/v1/sync/sales/*`.
+
+**What does «You need a connection to add a new client.» mean?**
+<!-- kemi:staff -->
+Offline you can only sell to clients in the downloaded portfolio (decision D11). Add the client with a signal and update the data.
+
+**What does «Could not read the data on the phone. Update the data with a signal.» mean?**
+<!-- kemi:staff -->
+The phone's database did not respond when reading the portfolio or the catalog. With a signal tap “Update data”; if it continues, close and open the app.
+
+**What does «Could not save the order on the phone. Try again.» mean?**
+<!-- kemi:staff -->
+Saving to the phone's database failed (for example, no space left). Tap “Next” or “Save to send” again; if it continues, free up space on the phone.
+
+**What does «It was not confirmed on the phone: the order stays as a draft.» mean?**
+<!-- kemi:staff -->
+The phone's fingerprint (or PIN) was cancelled on “Save to send”. The order stays as “Draft on the phone”; tap “Save to send” again and confirm.
+
+**What does «That order can no longer be corrected on the phone.» mean?**
+<!-- kemi:staff -->
+A phone order was opened that was already sent, awaits authorization, was discarded or belongs to someone else. Sent ones are shown in “My orders”.
+
+**What does «You have N unsent order(s). If you log out they will be lost.» mean?**
+<!-- kemi:staff -->
+When logging out from Profile there are orders taken offline that have not reached the server. “Cancel” keeps them; “Log out anyway” deletes them from the phone. An automatic logout does not delete them.
+
+**Why is the offline order's price different from the web?**
+<!-- kemi:staff -->
+The phone shows the client's price at download time (their list, their chain, an offer or the general one). If it changed afterwards, update the data. When sending, the server compares: if it went up, the order asks to accept the new prices; if it went down, it takes the new one.
+
+**Are the orders saved on the phone sent already?**
+<!-- kemi:staff -->
+Not yet in this version (Batch 267): they stay “Pending to send” on the phone. Automatic upload when the signal comes back, “Sync” and resolving reasons arrive with Batch 268.

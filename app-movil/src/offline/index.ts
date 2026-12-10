@@ -8,3 +8,6 @@ export { drainOutbox } from './syncEngine';
 export { clearOfflineData } from './reset';
 export { OfflineProvider } from './OfflineProvider';
 export { enqueueDeliver, enqueueFail, enqueuePickup } from './mutations';
+export {
+  discardLocalOrders, downloadSales, getLocalOrder, listLocalOrders, saveLocalOrder, salesCatchUp, setSalesSession, useSalesOfflineStore,
+} from './salesStore';

@@ -1,8 +1,8 @@
-# 75 — Ventas sin conexión: la descarga del vendedor y el envío de pedidos (servidor)
+# 75 — Ventas sin conexión: la descarga del vendedor y el envío de pedidos (servidor y app)
 
 <!-- kemi:staff -->
 
-Lote 266 (2026-12-09). Primera parte del **pedido de venta sin conexión** (Lotes 266 a 268, diseño en `docs/lote266-267-268-diseno.md`). Este capítulo cubre el **servidor**: lo que la app del vendedor descarga para tomar pedidos sin señal y cómo el servidor recibe esos pedidos cuando vuelve la señal. Las pantallas de la app (descarga, «Pendientes de enviar», «Sincronizar») llegan con los Lotes 267 y 268; hoy la app no cambia.
+Lote 266 (2026-12-09). Primera parte del **pedido de venta sin conexión** (Lotes 266 a 268, diseño en `docs/lote266-267-268-diseno.md`). Este capítulo cubre el **servidor**: lo que la app del vendedor descarga para tomar pedidos sin señal y cómo el servidor recibe esos pedidos cuando vuelve la señal. La **app del vendedor** con la descarga y el pedido tomado sin conexión (Lote 267) está en la [sección 10](#10-la-app-del-vendedor-descarga-y-pedido-sin-conexión-lote-267); «Pendientes de enviar», «Sincronizar» y la resolución de motivos llegan con el Lote 268.
 
 1. El servidor **sigue siendo el único que decide**: precios, inventario, crédito, vencido, forma de pago y firma. El teléfono baja **resultados ya calculados** (el precio de cada cliente incluido) y nunca recalcula reglas.
 2. Cada pedido del teléfono lleva su **clave** (un UUID creado en el teléfono) y su **revisión** (sube con cada edición). Repetir el envío **nunca duplica** la orden.
@@ -160,3 +160,138 @@ Los motivos por pedido (sección 6) no son errores HTTP: vienen dentro de la res
 - **La descarga tiene más de 72 horas**: la app no toma pedidos nuevos hasta sincronizar. La compañía puede cambiar las horas en Ajustes → Operación → Ventas.
 - **Un vendedor sin ruta ve muchos clientes**: sin ruta ni clientes preferidos, la cartera son todos los clientes activos (hasta 3 000). Asignarle su ruta en Análisis de ventas la reduce.
 - **El modo CHECK nunca manda correo** ni reserva: la orden queda en borrador, visible para la oficina, hasta que el vendedor confirme (SUBMIT).
+
+## 10. La app del vendedor: descarga y pedido sin conexión (Lote 267)
+
+Lote 267 (2026-12-09). La app móvil del vendedor (`app-movil`) **descarga** lo que necesita para vender sin señal y **toma el pedido completo en el teléfono**: cliente de la cartera, productos con el precio de ese cliente, cantidades, entrega, forma de pago, nombre y firma. El pedido queda **guardado en el teléfono** como «Pendiente de enviar». Enviarlo al servidor, el aviso al volver la señal, «Sincronizar» y resolver los motivos (faltante, precio, crédito, vencido) son del **Lote 268**: en esta versión el pedido espera en el teléfono.
+
+Con señal la app sigue como siempre: «Nuevo pedido» guarda el borrador en el servidor y «Enviar pedido» lo solicita en el momento (Lotes 226 y 261).
+
+### 10.1 Quién puede
+
+| Qué | Permiso | Módulo |
+|---|---|---|
+| Descargar la cartera y tomar pedidos sin conexión en la app | `sales.create` **y** `sales.offline` | `SALES_ORDERS` |
+| Escoger otro consignatario que no sea la dirección física | además `locations.read` (como con señal) | `SALES_ORDERS` |
+| Dar de alta un cliente nuevo | No se puede sin conexión (decisión D11): hace falta señal | — |
+
+Sin `sales.offline`, la app se comporta como antes: sin señal no se puede hacer un pedido y el recuadro de arriba lo dice («Tu usuario no tiene el permiso para tomar pedidos sin conexión: se necesita señal para hacer un pedido.»).
+
+### 10.2 La descarga en el teléfono
+
+- **Cuándo**: sola, al abrir la app, al volver la señal, al volver la app al frente y cada 15 minutos con la app abierta, **si no hay datos o tienen 4 horas o más**; y cuando el vendedor toca **«Actualizar datos»** (en «Pedidos» y en el paso Cliente del pedido). No hay descarga con la app cerrada (la app no tiene tarea en segundo plano para esto).
+- **Qué baja**: `meta` → `clients` (de 500 en 500, con su cursor) → `products` → `prices` → existencias (`GET /api/v1/sync/sales/stock`, lo mismo que `GET /sales-orders/stock`). Solo para las compañías donde la persona tiene `sales.create` y `sales.offline`.
+- **Por generación**: baja todo a una copia nueva y solo al terminar reemplaza la anterior. Si se corta (sin señal, error del servidor), **se quedan los datos anteriores** y el recuadro lo dice.
+- **Avance**: «Descargando… 65 % · precios» con su barra. Al terminar: «Datos del 09/12 10:30 (hace 0 h)» (fecha y hora del teléfono).
+- **Dónde se guarda**: en la base del teléfono (SQLite), sin cifrar (decisión D13: protege el bloqueo de la app). **Cerrar sesión borra la cartera y los precios descargados**; los pedidos guardados se tratan aparte (sección 10.7).
+- **Fotos**: esta versión no descarga las fotos de los productos; sin señal la tarjeta de la oferta muestra «Sin foto».
+
+![Descarga en curso en «Pedidos»](frontend/img/l267-app-descarga-es-light.png)
+
+![Descarga terminada: «Datos del … (hace 0 h)» y «Actualizar datos»](frontend/img/l267-app-descargado-es-light.png)
+
+### 10.3 Antigüedad de la descarga (decisión D4)
+
+| Antigüedad (reloj del teléfono) | Qué pasa |
+|---|---|
+| Menos de 12 horas | Normal: se toman pedidos sin conexión |
+| De 12 horas al límite | Aviso: «Los datos tienen más de 12 horas: actualízalos cuando tengas señal.»; se siguen tomando pedidos |
+| El límite o más (`salesOfflineMaxAgeHours`, por omisión **72**) | No se empiezan pedidos nuevos sin conexión: «La descarga tiene más de 72 horas: sincroniza para tomar pedidos nuevos.». Los pedidos ya guardados se pueden seguir corrigiendo |
+| Nunca se descargó | «No hay datos descargados para tomar pedidos sin conexión.»: hace falta conectarse una vez |
+
+El límite lo pone la compañía (sección 2) y llega con `meta.maxAgeHours`; el aviso con `meta.warnAgeHours`. Si el reloj del teléfono va hacia atrás, cuenta como 0 horas. El servidor vuelve a revisar todo al recibir el pedido, sea cual sea su antigüedad.
+
+![Aviso de las 12 horas](frontend/img/l267-app-aviso-12h-es-light.png)
+
+![Con más de 72 horas no se empieza un pedido nuevo](frontend/img/l267-app-bloqueo-72h-es-light.png)
+
+### 10.4 Tomar un pedido sin conexión
+
+El pedido se toma **en el teléfono** cuando no hay señal o cuando el vendedor, con señal, activa **«Tomar este pedido sin conexión»** en el paso Cliente (solo antes de empezar). Arriba se ve «Sin conexión» y «Pedido en el teléfono». Son los mismos cuatro pasos de siempre:
+
+1. **Cliente**: busca en la cartera descargada por número, nombre o cadena (sin tildes; sin escribir muestra los primeros por nombre). Se ven el chip de **vencido** (Lote 257, con lo descargado) y el **crédito disponible estimado**. La forma de pago sale de las formas del cliente (Lote 260: lista corta sin `sales.payment.loosen`, todas y el «Motivo» con el permiso). «Cliente nuevo» no se ofrece: «Para dar de alta un cliente necesitas conexión.».
+2. **Productos**: los mismos de siempre con el **precio de ese cliente** (su lista, su cadena u oferta; si no, el general). Lo que a ese cliente no se le vende no sale. «Disponible: N» y el backorder salen de las existencias descargadas: «Existencias del 09/12 10:30: solo avisan; el servidor revisa el inventario al enviar.».
+3. **Entrega**: entrega o recogido; a dónde (la dirección física del cliente; con `locations.read`, sus consignatarios y los compartidos de la compañía). El resumen es el **«Total estimado»** = subtotal + **IVU estimado** por producto (con la exención del cliente) y **«El envío se calcula al enviar»** (decisión D14).
+4. **Autorización**: nombre y firma (obligatorios si el cliente los exige), los avisos de la sección 10.5 y **«Guardar para enviar»**. Si el teléfono tiene huella (o PIN), se pide para confirmar: queda como la confirmación del teléfono (`localConfirmation = BIOMETRIC`). Si no se confirma: «No se confirmó en el teléfono: el pedido sigue como borrador.».
+
+Cada «Siguiente» guarda el pedido **en el teléfono** («Sin conexión: cada paso se guarda en el teléfono.»): si la app se cierra, se retoma desde «Pedidos». Al final: «Pedido guardado en el teléfono — Queda «Pendiente de enviar»: el servidor revisará precios, inventario y crédito al enviarlo.».
+
+![Paso Cliente sin conexión: la cartera descargada](frontend/img/l267-app-cliente-buscar-es-light.png)
+
+![El cliente con su vencido y su crédito estimado](frontend/img/l267-app-cliente-es-light.png)
+
+![Productos con el precio del cliente y el backorder según las existencias descargadas](frontend/img/l267-app-productos-es-light.png)
+
+![Entrega con el total estimado](frontend/img/l267-app-entrega-es-light.png)
+
+![Autorización: avisos, «Pedir autorización al sincronizar», firma y «Guardar para enviar»](frontend/img/l267-app-autorizacion-es-light.png)
+
+![Pedido guardado en el teléfono](frontend/img/l267-app-guardado-es-light.png)
+
+### 10.5 Avisos (solo avisan; el servidor decide al recibir el pedido)
+
+| Aviso | De dónde sale | Qué hace al enviarlo (Lote 268) |
+|---|---|---|
+| Chip de vencido (rojo = se detendrá, ámbar = solo avisa) | El vencido descargado del cliente (decisión NONE/WARN/BLOCK) | El servidor vuelve a evaluar el vencido de hoy |
+| «Pedir autorización al sincronizar» con su nota (solo con el chip rojo) | Lo escoge el vendedor (decisión D8) | Si sigue bloqueado, el servidor crea la solicitud de autorización |
+| «Crédito disponible estimado: $X (límite $Y)» y «Este pedido pasaría el crédito por $Z…» | Disponible descargado **menos los otros pedidos sin enviar del mismo cliente** (decisión D7) | El servidor revisa el crédito de hoy |
+| «Productos que no alcanzan según las existencias descargadas: N.» y «Si falta, dejar en backorder» | Existencias descargadas (decisión D6) | Con la casilla, lo que falte queda en backorder; sin ella, el pedido pide atención |
+| «IVU estimado» con exención parcial: «el IVU real puede ser menor» | Exención descargada del cliente (`ALL` / `PARTIAL`) | El servidor calcula el impuesto real |
+
+Ninguno impide guardar el pedido.
+
+### 10.6 Estados del pedido en el teléfono
+
+Cada pedido tiene su **clave** (UUID creado en el teléfono) y su **revisión**: empieza en 1 y sube cada vez que cambia su contenido (lo que viaja al servidor; cambiar solo de paso no la sube).
+
+| Estado | Qué quiere decir | Quién lo pone |
+|---|---|---|
+| Borrador en el teléfono | A medias: se guardó algún paso pero no se tocó «Guardar para enviar» | El asistente |
+| Pendiente de enviar | Completo y confirmado; espera el envío | «Guardar para enviar» o corregir uno con motivos |
+| Enviando · Enviada · Esperando autorización · Falta confirmar · Requiere atención | Lo que pasó al enviarlo | La sincronización (Lote 268) |
+| Descartado | El vendedor lo descartó | Lote 268 |
+
+«Borrador en el teléfono», «Pendiente de enviar», «Enviando», «Falta confirmar» y «Requiere atención» cuentan como **sin enviar**.
+
+### 10.7 «Pedidos», Inicio y cerrar sesión
+
+- **«Pedidos»** muestra arriba el estado de la descarga, el aviso **«Tienes N pedidos sin enviar»** y la lista **«Guardados en el teléfono»** (cliente, estado, fecha, líneas y total estimado). Tocar uno lo abre para corregirlo: un borrador donde se quedó; uno pendiente en Autorización.
+- **Inicio** muestra el mismo aviso; tocarlo abre «Pedidos».
+- **Cerrar sesión desde Perfil** con pedidos sin enviar avisa: «Tienes N pedido(s) sin enviar. Si cierras la sesión se perderán.». «Cerrar sesión igual» **borra esos pedidos** del teléfono. Un cierre automático (la sesión venció o el servidor la cerró) **no** los borra: quedan guardados para cuando la misma persona vuelva a entrar en ese teléfono (otra persona no los ve).
+
+![«Pedidos» con el aviso y el pedido guardado en el teléfono](frontend/img/l267-app-mis-pedidos-es-light.png)
+
+![Retomar el pedido: abre en Autorización como «Pendiente de enviar»](frontend/img/l267-app-retomar-es-light.png)
+
+![Inicio con «Tienes 1 pedido sin enviar»](frontend/img/l267-app-inicio-es-light.png)
+
+### 10.8 Mensajes de la app (en el teléfono, sin código HTTP)
+
+| Mensaje | Cuándo |
+|---|---|
+| «Tu usuario no tiene el permiso para tomar pedidos sin conexión: se necesita señal para hacer un pedido.» | Sin señal y sin `sales.offline` |
+| «No hay datos descargados para tomar pedidos sin conexión. Conéctate para descargar tu cartera.» | Sin señal y nunca se descargó |
+| «La descarga tiene más de 72 horas: sincroniza para tomar pedidos nuevos.» | Pedido nuevo con la descarga vencida (el número es el límite de la compañía) |
+| «Los datos tienen más de 12 horas: actualízalos cuando tengas señal.» | Descarga de 12 horas o más |
+| «No se pudo descargar: sin señal. Se quedan los datos anteriores.» | La descarga se cortó por la señal |
+| «No se pudo descargar: tu usuario no tiene el permiso de ventas sin conexión.» | El servidor respondió 403 a la descarga |
+| «No se pudo descargar. Se quedan los datos anteriores; intenta otra vez.» | Otro error del servidor en la descarga |
+| «Para dar de alta un cliente necesitas conexión.» | Paso Cliente sin conexión |
+| «No se pudieron leer los datos del teléfono. Actualiza los datos con señal.» | La base del teléfono no respondió |
+| «No se pudo guardar el pedido en el teléfono. Intenta otra vez.» | Falló el guardado local |
+| «No se confirmó en el teléfono: el pedido sigue como borrador.» | Se canceló la huella al «Guardar para enviar» |
+| «Ese pedido ya no se puede corregir en el teléfono.» | Se abrió un pedido que ya no es editable o es de otra persona |
+| «Tienes N pedido(s) sin enviar. Si cierras la sesión se perderán.» | Cerrar sesión desde Perfil con pedidos sin enviar |
+
+### 10.9 Casos frecuentes (app)
+
+- **«No hay datos descargados» en la calle**: la app nunca descargó con señal (o se cerró sesión). Conéctese a una red, abra «Pedidos» y espere «Datos del …» o toque «Actualizar datos».
+- **El precio en el teléfono es distinto al de la web**: el teléfono muestra el precio del cliente al momento de la descarga. Actualice los datos; al enviar, el servidor compara y avisa si subió (Lote 266, `price_changed`).
+- **El crédito estimado dice que se pasa**: es un estimado (resta los otros pedidos sin enviar del mismo cliente). Se puede guardar; el servidor decide al enviar.
+- **Quiero tomar el pedido en el teléfono aunque hay señal** (señal intermitente): active «Tomar este pedido sin conexión» antes de escoger el cliente.
+- **Empecé un pedido con señal y se fue**: un borrador que ya está en el servidor sigue en línea y pide señal para avanzar. Los pedidos del teléfono son los que se empiezan sin señal o con la casilla.
+- **Cerré sesión sin querer**: si fue desde Perfil y aceptó «Cerrar sesión igual», los pedidos sin enviar se borraron. Si la sesión venció sola, siguen en el teléfono al volver a entrar.
+
+### 10.10 Lo que llega con el Lote 268
+
+«Pendientes de enviar» con el estado de cada pedido, el envío automático en modo CHECK al volver la señal, «Sincronizar» con una sola confirmación (Lote 261) para enviar varios pedidos, las hojas para resolver cada motivo de la sección 6 y descartar un pedido.

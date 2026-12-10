@@ -15356,3 +15356,66 @@ No. CHECK solo sube el pedido como borrador y revisa lo que pasaría al solicita
 **¿Por qué el vendedor ve todos los clientes en la descarga?**
 <!-- kemi:staff -->
 No es titular ni apoyo de ninguna ruta ni es vendedor preferido de ningún cliente, así que su cartera son todos los clientes activos (hasta 3 000). Asígnele su ruta en Análisis de ventas y la descarga trae solo la suya.
+
+## Lote 267 — Ventas sin conexión: descarga y pedido en la app del vendedor
+Capítulo [75 — Ventas sin conexión](75-ventas-sin-conexion.md), sección 10: la app del vendedor descarga la cartera, los productos, los precios de cada cliente y las existencias, y toma el pedido completo sin señal; queda «Pendiente de enviar» en el teléfono. Los mensajes de la app no tienen código HTTP (pasan en el teléfono).
+
+**¿Qué significa «Tu usuario no tiene el permiso para tomar pedidos sin conexión: se necesita señal para hacer un pedido.»?**
+<!-- kemi:staff -->
+La persona no tiene `sales.offline` en esa compañía (o le falta `sales.create`). Sin señal, la app no puede hacer el pedido. Dele el permiso en su rol (Ventas, Oficina de ventas, Supervisor de ventas y Administrador lo traen) o que haga el pedido con señal.
+
+**¿Qué significa «No hay datos descargados para tomar pedidos sin conexión. Conéctate para descargar tu cartera.»?**
+<!-- kemi:staff -->
+El teléfono nunca terminó una descarga de ventas (o se cerró sesión, que la borra). Con señal, abra «Pedidos» y espere «Datos del …» o toque «Actualizar datos»; después ya se pueden tomar pedidos sin señal.
+
+**¿Qué significa «La descarga tiene más de 72 horas: sincroniza para tomar pedidos nuevos.»?**
+<!-- kemi:staff -->
+Lo descargado en el teléfono pasó el límite de la compañía (`salesOfflineMaxAgeHours`, por omisión 72; el número del mensaje es ese límite). Sin conexión no se empiezan pedidos nuevos; los ya guardados se pueden corregir. Con señal toque «Actualizar datos».
+
+**¿Qué significa «Los datos tienen más de 12 horas: actualízalos cuando tengas señal.»?**
+<!-- kemi:staff -->
+Es solo un aviso: la descarga tiene 12 horas o más. Se siguen tomando pedidos; conviene actualizar con señal para tener precios, crédito y existencias recientes.
+
+**¿Qué significa «No se pudo descargar: sin señal. Se quedan los datos anteriores.»?**
+<!-- kemi:staff -->
+La descarga se cortó por falta de señal. El teléfono conserva la descarga anterior completa (nunca queda a medias). Se repite sola al volver la señal o con «Actualizar datos».
+
+**¿Qué significa «No se pudo descargar: tu usuario no tiene el permiso de ventas sin conexión.»?**
+<!-- kemi:staff -->
+El servidor respondió 403 a la descarga: a la persona le quitaron `sales.offline` o `sales.create`, o el módulo `SALES_ORDERS` está apagado. Revise el rol y los módulos de la compañía.
+
+**¿Qué significa «No se pudo descargar. Se quedan los datos anteriores; intenta otra vez.»?**
+<!-- kemi:staff -->
+El servidor respondió con otro error durante la descarga. Se quedan los datos anteriores. Intente de nuevo con «Actualizar datos»; si se repite, soporte revisa los errores del API en `/api/v1/sync/sales/*`.
+
+**¿Qué significa «Para dar de alta un cliente necesitas conexión.»?**
+<!-- kemi:staff -->
+Sin conexión solo se vende a clientes de la cartera descargada (decisión D11). Dé de alta el cliente con señal y actualice los datos.
+
+**¿Qué significa «No se pudieron leer los datos del teléfono. Actualiza los datos con señal.»?**
+<!-- kemi:staff -->
+La base del teléfono no respondió al leer la cartera o el catálogo. Con señal toque «Actualizar datos»; si sigue, cierre y abra la app.
+
+**¿Qué significa «No se pudo guardar el pedido en el teléfono. Intenta otra vez.»?**
+<!-- kemi:staff -->
+Falló el guardado en la base del teléfono (por ejemplo, sin espacio). Toque otra vez «Siguiente» o «Guardar para enviar»; si sigue, libere espacio en el teléfono.
+
+**¿Qué significa «No se confirmó en el teléfono: el pedido sigue como borrador.»?**
+<!-- kemi:staff -->
+Al «Guardar para enviar» se canceló la huella (o el PIN) del teléfono. El pedido queda como «Borrador en el teléfono»; toque otra vez «Guardar para enviar» y confirme.
+
+**¿Qué significa «Ese pedido ya no se puede corregir en el teléfono.»?**
+<!-- kemi:staff -->
+Se abrió un pedido del teléfono que ya se envió, espera autorización, se descartó o es de otra persona. Los enviados se ven en «Mis pedidos».
+
+**¿Qué significa «Tienes N pedido(s) sin enviar. Si cierras la sesión se perderán.»?**
+<!-- kemi:staff -->
+Al cerrar sesión desde Perfil hay pedidos tomados sin conexión que no han llegado al servidor. «Cancelar» los conserva; «Cerrar sesión igual» los borra del teléfono. Un cierre automático de la sesión no los borra.
+
+**¿Por qué el precio del pedido sin conexión es distinto al de la web?**
+<!-- kemi:staff -->
+El teléfono muestra el precio del cliente al momento de la descarga (su lista, su cadena, oferta o el general). Si cambió después, actualice los datos. Al enviar, el servidor compara: si subió, el pedido pide aceptar los precios nuevos; si bajó, toma el nuevo.
+
+**¿Ya se envían los pedidos guardados en el teléfono?**
+<!-- kemi:staff -->
+Todavía no en esta versión (Lote 267): quedan «Pendiente de enviar» en el teléfono. El envío automático al volver la señal, «Sincronizar» y la resolución de motivos llegan con el Lote 268.

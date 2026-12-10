@@ -20,6 +20,11 @@ import { MY_ORDER_STATUSES, errorMessage, money, myOrders, orderBadges, orderSum
 import { latestByOrder, orderAuthView, rowOpens } from '@utils/authRequestRules';
 import { loosenedChip } from '@utils/paymentOptionsRules';
 import { submittedWith } from '@utils/submitAuthRules';
+import OfflineBar from '@components/sales/OfflineBar';
+import { LocalOrdersList, UnsentBanner } from '@components/sales/OfflineNotices';
+import { useIsOnline } from '@hooks/useIsOnline';
+import { useLocalOrders } from '@hooks/useSalesOffline';
+import { OFFLINE_PERMISSION, sortLocalOrders, unsentCount, type LocalOrder } from '@utils/offlineSalesRules';
 
 // Lote 226 (P4 del pedido de vendedores) — PEDIDOS en la app del personal (Home → Pedidos, con sales.create): «Mis pedidos» (los que capturé yo, por estatus y
 // con buscador por número, cliente o producto) y «Nuevo pedido». Un borrador se abre en el pedido donde se quedó; lo demás se mira en una hoja (líneas y totales).
@@ -29,6 +34,8 @@ import { submittedWith } from '@utils/submitAuthRules';
 // Al volver de «Pedir autorización» (params.requested = número) se ve «Solicitud enviada; le avisaremos cuando la autoricen».
 // Lote 260: chip ámbar «Forma de pago más flexible» en la lista (paymentLoosened) y en el detalle, con el motivo (terms.paymentChangeNote).
 // Lote 261: en el detalle, cómo se confirmó el envío (terms.submittedWithAuth): «Confirmado con contraseña», «con huella» o «con la verificación de la sesión».
+// Lote 267: con sales.offline, arriba el estado de la descarga (de cuándo son los datos, «Actualizar datos»), el aviso «Tienes N pedidos sin enviar» y los pedidos
+// guardados en el teléfono (abrirlos para corregirlos). Enviarlos y resolver sus motivos («Pendientes de enviar») es del Lote 268.
 export default function SalesOrders() {
   const { t } = useTranslation();
   const { colors } = useTheme();
@@ -46,6 +53,11 @@ export default function SalesOrders() {
   const [text, setText] = useState('');
   const q = useDebounced(text.trim(), 500);
   const [openId, setOpenId] = useState<string | null>(null);
+  const online = useIsOnline();
+  const offlinePerm = !!company && (company.permissions ?? []).includes(OFFLINE_PERMISSION);
+  const localOrders = useLocalOrders(offlinePerm ? user?.userId : null, company?.tenantId);
+  const phoneOrders = useMemo(() => sortLocalOrders(localOrders.orders.filter((o) => o.state !== 'DISCARDED' && o.state !== 'SENT')), [localOrders.orders]);
+  const openLocal = (o: LocalOrder) => router.push({ pathname: '/(auth)/NewSalesOrder', params: { tenantId: String(o.tenantId), local: o.key } });
 
   const list = useQuery({
     queryKey: ['my-sales-orders', company?.tenantId ?? 0, status, q],
@@ -85,7 +97,10 @@ export default function SalesOrders() {
           <Button kind="outline" label={t('SALES_AUTH.SENT_OK')} onPress={() => setSentNumber(null)} />
         </View>
       ) : null}
+      {offlinePerm && company ? <OfflineBar tenantId={company.tenantId} online={online} local={false} hasPermission /> : null}
+      <UnsentBanner count={unsentCount(localOrders.orders)} />
       <Button label={t('SALES_ORDER.NEW')} onPress={() => router.push({ pathname: '/(auth)/NewSalesOrder', params: { tenantId: String(company?.tenantId ?? '') } })} disabled={!company} testID="sales-new" />
+      <LocalOrdersList orders={phoneOrders} onOpen={openLocal} />
       {canList ? (
         <>
           <Text style={styles.title} accessibilityRole="header">{t('SALES_ORDER.MINE')}</Text>
@@ -132,7 +147,7 @@ export default function SalesOrders() {
           !canList ? null : list.isPending ? (
             <ActivityIndicator color={colors.primary} />
           ) : list.isError ? (
-            <Text style={styles.empty}>{t('SALES_ORDER.NO_SIGNAL')}</Text>
+            <Text style={styles.empty}>{t(offlinePerm ? 'SALES_OFFLINE.LIST_NEEDS_SIGNAL' : 'SALES_ORDER.NO_SIGNAL')}</Text>
           ) : (
             <Text style={styles.empty}>{t('SALES_ORDER.NONE')}</Text>
           )

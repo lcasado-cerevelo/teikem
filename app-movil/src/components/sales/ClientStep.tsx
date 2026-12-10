@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
 import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
@@ -6,7 +6,8 @@ import { Text } from '@components/Text';
 import { useDebounced } from '@hooks/useDebounced';
 import { useStyles, useTheme } from '@hooks/ThemeContext';
 import type { Colors } from '@constants/theme';
-import { searchClientsForOrder, type ClientForOrder, type LookupOption } from '@services/salesApi';
+import type { ClientForOrder, LookupOption } from '@services/salesApi';
+import { LIVE_SOURCE, type SalesSource } from '@services/salesSource';
 import { isCreditTerm, NOTES_MAX, withPaymentMethod, type WizardState } from '@utils/salesOrderRules';
 import type { OverdueChipView } from '@utils/overdueRules';
 import NewClientModal from './NewClientModal';
@@ -19,7 +20,8 @@ import { Badge, Button, Choice, Field, Help, SectionTitle, SwitchRow } from './u
 // forma de pago del pedido, prellenada con la del cliente y editable (si cambia, queda la marca). El almacén solo se pide si la compañía tiene más de uno.
 // Lote 260: con el catálogo nuevo del cliente (`payment`), la forma de pago sale de PaymentOptionsPicker (lista corta sin sales.payment.loosen, todas con el
 // permiso y el motivo); sin cliente o sin catálogo nuevo, el selector de siempre (formas y términos de los catálogos).
-export default function ClientStep({ tenantId, state, onChange, onPickClient, client, clientLoading, paymentChanged, warehouses, warehouseId, canCreateClient, methods, terms, onClientCreated, overdue, payment }: {
+// Lote 267: con la fuente LOCAL (sin conexión) se busca en la cartera descargada (sin escribir, los primeros por nombre) y no hay «Cliente nuevo» (D11).
+export default function ClientStep({ tenantId, state, onChange, onPickClient, client, clientLoading, paymentChanged, warehouses, warehouseId, canCreateClient, methods, terms, onClientCreated, overdue, payment, source = LIVE_SOURCE, notice }: {
   tenantId: number;
   state: WizardState;
   onChange: (next: (s: WizardState) => WizardState) => void;
@@ -47,18 +49,23 @@ export default function ClientStep({ tenantId, state, onChange, onPickClient, cl
     noteError?: string | null;
     keptNote?: string | null;
   } | null;
+  /** Lote 267: de dónde salen los clientes (LIVE = el API; LOCAL = la cartera descargada). */
+  source?: SalesSource;
+  /** Lote 267: un aviso debajo del cliente escogido (el crédito estimado sin conexión). */
+  notice?: ReactNode;
 }) {
   const { t } = useTranslation();
   const { colors } = useTheme();
   const styles = useStyles(createStyles);
   const [q, setQ] = useState('');
   const [creating, setCreating] = useState(false);
-  const search = useDebounced(q.trim(), 400);
+  const local = source.mode === 'LOCAL';
+  const search = useDebounced(q.trim(), local ? 200 : 400);
   const results = useQuery({
-    queryKey: ['sales-client-search', tenantId, search],
-    queryFn: () => searchClientsForOrder(tenantId, search),
-    enabled: search.length > 0,
-    staleTime: 30_000,
+    queryKey: ['sales-client-search', source.mode, tenantId, search],
+    queryFn: () => source.searchClients(tenantId, search),
+    enabled: search.length > 0 || local,
+    staleTime: local ? 0 : 30_000,
   });
   const isProspect = (client?.status ?? '').toUpperCase() === 'PROSPECT';
   const creditTerms = terms.filter((o) => isCreditTerm(o.code));
@@ -78,12 +85,12 @@ export default function ClientStep({ tenantId, state, onChange, onPickClient, cl
         </View>
       ) : (
         <View style={styles.block}>
-          <Field label={t('SALES_ORDER.CLIENT.SEARCH')} value={q} onChangeText={setQ} placeholder={t('SALES_ORDER.CLIENT.SEARCH_PLACEHOLDER')} autoCapitalize="none" autoCorrect={false} returnKeyType="search" help={t('SALES_ORDER.CLIENT.SEARCH_HELP')} />
+          <Field label={t('SALES_ORDER.CLIENT.SEARCH')} value={q} onChangeText={setQ} placeholder={t(local ? 'SALES_OFFLINE.SEARCH_PLACEHOLDER' : 'SALES_ORDER.CLIENT.SEARCH_PLACEHOLDER')} autoCapitalize="none" autoCorrect={false} returnKeyType="search" help={t(local ? 'SALES_OFFLINE.SEARCH_HELP' : 'SALES_ORDER.CLIENT.SEARCH_HELP')} testID="client-search" />
           {search !== '' && results.isFetching && !results.data ? <ActivityIndicator color={colors.primary} /> : null}
-          {results.isError ? <Text style={styles.err}>{t('SALES_ORDER.NO_SIGNAL')}</Text> : null}
-          {search !== '' && results.data && results.data.length === 0 ? <Help>{t('SALES_ORDER.CLIENT.NONE')}</Help> : null}
+          {results.isError ? <Text style={styles.err}>{t(local ? 'SALES_OFFLINE.LOCAL_ERROR' : 'SALES_ORDER.NO_SIGNAL')}</Text> : null}
+          {(search !== '' || local) && results.data && results.data.length === 0 ? <Help>{t(local ? 'SALES_OFFLINE.NO_CLIENTS' : 'SALES_ORDER.CLIENT.NONE')}</Help> : null}
           {(results.data ?? []).map((c) => (
-            <Pressable key={c.publicId} style={styles.row} onPress={() => onPickClient(c.publicId, `${c.code} · ${c.name}`)} accessibilityRole="button" accessibilityLabel={`${c.name}, ${t('SALES_ORDER.CLIENT.NUMBER', { code: c.code })}`}>
+            <Pressable key={c.publicId} style={styles.row} onPress={() => onPickClient(c.publicId, `${c.code} · ${c.name}`)} accessibilityRole="button" accessibilityLabel={`${c.name}, ${t('SALES_ORDER.CLIENT.NUMBER', { code: c.code })}`} testID={`client-hit-${c.code}`}>
               <Text style={styles.rowName}>{c.name}</Text>
               <Text style={styles.meta}>
                 {t('SALES_ORDER.CLIENT.NUMBER', { code: c.code })}
@@ -91,11 +98,13 @@ export default function ClientStep({ tenantId, state, onChange, onPickClient, cl
               </Text>
             </Pressable>
           ))}
-          {canCreateClient ? <Button kind="outline" label={t('SALES_ORDER.CLIENT.NEW')} onPress={() => setCreating(true)} /> : null}
+          {canCreateClient && !local ? <Button kind="outline" label={t('SALES_ORDER.CLIENT.NEW')} onPress={() => setCreating(true)} /> : null}
+          {canCreateClient && local ? <Help>{t('SALES_OFFLINE.NEW_CLIENT_NEEDS_SIGNAL')}</Help> : null}
         </View>
       )}
 
       {state.clientPublicId && overdue ? <OverdueChip view={overdue} /> : null}
+      {state.clientPublicId && notice ? notice : null}
 
       {warehouses.length > 1 ? (
         <View style={styles.block}>

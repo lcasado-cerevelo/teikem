@@ -1,3 +1,5 @@
+import type { LocalOrder, SyncClient, SyncPrice, SyncProduct } from '@utils/offlineSalesRules';
+
 // Platform-neutral storage contract. Native uses SQLite (db.ts); web uses an
 // in-memory queue + localStorage (db.web.ts). Metro picks the right file.
 
@@ -59,6 +61,29 @@ export interface OfflineStorage {
   scanRecord(tenantId: number, orderPublicId: string, pieceNumber: string, action: string, newStatus: string | null, effects?: { removeActions?: string[]; clearTrip?: boolean }): Promise<void>;
   scanOrderCount(tenantId: number): Promise<number>;
   scanClear(tenantId?: number): Promise<void>;
+
+  // Lote 267 — ventas sin conexión. El catálogo (cartera, productos, precios por cliente, existencias) por generación, como el escaneo; los pedidos locales aparte.
+  salesNewGeneration(tenantId: number): Promise<number>;
+  salesInsertClients(tenantId: number, gen: number, clients: SyncClient[]): Promise<void>;
+  salesInsertProducts(tenantId: number, gen: number, products: SyncProduct[]): Promise<void>;
+  salesInsertPrices(tenantId: number, gen: number, prices: SyncPrice[]): Promise<void>;
+  salesSetStock(tenantId: number, gen: number, stockJson: string): Promise<void>;
+  /** Confirma la generación (y guarda lo que se sabe de la descarga): desde aquí es la que se consulta; las anteriores se borran. */
+  salesCommit(tenantId: number, gen: number, infoJson: string): Promise<void>;
+  salesAbort(tenantId: number, gen: number): Promise<void>;
+  salesSearchClients(tenantId: number, foldedQuery: string, limit: number): Promise<SyncClient[]>;
+  salesGetClient(tenantId: number, publicId: string): Promise<SyncClient | null>;
+  salesProducts(tenantId: number): Promise<SyncProduct[]>;
+  salesPricesFor(tenantId: number, clientPublicId: string): Promise<SyncPrice[]>;
+  salesStock(tenantId: number): Promise<string | null>;
+  /** Borra el catálogo descargado (de una compañía o de todas). No toca los pedidos locales. */
+  salesClear(tenantId?: number): Promise<void>;
+  salesOrderPut(order: LocalOrder): Promise<void>;
+  salesOrderGet(key: string): Promise<LocalOrder | null>;
+  /** Los pedidos de una persona (de una compañía o de todas). */
+  salesOrderList(userId: number, tenantId?: number): Promise<LocalOrder[]>;
+  /** Borra los pedidos de una persona (solo cuando ella lo confirma al cerrar sesión). */
+  salesOrderClear(userId: number): Promise<void>;
 
   // Key-value (react-query persisted cache)
   kvGet(key: string): Promise<string | null>;

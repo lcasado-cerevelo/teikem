@@ -7,7 +7,8 @@ import { Text, TextInput } from '@components/Text';
 import { getAccessToken } from '@config/axios';
 import { useStyles, useTheme } from '@hooks/ThemeContext';
 import type { Colors } from '@constants/theme';
-import { fetchCatalog, fileSource, type SalesCatalogBrand, type SalesCatalogItem } from '@services/salesApi';
+import { fileSource, type SalesCatalogBrand, type SalesCatalogItem } from '@services/salesApi';
+import { LIVE_SOURCE, type SalesSource } from '@services/salesSource';
 import {
   cartLineAmount, cartQuantity, cartSummary, money, removeFromCart, setCartQuantity, stepCartQuantity, type WizardState,
 } from '@utils/salesOrderRules';
@@ -29,13 +30,14 @@ const matches = (q: string, ...texts: (string | null | undefined)[]) => {
   return n === '' || texts.some((x) => (x ?? '').toLocaleLowerCase().includes(n));
 };
 
-export default function ProductsStep({ tenantId, state, onChange, stock, warehouseId }: { tenantId: number; state: WizardState; onChange: (next: (s: WizardState) => WizardState) => void; stock?: StockInput | null; warehouseId?: string | null }) {
+// Lote 267: con la fuente LOCAL los productos y precios salen de lo descargado (el precio del cliente) y `stockNote` dice de cuándo son las existencias.
+export default function ProductsStep({ tenantId, state, onChange, stock, warehouseId, source = LIVE_SOURCE, stockNote }: { tenantId: number; state: WizardState; onChange: (next: (s: WizardState) => WizardState) => void; stock?: StockInput | null; warehouseId?: string | null; source?: SalesSource; stockNote?: string | null }) {
   const { t } = useTranslation();
   const { colors } = useTheme();
   const styles = useStyles(createStyles);
   const catalog = useQuery({
-    queryKey: ['sales-catalog', tenantId, state.clientPublicId ?? ''],
-    queryFn: () => fetchCatalog(tenantId, state.clientPublicId!),
+    queryKey: ['sales-catalog', source.mode, tenantId, state.clientPublicId ?? ''],
+    queryFn: () => source.catalog(tenantId, state.clientPublicId!),
     enabled: !!state.clientPublicId,
     staleTime: 60_000,
   });
@@ -49,13 +51,14 @@ export default function ProductsStep({ tenantId, state, onChange, stock, warehou
   const set = (item: SalesCatalogItem, text: string) => onChange((s) => ({ ...s, cart: setCartQuantity(s.cart, item, text) }));
   const step = (item: SalesCatalogItem, delta: number) => onChange((s) => ({ ...s, cart: stepCartQuantity(s.cart, item, delta) }));
 
-  if (catalog.isError) return <Text style={styles.err}>{t('SALES_ORDER.NO_SIGNAL')}</Text>;
+  if (catalog.isError) return <Text style={styles.err}>{t(source.mode === 'LOCAL' ? 'SALES_OFFLINE.LOCAL_ERROR' : 'SALES_ORDER.NO_SIGNAL')}</Text>;
   if (catalog.isPending) return <ActivityIndicator color={colors.primary} />;
   if (brands.length === 0) return <Help>{t('SALES_ORDER.PRODUCTS.EMPTY')}</Help>;
 
   return (
     <View style={styles.step}>
       <SectionTitle>{t('SALES_ORDER.PRODUCTS.TITLE')}</SectionTitle>
+      {stockNote ? <Help>{stockNote}</Help> : null}
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.tabs} accessibilityLabel={t('SALES_ORDER.PRODUCTS.BRANDS')}>
         {brands.map((b) => {
           const on = brandKey(b) === brandKey(current!);

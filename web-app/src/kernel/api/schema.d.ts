@@ -38472,6 +38472,243 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/sync/sales/meta": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["SalesOfflineMetaDto"];
+                        "application/json": components["schemas"]["SalesOfflineMetaDto"];
+                        "text/json": components["schemas"]["SalesOfflineMetaDto"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sync/sales/clients": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: {
+                    cursor?: string;
+                    take?: number;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["SyncSalesClientDtoSyncPage"];
+                        "application/json": components["schemas"]["SyncSalesClientDtoSyncPage"];
+                        "text/json": components["schemas"]["SyncSalesClientDtoSyncPage"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sync/sales/products": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: {
+                    cursor?: string;
+                    take?: number;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["SyncSalesProductDtoSyncPage"];
+                        "application/json": components["schemas"]["SyncSalesProductDtoSyncPage"];
+                        "text/json": components["schemas"]["SyncSalesProductDtoSyncPage"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sync/sales/prices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: {
+                    cursor?: string;
+                    take?: number;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["SyncSalesPriceDtoSyncPage"];
+                        "application/json": components["schemas"]["SyncSalesPriceDtoSyncPage"];
+                        "text/json": components["schemas"]["SyncSalesPriceDtoSyncPage"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sync/sales/stock": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["SalesStockDto"];
+                        "application/json": components["schemas"]["SalesStockDto"];
+                        "text/json": components["schemas"]["SalesStockDto"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sync/sales/orders": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["SalesOfflinePushRequest"];
+                    "text/json": components["schemas"]["SalesOfflinePushRequest"];
+                    "application/*+json": components["schemas"]["SalesOfflinePushRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["SalesOfflinePushResultDto"];
+                        "application/json": components["schemas"]["SalesOfflinePushResultDto"];
+                        "text/json": components["schemas"]["SalesOfflinePushResultDto"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/sales-orders/{publicId}/edit-options": {
         parameters: {
             query?: never;
@@ -62597,6 +62834,161 @@ export interface components {
             /** Format: double */
             productAmount?: number;
         };
+        SalesOfflineAuthRequest: {
+            authMethod?: string | null;
+            password?: string | null;
+            mfaCode?: string | null;
+        };
+        SalesOfflineAuthorizationRequest: {
+            note?: string | null;
+        };
+        SalesOfflineCodeLabelDto: {
+            code?: string | null;
+            label?: string | null;
+        };
+        SalesOfflineCountsDto: {
+            /** Format: int32 */
+            clients?: number;
+            /** Format: int32 */
+            products?: number;
+            /** Format: int32 */
+            offerPhotos?: number;
+            clientsCapped?: boolean;
+        };
+        SalesOfflineLineRequest: {
+            /** Format: uuid */
+            productPublicId?: string | null;
+            /** Format: double */
+            quantity?: number | null;
+            /** Format: double */
+            unitPrice?: number | null;
+            /** Format: double */
+            expectedUnitPrice?: number | null;
+        };
+        SalesOfflineMetaDto: {
+            /** Format: date-time */
+            serverTimeUtc?: string;
+            /** Format: date-time */
+            generatedAtUtc?: string;
+            /** Format: date */
+            today?: string;
+            /** Format: int32 */
+            maxAgeHours?: number;
+            /** Format: int32 */
+            warnAgeHours?: number;
+            photosEnabled?: boolean;
+            submitMode?: string | null;
+            /** Format: int32 */
+            submitWindowMinutes?: number;
+            paymentMethods?: components["schemas"]["SalesOfflineCodeLabelDto"][] | null;
+            paymentTerms?: components["schemas"]["SalesOfflineCodeLabelDto"][] | null;
+            warehouses?: components["schemas"]["SalesStockWarehouseDto"][] | null;
+            sharedConsignees?: components["schemas"]["SyncSalesConsigneeDto"][] | null;
+            permissions?: components["schemas"]["SalesOfflinePermissionsDto"];
+            portfolioMode?: string | null;
+            counts?: components["schemas"]["SalesOfflineCountsDto"];
+            /** Format: int32 */
+            maxOrdersPerPush?: number;
+            /** Format: int32 */
+            maxPageSize?: number;
+        };
+        SalesOfflineOrderRequest: {
+            /** Format: uuid */
+            clientOrderKey?: string | null;
+            /** Format: int32 */
+            revision?: number | null;
+            /** Format: date-time */
+            capturedAtUtc?: string | null;
+            /** Format: date-time */
+            catalogGeneratedAtUtc?: string | null;
+            /** Format: date-time */
+            serverUpdatedAtUtc?: string | null;
+            /** Format: uuid */
+            clientPublicId?: string | null;
+            /** Format: uuid */
+            warehousePublicId?: string | null;
+            isUrgent?: boolean | null;
+            notes?: string | null;
+            paymentMethod?: string | null;
+            paymentTerm?: string | null;
+            paymentChangeNote?: string | null;
+            isConsignment?: boolean | null;
+            deliveryMode?: string | null;
+            /** Format: uuid */
+            consigneePublicId?: string | null;
+            /** Format: date */
+            requiredDate?: string | null;
+            authorizedByName?: string | null;
+            signaturePngBase64?: string | null;
+            lines?: components["schemas"]["SalesOfflineLineRequest"][] | null;
+            /** Format: double */
+            expectedTotal?: number | null;
+            allowBackorder?: boolean | null;
+            overrideCredit?: boolean | null;
+            overrideOverdue?: boolean | null;
+            acceptNewPrices?: boolean | null;
+            requestAuthorization?: components["schemas"]["SalesOfflineAuthorizationRequest"];
+            discard?: boolean | null;
+            localConfirmation?: string | null;
+        };
+        SalesOfflineOrderResultDto: {
+            /** Format: uuid */
+            clientOrderKey?: string;
+            /** Format: int32 */
+            revision?: number;
+            outcome?: string | null;
+            order?: components["schemas"]["SalesOfflineOrderStateDto"];
+            problems?: components["schemas"]["SalesOfflineProblemDto"][] | null;
+        };
+        SalesOfflineOrderStateDto: {
+            /** Format: uuid */
+            publicId?: string;
+            number?: string | null;
+            status?: string | null;
+            statusLabel?: string | null;
+            /** Format: double */
+            total?: number;
+            hasBackorder?: boolean;
+            awaitingClientApproval?: boolean;
+            awaitingAuthorization?: boolean;
+            overdue?: components["schemas"]["SalesOverdueDto"];
+            /** Format: date-time */
+            updatedAtUtc?: string | null;
+        };
+        SalesOfflinePermissionsDto: {
+            canPrice?: boolean;
+            canLoosenPayment?: boolean;
+            canOverrideCredit?: boolean;
+            canOverrideOverdue?: boolean;
+        };
+        SalesOfflineProblemDto: {
+            code?: string | null;
+            message?: string | null;
+            field?: string | null;
+            /** Format: int32 */
+            lineNo?: number | null;
+            /** Format: uuid */
+            productPublicId?: string | null;
+            /** Format: double */
+            ordered?: number | null;
+            /** Format: double */
+            available?: number | null;
+            /** Format: double */
+            oldPrice?: number | null;
+            /** Format: double */
+            newPrice?: number | null;
+            actions?: string[] | null;
+        };
+        SalesOfflinePushRequest: {
+            mode?: string | null;
+            auth?: components["schemas"]["SalesOfflineAuthRequest"];
+            orders?: components["schemas"]["SalesOfflineOrderRequest"][] | null;
+        };
+        SalesOfflinePushResultDto: {
+            /** Format: date-time */
+            serverTimeUtc?: string;
+            results?: components["schemas"]["SalesOfflineOrderResultDto"][] | null;
+        };
         SalesOrderAdditionRefDto: {
             /** Format: uuid */
             publicId?: string;
@@ -64928,6 +65320,36 @@ export interface components {
             /** Format: double */
             qtyPending?: number;
         };
+        SyncSalesClientDto: {
+            /** Format: int32 */
+            id?: number;
+            /** Format: uuid */
+            publicId?: string;
+            code?: string | null;
+            name?: string | null;
+            status?: string | null;
+            statusLabel?: string | null;
+            paymentTerm?: string | null;
+            paymentTermLabel?: string | null;
+            requireOrderSignature?: boolean;
+            taxExempt?: string | null;
+            /** Format: uuid */
+            chainPublicId?: string | null;
+            chainName?: string | null;
+            physicalAddress?: components["schemas"]["SyncSalesConsigneeDto"];
+            consignees?: components["schemas"]["SyncSalesConsigneeDto"][] | null;
+            credit?: components["schemas"]["SyncSalesCreditDto"];
+            overdue?: components["schemas"]["SyncSalesOverdueDto"];
+            allowedPaymentOptions?: components["schemas"]["SalesPaymentOptionDto"][] | null;
+            paymentOptions?: components["schemas"]["SalesPaymentOptionDto"][] | null;
+            canLoosenPayment?: boolean;
+        };
+        SyncSalesClientDtoSyncPage: {
+            items?: components["schemas"]["SyncSalesClientDto"][] | null;
+            nextCursor?: string | null;
+            /** Format: date-time */
+            serverTimeUtc?: string;
+        };
         SyncSalesComponentDto: {
             /** Format: uuid */
             productPublicId?: string;
@@ -64935,6 +65357,23 @@ export interface components {
             productName?: string | null;
             /** Format: double */
             qtyPerKit?: number;
+        };
+        SyncSalesConsigneeDto: {
+            /** Format: uuid */
+            publicId?: string;
+            name?: string | null;
+            code?: string | null;
+            line1?: string | null;
+            city?: string | null;
+            postalCode?: string | null;
+        };
+        SyncSalesCreditDto: {
+            /** Format: double */
+            limit?: number | null;
+            /** Format: double */
+            exposure?: number;
+            /** Format: double */
+            available?: number | null;
         };
         SyncSalesOrderDto: {
             /** Format: int32 */
@@ -64989,6 +65428,90 @@ export interface components {
             reservations?: components["schemas"]["SyncSalesReservationDto"][] | null;
             isKit?: boolean;
             components?: components["schemas"]["SyncSalesComponentDto"][] | null;
+        };
+        SyncSalesOverdueDto: {
+            decision?: string | null;
+            /** Format: double */
+            overdue?: number;
+            /** Format: int32 */
+            oldestDays?: number | null;
+            message?: string | null;
+            stale?: boolean;
+            /** Format: date */
+            cutoffDate?: string | null;
+            /** Format: date */
+            promiseValidUntil?: string | null;
+            /** Format: double */
+            promiseRemaining?: number | null;
+        };
+        SyncSalesPriceDto: {
+            /** Format: uuid */
+            clientPublicId?: string;
+            /** Format: uuid */
+            productPublicId?: string;
+            available?: boolean;
+            /** Format: double */
+            price?: number | null;
+            priceSource?: string | null;
+            /** Format: uuid */
+            priceListPublicId?: string | null;
+            isPromotion?: boolean;
+            /** Format: uuid */
+            offerPublicId?: string | null;
+            offerName?: string | null;
+            /** Format: date */
+            offerValidFrom?: string | null;
+            /** Format: date */
+            offerValidTo?: string | null;
+            /** Format: double */
+            offerPrice?: number | null;
+        };
+        SyncSalesPriceDtoSyncPage: {
+            items?: components["schemas"]["SyncSalesPriceDto"][] | null;
+            nextCursor?: string | null;
+            /** Format: date-time */
+            serverTimeUtc?: string;
+        };
+        SyncSalesProductDto: {
+            /** Format: int32 */
+            id?: number;
+            /** Format: uuid */
+            publicId?: string;
+            sku?: string | null;
+            name?: string | null;
+            brand?: string | null;
+            isKit?: boolean;
+            kitAdjustable?: boolean;
+            isOfferKit?: boolean;
+            soldToAll?: boolean;
+            /** Format: double */
+            price?: number | null;
+            priceSource?: string | null;
+            /** Format: uuid */
+            priceListPublicId?: string | null;
+            isPromotion?: boolean;
+            /** Format: uuid */
+            offerPublicId?: string | null;
+            offerName?: string | null;
+            /** Format: date */
+            offerValidFrom?: string | null;
+            /** Format: date */
+            offerValidTo?: string | null;
+            /** Format: double */
+            offerPrice?: number | null;
+            /** Format: double */
+            salePrice?: number | null;
+            /** Format: uuid */
+            imagePublicId?: string | null;
+            /** Format: double */
+            taxRatePct?: number;
+            barcode?: string | null;
+        };
+        SyncSalesProductDtoSyncPage: {
+            items?: components["schemas"]["SyncSalesProductDto"][] | null;
+            nextCursor?: string | null;
+            /** Format: date-time */
+            serverTimeUtc?: string;
         };
         SyncSalesReservationDto: {
             /** Format: int32 */
@@ -65697,6 +66220,8 @@ export interface components {
             salesSubmitReauthMode?: string | null;
             trustedNetworkEnabled?: boolean;
             salesDispatchMode?: string | null;
+            /** Format: int32 */
+            salesOfflineMaxAgeHours?: number;
         };
         TenantSettingsUpdateRequest: {
             name?: string | null;
@@ -65778,6 +66303,8 @@ export interface components {
             authRequestExpiryHours?: number | null;
             salesSubmitReauthMode?: string | null;
             salesDispatchMode?: string | null;
+            /** Format: int32 */
+            salesOfflineMaxAgeHours?: number | null;
         };
         TenantSummaryDto: {
             /** Format: int32 */

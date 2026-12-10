@@ -13,5 +13,8 @@ import { sqlitePersister } from './persister';
 export async function clearOfflineData(): Promise<void> {
   await storage.clearOutbox();
   await storage.scanClear();   // Lote 216: la descarga del escaneo de quien cierra sesión
+  // Lote 267: la cartera y los precios descargados (datos de clientes). Los PEDIDOS locales se quedan (van por usuario y compañía y se envían cuando la misma persona
+  // vuelva a entrar); solo se borran si el vendedor lo confirma en Perfil (discardLocalOrders).
+  await storage.salesClear();
   await sqlitePersister.removeClient();
 }

@@ -1,5 +1,7 @@
 import * as SQLite from 'expo-sqlite';
 import type { OfflineStorage, OutboxRecord, OutboxStatus, ScanOrderRecord } from './types';
+import { LOCAL_ORDER_COLUMNS, SALES_TABLES, localOrderToRow, migrationStatements, rowToLocalOrder, type LocalOrderRow } from './salesSchema';
+import { clientSearchText, type SyncClient, type SyncPrice, type SyncProduct } from '@utils/offlineSalesRules';
 
 // Native (Android/iOS) storage backed by expo-sqlite.
 // Metro resolves db.web.ts on web, so this file (and expo-sqlite) never loads there.
@@ -58,11 +60,30 @@ function openDb(): Promise<SQLite.SQLiteDatabase> {
       // Lote 216 (ajuste): ciudad y chofer del envío, para escanear por ciudad o por chofer. Un teléfono que ya tenía la tabla sin ellas las recibe aquí.
       const cols = await db.getAllAsync<{ name: string }>(`PRAGMA table_info(scan_order)`);
       if (!cols.some((c) => c.name === 'city')) await db.execAsync(`ALTER TABLE scan_order ADD COLUMN city TEXT; ALTER TABLE scan_order ADD COLUMN driver TEXT;`);
+      // Lote 267: tablas de ventas sin conexión (catálogo por generación y pedidos locales); un teléfono con una versión anterior de las tablas recibe lo que le falta
+      const existing: Record<string, string[]> = {};
+      for (const t of SALES_TABLES) existing[t.name] = (await db.getAllAsync<{ name: string }>(`PRAGMA table_info(${t.name})`)).map((c) => c.name);
+      for (const sql of migrationStatements(existing)) await db.execAsync(sql);
       return db;
     })();
   }
   return dbPromise;
 }
+
+/** Lote 267: la generación CONFIRMADA del catálogo de ventas de una compañía (null = nunca se descargó completo). */
+async function salesGen(db: SQLite.SQLiteDatabase, tenantId: number): Promise<number | null> {
+  const row = await db.getFirstAsync<{ value: string }>(`SELECT value FROM kv WHERE key = ?`, `sales.gen.${tenantId}`);
+  const n = row ? Number(row.value) : NaN;
+  return Number.isFinite(n) ? n : null;
+}
+
+const parseJson = <T,>(text: string): T | null => {
+  try {
+    return JSON.parse(text) as T;
+  } catch {
+    return null;
+  }
+};
 
 /** La generación CONFIRMADA de la descarga de una compañía (la que se consulta); la que se está bajando no cuenta hasta que se confirma. */
 async function committedGen(db: SQLite.SQLiteDatabase, tenantId: number): Promise<number | null> {
@@ -286,6 +307,148 @@ export const storage: OfflineStorage = {
       await db.runAsync(`DELETE FROM scan_order WHERE tenant = ?`, tenantId);
       await db.runAsync(`DELETE FROM kv WHERE key LIKE ?`, `scan.%.${tenantId}`);
     }
+  },
+
+  // ---------------------------------------------------------------- Lote 267: ventas sin conexión
+
+  async salesNewGeneration(tenantId) {
+    const db = await openDb();
+    const gen = Date.now();
+    for (const t of ['sales_client', 'sales_product', 'sales_price', 'sales_stock']) await db.runAsync(`DELETE FROM ${t} WHERE tenant = ? AND gen = ?`, tenantId, gen);
+    return gen;
+  },
+
+  async salesInsertClients(tenantId, gen, clients) {
+    const db = await openDb();
+    await db.withTransactionAsync(async () => {
+      const ins = await db.prepareAsync(`INSERT OR REPLACE INTO sales_client (tenant, gen, public_id, search, name, data) VALUES (?, ?, ?, ?, ?, ?)`);
+      try {
+        for (const c of clients) await ins.executeAsync(tenantId, gen, c.publicId, clientSearchText(c), c.name ?? '', JSON.stringify(c));
+      } finally {
+        await ins.finalizeAsync();
+      }
+    });
+  },
+
+  async salesInsertProducts(tenantId, gen, products) {
+    const db = await openDb();
+    await db.withTransactionAsync(async () => {
+      const ins = await db.prepareAsync(`INSERT OR REPLACE INTO sales_product (tenant, gen, public_id, data) VALUES (?, ?, ?, ?)`);
+      try {
+        for (const p of products) await ins.executeAsync(tenantId, gen, p.publicId, JSON.stringify(p));
+      } finally {
+        await ins.finalizeAsync();
+      }
+    });
+  },
+
+  async salesInsertPrices(tenantId, gen, prices) {
+    const db = await openDb();
+    await db.withTransactionAsync(async () => {
+      const ins = await db.prepareAsync(`INSERT OR REPLACE INTO sales_price (tenant, gen, client_id, product_id, data) VALUES (?, ?, ?, ?, ?)`);
+      try {
+        for (const r of prices) await ins.executeAsync(tenantId, gen, r.clientPublicId, r.productPublicId, JSON.stringify(r));
+      } finally {
+        await ins.finalizeAsync();
+      }
+    });
+  },
+
+  async salesSetStock(tenantId, gen, stockJson) {
+    const db = await openDb();
+    await db.runAsync(`INSERT OR REPLACE INTO sales_stock (tenant, gen, data) VALUES (?, ?, ?)`, tenantId, gen, stockJson);
+  },
+
+  async salesCommit(tenantId, gen, infoJson) {
+    const db = await openDb();
+    await db.withTransactionAsync(async () => {
+      await db.runAsync(`INSERT INTO kv (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value`, `sales.gen.${tenantId}`, String(gen));
+      await db.runAsync(`INSERT INTO kv (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value`, `sales.info.${tenantId}`, infoJson);
+      for (const t of ['sales_client', 'sales_product', 'sales_price', 'sales_stock']) await db.runAsync(`DELETE FROM ${t} WHERE tenant = ? AND gen <> ?`, tenantId, gen);
+    });
+  },
+
+  async salesAbort(tenantId, gen) {
+    const db = await openDb();
+    for (const t of ['sales_client', 'sales_product', 'sales_price', 'sales_stock']) await db.runAsync(`DELETE FROM ${t} WHERE tenant = ? AND gen = ?`, tenantId, gen);
+  },
+
+  async salesSearchClients(tenantId, foldedQuery, limit) {
+    const db = await openDb();
+    const gen = await salesGen(db, tenantId);
+    if (gen == null) return [];
+    const like = `%${foldedQuery.replace(/[%_\\]/g, (m) => `\\${m}`)}%`;
+    const rows = await db.getAllAsync<{ data: string }>(
+      `SELECT data FROM sales_client WHERE tenant = ? AND gen = ? AND search LIKE ? ESCAPE '\\' ORDER BY name LIMIT ?`, tenantId, gen, like, limit);
+    return rows.map((r) => parseJson<SyncClient>(r.data)).filter((c): c is SyncClient => !!c);
+  },
+
+  async salesGetClient(tenantId, publicId) {
+    const db = await openDb();
+    const gen = await salesGen(db, tenantId);
+    if (gen == null) return null;
+    const row = await db.getFirstAsync<{ data: string }>(`SELECT data FROM sales_client WHERE tenant = ? AND gen = ? AND public_id = ?`, tenantId, gen, publicId);
+    return row ? parseJson<SyncClient>(row.data) : null;
+  },
+
+  async salesProducts(tenantId) {
+    const db = await openDb();
+    const gen = await salesGen(db, tenantId);
+    if (gen == null) return [];
+    const rows = await db.getAllAsync<{ data: string }>(`SELECT data FROM sales_product WHERE tenant = ? AND gen = ?`, tenantId, gen);
+    return rows.map((r) => parseJson<SyncProduct>(r.data)).filter((p): p is SyncProduct => !!p);
+  },
+
+  async salesPricesFor(tenantId, clientPublicId) {
+    const db = await openDb();
+    const gen = await salesGen(db, tenantId);
+    if (gen == null) return [];
+    const rows = await db.getAllAsync<{ data: string }>(`SELECT data FROM sales_price WHERE tenant = ? AND gen = ? AND client_id = ?`, tenantId, gen, clientPublicId);
+    return rows.map((r) => parseJson<SyncPrice>(r.data)).filter((p): p is SyncPrice => !!p);
+  },
+
+  async salesStock(tenantId) {
+    const db = await openDb();
+    const gen = await salesGen(db, tenantId);
+    if (gen == null) return null;
+    const row = await db.getFirstAsync<{ data: string }>(`SELECT data FROM sales_stock WHERE tenant = ? AND gen = ?`, tenantId, gen);
+    return row?.data ?? null;
+  },
+
+  async salesClear(tenantId) {
+    const db = await openDb();
+    for (const t of ['sales_client', 'sales_product', 'sales_price', 'sales_stock']) {
+      if (tenantId == null) await db.runAsync(`DELETE FROM ${t}`);
+      else await db.runAsync(`DELETE FROM ${t} WHERE tenant = ?`, tenantId);
+    }
+    if (tenantId == null) await db.runAsync(`DELETE FROM kv WHERE key LIKE 'sales.gen.%' OR key LIKE 'sales.info.%'`);
+    else await db.runAsync(`DELETE FROM kv WHERE key IN (?, ?)`, `sales.gen.${tenantId}`, `sales.info.${tenantId}`);
+  },
+
+  async salesOrderPut(order) {
+    const db = await openDb();
+    const row = localOrderToRow(order);
+    const values = LOCAL_ORDER_COLUMNS.map((c) => row[c]);
+    await db.runAsync(`INSERT OR REPLACE INTO sales_order_local (${LOCAL_ORDER_COLUMNS.join(', ')}) VALUES (${LOCAL_ORDER_COLUMNS.map(() => '?').join(', ')})`, ...values);
+  },
+
+  async salesOrderGet(key) {
+    const db = await openDb();
+    const row = await db.getFirstAsync<LocalOrderRow>(`SELECT * FROM sales_order_local WHERE key = ?`, key);
+    return row ? rowToLocalOrder(row) : null;
+  },
+
+  async salesOrderList(userId, tenantId) {
+    const db = await openDb();
+    const rows = tenantId == null
+      ? await db.getAllAsync<LocalOrderRow>(`SELECT * FROM sales_order_local WHERE user_id = ? ORDER BY updated_at DESC`, userId)
+      : await db.getAllAsync<LocalOrderRow>(`SELECT * FROM sales_order_local WHERE user_id = ? AND tenant = ? ORDER BY updated_at DESC`, userId, tenantId);
+    return rows.map(rowToLocalOrder).filter((o): o is NonNullable<typeof o> => !!o);
+  },
+
+  async salesOrderClear(userId) {
+    const db = await openDb();
+    await db.runAsync(`DELETE FROM sales_order_local WHERE user_id = ?`, userId);
   },
 
   async kvGet(key) {

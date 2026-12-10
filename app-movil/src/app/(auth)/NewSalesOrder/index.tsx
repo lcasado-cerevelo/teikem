@@ -8,7 +8,7 @@ import { Text } from '@components/Text';
 import ScreenHeader from '@components/ScreenHeader';
 import CompanyChips from '@components/CompanyChips';
 import ClientStep from '@components/sales/ClientStep';
-import { anyBackorder, orderWarehouseId, showWarehouseField, stockWarehouses } from '@utils/salesStockRules';
+import { anyBackorder, lineStock, orderWarehouseId, showWarehouseField, stockWarehouses } from '@utils/salesStockRules';
 import ProductsStep, { CartBar } from '@components/sales/ProductsStep';
 import DeliveryStep from '@components/sales/DeliveryStep';
 import { AuthorizationStep, SignatureBlock } from '@components/sales/AuthorizationStep';
@@ -18,6 +18,16 @@ import OverdueBlockedNotice from '@components/sales/OverdueBlockedNotice';
 import AuthRequestSlot from '@components/sales/AuthRequestSlot';
 import { AuthPanel } from '@components/sales/AuthStatus';
 import { Badge, Button, ErrorText, Help, SumRow } from '@components/sales/ui';
+import OfflineBar, { stamp } from '@components/sales/OfflineBar';
+import { AskAuthorization, CreditEstimateNotice, ShortageNotice, UnsentBanner } from '@components/sales/OfflineNotices';
+import { useIsOnline } from '@hooks/useIsOnline';
+import { useLocalOrders, useSalesOffline } from '@hooks/useSalesOffline';
+import { sourceFor } from '@services/salesSource';
+import { getLocalOrder, localClient, localTaxRates, saveLocalOrder } from '@/offline/salesStore';
+import {
+  canStartLocalOrder, creditEstimate, estimateTotals, isEditable, localModeFor, OFFLINE_PERMISSION, pendingTotalFor, resumeLocal, unsentCount, type LocalConfirmation,
+  type LocalOrder, type LocalOrderDraft,
+} from '@utils/offlineSalesRules';
 import { useAccess } from '@hooks/access';
 import { useAuth } from '@hooks/AuthContext';
 import { useStyles, useTheme } from '@hooks/ThemeContext';
@@ -25,8 +35,8 @@ import type { Colors } from '@constants/theme';
 import { authenticate, getBiometricEnabled, isBiometricAvailable } from '@services/auth/biometricAuth';
 import { prefsStorage } from '@services/prefsStorage';
 import {
-  checkAvailability, createDraft, fetchCatalog, fetchClientForOrder, fetchClientReceivable, fetchLookups, fetchMfaEnabled, fetchSalesOrder, fetchSalesStock, fetchSubmitAuth, removeSignature,
-  requestAuthorization, submitOrder, updateDraft, uploadSignature, type ClientForOrder, type SalesAvailability, type SalesOrder,
+  checkAvailability, createDraft, fetchMfaEnabled, fetchSalesOrder, fetchSubmitAuth, removeSignature, requestAuthorization, submitOrder, updateDraft, uploadSignature,
+  type ClientForOrder, type SalesAvailability, type SalesOrder,
 } from '@services/salesApi';
 import {
   afterBiometric, emptyWizard, errorMessage, firstAuthStep, firstInvalidStep, isPaymentChanged, money, orderSummary, requiredDateValid, resumeStep,
@@ -36,7 +46,8 @@ import {
 import { doneOverdueNote, overdueBlockedAction, overdueBlockFrom, overdueChip, OVERDUE_OVERRIDE_PERMISSION, type OverdueBlock } from '@utils/overdueRules';
 import { authBlockExtras, authRequestBody, blockedOffer, orderAuthView, promiseKey, type AuthBlockExtras, type AuthView } from '@utils/authRequestRules';
 import {
-  fixedChoice, keptChoice, noteAfterPick, paymentNoteError, paymentProblem, paymentView, withOption, withPaymentNote, type OptionView, type PaymentNoteError, type PaymentProblem,
+  fixedChoice, keptChoice, noteAfterPick, noteToSend, paymentNoteError, paymentProblem, paymentView, withOption, withPaymentNote, type OptionView, type PaymentNoteError,
+  type PaymentProblem,
 } from '@utils/paymentOptionsRules';
 import {
   afterOffer, BIOMETRIC_OFFER_KEY, parseAskedAt, passwordPlan, planSubmit, sessionRejected, sessionSubmitAllowed, shouldOfferBiometric, submittedWith, verifiedUntilTime,
@@ -63,6 +74,11 @@ import {
 // en authMethod, se cae solo a la huella o la contraseña); TRUSTED_NETWORK desde la red de confianza → solo la contraseña («no se pide el código»); si no, como
 // antes. Sin respuesta de submit-auth, como antes. Antes de la contraseña, si el teléfono tiene huella y «Abrir con huella» está apagado, se ofrece activarlo
 // (una vez por envío y no más de una vez cada 7 días).
+// Lote 267 (pedido SIN CONEXIÓN, con sales.offline): sin señal (o si el vendedor escoge «Tomar este pedido sin conexión»), el asistente toma sus datos de lo
+// descargado (fuente LOCAL: cartera, precio del cliente, existencias, formas de pago del Lote 260) y cada «Siguiente» guarda el pedido EN EL TELÉFONO (clave UUID
+// y revisión; ver offlineSalesRules.ts). El resumen es el «Total estimado» (el envío lo calcula el servidor), con avisos de crédito, vencido y faltante que solo
+// avisan; «Guardar para enviar» pide la huella o el PIN del teléfono (si lo tiene) y deja el pedido «Pendiente de enviar». Sin cliente nuevo sin conexión (D11).
+// Una descarga de más de 72 h no deja empezar pedidos nuevos (D4). Con señal, el envío inmediato de siempre. Subirlo y resolver motivos es del Lote 268.
 
 type StepErr = WizardErrorKey | 'requiredDate' | PaymentNoteError;
 type PasswordState = { reason: PasswordReason; error: string | null; field: 'password' | 'mfaCode' | null; mfa: boolean | null; trusted: boolean };
@@ -75,12 +91,13 @@ export default function NewSalesOrder() {
   const router = useRouter();
   const qc = useQueryClient();
   const access = useAccess();
-  const { setBiometricEnabled } = useAuth();
-  const params = useLocalSearchParams<{ tenantId?: string; order?: string }>();
+  const { setBiometricEnabled, user } = useAuth();
+  const params = useLocalSearchParams<{ tenantId?: string; order?: string; local?: string }>();
   const companies = useMemo(() => access.companiesWith('sales.create'), [access]);
   const [tenantPick, setTenantPick] = useState<number | null>(params.tenantId ? Number(params.tenantId) : null);
   const company = companies.find((c) => c.tenantId === tenantPick) ?? companies[0] ?? null;
   const tenantId = company?.tenantId ?? 0;
+  const userId = user?.userId ?? 0;
 
   const [resumeId] = useState(() => (typeof params.order === 'string' && params.order ? params.order : null));
   const [resumeDone, setResumeDone] = useState(resumeId === null);
@@ -113,37 +130,60 @@ export default function NewSalesOrder() {
   const overrideOverdue = useRef(false);
   const lastFlags = useRef({ allowBackorder: false, overrideCredit: false });
   const scrollRef = useRef<ScrollView>(null);
+  // Lote 267: el pedido en el teléfono (clave del pedido local, lo guardado, la pantalla final) y lo propio de sin conexión (backorder, pedir autorización)
+  const online = useIsOnline();
+  const offlinePerm = (company?.permissions ?? []).includes(OFFLINE_PERMISSION);
+  const [localKey, setLocalKey] = useState<string | null>(() => (typeof params.local === 'string' && params.local ? params.local : null));
+  const [localResumeDone, setLocalResumeDone] = useState(() => !(typeof params.local === 'string' && params.local));
+  const [localOrder, setLocalOrder] = useState<LocalOrder | null>(null);
+  const [localDone, setLocalDone] = useState<LocalOrder | null>(null);
+  const [preferLocal, setPreferLocal] = useState(false);
+  const [allowBackorder, setAllowBackorder] = useState(false);
+  const [askAuth, setAskAuth] = useState<{ note: string } | null>(null);
+  const local = localModeFor({ hasPermission: offlinePerm, online, preferLocal, resumingLocal: !!localKey, hasServerDraft: !!state.orderPublicId || !!resumeId });
+  const source = sourceFor(local ? 'LOCAL' : 'LIVE');
+  const offline = useSalesOffline(offlinePerm ? tenantId : 0);
+  const localOrders = useLocalOrders(offlinePerm ? userId : null, tenantId);
 
   const resumed = useQuery({ queryKey: ['sales-order', tenantId, resumeId], queryFn: () => fetchSalesOrder(tenantId, resumeId!), enabled: !!resumeId && !!tenantId && !resumeDone });
   const client = useQuery({
-    queryKey: ['sales-client', tenantId, state.clientPublicId ?? ''],
-    queryFn: () => fetchClientForOrder(tenantId, state.clientPublicId!),
+    queryKey: ['sales-client', source.mode, tenantId, state.clientPublicId ?? ''],
+    queryFn: () => source.client(tenantId, state.clientPublicId!),
     enabled: !!tenantId && !!state.clientPublicId,
     staleTime: 60_000,
   });
-  const methods = useQuery({ queryKey: ['sales-lookups', tenantId, 'SalesPaymentMethod'], queryFn: () => fetchLookups(tenantId, 'SalesPaymentMethod'), enabled: !!tenantId, staleTime: 600_000 });
-  const terms = useQuery({ queryKey: ['sales-lookups', tenantId, 'PaymentTerm'], queryFn: () => fetchLookups(tenantId, 'PaymentTerm'), enabled: !!tenantId, staleTime: 600_000 });
+  const methods = useQuery({ queryKey: ['sales-lookups', source.mode, tenantId, 'SalesPaymentMethod'], queryFn: () => source.lookups(tenantId, 'SalesPaymentMethod'), enabled: !!tenantId, staleTime: 600_000 });
+  const terms = useQuery({ queryKey: ['sales-lookups', source.mode, tenantId, 'PaymentTerm'], queryFn: () => source.lookups(tenantId, 'PaymentTerm'), enabled: !!tenantId, staleTime: 600_000 });
   // Lote 235: los almacenes activos (con el principal) y lo disponible por producto y almacén, en una sola consulta
-  const stock = useQuery({ queryKey: ['sales-stock', tenantId], queryFn: () => fetchSalesStock(tenantId), enabled: !!tenantId, staleTime: 30_000 });
-  const mfa = useQuery({ queryKey: ['sales-mfa', tenantId], queryFn: () => fetchMfaEnabled(tenantId), enabled: !!tenantId, staleTime: 600_000 });
+  const stock = useQuery({ queryKey: ['sales-stock', source.mode, tenantId, offline.info?.downloadedAt ?? 0], queryFn: () => source.stock(tenantId), enabled: !!tenantId, staleTime: 30_000 });
+  const mfa = useQuery({ queryKey: ['sales-mfa', tenantId], queryFn: () => fetchMfaEnabled(tenantId), enabled: !!tenantId && !local, staleTime: 600_000 });
   // Lote 261: qué pedirá «Enviar pedido» (se vuelve a consultar al tocarlo); fetchSubmitAuth nunca falla: null = como antes
-  const submitAuth = useQuery({ queryKey: ['sales-submit-auth', tenantId], queryFn: () => fetchSubmitAuth(tenantId), enabled: !!tenantId && step === 'AUTHORIZATION' && !done, staleTime: 0 });
+  const submitAuth = useQuery({ queryKey: ['sales-submit-auth', tenantId], queryFn: () => fetchSubmitAuth(tenantId), enabled: !!tenantId && step === 'AUTHORIZATION' && !done && !local, staleTime: 0 });
   const sessionReady = step === 'AUTHORIZATION' && sessionSubmitAllowed(submitAuth.data);
   const sessionUntil = sessionReady ? verifiedUntilTime(submitAuth.data?.sessionVerifiedUntilUtc) : null;
   // Lote 257: el vencido del cliente escogido (informativo: el servidor vuelve a decidir al enviar; sin permiso o sin señal no hay chip)
   const receivable = useQuery({
-    queryKey: ['sales-client-receivable', tenantId, state.clientPublicId ?? ''],
-    queryFn: () => fetchClientReceivable(tenantId, state.clientPublicId!),
+    queryKey: ['sales-client-receivable', source.mode, tenantId, state.clientPublicId ?? ''],
+    queryFn: () => source.receivable(tenantId, state.clientPublicId!),
     enabled: !!tenantId && !!state.clientPublicId,
     staleTime: 60_000,
   });
   // Lote 260: las formas de pago del cliente (lista corta, completa y si puede aflojar) vienen en el catálogo del pedido (misma consulta que Productos)
   const catalog = useQuery({
-    queryKey: ['sales-catalog', tenantId, state.clientPublicId ?? ''],
-    queryFn: () => fetchCatalog(tenantId, state.clientPublicId!),
+    queryKey: ['sales-catalog', source.mode, tenantId, state.clientPublicId ?? ''],
+    queryFn: () => source.catalog(tenantId, state.clientPublicId!),
     enabled: !!tenantId && !!state.clientPublicId,
     staleTime: 60_000,
   });
+  // Lote 267: sin conexión, la ficha descargada (crédito, exención de IVU) y las tasas de IVU de los productos para el total estimado
+  const localClientData = useQuery({
+    queryKey: ['sales-local-client', tenantId, state.clientPublicId ?? '', offline.info?.downloadedAt ?? 0],
+    queryFn: () => localClient(tenantId, state.clientPublicId!),
+    enabled: local && !!tenantId && !!state.clientPublicId,
+  });
+  const taxRates = useQuery({ queryKey: ['sales-tax-rates', tenantId, offline.info?.downloadedAt ?? 0], queryFn: () => localTaxRates(tenantId), enabled: local && !!tenantId });
+  const estimate = local ? estimateTotals(state.cart, taxRates.data ?? {}, localClientData.data?.taxExempt) : null;
+  const credit = local ? creditEstimate(localClientData.data?.credit, pendingTotalFor(localOrders.orders, state.clientPublicId, localKey), estimate?.total ?? 0) : null;
   const kept = keptChoice(saved, state.clientPublicId);
   const payView = paymentView(catalog.data, { method: state.paymentMethod, term: state.paymentTerm }, kept);
   const companyPerms = company?.permissions ?? [];
@@ -179,6 +219,34 @@ export default function NewSalesOrder() {
   }
   if (!resumeDone && resumed.isError) setResumeDone(true);
 
+  // Lote 267: retomar un pedido guardado en el teléfono (desde «Mis pedidos»): solo uno de esta persona que se pueda corregir
+  useEffect(() => {
+    if (localResumeDone || !localKey || !userId) return;
+    let alive = true;
+    void getLocalOrder(localKey).then((o) => {
+      if (!alive) return;
+      if (o && o.userId === userId && isEditable(o.state)) {
+        const r = resumeLocal(o);
+        setState(r.wizard);
+        setPayNote(r.payNote);
+        setDrawn(r.signature);
+        setSigDirty(false);
+        setStep(r.step);
+        setLocalOrder(o);
+        setAllowBackorder(o.draft.allowBackorder);
+        setAskAuth(o.draft.requestAuthorization);
+        if (o.tenantId !== tenantId) setTenantPick(o.tenantId);
+      } else {
+        setServerErr(t('SALES_OFFLINE.RESUME_NOT_EDITABLE'));
+        setLocalKey(null);
+      }
+      setLocalResumeDone(true);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [localKey, localResumeDone, userId, tenantId, t]);
+
   // la forma de pago se prellena con la del cliente al escogerlo (no al retomar: el borrador conserva la suya)
   if (prefillFor && client.data?.publicId === prefillFor) {
     const term = client.data.paymentTerm;
@@ -196,6 +264,7 @@ export default function NewSalesOrder() {
   }, [step, done]);
 
   const problem = (e: unknown) => {
+    if (local) return t('SALES_OFFLINE.SAVE_ERROR');
     const api = toApiError(e);
     if (api.network) return t('SALES_ORDER.NO_SIGNAL');
     // Lote 260: 403 (falta sales.payment.loosen, con la explicación) o 400 del motivo: tal cual, y de vuelta al paso Cliente donde se corrige
@@ -235,6 +304,31 @@ export default function NewSalesOrder() {
     return dto;
   };
 
+  /** Lote 267: lo que se guarda en el teléfono (el asistente tal cual, el motivo, la firma, backorder y «pedir autorización») y el último paso alcanzado. */
+  const localDraft = (which: WizardStep, s: WizardState): LocalOrderDraft => {
+    const prevIdx = localOrder ? stepIndex(localOrder.draft.lastStep) : -1;
+    return {
+      wizard: { ...s, orderPublicId: null, number: null, warehousePublicId: needsWarehouse && !s.warehousePublicId ? warehouseId : s.warehousePublicId },
+      payNote,
+      paymentChangeNote: noteToSend(paymentView(catalog.data, { method: s.paymentMethod, term: s.paymentTerm }, null), payNote) ?? null,
+      signature: signatureBase64(drawn) !== '' ? drawn : null,
+      allowBackorder,
+      requestAuthorization: askAuth && overdueView?.tone === 'block' ? askAuth : null,
+      lastStep: WIZARD_STEPS[Math.max(prevIdx, stepIndex(which))],
+    };
+  };
+
+  /** Lote 267: guarda el pedido EN EL TELÉFONO (la primera vez con su clave UUID; después la revisión sube si cambió). `ready` = «Guardar para enviar». */
+  const saveLocal = async (which: WizardStep, s: WizardState, ready?: { confirmation: LocalConfirmation }): Promise<LocalOrder> => {
+    const est = estimateTotals(s.cart, taxRates.data ?? {}, localClientData.data?.taxExempt);
+    const rec = await saveLocalOrder({
+      key: localKey, tenantId, userId, draft: localDraft(which, s), estimatedTotal: est.total, catalogGeneratedAtUtc: offline.info?.meta?.generatedAtUtc ?? null, ready: ready ?? null,
+    });
+    setLocalKey(rec.key);
+    setLocalOrder(rec);
+    return rec;
+  };
+
   /** Lote 260: escoger otra forma de pago; si la nueva ya no pide motivo (volvió a una permitida), el motivo se limpia. */
   const pickPayment = (o: OptionView) => {
     const next = withOption(state, o);
@@ -254,7 +348,8 @@ export default function NewSalesOrder() {
     if (s !== state) setState(s);
     setBusy(true);
     try {
-      await save(step, s);
+      if (local) await saveLocal(step, s);
+      else await save(step, s);
       setStep(WIZARD_STEPS[idx + 1]);
     } catch (e) {
       setServerErr(problem(e));
@@ -406,6 +501,41 @@ export default function NewSalesOrder() {
     }
   };
 
+  /** Lote 267: «Guardar para enviar» sin conexión: valida como «Enviar pedido», pide la huella o el PIN del teléfono (si lo tiene) y deja el pedido PENDING. */
+  const saveForLater = async () => {
+    setServerErr(null);
+    const noteBad = paymentNoteError(payView, payNote);
+    if (noteBad) {
+      setStep('CLIENT');
+      setStepErr(noteBad);
+      return;
+    }
+    const bad = firstInvalidStep(state, ctx);
+    if (bad) {
+      setStep(bad.step);
+      setStepErr(bad.error);
+      return;
+    }
+    setBusy(true);
+    try {
+      let confirmation: LocalConfirmation = 'NONE';
+      if (await isBiometricAvailable()) {
+        // la intención del vendedor (no la confirmación del servidor, que se pide al enviar): viaja como localConfirmation y queda en la bitácora
+        if (!(await authenticate(t('SALES_OFFLINE.CONFIRM_PROMPT'), t('LOCK.CANCEL')))) {
+          setServerErr(t('SALES_OFFLINE.CONFIRM_CANCELLED'));
+          return;
+        }
+        confirmation = 'BIOMETRIC';
+      }
+      const rec = await saveLocal('AUTHORIZATION', state, { confirmation });
+      setLocalDone(rec);
+    } catch {
+      setServerErr(t('SALES_OFFLINE.SAVE_ERROR'));
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const startSubmit = async () => {
     setServerErr(null);
     overrideOverdue.current = false;
@@ -540,6 +670,11 @@ export default function NewSalesOrder() {
     setPayErr(null);
     overrideOverdue.current = false;
     askedOffer.current = false;
+    setLocalKey(null);
+    setLocalOrder(null);
+    setLocalDone(null);
+    setAllowBackorder(false);
+    setAskAuth(null);
     setStep('CLIENT');
   };
 
@@ -552,11 +687,51 @@ export default function NewSalesOrder() {
     );
   }
 
-  if (!resumeDone) {
+  if (!resumeDone || !localResumeDone) {
     return (
       <SafeAreaView style={styles.container} edges={['top']}>
         <ScreenHeader title={t('SALES_ORDER.NEW')} />
         <ActivityIndicator color={colors.primary} />
+      </SafeAreaView>
+    );
+  }
+
+  // Lote 267: el pedido quedó en el teléfono («Pendiente de enviar»)
+  if (localDone) {
+    const pending = unsentCount(localOrders.orders);
+    return (
+      <SafeAreaView style={styles.container} edges={['top']}>
+        <ScreenHeader title={t('SALES_ORDER.NEW')} />
+        <ScrollView ref={scrollRef} contentContainerStyle={styles.body}>
+          <Text style={styles.doneTitle} accessibilityRole="header">{t('SALES_OFFLINE.SAVED_TITLE')}</Text>
+          <Text style={styles.doneBody} testID="local-saved" accessibilityLiveRegion="polite">{t('SALES_OFFLINE.SAVED_BODY')}</Text>
+          <View style={styles.sumBox}>
+            <SumRow label={t('SALES_ORDER.AUTH.CLIENT')} value={localDone.clientName} />
+            <SumRow label={t('SALES_ORDER.AUTH.LINES')} value={String(localDone.draft.wizard.cart.length)} />
+            <SumRow label={t('SALES_OFFLINE.TOTAL_ESTIMATED')} value={money(localDone.estimatedTotal)} note={t('SALES_OFFLINE.SHIPPING_LATER')} strong />
+          </View>
+          {localDone.localConfirmation === 'BIOMETRIC' ? <Text style={styles.doneWith}>{t('SALES_OFFLINE.CONFIRMED_BIOMETRIC')}</Text> : null}
+          <UnsentBanner count={Math.max(pending, 1)} />
+          <Button label={t('SALES_ORDER.DONE.NEW_ORDER')} onPress={startOver} testID="local-new-order" />
+          <Button kind="outline" label={t('SALES_ORDER.MINE')} onPress={() => router.replace({ pathname: '/(auth)/SalesOrders', params: { tenantId: String(tenantId) } })} />
+        </ScrollView>
+      </SafeAreaView>
+    );
+  }
+
+  // Lote 267: sin conexión y sin datos descargados, o con una descarga de más de 72 h: no se empieza un pedido nuevo (uno ya guardado sí se corrige)
+  if (local && !localKey && !canStartLocalOrder(offline.age)) {
+    return (
+      <SafeAreaView style={styles.container} edges={['top']}>
+        <ScreenHeader title={t('SALES_ORDER.NEW')} />
+        <ScrollView contentContainerStyle={styles.body}>
+          <OfflineBar tenantId={tenantId} online={online} local hasPermission={offlinePerm} />
+          <Text style={styles.blockedText} testID="offline-cannot-start" accessibilityRole="alert">
+            {t(offline.age.level === 'NONE' ? 'SALES_OFFLINE.NO_DATA_BODY' : 'SALES_OFFLINE.CANNOT_START_OLD')}
+          </Text>
+          {preferLocal ? <Button kind="outline" label={t('SALES_OFFLINE.BACK_ONLINE')} onPress={() => setPreferLocal(false)} /> : null}
+          <Button kind="outline" label={t('SALES_ORDER.MINE')} onPress={() => router.replace({ pathname: '/(auth)/SalesOrders', params: { tenantId: String(tenantId) } })} />
+        </ScrollView>
       </SafeAreaView>
     );
   }
@@ -587,6 +762,8 @@ export default function NewSalesOrder() {
   }
 
   const last = step === 'AUTHORIZATION';
+  // Lote 267: cuántos productos no alcanzan según las existencias descargadas (solo avisa)
+  const shortCount = local ? state.cart.filter((l) => (lineStock(stock.data, l.productPublicId, warehouseId, l.quantity, l.components)?.backorder ?? 0) > 0).length : 0;
   // Lote 258: qué ofrece el aviso del bloqueo (autorizar, pedir autorización, ya pendiente o nada) y la promesa de pago que no alcanza
   const offer = blockedOffer(overdue?.extras, overdueBlockedAction(companyPerms, overdue?.authorized ?? false) === 'AUTHORIZE');
   const promise = overdue?.extras?.activePromise ?? null;
@@ -595,11 +772,12 @@ export default function NewSalesOrder() {
   return (
     <SafeAreaView style={styles.container} edges={['top']}>
       <ScreenHeader title={t('SALES_ORDER.NEW')} />
-      {companies.length > 1 && !state.orderPublicId ? <CompanyChips companies={companies} activeId={tenantId} onPick={(id) => { setTenantPick(id); startOver(); }} /> : null}
+      {companies.length > 1 && !state.orderPublicId && !localKey ? <CompanyChips companies={companies} activeId={tenantId} onPick={(id) => { setTenantPick(id); startOver(); }} /> : null}
       <View style={styles.progress}>
         <View style={styles.progressTop}>
           <Text style={styles.progressText}>{t('SALES_ORDER.STEP_OF', { n: idx + 1, total: WIZARD_STEPS.length, name: t(`SALES_ORDER.STEPS.${step}`) })}</Text>
           {state.number ? <Badge label={t('SALES_ORDER.DRAFT_NUMBER', { number: state.number })} /> : null}
+          {local && localOrder ? <Badge tone={localOrder.state === 'LOCAL_DRAFT' ? 'caution' : 'info'} label={t(`SALES_OFFLINE.STATE.${localOrder.state}`)} testID="local-state" /> : null}
         </View>
         <View style={styles.bar} accessibilityRole="progressbar" accessibilityLabel={t('SALES_ORDER.PROGRESS')} accessibilityValue={{ min: 1, max: WIZARD_STEPS.length, now: idx + 1 }}>
           <View style={[styles.barFill, { width: `${pct}%` }]} />
@@ -609,8 +787,23 @@ export default function NewSalesOrder() {
       <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <ScrollView ref={scrollRef} style={styles.scroll} contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
           {resumedAuth ? <AuthPanel view={resumedAuth} number={state.number ?? ''} /> : null}
+          {step === 'CLIENT' && !state.orderPublicId ? (
+            <OfflineBar
+              tenantId={tenantId}
+              online={online}
+              local={local}
+              hasPermission={offlinePerm}
+              canToggle={online && !localKey && !resumeId}
+              preferLocal={preferLocal}
+              onTogglePreferLocal={(v) => { setPreferLocal(v); setServerErr(null); }}
+            />
+          ) : (
+            <OfflineBar tenantId={tenantId} online={online} local={local} hasPermission={offlinePerm} compact />
+          )}
           {step === 'CLIENT' ? (
             <ClientStep
+              source={source}
+              notice={local ? <CreditEstimateNotice estimate={credit} /> : null}
               tenantId={tenantId}
               state={state}
               onChange={change}
@@ -637,14 +830,24 @@ export default function NewSalesOrder() {
                 setStepErr(null);
                 setPayNote('');
                 setPayErr(null);
-                qc.setQueryData(['sales-client', tenantId, c.publicId], c);
+                qc.setQueryData(['sales-client', 'LIVE', tenantId, c.publicId], c);
                 setState((s) => withClientPayment(withClient(s, c.publicId, `${c.code} · ${c.name}`), c.paymentTerm));
               }}
             />
           ) : null}
-          {step === 'PRODUCTS' ? <ProductsStep tenantId={tenantId} state={state} onChange={change} stock={stock.data} warehouseId={warehouseId} /> : null}
+          {step === 'PRODUCTS' ? (
+            <ProductsStep
+              tenantId={tenantId}
+              state={state}
+              onChange={change}
+              stock={stock.data}
+              warehouseId={warehouseId}
+              source={source}
+              stockNote={local && offline.age.downloadedAt ? t('SALES_OFFLINE.STOCK_NOTE', { date: stamp(offline.age.downloadedAt) }) : null}
+            />
+          ) : null}
           {step === 'DELIVERY' ? (
-            <DeliveryStep tenantId={tenantId} state={state} onChange={change} onRecalc={(p) => void recalc(p)} client={client.data} saved={saved} recalculating={recalculating} canPickOther={access.can('locations.read')} stock={stock.data} warehouseId={warehouseId} />
+            <DeliveryStep tenantId={tenantId} state={state} onChange={change} onRecalc={(p) => void recalc(p)} client={client.data} saved={saved} recalculating={recalculating} canPickOther={access.can('locations.read')} stock={stock.data} warehouseId={warehouseId} source={source} estimate={estimate} />
           ) : null}
           {step === 'AUTHORIZATION' && overdueView ? <OverdueChip view={overdueView} /> : null}
           {step === 'AUTHORIZATION' ? (
@@ -653,7 +856,15 @@ export default function NewSalesOrder() {
               onChange={change}
               requiresSignature={requiresSignature}
               saved={saved}
-              sendNote={sessionReady ? (
+              estimate={estimate}
+              extra={local ? (
+                <View style={styles.localExtra}>
+                  <CreditEstimateNotice estimate={credit} />
+                  <ShortageNotice count={shortCount} allowBackorder={allowBackorder} onChange={setAllowBackorder} />
+                  {overdueView?.tone === 'block' ? <AskAuthorization value={askAuth} onChange={setAskAuth} /> : null}
+                </View>
+              ) : undefined}
+              sendNote={local ? <Help>{t('SALES_OFFLINE.SAVE_HELP')}</Help> : sessionReady ? (
                 <View style={styles.sessionBox} testID="session-verified">
                   <Text style={styles.sessionText}>{t('SALES_ORDER.SEND.SESSION_READY')}</Text>
                   {sessionUntil ? <Text style={styles.sessionUntil}>{t('SALES_ORDER.SEND.SESSION_UNTIL', { time: sessionUntil })}</Text> : null}
@@ -670,7 +881,7 @@ export default function NewSalesOrder() {
               tenantId={tenantId}
               drawn={drawn}
               onDrawn={(d) => { setStepErr(null); setDrawn(d); setSigDirty(true); }}
-              savedFilePublicId={savedSignature}
+              savedFilePublicId={local ? null : savedSignature}
               dirty={sigDirty}
               required={requiresSignature}
             />
@@ -679,16 +890,18 @@ export default function NewSalesOrder() {
           {serverErr ? <ErrorText>{serverErr}</ErrorText> : null}
           <View style={styles.nav}>
             <Button kind="outline" flex={1} label={t('SALES_ORDER.BACK')} onPress={goBack} disabled={idx === 0 || busy} />
-            {last ? (
+            {last && local ? (
+              <Button flex={1.5} label={t('SALES_OFFLINE.SAVE_BUTTON')} onPress={() => void saveForLater()} busy={busy} testID="sales-save-local" />
+            ) : last ? (
               <Button flex={1.5} label={t('SALES_ORDER.SEND.BUTTON')} onPress={() => void startSubmit()} busy={busy} testID="sales-send" />
             ) : (
               <Button flex={1.5} label={t('SALES_ORDER.NEXT')} onPress={() => void goNext()} busy={busy} disabled={recalculating} testID="sales-next" />
             )}
           </View>
-          {last && sessionUntil ? (
+          {last && sessionUntil && !local ? (
             <Text style={styles.sessionFoot} testID="session-until-foot">{t('SALES_ORDER.SEND.SESSION_UNTIL', { time: sessionUntil })}</Text>
           ) : (
-            <Text style={styles.draftHelp}>{t('SALES_ORDER.DRAFT_HELP')}</Text>
+            <Text style={styles.draftHelp}>{t(local ? 'SALES_OFFLINE.DRAFT_HELP' : 'SALES_ORDER.DRAFT_HELP')}</Text>
           )}
         </View>
       </KeyboardAvoidingView>
@@ -753,5 +966,8 @@ const createStyles = (colors: Colors) => StyleSheet.create({
   doneTitle: { fontSize: 20, fontWeight: '700', color: colors.text, textAlign: 'center', marginTop: 10 },
   doneNumber: { fontSize: 28, fontWeight: '700', color: colors.primary, textAlign: 'center' },
   doneWith: { fontSize: 13, color: colors.muted, textAlign: 'center' },
+  doneBody: { fontSize: 15, color: colors.text, textAlign: 'center' },
+  blockedText: { fontSize: 15, color: colors.text },
+  localExtra: { gap: 10 },
   sumBox: { borderWidth: 1, borderColor: colors.gray, borderRadius: 12, padding: 12, backgroundColor: colors.backgroundSecondary },
 });

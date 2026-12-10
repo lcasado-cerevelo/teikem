@@ -1,13 +1,17 @@
 import { useCallback, useMemo } from 'react';
-import { ActivityIndicator, FlatList, Pressable, StyleSheet } from 'react-native';
+import { ActivityIndicator, FlatList, Pressable, StyleSheet, View } from 'react-native';
 import { Text } from '@components/Text';
-import { Link, type Href } from 'expo-router';
+import { Link, useRouter, type Href } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 import { useDriverWork } from '@hooks/queries';
 import { useAccess } from '@hooks/access';
 import AttentionCard from '@components/home/AttentionCard';
 import PulseCard from '@components/home/PulseCard';
 import TrackingBanner from '@components/TrackingBanner';
+import { UnsentBanner } from '@components/sales/OfflineNotices';
+import { useAuth } from '@hooks/AuthContext';
+import { useLocalOrders } from '@hooks/useSalesOffline';
+import { OFFLINE_PERMISSION, unsentCount } from '@utils/offlineSalesRules';
 import { useAppStore } from '@/stores';
 import { useStyles, useTheme } from '@hooks/ThemeContext';
 import type { Colors } from '@constants/theme';
@@ -34,6 +38,12 @@ export default function Home() {
   const styles = useStyles(createStyles);
   const { t } = useTranslation();
   const access = useAccess();
+  const router = useRouter();
+  // Lote 267: «Tienes N pedidos sin enviar» (pedidos tomados sin conexión que siguen en el teléfono, de todas las compañías)
+  const { user } = useAuth();
+  const sellsOffline = access.staff && access.can(OFFLINE_PERMISSION);
+  const localOrders = useLocalOrders(sellsOffline ? user?.userId : null);
+  const unsent = unsentCount(localOrders.orders);
   // Lote 213: el inicio del personal (atención y pulso) va arriba; lo del chofer (sus tarjetas) debajo si además es chofer. El usuario «solo chofer» ve solo lo suyo.
   const { data, isPending } = useDriverWork();
   const shipments = data?.shipments ?? [];
@@ -100,6 +110,7 @@ export default function Home() {
   const header = (
     <>
       <TrackingBanner />
+      {unsent > 0 ? <View style={styles.banner}><UnsentBanner count={unsent} onPress={() => router.push('/(auth)/SalesOrders')} /></View> : null}
       {access.staff && access.can('pulse.attention') ? <AttentionCard multi={access.companies.length > 1} /> : null}
       {access.staff && access.can('analytics.view') ? <PulseCard multi={access.companies.length > 1} /> : null}
     </>
@@ -167,6 +178,7 @@ const createStyles = (colors: Colors) => StyleSheet.create({
   },
   itemDisabled: { opacity: 0.4 },
   section: { marginHorizontal: 20, marginTop: 12, fontWeight: '700', color: colors.muted },
+  banner: { marginHorizontal: 20, marginTop: 12 },
   description: { fontSize: 16, color: colors.text },
   counter: { fontSize: 24, color: colors.text },
 });

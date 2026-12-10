@@ -8,13 +8,18 @@ import { useStyles } from '@hooks/ThemeContext';
 import type { Colors } from '@constants/theme';
 import { fileSource, type SalesOrder } from '@services/salesApi';
 import { AUTHORIZED_BY_MAX, money, orderSummary, type WizardState } from '@utils/salesOrderRules';
+import type { EstimatedTotals } from '@utils/offlineSalesRules';
 import { Button, Field, Help, SectionTitle, SumRow } from './ui';
 
 // Lote 226 — paso 4 del pedido en el teléfono: AUTORIZACIÓN. Nombre de quien autoriza el pedido en el negocio del cliente y su firma dibujada con el dedo
 // (obligatorias solo si el cliente las exige) y el resumen final. La firma es el MISMO lienzo que usa el chofer al entregar (react-native-signature-canvas) y,
 // como allí, va FUERA del ScrollView (`SignatureBlock`, en el pie): un ancestro desplazable le roba el trazo rápido.
 
-export function AuthorizationStep({ state, onChange, requiresSignature, saved, sendNote }: {
+export function AuthorizationStep({ state, onChange, requiresSignature, saved, sendNote, estimate, extra }: {
+  /** Lote 267: sin conexión, el total es el estimado (D14). */
+  estimate?: EstimatedTotals | null;
+  /** Lote 267: lo propio del pedido sin conexión (avisos de crédito, faltante, «Pedir autorización al sincronizar»). */
+  extra?: ReactNode;
   state: WizardState;
   onChange: (next: (s: WizardState) => WizardState) => void;
   requiresSignature: boolean;
@@ -40,8 +45,13 @@ export function AuthorizationStep({ state, onChange, requiresSignature, saved, s
       <View style={styles.sum}>
         <SumRow label={t('SALES_ORDER.AUTH.CLIENT')} value={saved?.clientName ?? state.clientLabel} />
         <SumRow label={t('SALES_ORDER.AUTH.LINES')} value={String(state.cart.length)} />
-        <SumRow label={t('SALES_ORDER.SUMMARY.TOTAL')} value={money(summary.total)} strong />
+        {estimate ? (
+          <SumRow label={t('SALES_OFFLINE.TOTAL_ESTIMATED')} value={money(estimate.total)} note={t('SALES_OFFLINE.SHIPPING_LATER')} strong />
+        ) : (
+          <SumRow label={t('SALES_ORDER.SUMMARY.TOTAL')} value={money(summary.total)} strong />
+        )}
       </View>
+      {extra ?? null}
       {sendNote ?? <Help>{t('SALES_ORDER.AUTH.SEND_HELP')}</Help>}
     </View>
   );

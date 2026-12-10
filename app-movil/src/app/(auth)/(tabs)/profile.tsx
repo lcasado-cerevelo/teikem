@@ -10,7 +10,8 @@ import { useAuth } from '@hooks/AuthContext';
 import { useIsOnline } from '@hooks/useIsOnline';
 import { SYNC_INTERVAL_OPTIONS_MINUTES } from '@hooks/useSyncSettings';
 import { useAppStore } from '@/stores';
-import { countByStatus, drainOutbox } from '@/offline';
+import { countByStatus, discardLocalOrders, drainOutbox, listLocalOrders } from '@/offline';
+import { unsentCount } from '@utils/offlineSalesRules';
 import { setLanguage, type AppLanguage } from '@/lang/i18n';
 import { useStyles, useTheme } from '@hooks/ThemeContext';
 import type { Colors } from '@constants/theme';
@@ -67,13 +68,26 @@ export default function ProfileScreen() {
       /* still offline — the count below catches it */
     }
     const pending = await countByStatus('pending');
-    if (pending > 0) {
+    // Lote 267: los pedidos tomados sin conexión que siguen en el teléfono. Cerrar sesión desde aquí los BORRA (solo si el vendedor lo confirma); un cierre
+    // automático (sesión vencida) los conserva para cuando la misma persona vuelva a entrar.
+    const unsent = user?.userId ? unsentCount(await listLocalOrders(user.userId)) : 0;
+    if (pending > 0 || unsent > 0) {
+      const body = [pending > 0 ? t('PROFILE.LOGOUT_PENDING_BODY', { count: pending }) : '', unsent > 0 ? t('SALES_OFFLINE.LOGOUT_UNSENT', { count: unsent }) : ''].filter(Boolean).join('\n\n');
       Alert.alert(
         t('PROFILE.LOGOUT_PENDING_TITLE'),
-        t('PROFILE.LOGOUT_PENDING_BODY', { count: pending }),
+        body,
         [
           { text: t('PROFILE.LOGOUT_CANCEL'), style: 'cancel' },
-          { text: t('PROFILE.LOGOUT_ANYWAY'), style: 'destructive', onPress: () => void logout() },
+          {
+            text: t('PROFILE.LOGOUT_ANYWAY'),
+            style: 'destructive',
+            onPress: () => {
+              void (async () => {
+                if (unsent > 0 && user?.userId) await discardLocalOrders(user.userId);
+                await logout();
+              })();
+            },
+          },
         ],
       );
       return;

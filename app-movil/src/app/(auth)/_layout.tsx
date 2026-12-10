@@ -7,10 +7,21 @@ import { usePushRegistration } from '@/push/usePushRegistration';
 import { useRouteTracking } from '@/tracking/useRouteTracking';
 import { useSalesFieldRoute } from '@/fieldroute/useSalesFieldRoute';
 import LockScreen from '@components/LockScreen';
+import { useAccess } from '@hooks/access';
+import { salesCatchUp, setSalesSession } from '@/offline/salesStore';
+import { OFFLINE_PERMISSION } from '@utils/offlineSalesRules';
 import Legal from './Legal';
 
 export default function AuthLayout() {
-  const { isLoggedIn, locked, legalRequired } = useAuth();
+  const { isLoggedIn, locked, legalRequired, user } = useAuth();
+  // Lote 267: las compañías donde la persona toma pedidos sin conexión (sales.create y sales.offline): la descarga automática es para ellas
+  const access = useAccess();
+  const offlineTenants = access.companiesWith('sales.create').filter((c) => (c.permissions ?? []).includes(OFFLINE_PERMISSION)).map((c) => c.tenantId).join(',');
+  const userId = user?.userId ?? null;
+  useEffect(() => {
+    setSalesSession(isLoggedIn && userId ? { userId, tenantIds: offlineTenants ? offlineTenants.split(',').map(Number) : [] } : null);
+    if (isLoggedIn && userId && offlineTenants) void salesCatchUp();
+  }, [isLoggedIn, userId, offlineTenants]);
   // Sincroniza las entregas del chofer apenas autentica (no-op si no hay sesión).
   useAuthSync();
 
