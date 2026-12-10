@@ -159,7 +159,10 @@ $env:TEIKEM_BUILD_STAMP = "$(Get-Date -Format 'yyyy-MM-dd HH:mm') $commit"
 
 # --- Compilar ---
 Set-Location $carpetaApp
-if (-not (Test-Path 'node_modules')) { Paso 'Instalando dependencias'; npm ci --legacy-peer-deps; if ($LASTEXITCODE -ne 0) { Fallar 'npm ci falló.' } }
+# Instala si no hay node_modules O si package-lock.json cambió después de la última instalación (p. ej. un git pull que agregó una dependencia nueva).
+$hayModulos = Test-Path 'node_modules'
+$lockMasNuevo = $hayModulos -and (Test-Path 'package-lock.json') -and ((Get-Item 'package-lock.json').LastWriteTime -gt (Get-Item 'node_modules').LastWriteTime)
+if (-not $hayModulos -or $lockMasNuevo) { Paso 'Instalando dependencias'; npm ci --legacy-peer-deps; if ($LASTEXITCODE -ne 0) { Fallar 'npm ci falló.' } }
 $env:APP_VARIANT = $variante
 $env:EXPO_PUBLIC_API_URL = $ApiUrl
 $env:TEIKEM_API_URL = $ApiUrl   # la app del cliente también la lee de extra.apiUrl
