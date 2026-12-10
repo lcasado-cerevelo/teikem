@@ -241,6 +241,27 @@ describe('cola de salida — despacho manual (2026-10-11)', () => {
     expect(outboxStatus(id)).toEqual({ status: 'rejected', error: 'Inventario insuficiente de A en A-01: disponible 1, solicitado 2.' })
   })
 
+  it('un 400 de validación guarda el motivo de verdad (errors), no solo «Datos inválidos.»: así Sincronización y el aviso del recibo dicen qué corregir', async () => {
+    const id = enqueue({ kind: 'receipt', body: {} })
+    postMock.mockImplementationOnce(() =>
+      problem(400, {
+        title: 'Datos inválidos.',
+        code: 'validation',
+        errors: { 'lines[0].lot': ['El producto 24-081028 se controla por lote: indique la fecha de vencimiento del lote.'] },
+      } as never),
+    )
+    const result = await runOutbox()
+    expect(result).toMatchObject({ rejected: 1, remaining: 0 })
+    expect(outboxStatus(id)).toEqual({ status: 'rejected', error: 'El producto 24-081028 se controla por lote: indique la fecha de vencimiento del lote.' })
+  })
+
+  it('un 409 de «la orden de compra ya tiene un recibo abierto» (sin errors) conserva el título del servidor', async () => {
+    const id = enqueue({ kind: 'receipt', body: {} })
+    postMock.mockImplementationOnce(() => problem(409, { title: 'La orden de compra ya tiene un recibo abierto; confírmelo o elimínelo antes de recibir de nuevo.', code: 'conflict' }))
+    await runOutbox()
+    expect(outboxStatus(id)).toEqual({ status: 'rejected', error: 'La orden de compra ya tiene un recibo abierto; confírmelo o elimínelo antes de recibir de nuevo.' })
+  })
+
   it('un 403 de módulo apagado (module_disabled) también es un rechazo; un 500 sigue pendiente', async () => {
     const a = enqueue({ kind: 'manualIssue', body: {} })
     const b = enqueue({ kind: 'manualIssue', body: {} })

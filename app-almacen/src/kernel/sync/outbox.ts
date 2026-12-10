@@ -5,7 +5,7 @@
 // a mitad de la respuesta. Recibir y Despacho tienen una ruta fija (no dependen de nada que solo se sepa en línea);
 // Conteo manda a un id de conteo que el servidor ya asignó en línea al escanear la posición, así que su ruta se arma
 // al encolar (`path` explícito) en vez de derivarse del tipo.
-import { api, ApiError, unwrap } from '../api/client'
+import { api, ApiError, apiErrorMessage, unwrap } from '../api/client'
 import { recordSkippedFromResult } from '../../features/count/countSkipped'
 import { getDb } from '../db/database'
 import { projectRow, type Delta } from '../warehouse/balanceProjection'
@@ -232,8 +232,10 @@ export async function runOutbox(): Promise<RunOutboxResult> {
         break
       }
       if (isRejection(err)) {
+        // 2026-12-10: el motivo de verdad (p. ej. «El producto X se controla por lote: indique la fecha de vencimiento del lote.») viaja en `errors`; el título de una validación
+        // es solo «Datos inválidos.» y así nadie sabía qué corregir. Sin `errors`, apiErrorMessage devuelve el título tal cual (los 409/422 de siempre).
         db.runSync("UPDATE outbox SET status = 'rejected', attempts = attempts + 1, last_error = ? WHERE id = ?", [
-          err.title,
+          apiErrorMessage(err),
           row.id,
         ])
         // el servidor no la aceptó: el efecto que se había puesto en los saldos locales se deshace

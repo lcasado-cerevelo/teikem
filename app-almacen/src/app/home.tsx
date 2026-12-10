@@ -24,7 +24,7 @@ import {
   useActiveWarehouse,
   type WarehouseOption,
 } from '../kernel/warehouse/activeWarehouse'
-import { runSync, useAutoSync, useIsSyncing, useLastSync, usePendingCount } from '../kernel/sync/engine'
+import { runSync, useAutoSync, useIsSyncing, useLastSync, usePendingCount, useRejectedCount } from '../kernel/sync/engine'
 import { RefreshNote } from '../kernel/ui/RefreshNote'
 import { buildLabel } from '../kernel/buildInfo'
 import { syncStatusKey } from '../kernel/sync/syncStatus'
@@ -47,6 +47,7 @@ export default function HomeScreen() {
   const { session, device } = useSession()
   const activeWarehouse = useActiveWarehouse()
   const pending = usePendingCount()
+  const rejected = useRejectedCount()
   const lastSync = useLastSync()
   const syncing = useIsSyncing()
   useAutoSync()
@@ -229,6 +230,11 @@ export default function HomeScreen() {
       <View style={styles.syncBar}>
         <Pressable accessibilityRole="button" onPress={() => router.push('/sync')}>
           <Text style={[styles.syncText, lastSync?.error && styles.syncError]}>{syncLabel}</Text>
+          {rejected > 0 ? (
+            <Text style={[styles.syncText, styles.syncError]} testID="home-rejected">
+              {t('home.syncRejected', { count: rejected })}
+            </Text>
+          ) : null}
         </Pressable>
         {/* Señal débil: mientras el aparato se pone al día con el servidor se ve (y se apaga solo al terminar) */}
         <RefreshNote state={syncing ? 'syncing' : 'idle'} />

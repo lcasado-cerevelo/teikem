@@ -112,6 +112,7 @@
     "syncStatusOk": "All sent",
     "syncStatusError": "Could not sync. Tap \"Sync now\".",
     "syncStatusErrorPending": "{count} pending · could not sync",
+    "syncRejected": "Operations with errors: {count}. The server did not accept them; tap here to see why.",
     "syncNow": "Sync now",
     "signOut": "Sign out",
     "lock": "Lock",
@@ -311,6 +312,8 @@
     "changed": "You are now working in {name}."
   },
   "receive": {
+    "rejectedTitle": "The server did not accept the receipt",
+    "rejectedBody": "{error}\n\nWhat you captured is in Sync under “With error”: discard it and receive again fixing what is said above.",
     "dateLabel": "Receipt date",
     "dateToday": "Today",
     "dateYesterday": "Yesterday",

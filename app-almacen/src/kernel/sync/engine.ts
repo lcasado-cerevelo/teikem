@@ -7,7 +7,7 @@ import { useEffect, useRef, useSyncExternalStore } from 'react'
 import { sendHeartbeat } from '../auth/deviceAuth'
 import { refreshTenantFormat } from '../format/tenantFormatApi'
 import { downloadForReceiving, type DownloadResult } from './download'
-import { countPending, outboxStatus, runOutbox, subscribeOutbox, type RunOutboxResult } from './outbox'
+import { countPending, countRejected, outboxStatus, runOutbox, subscribeOutbox, type RunOutboxResult } from './outbox'
 
 export interface SyncSummary {
   outbox: RunOutboxResult
@@ -121,6 +121,11 @@ export function useAutoSync(): void {
 /** Pendientes de enviar en este momento (cuenta viva: cambia al encolar, reintentar, descartar o al vaciarse). */
 export function usePendingCount(): number {
   return useSyncExternalStore(subscribeOutbox, countPending, countPending)
+}
+
+/** Operaciones que el servidor rechazó y siguen en la cola «Con error» (cuenta viva): Inicio las avisa para que un recibo o un despacho rechazado no pase en silencio. */
+export function useRejectedCount(): number {
+  return useSyncExternalStore(subscribeOutbox, countRejected, countRejected)
 }
 
 /** Indicador vivo: true mientras el aparato se sincroniza con el servidor (cola de salida y bajada). */

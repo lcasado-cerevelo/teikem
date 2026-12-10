@@ -112,6 +112,7 @@
     "syncStatusOk": "Todo enviado",
     "syncStatusError": "No se pudo sincronizar. Toca \"Sincronizar ahora\".",
     "syncStatusErrorPending": "{count} pendientes · no se pudo sincronizar",
+    "syncRejected": "Operaciones con error: {count}. El servidor no las aceptó; toca aquí para ver el motivo.",
     "syncNow": "Sincronizar ahora",
     "signOut": "Cerrar sesión",
     "lock": "Bloquear",
@@ -311,6 +312,8 @@
     "changed": "Ahora trabajas en {name}."
   },
   "receive": {
+    "rejectedTitle": "El servidor no aceptó el recibo",
+    "rejectedBody": "{error}\n\nLo capturado quedó en Sincronización, en «Con error»: descártalo y vuelve a recibir corrigiendo lo que dice arriba.",
     "dateLabel": "Fecha de recepción",
     "dateToday": "Hoy",
     "dateYesterday": "Ayer",

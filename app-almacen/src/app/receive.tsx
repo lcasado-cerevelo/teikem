@@ -9,7 +9,7 @@ import { useSession } from '../kernel/auth/useSession'
 import { getCachedWarehouseOptions, useActiveWarehouse } from '../kernel/warehouse/activeWarehouse'
 import { useT } from '../kernel/i18n/useT'
 import { enqueue } from '../kernel/sync/outbox'
-import { runSync } from '../kernel/sync/engine'
+import { flushNow } from '../kernel/sync/engine'
 import { refreshAssignments } from '../kernel/sync/download'
 import { BigButton } from '../kernel/ui/BigButton'
 import { LineList } from '../kernel/ui/LineList'
@@ -101,6 +101,8 @@ export default function ReceiveScreen() {
   // Lote 172: «Mis tareas» abre el aviso asignado con ?doc=LLE-##### (una sola vez; se retoma como si se hubiera escaneado)
   const { doc: docParam } = useLocalSearchParams<{ doc?: string }>()
   const docOpened = useRef(false)
+  // 2026-12-10: un solo envío a la vez al confirmar (la espera de la respuesta del servidor no deja tocar Confirmar dos veces)
+  const sending = useRef(false)
   const { device, session } = useSession()
   const userId = session?.userId ?? null
   const activeWarehouse = useActiveWarehouse()
@@ -476,36 +478,54 @@ export default function ReceiveScreen() {
     ])
   }
 
+  /**
+   * 2026-12-10: tras encolar el recibo se espera (hasta 3 s) lo que contesta el servidor: si lo RECHAZA (p. ej. «El producto X se controla por lote: indique la fecha de vencimiento del
+   * lote.», o «La orden de compra ya tiene un recibo abierto…») se avisa aquí con su motivo, en vez de volver a Inicio como si hubiera salido bien. Sin señal, queda pendiente y se manda solo.
+   */
+  async function sendAndLeave(ids: number[]) {
+    const errors: string[] = []
+    for (const id of ids) {
+      const result = await flushNow(id)
+      if (result.status === 'rejected') errors.push(result.error || t('errors.generic'))
+    }
+    refresh()
+    router.replace('/home')
+    if (errors.length > 0) Alert.alert(t('receive.rejectedTitle'), t('receive.rejectedBody', { error: [...new Set(errors)].join('\n') }))
+  }
+
   function confirmReceipt() {
-    if (!openReceipt || openReceipt.lines.length === 0) return
+    if (!openReceipt || openReceipt.lines.length === 0 || sending.current) return
+    sending.current = true
     // Lote 199: con varios documentos marcados, lo capturado se reparte entre ellos en el orden en que se marcaron y sale un recibo por documento (con la llave de la carga si son 2 o más)
     const slices = batch.length > 1 ? allocateLines(openReceipt.lines, batch, batch.map((d) => getDocExpected(d))) : []
+    const ids: number[] = []
     if (slices.length > 0) {
       const key = slices.length > 1 ? openReceipt.groupKey : null
-      for (const sl of slices) enqueue({ kind: 'receipt', body: buildReceiptBody(openReceipt.warehousePublicId, sl.doc, sl.lines, openReceipt.receivingMode, key, dateStamp()) })
+      for (const sl of slices) ids.push(enqueue({ kind: 'receipt', body: buildReceiptBody(openReceipt.warehousePublicId, sl.doc, sl.lines, openReceipt.receivingMode, key, dateStamp()) }))
     } else {
-      enqueue({ kind: 'receipt', body: buildReceiptBody(openReceipt.warehousePublicId, openReceipt.doc, openReceipt.lines, openReceipt.receivingMode, openReceipt.groupKey, dateStamp()) })
+      ids.push(enqueue({ kind: 'receipt', body: buildReceiptBody(openReceipt.warehousePublicId, openReceipt.doc, openReceipt.lines, openReceipt.receivingMode, openReceipt.groupKey, dateStamp()) }))
     }
     setQueue([])
     if (getTruck()) endTruck()
     discardLocalReceipt()
-    void runSync()
-    refresh()
-    router.replace('/home')
+    void sendAndLeave(ids).finally(() => {
+      sending.current = false
+    })
   }
 
   // Lote 175: «Recibir una parte» — confirma una tanda de lo capturado (entra al staging y ya se puede acomodar) y deja el recibo abierto en el servidor.
   function receivePart() {
-    if (!openReceipt || !openReceipt.doc || openReceipt.lines.length === 0 || partBlock(openReceipt.doc, openReceipt.lines, openReceipt.receivingMode) !== null) return
+    if (!openReceipt || !openReceipt.doc || openReceipt.lines.length === 0 || partBlock(openReceipt.doc, openReceipt.lines, openReceipt.receivingMode) !== null || sending.current) return
+    sending.current = true
     const slices = batch.length > 1 ? allocateLines(openReceipt.lines, batch, batch.map((d) => getDocExpected(d))) : [{ doc: openReceipt.doc, lines: openReceipt.lines }]
     const key = slices.length > 1 ? openReceipt.groupKey : batch.length > 1 ? null : openReceipt.groupKey
-    for (const sl of slices) enqueue({ kind: 'receiptPart', body: buildReceiptPartBody(openReceipt.warehousePublicId, sl.doc, sl.lines, newClientKey(), key, dateStamp()) })
+    const ids = slices.map((sl) => enqueue({ kind: 'receiptPart', body: buildReceiptPartBody(openReceipt.warehousePublicId, sl.doc, sl.lines, newClientKey(), key, dateStamp()) }))
     setQueue([])
     if (getTruck()) endTruck()
     discardLocalReceipt()
-    void runSync()
-    refresh()
-    router.replace('/home')
+    void sendAndLeave(ids).finally(() => {
+      sending.current = false
+    })
   }
 
   // Paso 1: sin recibo abierto todavía. Nada que perder aquí, así que "Volver" sale directo a Inicio (a diferencia
