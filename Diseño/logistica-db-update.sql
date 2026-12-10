@@ -10205,3 +10205,39 @@ BEGIN
     INSERT INTO dbo.AppliedMigration (Code) VALUES ('L271_SELLERS_CREATE_OFFLINE');
 END
 GO
+
+/* ----------------------------------------------------------------------------
+   2026-12-10 (Lote 272) — Vistas de sistema del Kárdex por la FECHA EFECTIVA (pedido de Luis: «actualizar los reportes»; docs/lote272-decisiones.md).
+   - Desde el Lote 269 la fuente INVENTORY_TRANSACTION filtra y cuenta por EffectiveAtUtc («Fecha y hora»: la del documento cuando se fechó antes de su captura;
+     si no, CreatedAtUtc), pero las vistas de sistema 'Kárdex de movimientos' y 'Ajustes de inventario' seguían mostrando y ordenando por CreatedAtUtc
+     («Registrado el»). Aquí pasan a EffectiveAtUtc como primera columna y orden (descendente; a igual fecha efectiva, lo registrado más tarde primero) y
+     CreatedAtUtc queda como columna secundaria, al final (después de Usuario).
+   - Solo UPDATE de ColumnsJson y SortJson de las vistas DE SISTEMA (IsSystem = 1, fuente INVENTORY_TRANSACTION, nombre exacto) que conserven EXACTAMENTE la
+     definición original (las que sembró SystemAnalyticsSeeder): nada que una compañía haya creado o copiado se toca. Nombre, descripción, filtro y agrupación
+     no cambian. Indicadores y gráficos de movimientos ya van por la fecha efectiva (DateField de la fuente); 'Recepciones con diferencia' ya ordena por
+     ReceivedAtUtc, que desde el Lote 269 es la fecha efectiva del recibo: no se tocan.
+   - UNA sola vez (marca L272_REPORT_EFFECTIVE_DATE). Sin estructura ni permisos nuevos. Idempotente.
+   ---------------------------------------------------------------------------- */
+IF NOT EXISTS (SELECT 1 FROM dbo.AppliedMigration WHERE Code = 'L272_REPORT_EFFECTIVE_DATE')
+BEGIN
+    DECLARE @L272Txn INT = (SELECT LookupCodeId FROM dbo.LookupCode WHERE Entity = 'EntityType' AND InternalCode = 'INVENTORY_TRANSACTION');
+    DECLARE @L272OldSort NVARCHAR(200) = N'[{"field":"CreatedAtUtc","dir":"desc"}]';
+    DECLARE @L272NewSort NVARCHAR(200) = N'[{"field":"EffectiveAtUtc","dir":"desc"},{"field":"CreatedAtUtc","dir":"desc"}]';
+
+    UPDATE dbo.ReportDefinition
+    SET ColumnsJson = N'["EffectiveAtUtc","TxnType","Sku","ProductName","Quantity","Position","LotNumber","SerialNumber","RefLabel","Reason","UserName","CreatedAtUtc"]',
+        SortJson = @L272NewSort, UpdatedAtUtc = SYSUTCDATETIME()
+    WHERE IsSystem = 1 AND BaseEntityTypeLookupId = @L272Txn AND Name = N'Kárdex de movimientos'
+      AND ColumnsJson = N'["CreatedAtUtc","TxnType","Sku","ProductName","Quantity","Position","LotNumber","SerialNumber","RefLabel","Reason","UserName"]'
+      AND SortJson = @L272OldSort;
+
+    UPDATE dbo.ReportDefinition
+    SET ColumnsJson = N'["EffectiveAtUtc","Sku","ProductName","Quantity","Position","LotNumber","Reason","RefLabel","UserName","CreatedAtUtc"]',
+        SortJson = @L272NewSort, UpdatedAtUtc = SYSUTCDATETIME()
+    WHERE IsSystem = 1 AND BaseEntityTypeLookupId = @L272Txn AND Name = N'Ajustes de inventario'
+      AND ColumnsJson = N'["CreatedAtUtc","Sku","ProductName","Quantity","Position","LotNumber","Reason","RefLabel","UserName"]'
+      AND SortJson = @L272OldSort;
+
+    INSERT INTO dbo.AppliedMigration (Code) VALUES ('L272_REPORT_EFFECTIVE_DATE');
+END
+GO

@@ -149,6 +149,17 @@ public sealed class SystemAnalyticsSeeder(TeikemDbContext db, ITenantContext ten
     public const string MovementsByTypeReportNameV1 = "Movimientos por tipo";
     public const string MovementsByTypeGroupV1 = "{\"by\":[\"TxnType\"],\"aggregates\":[{\"fn\":\"COUNT\"},{\"fn\":\"SUM\",\"field\":\"Quantity\"}],\"totals\":true}";
 
+    /// <summary>Lote 272 — 'Kárdex de movimientos' y 'Ajustes de inventario' por la FECHA EFECTIVA del movimiento (EffectiveAtUtc, «Fecha y hora»,
+    /// el DateField de INVENTORY_TRANSACTION desde el Lote 269): primera columna y orden; CreatedAtUtc («Registrado el») queda como columna
+    /// secundaria al final. La sección L272_REPORT_EFFECTIVE_DATE de logistica-db-update.sql deja igual a las compañías ya sembradas
+    /// (Lote272ReportEffectiveDateSqlTests compara las dos).</summary>
+    public static readonly string[] KardexColumns =
+        { "EffectiveAtUtc", "TxnType", "Sku", "ProductName", "Quantity", "Position", "LotNumber", "SerialNumber", "RefLabel", "Reason", "UserName", "CreatedAtUtc" };
+    public static readonly string[] AdjustmentsColumns =
+        { "EffectiveAtUtc", "Sku", "ProductName", "Quantity", "Position", "LotNumber", "Reason", "RefLabel", "UserName", "CreatedAtUtc" };
+    /// <summary>Lote 272 — fecha efectiva descendente; a igual fecha efectiva (p. ej. los recibos fechados a las 23:59:59 de un día), lo registrado más tarde primero.</summary>
+    public const string EffectiveDateSort = "[{\"field\":\"EffectiveAtUtc\",\"dir\":\"desc\"},{\"field\":\"CreatedAtUtc\",\"dir\":\"desc\"}]";
+
     public async Task SeedForTenantAsync(int tenantId, CancellationToken ct)
     {
         var tc = (TenantContext)tenant;
@@ -229,11 +240,11 @@ public sealed class SystemAnalyticsSeeder(TeikemDbContext db, ITenantContext ten
         await Report(EntityTypes.Product, "Productos por cliente dueño", "Productos activos por dueño del inventario (propio o cliente 3PL)", "Active products by inventory owner (own or 3PL client)",
             new[] { "OwnerName", "Sku", "Name", "QtyOnHand", "QtyAvailable" }, ActiveProductsFilter, null, "[{\"field\":\"OwnerName\",\"dir\":\"asc\"}]");
         await Report(EntityTypes.InventoryTransaction, "Kárdex de movimientos", "Movimientos del ledger con cantidad con signo, origen y usuario", "Ledger movements with signed quantity, source and user",
-            new[] { "CreatedAtUtc", "TxnType", "Sku", "ProductName", "Quantity", "Position", "LotNumber", "SerialNumber", "RefLabel", "Reason", "UserName" }, null, null, "[{\"field\":\"CreatedAtUtc\",\"dir\":\"desc\"}]");
+            KardexColumns, null, null, EffectiveDateSort);
         await Report(EntityTypes.InventoryTransaction, MovementsByTypeReportName, MovementsByTypeDescriptionEs, MovementsByTypeDescriptionEn,
             Array.Empty<string>(), null, MovementsByTypeGroup, null);
         await Report(EntityTypes.InventoryTransaction, "Ajustes de inventario", "Ajustes manuales y de sistema con motivo y usuario", "Manual and system adjustments with reason and user",
-            new[] { "CreatedAtUtc", "Sku", "ProductName", "Quantity", "Position", "LotNumber", "Reason", "RefLabel", "UserName" }, AdjustmentsFilter, null, "[{\"field\":\"CreatedAtUtc\",\"dir\":\"desc\"}]");
+            AdjustmentsColumns, AdjustmentsFilter, null, EffectiveDateSort);
         await Report(EntityTypes.StockBalance, "Próximos a vencer", "Existencias de lotes vencidos o que vencen en 30 días", "Stock of lots expired or expiring within 30 days",
             new[] { "ExpiryDate", "DaysToExpiry", "Sku", "ProductName", "LotNumber", "WarehouseCode", "BinCode", "QtyOnHand" }, ExpiringSoonFilter, null, "[{\"field\":\"ExpiryDate\",\"dir\":\"asc\"}]");
         await Report(EntityTypes.Receipt, "Recepciones con diferencia", "Recibos con diferencia entre lo esperado y lo recibido", "Receipts with a difference between expected and received",
