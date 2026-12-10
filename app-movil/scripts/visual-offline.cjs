@@ -1,7 +1,7 @@
 // Verificación VISUAL del Lote 267 en la app móvil exportada a web (pedido de venta SIN CONEXIÓN: descarga y pedido local): la descarga con su avance en «Mis
 // pedidos», el asistente sin señal con la cartera descargada (precio del cliente, vencido, crédito estimado, existencias, «Total estimado» y «El envío se calcula al
 // enviar»), «Guardar para enviar» con la huella simulada, el pedido «Pendiente de enviar» en «Mis pedidos» y el aviso «Tienes N pedidos sin enviar» en Inicio;
-// el aviso de las 12 h y el bloqueo de las 72 h; sin datos descargados. Con Playwright y un API SIMULADO (api() de este archivo): no toca ningún servidor real ni
+// el aviso de las 12 h y el bloqueo de las 72 h; sin datos descargados. (Lote 268: el pedido se retoma desde «Pendientes de enviar» → «Corregir el pedido».) Con Playwright y un API SIMULADO (api() de este archivo): no toca ningún servidor real ni
 // manda correo. «Sin señal» = el contexto del navegador sin red (navigator.onLine = false, NetInfo lo ve) y el API simulado corta toda llamada.
 // La web guarda lo descargado en memoria y localStorage (db.web.ts); el teléfono usa SQLite (no se prueba aquí).
 // Uso: EXPO_PUBLIC_BASE_URL=http://localhost:8097/api/ EXPO_PUBLIC_VISUAL_BIOMETRIC=1 npm run export:visual && VISUAL_LANG=es VISUAL_THEME=light npm run visual:offline
@@ -295,9 +295,12 @@ async function main() {
       localStorage.setItem('teikem.sales.orders', JSON.stringify(list))
     }, sig)
     await pg.getByRole('button', { name: T('Mis pedidos', 'My orders'), exact: true }).last().click()
-    await visible(pg.getByTestId('local-row-0')).waitFor({ timeout: 8000 })
+    // Lote 268: «Pedidos» ya no lista los pedidos del teléfono: tiene el acceso a «Pendientes de enviar», donde se abre el pedido para corregirlo
+    await visible(pg.getByTestId('pending-link')).waitFor({ timeout: 8000 })
     await shot('mis-pedidos')
-    await visible(pg.getByTestId('local-row-0')).click()
+    await visible(pg.getByTestId('pending-link')).click()
+    await visible(pg.locator('[data-testid^="pending-row-"]')).click({ timeout: 8000 })
+    await visible(pg.getByTestId('action-EDIT-ANY')).click({ timeout: 8000 })
     await visible(pg.getByTestId('local-state')).waitFor({ timeout: 8000 })
     // el paso 4 entero (alto de pantalla mayor para que se vean juntos los avisos, la firma y el botón)
     await pg.setViewportSize({ width: 360, height: 1480 })

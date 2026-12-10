@@ -9,6 +9,7 @@ import { useSalesFieldRoute } from '@/fieldroute/useSalesFieldRoute';
 import LockScreen from '@components/LockScreen';
 import { useAccess } from '@hooks/access';
 import { salesCatchUp, setSalesSession } from '@/offline/salesStore';
+import { salesSyncAuto } from '@/offline/salesSync';
 import { OFFLINE_PERMISSION } from '@utils/offlineSalesRules';
 import Legal from './Legal';
 
@@ -20,7 +21,8 @@ export default function AuthLayout() {
   const userId = user?.userId ?? null;
   useEffect(() => {
     setSalesSession(isLoggedIn && userId ? { userId, tenantIds: offlineTenants ? offlineTenants.split(',').map(Number) : [] } : null);
-    if (isLoggedIn && userId && offlineTenants) void salesCatchUp();
+    // Lote 268: al entrar (o al cambiar las compañías) se suben los pedidos pendientes y después se descarga lo que toque
+    if (isLoggedIn && userId && offlineTenants) void salesSyncAuto().finally(() => void salesCatchUp());
   }, [isLoggedIn, userId, offlineTenants]);
   // Sincroniza las entregas del chofer apenas autentica (no-op si no hay sesión).
   useAuthSync();
@@ -65,6 +67,7 @@ export default function AuthLayout() {
       <Stack.Screen name="Stock/index" />
       <Stack.Screen name="SalesOrders/index" />
       <Stack.Screen name="NewSalesOrder/index" />
+      <Stack.Screen name="SalesPending/index" />
       <Stack.Screen name="FieldRoute/index" />
       <Stack.Screen name="AcceptManifest/index" />
       <Stack.Screen name="ShipmentDetails/index" options={{ presentation: 'modal' }} />

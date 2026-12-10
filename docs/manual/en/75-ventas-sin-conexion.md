@@ -2,7 +2,7 @@
 
 <!-- kemi:staff -->
 
-Batch 266 (2026-12-09). First part of the **offline sales order** (Batches 266 to 268, design in `docs/lote266-267-268-diseno.md`). This chapter covers the **server**: what the seller's app downloads to take orders without signal and how the server receives those orders when the signal comes back. The **seller's app** with the download and the order taken offline (Batch 267) is in [section 10](#10-the-sellers-app-download-and-offline-order-batch-267); “Pending to send”, “Sync” and resolving reasons arrive with Batch 268.
+Batch 266 (2026-12-09). First part of the **offline sales order** (Batches 266 to 268, design in `docs/lote266-267-268-diseno.md`). This chapter covers the **server**: what the seller's app downloads to take orders without signal and how the server receives those orders when the signal comes back. The **seller's app** with the download and the order taken offline (Batch 267) is in [section 10](#10-the-sellers-app-download-and-offline-order-batch-267); “Pending to send”, “Sync” and resolving reasons (Batch 268) are in [section 11](#11-pending-to-send-sync-and-resolution-batch-268).
 
 1. The server **is still the only one that decides**: prices, inventory, credit, overdue, payment method and signature. The phone downloads **results already calculated** (each client's price included) and never recalculates rules.
 2. Each phone order carries its **key** (a UUID created on the phone) and its **revision** (it goes up with every edit). Repeating the upload **never duplicates** the order.
@@ -248,18 +248,18 @@ Each order has its **key** (a UUID created on the phone) and its **revision**: i
 |---|---|---|
 | Draft on the phone | Halfway: a step was saved but “Save to send” was not tapped | The wizard |
 | Pending to send | Complete and confirmed; waiting to be sent | “Save to send” or correcting one with reasons |
-| Sending · Sent · Awaiting authorization · Needs confirmation · Needs attention | What happened when it was sent | Syncing (Batch 268) |
-| Discarded | The seller discarded it | Batch 268 |
+| Sending · Sent · Awaiting authorization · Needs confirmation · Needs attention | What happened when it was sent (section 11.5) | Syncing (Batch 268) |
+| Discarded | The seller discarded it (section 11.7) | “Pending to send” (Batch 268) |
 
 “Draft on the phone”, “Pending to send”, “Sending”, “Needs confirmation” and “Needs attention” count as **unsent**.
 
 ### 10.7 “Orders”, Home and logging out
 
-- **“Orders”** shows at the top the download status, the **“You have N unsent orders”** notice and the **“Saved on the phone”** list (client, state, date, lines and estimated total). Tapping one opens it to correct it: a draft where it was left; a pending one in Authorization.
-- **Home** shows the same notice; tapping it opens “Orders”.
+- **“Orders”** shows at the top the download status, the **“You have N unsent orders”** notice and the **“Pending to send (N unsent)”** entry (Batch 268: it replaced Batch 267's minimal “Saved on the phone” list). There each order is shown with its state and it is fixed, sent or discarded (section 11).
+- **Home** shows the same notice; tapping it opens “Pending to send” (Batch 268).
 - **Logging out from Profile** with unsent orders warns: “You have N unsent order(s). If you log out they will be lost.”. “Log out anyway” **deletes those orders** from the phone. An automatic logout (the session expired or the server closed it) does **not** delete them: they stay saved for when the same person logs in again on that phone (another person does not see them).
 
-![“Orders” with the notice and the order saved on the phone](frontend/img/l267-app-mis-pedidos-en-light.png)
+![“Orders” with the notice and the entry to “Pending to send”](frontend/img/l268-app-mis-pedidos-en-light.png)
 
 ![Resuming the order: it opens in Authorization as “Pending to send”](frontend/img/l267-app-retomar-en-light.png)
 
@@ -292,6 +292,195 @@ Each order has its **key** (a UUID created on the phone) and its **revision**: i
 - **I started an order with a signal and it dropped**: a draft already on the server stays online and needs a signal to move forward. Phone orders are the ones started without a signal or with the switch.
 - **I logged out by mistake**: if it was from Profile and you accepted “Log out anyway”, the unsent orders were deleted. If the session expired by itself, they are still on the phone when you log in again.
 
-### 10.10 What arrives with Batch 268
+### 10.10 What arrived with Batch 268
 
-“Pending to send” with each order's state, automatic upload in CHECK mode when the signal comes back, “Sync” with a single confirmation (Batch 261) to send several orders, the sheets to resolve each reason in section 6 and discarding an order.
+“Pending to send” with each order's state, automatic upload in CHECK mode when the signal comes back, “Sync” with a single confirmation (Batch 261) to send several orders, the sheets to resolve each reason in section 6 and discarding an order: all in [section 11](#11-pending-to-send-sync-and-resolution-batch-268).
+
+## 11. Pending to send, sync and resolution (Batch 268)
+
+Batch 268 (2026-12-10). Third part of the offline sales order: the orders saved on the phone **are uploaded to the server**, the seller sees **what happened with each one** and **fixes** what failed without calling the office. Everything is in the seller's app (`app-movil`); the server is Batch 266's (sections 4 to 9), unchanged.
+
+1. **By itself, asking nothing**: with signal the app uploads the orders in **CHECK** mode. They become a **draft** on the server (no inventory reserved, no email) and the server says whether they have a problem: the order becomes “Needs confirmation” or “Needs attention”.
+2. **With a single confirmation**: “Sync” asks for **one** confirmation (the session, the fingerprint or the password of Batch 261) for **all the company's ready orders** and **requests** them (SUBMIT mode): they reserve and the order email is sent **only once**.
+3. **Fix**: each order with a problem says **what failed** (title, the server's exact message and a suggestion) and **what can be done** (buttons). Fixing raises the revision and the order is checked again by itself.
+
+### 11.1 Who can
+
+| What | Permission | Module |
+|---|---|---|
+| See “Pending to send”, sync, fix and discard your own orders taken offline | `sales.create` **and** `sales.offline` | `SALES_ORDERS` |
+| “Authorize the credit when sending” | also `orders.credit_override` | `SALES_ORDERS` |
+| “Authorize the overdue when sending” | also `orders.overdue_override` | `SALES_ORDERS` |
+| See the sent order (“See the order”) | also `sales.view` and signal | `SALES_ORDERS` |
+
+Without the permission to authorize, the button does not appear (the server requires it too). Each person only sees **their own** phone orders, per company (with several companies, the chips at the top switch between them).
+
+### 11.2 The “Pending to send” screen
+
+It opens from **“Orders” → “Pending to send (N unsent)”**, by tapping the **“You have N unsent orders”** notice (Home and “Orders”) or with **“See pending to send”** after saving an order.
+
+At the top, the sync box: **“Online” / “Offline”**, what happens with the orders, **“Ready to send: N · $X (estimated)”**, the **last sync** (time and how many were sent, await authorization, need confirmation, need attention, were discarded or could not be sent), the progress while it runs (“Syncing… 3 of 5”) and the **“Sync”** button (off without signal).
+
+Below, the orders by section (empty ones are hidden):
+
+| Section | What it has | Order |
+|---|---|---|
+| Need attention | The server could not request them: red border, the reason and “See what happened and fix it ›” | As they were taken |
+| To confirm | Already on the server as a **draft** without problems: “Sync” is missing to request them | As they were taken |
+| Pending to send | Saved on the phone, not yet on the server | As they were taken |
+| Sending | Being sent right now | As they were taken |
+| Drafts on the phone | Halfway (“Save to send” was not tapped): they do not leave the phone | As they were taken |
+| Awaiting authorization | Client with overdue and “Request authorization”: requested by themselves once authorized | As they were taken |
+| Sent (last 7 days) | Requested, with their **OV-#####** | Most recent first |
+| Discarded (last 7 days) | Discarded by the seller | Most recent first |
+
+Each card shows the client, the state, when it was taken, the lines and the total (estimated or, if the server already calculated it, the real one), the draft number on the server if it has one, the **first reason** with the server's message (and “and N more reason(s)”) and, if the last attempt did not arrive, “It did not reach the server (no signal): it will retry by itself.”. Tapping it opens its **sheet** (section 11.6). Sent and discarded orders are deleted from the phone after **7 days** (the order is still in “My orders”).
+
+![“Orders” with the notice and the entry to “Pending to send”](frontend/img/l268-app-mis-pedidos-en-light.png)
+
+![“Pending to send” without signal: the orders wait on the phone](frontend/img/l268-app-pendientes-sin-senal-en-light.png)
+
+![When the signal comes back: two need attention (shortage and price) and two need confirmation](frontend/img/l268-app-pendientes-revisados-en-light.png)
+
+![Home with the notice: “Some orders need attention”](frontend/img/l268-app-inicio-atencion-en-light.png)
+
+### 11.3 Automatic sync (CHECK mode)
+
+- **When**: on opening the app (and on signing in), when the **signal comes back**, when the app comes **to the foreground**, every **15 minutes** with the app open, on “Save to send” with signal and after fixing an order with signal. **There is no sync with the app closed** (no background task).
+- **What it uploads**: “Pending to send” orders and “Needs confirmation” orders that were fixed (new revision); pending discards; and it asks about the ones “Awaiting authorization” (every 15 minutes). Those that “Need attention” wait for the seller to fix them; drafts on the phone do not leave.
+- **How**: **CHECK** mode, without confirmation: the server creates or updates the **draft** (with the order's key and revision), checks shortage, credit, overdue, price, signature and payment method **without reserving, requesting or sending email**, and returns the reasons.
+- **Exception**: if the company confirms sending in **WINDOW** mode and the session is verified (Batch 261), the automatic sync **requests** (SUBMIT with `SESSION`) without asking anything. If the server no longer accepts the session, it uploads in CHECK as usual.
+- **If it does not arrive** (no signal, the server does not respond): it retries **twice** right away and then waits longer each time (30 s, 1, 2, 5, 15 and 30 minutes) before the next automatic attempt. “Sync” by hand does not wait. The order stays as it was and the card says it will retry.
+- It goes in **batches of 1 to 20** orders (the server's limit), in the order they were taken. The phone does **not** send `Idempotency-Key`: idempotency is the server's by **key + revision**, so an interrupted upload is repeated as is **without duplicating** the order.
+
+### 11.4 “Sync”: a single confirmation for all ready orders (SUBMIT mode)
+
+1. Without signal: “No signal: the orders will be sent when the signal comes back.”.
+2. Without ready orders (“Pending to send” or “Needs confirmation”): it only checks (CHECK) discards, authorizations and orders to check.
+3. With ready orders, the app asks the server how to confirm (`GET /api/v1/sales-orders/submit-auth`, Batch 261) and asks **only once**:
+   - WINDOW mode with the session verified → nothing (`SESSION`);
+   - the phone's **fingerprint or face**, with the text **“Send N order(s) · $X”** (if not confirmed, the password);
+   - the **password** (and the MFA code if the account asks for it; from the trusted network, without the code), in a sheet that says **“You are about to send N order(s) · $X (estimated). You confirm once for all of them.”**.
+4. It sends that company's ready orders in **SUBMIT** mode with that confirmation (20 at a time if there are more; the same confirmation for all batches of that sync). **The password only lives in memory while the upload lasts: it is never saved on the phone.**
+5. Wrong password: the sheet stays open with the server's message (“Incorrect password.”, 400; the attempt counts toward the account lockout) and **nothing is sent**. Expired verification (403 `aal2_required`) or the company changed mode: it asks for the password (“the verification expired”).
+
+![The password sheet with the upload summary](frontend/img/l268-app-confirmar-contrasena-en-light.png)
+
+![Wrong password: the server's message and nothing was sent](frontend/img/l268-app-contrasena-mal-en-light.png)
+
+![After “Sync”: three sent and one awaiting authorization](frontend/img/l268-app-sincronizado-en-light.png)
+
+![The details of a sent order with “See the order”](frontend/img/l268-app-enviado-detalle-en-light.png)
+
+### 11.5 What happens with each order when syncing
+
+| What the server answers (`outcome`) | State on the phone | What the seller sees |
+|---|---|---|
+| `ACCEPTED` | Sent | “Sent · OV-#####”, the real total; “See the order” |
+| `AWAITING_AUTHORIZATION` | Awaiting authorization | Requested by itself once authorized (the app asks how it is going) |
+| `CHECKED` | Needs confirmation | Draft on the server without problems: “Sync” is missing |
+| `NEEDS_ATTENTION` | Needs attention | The reason and the actions (section 11.6) |
+| `CANCELLED` | Needs attention | “The office cancelled the order”: only discard |
+| `DISCARDED` | Discarded | — |
+| (no answer for that order) | As it was | It retries; “It did not reach the server …” |
+
+- If the seller **fixed the order while it was being sent** (new revision on the phone), a “Needs confirmation” or “Needs attention” for the old revision does not count: the order goes back to “Pending to send” to send the new one. What already happened on the server (requested, awaiting authorization, cancelled) always wins.
+- Informational notices (`price_lowered`, `overdue_warning`) are shown in the sheet as **“Notices”**; they do not stop the order.
+- When the result is saved, the number, the `publicId` and the time of the order on the server (`updatedAtUtc`) are kept; it travels as `serverUpdatedAtUtc` in the next revision so the office's change is not overwritten (D12).
+
+### 11.6 Fixing an order: what failed and what can be done
+
+The order's sheet shows the state with its explanation, when it was taken, the lines, the number and the total; in **“What happened”** each reason with its **title**, the **server's exact message** (in the person's language), the data (ordered and available; old and new price) and a **suggestion**; and in **“What you can do”** the buttons according to the actions the server sends and the permissions. At the bottom, the **order key and its revision** (for support).
+
+| Reason (`code`) | Title in the app | Buttons |
+|---|---|---|
+| `insufficient_stock` | Not enough inventory | “Keep N of SKU (what is available)” · “Remove SKU from the order” · “Backorder what is missing” · “Fix the products” · “Retry” |
+| `credit_exceeded` | The client goes over the credit limit | “Authorize the credit when sending” (with `orders.credit_override`) · “Fix the products” · “Retry” |
+| `overdue_blocked` | The client has overdue invoices | “Request authorization when sending” (with a note) · “Authorize the overdue when sending” (with `orders.overdue_override`) · “Retry” |
+| `price_changed` | A price went up since the download | “Accept the new prices” · “Fix the products” · “Discard the order” |
+| `product_unavailable` | A product is no longer sold | “Remove SKU from the order” (if it is the only one, “Fix the products”) |
+| `client_inactive` / `client_suspended` | The client is inactive / suspended | “Discard the order” |
+| `payment_not_allowed` | Payment method not allowed | “Fix in «Client» (payment method)” |
+| `signature_required` | Name or signature missing | “Fix name and signature” |
+| `order_locked` | The order awaits authorization | “See the order” |
+| `edited_elsewhere` | The office changed the order | “Use the office's version” · “Discard the order” |
+| `order_cancelled` | The office cancelled the order | “Discard the order” |
+| `key_conflict` | The order belongs to another user | “Discard the order” |
+| `validation` / `not_found` | Some data is missing or wrong / Some order data was not found | “Fix …” in the field's step |
+| `conflict` | Another change happened at the same time | “Retry” |
+| `too_large` (from the phone) | The order is too large | “Fix the order” (sign again) |
+
+What each button does:
+
+- **Fix** opens the order in the wizard **at the right step** (Products, Delivery, Client or Authorization). On “Save to send”, the **revision goes up** and the order returns to “Pending to send” without the old reasons.
+- **Keep N (what is available)**, **Remove SKU**, **Backorder**, **Accept the new prices**, **Authorize the credit / the overdue** and **Request authorization** change the order **without opening the wizard**: the revision goes up, the estimated total is recalculated if the cart changed and the order becomes “Pending to send” (“Done: it is «Pending to send» again and goes out in the next sync.”). With signal, it is checked right away (CHECK).
+- **Retry** leaves it “Pending to send” **without changing the revision** (the server checks today's inventory, credit or overdue again).
+- **Use the office's version** (D12, needs signal) closes the phone order (“Office version”) and opens the server order in the online order, to continue from there. **Fix is not offered** when it does not help: the office changed or cancelled the order, it belongs to another user or it awaits authorization.
+- **See the order** opens its details in “My orders” (needs signal).
+
+![Shortage: what happened, the server's message and what you can do](frontend/img/l268-app-resolver-faltante-en-light.png)
+
+![A price went up: “Accept the new prices”](frontend/img/l268-app-resolver-precio-en-light.png)
+
+![The office changed the order: “Use the office's version” or discard](frontend/img/l268-app-resolver-oficina-en-light.png)
+
+### 11.7 Discarding an order
+
+“Discard the order” asks for confirmation: **“Discard this order? If it is already on the server as a draft, it is cancelled («Discarded by the seller from the app»). This cannot be undone.”**
+
+- If it **never left the phone**, it is discarded right there (“Order discarded.”).
+- If it already left (even if the answer did not come back), it becomes **“Discarding”** and in the next sync the server **cancels the seller's own draft** (D15, `discard = true`): “Discarded: the server will be told when syncing.”.
+- If the order **was already requested**, the server does not cancel it (“Order OV-##### has already been requested; it cannot be discarded from the app.”): the order stays “Sent” with that notice. If it belonged to another person or was never created, it is closed on the phone.
+- Sent orders and those awaiting authorization are not discarded (they are withdrawn in “My orders”, Batch 258).
+
+![Confirming the discard](frontend/img/l268-app-descartar-en-light.png)
+
+![Discarded: the server cancelled the draft](frontend/img/l268-app-descartado-en-light.png)
+
+### 11.8 When the whole upload does not go through (what the seller sees)
+
+| Situation | What they see | What happens with the orders |
+|---|---|---|
+| No signal or timeout | “No signal: could not send. The orders stay on the phone and it will retry by itself.” | As they were; two retries and then backoff |
+| Server error (5xx, 408, 429) or an answer missing some order | “The server did not respond properly. The orders stay on the phone and it will retry.” | As they were; backoff |
+| 400 in `orders[i].…` (one invalid order) | That order “Needs attention” with the exact message (“The date the order was taken cannot be in the future.”, …) | **The others are sent again** right away |
+| 400 in `password` / `mfaCode` | The server's message in the password sheet | Nothing is sent; as they were (does not count as an attempt) |
+| 403 `aal2_required` or 400 in `authMethod` | It asks for the password (“the verification expired”) | As they were |
+| 403 (no permission or module off) | “The server did not allow sending: …” with the message | As they were |
+| 401 without being able to renew | “Your session expired: sign in again to send the orders (they are still saved on the phone).” | As they were (they survive the automatic logout) |
+| 413 (signature or order too large) | The batch is split in two; a single one that does not fit becomes “Needs attention” (“The order is too large”) | The others go on |
+| Another 400 for the whole upload | “The server rejected the upload: …” | Each order “Needs attention” with “Retry” |
+
+The phone never moves the capture date beyond the server's time (it uses the clock difference from the last answer), so a phone with its clock ahead does not get “… cannot be in the future.”.
+
+### 11.9 Logging out with unsent orders
+
+Logging out from **Profile** with unsent orders **warns** (“You have N unsent order(s). If you log out they will be lost.”) with three ways out: **“Cancel”**, **“See pending”** (opens “Pending to send” to sync them) and **“Log out anyway”** (deletes those orders from the phone; those already on the server as a draft stay there for the office). An automatic logout (expired session) does **not** delete them.
+
+### 11.10 App messages (Batch 268, on the phone)
+
+| Message | When |
+|---|---|
+| “You have N unsent orders” + “Some orders need attention: tap to see what failed and what to do.” | Home and “Orders”, with some needing attention |
+| “… They are already on the server as drafts: confirm with «Sync» to send them.” | With some “Needs confirmation” |
+| “Ready to send: N · $X (estimated)” / “No orders are ready to send.” | Sync box |
+| “Send N order(s) · $X” | Fingerprint text when syncing |
+| “You are about to send N order(s) · $X (estimated). You confirm once for all of them.” | Password sheet when syncing |
+| “No signal: the orders will be sent when the signal comes back.” | “Sync” without signal |
+| “Done: it is «Pending to send» again and goes out in the next sync.” | After a fix in the sheet |
+| “Order discarded.” / “Discarded: the server will be told when syncing.” | After discarding |
+| “You need signal to open the office's order.” / “You need signal for this.” | “Use the office's version” or “See the order” without signal |
+| “The change could not be saved on the phone. Try again.” | Saving the fix failed |
+| “With signal it uploads by itself as a draft so the server can check it; to request it, confirm in «Pending to send».” | “Order saved on the phone” screen |
+| Those in section 11.8 | The whole upload did not go through |
+
+### 11.11 Frequent cases (Batch 268)
+
+- **The signal came back and the order says “Needs confirmation”**: that is fine: it is already a draft on the server (the office sees it) without problems. Tap “Sync” and confirm once to request it.
+- **“Needs attention” because of inventory**: “Keep N (what is available)”, remove the product, backorder what is missing or “Retry” later.
+- **The price went up**: check it with the client; “Accept the new prices” or fix the order.
+- **The signal dropped in the middle of the upload**: nothing happens; the order is sent again with the same key and revision and the server returns the same order (no duplicate, no second email).
+- **The office changed the draft**: “Use the office's version” (the server order opens) or discard yours; the phone does not overwrite the change.
+- **I synced and it did not ask me anything**: the company is in WINDOW mode and the session was verified (Batch 261): it was sent with the session.
+- **I have more than 20 ready orders**: they are sent 20 at a time with the same confirmation. In ALWAYS mode with an MFA code, if the code expired between one batch and the next, the app asks for the password again for the remaining ones.
+- **Support needs to identify an order**: the sheet shows the **key** (UUID) and the **revision**; on the server it is `SalesOrder.ClientOrderKey` / `ClientRevision`.

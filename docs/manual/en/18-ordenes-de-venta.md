@@ -751,3 +751,13 @@ Luis's decision (2026-11-10). It applies to the **New order** window, the **guid
 - “It asks me for the password and the MFA on every order”: the company is in `ALWAYS` (the usual). The administrator can choose `WINDOW` or `TRUSTED_NETWORK` in the security policy.
 - “I am at the office and it keeps asking me for the code”: check that the mode is `TRUSTED_NETWORK`, that the feature is on in the server (the preferred IPs panel says so), that your IP is in the list (the panel shows “Your current IP”) and that the person does not have “always MFA”.
 - `WINDOW` on a shared computer: while the window lasts, anyone in front of that open session can submit orders in that person's name. Sign out when leaving the computer.
+
+## 31. Orders taken offline in the seller's app (Batches 266 to 268)
+
+With `sales.create` and `sales.offline`, the seller takes the order on the phone without signal and the app sends it later (chapter [75](75-ventas-sin-conexion.md)). What you see in **Sales orders**:
+
+- When the signal comes back, the order arrives as a **draft** (CHECK mode: no reservation, no email), with the person who took it as its creator; the office can already see it.
+- When the seller confirms with “Sync” (one confirmation for all their ready orders), the order is **requested** like any other: it reserves, the order email is sent only once and the order view says how it was confirmed (section 30).
+- **If the office changes that draft**, the phone **does not overwrite it**: the seller sees “The office changed the order” and chooses to use the office's version or discard their order (D12). If the office **cancels** it, the seller can only discard it.
+- If the seller **discards** an order that was already uploaded as a draft, the draft is **cancelled** with the comment “Discarded by the seller from the app” (D15); one already requested is not cancelled from the app.
+- Repeating the upload (signal that drops) **never duplicates** the order: the order key (`ClientOrderKey`) is unique per company.

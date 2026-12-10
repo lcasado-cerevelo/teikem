@@ -24,6 +24,7 @@ import { useIsOnline } from '@hooks/useIsOnline';
 import { useLocalOrders, useSalesOffline } from '@hooks/useSalesOffline';
 import { sourceFor } from '@services/salesSource';
 import { getLocalOrder, localClient, localTaxRates, saveLocalOrder } from '@/offline/salesStore';
+import { salesSyncAuto } from '@/offline/salesSync';
 import {
   canStartLocalOrder, creditEstimate, estimateTotals, isEditable, localModeFor, OFFLINE_PERMISSION, pendingTotalFor, resumeLocal, unsentCount, type LocalConfirmation,
   type LocalOrder, type LocalOrderDraft,
@@ -78,7 +79,9 @@ import {
 // descargado (fuente LOCAL: cartera, precio del cliente, existencias, formas de pago del Lote 260) y cada «Siguiente» guarda el pedido EN EL TELÉFONO (clave UUID
 // y revisión; ver offlineSalesRules.ts). El resumen es el «Total estimado» (el envío lo calcula el servidor), con avisos de crédito, vencido y faltante que solo
 // avisan; «Guardar para enviar» pide la huella o el PIN del teléfono (si lo tiene) y deja el pedido «Pendiente de enviar». Sin cliente nuevo sin conexión (D11).
-// Una descarga de más de 72 h no deja empezar pedidos nuevos (D4). Con señal, el envío inmediato de siempre. Subirlo y resolver motivos es del Lote 268.
+// Una descarga de más de 72 h no deja empezar pedidos nuevos (D4). Con señal, el envío inmediato de siempre.
+// Lote 268: subirlo y resolver motivos está en «Pendientes de enviar» (SalesPending); «Corregir» abre aquí el pedido local en el paso del motivo (params.step) y
+// al «Guardar para enviar» con señal se sube enseguida en CHECK.
 
 type StepErr = WizardErrorKey | 'requiredDate' | PaymentNoteError;
 type PasswordState = { reason: PasswordReason; error: string | null; field: 'password' | 'mfaCode' | null; mfa: boolean | null; trusted: boolean };
@@ -92,7 +95,7 @@ export default function NewSalesOrder() {
   const qc = useQueryClient();
   const access = useAccess();
   const { setBiometricEnabled, user } = useAuth();
-  const params = useLocalSearchParams<{ tenantId?: string; order?: string; local?: string }>();
+  const params = useLocalSearchParams<{ tenantId?: string; order?: string; local?: string; step?: string }>();
   const companies = useMemo(() => access.companiesWith('sales.create'), [access]);
   const [tenantPick, setTenantPick] = useState<number | null>(params.tenantId ? Number(params.tenantId) : null);
   const company = companies.find((c) => c.tenantId === tenantPick) ?? companies[0] ?? null;
@@ -231,7 +234,8 @@ export default function NewSalesOrder() {
         setPayNote(r.payNote);
         setDrawn(r.signature);
         setSigDirty(false);
-        setStep(r.step);
+        // Lote 268: desde «Pendientes de enviar» se abre en el paso donde se corrige el motivo (Productos, Entrega, Cliente o Autorización)
+        setStep(WIZARD_STEPS.includes(params.step as WizardStep) && o.state !== 'LOCAL_DRAFT' ? (params.step as WizardStep) : r.step);
         setLocalOrder(o);
         setAllowBackorder(o.draft.allowBackorder);
         setAskAuth(o.draft.requestAuthorization);
@@ -245,7 +249,7 @@ export default function NewSalesOrder() {
     return () => {
       alive = false;
     };
-  }, [localKey, localResumeDone, userId, tenantId, t]);
+  }, [localKey, localResumeDone, userId, tenantId, t, params.step]);
 
   // la forma de pago se prellena con la del cliente al escogerlo (no al retomar: el borrador conserva la suya)
   if (prefillFor && client.data?.publicId === prefillFor) {
@@ -529,6 +533,8 @@ export default function NewSalesOrder() {
       }
       const rec = await saveLocal('AUTHORIZATION', state, { confirmation });
       setLocalDone(rec);
+      // Lote 268: con señal se sube enseguida como borrador para que el servidor lo revise (CHECK; o SUBMIT si la compañía deja enviar con la sesión)
+      if (online) void salesSyncAuto();
     } catch {
       setServerErr(t('SALES_OFFLINE.SAVE_ERROR'));
     } finally {
@@ -711,8 +717,10 @@ export default function NewSalesOrder() {
             <SumRow label={t('SALES_OFFLINE.TOTAL_ESTIMATED')} value={money(localDone.estimatedTotal)} note={t('SALES_OFFLINE.SHIPPING_LATER')} strong />
           </View>
           {localDone.localConfirmation === 'BIOMETRIC' ? <Text style={styles.doneWith}>{t('SALES_OFFLINE.CONFIRMED_BIOMETRIC')}</Text> : null}
+          <Help>{t('SALES_SYNC.SAVED_SYNC')}</Help>
           <UnsentBanner count={Math.max(pending, 1)} />
           <Button label={t('SALES_ORDER.DONE.NEW_ORDER')} onPress={startOver} testID="local-new-order" />
+          <Button kind="outline" label={t('SALES_SYNC.VIEW_PENDING')} onPress={() => router.replace({ pathname: '/(auth)/SalesPending', params: { tenantId: String(tenantId) } })} testID="local-view-pending" />
           <Button kind="outline" label={t('SALES_ORDER.MINE')} onPress={() => router.replace({ pathname: '/(auth)/SalesOrders', params: { tenantId: String(tenantId) } })} />
         </ScrollView>
       </SafeAreaView>

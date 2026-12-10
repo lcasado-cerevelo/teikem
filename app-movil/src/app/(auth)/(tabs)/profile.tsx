@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { ActivityIndicator, Alert, Pressable, StyleSheet, Switch, View } from 'react-native';
 import { Text } from '@components/Text';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { useRouter } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 import { authenticate, isBiometricAvailable } from '@services/auth/biometricAuth';
 import LoggedHeader from '@components/LoggedHeader';
@@ -23,6 +24,7 @@ export default function ProfileScreen() {
   const styles = useStyles(createStyles);
   const { t, i18n } = useTranslation();
   const { logout, user, companies, biometricEnabled, setBiometricEnabled } = useAuth();
+  const router = useRouter();
   const { mode, setMode } = useTheme();
   const trackingEnabled = useAppStore((s) => s.trackingEnabled);
   const setTrackingEnabled = useAppStore((s) => s.setTrackingEnabled);
@@ -78,6 +80,8 @@ export default function ProfileScreen() {
         body,
         [
           { text: t('PROFILE.LOGOUT_CANCEL'), style: 'cancel' },
+          // Lote 268: ir a «Pendientes de enviar» para sincronizarlos antes de salir
+          ...(unsent > 0 ? [{ text: t('SALES_SYNC.LOGOUT_VIEW'), onPress: () => router.push('/(auth)/SalesPending') }] : []),
           {
             text: t('PROFILE.LOGOUT_ANYWAY'),
             style: 'destructive',

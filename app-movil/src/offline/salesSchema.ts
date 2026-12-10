@@ -87,6 +87,8 @@ export const SALES_TABLES: TableDef[] = [
       { name: 'client_name', type: "TEXT NOT NULL DEFAULT ''" },
       { name: 'estimated_total', type: 'REAL NOT NULL DEFAULT 0' },
       { name: 'last_sent_revision', type: 'INTEGER' },
+      // Lote 268: lo que recuerda la sincronización (reintentos, estado anterior a «Enviando», descarte pendiente…); un teléfono del 267 la recibe con ALTER
+      { name: 'sync_json', type: "TEXT NOT NULL DEFAULT '{}'" },
     ],
   },
 ];
@@ -144,11 +146,13 @@ export interface LocalOrderRow {
   client_name: string;
   estimated_total: number;
   last_sent_revision: number | null;
+  /** Lote 268 (una fila de un teléfono con el Lote 267 no la trae hasta la migración). */
+  sync_json: string | null;
 }
 
 export const LOCAL_ORDER_COLUMNS: (keyof LocalOrderRow)[] = [
   'key', 'tenant', 'user_id', 'revision', 'state', 'payload', 'problems_json', 'server_public_id', 'number', 'server_updated_at', 'captured_at', 'created_at',
-  'updated_at', 'catalog_generated_at', 'local_confirmation', 'client_public_id', 'client_name', 'estimated_total', 'last_sent_revision',
+  'updated_at', 'catalog_generated_at', 'local_confirmation', 'client_public_id', 'client_name', 'estimated_total', 'last_sent_revision', 'sync_json',
 ];
 
 export function localOrderToRow(o: LocalOrder): LocalOrderRow {
@@ -156,7 +160,7 @@ export function localOrderToRow(o: LocalOrder): LocalOrderRow {
     key: o.key, tenant: o.tenantId, user_id: o.userId, revision: o.revision, state: o.state, payload: JSON.stringify(o.draft), problems_json: JSON.stringify(o.problems ?? []),
     server_public_id: o.serverPublicId, number: o.number, server_updated_at: o.serverUpdatedAtUtc, captured_at: o.capturedAt, created_at: o.createdAt, updated_at: o.updatedAt,
     catalog_generated_at: o.catalogGeneratedAtUtc, local_confirmation: o.localConfirmation, client_public_id: o.clientPublicId, client_name: o.clientName,
-    estimated_total: o.estimatedTotal, last_sent_revision: o.lastSentRevision,
+    estimated_total: o.estimatedTotal, last_sent_revision: o.lastSentRevision, sync_json: JSON.stringify(o.sync ?? {}),
   };
 }
 
@@ -180,5 +184,12 @@ export function rowToLocalOrder(r: LocalOrderRow): LocalOrder | null {
     createdAt: Number(r.created_at) || 0, updatedAt: Number(r.updated_at) || 0, catalogGeneratedAtUtc: r.catalog_generated_at ?? null,
     localConfirmation: r.local_confirmation === 'BIOMETRIC' ? 'BIOMETRIC' : 'NONE', clientPublicId: r.client_public_id ?? null, clientName: r.client_name ?? '',
     estimatedTotal: Number(r.estimated_total) || 0, lastSentRevision: r.last_sent_revision == null ? null : Number(r.last_sent_revision),
+    ...syncOf(r.sync_json),
   };
+}
+
+/** Lote 268: lo que recuerda la sincronización; vacío o ilegible = nada (los pedidos del Lote 267 no lo traen). */
+function syncOf(text: string | null | undefined): { sync?: LocalOrder['sync'] } {
+  const v = parse<unknown>(text, null);
+  return v && typeof v === 'object' && !Array.isArray(v) && Object.keys(v).length > 0 ? { sync: v as LocalOrder['sync'] } : {};
 }

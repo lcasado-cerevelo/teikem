@@ -15418,4 +15418,83 @@ El teléfono muestra el precio del cliente al momento de la descarga (su lista, 
 
 **¿Ya se envían los pedidos guardados en el teléfono?**
 <!-- kemi:staff -->
-Todavía no en esta versión (Lote 267): quedan «Pendiente de enviar» en el teléfono. El envío automático al volver la señal, «Sincronizar» y la resolución de motivos llegan con el Lote 268.
+Sí, desde el Lote 268: con señal se suben solos como borrador (modo CHECK) y se solicitan con «Sincronizar» en «Pendientes de enviar» (ver la sección «Lote 268» de esta FAQ y el capítulo 75, sección 11).
+
+## Lote 268 — Ventas sin conexión: «Pendientes de enviar», sincronización y resolución
+Capítulo [75 — Ventas sin conexión](75-ventas-sin-conexion.md), sección 11: la app del vendedor sube sola los pedidos guardados en el teléfono (CHECK: borrador sin reservar ni correo), los solicita con «Sincronizar» y una sola confirmación (SUBMIT) y dice qué falló en cada uno y qué hacer. Los mensajes de la app no tienen código HTTP; cuando repiten un error del servidor se dice cuál.
+
+**¿Por qué el pedido dice «Falta confirmar» si ya volvió la señal?**
+<!-- kemi:staff -->
+Porque la app lo subió sola en modo CHECK: ya es un **borrador** en el servidor (la oficina lo ve), sin problemas, pero todavía no está solicitado (no reservó ni mandó correo). Toque «Sincronizar» en «Pendientes de enviar» y confirme una vez (sesión, huella o contraseña) para solicitarlo.
+
+**¿Qué significa «Hay pedidos que requieren atención: tócalo para ver qué falló y qué hacer.»?**
+<!-- kemi:staff -->
+El servidor no pudo solicitar algún pedido (faltante, crédito, vencido, precio que subió, producto que ya no se vende, firma, forma de pago, la oficina lo cambió o canceló). Toque el aviso: «Pendientes de enviar» muestra cada pedido con el motivo, el mensaje exacto del servidor y los botones para resolverlo.
+
+**¿Qué significa «Sin señal: no se pudo enviar. Los pedidos siguen en el teléfono y se reintentará solo.»?**
+<!-- kemi:staff -->
+La sincronización no llegó al servidor (sin señal o se agotó el tiempo). No se perdió nada: los pedidos quedan como estaban y la app vuelve a intentar sola (dos veces enseguida y después cada vez más espaciado, hasta 30 minutos) o al tocar «Sincronizar» con señal. Repetir el envío no duplica la orden.
+
+**¿Qué significa «El servidor no respondió bien. Los pedidos siguen en el teléfono y se reintentará.»?**
+<!-- kemi:staff -->
+El servidor respondió con un error (5xx, 408 o 429) o la respuesta no traía algún pedido. Los pedidos quedan como estaban y se reintenta solo. Si se repite por horas, soporte revisa la bitácora del API con la clave del pedido (la muestra su hoja).
+
+**¿Qué significa «Contraseña incorrecta.» al sincronizar?**
+<!-- kemi:staff -->
+Es el 400 del servidor en `password` (Lote 261): **no se envió ningún pedido** y el intento cuenta para el bloqueo de la cuenta. Escriba la contraseña correcta en la misma hoja; los pedidos siguen listos.
+
+**¿Qué significa «Hace falta confirmar otra vez para enviar.»?**
+<!-- kemi:staff -->
+El servidor ya no aceptó la sesión o la huella (403 `aal2_required`, la verificación venció) o la compañía cambió de modo (400 en `authMethod`). La app pide la contraseña («la verificación venció»); con ella se envían.
+
+**¿Qué significa «El servidor no permitió el envío: …»?**
+<!-- kemi:staff -->
+Un 403 del envío completo: a la persona le falta `sales.create` o `sales.offline`, o el módulo `SALES_ORDERS` está apagado («El módulo 'SALES_ORDERS' no está habilitado para esta compañía.»). Los pedidos quedan guardados; corrija el permiso o el módulo y sincronice otra vez.
+
+**¿Qué significa «Tu sesión venció: entra otra vez para enviar los pedidos (siguen guardados en el teléfono).»?**
+<!-- kemi:staff -->
+La sesión de la app venció y no se pudo renovar (401). Entre otra vez con la misma persona: los pedidos siguen en el teléfono (un cierre automático no los borra) y se envían al sincronizar.
+
+**¿Qué significa «El servidor rechazó el envío: …»?**
+<!-- kemi:staff -->
+Un 400 del envío entero que no es de un pedido en particular (por ejemplo «Mande entre 1 y 20 pedidos por sincronización.»). Cada pedido queda «Requiere atención» con «Reintentar». No debería pasar con la app; reporte a soporte con la clave del pedido.
+
+**Un pedido quedó «Requiere atención» con «La fecha en que se tomó el pedido no puede ser futura.» ¿Qué hago?**
+<!-- kemi:staff -->
+El servidor rechazó ese pedido por su fecha (400 en `orders[i].capturedAtUtc`); los demás se enviaron. Revise la fecha y hora del teléfono (automáticas) y toque «Corregir el pedido» y «Guardar para enviar», o «Reintentar». La app ya evita mandar fechas más adelantadas que la hora del servidor.
+
+**¿Qué significa «El pedido es demasiado grande»?**
+<!-- kemi:staff -->
+El servidor respondió 413 (la firma u otro dato pesa demasiado). La app parte el envío para que los demás pasen; ese pedido queda «Requiere atención»: ábralo con «Corregir el pedido», vuelva a firmar y guárdelo.
+
+**¿Qué pasa con «No alcanza el inventario» al sincronizar?**
+<!-- kemi:staff -->
+El servidor revisó el inventario de hoy y no alcanza. En la hoja: «Dejar N de SKU (lo disponible)», «Quitar SKU del pedido», «Dejar en backorder lo que falte», «Corregir los productos» o «Reintentar» más tarde. Las primeras tres cambian el pedido sin abrir el asistente (sube la revisión) y queda «Pendiente de enviar».
+
+**¿Qué pasa con «Subió el precio desde la descarga»?**
+<!-- kemi:staff -->
+El precio de algún producto subió desde la descarga (D5): el cliente firmó otro total. Revíselo con el cliente y toque «Aceptar los precios nuevos» (viaja `acceptNewPrices`), corrija el pedido o descártelo. Si el precio bajó, el servidor toma el nuevo y solo avisa («Bajó el precio desde la descarga»).
+
+**¿Qué pasa con «La oficina cambió la orden»?**
+<!-- kemi:staff -->
+Alguien en la oficina cambió el borrador después de lo que vio el teléfono (`edited_elsewhere`, D12) y el teléfono no lo pisa. «Usar la versión de la oficina» cierra el pedido del teléfono y abre la orden del servidor (necesita señal); o «Descartar el pedido». «Corregir» no se ofrece porque no resolvería.
+
+**¿Qué significa «Necesitas señal para abrir la orden de la oficina.»?**
+<!-- kemi:staff -->
+«Usar la versión de la oficina» abre la orden del servidor en el pedido en línea, que necesita señal. Inténtelo cuando haya señal; el pedido del teléfono no cambia mientras tanto.
+
+**¿Qué significa «Descartado: se avisará al servidor al sincronizar.»?**
+<!-- kemi:staff -->
+El pedido ya había salido del teléfono (puede haber un borrador en el servidor): queda «Descartando» y en la siguiente sincronización el servidor cancela ese borrador («Descartado por el vendedor desde la app», D15). Si la orden ya estaba solicitada no se cancela: el pedido queda «Enviada» con el aviso del servidor.
+
+**¿Qué significa «No se pudo guardar el cambio en el teléfono. Intenta otra vez.»?**
+<!-- kemi:staff -->
+Falló guardar la corrección en la base del teléfono. Cierre y abra la hoja e intente de nuevo; si sigue, reinicie la app (los pedidos no se pierden).
+
+**¿Se puede cerrar sesión con pedidos sin enviar?**
+<!-- kemi:staff -->
+La app avisa («Tienes N pedido(s) sin enviar. Si cierras la sesión se perderán.») y ofrece «Ver pendientes» para sincronizarlos antes. «Cerrar sesión igual» borra esos pedidos del teléfono (los que ya subieron como borrador se quedan en el servidor).
+
+**¿Por qué «Sincronizar» no me pidió nada?**
+<!-- kemi:staff -->
+La compañía confirma el envío en modo WINDOW y la sesión estaba verificada (Lote 261): se envió con la sesión. En ese modo la sincronización automática también solicita sola.

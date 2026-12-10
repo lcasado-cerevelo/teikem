@@ -12,10 +12,11 @@ import { Button, ErrorText, Field, Help, SwitchRow } from './ui';
 
 // Lote 226 — las dos hojas de «Enviar pedido»: la CONTRASEÑA (cuando el teléfono no tiene huella, la huella falló o la verificación de la sesión venció: 403
 // aal2_required) con el código MFA si la cuenta lo tiene, y el FALTANTE de inventario o el crédito excedido (como el diálogo de la web), que repite el envío.
+// Lote 268: la misma hoja confirma «Sincronizar» (varios pedidos a la vez) con su resumen.
 // Lote 261: la contraseña sola en la red de confianza de la compañía (aviso «no se pide el código») y la OFERTA de activar «Abrir con huella» antes de
 // escribir la contraseña (BiometricOfferSheet: una hoja propia y no un Alert, para que se vea con el tema y en la web del recorrido visual).
 
-export function PasswordSheet({ visible, reason, mfa, trustedNetwork = false, busy, error, field, onCancel, onConfirm }: {
+export function PasswordSheet({ visible, reason, mfa, trustedNetwork = false, busy, error, field, onCancel, onConfirm, summary }: {
   visible: boolean;
   /** Por qué se pide: no hay huella / la huella no se confirmó / la verificación venció / la huella pide una verificación reciente / red de confianza / huella recién activada. */
   reason: PasswordReason;
@@ -27,6 +28,8 @@ export function PasswordSheet({ visible, reason, mfa, trustedNetwork = false, bu
   field: 'password' | 'mfaCode' | null;
   onCancel: () => void;
   onConfirm: (password: string, mfaCode: string) => void;
+  /** Lote 268: qué se confirma cuando son varios pedidos («Vas a enviar 3 pedido(s) · $4,210.50 …»). */
+  summary?: string | null;
 }) {
   const { t } = useTranslation();
   const styles = useStyles(createStyles);
@@ -45,6 +48,7 @@ export function PasswordSheet({ visible, reason, mfa, trustedNetwork = false, bu
       <KeyboardAvoidingView style={styles.backdrop} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <View style={styles.card}>
           <Text style={styles.title} accessibilityRole="header">{t('SALES_ORDER.SEND.PASSWORD_TITLE')}</Text>
+          {summary ? <Text style={styles.summary} testID="password-summary">{summary}</Text> : null}
           {reason !== 'TRUSTED' ? <Help>{t(`SALES_ORDER.SEND.WHY_${reason}`)}</Help> : null}
           {trustedNetwork || reason === 'TRUSTED' ? <Text style={styles.trusted} testID="trusted-network-note">{t('SALES_ORDER.SEND.TRUSTED_NOTE')}</Text> : null}
           <View style={styles.field}>
@@ -165,6 +169,7 @@ const createStyles = (colors: Colors) => StyleSheet.create({
   label: { fontSize: 14, fontWeight: '600', color: colors.text },
   input: { borderWidth: 1, borderColor: colors.gray, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 10, fontSize: 16, color: colors.text },
   inputError: { borderColor: colors.danger },
+  summary: { fontSize: 15, fontWeight: '700', color: colors.text },
   trusted: { fontSize: 14, fontWeight: '600', color: colors.text, borderLeftWidth: 3, borderLeftColor: colors.primary, paddingLeft: 10, paddingVertical: 4 },
   actions: { flexDirection: 'row', gap: 10 },
   list: { gap: 8 },

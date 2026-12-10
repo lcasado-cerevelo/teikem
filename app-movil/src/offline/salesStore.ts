@@ -5,16 +5,18 @@ import { storage } from './db';
 import { fetchSalesMeta, fetchSalesPage, fetchSalesStockForOffline } from '@services/salesOfflineApi';
 import type { StockInput } from '@utils/salesStockRules';
 import {
-  clientCatalog, clientForOrder, consigneeOptions, downloadDue, downloadPercent, foldText, markReady, newLocalOrder, nextCursor, receivableFromSync, reviseLocalOrder,
-  taxRatesOf, type DownloadPhase, type LocalConfirmation, type LocalOrder, type LocalOrderDraft, type SalesDownloadInfo, type SyncClient, type SyncProduct,
+  clientCatalog, clientForOrder, consigneeOptions, downloadDue, downloadPercent, estimateTotals, foldText, markReady, newLocalOrder, nextCursor, receivableFromSync,
+  reviseLocalOrder, taxRatesOf, type DownloadPhase, type LocalConfirmation, type LocalOrder, type LocalOrderDraft, type SalesDownloadInfo, type SyncClient, type SyncProduct,
 } from '@utils/offlineSalesRules';
+import { applyResolution, type ResolveAction } from '@utils/salesSyncRules';
 
 // Lote 267 — VENTAS SIN CONEXIÓN en el teléfono del vendedor: la descarga por generación (meta → clientes → productos → precios → existencias) y los pedidos
 // locales. Las reglas están en utils/offlineSalesRules.ts (puras); las tablas en salesSchema.ts (db.ts / db.web.ts).
 //  - La descarga se baja a una generación nueva y SOLO al completarla reemplaza a la anterior (una descarga cortada nunca deja el teléfono sin datos).
 //  - `salesCatchUp` la repite cuando toca (sin datos o con más de AUTO_REFRESH_HOURS) para las compañías donde la persona tiene sales.create y sales.offline:
 //    al abrir la app, al volver la señal, al volver la app al frente (OfflineProvider) y cada 15 minutos en primer plano. No hay tarea en segundo plano.
-//  - Los pedidos locales llevan su clave UUID y su revisión; quedan PENDING al «Guardar para enviar». Subirlos es del Lote 268.
+//  - Los pedidos locales llevan su clave UUID y su revisión; quedan PENDING al «Guardar para enviar». Subirlos es del Lote 268 (offline/salesSync.ts); aquí
+//    también se aplican las correcciones de «Pendientes de enviar» (resolveLocalOrder).
 
 // ---------------------------------------------------------------- estado de la descarga (para la pantalla)
 
@@ -42,7 +44,7 @@ function patch(tenantId: number, p: Partial<DownloadStatus>): void {
   useSalesOfflineStore.setState((s) => ({ byTenant: { ...s.byTenant, [tenantId]: { ...(s.byTenant[tenantId] ?? idle()), ...p } } }));
 }
 
-function bumpOrders(): void {
+export function bumpOrders(): void {
   useSalesOfflineStore.setState((s) => ({ ordersVersion: s.ordersVersion + 1 }));
 }
 
@@ -157,6 +159,11 @@ export function setSalesSession(s: { userId: number; tenantIds: number[] } | nul
 
 export function salesSessionUserId(): number | null {
   return session?.userId ?? null;
+}
+
+/** Lote 268: las compañías de la sesión donde se toman pedidos sin conexión (la sincronización automática es para ellas). */
+export function salesSessionTenants(): number[] {
+  return session?.tenantIds ?? [];
 }
 
 let catching: Promise<void> | null = null;
@@ -274,4 +281,26 @@ export async function saveLocalOrder(input: {
 export async function discardLocalOrders(userId: number): Promise<void> {
   await storage.salesOrderClear(userId);
   bumpOrders();
+}
+
+/**
+ * Lote 268 — aplica una corrección de «Pendientes de enviar» que no necesita el asistente (reintentar, backorder, aceptar precios, autorizar crédito o vencido,
+ * pedir autorización, quitar un producto, dejar lo disponible, descartar, usar la versión de la oficina). El total estimado se recalcula con lo descargado si
+ * cambió el carrito (si ya no hay descarga, se queda el anterior). Devuelve el pedido guardado o null si la acción no aplica.
+ */
+export async function resolveLocalOrder(key: string, action: ResolveAction): Promise<LocalOrder | null> {
+  const prev = await storage.salesOrderGet(key);
+  if (!prev) return null;
+  const now = Date.now();
+  const [rates, client] = await Promise.all([
+    localTaxRates(prev.tenantId).catch(() => ({} as Record<string, number>)),
+    prev.clientPublicId ? storage.salesGetClient(prev.tenantId, prev.clientPublicId).catch(() => null) : Promise.resolve(null),
+  ]);
+  const sameCart = (d: LocalOrderDraft) => JSON.stringify(d.wizard.cart) === JSON.stringify(prev.draft.wizard.cart);
+  const next = applyResolution(prev, action, now, (p, d) =>
+    reviseLocalOrder(p, d, now, sameCart(d) || Object.keys(rates).length === 0 ? p.estimatedTotal : estimateTotals(d.wizard.cart, rates, client?.taxExempt).total, p.catalogGeneratedAtUtc));
+  if (!next) return null;
+  await storage.salesOrderPut(next);
+  bumpOrders();
+  return next;
 }

@@ -84,6 +84,8 @@ export interface OfflineStorage {
   salesOrderList(userId: number, tenantId?: number): Promise<LocalOrder[]>;
   /** Borra los pedidos de una persona (solo cuando ella lo confirma al cerrar sesión). */
   salesOrderClear(userId: number): Promise<void>;
+  /** Lote 268: borra UN pedido (los enviados o descartados de hace más de 7 días). */
+  salesOrderDelete(key: string): Promise<void>;
 
   // Key-value (react-query persisted cache)
   kvGet(key: string): Promise<string | null>;

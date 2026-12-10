@@ -7,6 +7,7 @@ import { initOnlineManager } from './netStatus';
 import { drainOutbox } from './syncEngine';
 import { storage } from './db';
 import { salesCatchUp } from './salesStore';
+import { salesSyncAuto } from './salesSync';
 import { CATCH_UP_EVERY_MINUTES } from '@utils/offlineSalesRules';
 
 const ONE_DAY = 1000 * 60 * 60 * 24;
@@ -32,8 +33,9 @@ export function OfflineProvider({
     const catchUp = async () => {
       await drainOutbox();
       void client.invalidateQueries();
+      // Lote 268: primero se suben los pedidos de venta tomados sin conexión (CHECK, o SUBMIT con SESSION) y después
       // Lote 267: la descarga de ventas sin conexión, si toca (sin datos o vieja); sin sesión de vendedor no hace nada
-      void salesCatchUp();
+      void salesSyncAuto().finally(() => void salesCatchUp());
     };
 
     const stopNetInfo = initOnlineManager();
@@ -45,9 +47,9 @@ export function OfflineProvider({
     });
 
     void catchUp();
-    // Lote 267: con la app al frente, cada 15 minutos se revisa si toca descargar otra vez (no hay tarea en segundo plano)
+    // Lotes 267-268: con la app al frente, cada 15 minutos se suben los pedidos pendientes y se revisa si toca descargar otra vez (no hay tarea en segundo plano)
     const timer = setInterval(() => {
-      if (AppState.currentState === 'active') void salesCatchUp();
+      if (AppState.currentState === 'active') void salesSyncAuto().finally(() => void salesCatchUp());
     }, CATCH_UP_EVERY_MINUTES * 60_000);
 
     return () => {

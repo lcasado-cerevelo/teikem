@@ -272,6 +272,10 @@ export const storage: OfflineStorage = {
     ordersSave(ordersAll().filter((o) => o.userId !== userId));
   },
 
+  async salesOrderDelete(key) {
+    ordersSave(ordersAll().filter((o) => o.key !== key));
+  },
+
   async kvGet(key) {
     return safeLocalStorage()?.getItem(key) ?? null;
   },

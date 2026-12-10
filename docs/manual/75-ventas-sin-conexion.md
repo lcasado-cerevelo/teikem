@@ -2,7 +2,7 @@
 
 <!-- kemi:staff -->
 
-Lote 266 (2026-12-09). Primera parte del **pedido de venta sin conexión** (Lotes 266 a 268, diseño en `docs/lote266-267-268-diseno.md`). Este capítulo cubre el **servidor**: lo que la app del vendedor descarga para tomar pedidos sin señal y cómo el servidor recibe esos pedidos cuando vuelve la señal. La **app del vendedor** con la descarga y el pedido tomado sin conexión (Lote 267) está en la [sección 10](#10-la-app-del-vendedor-descarga-y-pedido-sin-conexión-lote-267); «Pendientes de enviar», «Sincronizar» y la resolución de motivos llegan con el Lote 268.
+Lote 266 (2026-12-09). Primera parte del **pedido de venta sin conexión** (Lotes 266 a 268, diseño en `docs/lote266-267-268-diseno.md`). Este capítulo cubre el **servidor**: lo que la app del vendedor descarga para tomar pedidos sin señal y cómo el servidor recibe esos pedidos cuando vuelve la señal. La **app del vendedor** con la descarga y el pedido tomado sin conexión (Lote 267) está en la [sección 10](#10-la-app-del-vendedor-descarga-y-pedido-sin-conexión-lote-267); «Pendientes de enviar», «Sincronizar» y la resolución de motivos (Lote 268) en la [sección 11](#11-pendientes-de-enviar-sincronización-y-resolución-lote-268).
 
 1. El servidor **sigue siendo el único que decide**: precios, inventario, crédito, vencido, forma de pago y firma. El teléfono baja **resultados ya calculados** (el precio de cada cliente incluido) y nunca recalcula reglas.
 2. Cada pedido del teléfono lleva su **clave** (un UUID creado en el teléfono) y su **revisión** (sube con cada edición). Repetir el envío **nunca duplica** la orden.
@@ -248,18 +248,18 @@ Cada pedido tiene su **clave** (UUID creado en el teléfono) y su **revisión**:
 |---|---|---|
 | Borrador en el teléfono | A medias: se guardó algún paso pero no se tocó «Guardar para enviar» | El asistente |
 | Pendiente de enviar | Completo y confirmado; espera el envío | «Guardar para enviar» o corregir uno con motivos |
-| Enviando · Enviada · Esperando autorización · Falta confirmar · Requiere atención | Lo que pasó al enviarlo | La sincronización (Lote 268) |
-| Descartado | El vendedor lo descartó | Lote 268 |
+| Enviando · Enviada · Esperando autorización · Falta confirmar · Requiere atención | Lo que pasó al enviarlo (sección 11.5) | La sincronización (Lote 268) |
+| Descartado | El vendedor lo descartó (sección 11.7) | «Pendientes de enviar» (Lote 268) |
 
 «Borrador en el teléfono», «Pendiente de enviar», «Enviando», «Falta confirmar» y «Requiere atención» cuentan como **sin enviar**.
 
 ### 10.7 «Pedidos», Inicio y cerrar sesión
 
-- **«Pedidos»** muestra arriba el estado de la descarga, el aviso **«Tienes N pedidos sin enviar»** y la lista **«Guardados en el teléfono»** (cliente, estado, fecha, líneas y total estimado). Tocar uno lo abre para corregirlo: un borrador donde se quedó; uno pendiente en Autorización.
-- **Inicio** muestra el mismo aviso; tocarlo abre «Pedidos».
+- **«Pedidos»** muestra arriba el estado de la descarga, el aviso **«Tienes N pedidos sin enviar»** y el acceso **«Pendientes de enviar (N sin enviar)»** (Lote 268: reemplazó la lista mínima «Guardados en el teléfono» del Lote 267). Ahí se ve cada pedido con su estado y se corrige, se envía o se descarta (sección 11).
+- **Inicio** muestra el mismo aviso; tocarlo abre «Pendientes de enviar» (Lote 268).
 - **Cerrar sesión desde Perfil** con pedidos sin enviar avisa: «Tienes N pedido(s) sin enviar. Si cierras la sesión se perderán.». «Cerrar sesión igual» **borra esos pedidos** del teléfono. Un cierre automático (la sesión venció o el servidor la cerró) **no** los borra: quedan guardados para cuando la misma persona vuelva a entrar en ese teléfono (otra persona no los ve).
 
-![«Pedidos» con el aviso y el pedido guardado en el teléfono](frontend/img/l267-app-mis-pedidos-es-light.png)
+![«Pedidos» con el aviso y el acceso a «Pendientes de enviar»](frontend/img/l268-app-mis-pedidos-es-light.png)
 
 ![Retomar el pedido: abre en Autorización como «Pendiente de enviar»](frontend/img/l267-app-retomar-es-light.png)
 
@@ -292,6 +292,195 @@ Cada pedido tiene su **clave** (UUID creado en el teléfono) y su **revisión**:
 - **Empecé un pedido con señal y se fue**: un borrador que ya está en el servidor sigue en línea y pide señal para avanzar. Los pedidos del teléfono son los que se empiezan sin señal o con la casilla.
 - **Cerré sesión sin querer**: si fue desde Perfil y aceptó «Cerrar sesión igual», los pedidos sin enviar se borraron. Si la sesión venció sola, siguen en el teléfono al volver a entrar.
 
-### 10.10 Lo que llega con el Lote 268
+### 10.10 Lo que llegó con el Lote 268
 
-«Pendientes de enviar» con el estado de cada pedido, el envío automático en modo CHECK al volver la señal, «Sincronizar» con una sola confirmación (Lote 261) para enviar varios pedidos, las hojas para resolver cada motivo de la sección 6 y descartar un pedido.
+«Pendientes de enviar» con el estado de cada pedido, la subida automática en modo CHECK al volver la señal, «Sincronizar» con una sola confirmación (Lote 261) para enviar varios pedidos, las hojas para resolver cada motivo de la sección 6 y descartar un pedido: todo en la [sección 11](#11-pendientes-de-enviar-sincronización-y-resolución-lote-268).
+
+## 11. Pendientes de enviar, sincronización y resolución (Lote 268)
+
+Lote 268 (2026-12-10). Tercera parte del pedido de venta sin conexión: los pedidos guardados en el teléfono **se suben al servidor**, el vendedor ve **qué pasó con cada uno** y **resuelve** lo que falló sin llamar a la oficina. Todo es de la app del vendedor (`app-movil`); el servidor es el del Lote 266 (secciones 4 a 9), sin cambios.
+
+1. **Sola, sin pedir nada**: con señal la app sube los pedidos en modo **CHECK**. Quedan como **borrador** en el servidor (sin reservar inventario ni mandar correo) y el servidor dice si tienen algún problema: el pedido queda «Falta confirmar» o «Requiere atención».
+2. **Con una sola confirmación**: «Sincronizar» pide **una** confirmación (la sesión, la huella o la contraseña del Lote 261) para **todos los pedidos listos de la compañía** y los **solicita** (modo SUBMIT): reservan y el correo de la orden sale **una sola vez**.
+3. **Resolver**: cada pedido con problema dice **qué falló** (título, el mensaje exacto del servidor y una sugerencia) y **qué se puede hacer** (botones). Corregir sube la revisión y el pedido se vuelve a revisar solo.
+
+### 11.1 Quién puede
+
+| Qué | Permiso | Módulo |
+|---|---|---|
+| Ver «Pendientes de enviar», sincronizar, corregir y descartar los pedidos propios tomados sin conexión | `sales.create` **y** `sales.offline` | `SALES_ORDERS` |
+| «Autorizar el crédito al enviar» | además `orders.credit_override` | `SALES_ORDERS` |
+| «Autorizar el vencido al enviar» | además `orders.overdue_override` | `SALES_ORDERS` |
+| Ver la orden enviada («Ver la orden») | además `sales.view` y señal | `SALES_ORDERS` |
+
+Sin el permiso de autorizar, el botón no aparece (el servidor también lo exige). Cada persona solo ve **sus** pedidos del teléfono, por compañía (con varias compañías, los chips de arriba cambian de una a otra).
+
+### 11.2 La pantalla «Pendientes de enviar»
+
+Se abre desde **«Pedidos» → «Pendientes de enviar (N sin enviar)»**, tocando el aviso **«Tienes N pedidos sin enviar»** (Inicio y «Pedidos») o con **«Ver pendientes de enviar»** al guardar un pedido.
+
+Arriba, el recuadro de la sincronización: **«Con conexión» / «Sin conexión»**, qué pasa con los pedidos, **«Listos para enviar: N · $X (estimado)»**, la **última sincronización** (hora y cuántos se enviaron, esperan autorización, faltan confirmar, requieren atención, se descartaron o no se pudieron enviar), el avance mientras corre («Sincronizando… 3 de 5») y el botón **«Sincronizar»** (sin señal está apagado).
+
+Debajo, los pedidos por sección (las vacías no salen):
+
+| Sección | Qué tiene | Orden |
+|---|---|---|
+| Requieren atención | El servidor no los pudo solicitar: borde rojo, el motivo y «Ver qué pasó y resolver ›» | Como se tomaron |
+| Falta confirmar | Ya están en el servidor como **borrador** sin problemas: falta «Sincronizar» para solicitarlos | Como se tomaron |
+| Pendientes de enviar | Guardados en el teléfono, todavía no llegan al servidor | Como se tomaron |
+| Enviándose | Se están mandando en este momento | Como se tomaron |
+| Borradores en el teléfono | A medias (no se tocó «Guardar para enviar»): no salen del teléfono | Como se tomaron |
+| Esperando autorización | Cliente con vencido y «Pedir autorización»: se solicitan solos al autorizarlos | Como se tomaron |
+| Enviados (últimos 7 días) | Solicitados, con su **OV-#####** | El más reciente primero |
+| Descartados (últimos 7 días) | Descartados por el vendedor | El más reciente primero |
+
+Cada tarjeta dice el cliente, el estado, cuándo se tomó, las líneas y el total (estimado o, si ya lo calculó el servidor, el real), el número de borrador en el servidor si ya lo tiene, el **primer motivo** con el mensaje del servidor (y «y N motivo(s) más») y, si el último intento no llegó, «No llegó al servidor (sin señal): se reintentará solo.». Tocarla abre su **hoja** (sección 11.6). Los enviados y descartados se borran del teléfono a los **7 días** (la orden sigue en «Mis pedidos»).
+
+![«Pedidos» con el aviso y el acceso a «Pendientes de enviar»](frontend/img/l268-app-mis-pedidos-es-light.png)
+
+![«Pendientes de enviar» sin señal: los pedidos esperan en el teléfono](frontend/img/l268-app-pendientes-sin-senal-es-light.png)
+
+![Al volver la señal: dos requieren atención (faltante y precio) y dos falta confirmar](frontend/img/l268-app-pendientes-revisados-es-light.png)
+
+![Inicio con el aviso: «Hay pedidos que requieren atención»](frontend/img/l268-app-inicio-atencion-es-light.png)
+
+### 11.3 La sincronización automática (modo CHECK)
+
+- **Cuándo**: al abrir la app (y al entrar), al **volver la señal**, al volver la app **al frente**, cada **15 minutos** con la app abierta, al «Guardar para enviar» con señal y después de corregir un pedido con señal. **No hay sincronización con la app cerrada** (no hay tarea en segundo plano).
+- **Qué sube**: los pedidos «Pendiente de enviar» y los «Falta confirmar» que se corrigieron (revisión nueva); los descartes pendientes; y pregunta por los que «Esperan autorización» (cada 15 minutos). Los que «Requieren atención» esperan a que el vendedor los resuelva; los borradores del teléfono no salen.
+- **Cómo**: modo **CHECK**, sin confirmación: el servidor crea o actualiza el **borrador** (con la clave y la revisión del pedido), revisa faltante, crédito, vencido, precio, firma y forma de pago **sin reservar ni solicitar ni mandar correo**, y devuelve los motivos.
+- **Excepción**: si la compañía confirma el envío en modo **WINDOW** y la sesión está verificada (Lote 261), la sincronización automática **solicita** (SUBMIT con `SESSION`) sin pedir nada. Si el servidor ya no acepta la sesión, se sube en CHECK como siempre.
+- **Si no llega** (sin señal, el servidor no responde): se reintenta **dos veces** en el momento y después espera cada vez más (30 s, 1, 2, 5, 15 y 30 minutos) antes del siguiente intento automático. «Sincronizar» a mano no espera. El pedido se queda como estaba y la tarjeta dice que se reintentará.
+- Va en **lotes de 1 a 20** pedidos (el tope del servidor), en el orden en que se tomaron. El teléfono **no** manda `Idempotency-Key`: la idempotencia es la del servidor por **clave + revisión**, así que un envío cortado se repite tal cual **sin duplicar** la orden.
+
+### 11.4 «Sincronizar»: una sola confirmación para todos los listos (modo SUBMIT)
+
+1. Sin señal: «Sin señal: los pedidos se enviarán cuando vuelva la señal.».
+2. Sin pedidos listos («Pendiente de enviar» o «Falta confirmar»): solo revisa (CHECK) descartes, autorizaciones y pedidos por revisar.
+3. Con pedidos listos, la app pregunta al servidor cómo se confirma (`GET /api/v1/sales-orders/submit-auth`, Lote 261) y pide **una sola vez**:
+   - modo WINDOW con la sesión verificada → nada (`SESSION`);
+   - la **huella o el rostro** del teléfono, con el texto **«Enviar N pedido(s) · $X»** (si no se confirma, la contraseña);
+   - la **contraseña** (y el código MFA si la cuenta lo pide; desde la red de confianza, sin el código), en una hoja que dice **«Vas a enviar N pedido(s) · $X (estimado). Se confirma una sola vez para todos.»**.
+4. Manda los listos de esa compañía en modo **SUBMIT** con esa confirmación (de 20 en 20 si son más; la misma confirmación para todos los lotes de ese envío). **La contraseña solo vive en memoria mientras dura el envío: nunca se guarda en el teléfono.**
+5. Contraseña equivocada: la hoja se queda abierta con el mensaje del servidor («Contraseña incorrecta.», 400; el intento cuenta para el bloqueo de la cuenta) y **nada se envía**. Verificación vencida (403 `aal2_required`) o la compañía cambió de modo: pide la contraseña («la verificación venció»).
+
+![La hoja de la contraseña con el resumen del envío](frontend/img/l268-app-confirmar-contrasena-es-light.png)
+
+![Contraseña equivocada: el mensaje del servidor y nada se envió](frontend/img/l268-app-contrasena-mal-es-light.png)
+
+![Después de «Sincronizar»: tres enviadas y una esperando autorización](frontend/img/l268-app-sincronizado-es-light.png)
+
+![El detalle de una enviada con «Ver la orden»](frontend/img/l268-app-enviado-detalle-es-light.png)
+
+### 11.5 Qué pasa con cada pedido al sincronizar
+
+| Lo que responde el servidor (`outcome`) | Estado en el teléfono | Qué ve el vendedor |
+|---|---|---|
+| `ACCEPTED` | Enviada | «Enviada · OV-#####», el total real; «Ver la orden» |
+| `AWAITING_AUTHORIZATION` | Esperando autorización | Se solicita sola cuando la autoricen (la app pregunta cómo va) |
+| `CHECKED` | Falta confirmar | Borrador en el servidor sin problemas: falta «Sincronizar» |
+| `NEEDS_ATTENTION` | Requiere atención | El motivo y las acciones (sección 11.6) |
+| `CANCELLED` | Requiere atención | «La oficina canceló la orden»: solo descartar |
+| `DISCARDED` | Descartado | — |
+| (sin respuesta para ese pedido) | Como estaba | Se reintenta; «No llegó al servidor …» |
+
+- Si el vendedor **corrigió el pedido mientras se enviaba** (revisión nueva en el teléfono), un «Falta confirmar» o «Requiere atención» de la revisión vieja no cuenta: el pedido vuelve a «Pendiente de enviar» para mandar la nueva. Lo que ya pasó en el servidor (solicitada, esperando autorización, cancelada) manda siempre.
+- Los avisos informativos (`price_lowered`, `overdue_warning`) se ven en la hoja como **«Avisos»**; no detienen el pedido.
+- Al guardar el resultado se guardan el número, el `publicId` y la hora de la orden en el servidor (`updatedAtUtc`), que viaja como `serverUpdatedAtUtc` en la siguiente revisión para que la oficina no sea pisada (D12).
+
+### 11.6 Resolver un pedido: qué falló y qué se puede hacer
+
+La hoja del pedido muestra el estado con su explicación, cuándo se tomó, las líneas, el número y el total; en **«Qué pasó»** cada motivo con su **título**, el **mensaje exacto del servidor** (en el idioma de la persona), los datos (pedido y disponible; precio de antes y de ahora) y una **sugerencia**; y en **«Qué puedes hacer»** los botones según las acciones que manda el servidor y los permisos. Abajo, la **clave del pedido y su revisión** (para soporte).
+
+| Motivo (`code`) | Título en la app | Botones |
+|---|---|---|
+| `insufficient_stock` | No alcanza el inventario | «Dejar N de SKU (lo disponible)» · «Quitar SKU del pedido» · «Dejar en backorder lo que falte» · «Corregir los productos» · «Reintentar» |
+| `credit_exceeded` | El cliente pasa su límite de crédito | «Autorizar el crédito al enviar» (con `orders.credit_override`) · «Corregir los productos» · «Reintentar» |
+| `overdue_blocked` | El cliente tiene facturas vencidas | «Pedir autorización al enviar» (con nota) · «Autorizar el vencido al enviar» (con `orders.overdue_override`) · «Reintentar» |
+| `price_changed` | Subió el precio desde la descarga | «Aceptar los precios nuevos» · «Corregir los productos» · «Descartar el pedido» |
+| `product_unavailable` | Un producto ya no se vende | «Quitar SKU del pedido» (si es el único, «Corregir los productos») |
+| `client_inactive` / `client_suspended` | El cliente está inactivo / suspendido | «Descartar el pedido» |
+| `payment_not_allowed` | Forma de pago no permitida | «Corregir en «Cliente» (forma de pago)» |
+| `signature_required` | Falta el nombre o la firma | «Corregir nombre y firma» |
+| `order_locked` | La orden espera autorización | «Ver la orden» |
+| `edited_elsewhere` | La oficina cambió la orden | «Usar la versión de la oficina» · «Descartar el pedido» |
+| `order_cancelled` | La oficina canceló la orden | «Descartar el pedido» |
+| `key_conflict` | El pedido es de otro usuario | «Descartar el pedido» |
+| `validation` / `not_found` | Falta o está mal un dato / No se encontró un dato del pedido | «Corregir …» en el paso del campo |
+| `conflict` | Hubo otro cambio al mismo tiempo | «Reintentar» |
+| `too_large` (del teléfono) | El pedido es demasiado grande | «Corregir el pedido» (volver a firmar) |
+
+Qué hace cada botón:
+
+- **Corregir** abre el pedido en el asistente **en el paso que toca** (Productos, Entrega, Cliente o Autorización). Al «Guardar para enviar», la **revisión sube** y el pedido vuelve a «Pendiente de enviar» sin los motivos viejos.
+- **Dejar N (lo disponible)**, **Quitar SKU**, **Dejar en backorder**, **Aceptar los precios nuevos**, **Autorizar el crédito / el vencido** y **Pedir autorización** cambian el pedido **sin abrir el asistente**: la revisión sube, el total estimado se recalcula si cambió el carrito y el pedido queda «Pendiente de enviar» («Listo: quedó «Pendiente de enviar» y se manda en la próxima sincronización.»). Con señal, se revisa enseguida (CHECK).
+- **Reintentar** lo deja «Pendiente de enviar» **sin cambiar la revisión** (el servidor vuelve a revisar el inventario, el crédito o el vencido de hoy).
+- **Usar la versión de la oficina** (D12, necesita señal) cierra el pedido del teléfono («Versión de la oficina») y abre la orden del servidor en el pedido en línea, para seguirla desde ahí. **Corregir no se ofrece** cuando no resuelve: la oficina cambió o canceló la orden, es de otro usuario o espera autorización.
+- **Ver la orden** abre su detalle en «Mis pedidos» (necesita señal).
+
+![Faltante: qué pasó, el mensaje del servidor y qué puedes hacer](frontend/img/l268-app-resolver-faltante-es-light.png)
+
+![Precio que subió: «Aceptar los precios nuevos»](frontend/img/l268-app-resolver-precio-es-light.png)
+
+![La oficina cambió la orden: «Usar la versión de la oficina» o descartar](frontend/img/l268-app-resolver-oficina-es-light.png)
+
+### 11.7 Descartar un pedido
+
+«Descartar el pedido» pide confirmar: **«¿Descartar este pedido? Si ya está en el servidor como borrador, se cancela («Descartado por el vendedor desde la app»). No se puede deshacer.»**
+
+- Si **nunca salió del teléfono**, se descarta ahí mismo («Pedido descartado.»).
+- Si ya salió (aunque no hubiera vuelto la respuesta), queda **«Descartando»** y en la siguiente sincronización el servidor **cancela el borrador propio** (D15, `discard = true`): «Descartado: se avisará al servidor al sincronizar.».
+- Si la orden **ya estaba solicitada**, el servidor no la cancela («La orden OV-##### ya se solicitó; no se puede descartar desde la app.»): el pedido queda «Enviada» con ese aviso. Si era de otra persona o nunca se creó, se cierra en el teléfono.
+- No se descartan los enviados ni los que esperan autorización (se retiran en «Mis pedidos», Lote 258).
+
+![Confirmar el descarte](frontend/img/l268-app-descartar-es-light.png)
+
+![Descartado: el servidor canceló el borrador](frontend/img/l268-app-descartado-es-light.png)
+
+### 11.8 Cuando el envío completo no pasa (qué ve el vendedor)
+
+| Situación | Lo que ve | Qué pasa con los pedidos |
+|---|---|---|
+| Sin señal o tiempo agotado | «Sin señal: no se pudo enviar. Los pedidos siguen en el teléfono y se reintentará solo.» | Como estaban; dos reintentos y después backoff |
+| Error del servidor (5xx, 408, 429) o respuesta sin algún pedido | «El servidor no respondió bien. Los pedidos siguen en el teléfono y se reintentará.» | Como estaban; backoff |
+| 400 en `orders[i].…` (un pedido inválido) | Ese pedido «Requiere atención» con el mensaje exacto («La fecha en que se tomó el pedido no puede ser futura.», …) | **Los demás se vuelven a mandar** en el momento |
+| 400 en `password` / `mfaCode` | El mensaje del servidor en la hoja de la contraseña | Nada se envía; como estaban (no cuenta como intento) |
+| 403 `aal2_required` o 400 en `authMethod` | Se pide la contraseña («la verificación venció») | Como estaban |
+| 403 (sin permiso o módulo apagado) | «El servidor no permitió el envío: …» con el mensaje | Como estaban |
+| 401 sin poder renovar | «Tu sesión venció: entra otra vez para enviar los pedidos (siguen guardados en el teléfono).» | Como estaban (sobreviven al cierre automático) |
+| 413 (firma o pedido demasiado grandes) | El lote se parte en dos; uno solo que no cabe queda «Requiere atención» («El pedido es demasiado grande») | Los demás siguen |
+| Otro 400 del envío entero | «El servidor rechazó el envío: …» | Cada pedido «Requiere atención» con «Reintentar» |
+
+El teléfono nunca adelanta la fecha de captura más allá de la hora del servidor (usa la diferencia de relojes de la última respuesta), así que un teléfono con el reloj adelantado no recibe «… no puede ser futura.».
+
+### 11.9 Cerrar sesión con pedidos sin enviar
+
+Cerrar sesión desde **Perfil** con pedidos sin enviar **avisa** («Tienes N pedido(s) sin enviar. Si cierras la sesión se perderán.») con tres salidas: **«Cancelar»**, **«Ver pendientes»** (abre «Pendientes de enviar» para sincronizarlos) y **«Cerrar sesión igual»** (borra esos pedidos del teléfono; los que ya estaban en el servidor como borrador se quedan allá para la oficina). Un cierre automático (sesión vencida) **no** los borra.
+
+### 11.10 Mensajes de la app (Lote 268, en el teléfono)
+
+| Mensaje | Cuándo |
+|---|---|
+| «Tienes N pedidos sin enviar» + «Hay pedidos que requieren atención: tócalo para ver qué falló y qué hacer.» | Inicio y «Pedidos», con alguno en atención |
+| «… Ya están en el servidor como borrador: confirma para enviarlos con «Sincronizar».» | Con alguno «Falta confirmar» |
+| «Listos para enviar: N · $X (estimado)» / «No hay pedidos listos para enviar.» | Recuadro de la sincronización |
+| «Enviar N pedido(s) · $X» | Texto de la huella al sincronizar |
+| «Vas a enviar N pedido(s) · $X (estimado). Se confirma una sola vez para todos.» | Hoja de la contraseña al sincronizar |
+| «Sin señal: los pedidos se enviarán cuando vuelva la señal.» | «Sincronizar» sin señal |
+| «Listo: quedó «Pendiente de enviar» y se manda en la próxima sincronización.» | Después de una corrección en la hoja |
+| «Pedido descartado.» / «Descartado: se avisará al servidor al sincronizar.» | Después de descartar |
+| «Necesitas señal para abrir la orden de la oficina.» / «Necesitas señal para esto.» | «Usar la versión de la oficina» o «Ver la orden» sin señal |
+| «No se pudo guardar el cambio en el teléfono. Intenta otra vez.» | Falló guardar la corrección |
+| «Con señal se sube solo como borrador para que el servidor lo revise; para solicitarlo, confirma en «Pendientes de enviar».» | Pantalla «Pedido guardado en el teléfono» |
+| Los de la sección 11.8 | El envío completo no pasó |
+
+### 11.11 Casos frecuentes (Lote 268)
+
+- **Volvió la señal y el pedido dice «Falta confirmar»**: está bien: ya es un borrador en el servidor (la oficina lo ve) sin problemas. Toca «Sincronizar» y confirma una vez para solicitarlo.
+- **«Requiere atención» por inventario**: «Dejar N (lo disponible)», quitar el producto, dejar lo que falte en backorder o «Reintentar» más tarde.
+- **El precio subió**: revísalo con el cliente; «Aceptar los precios nuevos» o corrige el pedido.
+- **Se cortó la señal a mitad del envío**: no pasa nada; el pedido se vuelve a mandar con la misma clave y revisión y el servidor devuelve la misma orden (sin duplicar ni segundo correo).
+- **La oficina cambió el borrador**: «Usar la versión de la oficina» (se abre la orden del servidor) o descarta el tuyo; el teléfono no pisa el cambio.
+- **Sincronicé y no me pidió nada**: la compañía está en modo WINDOW y la sesión estaba verificada (Lote 261): se envió con la sesión.
+- **Tengo más de 20 pedidos listos**: se mandan de 20 en 20 con la misma confirmación. En modo ALWAYS con código MFA, si el código venció entre un lote y otro, la app vuelve a pedir la contraseña para los que faltan.
+- **Soporte necesita identificar un pedido**: la hoja muestra la **clave** (UUID) y la **revisión**; en el servidor es `SalesOrder.ClientOrderKey` / `ClientRevision`.

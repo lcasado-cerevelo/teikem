@@ -15574,4 +15574,83 @@ The phone shows the client's price at download time (their list, their chain, an
 
 **Are the orders saved on the phone sent already?**
 <!-- kemi:staff -->
-Not yet in this version (Batch 267): they stay “Pending to send” on the phone. Automatic upload when the signal comes back, “Sync” and resolving reasons arrive with Batch 268.
+Yes, since Batch 268: with signal they upload by themselves as drafts (CHECK mode) and are requested with “Sync” in “Pending to send” (see the “Batch 268” section of this FAQ and chapter 75, section 11).
+
+## Batch 268 — Offline sales: “Pending to send”, sync and resolution
+Chapter [75 — Offline sales](75-ventas-sin-conexion.md), section 11: the seller's app uploads the orders saved on the phone by itself (CHECK: draft without reservation or email), requests them with “Sync” and a single confirmation (SUBMIT) and says what failed in each one and what to do. The app's messages have no HTTP code; when they repeat a server error, it says which one.
+
+**Why does the order say “Needs confirmation” if the signal is back?**
+<!-- kemi:staff -->
+Because the app uploaded it by itself in CHECK mode: it is already a **draft** on the server (the office sees it), without problems, but it is not requested yet (no reservation, no email). Tap “Sync” in “Pending to send” and confirm once (session, fingerprint or password) to request it.
+
+**What does “Some orders need attention: tap to see what failed and what to do.” mean?**
+<!-- kemi:staff -->
+The server could not request some order (shortage, credit, overdue, a price that went up, a product no longer sold, signature, payment method, the office changed or cancelled it). Tap the notice: “Pending to send” shows each order with the reason, the server's exact message and the buttons to fix it.
+
+**What does “No signal: could not send. The orders stay on the phone and it will retry by itself.” mean?**
+<!-- kemi:staff -->
+The sync did not reach the server (no signal or timeout). Nothing was lost: the orders stay as they were and the app retries by itself (twice right away and then more and more spaced out, up to 30 minutes) or when you tap “Sync” with signal. Repeating the upload does not duplicate the order.
+
+**What does “The server did not respond properly. The orders stay on the phone and it will retry.” mean?**
+<!-- kemi:staff -->
+The server answered with an error (5xx, 408 or 429) or the answer was missing some order. The orders stay as they were and it retries by itself. If it keeps happening for hours, support checks the API log with the order key (its sheet shows it).
+
+**What does “Incorrect password.” mean when syncing?**
+<!-- kemi:staff -->
+It is the server's 400 in `password` (Batch 261): **no order was sent** and the attempt counts toward the account lockout. Type the correct password in the same sheet; the orders are still ready.
+
+**What does “You need to confirm again to send.” mean?**
+<!-- kemi:staff -->
+The server no longer accepted the session or the fingerprint (403 `aal2_required`, the verification expired) or the company changed mode (400 in `authMethod`). The app asks for the password (“the verification expired”); with it they are sent.
+
+**What does “The server did not allow sending: …” mean?**
+<!-- kemi:staff -->
+A 403 for the whole upload: the person lacks `sales.create` or `sales.offline`, or the `SALES_ORDERS` module is off (“The 'SALES_ORDERS' module is not enabled for this company.”). The orders stay saved; fix the permission or the module and sync again.
+
+**What does “Your session expired: sign in again to send the orders (they are still saved on the phone).” mean?**
+<!-- kemi:staff -->
+The app session expired and could not be renewed (401). Sign in again with the same person: the orders are still on the phone (an automatic logout does not delete them) and are sent when syncing.
+
+**What does “The server rejected the upload: …” mean?**
+<!-- kemi:staff -->
+A 400 for the whole upload that is not about a particular order (for example “Send between 1 and 20 orders per sync.”). Each order becomes “Needs attention” with “Retry”. It should not happen with the app; report it to support with the order key.
+
+**An order became “Needs attention” with “The date the order was taken cannot be in the future.” What do I do?**
+<!-- kemi:staff -->
+The server rejected that order because of its date (400 in `orders[i].capturedAtUtc`); the others were sent. Check the phone's date and time (automatic) and tap “Fix the order” and “Save to send”, or “Retry”. The app already avoids sending dates later than the server's time.
+
+**What does “The order is too large” mean?**
+<!-- kemi:staff -->
+The server answered 413 (the signature or other data is too heavy). The app splits the upload so the others go through; that order becomes “Needs attention”: open it with “Fix the order”, sign again and save it.
+
+**What happens with “Not enough inventory” when syncing?**
+<!-- kemi:staff -->
+The server checked today's inventory and it is not enough. In the sheet: “Keep N of SKU (what is available)”, “Remove SKU from the order”, “Backorder what is missing”, “Fix the products” or “Retry” later. The first three change the order without opening the wizard (the revision goes up) and it becomes “Pending to send”.
+
+**What happens with “A price went up since the download”?**
+<!-- kemi:staff -->
+The price of some product went up since the download (D5): the client signed a different total. Check it with the client and tap “Accept the new prices” (`acceptNewPrices` travels), fix the order or discard it. If the price went down, the server takes the new one and only warns (“A price went down since the download”).
+
+**What happens with “The office changed the order”?**
+<!-- kemi:staff -->
+Someone at the office changed the draft after what the phone saw (`edited_elsewhere`, D12) and the phone does not overwrite it. “Use the office's version” closes the phone order and opens the server order (needs signal); or “Discard the order”. “Fix” is not offered because it would not help.
+
+**What does “You need signal to open the office's order.” mean?**
+<!-- kemi:staff -->
+“Use the office's version” opens the server order in the online order, which needs signal. Try it when there is signal; the phone order does not change meanwhile.
+
+**What does “Discarded: the server will be told when syncing.” mean?**
+<!-- kemi:staff -->
+The order had already left the phone (there may be a draft on the server): it becomes “Discarding” and in the next sync the server cancels that draft (“Discarded by the seller from the app”, D15). If the order was already requested it is not cancelled: the order stays “Sent” with the server's notice.
+
+**What does “The change could not be saved on the phone. Try again.” mean?**
+<!-- kemi:staff -->
+Saving the fix in the phone's database failed. Close and open the sheet and try again; if it continues, restart the app (the orders are not lost).
+
+**Can I log out with unsent orders?**
+<!-- kemi:staff -->
+The app warns (“You have N unsent order(s). If you log out they will be lost.”) and offers “See pending” to sync them first. “Log out anyway” deletes those orders from the phone (those already uploaded as drafts stay on the server).
+
+**Why did “Sync” not ask me anything?**
+<!-- kemi:staff -->
+The company confirms sending in WINDOW mode and the session was verified (Batch 261): it was sent with the session. In that mode the automatic sync also requests by itself.

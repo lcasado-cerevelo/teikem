@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useFocusEffect } from 'expo-router';
 import { downloadSales, listLocalOrders, loadSalesInfo, useSalesOfflineStore, type DownloadStatus } from '@/offline/salesStore';
+import { useSalesSyncStore, type TenantSyncStatus } from '@/offline/salesSync';
 import { catalogAge, type CatalogAge, type LocalOrder, type SalesDownloadInfo } from '@utils/offlineSalesRules';
 
 // Lote 267 — lo que las pantallas ven de las ventas sin conexión: la descarga de la compañía (antigüedad, avance, error, «Actualizar») y los pedidos locales.
+// Lote 268: el estado de la sincronización de la compañía (corriendo, avance, la última y qué pasó).
 
 const NONE: LocalOrder[] = [];
 const IDLE: DownloadStatus = { running: false, phase: null, percent: 0, done: 0, error: null, info: null };
@@ -47,4 +49,11 @@ export function useLocalOrders(userId: number | null | undefined, tenantId?: num
   }, [userId, tenantId, version, tick]);
   useFocusEffect(reload);
   return userId ? { orders, loaded, reload } : { orders: NONE, loaded: true, reload };
+}
+
+const SYNC_IDLE: TenantSyncStatus = { running: false, mode: null, done: 0, total: 0, lastRunAt: null, last: null, lastTrigger: null };
+
+/** Lote 268: la sincronización de los pedidos de la compañía (para «Pendientes de enviar»). */
+export function useSalesSync(tenantId: number): TenantSyncStatus {
+  return useSalesSyncStore((s) => (tenantId ? s.byTenant[tenantId] : undefined)) ?? SYNC_IDLE;
 }

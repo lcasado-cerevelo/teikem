@@ -17,7 +17,7 @@ const KEY = 'teikem.choferes.biometric';
 // (Android/iOS) y en cualquier otro export esto no existe: Platform.OS no es 'web' o la variable no viene, y todo sigue igual que antes.
 const VISUAL_KEY = 'teikem.visual.biometric';
 const VISUAL_SIM = Platform.OS === 'web' && process.env.EXPO_PUBLIC_VISUAL_BIOMETRIC === '1';
-type VisualSim = { available?: boolean; enabled?: boolean; ok?: boolean; prompts?: number };
+type VisualSim = { available?: boolean; enabled?: boolean; ok?: boolean; prompts?: number; lastPrompt?: string };
 function visualSim(): VisualSim | null {
   if (!VISUAL_SIM) return null;
   try {
@@ -79,7 +79,8 @@ export async function setBiometricEnabled(value: boolean): Promise<void> {
 export async function authenticate(promptMessage: string, cancelLabel: string): Promise<boolean> {
   const sim = visualSim();
   if (sim) {
-    saveVisualSim({ ...sim, prompts: (sim.prompts ?? 0) + 1 });
+    // Lote 268: también el texto que se mostró (el recorrido comprueba «Enviar N pedido(s) · $X» al sincronizar)
+    saveVisualSim({ ...sim, prompts: (sim.prompts ?? 0) + 1, lastPrompt: promptMessage });
     return sim.ok !== false;
   }
   try {

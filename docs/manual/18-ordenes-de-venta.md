@@ -749,3 +749,13 @@ Decisión de Luis (2026-11-10). Aplica a la ventana **Nueva orden**, al **pedido
 - «Me pide la contraseña y el MFA en cada pedido»: la compañía está en `ALWAYS` (lo de siempre). El administrador puede escoger `WINDOW` o `TRUSTED_NETWORK` en la política de seguridad.
 - «Estoy en la oficina y me sigue pidiendo el código»: revise que el modo sea `TRUSTED_NETWORK`, que la función esté encendida en el servidor (el panel de IPs preferidas lo dice), que su IP esté en la lista (el panel muestra «Su IP actual») y que la persona no tenga «siempre MFA».
 - `WINDOW` en una computadora compartida: mientras dure la ventana, cualquiera frente a esa sesión abierta puede enviar pedidos a nombre de esa persona. Cierre la sesión al dejar la computadora.
+
+## 31. Pedidos tomados sin conexión en la app del vendedor (Lotes 266 a 268)
+
+Con `sales.create` y `sales.offline`, el vendedor toma el pedido en el teléfono sin señal y la app lo envía después (capítulo [75](75-ventas-sin-conexion.md)). Lo que se ve en **Órdenes de venta**:
+
+- Al volver la señal, el pedido llega como **borrador** (modo CHECK: sin reservar ni correo), con la persona que lo tomó como quien lo creó; la oficina ya lo puede ver.
+- Cuando el vendedor confirma con «Sincronizar» (una confirmación para todos sus pedidos listos), la orden se **solicita** como cualquier otra: reserva, el correo de la orden sale una sola vez y la ficha dice cómo se confirmó (sección 30).
+- **Si la oficina cambia ese borrador**, el teléfono **no lo pisa**: el vendedor ve «La oficina cambió la orden» y escoge usar la versión de la oficina o descartar su pedido (D12). Si la oficina lo **cancela**, el vendedor solo puede descartarlo.
+- Si el vendedor **descarta** un pedido que ya subió como borrador, el borrador queda **cancelado** con el comentario «Descartado por el vendedor desde la app» (D15); uno ya solicitado no se cancela desde la app.
+- Repetir el envío (señal que se corta) **nunca duplica** la orden: la clave del pedido (`ClientOrderKey`) es única por compañía.

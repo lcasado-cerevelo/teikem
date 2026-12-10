@@ -21,10 +21,11 @@ import { latestByOrder, orderAuthView, rowOpens } from '@utils/authRequestRules'
 import { loosenedChip } from '@utils/paymentOptionsRules';
 import { submittedWith } from '@utils/submitAuthRules';
 import OfflineBar from '@components/sales/OfflineBar';
-import { LocalOrdersList, UnsentBanner } from '@components/sales/OfflineNotices';
+import { UnsentBanner } from '@components/sales/OfflineNotices';
 import { useIsOnline } from '@hooks/useIsOnline';
 import { useLocalOrders } from '@hooks/useSalesOffline';
-import { OFFLINE_PERMISSION, sortLocalOrders, unsentCount, type LocalOrder } from '@utils/offlineSalesRules';
+import { OFFLINE_PERMISSION } from '@utils/offlineSalesRules';
+import { syncCounts, unsentHint } from '@utils/salesSyncRules';
 
 // Lote 226 (P4 del pedido de vendedores) — PEDIDOS en la app del personal (Home → Pedidos, con sales.create): «Mis pedidos» (los que capturé yo, por estatus y
 // con buscador por número, cliente o producto) y «Nuevo pedido». Un borrador se abre en el pedido donde se quedó; lo demás se mira en una hoja (líneas y totales).
@@ -35,7 +36,8 @@ import { OFFLINE_PERMISSION, sortLocalOrders, unsentCount, type LocalOrder } fro
 // Lote 260: chip ámbar «Forma de pago más flexible» en la lista (paymentLoosened) y en el detalle, con el motivo (terms.paymentChangeNote).
 // Lote 261: en el detalle, cómo se confirmó el envío (terms.submittedWithAuth): «Confirmado con contraseña», «con huella» o «con la verificación de la sesión».
 // Lote 267: con sales.offline, arriba el estado de la descarga (de cuándo son los datos, «Actualizar datos»), el aviso «Tienes N pedidos sin enviar» y los pedidos
-// guardados en el teléfono (abrirlos para corregirlos). Enviarlos y resolver sus motivos («Pendientes de enviar») es del Lote 268.
+// guardados en el teléfono. Lote 268: la lista mínima se cambió por el acceso a «Pendientes de enviar» (estado, envío y resolución de cada pedido); el aviso dice
+// qué falta (resolver, confirmar o esperar la señal) y lo abre. Con params.open se abre el detalle de una orden («Ver la orden» desde Pendientes).
 export default function SalesOrders() {
   const { t } = useTranslation();
   const { colors } = useTheme();
@@ -43,7 +45,7 @@ export default function SalesOrders() {
   const router = useRouter();
   const access = useAccess();
   const { user } = useAuth();
-  const params = useLocalSearchParams<{ tenantId?: string; requested?: string }>();
+  const params = useLocalSearchParams<{ tenantId?: string; requested?: string; open?: string }>();
   const [sentNumber, setSentNumber] = useState<string | null>(typeof params.requested === 'string' && params.requested ? params.requested : null);
   const companies = useMemo(() => access.companiesWith('sales.create'), [access]);
   const [tenantId, setTenantId] = useState<number | null>(params.tenantId ? Number(params.tenantId) : null);
@@ -52,12 +54,13 @@ export default function SalesOrders() {
   const [status, setStatus] = useState<MyOrderStatus>('');
   const [text, setText] = useState('');
   const q = useDebounced(text.trim(), 500);
-  const [openId, setOpenId] = useState<string | null>(null);
+  // Lote 268: desde «Pendientes de enviar» («Ver la orden») se abre directo el detalle de la orden enviada
+  const [openId, setOpenId] = useState<string | null>(typeof params.open === 'string' && params.open ? params.open : null);
   const online = useIsOnline();
   const offlinePerm = !!company && (company.permissions ?? []).includes(OFFLINE_PERMISSION);
   const localOrders = useLocalOrders(offlinePerm ? user?.userId : null, company?.tenantId);
-  const phoneOrders = useMemo(() => sortLocalOrders(localOrders.orders.filter((o) => o.state !== 'DISCARDED' && o.state !== 'SENT')), [localOrders.orders]);
-  const openLocal = (o: LocalOrder) => router.push({ pathname: '/(auth)/NewSalesOrder', params: { tenantId: String(o.tenantId), local: o.key } });
+  const counts = syncCounts(localOrders.orders);
+  const openPending = () => router.push({ pathname: '/(auth)/SalesPending', params: { tenantId: String(company?.tenantId ?? '') } });
 
   const list = useQuery({
     queryKey: ['my-sales-orders', company?.tenantId ?? 0, status, q],
@@ -98,9 +101,17 @@ export default function SalesOrders() {
         </View>
       ) : null}
       {offlinePerm && company ? <OfflineBar tenantId={company.tenantId} online={online} local={false} hasPermission /> : null}
-      <UnsentBanner count={unsentCount(localOrders.orders)} />
+      <UnsentBanner count={counts.unsent} hint={unsentHint(counts)} onPress={openPending} />
       <Button label={t('SALES_ORDER.NEW')} onPress={() => router.push({ pathname: '/(auth)/NewSalesOrder', params: { tenantId: String(company?.tenantId ?? '') } })} disabled={!company} testID="sales-new" />
-      <LocalOrdersList orders={phoneOrders} onOpen={openLocal} />
+      {offlinePerm && localOrders.orders.length > 0 ? (
+        <Pressable style={styles.pendingLink} onPress={openPending} accessibilityRole="button" accessibilityLabel={t('SALES_SYNC.LINK', { count: counts.unsent })} testID="pending-link">
+          <View style={styles.flex}>
+            <Text style={styles.pendingTitle}>{t('SALES_SYNC.LINK', { count: counts.unsent })}</Text>
+            <Text style={styles.sub}>{t('SALES_SYNC.LINK_HELP')}</Text>
+          </View>
+          <MaterialIcons name="chevron-right" size={24} color={colors.primary} />
+        </Pressable>
+      ) : null}
       {canList ? (
         <>
           <Text style={styles.title} accessibilityRole="header">{t('SALES_ORDER.MINE')}</Text>
@@ -338,4 +349,6 @@ const createStyles = (colors: Colors) => StyleSheet.create({
   sentHead: { flexDirection: 'row', alignItems: 'flex-start', gap: 8 },
   sentTitle: { fontSize: 15, fontWeight: '700', color: colors.text, flex: 1, minWidth: 0 },
   sentBody: { fontSize: 13, color: colors.text },
+  pendingLink: { flexDirection: 'row', alignItems: 'center', gap: 10, borderWidth: 1, borderColor: colors.primary, borderRadius: 12, padding: 12, backgroundColor: colors.backgroundSecondary },
+  pendingTitle: { fontSize: 15, fontWeight: '700', color: colors.text },
 });

@@ -451,6 +451,11 @@ export const storage: OfflineStorage = {
     await db.runAsync(`DELETE FROM sales_order_local WHERE user_id = ?`, userId);
   },
 
+  async salesOrderDelete(key) {
+    const db = await openDb();
+    await db.runAsync(`DELETE FROM sales_order_local WHERE key = ?`, key);
+  },
+
   async kvGet(key) {
     const db = await openDb();
     const row = await db.getFirstAsync<{ value: string }>(`SELECT value FROM kv WHERE key = ?`, key);

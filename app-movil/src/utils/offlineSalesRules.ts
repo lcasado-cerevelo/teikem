@@ -3,7 +3,8 @@
 //  - El servidor es el único que decide (precios, inventario, crédito, vencido, forma de pago, firma). El teléfono baja RESULTADOS ya calculados y aquí solo se
 //    arman: el catálogo de un cliente (precio general + su excepción), la ficha, sus consignatarios, el chip del vencido, el crédito y el total ESTIMADOS.
 //  - Antigüedad de la descarga: aviso desde `warnAgeHours` (12) y no se toman pedidos nuevos desde `maxAgeHours` (72, ajustable por compañía) (D4).
-//  - El pedido local: clave UUID propia, revisión que sube cuando cambia el contenido y su estado en el teléfono. El Lote 268 lo sube con `toPushOrder`.
+//  - El pedido local: clave UUID propia, revisión que sube cuando cambia el contenido y su estado en el teléfono. El Lote 268 lo sube con `toPushOrder`
+//    (la sincronización y la resolución de motivos están en salesSyncRules.ts).
 // Solo `import type`: el archivo se carga tal cual con node --experimental-strip-types (sin alias ni extensiones).
 
 import type { CartLine, WizardState, WizardStep } from './salesOrderRules';
@@ -205,10 +206,12 @@ export type LocalOrderState = (typeof LOCAL_STATES)[number];
 const TRANSITIONS: Record<LocalOrderState, readonly LocalOrderState[]> = {
   LOCAL_DRAFT: ['PENDING', 'DISCARDED'],
   PENDING: ['SENDING', 'DISCARDED'],
-  SENDING: ['SENT', 'AWAITING_AUTH', 'NEEDS_CONFIRM', 'NEEDS_ATTENTION', 'PENDING'],
+  // Lote 268: lo que devuelve el servidor por pedido (o la vuelta al estado anterior si el envío no llegó: sin señal, error del servidor, respuesta parcial)
+  SENDING: ['SENT', 'AWAITING_AUTH', 'NEEDS_CONFIRM', 'NEEDS_ATTENTION', 'PENDING', 'DISCARDED'],
   NEEDS_CONFIRM: ['SENDING', 'PENDING', 'DISCARDED'],
   NEEDS_ATTENTION: ['SENDING', 'PENDING', 'DISCARDED'],
-  AWAITING_AUTH: ['SENT', 'NEEDS_ATTENTION', 'DISCARDED'],
+  // Lote 268: la sincronización vuelve a preguntar por él (autorizada → enviada; rechazada → falta confirmar o requiere atención)
+  AWAITING_AUTH: ['SENDING', 'SENT', 'NEEDS_CONFIRM', 'NEEDS_ATTENTION', 'DISCARDED'],
   SENT: [],
   DISCARDED: [],
 };
@@ -267,6 +270,35 @@ export interface LocalOrderDraft {
   requestAuthorization: { note: string } | null;
   /** El último paso que se guardó (para retomar ahí). */
   lastStep: WizardStep;
+  /** Lote 268 (resolver un motivo): autorizar el crédito excedido (con orders.credit_override). */
+  overrideCredit?: boolean;
+  /** Lote 268: autorizar el vencido y solicitar (con orders.overdue_override). */
+  overrideOverdue?: boolean;
+  /** Lote 268: el vendedor aceptó los precios que subieron desde la descarga (D5). */
+  acceptNewPrices?: boolean;
+}
+
+/**
+ * Lote 268 — lo que la sincronización recuerda de un pedido (columna sync_json). Nada de esto viaja al servidor.
+ *  - attempts / nextAttemptAt: reintentos sin señal o con error del servidor (backoff; «Sincronizar» a mano no espera).
+ *  - prevState: el estado antes de «Enviando» (si el envío no llega, vuelve a ese).
+ *  - attempted: alguna vez salió del teléfono (aunque no llegara la respuesta): descartarlo pasa por el servidor.
+ *  - discardRequested: el vendedor lo descartó y falta avisar al servidor (cancela el borrador propio).
+ *  - resolution: SERVER_VERSION = se dejó la versión de la oficina (D12) y el pedido del teléfono se cerró.
+ *  - lastError: NETWORK | SERVER (el último intento que no llegó), para el texto de la tarjeta.
+ *  - serverTotal: el total que calculó el servidor (con envío), si lo devolvió.
+ *  - checkedAt: la última vez que el servidor lo revisó (para no volver a preguntar a cada rato por uno que espera autorización).
+ */
+export interface LocalSync {
+  attempts?: number;
+  nextAttemptAt?: number;
+  prevState?: LocalOrderState | null;
+  attempted?: boolean;
+  discardRequested?: boolean;
+  resolution?: 'SERVER_VERSION' | null;
+  lastError?: 'NETWORK' | 'SERVER' | null;
+  serverTotal?: number | null;
+  checkedAt?: number;
 }
 
 export type LocalConfirmation = 'BIOMETRIC' | 'NONE';
@@ -293,6 +325,8 @@ export interface LocalOrder {
   estimatedTotal: number;
   /** La última revisión que llegó al servidor (Lote 268). */
   lastSentRevision: number | null;
+  /** Lote 268: lo que recuerda la sincronización (opcional: los pedidos del Lote 267 no lo traen). */
+  sync?: LocalSync;
 }
 
 /** El contenido que cuenta para la revisión (lo que cambiaría la orden en el servidor). */
@@ -302,6 +336,7 @@ function contentOf(d: LocalOrderDraft): string {
     w.clientPublicId, w.warehousePublicId, w.isUrgent, w.notes, w.paymentMethod, w.paymentTerm, w.isConsignment, w.deliveryMode,
     w.deliveryMode === 'DELIVERY' ? w.consigneePublicId : null, w.requiredDate, w.authorizedByName.trim(),
     w.cart.map((l) => [l.productPublicId, l.quantity.trim(), l.price]), d.paymentChangeNote, d.signature, d.allowBackorder, d.requestAuthorization?.note ?? null,
+    d.overrideCredit === true, d.overrideOverdue === true, d.acceptNewPrices === true,
   ]);
 }
 
@@ -337,6 +372,8 @@ export function reviseLocalOrder(prev: LocalOrder, draft: LocalOrderDraft, now: 
   const reopen = changed && (prev.state === 'NEEDS_ATTENTION' || prev.state === 'NEEDS_CONFIRM');
   return {
     ...prev,
+    // Lote 268: corregido = se vuelve a intentar enseguida (sin esperar el backoff de los envíos que no llegaron)
+    ...(changed && prev.sync ? { sync: { ...prev.sync, attempts: 0, nextAttemptAt: 0, lastError: null } } : {}),
     draft,
     revision: changed ? prev.revision + 1 : prev.revision,
     state: reopen ? 'PENDING' : prev.state,
@@ -428,9 +465,9 @@ export function toPushOrder(o: LocalOrder) {
     lines: w.cart.map((l) => ({ productPublicId: l.productPublicId, quantity: num(l.quantity) ?? undefined, expectedUnitPrice: l.price ?? undefined })),
     expectedTotal: o.estimatedTotal,
     allowBackorder: d.allowBackorder,
-    overrideCredit: false,
-    overrideOverdue: false,
-    acceptNewPrices: false,
+    overrideCredit: d.overrideCredit === true,
+    overrideOverdue: d.overrideOverdue === true,
+    acceptNewPrices: d.acceptNewPrices === true,
     requestAuthorization: d.requestAuthorization ? { note: d.requestAuthorization.note.trim() } : undefined,
     localConfirmation: o.localConfirmation,
   };

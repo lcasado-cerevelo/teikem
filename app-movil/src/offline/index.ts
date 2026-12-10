@@ -9,5 +9,6 @@ export { clearOfflineData } from './reset';
 export { OfflineProvider } from './OfflineProvider';
 export { enqueueDeliver, enqueueFail, enqueuePickup } from './mutations';
 export {
-  discardLocalOrders, downloadSales, getLocalOrder, listLocalOrders, saveLocalOrder, salesCatchUp, setSalesSession, useSalesOfflineStore,
+  discardLocalOrders, downloadSales, getLocalOrder, listLocalOrders, resolveLocalOrder, saveLocalOrder, salesCatchUp, setSalesSession, useSalesOfflineStore,
 } from './salesStore';
+export { salesSyncAuto, salesSyncManual, useSalesSyncStore } from './salesSync';

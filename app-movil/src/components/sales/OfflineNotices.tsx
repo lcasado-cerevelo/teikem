@@ -4,16 +4,15 @@ import { Text } from '@components/Text';
 import { useStyles, useTheme } from '@hooks/ThemeContext';
 import type { Colors } from '@constants/theme';
 import { money } from '@utils/salesOrderRules';
-import { isEditable, unsentNoticeKey, type CreditEstimate, type LocalOrder } from '@utils/offlineSalesRules';
-import { stamp } from './OfflineBar';
-import { Badge, Field, Help, SwitchRow } from './ui';
+import { unsentNoticeKey, type CreditEstimate } from '@utils/offlineSalesRules';
+import { Field, Help, SwitchRow } from './ui';
 
 // Lote 267 — avisos del pedido SIN CONEXIÓN. Solo avisan: el servidor vuelve a decidir todo al recibir el pedido (D7, D6, D8).
 //  - CreditEstimateNotice: el crédito disponible ESTIMADO (lo descargado menos los otros pedidos sin enviar del mismo cliente) y si este pedido lo pasaría.
 //  - ShortageNotice: cuántos productos no alcanzan según las existencias descargadas y «Si falta, dejar en backorder».
 //  - AskAuthorization: cliente bloqueado por vencido → «Pedir autorización al sincronizar» con su nota.
-//  - UnsentBanner: «Tienes N pedidos sin enviar» (Inicio, «Mis pedidos», pantalla final).
-//  - LocalOrdersList: los pedidos guardados en el teléfono (abrir para corregir). «Pendientes de enviar» con el envío y los motivos es del Lote 268.
+//  - UnsentBanner: «Tienes N pedidos sin enviar» (Inicio, «Mis pedidos», pantalla final); Lote 268: con qué falta y, si se toca, abre «Pendientes de enviar».
+//  (La lista mínima «Guardados en el teléfono» del Lote 267 la reemplazó la pantalla «Pendientes de enviar» del Lote 268: app/(auth)/SalesPending.)
 
 export function CreditEstimateNotice({ estimate }: { estimate: CreditEstimate | null }) {
   const { t } = useTranslation();
@@ -53,58 +52,26 @@ export function AskAuthorization({ value, onChange }: { value: { note: string } 
   );
 }
 
-export function UnsentBanner({ count, onPress }: { count: number; onPress?: () => void }) {
+export function UnsentBanner({ count, onPress, hint = 'WAIT' }: { count: number; onPress?: () => void; hint?: 'ATTENTION' | 'CONFIRM' | 'WAIT' }) {
   const { t } = useTranslation();
   const styles = useStyles(createStyles);
+  const { colors } = useTheme();
   const key = unsentNoticeKey(count);
   if (key === 'NONE') return null;
   const text = t(`SALES_OFFLINE.UNSENT_${key}`, { count });
+  // Lote 268: la segunda línea dice qué falta (resolver algo, confirmar el envío o esperar la señal)
+  const second = hint === 'ATTENTION' ? t('SALES_SYNC.BANNER_ATTENTION') : hint === 'CONFIRM' ? t('SALES_SYNC.BANNER_CONFIRM') : t('SALES_OFFLINE.UNSENT_HELP');
   const body = (
     <>
       <Text style={styles.strong}>{text}</Text>
-      <Help>{t('SALES_OFFLINE.UNSENT_HELP')}</Help>
+      <Text style={[styles.second, hint === 'ATTENTION' ? { color: colors.danger } : null]}>{second}</Text>
+      {onPress ? <Text style={styles.link}>{t('SALES_SYNC.OPEN_PENDING')}</Text> : null}
     </>
   );
   return onPress ? (
-    <Pressable style={[styles.box, styles.banner]} onPress={onPress} accessibilityRole="button" accessibilityLabel={text} testID="unsent-banner">{body}</Pressable>
+    <Pressable style={[styles.box, styles.banner, hint === 'ATTENTION' ? { borderColor: colors.danger } : null]} onPress={onPress} accessibilityRole="button" accessibilityLabel={`${text}. ${second}`} testID="unsent-banner">{body}</Pressable>
   ) : (
-    <View style={[styles.box, styles.banner]} testID="unsent-banner" accessibilityRole="alert">{body}</View>
-  );
-}
-
-export function LocalOrdersList({ orders, onOpen }: { orders: readonly LocalOrder[]; onOpen: (o: LocalOrder) => void }) {
-  const { t } = useTranslation();
-  const styles = useStyles(createStyles);
-  if (orders.length === 0) return null;
-  return (
-    <View style={styles.list} testID="local-orders">
-      <Text style={styles.title} accessibilityRole="header">{t('SALES_OFFLINE.LOCAL_TITLE')}</Text>
-      {orders.map((o, i) => {
-        const editable = isEditable(o.state);
-        const when = o.capturedAt ? Date.parse(o.capturedAt) : o.updatedAt;
-        const state = t(`SALES_OFFLINE.STATE.${o.state}`);
-        return (
-          <Pressable
-            key={o.key}
-            style={styles.row}
-            onPress={() => onOpen(o)}
-            disabled={!editable}
-            accessibilityRole="button"
-            accessibilityState={{ disabled: !editable }}
-            accessibilityLabel={[o.clientName, state, money(o.estimatedTotal)].join(', ')}
-            testID={`local-row-${i}`}
-          >
-            <View style={styles.rowTop}>
-              <Text style={styles.client} numberOfLines={2}>{o.clientName || t('SALES_OFFLINE.NO_CLIENT')}</Text>
-              <Badge label={state} tone={o.state === 'NEEDS_ATTENTION' ? 'warn' : o.state === 'LOCAL_DRAFT' ? 'caution' : 'info'} />
-            </View>
-            <Text style={styles.sub}>{[stamp(when), t('SALES_ORDER.LINES', { n: o.draft.wizard.cart.length }), `${t('SALES_OFFLINE.TOTAL_ESTIMATED')} ${money(o.estimatedTotal)}`].join(' · ')}</Text>
-            {editable ? <Text style={styles.link}>{t(o.state === 'LOCAL_DRAFT' ? 'SALES_ORDER.CONTINUE' : 'SALES_OFFLINE.EDIT')}</Text> : null}
-          </Pressable>
-        );
-      })}
-      <Help>{t('SALES_OFFLINE.LOCAL_HELP')}</Help>
-    </View>
+    <View style={[styles.box, styles.banner, hint === 'ATTENTION' ? { borderColor: colors.danger } : null]} testID="unsent-banner" accessibilityRole="alert">{body}</View>
   );
 }
 
@@ -113,11 +80,6 @@ const createStyles = (colors: Colors) => StyleSheet.create({
   banner: { borderColor: colors.warning, borderLeftWidth: 4 },
   strong: { fontSize: 14, fontWeight: '700', color: colors.text },
   note: { fontSize: 13, fontWeight: '600' },
-  list: { gap: 8 },
-  title: { fontSize: 16, fontWeight: '700', color: colors.text },
-  row: { borderWidth: 1, borderColor: colors.gray, borderRadius: 12, padding: 12, gap: 4, backgroundColor: colors.background },
-  rowTop: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
-  client: { flex: 1, minWidth: 140, fontSize: 15, fontWeight: '700', color: colors.text },
-  sub: { fontSize: 12, color: colors.muted },
-  link: { fontSize: 13, fontWeight: '600', color: colors.primary },
+  second: { fontSize: 13, color: colors.text },
+  link: { fontSize: 13, fontWeight: '700', color: colors.primary, marginTop: 2 },
 });

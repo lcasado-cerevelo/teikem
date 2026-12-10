@@ -11,7 +11,8 @@ import TrackingBanner from '@components/TrackingBanner';
 import { UnsentBanner } from '@components/sales/OfflineNotices';
 import { useAuth } from '@hooks/AuthContext';
 import { useLocalOrders } from '@hooks/useSalesOffline';
-import { OFFLINE_PERMISSION, unsentCount } from '@utils/offlineSalesRules';
+import { OFFLINE_PERMISSION } from '@utils/offlineSalesRules';
+import { syncCounts, unsentHint } from '@utils/salesSyncRules';
 import { useAppStore } from '@/stores';
 import { useStyles, useTheme } from '@hooks/ThemeContext';
 import type { Colors } from '@constants/theme';
@@ -39,11 +40,13 @@ export default function Home() {
   const { t } = useTranslation();
   const access = useAccess();
   const router = useRouter();
-  // Lote 267: «Tienes N pedidos sin enviar» (pedidos tomados sin conexión que siguen en el teléfono, de todas las compañías)
+  // Lote 267: «Tienes N pedidos sin enviar» (pedidos tomados sin conexión que siguen en el teléfono, de todas las compañías); Lote 268: con qué falta, abre
+  // «Pendientes de enviar»
   const { user } = useAuth();
   const sellsOffline = access.staff && access.can(OFFLINE_PERMISSION);
   const localOrders = useLocalOrders(sellsOffline ? user?.userId : null);
-  const unsent = unsentCount(localOrders.orders);
+  const counts = syncCounts(localOrders.orders);
+  const unsent = counts.unsent;
   // Lote 213: el inicio del personal (atención y pulso) va arriba; lo del chofer (sus tarjetas) debajo si además es chofer. El usuario «solo chofer» ve solo lo suyo.
   const { data, isPending } = useDriverWork();
   const shipments = data?.shipments ?? [];
@@ -110,7 +113,7 @@ export default function Home() {
   const header = (
     <>
       <TrackingBanner />
-      {unsent > 0 ? <View style={styles.banner}><UnsentBanner count={unsent} onPress={() => router.push('/(auth)/SalesOrders')} /></View> : null}
+      {unsent > 0 ? <View style={styles.banner}><UnsentBanner count={unsent} hint={unsentHint(counts)} onPress={() => router.push('/(auth)/SalesPending')} /></View> : null}
       {access.staff && access.can('pulse.attention') ? <AttentionCard multi={access.companies.length > 1} /> : null}
       {access.staff && access.can('analytics.view') ? <PulseCard multi={access.companies.length > 1} /> : null}
     </>
