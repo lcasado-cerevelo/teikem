@@ -22,7 +22,7 @@ import { SmallButton } from '../kernel/ui/SmallButton'
 import { useAssignAccess, useAssignees } from '../features/assign/assignScope'
 import { assigneeName, reassign } from '../features/assign/assignApi'
 import { ReassignModal } from '../features/assign/ReassignModal'
-import { addDistBin, chunkAt, distSummary, exceedsCapacity, isRestBin, parsePerBin, sortTasksMineFirst, type DistBin, type PutawayTask } from '../features/putaway/putawayLogic'
+import { addDistBin, chunkAt, distSummary, exceedsCapacity, isRestBin, parsePerBin, sortTasksMineFirst, suggestedPrefill, type DistBin, type PutawayTask } from '../features/putaway/putawayLogic'
 import { useFormat } from '../kernel/format/useFormat'
 import { ScanMessage } from '../kernel/ui/ScanMessage'
 import { KeyboardInput } from '../kernel/ui/KeyboardInput'
@@ -50,6 +50,9 @@ export default function PutawayScreen() {
   const [listError, setListError] = useState<string | null>(null)
   const [selected, setSelected] = useState<PutawayTask | null>(null)
   const [suggestions, setSuggestions] = useState<PutawaySuggestion[] | null>(null)
+  // Lote 271: la posición sugerida por el servidor (preferida o última usada) se prellena en el campo; Aceptar la confirma, escanear otra la cambia
+  const [openSeq, setOpenSeq] = useState(0)
+  const prefilled = suggestedPrefill(selected)
   const [busy, setBusy] = useState(false)
   const [scanError, setScanError] = useState<string | null>(null)
   // aviso verde del último acomodo hecho, en la lista (se queda hasta abrir otra tarea)
@@ -92,6 +95,7 @@ export default function PutawayScreen() {
       const found = await fetchPutawaySuggestions(task.id)
       setSuggestions(found)
       setSelected(task)
+      setOpenSeq((n) => n + 1)
     } catch (err) {
       setListError(err instanceof ApiError ? err.title : t('errors.network'))
     } finally {
@@ -183,7 +187,13 @@ export default function PutawayScreen() {
       >
         <Text style={styles.title}>{selected.sku}</Text>
         <Text style={styles.help}>{selected.productName}</Text>
-        {suggestions && suggestions.length > 0 ? (
+        {prefilled ? (
+          <View style={styles.suggestion} testID="putaway-suggested">
+            <Text style={styles.suggestionLabel}>{t(prefilled.by === 'PREFERRED' ? 'putaway.suggestedPreferred' : 'putaway.suggestedLast')}</Text>
+            <Text style={styles.suggestionBin}>{prefilled.code}</Text>
+            <Text style={styles.help}>{t('putaway.suggestedHelp')}</Text>
+          </View>
+        ) : suggestions && suggestions.length > 0 ? (
           <View style={styles.suggestion}>
             <Text style={styles.suggestionLabel}>{t('putaway.suggestedBin')}</Text>
             <Text style={styles.suggestionBin}>{suggestions[0].binCode}</Text>
@@ -204,7 +214,13 @@ export default function PutawayScreen() {
           />
           <Text style={styles.help}>{t(perBin > 0 ? 'putaway.perBinHelpOn' : 'putaway.perBinHelp')}</Text>
         </View>
-        <ScanField label={t(perBin > 0 ? 'putaway.scanNextLabel' : 'putaway.scanDestLabel')} error={scanError} onSubmit={scanDestination} pick="bin" />
+        <ScanField
+          label={t(perBin > 0 ? 'putaway.scanNextLabel' : 'putaway.scanDestLabel')}
+          error={scanError}
+          onSubmit={scanDestination}
+          pick="bin"
+          prefill={prefilled ? { value: prefilled.code, seq: openSeq } : null}
+        />
         {perBin > 0 && distBins.length > 0 ? (
           <View style={styles.field}>
             {distBins.map((b, i) => (

@@ -179,6 +179,14 @@ describe('buildReceiptBody', () => {
     expect(body.purchaseOrderPublicId).toBeNull()
   })
 
+  it('Lote 269: con la fecha de recepción manda receivedDate y capturedAtUtc (recibo y parte); sin ella no manda nada (app vieja)', () => {
+    const stamp = { receivedDate: '2026-12-09', capturedAtUtc: '2026-12-10T15:00:00.000Z' }
+    expect(buildReceiptBody('wh-1', null, [LINE], null, null, stamp)).toMatchObject(stamp)
+    expect(buildReceiptPartBody('wh-1', { asnId: 42 }, [LINE], 'k-1', null, stamp)).toMatchObject({ ...stamp, clientKey: 'k-1', asnId: 42 })
+    expect(buildReceiptBody('wh-1', null, [LINE])).not.toHaveProperty('receivedDate')
+    expect(buildReceiptPartBody('wh-1', { asnId: 42 }, [LINE], 'k-1')).not.toHaveProperty('capturedAtUtc')
+  })
+
   it('una línea con lote arma el LotInput anidado', () => {
     const lotLine = buildLine({ ...newLineDraft(LOT_PRODUCT), qtyText: '5', lot: 'L-1' })
     const body = buildReceiptBody('wh-1', null, [lotLine])

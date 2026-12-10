@@ -2455,7 +2455,9 @@ public sealed class ReceiptService(
         var productIds = tasks.Where(t => t.ProductId != null).Select(t => t.ProductId!.Value).Distinct().ToList();
         var products = await db.Set<Product>().AsNoTracking().Where(p => productIds.Contains(p.ProductId))
             .Select(p => new { p.ProductId, p.PublicId, p.Sku, p.Name }).ToDictionaryAsync(p => p.ProductId, ct);
-        var binIds = tasks.SelectMany(t => new[] { t.FromBinId, t.ToBinId }).Where(b => b != null).Select(b => b!.Value).Distinct().ToList();
+        var suggested = await WarehouseTaskReads.PutawaySuggestedBinsAsync(db, lookups, tasks, ct);   // Lote 271: la posición prellenada de cada tarea abierta
+        var binIds = tasks.SelectMany(t => new[] { t.FromBinId, t.ToBinId }).Concat(suggested.Values.Select(v => (int?)v.BinId))
+            .Where(b => b != null).Select(b => b!.Value).Distinct().ToList();
         var bins = await db.Set<WarehouseBin>().AsNoTracking().Where(b => b.WarehouseId == r.WarehouseId && binIds.Contains(b.WarehouseBinId))
             .ToDictionaryAsync(b => b.WarehouseBinId, b => b.Code, ct);
         var lotIds = tasks.Where(t => t.LotId != null).Select(t => t.LotId!.Value).Distinct().ToList();
@@ -2484,7 +2486,10 @@ public sealed class ReceiptService(
                 t.ToBinId, t.ToBinId is int tb ? bins.GetValueOrDefault(tb) : null,
                 EntityTypes.Receipt, r.ReceiptHeaderId, r.Number,
                 t.AssignedToUserId, t.AssignedToUserId is int u ? users.GetValueOrDefault(u) : null,
-                completable, t.CreatedAtUtc, t.CompletedAtUtc);
+                completable, t.CreatedAtUtc, t.CompletedAtUtc, null,
+                suggested.TryGetValue(t.WarehouseTaskId, out var sg) ? sg.BinId : null,
+                suggested.TryGetValue(t.WarehouseTaskId, out var sg2) ? bins.GetValueOrDefault(sg2.BinId) : null,
+                suggested.TryGetValue(t.WarehouseTaskId, out var sg3) ? sg3.By : null);
         }).ToList();
     }
 

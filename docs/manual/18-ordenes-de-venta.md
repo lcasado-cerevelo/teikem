@@ -493,6 +493,28 @@ Quien guarda o envía una orden **sin** el permiso `sales.payment.loosen` solo p
 
 ![A 360 px: el motivo obligatorio debajo del término, sin desplazamiento horizontal](frontend/img/l260-web-movil-supervisor-motivo.png)
 
+### 19.2 Sin el permiso, la forma de pago queda bloqueada a la del cliente (Lote 271)
+
+**Qué cambió (pedido de Luis).** El permiso `sales.payment.loosen` ahora se llama **«Cambiar términos de pago»** (el código no cambia; lo siguen trayendo solo **Supervisor de ventas** y **Admin de compañía**). **Sin él**, la forma de pago y el término de la orden quedan **bloqueados a los del perfil del cliente** en todas las rutas: pedido guiado y ventana de la orden en la web, «Modificar la orden», la app del vendedor con y sin conexión, y el servidor. **Ya no se puede escoger una forma más estricta** que la del cliente (antes del lote sí). **Con el permiso** se escoge cualquiera, y toda forma **distinta** de la del cliente pide el motivo (hasta 300 caracteres).
+
+| Término del cliente | Sin el permiso | Con el permiso |
+|---|---|---|
+| Cheque, efectivo o ACH | Solo esa forma (campo de solo lectura) | Cualquiera; distinta = motivo |
+| Crédito a N días, «cobra el representante» o consignación | Solo ese término (campo de solo lectura) | Cualquiera; distinta = motivo |
+| `COD` o sin término (contra entrega) | Contra entrega con cheque, efectivo o ACH (se escoge cómo paga) | Cualquiera; crédito o consignación = motivo |
+
+- Igual que antes, **no es retroactivo**: una orden que ya tenía otra forma y no se toca se edita y se solicita igual.
+- En pantalla, sin el permiso el campo «Forma de pago» es de **solo lectura** con la forma del cliente y la ayuda «La forma de pago es la del cliente (…). Solo quien tiene el permiso «Cambiar términos de pago» puede cambiarlo (supervisor de ventas o administrador).». En la app, «Es la forma de pago del cliente. Solo quien tiene el permiso «Cambiar términos de pago» puede cambiarla.».
+![Vendedor sin el permiso, cliente a 30 días: la forma de pago bloqueada a la del cliente](frontend/img/l271-web-forma-pago-bloqueada.png)
+
+- El distintivo de la orden pasa a decir **«Pago distinto»** y la bitácora «Forma de pago distinta de la del cliente autorizada por {usuario}: {motivo}».
+- Un pedido sin conexión tomado con una descarga de antes del lote, con otra forma, llega con el motivo `payment_not_allowed` («Cambiar forma de pago»): se pone la del cliente o lo autoriza un supervisor.
+
+| Situación | Mensaje exacto | HTTP |
+|---|---|---|
+| Forma distinta de la del cliente, sin el permiso | `Falta el permiso 'sales.payment.loosen'.` y en `errors.paymentMethod`: `La forma de pago Contra entrega: efectivo es distinta de la del cliente (30 días): solo quien tiene el permiso «Cambiar términos de pago» (sales.payment.loosen) puede cambiarla, con un motivo.` (sin término en el perfil: «… (sin término de pago: contra entrega): …») | 403 |
+| Con el permiso, distinta y sin motivo | `Indique el motivo de la forma de pago distinta de la del cliente.` | 400 (`paymentChangeNote`) |
+
 ## 20. Cargo de envío (Lote 222)
 
 <!-- kemi:staff -->
@@ -720,6 +742,7 @@ Decisión de Luis (2026-11-10). Aplica a la ventana **Nueva orden**, al **pedido
 | `biometricAllowed` | El servidor acepta la huella (`BIOMETRIC`) ahora (hay verificación reciente) |
 | `sessionAllowed` | Se puede enviar con `SESSION` ahora |
 | `trustedNetworkEnabled` | La red preferida está encendida en el servidor |
+| `companyRequiresMfa` | (Lote 271) La compañía o la membresía de la persona exigen MFA; con `false` nunca se pide el código |
 
 **Cómo queda registrado.** La orden guarda cómo se confirmó en `terms.submittedWithAuth`: `PASSWORD`, `BIOMETRIC` o **`SESSION`** (en el correo de la orden: «Enviada con la verificación reciente de la sesión»). La bitácora de seguridad (Seguridad y auditoría → Actividad, tipo REAUTH) anota cada envío con `stage = sales_submit`, el método, el modo, la orden y la sesión; cuando la red preferida saltó el código, además `mfaSkipped = "trusted_network"` con el nombre y el rango de la entrada (la IP de la conexión va en su columna de siempre).
 
@@ -749,6 +772,25 @@ Decisión de Luis (2026-11-10). Aplica a la ventana **Nueva orden**, al **pedido
 - «Me pide la contraseña y el MFA en cada pedido»: la compañía está en `ALWAYS` (lo de siempre). El administrador puede escoger `WINDOW` o `TRUSTED_NETWORK` en la política de seguridad.
 - «Estoy en la oficina y me sigue pidiendo el código»: revise que el modo sea `TRUSTED_NETWORK`, que la función esté encendida en el servidor (el panel de IPs preferidas lo dice), que su IP esté en la lista (el panel muestra «Su IP actual») y que la persona no tenga «siempre MFA».
 - `WINDOW` en una computadora compartida: mientras dure la ventana, cualquiera frente a esa sesión abierta puede enviar pedidos a nombre de esa persona. Cierre la sesión al dejar la computadora.
+
+### 30.1 Con el MFA apagado en la compañía: solo la contraseña (Lote 271)
+
+**Qué cambió (pedido de Luis).** El código MFA del envío se pide **solo si la compañía exige MFA** (Sistema → Seguridad y auditoría → Sesiones y MFA, «Exigir MFA a todos») **o si la membresía de la persona tiene «siempre MFA»** (Usuarios). Con las dos apagadas, «Enviar pedido» con contraseña pide **solo la contraseña**, aunque la persona tenga su MFA inscrito, y el servidor **no verifica ningún código**. Con el MFA exigido, todo queda igual que en la sección 30. Lo deciden igual el servidor (`GET /sales-orders/submit-auth` y el envío `PASSWORD`), la web y la app del personal.
+
+| Compañía exige MFA | Membresía «siempre MFA» | Persona con MFA inscrito | Qué pide el envío con contraseña |
+|---|---|---|---|
+| Sí | — | Sí | Contraseña y código (como siempre) |
+| No | Sí | Sí | Contraseña y código |
+| No | No | Sí | **Solo la contraseña** (no renueva la verificación de la sesión) |
+| No | No | No | Solo la contraseña (como siempre; renueva la verificación de la sesión) |
+
+- La contraseña equivocada sigue contando para el bloqueo de la cuenta (`Contraseña incorrecta.`, 400 en `password`).
+- El envío con solo la contraseña **no** deja la sesión verificada (no hubo código): la huella, `SESSION` del modo `WINDOW` y las acciones sensibles siguen pidiendo una verificación completa. En `WINDOW`, una persona con MFA inscrito en una compañía sin MFA escribe su contraseña en cada pedido.
+- La bitácora de seguridad lo anota con `mfaSkipped = "company_policy"`.
+
+![Una vendedora con MFA inscrito en una compañía que no exige MFA: la ventana pide solo la contraseña](frontend/img/l271-web-enviar-solo-contrasena.png)
+
+- **El navegador y el teléfono no guardan esta contraseña**: el campo de la confirmación no se autocompleta ni ofrece guardarse (en la web `autoComplete="new-password"` y un nombre neutro; en la app, sin autocompletado del sistema).
 
 ## 31. Pedidos tomados sin conexión en la app del vendedor (Lotes 266 a 268)
 

@@ -53,6 +53,7 @@ describe('auth del aparato', () => {
       defaultWarehouseReceivingMode: null,
       receiptRequirement: null,
       salesDispatchMode: null,
+      receiptBackdateDays: null,
       dbName: 'teikem_almacen_dev1.db',
     })
   })
@@ -210,6 +211,22 @@ describe('auth del aparato', () => {
     handlers['/api/v1/devices/heartbeat'] = () => jsonResponse(200, { isActive: true, defaultWarehousePublicId: 'wh-1', serverTimeUtc: '2026-01-01T00:01:00Z' })
     await sendHeartbeat()
     expect(getSessionState().device?.salesDispatchMode).toBe('ORDER')
+  })
+
+  it('Lote 269: los días hacia atrás de la fecha de recepción llegan en el registro y cada latido los actualiza', async () => {
+    handlers['/api/v1/devices/enroll'] = () =>
+      jsonResponse(200, { devicePublicId: 'dev-1', deviceSecret: 's', tenantName: 'T', defaultWarehousePublicId: 'wh-1', theme: null, receiptBackdateDays: 7 })
+    await enrollDevice('ABC12345')
+    expect(getSessionState().device?.receiptBackdateDays).toBe(7)
+
+    handlers['/api/v1/devices/heartbeat'] = () => jsonResponse(200, { isActive: true, defaultWarehousePublicId: 'wh-1', receiptBackdateDays: 2, serverTimeUtc: '2026-01-01T00:00:00Z' })
+    await sendHeartbeat()
+    expect(getSessionState().device?.receiptBackdateDays).toBe(2)
+
+    // 0 = solo hoy (no es «sin valor»)
+    handlers['/api/v1/devices/heartbeat'] = () => jsonResponse(200, { isActive: true, defaultWarehousePublicId: 'wh-1', receiptBackdateDays: 0, serverTimeUtc: '2026-01-01T00:01:00Z' })
+    await sendHeartbeat()
+    expect(getSessionState().device?.receiptBackdateDays).toBe(0)
   })
 
   it('sendHeartbeat sin red no desactiva el aparato (sigue trabajando sin señal)', async () => {

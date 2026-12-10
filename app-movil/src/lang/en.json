@@ -670,7 +670,7 @@
         "CONSIGNMENT": "On consignment",
         "PICKUP": "Pickup",
         "BACKORDER": "Backordered",
-        "LOOSENED": "More flexible payment method"
+        "LOOSENED": "Payment method different from the client's"
       },
       "STEPS": {
         "CLIENT": "Client",
@@ -915,19 +915,19 @@
         "authorizedByRequired": "Enter the name of whoever authorizes the order.",
         "signatureRequired": "Draw the signature of whoever authorizes the order.",
         "requiredDate": "Write the date as year-month-day (2026-11-20) or leave it empty.",
-        "paymentNoteRequired": "Enter the reason for the payment method that is more flexible than the client's.",
+        "paymentNoteRequired": "Enter the reason for the payment method that differs from the client's.",
         "paymentNoteMax": "The payment method reason can have up to 300 characters."
       },
       "PAYMENT_OPTIONS": {
         "CLIENT_TERM": "Client's payment method: {{term}}",
         "CLIENT_NO_TERM": "The client has no payment term: it is treated as cash on delivery.",
-        "SHORT_HELP": "You can choose the client's payment method or a stricter one. Only a sales supervisor can authorize a more flexible one.",
-        "FIXED_HELP": "This is the only payment method you can choose for this client. Only a sales supervisor can authorize a more flexible one.",
-        "FULL_HELP": "You can choose any payment method. If you choose one more flexible than the client's, write the reason.",
-        "LOOSER": "More flexible",
+        "SHORT_HELP": "The client pays cash on delivery: choose how they pay. Only someone with the «Change payment terms» permission can change the payment method.",
+        "FIXED_HELP": "This is the client's payment method. Only someone with the «Change payment terms» permission can change it.",
+        "FULL_HELP": "You can choose any payment method. If you choose one different from the client's, write the reason.",
+        "LOOSER": "Different",
         "KEPT": "Already saved on this order",
         "KEPT_HELP": "This payment method was already saved on the order: it is kept.",
-        "NOTE_LABEL": "Reason for the more flexible payment method",
+        "NOTE_LABEL": "Reason for the different payment method",
         "NOTE_PLACEHOLDER": "E.g.: long-time client, asked for 45 days",
         "NOTE_HELP": "Required. {{n}} of {{max}} characters.",
         "NOTE_KEPT": "Saved reason: {{note}}",

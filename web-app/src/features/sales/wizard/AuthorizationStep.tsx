@@ -111,6 +111,7 @@ export function SubmitPasswordModal({ open, mfa, trustedNetwork = false, notice 
         <form
           id="wz-submit-form"
           className="wz-form"
+          autoComplete="off"
           onSubmit={(e) => {
             e.preventDefault()
             submit()
@@ -123,7 +124,7 @@ export function SubmitPasswordModal({ open, mfa, trustedNetwork = false, notice 
             <label htmlFor="wz-pwd">{t('salesWizard.submit.password')}</label>
             <PasswordBox
               id="wz-pwd"
-              autoComplete="current-password"
+              noSave
               value={password}
               aria-invalid={missing || field === 'password' || undefined}
               aria-describedby={missing || field === 'password' ? 'wz-pwd-err' : undefined}

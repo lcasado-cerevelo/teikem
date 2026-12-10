@@ -1,4 +1,4 @@
-// Exportación de la lista de Recibo con sus líneas: columnas del recibo (sin "Líneas", con "Confirmado" y "Diferencia del
+// Exportación de la lista de Recibo con sus líneas: columnas del recibo (sin "Líneas", con las fechas del Lote 269 y "Diferencia del
 // recibo"), filas planas por línea para Excel/CSV (un recibo sin líneas = una fila con las de línea vacías) y bloques del
 // PDF (número y estatus de título; líneas con diferencia con signo y Lote/Serie).
 import { beforeAll, describe, expect, it } from 'vitest'
@@ -61,7 +61,7 @@ const RECEIPTS: ReceiptListItemDto[] = [
 ]
 
 describe('receiptExport', () => {
-  it('columnas del recibo: sin "Líneas"; con "Confirmado" y "Diferencia del recibo" (numérica con signo)', () => {
+  it('columnas del recibo: sin "Líneas"; con las fechas del Lote 269 (Recibido el, Fecha de recepción, Registrado el, Con fecha anterior) y "Diferencia del recibo" (numérica con signo)', () => {
     const cols = receiptExportColumns(t, 'es')
     const headers = cols.map((c) => c.header)
     expect(headers).not.toContain('Líneas')
@@ -77,7 +77,10 @@ describe('receiptExport', () => {
       'Referencia',
       'Llegada esperada',
       'Creado',
-      'Confirmado',
+      'Recibido el',
+      'Fecha de recepción',
+      'Registrado el',
+      'Con fecha anterior',
       'Diferencia del recibo',
     ])
     const variance = cols[cols.length - 1]
@@ -87,19 +90,21 @@ describe('receiptExport', () => {
 
   it('Excel/CSV: una fila por línea repitiendo el recibo; el recibo sin líneas sale con las columnas de línea vacías', () => {
     const flat = flattenGroupedExport(buildGroupedExportData(receiptExportColumns(t, 'es'), RECEIPTS, receiptExportChildren(t, 'es'), { locale: 'es' }))
-    expect(flat.headers).toHaveLength(13 + 6)
+    expect(flat.headers).toHaveLength(16 + 6)
     expect(flat.headers).not.toContain('Líneas')
     expect(flat.rows).toHaveLength(3)
     const [first, second, empty] = flat.rows
     expect(first.slice(0, 2)).toEqual(['REC-00010', 'Completado con diferencia'])
     expect(first[3]).toBe('Orden de compra')
     expect(first[4]).toBe('PO-00003')
-    expect(first[12]).toBe(-2)
-    expect(first.slice(13)).toEqual(['AB-1', 'Guantes', 5, 3, -2, null])
-    expect(second.slice(0, 13)).toEqual(first.slice(0, 13))
-    expect(second.slice(13)).toEqual(['AB-2', 'Jeringas', 10, 10, 0, 'L-77'])
+    expect(first[12]).toMatchObject({ kind: 'date', withTime: false })   // Lote 269: fecha del documento = día de la confirmación (recibo de antes del lote)
+    expect(first[14]).toBe('No')
+    expect(first[15]).toBe(-2)
+    expect(first.slice(16)).toEqual(['AB-1', 'Guantes', 5, 3, -2, null])
+    expect(second.slice(0, 16)).toEqual(first.slice(0, 16))
+    expect(second.slice(16)).toEqual(['AB-2', 'Jeringas', 10, 10, 0, 'L-77'])
     expect(empty[0]).toBe('REC-00011')
-    expect(empty.slice(13)).toEqual([null, null, null, null, null, null])
+    expect(empty.slice(16)).toEqual([null, null, null, null, null, null])
   })
 
   it('PDF: un bloque por recibo con número y estatus de título, campos de la banda y la diferencia con signo', () => {
@@ -117,7 +122,10 @@ describe('receiptExport', () => {
       'Referencia',
       'Llegada esperada',
       'Creado',
-      'Confirmado',
+      'Recibido el',
+      'Fecha de recepción',
+      'Registrado el',
+      'Con fecha anterior',
       'Diferencia del recibo',
     ])
     const diff = withLines.fields[withLines.fields.length - 1]

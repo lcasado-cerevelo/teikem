@@ -21,6 +21,8 @@ export interface DeviceIdentity {
   receiptRequirement?: string | null
   /** Lote 265: cómo despacha la compañía sus órdenes de venta ('BATCH' por lotes | 'ORDER' por orden), del registro y de cada latido. Sin valor = por lotes (como siempre). */
   salesDispatchMode?: string | null
+  /** Lote 269: días hacia atrás que la compañía permite para la fecha de recepción sin el permiso `warehouse.receive_backdate` (0 a 365), del registro y de cada latido. Sin valor = 7. */
+  receiptBackdateDays?: number | null
   /** Archivo SQLite de esta compañía. Sin valor = la base única de antes de 2026-09-30 (`teikem_almacen.db`). */
   dbName?: string
   /** 2026-10-07 (varios almacenes): almacén elegido en el aparato para trabajar, distinto del «por defecto» que fija la web.

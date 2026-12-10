@@ -51,6 +51,15 @@ describe('submitAuthPlan', () => {
     expect(submitAuthPlan({ mode: 'TRUSTED_NETWORK', trustedNetworkSkipsMfa: false, requiresMfaCode: true }, { mfaEnabled: true })).toEqual({ kind: 'password', mfa: true, trustedNetwork: false })
   })
 
+  it('Lote 271: con el MFA apagado en la compañía y la membresía (companyRequiresMfa = false) solo la contraseña, también al caer de SESSION', () => {
+    expect(submitAuthPlan({ mode: 'ALWAYS', requiresMfaCode: false, companyRequiresMfa: false }, { mfaEnabled: true })).toEqual({ kind: 'password', mfa: false, trustedNetwork: false })
+    expect(submitAuthPlan({ mode: 'ALWAYS', companyRequiresMfa: false }, { mfaEnabled: true })).toEqual({ kind: 'password', mfa: false, trustedNetwork: false })
+    const window = { mode: 'WINDOW', sessionAllowed: true, sessionVerifiedUntilUtc: UNTIL, requiresMfaCode: false, companyRequiresMfa: false }
+    expect(submitAuthPlan(window, { mfaEnabled: true, sessionFailed: true })).toEqual({ kind: 'password', mfa: false, trustedNetwork: false })
+    // exigido: como antes (lo que diga el servidor o la cuenta)
+    expect(submitAuthPlan({ ...window, companyRequiresMfa: true }, { mfaEnabled: true, sessionFailed: true })).toEqual({ kind: 'password', mfa: true, trustedNetwork: false })
+  })
+
   it('sessionAllowed con un modo que no es WINDOW no se usa (el servidor respondería 400)', () => {
     expect(submitAuthPlan({ mode: 'ALWAYS', sessionAllowed: true, requiresMfaCode: true }, { mfaEnabled: true })).toEqual({ kind: 'password', mfa: true, trustedNetwork: false })
   })

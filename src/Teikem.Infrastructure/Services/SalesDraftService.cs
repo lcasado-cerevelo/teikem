@@ -102,7 +102,8 @@ public sealed class SalesDraftService(TeikemDbContext db, ITenantContext tenant,
     /// Lote 266 — la confirmación que ya pasó (método, modo de la compañía y, si se saltó el MFA desde la red de confianza, cuál): la usan «Enviar pedido» y la
     /// sincronización de pedidos sin conexión (que confirma UNA vez por envío de varios pedidos).
     /// </summary>
-    public sealed record SubmitConfirmation(string Method, string Mode, string? TrustedNetworkName, string? TrustedNetworkCidr);
+    /// Lote 271: <c>MfaSkippedByPolicy</c> = el código no se pidió porque ni la compañía ni la membresía exigen MFA (la bitácora lo dice: mfaSkipped = company_policy).
+    public sealed record SubmitConfirmation(string Method, string Mode, string? TrustedNetworkName, string? TrustedNetworkCidr, bool MfaSkippedByPolicy = false);
 
     /// <summary>
     /// Lote 266 (extraído de SubmitAsync) — lee el método de confirmación (400 sin él o desconocido) y el modo de la compañía; SESSION fuera del modo WINDOW = 400 en
@@ -133,7 +134,11 @@ public sealed class SalesDraftService(TeikemDbContext db, ITenantContext tenant,
             : null;
         var sessionVerified = method != SalesSubmitAuth.Password
             && SalesDraftStepRules.RecentAuth(await SessionVerifiedAtAsync(sessionId, userId, ct), policy.Window, DateTime.UtcNow);
-        switch (SalesSubmitReauthRules.Decide(policy.Mode, method, sessionVerified, hasConfirmedMfa: trusted is not null, trustedNetworkMatch: trusted is not null))
+        // Lote 271: con PASSWORD, si ni la compañía ni la membresía exigen MFA, el código no se pide aunque la persona tenga TOTP (SalesSubmitReauthRules.SkipsMfaByPolicy)
+        var mfaRequired = method != SalesSubmitAuth.Password || trusted is not null || await auth.SalesSubmitMfaRequiredAsync(ct);
+        var hasMfa = trusted is not null || (!mfaRequired && await auth.HasConfirmedMfaAsync(userId, ct));
+        var byPolicy = trusted is null && SalesSubmitReauthRules.SkipsMfaByPolicy(hasMfa, mfaRequired);
+        switch (SalesSubmitReauthRules.Decide(policy.Mode, method, sessionVerified, hasConfirmedMfa: hasMfa, trustedNetworkMatch: trusted is not null, mfaRequired))
         {
             case SalesSubmitAuthOutcome.PasswordAndMfa: await VerifyPasswordAsync(sessionId, req, ct); break;
             case SalesSubmitAuthOutcome.PasswordOnly: await VerifyPasswordOnlyAsync(req, ct); break;
@@ -141,7 +146,7 @@ public sealed class SalesDraftService(TeikemDbContext db, ITenantContext tenant,
             case SalesSubmitAuthOutcome.StepUpRequired: throw new StepUpRequiredException();
             case SalesSubmitAuthOutcome.Accepted: break;
         }
-        return new SubmitConfirmation(method, policy.Mode, trusted?.Name, trusted?.Cidr);
+        return new SubmitConfirmation(method, policy.Mode, trusted?.Name, trusted?.Cidr, byPolicy);
     }
 
     /// <summary>
@@ -160,6 +165,7 @@ public sealed class SalesDraftService(TeikemDbContext db, ITenantContext tenant,
             detail["network"] = confirmation.TrustedNetworkName;
             detail["cidr"] = confirmation.TrustedNetworkCidr;
         }
+        else if (confirmation.MfaSkippedByPolicy) detail["mfaSkipped"] = "company_policy";
         if (extra is not null) foreach (var kv in extra) detail[kv.Key] = kv.Value;
         await security.WriteAsync(SecurityEventTypes.Reauth, SecurityOutcomes.Success, T.RequireUserId(), tenant.TenantId, detail, ct);
     }
@@ -176,9 +182,10 @@ public sealed class SalesDraftService(TeikemDbContext db, ITenantContext tenant,
         var verified = SalesDraftStepRules.RecentAuth(verifiedAt, policy.Window, DateTime.UtcNow);
         var hasMfa = await auth.HasConfirmedMfaAsync(userId, ct);
         var trusted = policy.Mode == SalesSubmitReauthModes.TrustedNetwork && await auth.SalesSubmitTrustedNetworkAsync(sessionId, ct) is not null;
-        var plan = SalesSubmitReauthRules.Plan(policy.Mode, verified, hasMfa, trusted);
+        var mfaRequired = await auth.SalesSubmitMfaRequiredAsync(ct);   // Lote 271
+        var plan = SalesSubmitReauthRules.Plan(policy.Mode, verified, hasMfa, trusted, mfaRequired);
         return new SalesSubmitAuthDto(policy.Mode, policy.Window <= 0 ? 30 : policy.Window, verified, verified ? SalesSubmitReauthRules.VerifiedUntil(verifiedAt, policy.Window) : null,
-            plan.RequiresPassword, plan.RequiresMfaCode, plan.TrustedNetworkSkipsMfa, plan.BiometricAllowed, plan.SessionAllowed, auth.TrustedNetworkFeatureEnabled);
+            plan.RequiresPassword, plan.RequiresMfaCode, plan.TrustedNetworkSkipsMfa, plan.BiometricAllowed, plan.SessionAllowed, auth.TrustedNetworkFeatureEnabled, mfaRequired);
     }
 
     /// <summary>El modo de confirmación del envío y la ventana de reautenticación de la compañía activa (ALWAYS y 30 si no hay compañía).</summary>

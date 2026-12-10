@@ -92,6 +92,18 @@ const TRUSTED_OFF = { ...TRUSTED_OUT, trustedNetworkEnabled: false };
   assert.deepEqual(passwordPlan(null, false, 'EXPIRED'), { kind: 'PASSWORD', reason: 'EXPIRED', mfa: null, trustedNetwork: false });
 }
 
+// ---------------- Lote 271: MFA apagado en la compañía y la membresía (companyRequiresMfa = false)
+{
+  const OFF = { ...ALWAYS_NO_MFA, companyRequiresMfa: false };
+  assert.deepEqual(planSubmit(OFF, NO_PHONE), { kind: 'PASSWORD', reason: 'NO_BIOMETRIC', mfa: false, trustedNetwork: false }, 'solo la contraseña');
+  // la huella falla o la sesión de WINDOW ya no vale: la contraseña sigue sin código (antes «lo que diga la cuenta»)
+  assert.deepEqual(planSubmit({ ...ALWAYS_VERIFIED, requiresMfaCode: false, companyRequiresMfa: false }, PHONE), { kind: 'BIOMETRIC', fallback: { kind: 'PASSWORD', reason: 'BIOMETRIC_FAILED', mfa: false, trustedNetwork: false } });
+  assert.deepEqual(planSubmit({ ...WINDOW_OK, companyRequiresMfa: false }, NO_PHONE, { sessionRejected: true }), { kind: 'PASSWORD', reason: 'EXPIRED', mfa: false, trustedNetwork: false });
+  // exigido: igual que antes
+  assert.deepEqual(planSubmit({ ...ALWAYS_MFA, companyRequiresMfa: true }, NO_PHONE), { kind: 'PASSWORD', reason: 'NO_BIOMETRIC', mfa: true, trustedNetwork: false });
+  assert.deepEqual(planSubmit({ ...WINDOW_OK, companyRequiresMfa: true }, NO_PHONE, { sessionRejected: true }).mfa, null);
+}
+
 // ---------------- SESSION rechazado
 {
   assert.equal(sessionRejected({ status: 403, code: 'aal2_required' }), true);

@@ -222,6 +222,48 @@ public sealed class Lote261SubmitConfirmationSqlTests(RealOrdersFixture fx)
         Assert.Contains("\"method\":\"BIOMETRIC\"", events[1].Detail);
     }
 
+    // ---------------------------------------------------------------- Lote 271: MFA apagado en la compañía
+
+    /// <summary>
+    /// Lote 271 (pedido de Luis) — con el MFA apagado en la compañía (Tenant.MfaRequired = 0) y en la membresía, el envío con PASSWORD pide SOLO la contraseña aunque el
+    /// vendedor tenga TOTP: submit-auth lo dice (RequiresMfaCode = false, CompanyRequiresMfa = false), el código no se verifica, la contraseña equivocada sigue contando para
+    /// el bloqueo, no se renueva la verificación de la sesión y la bitácora dice mfaSkipped = company_policy. Con «siempre MFA» en la membresía, el código vuelve.
+    /// </summary>
+    [SqlServerFact]
+    public async Task With_the_mfa_off_in_the_company_the_submission_asks_only_the_password()
+    {
+        var c = await WorldAsync("L271 sin MFA en la compañía", mode: null);
+        await c.W.ExecAsync($"UPDATE dbo.Tenant SET MfaRequired = 0 WHERE TenantId = {c.W.TenantId}");
+
+        var plan = await SubmitAuthAsync(c);
+        Assert.Equal((true, false, false, false), (plan.RequiresPassword, plan.RequiresMfaCode, plan.TrustedNetworkSkipsMfa, plan.CompanyRequiresMfa));
+        var order = await DraftAsync(c);
+        Assert.Equal(SalesDraftStepRules.PasswordWrong, await FieldErrorAsync(() => SubmitAsync(c, order, Pwd(password: "equivocada")), "password"));
+        Assert.Equal(1, await c.W.ScalarAsync<int>($"SELECT AccessFailedCount FROM dbo.AspNetUsers WHERE Id = {c.Seller}"));
+        var sent = await SubmitAsync(c, order, Pwd());   // sin código
+        Assert.Equal((SalesOrderStatuses.Requested, SalesSubmitAuth.Password), (sent.Status, sent.Terms!.SubmittedWithAuth));
+        Assert.Null(await SessionAal2Async(c));   // no hubo código: la sesión no queda verificada
+        var ev = Assert.Single(await SubmitEventsAsync(c));
+        Assert.Contains("\"mfaSkipped\":\"company_policy\"", ev.Detail);
+
+        // «siempre MFA» en la membresía: el código vuelve aunque la compañía lo tenga apagado
+        await c.W.ExecAsync($"UPDATE dbo.UserTenant SET MfaRequired = 1 WHERE UserId = {c.Seller} AND TenantId = {c.W.TenantId}");
+        plan = await SubmitAuthAsync(c);
+        Assert.Equal((true, true, true), (plan.RequiresPassword, plan.RequiresMfaCode, plan.CompanyRequiresMfa));
+        var second = await DraftAsync(c);
+        Assert.Equal(SalesDraftStepRules.MfaWrong, await FieldErrorAsync(() => SubmitAsync(c, second, Pwd()), "mfaCode"));
+        await SubmitAsync(c, second, Pwd(Code(c.Secret!)));
+        Assert.NotNull(await SessionAal2Async(c));
+
+        // sin TOTP y con el MFA apagado: la contraseña sola, como siempre (y renueva la verificación de la sesión, como siempre)
+        var plain = await WorldAsync("L271 sin MFA ni TOTP", mode: null, mfa: false);
+        await plain.W.ExecAsync($"UPDATE dbo.Tenant SET MfaRequired = 0 WHERE TenantId = {plain.W.TenantId}");
+        Assert.False((await SubmitAuthAsync(plain)).RequiresMfaCode);
+        await SubmitAsync(plain, await DraftAsync(plain), Pwd());
+        Assert.NotNull(await SessionAal2Async(plain));
+        Assert.DoesNotContain("mfaSkipped", (await SubmitEventsAsync(plain))[0].Detail);
+    }
+
     // ---------------------------------------------------------------- WINDOW
 
     [SqlServerFact]

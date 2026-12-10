@@ -1,9 +1,9 @@
 {
-  "$comment": "Lote 260 — la forma de pago de una orden de venta no puede ser más flexible que la del perfil del cliente (SalesPaymentLoosenRules, SalesOrderService.Terms, modificación de órdenes). Llave = español exacto del código; {0}, {1}… = valores.",
+  "$comment": "Lote 260 — la forma de pago de una orden de venta no puede ser más flexible que la del perfil del cliente (SalesPaymentLoosenRules, SalesOrderService.Terms, modificación de órdenes). Llave = español exacto del código; {0}, {1}… = valores. Lote 271: sin el permiso «Cambiar términos de pago» la forma queda bloqueada a la del cliente (cualquier forma distinta lo exige).",
   "Falta el permiso 'sales.payment.loosen'.": "Missing permission 'sales.payment.loosen'.",
-  "Indique el motivo de la forma de pago más flexible que la del cliente.": "Enter the reason for the payment method that is more flexible than the client's.",
   "El motivo de la forma de pago puede tener hasta 300 caracteres.": "The payment method reason can have up to 300 characters.",
-  "La forma de pago {0} es más flexible que la del cliente ({1}): solo quien tiene el permiso 'sales.payment.loosen' puede escogerla, con un motivo.": "The payment method {0} is more flexible than the client's ({1}): only someone with the 'sales.payment.loosen' permission can choose it, with a reason.",
-  "La forma de pago {0} es más flexible que la del cliente (sin término de pago: se trata como contra entrega): solo quien tiene el permiso 'sales.payment.loosen' puede escogerla, con un motivo.": "The payment method {0} is more flexible than the client's (no payment term: treated as cash on delivery): only someone with the 'sales.payment.loosen' permission can choose it, with a reason.",
-  "Forma de pago más flexible que la del cliente autorizada por {0}: {1}": "Payment method more flexible than the client's authorized by {0}: {1}"
+  "Indique el motivo de la forma de pago distinta de la del cliente.": "Enter the reason for the payment method that differs from the client's.",
+  "La forma de pago {0} es distinta de la del cliente ({1}): solo quien tiene el permiso «Cambiar términos de pago» (sales.payment.loosen) puede cambiarla, con un motivo.": "The payment method {0} differs from the client's ({1}): only someone with the “Change payment terms” permission (sales.payment.loosen) can change it, with a reason.",
+  "La forma de pago {0} es distinta de la del cliente (sin término de pago: contra entrega): solo quien tiene el permiso «Cambiar términos de pago» (sales.payment.loosen) puede cambiarla, con un motivo.": "The payment method {0} differs from the client's (no payment term: cash on delivery): only someone with the “Change payment terms” permission (sales.payment.loosen) can change it, with a reason.",
+  "Forma de pago distinta de la del cliente autorizada por {0}: {1}": "Payment method different from the client's authorized by {0}: {1}"
 }

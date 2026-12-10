@@ -1,7 +1,7 @@
 // Diálogos de las acciones sobre una tarea de almacén: Asignar (usuario del tenant) y Completar (posición destino con las
 // sugeridas del acomodo primero, cantidad parcial y series). Los abre `useTaskRowActions` (taskActions.tsx).
 import { useQuery } from '@tanstack/react-query'
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { api, unwrap } from '../../kernel/api/client'
 import { useT } from '../../kernel/i18n'
@@ -89,8 +89,16 @@ export function CompleteTaskModal({ task, open, onClose }: { task: WarehouseTask
   // Posiciones activas del almacén de la tarea (BinPicker: se busca/escanea por código y se envía el id, nunca un número a
   // mano). Las sugeridas del acomodo van primero, en el orden del servidor, con la marca "Sugerida"; no se preeligen
   // (vacío = el servidor decide).
-  const suggestedBinIds = useMemo(() => (suggestions.data ?? []).map((s) => s.binId), [suggestions.data])
+  // Lote 271: la tarea de acomodo trae la posición PRELLENADA (`suggestedBinId`: la preferida del producto o la última usada); va primero en la lista y se puede cambiar.
+  const prefilledBinId = isPutaway ? task?.suggestedBinId ?? null : null
+  const suggestedBinIds = useMemo(
+    () => [...new Set([prefilledBinId, ...(suggestions.data ?? []).map((s) => s.binId)].filter((b): b is number => b != null))],
+    [prefilledBinId, suggestions.data],
+  )
   const form = useForm<CompleteFormValues>({ defaultValues: { toBinId: '', quantity: null, serialNumbers: '' } })
+  useEffect(() => {
+    if (open) form.reset({ toBinId: prefilledBinId != null ? String(prefilledBinId) : '', quantity: null, serialNumbers: '' })
+  }, [open, task?.id, prefilledBinId, form])
   const formId = 'warehouse-task-complete'
   // Reparto por posición (2026-10-07): una tarea de acomodo con cantidad y sin serie se puede repartir en varias posiciones de la misma cantidad.
   const [split, setSplit] = useState(false)
@@ -183,7 +191,15 @@ export function CompleteTaskModal({ task, open, onClose }: { task: WarehouseTask
         ) : (
         <>
         <div className="r2">
-          <Field name="toBinId" label={t('warehouse.tasks.complete.toBin')} help={isPutaway ? t('warehouse.tasks.complete.toBinHelp') : undefined}>
+          <Field
+            name="toBinId"
+            label={t('warehouse.tasks.complete.toBin')}
+            help={
+              prefilledBinId != null && task.suggestedBy
+                ? t(task.suggestedBy === 'PREFERRED' ? 'warehouse.tasks.complete.suggestedPreferred' : 'warehouse.tasks.complete.suggestedLast', { bin: task.suggestedBinCode ?? '' })
+                : isPutaway ? t('warehouse.tasks.complete.toBinHelp') : undefined
+            }
+          >
             <BinPickerInput warehousePublicId={task.warehousePublicId} suggestedBinIds={suggestedBinIds} placeholder={t('warehouse.tasks.complete.anyBin')} />
           </Field>
           <Field name="quantity" label={t('warehouse.tasks.complete.quantity')} help={t('warehouse.tasks.complete.quantityHelp')}>

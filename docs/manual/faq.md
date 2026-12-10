@@ -15580,3 +15580,42 @@ Entró una capa de costo con fecha anterior y la valuación por capas se recalcu
 **Ahora puedo cambiar la fecha de una orden de compra. ¿Cuándo no me deja?**
 <!-- kemi:staff -->
 Fuera de borrador (la edición está cerrada por omisión: 422), si la fecha es futura (400) o si la orden ya está marcada «en QuickBooks» (409). La fecha esperada no puede quedar antes de la nueva fecha de la orden; «Quitar fecha esperada» la borra.
+
+## Lote 271 — MFA del envío según la compañía, vendedores con pedidos sin conexión, posición sugerida al acomodar y términos de pago bloqueados
+Capítulos [18 §30.1](18-ordenes-de-venta.md#301-con-el-mfa-apagado-en-la-compañía-solo-la-contraseña-lote-271) (el código MFA del envío solo si la compañía o la membresía exigen MFA) y [06 §5.y](06-inventario-y-almacen.md#5y-posición-sugerida-prellenada-en-la-tarea-de-acomodo-lote-271) (posición sugerida al acomodar). Todos los roles de vendedor (Ventas, Oficina de ventas, Supervisor de ventas) traen `sales.create` y `sales.offline`.
+
+**La compañía no exige MFA, ¿por qué ya no me pide el código al enviar el pedido?**
+<!-- kemi:staff -->
+Desde el Lote 271 el código MFA del envío se pide solo si la compañía exige MFA o su membresía tiene «siempre MFA». Con las dos apagadas basta la contraseña, aunque usted tenga el MFA inscrito. Si su administrador quiere el código en cada envío, que encienda «Exigir MFA a todos» (Sesiones y MFA) o «siempre MFA» en su usuario.
+
+**Envié el pedido solo con la contraseña y luego otra acción me pidió el MFA. ¿Es normal?**
+<!-- kemi:staff -->
+Sí. El envío con solo la contraseña no deja la sesión verificada (no hubo código): la huella, el modo «Una vez por ventana» y las acciones sensibles siguen pidiendo la verificación completa.
+
+**¿Por qué el navegador ya no me ofrece guardar ni rellenar la contraseña al enviar el pedido?**
+<!-- kemi:staff -->
+A propósito (Lote 271): la contraseña de la confirmación del envío es una prueba de que usted está frente a la pantalla; si el navegador la rellenara, cualquiera con la sesión abierta podría enviar pedidos. Escríbala cada vez. El inicio de sesión no cambia.
+
+**El supervisor de ventas ahora puede crear pedidos y tomarlos sin conexión. ¿Quién se lo dio?**
+<!-- kemi:staff -->
+El Lote 271 (pedido de Luis): todos los roles de vendedor traen `sales.create` y `sales.offline`, también los que ya estaban en cada compañía. Si un rol no debe tenerlos, el administrador los quita en Roles y permisos (la actualización no los vuelve a poner).
+
+**Al acomodar, ¿de dónde sale la posición que ya viene escrita?**
+<!-- kemi:staff -->
+Si el producto tiene posición preferida en ese almacén (y está activa), es esa («Sugerida: preferida»); si no, la última posición activa donde se acomodó ese producto en ese almacén («Sugerida: última usada»); si no hay ninguna, el campo queda vacío. Puede cambiarla o escanear otra.
+
+**La posición sugerida está llena. ¿Por qué la sugiere?**
+<!-- kemi:staff -->
+La sugerencia no revisa el cupo (en el acomodo el cupo solo avisa, no bloquea). Escanee otra posición; si quiere que no se sugiera, cambie la posición preferida del producto o desactive la posición.
+
+**Sin el permiso, ¿por qué ya no puedo escoger contra entrega para un cliente con crédito?**
+<!-- kemi:staff -->
+Desde el Lote 271 (pedido de Luis), sin el permiso «Cambiar términos de pago» la forma de pago y el término quedan fijos en los del cliente, aunque la otra forma sea más estricta. Pídale a un supervisor de ventas que la cambie (con su motivo) o que actualicen el término de pago del cliente.
+
+**¿Qué significa «La forma de pago … es distinta de la del cliente (…): solo quien tiene el permiso «Cambiar términos de pago» (sales.payment.loosen) puede cambiarla, con un motivo.» (403)?**
+<!-- kemi:staff -->
+Se mandó una forma de pago distinta de la del perfil del cliente sin el permiso. Deje la del cliente. En la app sin conexión pasa con una descarga de antes del Lote 271: descargue de nuevo y ponga la del cliente.
+
+**¿Qué significa «Indique el motivo de la forma de pago distinta de la del cliente.» (400)?**
+<!-- kemi:staff -->
+Tiene el permiso «Cambiar términos de pago» y escogió una forma distinta de la del cliente: escriba el motivo (hasta 300 caracteres).

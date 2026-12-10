@@ -31,33 +31,33 @@ describe('paymentPolicy — qué se muestra', () => {
     expect(paymentPolicy({ clientPublicId: 'c-1', paymentOptions: [], allowedPaymentOptions: [] })).toBeNull()
   })
 
-  it('sin el permiso: solo la lista corta del cliente NET30 (cheque, efectivo, ACH y crédito 15/20/30), nada de 45/60/representante/consignación', () => {
+  it('Lote 271 — sin el permiso: la forma queda BLOQUEADA a la del cliente NET30 (solo lectura, ni siquiera una más estricta)', () => {
     const p = paymentPolicy(net30(false))!
     expect(p.canLoosen).toBe(false)
-    expect(p.readOnly).toBe(false)
+    expect(p.readOnly).toBe(true)
     expect(p.clientTermLabel).toBe('Neto 30')
-    expect(methodChoices(p).map((m) => m.code)).toEqual(['COD_CHECK', 'COD_CASH', 'COD_ACH', 'CREDIT'])
-    expect(termChoices(p, 'CREDIT').map((t) => t.code)).toEqual(['NET15', 'NET20', 'NET30'])
-    expect(termChoices(p, 'CREDIT').some((t) => t.isLooser)).toBe(false)
+    expect(methodChoices(p).map((m) => m.code)).toEqual(['CREDIT'])
+    expect(termChoices(p, 'CREDIT').map((t) => t.code)).toEqual(['NET30'])
+    expect(optionText(p.options[0])).toBe('Crédito · Neto 30')
     expect(p.options.find((o) => o.isPrefill)).toMatchObject({ method: 'CREDIT', term: 'NET30' })
   })
 
-  it('con el permiso: todas, y las más flexibles marcadas (una forma solo si todas sus opciones lo son)', () => {
+  it('con el permiso: todas, y las distintas de la del cliente marcadas (una forma solo si todas sus opciones lo son)', () => {
     const p = paymentPolicy(net30(true))!
     expect(p.canLoosen).toBe(true)
     expect(methodChoices(p)).toEqual([
-      { code: 'COD_CHECK', label: 'Contra entrega con cheque', isLooser: false, isStored: false },
-      { code: 'COD_CASH', label: 'Contra entrega en efectivo', isLooser: false, isStored: false },
-      { code: 'COD_ACH', label: 'Contra entrega por ACH', isLooser: false, isStored: false },
+      { code: 'COD_CHECK', label: 'Contra entrega con cheque', isLooser: true, isStored: false },
+      { code: 'COD_CASH', label: 'Contra entrega en efectivo', isLooser: true, isStored: false },
+      { code: 'COD_ACH', label: 'Contra entrega por ACH', isLooser: true, isStored: false },
       { code: 'CREDIT', label: 'Crédito', isLooser: false, isStored: false },
       { code: 'CONSIGNMENT', label: 'Consignación', isLooser: true, isStored: false },
     ])
-    expect(termChoices(p, 'CREDIT').filter((t) => t.isLooser).map((t) => t.code)).toEqual(['NET45', 'NET60', 'PK_BY_REP'])
+    expect(termChoices(p, 'CREDIT').filter((t) => t.isLooser).map((t) => t.code)).toEqual(['NET15', 'NET20', 'NET45', 'NET60', 'PK_BY_REP'])
   })
 
-  it('si el servidor no manda la lista corta, se saca de la completa (las que no aflojan)', () => {
+  it('si el servidor no manda la lista corta, se saca de la completa (las que no exigen el permiso)', () => {
     const p = paymentPolicy({ ...net30(false), allowedPaymentOptions: null })!
-    expect(termChoices(p, 'CREDIT').map((t) => t.code)).toEqual(['NET15', 'NET20', 'NET30'])
+    expect(termChoices(p, 'CREDIT').map((t) => t.code)).toEqual(['NET30'])
   })
 
   it('una sola opción sin el permiso = solo lectura con su texto; con el permiso nunca es de solo lectura', () => {
@@ -74,12 +74,12 @@ describe('paymentPolicy — qué se muestra', () => {
     const p = paymentPolicy(net30(false), { method: 'CREDIT', term: 'NET60' })!
     const stored = termChoices(p, 'CREDIT').find((t) => t.code === 'NET60')
     expect(stored).toMatchObject({ label: 'Neto 60', isLooser: true, isStored: true })
-    expect(paymentPolicy(net30(false), { method: 'CREDIT', term: 'NET30' })!.options).toHaveLength(6)
+    expect(paymentPolicy(net30(false), { method: 'CREDIT', term: 'NET30' })!.options).toHaveLength(1)
     // una forma que el catálogo ya no tiene: con las etiquetas de la orden
     const gone = paymentPolicy(net30(false), { method: 'CREDIT', term: 'NET90', methodLabel: 'Crédito', termLabel: 'Neto 90' })!
     expect(termChoices(gone, 'CREDIT').at(-1)).toMatchObject({ code: 'NET90', label: 'Neto 90', isStored: true })
     // sin forma guardada no se agrega nada
-    expect(paymentPolicy(net30(false), { method: '', term: '' })!.options).toHaveLength(6)
+    expect(paymentPolicy(net30(false), { method: '', term: '' })!.options).toHaveLength(1)
   })
 
   it('el cliente sin término: la etiqueta queda en null (la pantalla dice «sin término de pago»)', () => {
@@ -105,8 +105,8 @@ describe('el motivo de una forma más flexible', () => {
     expect(needsPaymentNote(p, 'CONSIGNMENT', '')).toBe(true)
     expect(needsPaymentNote(p, 'credit', 'net60')).toBe(true)
     expect(needsPaymentNote(p, 'CREDIT', 'NET30')).toBe(false)
-    expect(needsPaymentNote(p, 'CREDIT', 'NET15')).toBe(false)
-    expect(needsPaymentNote(p, 'COD_CASH', '')).toBe(false)
+    expect(needsPaymentNote(p, 'CREDIT', 'NET15')).toBe(true)   // Lote 271: también la más estricta pide el motivo
+    expect(needsPaymentNote(p, 'COD_CASH', '')).toBe(true)
     expect(needsPaymentNote(p, 'CREDIT', '')).toBe(false)
     expect(needsPaymentNote(p, '', '')).toBe(false)
     // la que ya tiene la orden no se vuelve a revisar
@@ -146,11 +146,11 @@ describe('el motivo de una forma más flexible', () => {
 
 describe('paymentServerErrors — los mensajes del servidor tal cual', () => {
   it('saca la explicación del 403 (paymentMethod) y el 400 del motivo (paymentChangeNote), también con el prefijo terms.', () => {
-    expect(paymentServerErrors({ paymentMethod: ['La forma de pago Crédito (45 días) es más flexible que la del cliente (30 días): …'] })).toEqual({
-      paymentMethod: 'La forma de pago Crédito (45 días) es más flexible que la del cliente (30 días): …',
+    expect(paymentServerErrors({ paymentMethod: ['La forma de pago Crédito (45 días) es distinta de la del cliente (30 días): …'] })).toEqual({
+      paymentMethod: 'La forma de pago Crédito (45 días) es distinta de la del cliente (30 días): …',
     })
-    expect(paymentServerErrors({ paymentChangeNote: ['Indique el motivo de la forma de pago más flexible que la del cliente.'] })).toEqual({
-      paymentChangeNote: 'Indique el motivo de la forma de pago más flexible que la del cliente.',
+    expect(paymentServerErrors({ paymentChangeNote: ['Indique el motivo de la forma de pago distinta de la del cliente.'] })).toEqual({
+      paymentChangeNote: 'Indique el motivo de la forma de pago distinta de la del cliente.',
     })
     expect(paymentServerErrors({ 'terms.PaymentChangeNote': ['El motivo de la forma de pago puede tener hasta 300 caracteres.'] })).toEqual({
       paymentChangeNote: 'El motivo de la forma de pago puede tener hasta 300 caracteres.',

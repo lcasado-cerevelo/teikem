@@ -1,6 +1,7 @@
 // Lote 261 — Confirmación del envío del pedido de venta: reglas puras (sin React; la app móvil las puede copiar).
 // La compañía escoge en su política de seguridad cómo se confirma «Enviar pedido» (`Tenant.SalesSubmitReauthMode`):
 //   ALWAYS           → contraseña y, si la persona tiene MFA, el código (como siempre; valor por omisión).
+//   (Lote 271: en cualquier modo, el código solo si la compañía o la membresía exigen MFA — `companyRequiresMfa`; con el MFA apagado, solo la contraseña.)
 //   WINDOW           → con la sesión verificada dentro de la ventana de reautenticación se envía con `authMethod = SESSION`, sin pedir nada.
 //   TRUSTED_NETWORK  → desde una IP de la red preferida de la compañía, solo la contraseña (sin el código).
 // `GET /api/v1/sales-orders/submit-auth` dice qué pedir para ESTA sesión y ESTA IP; sin respuesta (cargando, servidor anterior, error) se pide lo de siempre:
@@ -24,6 +25,8 @@ export interface SubmitAuthInfo {
   sessionVerifiedUntilUtc?: string | null
   requiresMfaCode?: boolean
   trustedNetworkSkipsMfa?: boolean
+  /** Lote 271: la compañía o la membresía exigen MFA; con false la contraseña nunca va con el código (también al caer de SESSION a la contraseña). */
+  companyRequiresMfa?: boolean
 }
 
 /** Qué pide la pantalla al «Enviar pedido». */
@@ -44,7 +47,9 @@ export interface SubmitAuthOptions {
 
 /** Qué pedir según la respuesta de submit-auth (o su ausencia), la cuenta y lo que ya pasó al intentar SESSION. */
 export function submitAuthPlan(info: SubmitAuthInfo | null | undefined, opts: SubmitAuthOptions): SubmitAuthPlan {
-  const always: SubmitAuthPlan = { kind: 'password', mfa: opts.mfaEnabled, trustedNetwork: false }
+  // Lote 271: con el MFA apagado en la compañía y la membresía (companyRequiresMfa = false) el código no se pide aunque la cuenta tenga MFA
+  const mfaByPolicy = opts.mfaEnabled && info?.companyRequiresMfa !== false
+  const always: SubmitAuthPlan = { kind: 'password', mfa: mfaByPolicy, trustedNetwork: false }
   if (!info) return always
   const mode = normalizeSubmitMode(info.mode)
   if (mode === 'WINDOW' && info.sessionAllowed === true) {
@@ -56,7 +61,7 @@ export function submitAuthPlan(info: SubmitAuthInfo | null | undefined, opts: Su
     return always
   }
   if (mode === 'TRUSTED_NETWORK' && info.trustedNetworkSkipsMfa === true) return { kind: 'password', mfa: false, trustedNetwork: true }
-  return { kind: 'password', mfa: info.requiresMfaCode ?? opts.mfaEnabled, trustedNetwork: false }
+  return { kind: 'password', mfa: info.requiresMfaCode ?? mfaByPolicy, trustedNetwork: false }
 }
 
 /** Errores del envío con SESSION que hacen caer al formulario de contraseña (403 aal2_required o 400 en authMethod). */

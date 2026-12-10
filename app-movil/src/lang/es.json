@@ -670,7 +670,7 @@
         "CONSIGNMENT": "En consignación",
         "PICKUP": "Recogido",
         "BACKORDER": "Con backorder",
-        "LOOSENED": "Forma de pago más flexible"
+        "LOOSENED": "Forma de pago distinta de la del cliente"
       },
       "STEPS": {
         "CLIENT": "Cliente",
@@ -915,19 +915,19 @@
         "authorizedByRequired": "Escriba el nombre de quien autoriza el pedido.",
         "signatureRequired": "Dibuje la firma de quien autoriza el pedido.",
         "requiredDate": "Escriba la fecha como año-mes-día (2026-11-20) o déjela vacía.",
-        "paymentNoteRequired": "Indique el motivo de la forma de pago más flexible que la del cliente.",
+        "paymentNoteRequired": "Indique el motivo de la forma de pago distinta de la del cliente.",
         "paymentNoteMax": "El motivo de la forma de pago puede tener hasta 300 caracteres."
       },
       "PAYMENT_OPTIONS": {
         "CLIENT_TERM": "Forma de pago del cliente: {{term}}",
         "CLIENT_NO_TERM": "El cliente no tiene término de pago: se trata como contra entrega.",
-        "SHORT_HELP": "Puedes escoger la forma de pago del cliente u otra más estricta. Una más flexible solo la puede autorizar un supervisor de ventas.",
-        "FIXED_HELP": "Es la única forma de pago que puedes escoger para este cliente. Una más flexible solo la puede autorizar un supervisor de ventas.",
-        "FULL_HELP": "Puedes escoger cualquier forma de pago. Si escoges una más flexible que la del cliente, escribe el motivo.",
-        "LOOSER": "Más flexible",
+        "SHORT_HELP": "El cliente paga contra entrega: escoge cómo paga. Solo quien tiene el permiso «Cambiar términos de pago» puede cambiar la forma de pago.",
+        "FIXED_HELP": "Es la forma de pago del cliente. Solo quien tiene el permiso «Cambiar términos de pago» puede cambiarla.",
+        "FULL_HELP": "Puedes escoger cualquier forma de pago. Si escoges una distinta de la del cliente, escribe el motivo.",
+        "LOOSER": "Distinta",
         "KEPT": "Ya guardada en este pedido",
         "KEPT_HELP": "Esta forma de pago ya estaba guardada en el pedido: se conserva.",
-        "NOTE_LABEL": "Motivo de la forma de pago más flexible",
+        "NOTE_LABEL": "Motivo de la forma de pago distinta",
         "NOTE_PLACEHOLDER": "Ej.: cliente de muchos años, pidió 45 días",
         "NOTE_HELP": "Obligatorio. {{n}} de {{max}} caracteres.",
         "NOTE_KEPT": "Motivo guardado: {{note}}",

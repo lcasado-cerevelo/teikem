@@ -2,7 +2,7 @@
 
 <!-- kemi:staff -->
 
-Batch 269 (2026-12-10). Luis's request: “today I sat down to record yesterday's receipts”. The **receipt** and the **purchase order** carry a **document date** that can be chosen, different from the moment it is captured. This chapter covers the **server** (database, API and rules); the web and scanner screens come in their own batch (design in `docs/lote269-diseno.md`).
+Batch 269 (2026-12-10). Luis's request: “today I sat down to record yesterday's receipts”. The **receipt** and the **purchase order** carry a **document date** that can be chosen, different from the moment it is captured. Sections 1 to 9 cover the **server** (database, API and rules; design in `docs/lote269-diseno.md`); section 10 describes the web and scanner **screens**.
 
 1. A receipt's **document date** is the day the goods arrived. Everything that comes out of the receipt is dated with it: the Kardex movement, the cost layer, purchase accounting and the analyses.
 2. The **real moment** someone confirmed the receipt is still saved separately (“Recorded at”), together with who did it.
@@ -120,3 +120,60 @@ What the receipt record and list return:
 - **“I give it today's date and nothing changes”**: correct, today behaves the same as before the batch.
 - **“Why doesn't today's valuation match yesterday's?”**: a layer with an earlier date came in; layer valuation recalculates. What already went out keeps its cost.
 - **“I cannot change the date of a purchase order”**: outside draft the edit is closed by default (422), or the order is already marked “in QuickBooks” (409).
+
+## 10. On screen
+
+Batch 269 (screens). The web and the scanner ask for the date **before** sending and repeat rules 1 to 3 with the **same message** as the server; rule 4 (live purchase accounting run) and rule 5 (batches) are only known by the server, and its 422 shows as is. Texts in Spanish and English; light and dark theme on the web; 360 px without horizontal scrolling.
+
+### 10.1 Receipt (web)
+
+| Where | What is there |
+|---|---|
+| Receipt header (New receipt and pencil) | **Receipt date**: company today by default, calendar without future days and, without the permission, without days before the limit. The help states the limit ("You can go back up to N days (from …).") or that you have the permission |
+| Header with confirmed batches | The date is read-only: "The receipt already has confirmed batches: the receipt date was fixed by the first batch." |
+| Receipt data (record) | Open: **Receipt date** (or "Today (the day it is confirmed)"). Confirmed the same day: **Received on** with the time. Confirmed with an earlier date: **Receipt date**, **Recorded on** and the **Backdated** badge next to the status |
+| Confirm receipt and Confirm batch | The dialog adds "It will be recorded with receipt date …". A date that was already set is not checked again on confirming (as on the server): even if days went by, the receipt is confirmed with it; only a live purchase accounting run (rule 4) stops it |
+| Receipt list | "Received …" with the document date and the **Backdated** badge; Export adds Received on, Receipt date, Recorded on and Backdated |
+
+- Leaving the date on **today** sends nothing: the receipt is dated the day it is confirmed (as before). Setting a receipt that had another date back to today clears it (`clearReceivedDate`).
+- Future date: "The receipt date cannot be later than today (YYYY-MM-DD)." under the field. Before the limit without the permission: the 422 message of section 7, under the field, and nothing is sent.
+
+![Receipt header with the Receipt date set to yesterday](frontend/img/l269-web-recibo-encabezado.png)
+
+![Confirm receipt: "It will be recorded with receipt date …"](frontend/img/l269-web-recibo-confirmar.png)
+
+![Record and list: Receipt date, Recorded on and Backdated](frontend/img/l269-web-recibo-ficha.png)
+
+![Someone who receives without the permission: the server's exact message under the date (360 px, dark theme)](frontend/img/l269-web-recibo-limite-movil.png)
+
+### 10.2 Purchase order (web)
+
+| Where | What is there |
+|---|---|
+| New purchase order | **Order date** (required), today by default, no future days: "The order date cannot be later than today." |
+| Order record (Lines tab) | **Order date** editable with the same capability as the rest; **Remove expected date** (on save it sends `clearExpectedDate`; the help says "The expected date will be removed when you save.") |
+| Order marked "in QuickBooks" | Notice "The order is marked "in QuickBooks": to change its date, remove the mark first." and, if attempted, the 409 of section 8 in the form notice |
+
+![New purchase order with the Order date](frontend/img/l269-web-oc-alta.png)
+
+![Order record: date changed and the expected date removed](frontend/img/l269-web-oc-ficha.png)
+
+![Order in QuickBooks: the 409 as is](frontend/img/l269-web-oc-quickbooks.png)
+
+### 10.3 Kardex, views and Settings (web)
+
+- **Kardex**: Date and Time are the effective ones; the **Recorded** column (and "Recorded on" in the movement detail) appears when it was recorded on another day.
+- **Views and reports**: the "Receipts" and "Inventory movements" sources carry the new fields with their labels ("Received on", "Recorded on", "Receipt date", "Backdated"). The system views keep running; "Movement ledger" and "Inventory adjustments" show and sort by "Recorded on" (their usual column).
+- **Settings → Operations → Backdated receipts** (`admin.tenant`): "Days back for recording receipts", from 0 to 365; out of range, "The days back for recording receipts must be between 0 and 365." under the field (the server's 400 shows the same).
+
+![Kardex with the effective date and the Recorded column](frontend/img/l269-web-kardex.png)
+
+![Settings → Operations: Backdated receipts](frontend/img/l269-web-ajustes.png)
+
+### 10.4 Scanner (warehouse app)
+
+When starting **Receive**, the **Receipt date** row (Today by default) opens the list of allowed days; the receipt in progress says which date it is recorded with, and each receipt and part uploads with `receivedDate` and `capturedAtUtc`. Details in chapter [09](09-app-almacen.md).
+
+![Scanner: Receipt date · Today](frontend/img/l269-pistola-fecha-hoy.png)
+
+![Scanner: list of days](frontend/img/l269-pistola-fecha-lista.png)

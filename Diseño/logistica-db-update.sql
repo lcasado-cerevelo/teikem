@@ -10186,3 +10186,22 @@ BEGIN
     INSERT INTO dbo.AppliedMigration (Code) VALUES ('L269_RECEIVE_BACKDATE_PERM');
 END
 GO
+
+/* ----------------------------------------------------------------------------
+   2026-12-10 (Lote 271) — Todos los vendedores con sales.create y sales.offline (pedido de Luis; docs/lote271-decisiones.md).
+   - Agrega sales.create y sales.offline a las plantillas de rol de ventas (TenantId NULL: Sales, SalesOffice, SalesSupervisor) y a los roles YA clonados de cada
+     compañía que vienen de esas plantillas (mismo nombre), activos. Antes del lote, SalesSupervisor no traía sales.create (ni sus clones).
+   - UNA sola vez (marca L271_SELLERS_CREATE_OFFLINE). Solo agrega, nunca quita. Sin estructura ni estatus nuevos. Idempotente.
+   ---------------------------------------------------------------------------- */
+IF NOT EXISTS (SELECT 1 FROM dbo.AppliedMigration WHERE Code = 'L271_SELLERS_CREATE_OFFLINE')
+BEGIN
+    INSERT INTO dbo.RolePermission (RoleId, PermissionId)
+    SELECT DISTINCT r.RoleId, pm.PermissionId
+    FROM dbo.Role r
+    JOIN dbo.Permission pm ON pm.Code IN ('sales.create', 'sales.offline')
+    WHERE r.IsActive = 1
+      AND r.Name IN ('Sales', 'SalesOffice', 'SalesSupervisor')
+      AND NOT EXISTS (SELECT 1 FROM dbo.RolePermission x WHERE x.RoleId = r.RoleId AND x.PermissionId = pm.PermissionId);
+    INSERT INTO dbo.AppliedMigration (Code) VALUES ('L271_SELLERS_CREATE_OFFLINE');
+END
+GO

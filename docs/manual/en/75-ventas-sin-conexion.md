@@ -22,7 +22,7 @@ Sales orders in general are in chapter [18](18-ordenes-de-venta.md), the app's g
 |---|---|---|
 | Download and send offline orders (`/api/v1/sync/sales/*`) | `sales.create` **and** `sales.offline` (both) | `SALES_ORDERS` |
 | Type a different price on a line | `sales.price` | `SALES_ORDERS` |
-| Choose a payment method more flexible than the client's | `sales.payment.loosen` | `SALES_ORDERS` |
+| Choose a payment method different from the client's ("Change payment terms" permission; Batch 271: without it, the client's stays fixed) | `sales.payment.loosen` | `SALES_ORDERS` |
 | Authorize exceeded credit or overdue when sending | `orders.credit_override` / `orders.overdue_override` | `SALES_ORDERS` |
 | Change how many hours the download is valid (Settings → Operation → Sales) | `admin.tenant` | (System) |
 
@@ -107,7 +107,7 @@ Two simultaneous uploads with the same key create **a single** order (the databa
 | `price_lowered` (informative) | «The price of {n} product(s) went down since the download: the new price was used and the total goes from {before} to {now}.» | — |
 | `product_unavailable` | «Product {sku} is no longer sold (deactivated or no longer on offer).» | Remove product |
 | `client_inactive` / `client_suspended` | «The client is inactive; you cannot sell to it.» / «The client is suspended: an order cannot be requested for it.» | Discard |
-| `payment_not_allowed` | The Batch 260 explanation (payment method more flexible than the client's) | Change payment method |
+| `payment_not_allowed` | The Batch 260 explanation (Batch 271: payment method different from the client's, without the "Change payment terms" permission; happens with a download from before the batch) | Change payment method |
 | `signature_required` | «This client requires the name and signature of the person authorizing the order.» | Sign |
 | `order_locked` | «The order is awaiting authorization for overdue invoices: withdraw the request to edit or request it.» | View in “My orders” |
 | `edited_elsewhere` | «Order {number} was modified at the office; review it before sending.» | Bring the server version · Discard |

@@ -33,7 +33,7 @@ const PREVIEW = {
   summary: 'x', effects: { reversedBatches: [], reopenedPacks: [], warehouseImpact: '' }, credit: {}, creditChecked: false, creditExceeded: false, requiresApproval: false, attachmentRequired: false,
   needsReopen: false, blockers: [] as string[], totalBefore: 100, totalAfter: 100, totalDelta: 0,
 }
-const EXPLANATION = "La forma de pago Crédito (45 días) es más flexible que la del cliente (30 días): solo quien tiene el permiso 'sales.payment.loosen' puede escogerla, con un motivo."
+const EXPLANATION = "La forma de pago Crédito (45 días) es distinta de la del cliente (30 días): solo quien tiene el permiso «Cambiar términos de pago» (sales.payment.loosen) puede cambiarla, con un motivo."
 
 async function toTerms(user: ReturnType<typeof userEvent.setup>) {
   await screen.findByLabelText('Cantidad')
@@ -65,13 +65,16 @@ describe('Modificar la orden — forma de pago con la regla del perfil del clien
     }
   })
 
-  it('sin el permiso: solo crédito 15/20/30 y contra entrega; la forma que ya tiene la orden se ve aunque sea más flexible y no pide motivo', async () => {
+  it('Lote 271 — sin el permiso: la forma queda bloqueada a la del cliente (solo lectura); la que ya tiene la orden se ve aunque sea distinta y no pide motivo', async () => {
     const user = userEvent.setup()
     const { unmount } = wrap(<ModifyOrderModal order={ORDER} onClose={() => {}} onAddition={() => {}} />)
-    const dialog = await toTerms(user)
-    expect(values(within(dialog).getByRole('combobox', { name: 'Forma de pago' }))).toEqual(['', 'COD_CHECK', 'COD_CASH', 'COD_ACH', 'CREDIT'])
-    expect(values(within(dialog).getByRole('combobox', { name: 'Término del crédito' }))).toEqual(['', 'NET15', 'NET20', 'NET30'])
-    expect(within(dialog).getByText(/Solo aparecen las formas de pago iguales o más estrictas/)).toBeInTheDocument()
+    await screen.findByLabelText('Cantidad')
+    const dialog = screen.getByRole('dialog', { name: /Modificar la orden OV-00001/ })
+    await user.click(within(dialog).getByRole('button', { name: 'Siguiente' }))
+    const field = await within(dialog).findByRole('textbox', { name: 'Forma de pago' })
+    expect(field).toHaveAttribute('readonly')
+    expect(field).toHaveValue('Crédito · Neto 30')
+    expect(within(dialog).getByText(/Solo quien tiene el permiso «Cambiar términos de pago» puede cambiarlo/)).toBeInTheDocument()
     unmount()
 
     const old = { ...ORDER, terms: { ...ORDER.terms, paymentTerm: 'NET60', paymentTermLabel: 'Neto 60' } }
@@ -79,7 +82,7 @@ describe('Modificar la orden — forma de pago con la regla del perfil del clien
     const d2 = await toTerms(user)
     const term = within(d2).getByRole('combobox', { name: 'Término del crédito' })
     expect(term).toHaveValue('NET60')
-    expect(within(term).getByRole('option', { name: 'Neto 60 · más flexible que la del cliente · la que ya tiene la orden' })).toBeInTheDocument()
+    expect(within(term).getByRole('option', { name: 'Neto 60 · distinta de la del cliente · la que ya tiene la orden' })).toBeInTheDocument()
     expect(within(d2).queryByRole('textbox', { name: /Motivo de la forma de pago/ })).not.toBeInTheDocument()
   })
 
@@ -92,9 +95,9 @@ describe('Modificar la orden — forma de pago con la regla del perfil del clien
     const term = within(dialog).getByRole('combobox', { name: 'Término del crédito' })
     await waitFor(() => expect(values(term)).toEqual(['', 'NET15', 'NET20', 'NET30', 'NET45', 'NET60', 'PK_BY_REP']))
     await user.selectOptions(term, 'NET45')
-    const note = within(dialog).getByRole('textbox', { name: 'Motivo de la forma de pago más flexible (obligatorio)' })
+    const note = within(dialog).getByRole('textbox', { name: 'Motivo de la forma de pago distinta (obligatorio)' })
     await user.click(within(dialog).getByRole('button', { name: 'Siguiente' }))
-    expect(within(dialog).getByText('Indique el motivo de la forma de pago más flexible que la del cliente.')).toBeInTheDocument()
+    expect(within(dialog).getByText('Indique el motivo de la forma de pago distinta de la del cliente.')).toBeInTheDocument()
     expect(within(dialog).getByRole('combobox', { name: 'Término del crédito' })).toBeInTheDocument()
     await user.type(note, 'Cliente de 10 años')
     await user.click(within(dialog).getByRole('button', { name: 'Siguiente' }))
@@ -116,14 +119,13 @@ describe('Modificar la orden — forma de pago con la regla del perfil del clien
     await waitFor(() => expect(values(term)).toContain('NET60'))
     await user.selectOptions(term, 'NET60')
     await user.type(within(dialog).getByRole('textbox', { name: /Motivo de la forma de pago/ }), 'Por error')
-    await user.selectOptions(term, 'NET20')
+    await user.selectOptions(term, 'NET30')   // Lote 271: la del cliente (otra, aunque más estricta, también pide el motivo)
     expect(within(dialog).queryByRole('textbox', { name: /Motivo de la forma de pago/ })).not.toBeInTheDocument()
     await user.click(within(dialog).getByRole('button', { name: 'Siguiente' }))
     await authorize(user, dialog)
     await waitFor(() => expect(sent('POST', '/api/v1/sales-orders/o-1/changes/preview')).toHaveLength(1))
-    const body = sent('POST', '/api/v1/sales-orders/o-1/changes/preview')[0].body as { terms: Record<string, unknown> }
-    expect(body.terms).toMatchObject({ paymentTerm: 'NET20' })
-    expect(body.terms).not.toHaveProperty('paymentChangeNote')
+    const body = sent('POST', '/api/v1/sales-orders/o-1/changes/preview')[0].body as { terms?: Record<string, unknown> }
+    expect(body.terms ?? {}).not.toHaveProperty('paymentChangeNote')   // volvió a la que ya tenía la orden: ni forma ni motivo viajan
   })
 
   it('el bloqueo de la vista previa se muestra (en inglés con la interfaz en inglés) y frena el guardado; el 403 al guardar sale tal cual', async () => {
@@ -138,13 +140,13 @@ describe('Modificar la orden — forma de pago con la regla del perfil del clien
     const term = await within(dialog).findByRole('combobox', { name: 'Credit term' })
     await waitFor(() => expect(values(term)).toContain('NET45'))
     await user.selectOptions(term, 'NET45')
-    await user.type(within(dialog).getByRole('textbox', { name: 'Reason for the more flexible payment method (required)' }), 'Long-time client')
+    await user.type(within(dialog).getByRole('textbox', { name: 'Reason for the different payment method (required)' }), 'Long-time client')
     await user.click(within(dialog).getByRole('button', { name: 'Next' }))
     await user.type(within(dialog).getByLabelText('Name of who authorized'), 'Marta')
     await user.selectOptions(within(dialog).getByLabelText('How they authorized'), 'EMAIL')
     await user.type(within(dialog).getByLabelText('Reason for the change'), 'Email')
     await user.click(within(dialog).getByRole('button', { name: 'Next' }))
-    expect(await within(dialog).findByText(/The payment method Crédito \(45 días\) is more flexible than the client's \(30 días\)/)).toBeInTheDocument()
+    expect(await within(dialog).findByText(/The payment method Crédito \(45 días\) differs from the client's \(30 días\)/)).toBeInTheDocument()
     expect(within(dialog).getByRole('button', { name: 'Save the modification' })).toBeDisabled()
     setLang('es')
     unmount()

@@ -22,6 +22,20 @@ describe('PasswordBox', () => {
     expect(input.type).toBe('password')
   })
 
+  it('Lote 271: noSave apaga el autocompletado con un nombre neutro; sin él, el campo queda como siempre', () => {
+    const { unmount } = render(<PasswordBox id="p" noSave autoComplete="current-password" />)
+    let input = document.getElementById('p') as HTMLInputElement
+    expect(input.getAttribute('autocomplete')).toBe('new-password')
+    expect(input.name).toBe('confirmation-secret')
+    expect(input.getAttribute('data-lpignore')).toBe('true')
+    unmount()
+    render(<PasswordBox id="p" name="password" autoComplete="current-password" />)
+    input = document.getElementById('p') as HTMLInputElement
+    expect(input.getAttribute('autocomplete')).toBe('current-password')
+    expect(input.name).toBe('password')
+    expect(input.getAttribute('data-lpignore')).toBeNull()
+  })
+
   it('avisa cuando las mayúsculas están activadas y lo quita al apagarlas o al salir del campo', () => {
     render(<PasswordBox id="p" />)
     const input = document.getElementById('p') as HTMLInputElement

@@ -108,6 +108,7 @@ If the product appears on **several** document lines, the sibling joins the one 
 - When scanning a lot-tracked product, the app asks for the **lot and its expiration date** (both required: without them “Add”/“Next” stays off and it says what is missing); if the notice line already carries a lot and an expiration date, it proposes them (those of the first line of that product with something pending). Expired or 30 days or less away: only an orange warning.
 - The same document product can be left in **two bins** or in **two lots**: “Can't send it like this” no longer appears; the server creates the siblings when receiving. The split per bin of the direct receipt also works against the document; two lots are captured separately (scanning the product again). Details in [chapter 09](09-app-almacen.md).
 - The old warehouse app **is updated together with the server** (see `docs/lote262-decisiones.md`): an app that sends a lot without an expiration date would get the 400 in the queue.
+- Batch 269: the split receipt carries **a single receipt date** (the header's): parts and siblings have no date of their own, and with batches the date is fixed from the first one. See chapter [76](76-fecha-del-documento.md).
 
 ## 5. Statuses and transitions
 

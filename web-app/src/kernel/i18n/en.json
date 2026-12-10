@@ -6564,6 +6564,8 @@
         "serialsHelp": "Comma-separated; only for serial-tracked products.",
         "suggestion": "Suggested bin:",
         "noSuggestion": "There is no suggested bin for this task.",
+        "suggestedPreferred": "Suggested: preferred ({bin}). You can change it or scan another.",
+        "suggestedLast": "Suggested: last used ({bin}). You can change it or scan another.",
         "saved": "Task completed.",
         "anyBin": "Not selected",
         "splitSwitch": "Split across several bins",
@@ -11322,7 +11324,7 @@
       "noPrice": "A product has no sale price: enter the price.",
       "repeated": "A product cannot be repeated in the order.",
       "notes": "Notes cannot exceed 500 characters.",
-      "paymentNoteRequired": "Enter the reason for the payment method that is more flexible than the client's.",
+      "paymentNoteRequired": "Enter the reason for the payment method that differs from the client's.",
       "paymentNoteMax": "The payment method reason can have up to 300 characters."
     },
     "edit": {
@@ -11482,7 +11484,7 @@
       "authorizedByMax": "The authorizer name cannot be longer than 150 characters.",
       "authorizedByRequired": "This client requires the name of who authorizes the order.",
       "signatureRequired": "Draw the signature of who authorizes the order.",
-      "paymentNoteRequired": "Enter the reason for the payment method that is more flexible than the client's.",
+      "paymentNoteRequired": "Enter the reason for the payment method that differs from the client's.",
       "paymentNoteMax": "The payment method reason can have up to 300 characters."
     },
     "client": {
@@ -16059,9 +16061,9 @@
       "attachmentRequired": "Attach the evidence of the client's authorization: it is required for this client.",
       "changed": "The order changed while it was being modified; try again.",
       "pendingExists": "This order already has a pending modification.",
-      "paymentLooser": "The payment method {method} is more flexible than the client's ({client}): only someone with the permission «Change an order's payment method to a more flexible one» can choose it, with a reason.",
-      "paymentLooserNoTerm": "The payment method {method} is more flexible than the client's (no payment term: counts as cash on delivery): only someone with the permission «Change an order's payment method to a more flexible one» can choose it, with a reason.",
-      "paymentNote": "Enter the reason for the payment method that is more flexible than the client's.",
+      "paymentLooser": "The payment method {method} differs from the client's ({client}): only someone with the permission «Change payment terms» can change it, with a reason.",
+      "paymentLooserNoTerm": "The payment method {method} differs from the client's (no payment term: cash on delivery): only someone with the permission «Change payment terms» can change it, with a reason.",
+      "paymentNote": "Enter the reason for the payment method that differs from the client's.",
       "paymentPermission": "Missing permission 'sales.payment.loosen'."
     },
     "reasons": {
@@ -16288,23 +16290,23 @@
     }
   },
   "salesPayment": {
-    "looserTag": "more flexible than the client's",
+    "looserTag": "different from the client's",
     "storedTag": "the one the order already has",
     "clientNoTerm": "no payment term: counts as cash on delivery",
-    "restrictedHelp": "Only payment methods equal to or stricter than the client's ({term}) are listed. Choosing a more flexible one requires the permission «Change an order's payment method to a more flexible one» (sales supervisor or administrator).",
-    "readOnlyHelp": "The payment method follows the client's ({term}). Changing it to a more flexible one requires the permission «Change an order's payment method to a more flexible one» (sales supervisor or administrator).",
-    "loosenHelp": "You can choose a payment method more flexible than the client's ({term}): the marked ones are, and they ask for a reason.",
-    "looserChip": "More flexible than the client's",
-    "noteLabel": "Reason for the more flexible payment method (required)",
-    "noteHelp": "Why this order gets a payment method more flexible than the client's profile. It stays on the order and in its log.",
+    "restrictedHelp": "The payment method is the client's ({term}): cash on delivery, you only choose how they pay. Only someone with the permission «Change payment terms» can change it (sales supervisor or administrator).",
+    "readOnlyHelp": "The payment method is the client's ({term}). Only someone with the permission «Change payment terms» can change it (sales supervisor or administrator).",
+    "loosenHelp": "You can change the client's payment method ({term}): the marked ones differ from theirs and ask for a reason.",
+    "looserChip": "Different from the client's",
+    "noteLabel": "Reason for the different payment method (required)",
+    "noteHelp": "Why this order gets a payment method different from the client's profile. It stays on the order and in its log.",
     "noteCount": "{n} of {max} characters",
     "errors": {
-      "paymentNoteRequired": "Enter the reason for the payment method that is more flexible than the client's.",
+      "paymentNoteRequired": "Enter the reason for the payment method that differs from the client's.",
       "paymentNoteMax": "The payment method reason can have up to 300 characters."
     },
-    "badge": "Looser payment",
-    "badgeHelp": "The payment method is more flexible than the client's: someone with the permission chose it, with a reason.",
-    "badgeHelpNote": "The payment method is more flexible than the client's. Reason: {note}",
+    "badge": "Different payment",
+    "badgeHelp": "The payment method differs from the client's: someone with the «Change payment terms» permission chose it, with a reason.",
+    "badgeHelpNote": "The payment method differs from the client's. Reason: {note}",
     "reasonFact": "Payment method reason"
   },
   "salesZone": {
@@ -16444,6 +16446,65 @@
     "manual": {
       "button": "Manual dispatch",
       "title": "Manual dispatch (no document)"
+    }
+  },
+  "docDate": {
+    "receipt": {
+      "field": "Receipt date",
+      "help": "Today by default. If the goods arrived on another day, pick that day: inventory, cost and accounting take that date.",
+      "helpLimit": "You can go back up to {days} days (from {date}).",
+      "helpLimitToday": "The company only allows recording receipts with today's date.",
+      "helpBackdate": "You have the \"Receive with a date before the limit\" permission: you can go past the company limit ({days} days), up to 365 days back.",
+      "lockedHelp": "The receipt already has confirmed batches: the receipt date was fixed by the first batch.",
+      "today": "Today",
+      "todayOnConfirm": "Today (the day it is confirmed)",
+      "errors": {
+        "future": "The receipt date cannot be later than today ({today}).",
+        "tooOld": "The receipt date cannot be more than 365 days ago.",
+        "beyondLimit": "The company allows recording receipts up to {days} days back (from {date}). For an earlier date, ask someone with the \"Receive with a date before the limit\" permission.",
+        "batchesFixed": "The receipt already has confirmed batches: the receipt date can no longer be changed."
+      },
+      "meta": {
+        "documentDate": "Receipt date",
+        "receivedAt": "Received on",
+        "recordedAt": "Recorded on"
+      },
+      "backdated": "Backdated",
+      "backdatedTitle": "The receipt date ({date}) is earlier than the day it was recorded.",
+      "confirmNote": "It will be recorded with receipt date {date}.",
+      "listReceived": "Received {date}",
+      "export": {
+        "documentDate": "Receipt date",
+        "receivedAt": "Received on",
+        "recordedAt": "Recorded on",
+        "backdated": "Backdated",
+        "yes": "Yes",
+        "no": "No"
+      }
+    },
+    "purchaseOrder": {
+      "orderDate": "Order date",
+      "orderDateHelp": "Today by default; it cannot be later than today.",
+      "quickBooksNote": "The order is marked \"in QuickBooks\": to change its date, remove the mark first.",
+      "clearExpected": "Remove expected date",
+      "clearExpectedHint": "The expected date will be removed when you save.",
+      "errors": {
+        "required": "Enter the order date.",
+        "future": "The order date cannot be later than today.",
+        "expectedBefore": "The expected date cannot be earlier than the order date."
+      }
+    },
+    "kardex": {
+      "recorded": "Recorded",
+      "recordedTitle": "Earlier receipt date: it was recorded on {date}.",
+      "recordedAt": "Recorded on"
+    },
+    "settings": {
+      "title": "Backdated receipts",
+      "label": "Days back for recording receipts",
+      "help": "From 0 to 365 (0 = today only). 7 by default. Someone with the \"Receive with a date before the limit\" permission can go further back, up to 365 days.",
+      "hint": "Use it to record today what arrived yesterday or a few days ago without inventory, cost and accounting taking today's date.",
+      "range": "The days back for recording receipts must be between 0 and 365."
     }
   }
 }

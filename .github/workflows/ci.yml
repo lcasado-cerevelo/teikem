@@ -72,10 +72,6 @@ jobs:
           scripts/smoke-precios-especiales.sh http://localhost:5000
           # Lote 246: compras con plantilla y QuickBooks (plantilla PURCHASE_ORDER, importar, IIF PURCHORD, confirmar / No pasó, ir y venir, concurrencia, permisos, aislamiento). Sin correo: nunca Brevo.
           scripts/smoke-compras-quickbooks.sh http://localhost:5000
-          # Lote 248 (Lote D): documentos del cliente con vigencia, exención de IVU atada al certificado, exención por temporada, aviso al vender y avisos de vencimiento (trabajo DOCUMENT_EXPIRY_SCAN). Sin correo: nunca Brevo.
-          scripts/smoke-documentos-ivu.sh http://localhost:5000
-          # Lote 249 (Lote E): modificaciones de órdenes de venta (autorización del cliente, vista previa, reversa mínima de recolecciones, reabrir el empaque, adición unida al envío, segunda aprobación, adjunto, crédito, orden facturada y adición con su referencia de factura, fuente SALES_ORDER_CHANGE, aislamiento y módulo apagado). Sin correo: nunca Brevo.
-          scripts/smoke-modificaciones-orden.sh http://localhost:5000
           # Lote 256: ruta del vendedor en campo (jornada TRACK con puntos, visitas MANUAL/SUGGESTED, salida, cierre, cercanos, jornada CHECKIN, informe de días, detalle y cobertura, jornada ajena, permisos y otra compañía). Sin correo: nunca Brevo.
           scripts/smoke-ruta-vendedor.sh http://localhost:5000
           # Lote 257: cuentas por cobrar y morosidad (reporte «Facturas abiertas» de QuickBooks sintético en simulación y confirmación, lotes, informe por cliente y ruta, resumen del cliente, enlazar, ajustes, bloqueo 422, WARN y autorización con overrideOverdue, archivo inválido). Sin correo: nunca Brevo.

@@ -13,6 +13,9 @@
 // Lote 16: "Modo de recepción" (Con acomodo / Directo a posición; D1): en el alta, por defecto el del almacén elegido (se
 // manda solo si hay uno); en la edición, el del recibo, y solo se cambia mientras está abierto. En directo se oculta
 // "Posición de recepción" (cada línea lleva su posición destino).
+// Lote 269: "Fecha de recepción" (hoy de la compañía por omisión, editable, sin futuras; límite `receiptBackdateDays` salvo con
+// `warehouse.receive_backdate`; mensajes exactos del servidor antes de enviar). Hoy no se manda (el recibo se fecha el día en que se confirme);
+// con tandas confirmadas queda fija. El 422 del servidor (límite, corrida de compras viva, tandas) sale arriba del formulario tal cual.
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useQueryClient } from '@tanstack/react-query'
 import { useEffect, useMemo, useRef, useState } from 'react'
@@ -37,7 +40,7 @@ import {
   type ReceiptDetailDto,
 } from './api'
 import { ReadOnlyField } from './BinModal'
-import { formatDate, remapProblemFields } from './lineRules'
+import { formatDate, formatDateTime, remapProblemFields } from './lineRules'
 import { BinPickerInput, WarehousePickerInput } from './pickers'
 import { hasDocument, receiptOrigin, receiptOriginText } from './receiptFilters'
 import {
@@ -49,6 +52,10 @@ import {
   receivingModeLabel,
 } from './receivingMode'
 import { useReceivingModeOptions } from './useReceivingModeOptions'
+import { ReceiptDateField } from './ReceiptDateField'
+import { useReceiptDateLimits } from './useReceiptDateLimits'
+import { documentDateOf, receiptDateForCreate, receiptDateIssue, receiptDateIssueMessage, receiptDateLocked, receiptDatePatch, showRecordedAt } from './receiptDate'
+import { localDayOf } from '../../kernel/api/tenantZone'
 
 type Schemas = components['schemas']
 type Source = 'BLIND' | 'RETURN' | 'ASN' | 'PO'
@@ -117,6 +124,10 @@ function HeaderForm({
   const initialSource: Source = editing ? receiptOrigin(h?.origin) : initialReceiptSource(allowedSources, Boolean(preset))
   const sourceEditable = !editing || !doc
   const warehouseEditable = editing ? !doc && (h?.lineCount ?? 0) === 0 : !preset
+  // Lote 269: fecha de recepción
+  const dateLimits = useReceiptDateLimits()
+  const dateLocked = editing && receiptDateLocked(receipt?.batches?.length)
+  const initialDate = (editing ? h?.receivedDate : null) ?? dateLimits.today
 
   const schema = useMemo(
     () =>
@@ -131,15 +142,24 @@ function HeaderForm({
           dockId: z.string(),
           carrier: z.string().max(TEXT_MAX, t('warehouse.receipts.errors.carrierMax')),
           reference: z.string().max(TEXT_MAX, t('warehouse.receipts.errors.referenceMax')),
+          receivedDate: z.string(),
         })
         .superRefine((v, ctx) => {
           if (!v.warehousePublicId) ctx.addIssue({ code: 'custom', path: ['warehousePublicId'], message: t('warehouse.receipts.errors.warehouseRequired') })
+          // Lote 269: reglas 1 a 3 de la fecha con el mensaje exacto del servidor (en la edición, solo si se cambió)
+          if (!dateLocked && (!editing || v.receivedDate !== initialDate)) {
+            const issue = receiptDateIssue(v.receivedDate, dateLimits.today, dateLimits.backdateDays, dateLimits.canBackdate)
+            if (issue) {
+              const m = receiptDateIssueMessage(issue)
+              ctx.addIssue({ code: 'custom', path: ['receivedDate'], message: t(m.key, m.params) })
+            }
+          }
           if (editing) return
           if (v.source === 'ASN' && !v.asnId) ctx.addIssue({ code: 'custom', path: ['asnId'], message: t('warehouse.receipts.errors.asnRequired') })
           if (v.source === 'PO' && !v.purchaseOrderPublicId)
             ctx.addIssue({ code: 'custom', path: ['purchaseOrderPublicId'], message: t('warehouse.receipts.errors.poRequired') })
         }),
-    [t, editing],
+    [t, editing, dateLocked, initialDate, dateLimits.today, dateLimits.backdateDays, dateLimits.canBackdate],
   )
   const form = useForm({
     resolver: zodResolver(schema),
@@ -154,6 +174,7 @@ function HeaderForm({
       dockId: h?.dockId != null ? String(h.dockId) : '',
       carrier: h?.carrier ?? '',
       reference: h?.reference ?? '',
+      receivedDate: initialDate,
     },
   })
   const source = useWatch({ control: form.control, name: 'source' }) as Source
@@ -263,6 +284,11 @@ function HeaderForm({
     />
   )
 
+  const documentDateFor = (x: NonNullable<typeof h>) => {
+    const d = documentDateOf(x, localDayOf)
+    return d ? formatDate(d, lang) : x.isOpen ? t('docDate.receipt.todayOnConfirm') : '—'
+  }
+
   if (readOnly && h) {
     const typeLabel = t(`warehouse.receipts.sources.${receiptOrigin(h.origin)}`)
     return (
@@ -294,6 +320,10 @@ function HeaderForm({
         <div className="r2">
           <ReadOnlyField label={t('warehouse.receipts.header.carrier')} value={h.carrier ?? '—'} />
           <ReadOnlyField label={t('warehouse.receipts.header.reference')} value={h.reference ?? '—'} />
+        </div>
+        <div className="r2">
+          <ReadOnlyField label={t('docDate.receipt.meta.documentDate')} value={documentDateFor(h)} />
+          {showRecordedAt(h, localDayOf) && <ReadOnlyField label={t('docDate.receipt.meta.recordedAt')} value={formatDateTime(h.confirmedAtUtc, lang)} />}
         </div>
         {confirmDelete}
       </Modal>
@@ -341,6 +371,7 @@ function HeaderForm({
                 carrier: carrier || null,
                 reference: reference || null,
                 receivingMode: v.receivingMode || null,
+                receivedDate: receiptDateForCreate(v.receivedDate, dateLimits.today),
               }
               const created = await create.mutateAsync(body)
               toast.success(t('warehouse.receipts.created', { number: created.header?.number ?? '' }))
@@ -363,6 +394,7 @@ function HeaderForm({
             }
             if (carrier !== (h?.carrier ?? '')) body.carrier = carrier
             if (reference !== (h?.reference ?? '')) body.reference = reference
+            Object.assign(body, receiptDatePatch(v.receivedDate, h?.receivedDate, dateLimits.today, dateLocked))
             if (Object.keys(body).length === 0) {
               onClose()
               return
@@ -398,6 +430,9 @@ function HeaderForm({
           ) : (
             <ReadOnlyField label={t('warehouse.receipts.fields.warehouse')} value={h?.warehouseCode ?? preset?.warehouseCode ?? ''} />
           )}
+        </div>
+        <div className="r2">
+          <ReceiptDateField limits={dateLimits} locked={dateLocked} lockedValue={h?.receivedDate ?? null} />
         </div>
         {!editing && source === 'ASN' && (
           <Field name="asnId" label={t('warehouse.receipts.fields.asn')} required help={warehousePublicId ? undefined : t('warehouse.receipts.pickWarehouseFirst')}>

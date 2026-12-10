@@ -92,7 +92,8 @@ public sealed partial class SalesOrderService
         var baselineMethod = current is not null ? currentMethod : baseline?.PaymentMethodLookupId is int bm ? (await lookups.GetAsync(bm, ct))?.InternalCode : null;
         var baselineTerm = current is not null ? currentTerm : baseline?.PaymentTermLookupId is int bt ? (await lookups.GetAsync(bt, ct))?.InternalCode : null;
         var unchanged = baseline is not null && !clientChanged && SalesPaymentLoosenRules.Same(method, term, baselineMethod, baselineTerm);
-        var loosened = paymentGiven && !unchanged && SalesPaymentLoosenRules.IsLooser(clientTerm, method, term);
+        // Lote 271: sin «Cambiar términos de pago» la forma queda bloqueada a la del cliente: cualquier forma DISTINTA exige el permiso y el motivo (antes, solo la más flexible)
+        var loosened = paymentGiven && !unchanged && SalesPaymentLoosenRules.DiffersFromClient(clientTerm, method, term);
         string? keptNote = unchanged ? baseline!.PaymentChangeNote : loosened ? note : null;
         string? explanation = loosened ? await LoosenExplanationAsync(clientTerm, method, term, ct) : null;
 

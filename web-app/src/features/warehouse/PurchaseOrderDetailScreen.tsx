@@ -7,6 +7,8 @@
 // selector del alta, ambos obligatorios—; fuera de DRAFT, de solo lectura. El PATCH lleva solo lo que cambió
 // (`purchaseOrderPartyChanges`); 404/422 de uno de ellos quedan bajo su campo y el 409 en el aviso (purchaseOrderEdit.ts).
 // Pipeline: solo SENT y CANCELLED son manuales; PARTIAL/RECEIVED los pone la confirmación del recibo o la resolución.
+// Lote 269: «Fecha de la orden» editable con la misma capacidad que el resto de la edición (sin futuras; marcada «en QuickBooks» el servidor da 409 y
+// el aviso del formulario lo muestra tal cual) y «Quitar fecha esperada» (`clearExpectedDate`). El PATCH de fechas lleva solo lo que cambió.
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useEffect, useMemo, useState } from 'react'
 import { useFieldArray, useForm, useWatch } from 'react-hook-form'
@@ -51,6 +53,8 @@ import { PurchaseOrderQuickBooksBar } from './PurchaseOrderQuickBooksBar'
 import { ResolveShortageModal } from './ResolveShortageModal'
 import { IconCart } from '../../kernel/ui/screenIcons'
 import { formatDate as formatCompanyDate } from '../../kernel/format'
+import { tenantToday } from '../../kernel/api/tenantZone'
+import { expectedBeforeOrder, orderDateIsFuture, purchaseOrderDatesPatch } from './receiptDate'
 
 const STATUS_DOMAIN = 'PurchaseOrderStatus'
 const ENTITY_TYPE = 'PURCHASE_ORDER'
@@ -125,6 +129,7 @@ function LinesTab({ po }: { po: PurchaseOrderDto }) {
       z.object({
         supplierId: z.string().min(1, t('warehouse.purchaseOrders.errors.supplierRequired')),
         warehousePublicId: z.string().nullable().refine((v) => Boolean(v), t('warehouse.purchaseOrders.errors.warehouseRequired')),
+        orderDate: z.string(),
         expectedDate: z.string(),
         notes: z.string(),
         lines: z
@@ -142,8 +147,16 @@ function LinesTab({ po }: { po: PurchaseOrderDto }) {
               seen.add(l.productPublicId)
             })
           }),
+      }).superRefine((v, ctx) => {
+        // con los valores resultantes y solo si cambió alguna de las dos fechas (como el servidor)
+        const orderChanged = v.orderDate !== (po.orderDate ?? '')
+        const changed = orderChanged || v.expectedDate !== (po.expectedDate ?? '')
+        // la fecha de la orden se revisa solo si se cambió (una orden vieja con datos raros no queda bloqueada para cambiar otra cosa)
+        if (orderChanged && !v.orderDate) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['orderDate'], message: t('docDate.purchaseOrder.errors.required') })
+        if (orderChanged && orderDateIsFuture(v.orderDate, tenantToday())) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['orderDate'], message: t('docDate.purchaseOrder.errors.future') })
+        if (changed && expectedBeforeOrder(v.expectedDate, v.orderDate)) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['expectedDate'], message: t('docDate.purchaseOrder.errors.expectedBefore') })
       }),
-    [t, lineSchema],
+    [t, lineSchema, po.orderDate, po.expectedDate],
   )
 
   const form = useForm({
@@ -151,6 +164,7 @@ function LinesTab({ po }: { po: PurchaseOrderDto }) {
     values: {
       supplierId: po.supplierId != null ? String(po.supplierId) : '',
       warehousePublicId: (po.warehousePublicId ?? null) as string | null,
+      orderDate: po.orderDate ?? '',
       expectedDate: po.expectedDate ?? '',
       notes: po.notes ?? '',
       lines: (po.lines ?? []).map((l) => ({
@@ -167,6 +181,7 @@ function LinesTab({ po }: { po: PurchaseOrderDto }) {
   })
   const { fields, append, remove } = useFieldArray({ control: form.control, name: 'lines' })
   const watched = useWatch({ control: form.control, name: 'lines' })
+  const expectedValue = useWatch({ control: form.control, name: 'expectedDate' }) ?? ''
   const linesErrors = form.formState.errors.lines
   const linesError = linesErrors?.message ?? linesErrors?.root?.message
   const emptyLine: LineFormValues = { productPublicId: '', sku: '', productName: '', qtyReceived: 0, qtyOrdered: null, unitCost: null, storedCost: null, updatePrice: false }
@@ -182,7 +197,7 @@ function LinesTab({ po }: { po: PurchaseOrderDto }) {
             publicId: po.publicId ?? '',
             action: 'update',
             body: {
-              expectedDate: v.expectedDate || null,
+              ...purchaseOrderDatesPatch(v, po, true),
               notes: v.notes,
               lines: v.lines.map((l) => ({ productPublicId: l.productPublicId, qtyOrdered: l.qtyOrdered, unitCost: l.unitCost, updateProductPrice: l.updatePrice && priceDiffers(l.unitCost, l.storedCost) ? true : null })),
               rowVersion: po.rowVersion ?? null,
@@ -224,10 +239,21 @@ function LinesTab({ po }: { po: PurchaseOrderDto }) {
           </div>
         )}
         <div className="r2">
-          <Field name="expectedDate" label={t('warehouse.purchaseOrders.fields.expectedDate')}>
-            <DateInput />
+          <Field name="orderDate" label={t('docDate.purchaseOrder.orderDate')} required help={t('docDate.purchaseOrder.orderDateHelp')}>
+            <DateInput max={tenantToday()} />
           </Field>
+          <div className="pod-expected">
+            <Field name="expectedDate" label={t('warehouse.purchaseOrders.fields.expectedDate')} help={expectedValue === '' && po.expectedDate ? t('docDate.purchaseOrder.clearExpectedHint') : undefined}>
+              <DateInput />
+            </Field>
+            {canEdit && expectedValue !== '' && (
+              <button type="button" className="btn sm pod-clear" onClick={() => form.setValue('expectedDate', '', { shouldDirty: true })}>
+                {t('docDate.purchaseOrder.clearExpected')}
+              </button>
+            )}
+          </div>
         </div>
+        {canEdit && po.quickBooksAtUtc && <p className="note pod-qb">{t('docDate.purchaseOrder.quickBooksNote')}</p>}
         <Field name="notes" label={t('warehouse.purchaseOrders.fields.notes')}>
           <TextArea rows={2} />
         </Field>

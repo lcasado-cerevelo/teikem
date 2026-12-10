@@ -6,7 +6,7 @@
 // (`QBox`, va al API) arriba y el pie de lista del kit (`ListPager`: rango, filas por página, ‹ › y Exportar todo lo
 // filtrado) abajo: la paginación es del servidor. Exportar saca cada recibo CON SUS LÍNEAS (`receiptExport.ts`: Excel/CSV
 // una fila por línea; PDF un bloque por recibo); la usan Recibos y 'Acomodo pendiente'. Lote 16: etiqueta "Directo" en
-// los recibos directos a posición.
+// los recibos directos a posición. Lote 269: «Recibido {fecha}» con la fecha del documento y el distintivo «Con fecha anterior».
 import { useMemo } from 'react'
 import type { FetchAllResult } from '../../kernel/api/fetchAllPages'
 import { StatusChip } from '../../kernel/catalogs'
@@ -17,6 +17,8 @@ import { formatDate } from './lineRules'
 import { receiptExportChildren, receiptExportColumns } from './receiptExport'
 import { RECEIPT_STATUS_DOMAIN, receiptOrigin, receiptSender } from './receiptFilters'
 import { isDirectMode } from './receivingMode'
+import { documentDateOf, isBackdatedReceipt } from './receiptDate'
+import { localDayOf, tenantToday } from '../../kernel/api/tenantZone'
 
 export interface ReceiptMasterListProps {
   title: string
@@ -41,6 +43,7 @@ export function ReceiptMasterList(props: ReceiptMasterListProps) {
   const { title, items, total, loading, error, selectedId, onSelect, onOpen } = props
   const t = useT()
   const lang = useLang()
+  const today = tenantToday()
 
   // columnas del archivo exportado (la lista no es una tabla) y sus líneas: exportación agrupada (receiptExport.ts)
   const exportColumns = useMemo(() => receiptExportColumns(t, lang), [t, lang])
@@ -67,7 +70,10 @@ export function ReceiptMasterList(props: ReceiptMasterListProps) {
     body = items.map((r) => {
       const on = r.publicId === selectedId
       const origin = receiptOrigin(r.origin)
-      const date = r.expectedDate ? formatDate(r.expectedDate, lang) : formatDate(r.createdAtUtc, lang)
+      // Lote 269: recibido (o abierto con fecha elegida) = la fecha del documento; si no, llegada esperada o alta
+      const docDay = documentDateOf(r, localDayOf)
+      const date = docDay ? t('docDate.receipt.listReceived', { date: formatDate(docDay, lang) }) : r.expectedDate ? formatDate(r.expectedDate, lang) : formatDate(r.createdAtUtc, lang)
+      const backdated = isBackdatedReceipt(r, today)
       const lead = [r.carrier, date].filter(Boolean).join(' · ')
       return (
         <button
@@ -83,6 +89,7 @@ export function ReceiptMasterList(props: ReceiptMasterListProps) {
               <span className="ref">{r.number}</span>
               <StatusChip domain={RECEIPT_STATUS_DOMAIN} code={r.statusCode} label={r.status} />
               {r.groupNumber && <Chip tone="cap">{t('warehouse.receipts.chip.master', { number: r.groupNumber })}</Chip>}
+              {backdated && <Chip tone="warn">{t('docDate.receipt.backdated')}</Chip>}
             </span>
             <span className="rcp-from">{receiptSender(r)}</span>
             <span className="meta rcp-line">

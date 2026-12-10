@@ -923,6 +923,12 @@ GET /api/v1/inventory/transactions/1658
     "document": null, "related": [ { "id": 1658, … } ], "relatedTruncated": false }
 ```
 
+### 3.1b Effective date in the Kardex (Batch 269)
+
+- The Kardex **Date** (and **Time**) column is the movement's **effective** date: a receipt recorded with an earlier date shows on that day, at 11:59 PM company time. The date filter and the sort also use the effective date.
+- The **Recorded** column shows the real moment of capture only when it falls on another day; the movement detail shows it as **Recorded on**.
+- Details in chapter [76](76-fecha-del-documento.md).
+
 ### 3.2 Adjustments and transfers
 
 How it is used:
@@ -1501,6 +1507,13 @@ Frequent cases (Batch 16):
 - *A line has no suggested bin*: no storage bin has space. Choose one manually.
 - *A direct receipt does not appear in "Pending putaway"*: that is expected; only the receipts prior to the mode change and those that had cross-dock appear there (section 5).
 
+### 4.3 Receipt date (Batch 269)
+
+- The receipt header (create and edit) has **Receipt date**: today by default, editable, no future dates. Lines carry no date.
+- Without the `warehouse.receive_backdate` permission you can only go back the company's **days back** (Settings → Operations → "Backdated receipts"; 7 by default). The screen warns with the same server message (422) and sends nothing.
+- With confirmed batches the date is fixed. The record and the list show the date, **Recorded on** and the **Backdated** badge.
+- Rules, messages and effects in chapter [76](76-fecha-del-documento.md).
+
 ---
 
 ## 4b. Damage: what arrived damaged or was damaged in the warehouse (2026-10-08)
@@ -1641,6 +1654,22 @@ to the same bin (`skippedWithOpenTask`), if there is no reserve available (`skip
 appear as an error) or if the available quantity is no longer below the minimum.
 
 ---
+
+### 5.y Suggested bin prefilled in the putaway task (Batch 271)
+
+**What it does (Luis's request).** Every open putaway task carries the bin that the web and the scanner **prefill**: `suggestedBinId`, `suggestedBinCode` and `suggestedBy` in `GET /api/v1/warehouse-tasks` and `GET /api/v1/warehouse-tasks/{id}` (optional fields at the end of the task; closed tasks and other types do not carry them). Who can: the same as viewing the queue (`inventory.view`). The operator can change it or confirm it; completing works as before (`POST /warehouse-tasks/{id}/complete`).
+
+| `suggestedBy` | Where it comes from | Conditions |
+|---|---|---|
+| `PREFERRED` | The product's **preferred bin** (product card, preferred warehouse and bin) | The bin belongs to that warehouse and is active (it and its zone) |
+| `LAST` | The **last bin** where that product was put away in that warehouse (the latest move of a putaway task) | Only if there is no usable preferred bin; the bin is active (it and its zone) |
+| (empty) | Nothing | No preferred bin and no previous putaway: nothing is prefilled |
+
+- The bin capacity does not discard it: in putaway capacity only warns, it does not block (if it does not fit, the screen warns as always).
+- It is separate from the directed putaway "suggested bins" (`GET /warehouse-tasks/putaway-suggestions`), which stay the same in the web list.
+- On the web (Complete task) the destination bin comes selected and below it says "Suggested: preferred (A-01). You can change it or scan another." or "Suggested: last used (…)". On the scanner, see chapter [09 §5](09-app-almacen.md#5-putaway).
+
+![Completing a putaway task with the suggested bin prefilled](frontend/img/l271-web-acomodo-sugerida.png)
 
 ## 6. Cycle count (informed mode)
 
@@ -2534,6 +2563,12 @@ RECEIVED` (if nothing remains). Resolving the last shortage of a `PARTIAL` also 
 (`StatusCapability`), denied by default in `SENT`, `PARTIAL`, `RECEIVED` and `CANCELLED`. The tenant can
 enable it in `SENT`/`PARTIAL` from `/api/v1/status/capabilities/PURCHASE_ORDER`; even so, a line with
 receivings remains protected (it cannot be removed, cannot go below what was received, cannot change cost).
+
+### 8.1 Order date and "Remove expected date" (Batch 269)
+
+- The purchase order create window and record have **Order date**: today by default, editable, never later than today (400 "The order date cannot be later than today."). On the record it changes with the same capability as the rest of the edit.
+- An order marked "in QuickBooks" does not change its date: the screen warns and shows the server's 409 as is.
+- **Remove expected date** leaves the order without an expected date when saving (`clearExpectedDate`).
 
 ---
 

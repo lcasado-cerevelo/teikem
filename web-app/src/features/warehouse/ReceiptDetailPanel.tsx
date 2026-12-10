@@ -9,6 +9,9 @@
 // destino" en la rejilla, botón "Usar posiciones sugeridas" (warehouse.receive; abierto y con líneas sin destino: `POST
 // /receipts/{id}/targets/suggest`, D3 — nada se llena solo) y "Confirmar recibo" bloqueado con "Falta la posición destino en
 // {n} línea(s).". Al confirmar entra cada línea a su posición, sin tareas (Completado → Acomodado en el mismo momento).
+// Lote 269: fecha del DOCUMENTO en los datos del encabezado («Fecha de recepción»; confirmado con fecha anterior, «Registrado el» con el momento
+// real y el distintivo «Con fecha anterior»); la confirmación (y cada tanda) usa la fecha del encabezado y lo dice en el diálogo. Una fecha que ya
+// estaba puesta no se vuelve a revisar al confirmar (como el servidor: solo revisa la fecha que se pide y la corrida de compras), así que no se bloquea.
 import { useQueryClient } from '@tanstack/react-query'
 import { useId, useState } from 'react'
 import { Can, useCan } from '../../kernel/access'
@@ -28,6 +31,9 @@ import { DamageReportModal } from './DamageReportModal'
 import { ReceiptLinesEditor } from './ReceiptLinesEditor'
 import { ReceiptPutawayTasks } from './ReceiptPutawayTasks'
 import { useReceiptLineRows } from './useReceiptLineRows'
+import { useReceiptDateLimits } from './useReceiptDateLimits'
+import { documentDateOf, isBackdatedReceipt, showRecordedAt } from './receiptDate'
+import { localDayOf } from '../../kernel/api/tenantZone'
 
 const ENTITY_TYPE = 'RECEIPT'
 
@@ -90,6 +96,12 @@ function ReceiptDetailBody({ receipt, onEditHeader }: { receipt: ReceiptDetailDt
   const pendingUnits = pendingBatchUnits(receipt.lines)
   const heldUnits = heldForFinalUnits(receipt.lines)
   const canBatch = isOpen && !direct
+  // Lote 269: fecha del documento
+  const dateLimits = useReceiptDateLimits()
+  const docDate = documentDateOf(header, localDayOf)
+  const backdated = isBackdatedReceipt(header, dateLimits.today)
+  const recorded = showRecordedAt(header, localDayOf)
+  const confirmDateNote = header.receivedDate && header.receivedDate < dateLimits.today ? ` ${t('docDate.receipt.confirmNote', { date: formatDate(header.receivedDate, lang) })}` : ''
 
   const meta = [
     { k: 'warehouse', v: header.warehouseCode },
@@ -99,8 +111,12 @@ function ReceiptDetailBody({ receipt, onEditHeader }: { receipt: ReceiptDetailDt
     { k: 'reference', v: header.reference },
     { k: 'expectedDate', v: formatDate(header.expectedDate, lang) },
     { k: 'createdAt', v: formatDateTime(header.createdAtUtc, lang) },
-    { k: 'receivedAt', v: formatDateTime(header.receivedAtUtc, lang) },
+    // abierto: la fecha elegida (o «Hoy (el día en que se confirme)»); confirmado con fecha anterior: la fecha y «Registrado el»; del mismo día: «Recibido el» con la hora
+    { k: 'documentDate', v: isOpen ? (docDate ? formatDate(docDate, lang) : t('docDate.receipt.todayOnConfirm')) : recorded ? formatDate(docDate, lang) : '' },
+    { k: 'receivedAt', v: !isOpen && !recorded ? formatDateTime(header.receivedAtUtc, lang) : '' },
+    { k: 'recordedAt', v: recorded ? formatDateTime(header.confirmedAtUtc, lang) : '' },
   ].filter((m) => m.v)
+  const metaLabel = (k: string) => (k === 'documentDate' || k === 'receivedAt' || k === 'recordedAt' ? t(`docDate.receipt.meta.${k}`) : t(`warehouse.receipts.detail.meta.${k}`))
 
   const editLabel = isOpen && canReceive ? t('warehouse.receipts.detail.editHeader') : t('warehouse.receipts.detail.viewHeader')
 
@@ -116,6 +132,11 @@ function ReceiptDetailBody({ receipt, onEditHeader }: { receipt: ReceiptDetailDt
               <StatusChip domain={RECEIPT_STATUS_DOMAIN} code={header.statusCode} label={header.status} />
               {direct && <Chip tone="route">{t('warehouse.receipts.chip.direct')}</Chip>}
               {header.groupNumber && <Chip tone="cap">{t('warehouse.receipts.chip.master', { number: header.groupNumber })}</Chip>}
+              {backdated && docDate && (
+                <span className="rdt-chip" title={t('docDate.receipt.backdatedTitle', { date: formatDate(docDate, lang) })}>
+                  <Chip tone="warn">{t('docDate.receipt.backdated')}</Chip>
+                </span>
+              )}
             </span>
           </>
         }
@@ -146,7 +167,7 @@ function ReceiptDetailBody({ receipt, onEditHeader }: { receipt: ReceiptDetailDt
           <dl className="rcp-meta">
             {meta.map((m) => (
               <div key={m.k}>
-                <dt>{t(`warehouse.receipts.detail.meta.${m.k}`)}</dt>
+                <dt>{metaLabel(m.k)}</dt>
                 <dd>{m.v}</dd>
               </div>
             ))}
@@ -250,7 +271,7 @@ function ReceiptDetailBody({ receipt, onEditHeader }: { receipt: ReceiptDetailDt
       <ConfirmDialog
         open={confirmingBatch}
         title={t('warehouse.receipts.batches.confirmTitle')}
-        message={t('warehouse.receipts.batches.confirmBody', { number: header.number ?? '', n: pendingUnits })}
+        message={t('warehouse.receipts.batches.confirmBody', { number: header.number ?? '', n: pendingUnits }) + confirmDateNote}
         confirmLabel={t('warehouse.receipts.batches.confirm')}
         onConfirm={async () => {
           const cached = qc.getQueryData<ReceiptDetailDto>([warehouseKeys.receipt[0], publicId])
@@ -276,7 +297,7 @@ function ReceiptDetailBody({ receipt, onEditHeader }: { receipt: ReceiptDetailDt
       <ConfirmDialog
         open={confirming}
         title={t('warehouse.receipts.detail.confirmTitle')}
-        message={t(direct ? 'warehouse.receipts.detail.confirmBodyDirect' : 'warehouse.receipts.detail.confirmBody', { number: header.number ?? '' })}
+        message={t(direct ? 'warehouse.receipts.detail.confirmBodyDirect' : 'warehouse.receipts.detail.confirmBody', { number: header.number ?? '' }) + confirmDateNote}
         confirmLabel={t('warehouse.receipts.detail.confirm')}
         onConfirm={async () => {
           // rowVersion de la caché al enviar: cambia con cada línea guardada

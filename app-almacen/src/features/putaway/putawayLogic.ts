@@ -11,6 +11,19 @@ export interface PutawayTask {
   fromBinCode?: string | null
   warehouseCode?: string | null
   refLabel?: string | null
+  /** Lote 271: la posición que la tarea trae prellenada (servidor): PREFERRED = la preferida del producto; LAST = la última donde se acomodó en este almacén. */
+  suggestedBinCode?: string | null
+  suggestedBy?: string | null
+}
+
+export type SuggestedBy = 'PREFERRED' | 'LAST'
+
+/** Lote 271: lo que se prellena al abrir la tarea (código y por qué); null si el servidor no sugiere nada o manda algo desconocido. */
+export function suggestedPrefill(task: Pick<PutawayTask, 'suggestedBinCode' | 'suggestedBy'> | null | undefined): { code: string; by: SuggestedBy } | null {
+  const code = (task?.suggestedBinCode ?? '').trim()
+  const by = (task?.suggestedBy ?? '').trim().toUpperCase()
+  if (!code || (by !== 'PREFERRED' && by !== 'LAST')) return null
+  return { code, by }
 }
 
 /** Las tareas de quien tiene el aparato en mano van primero; el resto, más viejas primero (orden de llegada). */

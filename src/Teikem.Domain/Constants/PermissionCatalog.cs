@@ -843,7 +843,7 @@ public static class PermissionCatalog
         new(OrdersOverdueOverride, "BILLING", "Autorizar órdenes de venta a clientes con facturas vencidas", "Authorize sales orders for clients with overdue invoices"),
 
         // Lote 260 — forma de pago más flexible que la del cliente
-        new(SalesPaymentLoosen, "BILLING", "Cambiar la forma de pago de una orden a una más flexible", "Change an order's payment method to a more flexible one"),
+        new(SalesPaymentLoosen, "BILLING", "Cambiar términos de pago", "Change payment terms"),   // Lote 271: solo cambia la etiqueta visible (el código sigue igual)
 
         // Lote 266 — pedido de venta sin conexión
         new(SalesOffline, "BILLING", "Tomar pedidos sin conexión", "Take orders offline"),
@@ -1340,6 +1340,7 @@ public static class PermissionCatalog
         // Lote 222 (pedido de vendedores): el supervisor de ventas fija las listas de precios y aprueba o rechaza los clientes nuevos;
         // la oficina de ventas captura pedidos (los permisos de QuickBooks y de consignación los suma su propio lote).
         ["SalesSupervisor"] = new[] { MobileUse, SalesPricelist, SalesApproveClient, SalesView, ClientsRead, ClientsUpdate, PulseSales,
+            SalesCreate,   // Lote 271 (pedido de Luis): todos los vendedores crean pedidos y los toman sin conexión (sales.create + sales.offline)
             SalesAnalysisView, SalesAnalysisManage,   // Lote 238: ve y administra el análisis de ventas (rutas, representantes, cuotas)
             SalesChain,   // Lote 245: administra las cadenas de clientes
             SalesModify, SalesTax, SalesModifyApprove,   // Lote 249: modifica órdenes ya solicitadas, cambia el IVU de una línea y da la segunda aprobación

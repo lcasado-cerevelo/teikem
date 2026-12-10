@@ -924,6 +924,12 @@ GET /api/v1/inventory/transactions/1658
     "document": null, "related": [ { "id": 1658, … } ], "relatedTruncated": false }
 ```
 
+### 3.1b Fecha efectiva en el Kárdex (Lote 269)
+
+- La columna **Fecha** (y **Hora**) del Kárdex es la fecha **efectiva** del movimiento: un recibo registrado con fecha anterior sale en ese día, a las 11:59 p. m. de la compañía. El filtro de fechas y el orden también usan la fecha efectiva.
+- La columna **Registrado** trae el momento real de la captura solo cuando cae en otro día; el detalle del movimiento lo muestra como **Registrado el**.
+- Detalle en el capítulo [76](76-fecha-del-documento.md).
+
 ### 3.2 Ajustes y transferencias
 
 Cómo se usa:
@@ -1502,6 +1508,13 @@ Casos frecuentes (Lote 16):
 - *Una línea no tiene posición sugerida*: ninguna posición de guardado tiene espacio. Elija una a mano.
 - *Un recibo directo no aparece en "Acomodo pendiente"*: es lo esperado; ahí solo aparecen los recibos anteriores al cambio de modo y los que tuvieron cruce de plataforma (sección 5).
 
+### 4.3 Fecha de recepción del recibo (Lote 269)
+
+- El encabezado del recibo (alta y edición) trae **Fecha de recepción**: hoy por omisión, editable, sin fechas futuras. Las líneas no llevan fecha.
+- Sin el permiso `warehouse.receive_backdate` solo se puede ir hasta los **días hacia atrás** de la compañía (Ajustes → Operación → «Recibos con fecha anterior»; 7 por omisión). La pantalla avisa con el mismo mensaje del servidor (422) y no envía nada.
+- Con tandas confirmadas la fecha queda fija. La ficha y la lista muestran la fecha, **Registrado el** y el distintivo **Con fecha anterior**.
+- Reglas, mensajes y efectos en el capítulo [76](76-fecha-del-documento.md).
+
 ---
 
 ## 4b. Daños: lo que llegó dañado o se dañó en el almacén (2026-10-08)
@@ -1642,6 +1655,22 @@ hacia la misma posición (`skippedWithOpenTask`), si no hay reserva disponible (
 aparece como error) o si el disponible ya no está bajo el mínimo.
 
 ---
+
+### 5.y Posición sugerida prellenada en la tarea de acomodo (Lote 271)
+
+**Qué hace (pedido de Luis).** Cada tarea de acomodo abierta trae la posición que la web y la pistola **prellenan**: `suggestedBinId`, `suggestedBinCode` y `suggestedBy` en `GET /api/v1/warehouse-tasks` y `GET /api/v1/warehouse-tasks/{id}` (campos opcionales al final de la tarea; las tareas cerradas y las de otros tipos no los traen). Quién puede: lo mismo que ver la cola (`inventory.view`). El operario puede cambiarla o confirmarla; completar sigue igual (`POST /warehouse-tasks/{id}/complete`).
+
+| `suggestedBy` | De dónde sale | Condiciones |
+|---|---|---|
+| `PREFERRED` | La **posición preferida** del producto (ficha del producto, almacén y posición preferidos) | La posición es de ese almacén y está activa (ella y su zona) |
+| `LAST` | La **última posición** donde se acomodó ese producto en ese almacén (el movimiento más reciente de una tarea de acomodo) | Solo si no hay preferida usable; la posición está activa (ella y su zona) |
+| (vacío) | Nada | Sin preferida ni acomodos anteriores: no se prellena nada |
+
+- El cupo de la posición no la descarta: en el acomodo el cupo solo avisa, no bloquea (si no cabe, la pantalla avisa como siempre).
+- Es aparte de las «posiciones sugeridas» del acomodo dirigido (`GET /warehouse-tasks/putaway-suggestions`), que siguen igual en la lista de la web.
+- En la web (Completar tarea) la posición destino viene escogida y debajo dice «Sugerida: preferida (A-01). Puede cambiarla o escanear otra.» o «Sugerida: última usada (…)». En la pistola, ver el capítulo [09 §5](09-app-almacen.md#5-acomodar).
+
+![Completar una tarea de acomodo con la posición sugerida prellenada](frontend/img/l271-web-acomodo-sugerida.png)
 
 ## 6. Conteo cíclico (modo informado)
 
@@ -2535,6 +2564,12 @@ La **edición** (fechas, notas, líneas) no es una regla fija: la controla la ca
 (`StatusCapability`), negada por defecto en `SENT`, `PARTIAL`, `RECEIVED` y `CANCELLED`. El tenant puede
 habilitarla en `SENT`/`PARTIAL` desde `/api/v1/status/capabilities/PURCHASE_ORDER`; aun así, una línea con
 recepciones sigue protegida (no se elimina, no baja de lo recibido, no cambia de costo).
+
+### 8.1 Fecha de la orden y «Quitar fecha esperada» (Lote 269)
+
+- El alta y la ficha de la orden de compra traen **Fecha de la orden**: hoy por omisión, editable, nunca posterior a hoy (400 «La fecha de la orden no puede ser posterior a hoy.»). En la ficha se cambia con la misma capacidad que el resto de la edición.
+- Una orden marcada «en QuickBooks» no cambia de fecha: la pantalla lo avisa y muestra el 409 del servidor tal cual.
+- **Quitar fecha esperada** deja la orden sin fecha esperada al guardar (`clearExpectedDate`).
 
 ---
 

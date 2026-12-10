@@ -79,12 +79,18 @@ import {
   validateTargetBin,
 } from '../features/receive/receiveLogic'
 import { localStagingFree } from '../kernel/warehouse/stagingRoom'
+import { useMyPermissions } from '../kernel/auth/permissions'
+import { ReceiptDatePicker } from '../features/receive/ReceiptDatePicker'
+import { useDayLabel } from '../features/receive/useDayLabel'
+import { backdateDaysOf, canBackdateFrom, getChosenReceiptDate, normalizeReceiptDate, receiptDateStamp, setChosenReceiptDate } from '../features/receive/receiptDate'
 
 /** Pantalla 3 (docs/mobile/app-almacen-plan.md §2): escanea una orden/aviso o recibo ciego → escanea producto →
  *  cantidad/lote/series → siguiente; Confirmar cierra el recibo y lo manda a la cola de salida.
  *  Lote 16: si el recibo se abrió en modo "Directo a posición" (el del almacén del aparato al empezarlo), tras la cantidad
  *  viene el paso "Escanea la posición destino" (validada contra las posiciones locales, con la pista "Sugerida: …" si hay
- *  señal); la línea se agrega al escanear una posición válida y se muestra con "→ {posición}". Con acomodo, igual que antes. */
+ *  señal); la línea se agrega al escanear una posición válida y se muestra con "→ {posición}". Con acomodo, igual que antes.
+ *  Lote 269: al empezar se elige la «Fecha de recepción» (hoy por omisión; hasta los días que permite la compañía o, con el permiso, 365): viaja en el
+ *  recibo y en cada parte (`receivedDate` + `capturedAtUtc`); el rechazo del servidor queda en la cola con su mensaje exacto. */
 /** Recibo directo: no se ofrecen las posiciones de recepción (STAGING), de cruce de muelle ni de renta (mismas zonas que el servidor rechaza). */
 const DIRECT_EXCLUDED_ZONES = ['STAGING', 'CROSSDOCK', 'RENTAL']
 
@@ -140,6 +146,23 @@ export default function ReceiveScreen() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const openReceipt = useMemo(() => getOpenReceipt(), [tick])
   const refresh = () => setTick((n) => n + 1)
+  // Lote 269: fecha de recepción — se elige al empezar (hoy por omisión) y viaja en cada recibo y parte con el momento de la captura
+  const myPermissions = useMyPermissions()
+  const canBackdate = canBackdateFrom(myPermissions)
+  const backdateDays = backdateDaysOf(device?.receiptBackdateDays)
+  const today = f.today()
+  const dayLabel = useDayLabel()
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const storedDate = useMemo(() => getChosenReceiptDate(), [tick])
+  // con un recibo abierto manda la fecha con que se empezó; sin recibo, la elegida hoy (si se eligió otro día, vuelve a hoy)
+  const receiptDate = openReceipt
+    ? (storedDate?.date ?? today)
+    : normalizeReceiptDate(storedDate?.chosenOn === today ? storedDate.date : null, today, backdateDays, canBackdate)
+  const pickReceiptDate = (date: string) => {
+    setChosenReceiptDate(date === today ? null : date, today)
+    refresh()
+  }
+  const dateStamp = () => receiptDateStamp(receiptDate, f.today())
   // Lote 184: el camión en curso («Recibir juntos»): los recibos de este camión viajan con su llave y el servidor los reúne en una recepción maestra
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const truck = useMemo(() => getTruck(), [tick])
@@ -459,9 +482,9 @@ export default function ReceiveScreen() {
     const slices = batch.length > 1 ? allocateLines(openReceipt.lines, batch, batch.map((d) => getDocExpected(d))) : []
     if (slices.length > 0) {
       const key = slices.length > 1 ? openReceipt.groupKey : null
-      for (const sl of slices) enqueue({ kind: 'receipt', body: buildReceiptBody(openReceipt.warehousePublicId, sl.doc, sl.lines, openReceipt.receivingMode, key) })
+      for (const sl of slices) enqueue({ kind: 'receipt', body: buildReceiptBody(openReceipt.warehousePublicId, sl.doc, sl.lines, openReceipt.receivingMode, key, dateStamp()) })
     } else {
-      enqueue({ kind: 'receipt', body: buildReceiptBody(openReceipt.warehousePublicId, openReceipt.doc, openReceipt.lines, openReceipt.receivingMode, openReceipt.groupKey) })
+      enqueue({ kind: 'receipt', body: buildReceiptBody(openReceipt.warehousePublicId, openReceipt.doc, openReceipt.lines, openReceipt.receivingMode, openReceipt.groupKey, dateStamp()) })
     }
     setQueue([])
     if (getTruck()) endTruck()
@@ -476,7 +499,7 @@ export default function ReceiveScreen() {
     if (!openReceipt || !openReceipt.doc || openReceipt.lines.length === 0 || partBlock(openReceipt.doc, openReceipt.lines, openReceipt.receivingMode) !== null) return
     const slices = batch.length > 1 ? allocateLines(openReceipt.lines, batch, batch.map((d) => getDocExpected(d))) : [{ doc: openReceipt.doc, lines: openReceipt.lines }]
     const key = slices.length > 1 ? openReceipt.groupKey : batch.length > 1 ? null : openReceipt.groupKey
-    for (const sl of slices) enqueue({ kind: 'receiptPart', body: buildReceiptPartBody(openReceipt.warehousePublicId, sl.doc, sl.lines, newClientKey(), key) })
+    for (const sl of slices) enqueue({ kind: 'receiptPart', body: buildReceiptPartBody(openReceipt.warehousePublicId, sl.doc, sl.lines, newClientKey(), key, dateStamp()) })
     setQueue([])
     if (getTruck()) endTruck()
     discardLocalReceipt()
@@ -494,6 +517,9 @@ export default function ReceiveScreen() {
       <KeyboardScreen contentContainerStyle={styles.fill}>
         <Text style={styles.title}>{t('receive.title')}</Text>
         <Text style={styles.help}>{staged.docs ? staged.docs.map((d) => d.label).join(' + ') : t('receive.startBlind')}</Text>
+        <Text style={[styles.help, receiptDate < today && styles.warnText]} testID="receive-date-chosen">
+          {t('receive.dateChosen', { day: dayLabel(receiptDate, today), date: f.date(receiptDate) })}
+        </Text>
         <Text style={styles.label}>{t('receive.modeLabel')}</Text>
         <View style={styles.row}>
           {(['PUTAWAY', 'DIRECT'] as const).map((m) => (
@@ -516,6 +542,7 @@ export default function ReceiveScreen() {
       <KeyboardScreen contentContainerStyle={styles.fill}>
         <Text style={styles.title}>{t('receive.title')}</Text>
         {truck || getQueue().length > 0 ? <Text style={styles.help}>{t('receive.queueNote', { count: getQueue().length })}</Text> : null}
+        <ReceiptDatePicker value={receiptDate} today={today} backdateDays={backdateDays} canBackdate={canBackdate} onChange={pickReceiptDate} />
         <ScanField label={t('receive.scanDocLabel')} help={t('receive.scanDocHelp')} error={docError} onSubmit={scanDoc} />
         <ReceiveDocumentList warehousePublicId={warehousePublicId} options={options} userId={userId} onPick={pickDoc} onPickMany={pickMany} />
         {options.blind ? (
@@ -888,6 +915,9 @@ export default function ReceiveScreen() {
               reference: batchLabels,
             })
           : t('receive.startBlind')}
+      </Text>
+      <Text style={[styles.help, receiptDate < today && styles.warnText]} testID="receive-date-chosen">
+        {t('receive.dateChosen', { day: dayLabel(receiptDate, today), date: f.date(receiptDate) })}
       </Text>
       {docProgress ? (
         <View testID="receive-doc-progress">

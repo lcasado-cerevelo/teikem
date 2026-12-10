@@ -455,7 +455,9 @@ internal static class WarehouseTaskReads
         var products = await db.Set<Product>().AsNoTracking().Where(p => productIds.Contains(p.ProductId))
             .Select(p => new { p.ProductId, p.PublicId, p.Sku, p.Name }).ToDictionaryAsync(p => p.ProductId, ct);
         var moves = await MovesAsync(db, lookups, tasks, ct);
+        var suggested = await PutawaySuggestedBinsAsync(db, lookups, tasks, ct);   // Lote 271
         var binIds = tasks.SelectMany(t => new[] { t.FromBinId, t.ToBinId }).Concat(moves.Values.SelectMany(m => m).SelectMany(m => new[] { m.FromBinId, m.ToBinId }))
+            .Concat(suggested.Values.Select(v => (int?)v.BinId))
             .Where(b => b != null).Select(b => b!.Value).Distinct().ToList();
         var bins = await db.Set<WarehouseBin>().AsNoTracking()
             .Where(b => binIds.Contains(b.WarehouseBinId) && whIds.Contains(b.WarehouseId))
@@ -501,7 +503,69 @@ internal static class WarehouseTaskReads
                 moves.TryGetValue(t.WarehouseTaskId, out var taskMoves)
                     ? taskMoves.Select(m => new WarehouseTaskMoveDto(m.TransactionId, m.FromBinId is int mf ? bins.GetValueOrDefault(mf) : null,
                         m.ToBinId is int mt ? bins.GetValueOrDefault(mt) : null, m.Quantity, m.LotId is int ml ? lots.GetValueOrDefault(ml) : null, m.CreatedAtUtc)).ToList()
-                    : Array.Empty<WarehouseTaskMoveDto>()));
+                    : Array.Empty<WarehouseTaskMoveDto>(),
+                suggested.TryGetValue(t.WarehouseTaskId, out var sg) ? sg.BinId : null,
+                suggested.TryGetValue(t.WarehouseTaskId, out var sg2) ? bins.GetValueOrDefault(sg2.BinId) : null,
+                suggested.TryGetValue(t.WarehouseTaskId, out var sg3) ? sg3.By : null));
+        }
+        return result;
+    }
+
+    /// <summary>
+    /// Lote 271 — la posición que cada tarea de ACOMODO abierta trae prellenada (PutawayTaskSuggestionRules.Pick): la preferida del producto si es de ese almacén y está
+    /// activa (posición y zona); si no, la última posición activa donde se acomodó ese producto en ese almacén (el movimiento más reciente de una tarea de acomodo).
+    /// Tres consultas para toda la página, sin N+1. Las tareas cerradas o de otros tipos no llevan sugerencia. La usa también la ficha del recibo (ReceiptService).
+    /// </summary>
+    public static async Task<Dictionary<int, (int BinId, string By)>> PutawaySuggestedBinsAsync(TeikemDbContext db, ILookupCache lookups,
+        IReadOnlyList<WarehouseTask> tasks, CancellationToken ct)
+    {
+        var result = new Dictionary<int, (int, string)>();
+        var putawayTypeId = await lookups.TryGetIdAsync(LookupDomains.WarehouseTaskType, WarehouseTaskTypes.Putaway, ct);
+        if (putawayTypeId is null) return result;
+        var openCodes = WarehouseTaskRules.OpenStatuses.ToList();
+        var openIds = await db.StatusCodes.AsNoTracking()
+            .Where(s => s.Entity == StatusDomains.WarehouseTaskStatus && openCodes.Contains(s.InternalCode)).Select(s => s.StatusCodeId).ToListAsync(ct);
+        var putaways = tasks.Where(t => t.TaskTypeLookupId == putawayTypeId && t.ProductId != null && openIds.Contains(t.StatusCodeId)).ToList();
+        if (putaways.Count == 0) return result;
+        var productIds = putaways.Select(t => t.ProductId!.Value).Distinct().ToList();
+        var whIds = putaways.Select(t => t.WarehouseId).Distinct().ToList();
+
+        // la preferida: de ese almacén, activa y en una zona activa
+        var preferred = await (from p in db.Set<Product>().AsNoTracking()
+                               join b in db.Set<WarehouseBin>().AsNoTracking() on p.PreferredBinId equals (int?)b.WarehouseBinId
+                               join z in db.Set<WarehouseZone>().AsNoTracking() on b.WarehouseZoneId equals z.WarehouseZoneId
+                               where productIds.Contains(p.ProductId) && b.IsActive && z.IsActive && whIds.Contains(b.WarehouseId)
+                               select new { p.ProductId, b.WarehouseBinId, b.WarehouseId })
+            .ToListAsync(ct);
+        var preferredBy = preferred.ToDictionary(x => (x.ProductId, x.WarehouseId), x => x.WarehouseBinId);
+
+        // la última usada: el movimiento más reciente de una tarea de acomodo del producto en ese almacén, a una posición activa
+        var last = new Dictionary<(int, int), int>();
+        var taskEntityId = await lookups.TryGetIdAsync(LookupDomains.EntityType, EntityTypes.WarehouseTask, ct);
+        if (taskEntityId is not null && putaways.Any(t => !preferredBy.ContainsKey((t.ProductId!.Value, t.WarehouseId))))
+        {
+            var latest = await (from x in db.Set<InventoryTransaction>().AsNoTracking()
+                                join wt in db.Set<WarehouseTask>().AsNoTracking() on x.RefId equals (int?)wt.WarehouseTaskId
+                                join b in db.Set<WarehouseBin>().AsNoTracking() on x.ToBinId equals (int?)b.WarehouseBinId
+                                join z in db.Set<WarehouseZone>().AsNoTracking() on b.WarehouseZoneId equals z.WarehouseZoneId
+                                where x.RefEntityLookupId == taskEntityId && wt.TaskTypeLookupId == putawayTypeId && productIds.Contains(x.ProductId)
+                                      && whIds.Contains(b.WarehouseId) && b.WarehouseId == wt.WarehouseId && b.IsActive && z.IsActive
+                                group x by new { x.ProductId, b.WarehouseId } into g
+                                select new { g.Key.ProductId, g.Key.WarehouseId, MaxId = g.Max(x => x.InventoryTransactionId) })
+                .ToListAsync(ct);
+            var maxIds = latest.Select(l => l.MaxId).ToList();
+            var toBins = await db.Set<InventoryTransaction>().AsNoTracking().Where(x => maxIds.Contains(x.InventoryTransactionId))
+                .Select(x => new { x.InventoryTransactionId, x.ToBinId }).ToDictionaryAsync(x => x.InventoryTransactionId, x => x.ToBinId, ct);
+            foreach (var l in latest)
+                if (toBins.GetValueOrDefault(l.MaxId) is int bin) last[(l.ProductId, l.WarehouseId)] = bin;
+        }
+
+        foreach (var t in putaways)
+        {
+            var key = (t.ProductId!.Value, t.WarehouseId);
+            var pref = preferredBy.TryGetValue(key, out var pb) ? pb : (int?)null;
+            var (binId, by) = PutawayTaskSuggestionRules.Pick(pref, pref is not null, last.TryGetValue(key, out var lb) ? lb : null);
+            if (binId is int id && by is not null) result[t.WarehouseTaskId] = (id, by);
         }
         return result;
     }

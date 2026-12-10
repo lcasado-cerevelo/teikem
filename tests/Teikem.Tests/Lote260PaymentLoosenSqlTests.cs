@@ -179,29 +179,29 @@ public sealed class Lote260PaymentLoosenSqlTests(RealOrdersFixture fx)
         // más flexible sin permiso: 403 con el mensaje estándar y la explicación en errors.paymentMethod; no se guarda nada
         var denied = await Assert.ThrowsAsync<ForbiddenException>(() => Patch(w, seller, d.PublicId, new SalesOrderRequest(PaymentMethod: "CREDIT", PaymentTerm: "NET45")));
         Assert.Equal((403, "Falta el permiso 'sales.payment.loosen'."), (denied.StatusCode, denied.Message));
-        Assert.Equal("La forma de pago Crédito (45 días) es más flexible que la del cliente (30 días): solo quien tiene el permiso 'sales.payment.loosen' puede escogerla, con un motivo.",
+        Assert.Equal("La forma de pago Crédito (45 días) es distinta de la del cliente (30 días): solo quien tiene el permiso «Cambiar términos de pago» (sales.payment.loosen) puede cambiarla, con un motivo.",
             Assert.Single(denied.Errors!["paymentMethod"]));
         Assert.Equal("NET30", (await w.GetAsync(d.PublicId)).Terms!.PaymentTerm);
         Assert.Equal(1, await w.ScalarAsync<int>($"SELECT COUNT(*) FROM dbo.SecurityEvent WHERE TenantId = {w.TenantId} AND DetailJson LIKE '%sales.payment.loosen%'"));
         foreach (var special in new[] { new SalesOrderRequest(PaymentMethod: "CREDIT", PaymentTerm: "PK_BY_REP"), new SalesOrderRequest(PaymentMethod: "CONSIGNMENT") })
             await Assert.ThrowsAsync<ForbiddenException>(() => Patch(w, seller, d.PublicId, special));
 
-        // igual o más estricta: sí (y la marca «cambió» sigue funcionando)
-        var harder = await Patch(w, seller, d.PublicId, new SalesOrderRequest(PaymentMethod: "CREDIT", PaymentTerm: "NET15"));
-        Assert.Equal(("NET15", true, false), (harder.Terms!.PaymentTerm, harder.Terms.PaymentChanged, harder.Terms.PaymentLoosened));
-        var cod = await Patch(w, seller, d.PublicId, new SalesOrderRequest(PaymentMethod: "COD_CASH", PaymentTerm: ""));
-        Assert.Equal((SalesPaymentMethods.CodCash, (string?)null), (cod.Terms!.PaymentMethod, cod.Terms.PaymentTerm));
+        // Lote 271: sin el permiso tampoco una MÁS ESTRICTA (antes sí): la forma queda bloqueada a la del cliente; la misma del cliente sí
+        await Assert.ThrowsAsync<ForbiddenException>(() => Patch(w, seller, d.PublicId, new SalesOrderRequest(PaymentMethod: "CREDIT", PaymentTerm: "NET15")));
+        await Assert.ThrowsAsync<ForbiddenException>(() => Patch(w, seller, d.PublicId, new SalesOrderRequest(PaymentMethod: "COD_CASH", PaymentTerm: "")));
+        var same = await Patch(w, seller, d.PublicId, new SalesOrderRequest(PaymentMethod: "CREDIT", PaymentTerm: "NET30"));
+        Assert.Equal(("NET30", false, false), (same.Terms!.PaymentTerm, same.Terms.PaymentChanged, same.Terms.PaymentLoosened));
 
         // el supervisor: sin motivo 400 en paymentChangeNote; con motivo sí, queda en la orden, en el DTO, en la lista y en la bitácora
         var noNote = await Assert.ThrowsAsync<ValidationException>(() => Patch(w, boss, d.PublicId, new SalesOrderRequest(PaymentMethod: "CREDIT", PaymentTerm: "NET60", PaymentChangeNote: "  ")));
-        Assert.Equal(("Indique el motivo de la forma de pago más flexible que la del cliente.", 400), (noNote.Message, noNote.StatusCode));
+        Assert.Equal(("Indique el motivo de la forma de pago distinta de la del cliente.", 400), (noNote.Message, noNote.StatusCode));
         Assert.True(noNote.Errors!.ContainsKey("paymentChangeNote"));
         var tooLong = await Assert.ThrowsAsync<ValidationException>(() => Patch(w, boss, d.PublicId, new SalesOrderRequest(PaymentMethod: "CREDIT", PaymentTerm: "NET60", PaymentChangeNote: new string('x', 301))));
         Assert.Equal(L.NoteTooLong, tooLong.Message);
         var loose = await Patch(w, boss, d.PublicId, new SalesOrderRequest(PaymentMethod: "CREDIT", PaymentTerm: "NET60", PaymentChangeNote: "  " + Why + " "));
         Assert.Equal(("NET60", true, Why), (loose.Terms!.PaymentTerm, loose.Terms.PaymentLoosened, loose.Terms.PaymentChangeNote));
         Assert.Equal(Why, await NoteInDbAsync(w, d.PublicId));
-        Assert.Equal(1, await AuditWithCommentAsync(w, d.PublicId, "Forma de pago más flexible que la del cliente autorizada por supervisora: " + Why));
+        Assert.Equal(1, await AuditWithCommentAsync(w, d.PublicId, "Forma de pago distinta de la del cliente autorizada por supervisora: " + Why));
         var list = await As(w, boss, s => s.Get<SalesOrderService>().ListAsync(null, null, null, false, null, null, 0, 50, default));
         Assert.True(list.Items.Single(i => i.PublicId == d.PublicId).PaymentLoosened);
 
@@ -231,15 +231,15 @@ public sealed class Lote260PaymentLoosenSqlTests(RealOrdersFixture fx)
         var d = await DraftAs(w, seller);
         Assert.Null(d.Terms!.PaymentMethod);   // nada que prellenar
         var noTerm = await Assert.ThrowsAsync<ForbiddenException>(() => Patch(w, seller, d.PublicId, new SalesOrderRequest(PaymentMethod: "CREDIT", PaymentTerm: "NET15")));
-        Assert.Equal("La forma de pago Crédito (15 días) es más flexible que la del cliente (sin término de pago: se trata como contra entrega): solo quien tiene el permiso 'sales.payment.loosen' puede escogerla, con un motivo.",
+        Assert.Equal("La forma de pago Crédito (15 días) es distinta de la del cliente (sin término de pago: contra entrega): solo quien tiene el permiso «Cambiar términos de pago» (sales.payment.loosen) puede cambiarla, con un motivo.",
             noTerm.Errors!["paymentMethod"][0]);
         Assert.Equal(SalesPaymentMethods.CodAch, (await Patch(w, seller, d.PublicId, new SalesOrderRequest(PaymentMethod: "COD_ACH"))).Terms!.PaymentMethod);
 
-        // un cliente de consignación: consignación y contra entrega sí; crédito no
+        // un cliente de consignación: solo consignación (Lote 271: contra entrega ya no, sin el permiso); crédito no
         await SetClientTermAsync(w, "CONSIGNMENT");
         var c = await DraftAs(w, seller);
         Assert.Equal((SalesPaymentMethods.Consignment, true), (c.Terms!.PaymentMethod, c.Terms.IsConsignment));
-        Assert.Equal(SalesPaymentMethods.CodCheck, (await Patch(w, seller, c.PublicId, new SalesOrderRequest(PaymentMethod: "COD_CHECK"))).Terms!.PaymentMethod);
+        await Assert.ThrowsAsync<ForbiddenException>(() => Patch(w, seller, c.PublicId, new SalesOrderRequest(PaymentMethod: "COD_CHECK")));
         await Assert.ThrowsAsync<ForbiddenException>(() => Patch(w, seller, c.PublicId, new SalesOrderRequest(PaymentMethod: "CREDIT", PaymentTerm: "NET15")));
 
         // «cobra el representante»: solo él mismo (y contra entrega)
@@ -284,14 +284,14 @@ public sealed class Lote260PaymentLoosenSqlTests(RealOrdersFixture fx)
 
         // vista previa del vendedor: la forma más flexible sale como bloqueo (con su explicación) y no escribe nada
         var preview = await As(w, seller, s => s.Get<SalesOrderChangeService>().PreviewAsync(order.PublicId, Terms("CREDIT", "NET60"), default));
-        Assert.Contains(preview.Blockers, b => b.StartsWith("La forma de pago Crédito (60 días) es más flexible que la del cliente (30 días)", StringComparison.Ordinal));
+        Assert.Contains(preview.Blockers, b => b.StartsWith("La forma de pago Crédito (60 días) es distinta de la del cliente (30 días)", StringComparison.Ordinal));
         var denied = await Assert.ThrowsAsync<ForbiddenException>(() => As(w, seller, s => s.Get<SalesOrderChangeService>().CreateAsync(order.PublicId, Terms("CREDIT", "NET60"), default)));
         Assert.Equal(L.PermissionMissing, denied.Message);
         Assert.Equal(0, await w.CountAsync("SalesOrderChange"));
 
-        // endurecer sí
-        await As(w, seller, s => s.Get<SalesOrderChangeService>().CreateAsync(order.PublicId, Terms("COD_CHECK", ""), default));
-        Assert.Equal(SalesPaymentMethods.CodCheck, (await w.GetAsync(order.PublicId)).Terms!.PaymentMethod);
+        // Lote 271: endurecer tampoco, sin el permiso (la forma queda bloqueada a la del cliente)
+        await Assert.ThrowsAsync<ForbiddenException>(() => As(w, seller, s => s.Get<SalesOrderChangeService>().CreateAsync(order.PublicId, Terms("COD_CHECK", ""), default)));
+        Assert.Equal("NET30", (await w.GetAsync(order.PublicId)).Terms!.PaymentTerm);
 
         // el supervisor: sin motivo 400 (y la vista previa lo dice); con motivo se aplica, la orden guarda el motivo y la bitácora el comentario
         var bossPreview = await As(w, boss, s => s.Get<SalesOrderChangeService>().PreviewAsync(order.PublicId, Terms("CREDIT", "NET45"), default));
@@ -301,7 +301,7 @@ public sealed class Lote260PaymentLoosenSqlTests(RealOrdersFixture fx)
         await As(w, boss, s => s.Get<SalesOrderChangeService>().CreateAsync(order.PublicId, Terms("CREDIT", "NET45", Why), default));
         var after = await w.GetAsync(order.PublicId);
         Assert.Equal(("NET45", true, Why), (after.Terms!.PaymentTerm, after.Terms.PaymentLoosened, after.Terms.PaymentChangeNote));
-        Assert.Equal(1, await AuditWithCommentAsync(w, order.PublicId, "Forma de pago más flexible que la del cliente autorizada por supervisora: " + Why));
+        Assert.Equal(1, await AuditWithCommentAsync(w, order.PublicId, "Forma de pago distinta de la del cliente autorizada por supervisora: " + Why));
 
         // una modificación del vendedor que no toca la forma de pago no se rechaza; la misma forma tampoco
         await As(w, seller, s => s.Get<SalesOrderChangeService>().CreateAsync(order.PublicId, RealOrdersKit.Req() with { Notes = "Llamar antes de llegar" }, default));
@@ -321,13 +321,12 @@ public sealed class Lote260PaymentLoosenSqlTests(RealOrdersFixture fx)
 
         var cat = await As(w, seller, s => s.Get<SalesCatalogService>().CatalogAsync(w.ClientPublicId, default));
         Assert.Equal(("NET30", false), (cat.ClientPaymentTerm, cat.CanLoosenPayment));
-        Assert.Equal(new[] { "COD_CHECK", "COD_CASH", "COD_ACH", "CREDIT NET15", "CREDIT NET20", "CREDIT NET30" },
-            cat.AllowedPaymentOptions!.Select(o => o.Term is null ? o.Method : $"{o.Method} {o.Term}"));
+        Assert.Equal(new[] { "CREDIT NET30" }, cat.AllowedPaymentOptions!.Select(o => o.Term is null ? o.Method : $"{o.Method} {o.Term}"));   // Lote 271: solo la del cliente
         Assert.All(cat.AllowedPaymentOptions!, o => Assert.False(o.IsLooser));
         Assert.Equal("CREDIT NET30", cat.AllowedPaymentOptions!.Where(o => o.IsPrefill).Select(o => $"{o.Method} {o.Term}").Single());
         Assert.Equal(new[] { "COD_CHECK", "COD_CASH", "COD_ACH", "CREDIT NET15", "CREDIT NET20", "CREDIT NET30", "CREDIT NET45", "CREDIT NET60", "CREDIT PK_BY_REP", "CONSIGNMENT" },
             cat.PaymentOptions!.Select(o => o.Term is null ? o.Method : $"{o.Method} {o.Term}"));
-        Assert.Equal(new[] { "NET45", "NET60", "PK_BY_REP", "CONSIGNMENT" }, cat.PaymentOptions!.Where(o => o.IsLooser).Select(o => o.Term ?? o.Method));
+        Assert.Equal(new[] { "COD_CHECK", "COD_CASH", "COD_ACH", "NET15", "NET20", "NET45", "NET60", "PK_BY_REP", "CONSIGNMENT" }, cat.PaymentOptions!.Where(o => o.IsLooser).Select(o => o.Term ?? o.Method));
         Assert.Equal(("Contra entrega: cheque", "30 días"), (cat.PaymentOptions![0].MethodLabel, cat.PaymentOptions[5].TermLabel));
 
         Assert.True((await As(w, boss, s => s.Get<SalesCatalogService>().CatalogAsync(w.ClientPublicId, default))).CanLoosenPayment);

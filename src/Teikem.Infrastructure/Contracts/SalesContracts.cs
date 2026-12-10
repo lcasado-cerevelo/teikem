@@ -191,9 +191,11 @@ public sealed record SalesOrderSubmitRequest(string? AuthMethod = null, string? 
 /// sesión verificada: se manda authMethod SESSION); RequiresMfaCode = además el código MFA (la persona lo tiene y este envío lo exigiría); TrustedNetworkSkipsMfa = TRUSTED_NETWORK
 /// desde la red de confianza (la contraseña sola basta); BiometricAllowed = el servidor acepta BIOMETRIC ahora (hay verificación reciente); SessionAllowed = se acepta SESSION
 /// ahora; TrustedNetworkEnabled = la red de confianza está encendida en el servidor (con false, TRUSTED_NETWORK se comporta como ALWAYS).
+/// Lote 271: CompanyRequiresMfa = la compañía (Tenant.MfaRequired) o la membresía (UserTenant.MfaRequired) exigen MFA; con false, la contraseña nunca va con el código
+/// (los clientes lo usan también cuando caen a la contraseña tras un SESSION rechazado).
 /// </summary>
 public sealed record SalesSubmitAuthDto(string Mode, int WindowMinutes, bool SessionVerified, DateTime? SessionVerifiedUntilUtc, bool RequiresPassword, bool RequiresMfaCode,
-    bool TrustedNetworkSkipsMfa, bool BiometricAllowed, bool SessionAllowed, bool TrustedNetworkEnabled);
+    bool TrustedNetworkSkipsMfa, bool BiometricAllowed, bool SessionAllowed, bool TrustedNetworkEnabled, bool CompanyRequiresMfa = true);
 
 /// <summary>Una línea de la comprobación: pedido, disponible para vender y faltante.</summary>
 public sealed record SalesAvailabilityLineDto(int LineNo, Guid ProductPublicId, string Sku, string ProductName, decimal Ordered, decimal Available, decimal Shortage);

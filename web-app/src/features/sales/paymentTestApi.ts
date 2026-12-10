@@ -3,13 +3,13 @@ import type { PaymentCatalogInput } from './paymentChoice'
 
 const opt = (method: string, methodLabel: string, term: string | null, termLabel: string | null, isLooser = false, isPrefill = false) => ({ method, methodLabel, term, termLabel, isLooser, isPrefill })
 
-/** De más estricta a más flexible: la lista completa con `isLooser` (NET45, NET60, cobra el representante y consignación lo son para NET30). */
+/** De más estricta a más flexible: la lista completa con `isLooser` (Lote 271: todas menos NET30 son DISTINTAS de la del cliente NET30 y exigen el permiso). */
 export const NET30_OPTIONS = [
-  opt('COD_CHECK', 'Contra entrega con cheque', null, null),
-  opt('COD_CASH', 'Contra entrega en efectivo', null, null),
-  opt('COD_ACH', 'Contra entrega por ACH', null, null),
-  opt('CREDIT', 'Crédito', 'NET15', 'Neto 15'),
-  opt('CREDIT', 'Crédito', 'NET20', 'Neto 20'),
+  opt('COD_CHECK', 'Contra entrega con cheque', null, null, true),
+  opt('COD_CASH', 'Contra entrega en efectivo', null, null, true),
+  opt('COD_ACH', 'Contra entrega por ACH', null, null, true),
+  opt('CREDIT', 'Crédito', 'NET15', 'Neto 15', true),
+  opt('CREDIT', 'Crédito', 'NET20', 'Neto 20', true),
   opt('CREDIT', 'Crédito', 'NET30', 'Neto 30', false, true),
   opt('CREDIT', 'Crédito', 'NET45', 'Neto 45', true),
   opt('CREDIT', 'Crédito', 'NET60', 'Neto 60', true),

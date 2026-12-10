@@ -1,4 +1,4 @@
-import { addDistBin, chunkAt, distSummary, exceedsCapacity, isRestBin, maxBins, parsePerBin, sortTasksMineFirst, type DistBin, type PutawayTask } from './putawayLogic'
+import { addDistBin, chunkAt, distSummary, exceedsCapacity, isRestBin, maxBins, parsePerBin, sortTasksMineFirst, suggestedPrefill, type DistBin, type PutawayTask } from './putawayLogic'
 
 function task(id: number, assignedToUserId: number | null): PutawayTask {
   return { id, sku: `SKU-${id}`, productName: `P${id}`, quantity: 1, toBinCode: null, assignedToUserId }
@@ -66,5 +66,15 @@ describe('cupo de la posición en el reparto', () => {
     expect(exceedsCapacity(0, 1)).toBe(true)
     expect(exceedsCapacity(null, 999)).toBe(false)
     expect(exceedsCapacity(undefined, 999)).toBe(false)
+  })
+})
+
+describe('suggestedPrefill (Lote 271)', () => {
+  it('prellena la preferida o la última usada; sin código o con un motivo desconocido, nada', () => {
+    expect(suggestedPrefill({ suggestedBinCode: 'A-01', suggestedBy: 'PREFERRED' })).toEqual({ code: 'A-01', by: 'PREFERRED' })
+    expect(suggestedPrefill({ suggestedBinCode: ' B-02 ', suggestedBy: 'last' })).toEqual({ code: 'B-02', by: 'LAST' })
+    expect(suggestedPrefill({ suggestedBinCode: null, suggestedBy: 'LAST' })).toBeNull()
+    expect(suggestedPrefill({ suggestedBinCode: 'A-01', suggestedBy: 'OTHER' })).toBeNull()
+    expect(suggestedPrefill(null)).toBeNull()
   })
 })

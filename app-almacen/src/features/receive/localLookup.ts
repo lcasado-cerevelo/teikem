@@ -1,6 +1,8 @@
 // Lote 8A-app — consultas locales de Recibir: documento por número (orden) o referencia (aviso), y el recibo en curso
 // (sobrevive a cerrar la app: local_receipt/local_receipt_line, schema.ts). El producto por código es compartido
 // (Recibir, Despacho, Conteo): kernel/warehouse/productLookup.ts.
+import { setKv } from '../../kernel/db/kv'
+import { RECEIVE_DATE_KV } from './receiptDate'
 import { getDb } from '../../kernel/db/database'
 import { likeTerm } from '../../kernel/warehouse/pickerSearch'
 import { findProductByCode, type LocalProduct, type TrackingType } from '../../kernel/warehouse/productLookup'
@@ -226,6 +228,8 @@ export function discardLocalReceipt(): void {
   const db = getDb()
   db.runSync('DELETE FROM local_receipt_line WHERE receipt_id IN (SELECT id FROM local_receipt)')
   db.runSync('DELETE FROM local_receipt')
+  // Lote 269: la fecha de recepción elegida era de este recibo; el siguiente vuelve a empezar en hoy
+  setKv(RECEIVE_DATE_KV, null)
 }
 
 // ------------------------------------------------------------------ Lote 16: posiciones y líneas del documento

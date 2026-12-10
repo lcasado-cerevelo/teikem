@@ -19,8 +19,27 @@ public sealed class SalesPaymentLoosenRulesTests
         ("CREDIT", "NET15"), ("CREDIT", "NET20"), ("CREDIT", "NET30"), ("CREDIT", "NET45"), ("CREDIT", "NET60"), ("CREDIT", "PK_BY_REP"), ("CONSIGNMENT", null),
     };
 
-    /// <summary>Lo que se permite SIN el permiso para cada perfil, escrito a mano (independiente de la implementación).</summary>
+    /// <summary>
+    /// Lote 271 (pedido de Luis) — lo que se permite SIN el permiso «Cambiar términos de pago», escrito a mano: SOLO la forma del cliente (bloqueada). Un cliente contra
+    /// entrega sin decir cómo (COD), sin término o con uno desconocido acepta las tres de contra entrega; nada escogido no cambia nada.
+    /// </summary>
     private static bool ExpectedAllowed(string? profile, string? method, string? term)
+    {
+        if (method is null) return true;
+        return (profile ?? string.Empty) switch
+        {
+            "CHEQUE" => method == "COD_CHECK",
+            "CASH" => method == "COD_CASH",
+            "ACH" => method == "COD_ACH",
+            "NET15" or "NET20" or "NET30" or "NET45" or "NET60" => method == "CREDIT" && term == profile,
+            "PK_BY_REP" => method == "CREDIT" && term == "PK_BY_REP",
+            "CONSIGNMENT" => method == "CONSIGNMENT",
+            _ => method.StartsWith("COD_", StringComparison.Ordinal),
+        };
+    }
+
+    /// <summary>Lote 260 — ¿más flexible que el perfil? (IsLooser, que sigue igual para ordenar y explicar), escrito a mano.</summary>
+    private static bool ExpectedNotLooser(string? profile, string? method, string? term)
     {
         if (method is null || method.StartsWith("COD_", StringComparison.Ordinal)) return true;   // nada escogido o contra entrega: siempre
         var p = profile ?? string.Empty;
@@ -50,7 +69,8 @@ public sealed class SalesPaymentLoosenRulesTests
     public void The_full_matrix_profile_by_choice_by_permission(string? profile, string? method, string? term, bool hasPermission)
     {
         var allowed = ExpectedAllowed(profile, method, term);
-        Assert.Equal(!allowed, L.IsLooser(profile, method, term));
+        Assert.Equal(!ExpectedNotLooser(profile, method, term), L.IsLooser(profile, method, term));
+        Assert.Equal(!allowed, L.DiffersFromClient(profile, method, term));
         Assert.Equal(allowed, L.IsAllowedWithoutPermission(profile, method, term));
         var expected = allowed ? L.Outcome.Allowed : hasPermission ? L.Outcome.NoteRequired : L.Outcome.Forbidden;
         Assert.Equal(expected, L.Decide(profile, method, term, hasPermission, null));
@@ -69,8 +89,9 @@ public sealed class SalesPaymentLoosenRulesTests
     public void The_same_term_is_always_allowed(string profile, string method, string? term)
     {
         Assert.False(L.IsLooser(profile, method, term));
+        Assert.False(L.DiffersFromClient(profile, method, term));   // Lote 271: la del cliente siempre se puede sin el permiso
         var (pm, pt) = SalesPaymentRules.Prefill(profile);
-        if (pm is not null) Assert.False(L.IsLooser(profile, pm, pt));   // la prellenada nunca afloja
+        if (pm is not null) Assert.False(L.DiffersFromClient(profile, pm, pt));   // la prellenada nunca exige el permiso
     }
 
     [Fact]
@@ -102,12 +123,14 @@ public sealed class SalesPaymentLoosenRulesTests
         }, all.Select(c => c.Term is null ? c.Method : $"{c.Method} {c.Term}"));
 
         string[] Short(string? profile) => L.AllowedChoices(profile, terms).Select(c => c.Term ?? c.Method).ToArray();
+        // Lote 271: sin el permiso, solo la del cliente (contra entrega sin decir cómo: las tres)
         Assert.Equal(new[] { "COD_CHECK", "COD_CASH", "COD_ACH" }, Short(null));
-        Assert.Equal(new[] { "COD_CHECK", "COD_CASH", "COD_ACH" }, Short("CHEQUE"));
-        Assert.Equal(new[] { "COD_CHECK", "COD_CASH", "COD_ACH", "NET15", "NET20", "NET30" }, Short("NET30"));
-        Assert.Equal(new[] { "COD_CHECK", "COD_CASH", "COD_ACH", "NET15", "NET20", "NET30", "NET45", "NET60" }, Short("NET60"));
-        Assert.Equal(new[] { "COD_CHECK", "COD_CASH", "COD_ACH", "PK_BY_REP" }, Short("PK_BY_REP"));
-        Assert.Equal(new[] { "COD_CHECK", "COD_CASH", "COD_ACH", "CONSIGNMENT" }, Short("CONSIGNMENT"));
+        Assert.Equal(new[] { "COD_CHECK", "COD_CASH", "COD_ACH" }, Short("COD"));
+        Assert.Equal(new[] { "COD_CHECK" }, Short("CHEQUE"));
+        Assert.Equal(new[] { "NET30" }, Short("NET30"));
+        Assert.Equal(new[] { "NET60" }, Short("NET60"));
+        Assert.Equal(new[] { "PK_BY_REP" }, Short("PK_BY_REP"));
+        Assert.Equal(new[] { "CONSIGNMENT" }, Short("CONSIGNMENT"));
     }
 
     [Fact]
@@ -125,8 +148,8 @@ public sealed class SalesPaymentLoosenRulesTests
     public void Messages_are_exact_and_same_detects_unchanged()
     {
         Assert.Equal("Falta el permiso 'sales.payment.loosen'.", L.PermissionMissing);
-        Assert.Equal("Indique el motivo de la forma de pago más flexible que la del cliente.", L.NoteRequired);
-        Assert.Equal("Forma de pago más flexible que la del cliente autorizada por Ana Supervisora: Cliente de años",
+        Assert.Equal("Indique el motivo de la forma de pago distinta de la del cliente.", L.NoteRequired);
+        Assert.Equal("Forma de pago distinta de la del cliente autorizada por Ana Supervisora: Cliente de años",
             L.HistoryComment("Ana Supervisora", "Cliente de años"));
         Assert.True(L.Same("credit", "net30", "CREDIT", "NET30"));
         Assert.True(L.Same(null, "", null, null));
@@ -139,17 +162,18 @@ public sealed class SalesPaymentLoosenRulesTests
     {
         var en = new Teikem.Infrastructure.Localization.MessageLocalizer();
         Assert.Equal("Missing permission 'sales.payment.loosen'.", en.Localize(L.PermissionMissing, "en"));
-        Assert.Equal("Enter the reason for the payment method that is more flexible than the client's.", en.Localize(L.NoteRequired, "en"));
-        Assert.Equal("The payment method Credit (Net 45) is more flexible than the client's (Net 30): only someone with the 'sales.payment.loosen' permission can choose it, with a reason.",
+        Assert.Equal("Enter the reason for the payment method that differs from the client's.", en.Localize(L.NoteRequired, "en"));
+        Assert.Equal("The payment method Credit (Net 45) differs from the client's (Net 30): only someone with the \u201cChange payment terms\u201d permission (sales.payment.loosen) can change it, with a reason.",
             en.Localize(string.Format(L.ExplanationFormat, "Credit (Net 45)", "Net 30"), "en"));
-        Assert.Equal("The payment method Credit (Net 15) is more flexible than the client's (no payment term: treated as cash on delivery): only someone with the 'sales.payment.loosen' permission can choose it, with a reason.",
+        Assert.Equal("The payment method Credit (Net 15) differs from the client's (no payment term: cash on delivery): only someone with the \u201cChange payment terms\u201d permission (sales.payment.loosen) can change it, with a reason.",
             en.Localize(string.Format(L.ExplanationNoTermFormat, "Credit (Net 15)"), "en"));
     }
 
     [Fact]
     public void Only_sales_supervisor_and_tenant_admin_templates_bring_the_permission()
     {
-        Assert.Contains(PermissionCatalog.All, p => p.Code == "sales.payment.loosen" && p.Category == "BILLING");
+        Assert.Contains(PermissionCatalog.All, p => p.Code == "sales.payment.loosen" && p.Category == "BILLING"
+            && p.LabelEs == "Cambiar términos de pago" && p.LabelEn == "Change payment terms");   // Lote 271: solo cambió la etiqueta
         foreach (var (role, codes) in PermissionCatalog.RoleTemplates)
             Assert.Equal(role is "TenantAdmin" or "SalesSupervisor", codes.Contains(PermissionCatalog.SalesPaymentLoosen));
         Assert.Contains(PermissionCatalog.SalesPaymentLoosen, PermissionDisplayOrder.Codes);

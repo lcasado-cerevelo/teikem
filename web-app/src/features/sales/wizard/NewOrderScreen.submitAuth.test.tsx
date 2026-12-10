@@ -179,6 +179,22 @@ describe('NewOrderScreen — confirmación del envío (Lote 261)', () => {
     expect(submits()).toEqual([{ authMethod: 'PASSWORD', password: PASSWORD }])
   })
 
+  it('Lote 271: con el MFA apagado en la compañía, solo la contraseña aunque la cuenta tenga MFA, y el navegador no la guarda', async () => {
+    server.auth = { mode: 'ALWAYS', windowMinutes: 30, sessionVerified: false, requiresPassword: true, requiresMfaCode: false, trustedNetworkSkipsMfa: false, sessionAllowed: false, trustedNetworkEnabled: false, companyRequiresMfa: false }
+    const user = userEvent.setup()
+    renderStep(true)
+    await waitFor(() => expect(authReads()).toHaveLength(1))
+    await user.click(screen.getByRole('button', { name: 'Enviar pedido' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Confirme con su contraseña' })
+    expect(within(dialog).queryByLabelText('Código de verificación (MFA)')).toBeNull()
+    const pwd = within(dialog).getByLabelText('Contraseña') as HTMLInputElement
+    expect(pwd.getAttribute('autocomplete')).toBe('new-password')
+    expect(pwd.name).toBe('confirmation-secret')
+    await user.type(pwd, `${PASSWORD}{Enter}`)
+    expect(await screen.findByRole('heading', { level: 2, name: 'Pedido enviado' })).toBeInTheDocument()
+    expect(submits()).toEqual([{ authMethod: 'PASSWORD', password: PASSWORD }])
+  })
+
   it('si submit-auth falla, lo de siempre: contraseña y el código de la cuenta (nunca se bloquea el envío)', async () => {
     server.auth = null   // 404
     const user = userEvent.setup()

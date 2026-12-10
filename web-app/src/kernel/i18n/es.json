@@ -6564,6 +6564,8 @@
         "serialsHelp": "Separados por coma; solo para productos con seguimiento por serie.",
         "suggestion": "Posición sugerida:",
         "noSuggestion": "No hay una posición sugerida para esta tarea.",
+        "suggestedPreferred": "Sugerida: preferida ({bin}). Puede cambiarla o escanear otra.",
+        "suggestedLast": "Sugerida: última usada ({bin}). Puede cambiarla o escanear otra.",
         "saved": "Tarea completada.",
         "anyBin": "Sin elegir",
         "splitSwitch": "Repartir en varias posiciones",
@@ -11322,7 +11324,7 @@
       "noPrice": "Hay un producto sin precio de venta: escriba el precio.",
       "repeated": "Un producto no puede repetirse en la orden.",
       "notes": "Las notas no pueden pasar de 500 caracteres.",
-      "paymentNoteRequired": "Indique el motivo de la forma de pago más flexible que la del cliente.",
+      "paymentNoteRequired": "Indique el motivo de la forma de pago distinta de la del cliente.",
       "paymentNoteMax": "El motivo de la forma de pago puede tener hasta 300 caracteres."
     },
     "edit": {
@@ -11482,7 +11484,7 @@
       "authorizedByMax": "El nombre de quien autoriza no puede pasar de 150 caracteres.",
       "authorizedByRequired": "Este cliente exige el nombre de quien autoriza el pedido.",
       "signatureRequired": "Dibuje la firma de quien autoriza el pedido.",
-      "paymentNoteRequired": "Indique el motivo de la forma de pago más flexible que la del cliente.",
+      "paymentNoteRequired": "Indique el motivo de la forma de pago distinta de la del cliente.",
       "paymentNoteMax": "El motivo de la forma de pago puede tener hasta 300 caracteres."
     },
     "client": {
@@ -16059,9 +16061,9 @@
       "attachmentRequired": "Adjunte la evidencia de la autorización del cliente: es obligatoria para este cliente.",
       "changed": "La orden cambió mientras se modificaba; vuelva a intentar.",
       "pendingExists": "Ya hay una modificación pendiente en esta orden.",
-      "paymentLooser": "La forma de pago {method} es más flexible que la del cliente ({client}): solo quien tiene el permiso «Cambiar la forma de pago de una orden a una más flexible» puede escogerla, con un motivo.",
-      "paymentLooserNoTerm": "La forma de pago {method} es más flexible que la del cliente (sin término de pago: cuenta como contra entrega): solo quien tiene el permiso «Cambiar la forma de pago de una orden a una más flexible» puede escogerla, con un motivo.",
-      "paymentNote": "Indique el motivo de la forma de pago más flexible que la del cliente.",
+      "paymentLooser": "La forma de pago {method} es distinta de la del cliente ({client}): solo quien tiene el permiso «Cambiar términos de pago» puede cambiarla, con un motivo.",
+      "paymentLooserNoTerm": "La forma de pago {method} es distinta de la del cliente (sin término de pago: contra entrega): solo quien tiene el permiso «Cambiar términos de pago» puede cambiarla, con un motivo.",
+      "paymentNote": "Indique el motivo de la forma de pago distinta de la del cliente.",
       "paymentPermission": "Falta el permiso 'sales.payment.loosen'."
     },
     "reasons": {
@@ -16288,23 +16290,23 @@
     }
   },
   "salesPayment": {
-    "looserTag": "más flexible que la del cliente",
+    "looserTag": "distinta de la del cliente",
     "storedTag": "la que ya tiene la orden",
     "clientNoTerm": "sin término de pago: cuenta como contra entrega",
-    "restrictedHelp": "Solo aparecen las formas de pago iguales o más estrictas que la del cliente ({term}). Para escoger una más flexible hace falta el permiso «Cambiar la forma de pago de una orden a una más flexible» (supervisor de ventas o administrador).",
-    "readOnlyHelp": "La forma de pago sigue la del cliente ({term}). Para cambiarla a una más flexible hace falta el permiso «Cambiar la forma de pago de una orden a una más flexible» (supervisor de ventas o administrador).",
-    "loosenHelp": "Puede escoger una forma de pago más flexible que la del cliente ({term}): las marcadas lo son y piden un motivo.",
-    "looserChip": "Más flexible que la del cliente",
-    "noteLabel": "Motivo de la forma de pago más flexible (obligatorio)",
-    "noteHelp": "Por qué se le da una forma de pago más flexible que la de su perfil. Queda en la orden y en su bitácora.",
+    "restrictedHelp": "La forma de pago es la del cliente ({term}): contra entrega, solo se escoge cómo paga. Solo quien tiene el permiso «Cambiar términos de pago» puede cambiarlo (supervisor de ventas o administrador).",
+    "readOnlyHelp": "La forma de pago es la del cliente ({term}). Solo quien tiene el permiso «Cambiar términos de pago» puede cambiarlo (supervisor de ventas o administrador).",
+    "loosenHelp": "Puede cambiar la forma de pago del cliente ({term}): las marcadas son distintas de la suya y piden un motivo.",
+    "looserChip": "Distinta de la del cliente",
+    "noteLabel": "Motivo de la forma de pago distinta (obligatorio)",
+    "noteHelp": "Por qué se le da una forma de pago distinta de la de su perfil. Queda en la orden y en su bitácora.",
     "noteCount": "{n} de {max} caracteres",
     "errors": {
-      "paymentNoteRequired": "Indique el motivo de la forma de pago más flexible que la del cliente.",
+      "paymentNoteRequired": "Indique el motivo de la forma de pago distinta de la del cliente.",
       "paymentNoteMax": "El motivo de la forma de pago puede tener hasta 300 caracteres."
     },
-    "badge": "Pago más flexible",
-    "badgeHelp": "La forma de pago es más flexible que la del cliente: la escogió alguien con el permiso, con un motivo.",
-    "badgeHelpNote": "La forma de pago es más flexible que la del cliente. Motivo: {note}",
+    "badge": "Pago distinto",
+    "badgeHelp": "La forma de pago es distinta de la del cliente: la escogió alguien con el permiso «Cambiar términos de pago», con un motivo.",
+    "badgeHelpNote": "La forma de pago es distinta de la del cliente. Motivo: {note}",
     "reasonFact": "Motivo de la forma de pago"
   },
   "salesZone": {
@@ -16444,6 +16446,65 @@
     "manual": {
       "button": "Despacho manual",
       "title": "Despacho manual (sin documento)"
+    }
+  },
+  "docDate": {
+    "receipt": {
+      "field": "Fecha de recepción",
+      "help": "Hoy por omisión. Si la mercancía llegó otro día, elija ese día: el inventario, el costo y la contabilidad quedan con esa fecha.",
+      "helpLimit": "Puede elegir hasta {days} días atrás (desde el {date}).",
+      "helpLimitToday": "La compañía solo permite registrar recibos con la fecha de hoy.",
+      "helpBackdate": "Tiene el permiso «Recibir con fecha anterior al límite»: puede pasar el límite de la compañía ({days} días), hasta 365 días atrás.",
+      "lockedHelp": "El recibo ya tiene tandas confirmadas: la fecha de recepción quedó fija con la primera tanda.",
+      "today": "Hoy",
+      "todayOnConfirm": "Hoy (el día en que se confirme)",
+      "errors": {
+        "future": "La fecha de recepción no puede ser posterior a hoy ({today}).",
+        "tooOld": "La fecha de recepción no puede ser de hace más de 365 días.",
+        "beyondLimit": "La compañía permite registrar recibos de hasta {days} días atrás (desde el {date}). Para una fecha anterior, pídaselo a quien tenga el permiso «Recibir con fecha anterior al límite».",
+        "batchesFixed": "El recibo ya tiene tandas confirmadas: la fecha de recepción ya no se puede cambiar."
+      },
+      "meta": {
+        "documentDate": "Fecha de recepción",
+        "receivedAt": "Recibido el",
+        "recordedAt": "Registrado el"
+      },
+      "backdated": "Con fecha anterior",
+      "backdatedTitle": "La fecha de recepción ({date}) es anterior al día en que se registró.",
+      "confirmNote": "Se registrará con fecha de recepción {date}.",
+      "listReceived": "Recibido {date}",
+      "export": {
+        "documentDate": "Fecha de recepción",
+        "receivedAt": "Recibido el",
+        "recordedAt": "Registrado el",
+        "backdated": "Con fecha anterior",
+        "yes": "Sí",
+        "no": "No"
+      }
+    },
+    "purchaseOrder": {
+      "orderDate": "Fecha de la orden",
+      "orderDateHelp": "Hoy por omisión; no puede ser posterior a hoy.",
+      "quickBooksNote": "La orden está marcada «en QuickBooks»: para cambiar su fecha, quítele la marca primero.",
+      "clearExpected": "Quitar fecha esperada",
+      "clearExpectedHint": "La fecha esperada se quitará al guardar.",
+      "errors": {
+        "required": "Indique la fecha de la orden.",
+        "future": "La fecha de la orden no puede ser posterior a hoy.",
+        "expectedBefore": "La fecha esperada no puede ser anterior a la fecha de la orden."
+      }
+    },
+    "kardex": {
+      "recorded": "Registrado",
+      "recordedTitle": "Fecha de recepción anterior: se registró el {date}.",
+      "recordedAt": "Registrado el"
+    },
+    "settings": {
+      "title": "Recibos con fecha anterior",
+      "label": "Días hacia atrás para registrar recibos",
+      "help": "De 0 a 365 (0 = solo hoy). Por omisión, 7. Quien tenga el permiso «Recibir con fecha anterior al límite» puede ir más atrás, hasta 365 días.",
+      "hint": "Sirve para registrar hoy lo que llegó ayer o hace unos días sin que el inventario, el costo y la contabilidad queden con la fecha de hoy.",
+      "range": "Los días hacia atrás para registrar recibos deben estar entre 0 y 365."
     }
   }
 }

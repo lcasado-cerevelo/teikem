@@ -245,7 +245,7 @@ public sealed class SalesCatalogService(TeikemDbContext db, ITenantClock clock, 
             .Where(c => methods.ContainsKey(c.Method))
             .Select(c => new SalesPaymentOptionDto(c.Method, Label(methods[c.Method]), c.Term, c.Term is null ? null : Label(terms[c.Term]),
                 prefillMethod is not null && SalesPaymentLoosenRules.Same(c.Method, c.Term, prefillMethod, prefillTerm),
-                SalesPaymentLoosenRules.IsLooser(clientTerm, c.Method, c.Term)))
+                SalesPaymentLoosenRules.DiffersFromClient(clientTerm, c.Method, c.Term)))   // Lote 271: IsLooser = distinta de la del cliente (exige el permiso)
             .ToList();
         return dto with
         {

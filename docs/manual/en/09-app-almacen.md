@@ -356,6 +356,28 @@ server with its own status flow (chapter 6). Cancelling before confirming leaves
 server or in the history. Closing the app with a receipt in progress and reopening it resumes it exactly where it
 was (same captured lines).
 
+### Receipt date when starting the receipt (Batch 269)
+
+At the top of **Receive** there is the **Receipt date** row with **Today** by default. Tapping it opens "What day did the goods arrive?" with the days that can be picked: today and up to the days back the company allows (they come with the device enrollment and heartbeat; Settings → Operations on the web). If `/api/v1/me` says the person has the "Receive with a date before the limit" permission (`warehouse.receive_backdate`), the list goes up to 365 days; if the company allows 0 days, the row does not open (today only).
+
+| Step | What you see |
+|---|---|
+| Receive start | "Receipt date · Today · 12/10/2026" and "Change"; with another date, the row in orange |
+| List of days | Today, Yesterday, 2 days ago… with the company date |
+| Receipt in progress | "Receipt date: Yesterday · 12/09/2026" under the document |
+
+- The date is picked **when starting** the receipt and applies to all of it (also to "Receive a part"). On confirming or cancelling, the next receipt starts again on today.
+- Each receipt and each part upload with `receivedDate` (the picked date or today's) and `capturedAtUtc` (when it was captured on the device): what was captured **without signal** yesterday and uploaded today keeps yesterday's date, and the limit is measured from the capture day (up to 7 days without signal).
+- If the server does not accept the date (further back than the limit without the permission, a live purchase accounting run, a future date because of the device clock), the row stays **rejected** in Sync with the server's exact message (section 9). Rules and messages in chapter [76](76-fecha-del-documento.md).
+
+![Receive with the "Receipt date · Today" row at 360 px](frontend/img/l269-pistola-fecha-hoy.png)
+
+![The list of days the company allows](frontend/img/l269-pistola-fecha-lista.png)
+
+![Yesterday picked: the row in orange](frontend/img/l269-pistola-fecha-ayer.png)
+
+![The receipt in progress says which date it is recorded with](frontend/img/l269-pistola-recibo-ayer.png)
+
 ---
 
 ## 5. Putaway
@@ -373,6 +395,10 @@ suggested bins; the real bin where the product was left is scanned (it does not 
 closes the task (`POST /warehouse-tasks/{id}/complete`); back in the list the green notice `Done: {sku} is now in {bin}` appears
 (Batch A3). "Cancel" on this screen only leaves the task
 uncompleted (returns to the list); it does not cancel it on the server.
+
+### Suggested bin prefilled (Batch 271)
+
+When a task is opened, if the server suggests a bin (`suggestedBy`), the screen shows it large with **"Suggested: preferred"** (the product's preferred bin) or **"Suggested: last used"** (the last bin where that product was put away in this warehouse) and leaves it **typed in the scan field**: **Accept** confirms it and puts away there; **scanning another bin** changes it. Without a server suggestion, the field stays empty and the screen shows, as before, the first directed putaway bin (informational only). Rule details in [06 §5.y](06-inventario-y-almacen.md#5y-suggested-bin-prefilled-in-the-putaway-task-batch-271).
 
 ### Split across several bins (putaway with a quantity per bin)
 

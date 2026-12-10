@@ -3,7 +3,7 @@
 // las líneas de cada página en lote) y la exportación agrupada del kit (`exportChildren`):
 // - Excel/CSV: una fila por línea repitiendo los datos del recibo; un recibo sin líneas = una fila con las de línea vacías.
 // - PDF (carta horizontal): un bloque por recibo con banda (número y estatus de título; tipo, origen, documento,
-//   remitente, almacén, transporte, referencia, llegada esperada, creado, confirmado y diferencia) y la tablita de sus
+//   remitente, almacén, transporte, referencia, llegada esperada, creado, recibido el, fecha de recepción, registrado el, con fecha anterior y diferencia) y la tablita de sus
 //   líneas (SKU, Producto, Esperado, Recibido, Diferencia con signo, Lote/Serie); sin líneas = "Sin líneas".
 // Ya no va la columna "Líneas" (se ven las líneas). Las columnas son puras (reciben `t` y el idioma) para probarlas sin DOM.
 import type { components } from '../../kernel/api/schema'
@@ -12,6 +12,13 @@ import { exportChildren, type DataColumn, type ExportChildren } from '../../kern
 import type { ReceiptListItemDto } from './api'
 import { formatDate, formatDateTime, formatNumber } from './lineRules'
 import { receiptOrigin } from './receiptFilters'
+import { documentDateOf } from './receiptDate'
+import { localDayOf } from '../../kernel/api/tenantZone'
+
+/** Lote 269: día de la fecha del documento (la elegida o el de la confirmación); null = abierto sin fecha. */
+function receiptDocumentDay(r: ReceiptListItemDto): string | null {
+  return documentDateOf(r, localDayOf)
+}
 
 type LineDto = components['schemas']['ReceiptLineDto']
 type Translate = (key: string, params?: TParams) => string
@@ -31,7 +38,11 @@ export function receiptExportColumns(t: Translate, lang: string): DataColumn<Rec
     { id: 'reference', header: c('reference'), cell: (r) => r.reference ?? '' },
     { id: 'expectedDate', header: c('expectedDate'), cell: (r) => formatDate(r.expectedDate, lang), exportValue: (r) => r.expectedDate ?? null },
     { id: 'createdAt', header: c('createdAt'), cell: (r) => formatDateTime(r.createdAtUtc, lang) },
-    { id: 'receivedAt', header: c('receivedAt'), cell: (r) => formatDateTime(r.receivedAtUtc, lang) },
+    // Lote 269: «Recibido el» es el instante EFECTIVO (con fecha anterior, las 23:59:59 de ese día); el momento real va en «Registrado el»
+    { id: 'receivedAt', header: t('docDate.receipt.export.receivedAt'), cell: (r) => formatDateTime(r.receivedAtUtc, lang) },
+    { id: 'documentDate', header: t('docDate.receipt.export.documentDate'), cell: (r) => formatDate(receiptDocumentDay(r), lang), exportValue: (r) => receiptDocumentDay(r) },
+    { id: 'recordedAt', header: t('docDate.receipt.export.recordedAt'), cell: (r) => formatDateTime(r.confirmedAtUtc, lang) },
+    { id: 'backdated', header: t('docDate.receipt.export.backdated'), cell: (r) => (r.isBackdated ? t('docDate.receipt.export.yes') : t('docDate.receipt.export.no')) },
     {
       id: 'variance',
       header: c('varianceTotal'),

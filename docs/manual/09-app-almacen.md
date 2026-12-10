@@ -356,6 +356,28 @@ servidor con su propio flujo de estatus (capítulo 6). Cancelar antes de confirm
 servidor ni en el historial. Cerrar la app con un recibo en curso y volver a abrirla lo retoma exactamente donde
 quedó (mismas líneas capturadas).
 
+### Fecha de recepción al empezar el recibo (Lote 269)
+
+Arriba de **Recibir** está la fila **Fecha de recepción** con **Hoy** por omisión. Al tocarla se abre «¿Qué día llegó la mercancía?» con los días que se pueden elegir: hoy y hasta los días hacia atrás que permite la compañía (los trae el registro y el latido del aparato; Ajustes → Operación en la web). Si `/api/v1/me` dice que la persona tiene el permiso «Recibir con fecha anterior al límite» (`warehouse.receive_backdate`), la lista llega hasta 365 días; si la compañía permite 0 días, la fila no se abre (solo hoy).
+
+| Paso | Qué se ve |
+|---|---|
+| Inicio de Recibir | «Fecha de recepción · Hoy · 12/10/2026» y «Cambiar»; con otra fecha, la fila en naranja |
+| Lista de días | Hoy, Ayer, Hace 2 días… con la fecha de la compañía |
+| Recibo en curso | «Fecha de recepción: Ayer · 12/09/2026» debajo del documento |
+
+- La fecha se elige **al empezar** el recibo y vale para todo él (también para «Recibir una parte»). Al confirmar o cancelar, el siguiente recibo vuelve a empezar en hoy.
+- Cada recibo y cada parte suben con `receivedDate` (la fecha elegida o la de hoy) y `capturedAtUtc` (cuándo se capturó en el aparato): lo capturado **sin señal** ayer y subido hoy queda con la fecha de ayer, y el límite se mide desde el día de la captura (hasta 7 días sin señal).
+- Si el servidor no acepta la fecha (más atrás que el límite sin el permiso, una contabilización de compras viva, una fecha futura por el reloj del aparato), la fila queda **rechazada** en Sincronización con el mensaje exacto del servidor (sección 9). Reglas y mensajes en el capítulo [76](76-fecha-del-documento.md).
+
+![Recibir con la fila «Fecha de recepción · Hoy» a 360 px](frontend/img/l269-pistola-fecha-hoy.png)
+
+![La lista de días que permite la compañía](frontend/img/l269-pistola-fecha-lista.png)
+
+![Ayer elegida: la fila en naranja](frontend/img/l269-pistola-fecha-ayer.png)
+
+![El recibo en curso dice con qué fecha se registra](frontend/img/l269-pistola-recibo-ayer.png)
+
 ---
 
 ## 5. Acomodar
@@ -373,6 +395,10 @@ posiciones sugeridas; se escanea la posición real donde se dejó el producto (n
 cierra la tarea (`POST /warehouse-tasks/{id}/complete`); de vuelta en la lista sale el aviso verde `Listo: {sku} quedó en {bin}`
 (Lote A3). "Cancelar" en esta pantalla solo deja la tarea
 sin completar (vuelve a la lista); no la cancela en el servidor.
+
+### Posición sugerida prellenada (Lote 271)
+
+Al abrir una tarea, si el servidor sugiere una posición (`suggestedBy`), la pantalla la muestra en grande con **«Sugerida: preferida»** (la posición preferida del producto) o **«Sugerida: última usada»** (la última donde se acomodó ese producto en este almacén) y la deja **escrita en el campo de escaneo**: **Aceptar** la confirma y acomoda ahí; **escanear otra posición** la cambia. Sin sugerencia del servidor, el campo queda vacío y la pantalla muestra, como antes, la primera posición del acomodo dirigido (solo informativa). Detalle de la regla en [06 §5.y](06-inventario-y-almacen.md#5y-posición-sugerida-prellenada-en-la-tarea-de-acomodo-lote-271).
 
 ### Repartir en varias posiciones (acomodo con cantidad por posición)
 

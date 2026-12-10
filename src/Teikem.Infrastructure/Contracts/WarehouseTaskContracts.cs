@@ -2,12 +2,14 @@ namespace Teikem.Infrastructure.Contracts;
 
 // Lote 6 — Cola de tareas de almacén (D41). Firma posicional FIJA. CompletableFromQueue = existe un handler para el tipo y
 // su NotFromQueueMessage es null.
+// Lote 271 — SuggestedBinId/Code/By (al final, opcionales): solo en las tareas de ACOMODO, la posición que web y pistola prellenan (PREFERRED = la preferida del
+// producto; LAST = la última donde se acomodó ese producto en ese almacén; null = ninguna). Ver PutawayTaskSuggestionRules.
 
 public sealed record WarehouseTaskDto(int Id, string TypeCode, string Type, string StatusCode, string Status, int Priority, Guid WarehousePublicId,
     string WarehouseCode, Guid? ProductPublicId, string? Sku, string? ProductName, int? LotId, string? LotNumber, string? SerialNumber,
     decimal? Quantity, int? FromBinId, string? FromBinCode, int? ToBinId, string? ToBinCode, string? RefEntityCode, int? RefId,
     string? RefLabel, int? AssignedToUserId, string? AssignedToName, bool CompletableFromQueue, DateTime CreatedAtUtc, DateTime? CompletedAtUtc,
-    IReadOnlyList<WarehouseTaskMoveDto>? Moves = null);
+    IReadOnlyList<WarehouseTaskMoveDto>? Moves = null, int? SuggestedBinId = null, string? SuggestedBinCode = null, string? SuggestedBy = null);
 
 /// <summary>
 /// Un movimiento del ledger hecho por la tarea (2026-10-07): un acomodo repartido en varias posiciones deja una línea por posición (la tarea guarda una sola

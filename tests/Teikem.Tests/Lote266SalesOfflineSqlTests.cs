@@ -623,4 +623,22 @@ public sealed class Lote266SalesOfflineSqlTests(RealOrdersFixture fx)
     }
 
     private static string Iso(DateOnly d) => d.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+
+    /// <summary>
+    /// Lote 271 (pedido de Luis) — el pedido sin conexión de un vendedor SIN «Cambiar términos de pago» con una forma de pago distinta de la del cliente (aunque sea más
+    /// estricta) no entra: motivo payment_not_allowed con la explicación; con la misma del cliente, sí.
+    /// </summary>
+    [SqlServerFact]
+    public async Task Lote271_an_offline_order_with_a_payment_different_from_the_client_is_not_allowed_without_the_permission()
+    {
+        var c = await WorldAsync("L271 forma de pago sin conexión", products: 1);
+        await c.W.ExecAsync($"UPDATE dbo.Client SET PaymentTermLookupId = (SELECT LookupCodeId FROM dbo.LookupCode WHERE Entity = N'PaymentTerm' AND InternalCode = N'NET30') WHERE ClientId = {c.W.ClientId}");
+        var stricter = await One(c, SalesOfflineModes.Check, Order(c, Guid.NewGuid(), 1, (0, 1m)) with { PaymentMethod = SalesPaymentMethods.CodCash });
+        Assert.Equal(SalesOfflineOutcomes.NeedsAttention, stricter.Outcome);
+        var problem = Assert.Single(stricter.Problems, p => p.Code == SalesOfflineProblemCodes.PaymentNotAllowed);
+        Assert.Contains("es distinta de la del cliente", problem.Message);
+        var same = await One(c, SalesOfflineModes.Check, Order(c, Guid.NewGuid(), 1, (0, 1m)) with { PaymentMethod = SalesPaymentMethods.Credit, PaymentTerm = "NET30" });
+        Assert.DoesNotContain(same.Problems, p => p.Code == SalesOfflineProblemCodes.PaymentNotAllowed);
+        Assert.NotEqual(SalesOfflineOutcomes.NeedsAttention, same.Outcome);
+    }
 }

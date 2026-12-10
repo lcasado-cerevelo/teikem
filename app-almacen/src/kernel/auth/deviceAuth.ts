@@ -36,6 +36,7 @@ export async function enrollDevice(enrollCode: string): Promise<void> {
     defaultWarehouseReceivingMode: enrolled.defaultWarehouseReceivingMode ?? null,
     receiptRequirement: enrolled.receiptRequirement ?? null,
     salesDispatchMode: enrolled.salesDispatchMode ?? null,
+    receiptBackdateDays: enrolled.receiptBackdateDays ?? null,
   })
 }
 
@@ -121,13 +122,16 @@ export async function sendHeartbeat(): Promise<{ isActive: boolean }> {
       defaultWarehouseReceivingMode: beat.defaultWarehouseReceivingMode ?? device.defaultWarehouseReceivingMode ?? null,
       receiptRequirement: beat.receiptRequirement ?? device.receiptRequirement ?? null,
       salesDispatchMode: beat.salesDispatchMode ?? device.salesDispatchMode ?? null,
+      // Lote 269: límite de días hacia atrás de la fecha de recepción
+      receiptBackdateDays: beat.receiptBackdateDays ?? device.receiptBackdateDays ?? null,
     }
     if (
       next.defaultWarehousePublicId !== device.defaultWarehousePublicId ||
       next.theme !== device.theme ||
       next.defaultWarehouseReceivingMode !== (device.defaultWarehouseReceivingMode ?? null) ||
       next.receiptRequirement !== (device.receiptRequirement ?? null) ||
-      next.salesDispatchMode !== (device.salesDispatchMode ?? null)
+      next.salesDispatchMode !== (device.salesDispatchMode ?? null) ||
+      next.receiptBackdateDays !== (device.receiptBackdateDays ?? null)
     ) {
       // Si la web cambió el almacén por defecto, manda la web: se descarta el almacén que se había elegido en el aparato.
       const defaultChanged = next.defaultWarehousePublicId !== device.defaultWarehousePublicId

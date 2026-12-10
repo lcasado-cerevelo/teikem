@@ -25,7 +25,13 @@ describe('fetchOpenPutawayTasks', () => {
     )
     const tasks = await fetchOpenPutawayTasks('wh-1')
     expect(getMock.mock.calls[0][1].params.query).toMatchObject({ warehousePublicId: 'wh-1', types: ['PUTAWAY'], includeClosed: false })
-    expect(tasks).toEqual([{ id: 1, sku: 'A', productName: 'Uno', quantity: 3, toBinCode: 'B-1', assignedToUserId: 7, fromBinCode: null, warehouseCode: null, refLabel: null }])
+    expect(tasks).toEqual([{ id: 1, sku: 'A', productName: 'Uno', quantity: 3, toBinCode: 'B-1', assignedToUserId: 7, fromBinCode: null, warehouseCode: null, refLabel: null, suggestedBinCode: null, suggestedBy: null }])
+  })
+
+  it('Lote 271: trae la posición sugerida de la tarea (código y por qué)', async () => {
+    getMock.mockResolvedValueOnce(ok({ items: [{ id: 2, sku: 'B', suggestedBinId: 9, suggestedBinCode: 'C-1', suggestedBy: 'LAST' }] }))
+    const [task] = await fetchOpenPutawayTasks('wh-1')
+    expect([task.suggestedBinCode, task.suggestedBy]).toEqual(['C-1', 'LAST'])
   })
 })
 

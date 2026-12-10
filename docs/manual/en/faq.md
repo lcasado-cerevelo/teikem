@@ -15736,3 +15736,42 @@ A cost layer with an earlier date came in and layer valuation recalculates with 
 **I can now change a purchase order's date. When does it not let me?**
 <!-- kemi:staff -->
 Outside draft (the edit is closed by default: 422), if the date is in the future (400) or if the order is already marked “in QuickBooks” (409). The expected date cannot end up before the new order date; “Remove expected date” clears it.
+
+## Batch 271 — Submission MFA by company policy, sellers with offline orders, suggested bin on putaway and locked payment terms
+Chapters [18 §30.1](18-ordenes-de-venta.md#301-with-mfa-off-in-the-company-only-the-password-batch-271) (the submission's MFA code only if the company or the membership requires MFA) and [06 §5.y](06-inventario-y-almacen.md#5y-suggested-bin-prefilled-in-the-putaway-task-batch-271) (suggested bin on putaway). Every seller role (Sales, Sales office, Sales supervisor) has `sales.create` and `sales.offline`.
+
+**The company does not require MFA. Why does it no longer ask for the code when I submit the order?**
+<!-- kemi:staff -->
+Since Batch 271 the submission's MFA code is asked only if the company requires MFA or your membership has "always MFA". With both off, the password is enough, even if you have MFA enrolled. If your administrator wants the code on every submission, they turn on "Require MFA for everyone" (Sessions and MFA) or "always MFA" on your user.
+
+**I submitted the order with only the password and then another action asked for MFA. Is that normal?**
+<!-- kemi:staff -->
+Yes. The password-only submission does not leave the session verified (there was no code): biometrics, the "Once per window" mode and sensitive actions still ask for the full verification.
+
+**Why does the browser no longer offer to save or fill the password when I submit the order?**
+<!-- kemi:staff -->
+On purpose (Batch 271): the submission confirmation password proves you are at the screen; if the browser filled it, anyone with the open session could submit orders. Type it every time. Signing in does not change.
+
+**The sales supervisor can now create orders and take them offline. Who gave it?**
+<!-- kemi:staff -->
+Batch 271 (Luis's request): every seller role has `sales.create` and `sales.offline`, including the ones that already existed in each company. If a role must not have them, the administrator removes them in Roles and permissions (the update does not put them back).
+
+**On putaway, where does the bin that is already typed come from?**
+<!-- kemi:staff -->
+If the product has a preferred bin in that warehouse (and it is active), it is that one ("Suggested: preferred"); otherwise, the last active bin where that product was put away in that warehouse ("Suggested: last used"); if there is none, the field stays empty. You can change it or scan another.
+
+**The suggested bin is full. Why does it suggest it?**
+<!-- kemi:staff -->
+The suggestion does not check capacity (in putaway capacity only warns, it does not block). Scan another bin; if you do not want it suggested, change the product's preferred bin or deactivate the bin.
+
+**Without the permission, why can I no longer choose cash on delivery for a client with credit?**
+<!-- kemi:staff -->
+Since Batch 271 (Luis's request), without the "Change payment terms" permission the payment method and term stay fixed to the client's, even if the other method is stricter. Ask a sales supervisor to change it (with a reason) or to update the client's payment term.
+
+**What does "The payment method … differs from the client's (…): only someone with the "Change payment terms" permission (sales.payment.loosen) can change it, with a reason." (403) mean?**
+<!-- kemi:staff -->
+A payment method different from the client's profile was sent without the permission. Keep the client's. In the offline app it happens with a download from before Batch 271: download again and set the client's.
+
+**What does "Enter the reason for the payment method that differs from the client's." (400) mean?**
+<!-- kemi:staff -->
+You have the "Change payment terms" permission and chose a method different from the client's: write the reason (up to 300 characters).

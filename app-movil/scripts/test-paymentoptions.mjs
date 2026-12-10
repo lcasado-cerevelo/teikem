@@ -43,6 +43,26 @@ const NONE = { method: '', term: '' };
   assert.equal(noteToSend(v, 'algo'), undefined);
 }
 
+// ---------------- Lote 271 (pedido de Luis): sin «Cambiar términos de pago» el servidor manda SOLO la del cliente → bloqueada (FIXED), sin motivo
+{
+  const locked = ALL.map((o) => ({ ...o, isLooser: !(o.method === 'CREDIT' && o.term === 'NET30') }));
+  const c271 = catalog(false, { allowedPaymentOptions: locked.filter((o) => !o.isLooser), paymentOptions: locked });
+  const v = paymentView(c271, NET30);
+  assert.equal(v.mode, 'FIXED', 'una sola opción: la del cliente, sin poder cambiarla');
+  assert.deepEqual(v.options.map((o) => o.key), ['CREDIT|NET30']);
+  assert.equal(v.selected?.key, 'CREDIT|NET30');
+  assert.equal(v.noteMode, 'NONE');
+  // una más estricta (contra entrega) ya no está en la lista: no se selecciona (el servidor respondería 403)
+  assert.equal(paymentView(c271, { method: 'COD_CASH', term: '' }).selected, null);
+  // con el permiso: todas; la más estricta también pide el motivo (es distinta de la del cliente)
+  const full = paymentView({ ...c271, canLoosenPayment: true }, { method: 'COD_CASH', term: '' });
+  assert.equal(full.mode, 'FULL');
+  assert.equal(full.noteMode, 'EDIT');
+  // un cliente contra entrega sin decir cómo: las tres de contra entrega (SHORT), sin motivo
+  const cod = ALL.slice(0, 3).map((o) => ({ ...o, isLooser: false }));
+  assert.equal(paymentView(catalog(false, { clientPaymentTerm: 'COD', allowedPaymentOptions: cod, paymentOptions: cod }), { method: 'COD_ACH', term: '' }).mode, 'SHORT');
+}
+
 // ---------------- vendedor sin el permiso: solo la lista corta, con la del cliente escogida
 {
   const v = paymentView(catalog(false), NET30);
@@ -182,9 +202,9 @@ const NONE = { method: '', term: '' };
   assert.deepEqual(paymentProblem(toApiError(axiosErr(403, { title: "Falta el permiso 'sales.payment.loosen'.", status: 403 }))), { kind: 'forbidden', message: "Falta el permiso 'sales.payment.loosen'." }, '403 sin explicación');
   assert.equal(paymentProblem(toApiError(axiosErr(403, { title: "Falta el permiso 'sales.create'.", status: 403 }))), null, 'otro permiso: no es de este lote');
 
-  const noNote = toApiError(axiosErr(400, { title: 'One or more validation errors occurred.', status: 400, errors: { paymentChangeNote: ['Indique el motivo de la forma de pago más flexible que la del cliente.'] } }));
-  assert.deepEqual(paymentProblem(noNote), { kind: 'note', message: 'Indique el motivo de la forma de pago más flexible que la del cliente.' });
-  assert.equal(errorMessage(noNote), 'Indique el motivo de la forma de pago más flexible que la del cliente.', 'el mensaje general también es el del campo');
+  const noNote = toApiError(axiosErr(400, { title: 'One or more validation errors occurred.', status: 400, errors: { paymentChangeNote: ['Indique el motivo de la forma de pago distinta de la del cliente.'] } }));
+  assert.deepEqual(paymentProblem(noNote), { kind: 'note', message: 'Indique el motivo de la forma de pago distinta de la del cliente.' });
+  assert.equal(errorMessage(noNote), 'Indique el motivo de la forma de pago distinta de la del cliente.', 'el mensaje general también es el del campo');
   const longNote = toApiError(axiosErr(400, { status: 400, errors: { '$.paymentChangeNote': ['El motivo de la forma de pago puede tener hasta 300 caracteres.'] } }));
   assert.equal(paymentProblem(longNote)?.message, 'El motivo de la forma de pago puede tener hasta 300 caracteres.');
   assert.equal(paymentProblem(toApiError(axiosErr(400, { status: 400, errors: { notes: ['La nota admite hasta 500 caracteres.'] } }))), null, 'otro 400');
@@ -214,7 +234,7 @@ const NONE = { method: '', term: '' };
     assert.ok(lang.SALES_ORDER.ERRORS.paymentNoteRequired && lang.SALES_ORDER.ERRORS.paymentNoteMax);
     assert.ok(lang.SALES_ORDER.BADGE.LOOSENED);
   }
-  assert.equal(es.SALES_ORDER.ERRORS.paymentNoteRequired, 'Indique el motivo de la forma de pago más flexible que la del cliente.', 'el mismo texto del servidor');
+  assert.equal(es.SALES_ORDER.ERRORS.paymentNoteRequired, 'Indique el motivo de la forma de pago distinta de la del cliente.', 'el mismo texto del servidor');
   assert.equal(es.SALES_ORDER.ERRORS.paymentNoteMax, 'El motivo de la forma de pago puede tener hasta 300 caracteres.');
 }
 

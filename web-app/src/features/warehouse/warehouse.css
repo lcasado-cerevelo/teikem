@@ -588,3 +588,11 @@ button.whs-zone-main:focus-visible{outline:2px solid var(--flow);outline-offset:
 .rsp-total{font-size:12.5px;color:var(--muted);font-family:var(--mono)}
 @media(max-width:760px){.rsp-grid-lot{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
 @media(max-width:480px){.rsp-grid,.rsp-grid-lot{grid-template-columns:minmax(0,1fr)}.rsp-part{padding:6px 10px 8px}}
+
+/* Lote 269 — fecha del documento: recibo (rdt-*) y orden de compra (pod-*) */
+.rdt-field{min-width:0}
+.rdt-chip{display:inline-flex}
+.rdt-chip .chip{white-space:nowrap}
+.pod-expected{display:flex;flex-direction:column;gap:6px;min-width:0}
+.pod-clear{align-self:flex-start}
+.pod-qb{margin:0 0 12px}

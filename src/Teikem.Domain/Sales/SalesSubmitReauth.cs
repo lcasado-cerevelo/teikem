@@ -19,7 +19,7 @@ public enum SalesSubmitAuthOutcome
 {
     /// <summary>PASSWORD: contraseña y, si la persona tiene MFA confirmado, el código (AuthService.ReauthAsync; renueva la verificación de la sesión).</summary>
     PasswordAndMfa,
-    /// <summary>PASSWORD desde la red de confianza (TRUSTED_NETWORK): solo la contraseña; NO renueva la verificación de la sesión (no hubo MFA).</summary>
+    /// <summary>PASSWORD desde la red de confianza (TRUSTED_NETWORK), o con el MFA apagado en la compañía y la membresía (Lote 271): solo la contraseña; NO renueva la verificación de la sesión (no hubo MFA).</summary>
     PasswordOnly,
     /// <summary>BIOMETRIC o SESSION con una verificación reciente de la sesión: no se pide nada más.</summary>
     Accepted,
@@ -61,28 +61,38 @@ public static class SalesSubmitReauthRules
     /// La decisión para un envío. <paramref name="method"/> = BIOMETRIC | PASSWORD | SESSION (ya validado); <paramref name="sessionVerified"/> = la sesión tiene una
     /// verificación AAL2 dentro de la ventana de la compañía. BIOMETRIC exige la verificación reciente en cualquier modo (como desde el Lote 223); SESSION solo con WINDOW.
     /// </summary>
-    public static SalesSubmitAuthOutcome Decide(string mode, string method, bool sessionVerified, bool hasConfirmedMfa, bool trustedNetworkMatch)
+    /// <remarks>
+    /// Lote 271 (pedido de Luis) — <paramref name="mfaRequired"/> = la compañía exige MFA (Tenant.MfaRequired) o la membresía de la persona lo exige (UserTenant.MfaRequired).
+    /// Con el MFA apagado en ambas, PASSWORD pide SOLO la contraseña aunque la persona tenga un TOTP confirmado (PasswordOnly: no se verifica ningún código y no se renueva
+    /// la verificación de la sesión). Sin TOTP confirmado no hay código que saltar: como siempre (PasswordAndMfa, que renueva la verificación).
+    /// </remarks>
+    public static SalesSubmitAuthOutcome Decide(string mode, string method, bool sessionVerified, bool hasConfirmedMfa, bool trustedNetworkMatch, bool mfaRequired = true)
     {
         var m = Normalize(mode);
         return method switch
         {
             SalesSubmitAuth.Session when m != SalesSubmitReauthModes.Window => SalesSubmitAuthOutcome.SessionNotAllowed,
             SalesSubmitAuth.Session or SalesSubmitAuth.Biometric => sessionVerified ? SalesSubmitAuthOutcome.Accepted : SalesSubmitAuthOutcome.StepUpRequired,
-            _ => SkipsMfa(m, hasConfirmedMfa, trustedNetworkMatch) ? SalesSubmitAuthOutcome.PasswordOnly : SalesSubmitAuthOutcome.PasswordAndMfa,
+            _ => SkipsMfa(m, hasConfirmedMfa, trustedNetworkMatch) || SkipsMfaByPolicy(hasConfirmedMfa, mfaRequired)
+                ? SalesSubmitAuthOutcome.PasswordOnly : SalesSubmitAuthOutcome.PasswordAndMfa,
         };
     }
+
+    /// <summary>Lote 271 — ¿se salta el código porque ni la compañía ni la membresía exigen MFA? Solo si la persona tiene un TOTP confirmado (si no, no hay código).</summary>
+    public static bool SkipsMfaByPolicy(bool hasConfirmedMfa, bool mfaRequired) => hasConfirmedMfa && !mfaRequired;
 
     /// <summary>
     /// Qué pedir para el próximo envío: con WINDOW y la sesión verificada no se pide nada (SESSION); si no, la contraseña, y el código MFA si la persona lo tiene y no se
     /// salta por la red de confianza. La huella (app) vale cuando la sesión está verificada.
     /// </summary>
-    public static SalesSubmitAuthPlan Plan(string mode, bool sessionVerified, bool hasConfirmedMfa, bool trustedNetworkMatch)
+    /// <remarks>Lote 271: el código solo se pide si la compañía o la membresía exigen MFA (<paramref name="mfaRequired"/>; ver <see cref="Decide"/>).</remarks>
+    public static SalesSubmitAuthPlan Plan(string mode, bool sessionVerified, bool hasConfirmedMfa, bool trustedNetworkMatch, bool mfaRequired = true)
     {
         var m = Normalize(mode);
         var sessionAllowed = m == SalesSubmitReauthModes.Window && sessionVerified;
         var skips = SkipsMfa(m, hasConfirmedMfa, trustedNetworkMatch);
         var requiresPassword = !sessionAllowed;
-        return new SalesSubmitAuthPlan(requiresPassword, requiresPassword && hasConfirmedMfa && !skips, skips, sessionVerified, sessionAllowed);
+        return new SalesSubmitAuthPlan(requiresPassword, requiresPassword && hasConfirmedMfa && mfaRequired && !skips, skips, sessionVerified, sessionAllowed);
     }
 
     /// <summary>Hasta cuándo vale la verificación de la sesión (null si no hay verificación). Ventana 0 o menos = 30 minutos, como SalesDraftStepRules.RecentAuth.</summary>

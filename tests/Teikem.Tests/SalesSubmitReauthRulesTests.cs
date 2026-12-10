@@ -75,6 +75,32 @@ public sealed class SalesSubmitReauthRulesTests
         bool password, bool code, bool skips, bool biometric, bool session)
         => Assert.Equal(new SalesSubmitAuthPlan(password, code, skips, biometric, session), R.Plan(mode, verified, mfa, trusted));
 
+    /// <summary>
+    /// Lote 271 (pedido de Luis) — con el MFA apagado en la compañía y la membresía (mfaRequired = false), PASSWORD pide solo la contraseña aunque la persona tenga TOTP;
+    /// sin TOTP, como siempre (PasswordAndMfa renueva la verificación); SESSION y BIOMETRIC no cambian. La matriz entera contra la regla escrita a mano.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(Matrix))]
+    public void With_the_mfa_off_in_the_company_the_password_goes_alone(string mode, string method, bool verified, bool mfa, bool trusted)
+    {
+        var expected = method == SalesSubmitAuth.Password
+            ? (mfa ? O.PasswordOnly : O.PasswordAndMfa)
+            : R.Decide(mode, method, verified, mfa, trusted);
+        Assert.Equal(expected, R.Decide(mode, method, verified, mfa, trusted, mfaRequired: false));
+        Assert.Equal(R.Decide(mode, method, verified, mfa, trusted), R.Decide(mode, method, verified, mfa, trusted, mfaRequired: true));   // exigido: igual que antes
+        var plan = R.Plan(mode, verified, mfa, trusted, mfaRequired: false);
+        Assert.False(plan.RequiresMfaCode);
+        Assert.Equal(R.Plan(mode, verified, mfa, trusted) with { RequiresMfaCode = false }, plan);
+    }
+
+    [Theory]
+    // MFA confirmado, exigido → ¿se salta por la política?
+    [InlineData(true, false, true)]
+    [InlineData(true, true, false)]
+    [InlineData(false, false, false)]   // sin TOTP no hay código que saltar
+    [InlineData(false, true, false)]
+    public void The_policy_skip_only_with_a_confirmed_totp(bool mfa, bool required, bool expected) => Assert.Equal(expected, R.SkipsMfaByPolicy(mfa, required));
+
     [Fact]
     public void The_verification_window_and_the_latest_verification()
     {

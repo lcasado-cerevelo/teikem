@@ -22,7 +22,7 @@ Las órdenes de venta en general están en el capítulo [18](18-ordenes-de-venta
 |---|---|---|
 | Descargar y enviar pedidos sin conexión (`/api/v1/sync/sales/*`) | `sales.create` **y** `sales.offline` (los dos) | `SALES_ORDERS` |
 | Escribir un precio distinto en una línea | `sales.price` | `SALES_ORDERS` |
-| Escoger una forma de pago más flexible que la del cliente | `sales.payment.loosen` | `SALES_ORDERS` |
+| Escoger una forma de pago distinta de la del cliente (permiso «Cambiar términos de pago»; Lote 271: sin él, la del cliente queda fija) | `sales.payment.loosen` | `SALES_ORDERS` |
 | Autorizar crédito excedido o vencido al enviar | `orders.credit_override` / `orders.overdue_override` | `SALES_ORDERS` |
 | Cambiar las horas que vale la descarga (Ajustes → Operación → Ventas) | `admin.tenant` | (Sistema) |
 
@@ -107,7 +107,7 @@ Dos envíos a la vez con la misma clave crean **una sola** orden (el índice ún
 | `price_lowered` (informativo) | «Bajó el precio de {n} producto(s) desde la descarga: se tomó el precio nuevo y el total pasa de {antes} a {ahora}.» | — |
 | `product_unavailable` | «El producto {sku} ya no se vende (dado de baja o fuera de oferta).» | Quitar producto |
 | `client_inactive` / `client_suspended` | «El cliente está inactivo; no se le puede vender.» / «El cliente está suspendido: no se le puede solicitar una orden.» | Descartar |
-| `payment_not_allowed` | La explicación del Lote 260 (forma de pago más flexible que la del cliente) | Cambiar forma de pago |
+| `payment_not_allowed` | La explicación del Lote 260 (Lote 271: forma de pago distinta de la del cliente, sin el permiso «Cambiar términos de pago»; pasa con una descarga anterior al lote) | Cambiar forma de pago |
 | `signature_required` | «Este cliente exige el nombre y la firma de quien autoriza el pedido.» | Firmar |
 | `order_locked` | «La orden espera autorización por facturas vencidas: retire la solicitud para editarla o solicitarla.» | Ver en «Mis pedidos» |
 | `edited_elsewhere` | «La orden {número} se modificó en la oficina; revise antes de enviar.» | Traer la versión del servidor · Descartar |

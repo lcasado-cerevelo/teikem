@@ -10,10 +10,10 @@ describe('OrderBadges — Lote 260', () => {
   it('paymentLoosened pinta «Pago más flexible»; con el motivo, el título lo dice', () => {
     const { unmount } = render(<OrderBadges info={{ paymentChanged: true, paymentLoosened: true }} />)
     expect(screen.getByText('Cambió la forma de pago')).toBeInTheDocument()
-    expect(screen.getByText('Pago más flexible')).toHaveAttribute('title', 'La forma de pago es más flexible que la del cliente: la escogió alguien con el permiso, con un motivo.')
+    expect(screen.getByText('Pago distinto')).toHaveAttribute('title', 'La forma de pago es distinta de la del cliente: la escogió alguien con el permiso «Cambiar términos de pago», con un motivo.')
     unmount()
     render(<OrderBadges info={{ paymentLoosened: true, paymentChangeNote: 'Cliente de 10 años' }} />)
-    expect(screen.getByText('Pago más flexible')).toHaveAttribute('title', 'La forma de pago es más flexible que la del cliente. Motivo: Cliente de 10 años')
+    expect(screen.getByText('Pago distinto')).toHaveAttribute('title', 'La forma de pago es distinta de la del cliente. Motivo: Cliente de 10 años')
   })
 
   it('sin la marca no pinta el distintivo (y sin ninguna marca no pinta nada)', () => {
@@ -24,7 +24,7 @@ describe('OrderBadges — Lote 260', () => {
   it('en inglés', () => {
     setLang('en')
     render(<OrderBadges info={{ paymentLoosened: true }} />)
-    expect(screen.getByText('Looser payment')).toBeInTheDocument()
+    expect(screen.getByText('Different payment')).toBeInTheDocument()
     setLang('es')
   })
 })

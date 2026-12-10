@@ -9,6 +9,7 @@
 // - Recepción por almacén (solo lectura, módulo WMS_LOTSERIAL): modo, posición de recepción, recibos abiertos y acomodos
 //   pendientes, aviso rojo si es con acomodo y no tiene posición de recepción, y "Abrir almacén" (ficha del almacén).
 // - Modo de despacho (módulo SALES_ORDERS, Lote 263): por lotes o por orden (SettingsDispatchModeSection).
+// - Recibos con fecha anterior (módulo WMS_LOTSERIAL, Lote 269): días hacia atrás (SettingsReceiptBackdateSection).
 import { useMemo } from 'react'
 import { useForm } from 'react-hook-form'
 import { useNavigate } from 'react-router-dom'
@@ -44,6 +45,7 @@ import { SettingsDocumentExpirySection } from './SettingsDocumentExpirySection'
 import { SettingsSalesSection } from './SettingsSalesSection'
 import { SettingsDispatchModeSection } from './SettingsDispatchModeSection'
 import { SettingsOverdueSection } from './SettingsOverdueSection'
+import { SettingsReceiptBackdateSection } from './SettingsReceiptBackdateSection'
 import { capabilityAllowed, ORDER_CAPABILITIES, recvSummaryRows, type RecvRow } from './operations'
 
 // ------------------------------------------------------------------ valores por defecto
@@ -784,6 +786,8 @@ export function OperationsTab({ settings, canEdit }: { settings: TenantSettingsD
       {wms && <KitsPanel settings={settings} canEdit={canEdit} />}
       {wms && <PhotosPanel settings={settings} canEdit={canEdit} />}
       {wms && <RotationPanel settings={settings} canEdit={canEdit} />}
+      {/* Lote 269: días hacia atrás para registrar recibos sin el permiso warehouse.receive_backdate */}
+      {wms && <SettingsReceiptBackdateSection settings={settings} canEdit={canEdit} />}
       {wms && <InventoryAlertsPanel settings={settings} canEdit={canEdit} />}
       <FleetAlertsPanel settings={settings} canEdit={canEdit} />
       <ChatPhotosPanel canEdit={canEdit} />

@@ -4,12 +4,15 @@
 // Fecha y hora van por separado (maqueta `ledger()`), el tipo como chip de color (`txnTypeTone`), la cantidad con signo y
 // color (entra = flujo, sale = peligro). Todas llevan `sortValue` (orden en el cliente sobre la página visible) y se exportan
 // como texto (la cantidad como número con signo).
+// Lote 269: Fecha y Hora son las EFECTIVAS (`movementAt`: un recibo con fecha anterior cae en su día); la columna «Registrado» trae el momento real
+// solo cuando es de otro día (`recordedApart`).
 import { useMemo } from 'react'
 import { useLang, useT } from '../../kernel/i18n'
 import { Chip, type DataColumn } from '../../kernel/ui'
 import type { KardexRowDto } from './api'
 import { formatNumber } from './lineRules'
-import { fromToText, lotSerialText, movementOrigin, movementQtyView, sideText, splitDateTime, txnTypeTone } from './kardexView'
+import { fromToText, lotSerialText, movementAt, movementOrigin, movementQtyView, recordedApart, sideText, splitDateTime, txnTypeTone } from './kardexView'
+import { localDayOf } from '../../kernel/api/tenantZone'
 
 export type KardexColumnId =
   | 'date'
@@ -31,6 +34,8 @@ export type KardexColumnId =
   | 'origin'
   | 'ref'
   | 'user'
+  /** Lote 269: momento real del registro cuando difiere del día de la fecha efectiva. */
+  | 'recorded'
 
 export const KARDEX_COLUMNS: readonly KardexColumnId[] = [
   'date',
@@ -46,6 +51,7 @@ export const KARDEX_COLUMNS: readonly KardexColumnId[] = [
   'reason',
   'ref',
   'user',
+  'recorded',
 ]
 
 const C = 'warehouse.kardexView.columns'
@@ -59,18 +65,18 @@ export function useKardexColumns(ids: readonly KardexColumnId[] = KARDEX_COLUMNS
       date: {
         id: 'date',
         header: t(`${C}.date`),
-        cell: (r) => <span className="mono">{splitDateTime(r.createdAtUtc, lang).date}</span>,
-        // Excel/CSV: la fecha y hora reales en una sola celda de FECHA (la columna Hora no se exporta)
-        exportValue: (r) => r.createdAtUtc,
-        sortValue: (r) => r.createdAtUtc,
+        cell: (r) => <span className="mono">{splitDateTime(movementAt(r), lang).date}</span>,
+        // Excel/CSV: la fecha y hora efectivas en una sola celda de FECHA (la columna Hora no se exporta)
+        exportValue: (r) => movementAt(r) ?? null,
+        sortValue: (r) => movementAt(r),
         card: 'title',
       },
       time: {
         id: 'time',
         header: t(`${C}.time`),
-        cell: (r) => <span className="mono">{splitDateTime(r.createdAtUtc, lang).time}</span>,
+        cell: (r) => <span className="mono">{splitDateTime(movementAt(r), lang).time}</span>,
         exportable: false,
-        sortValue: (r) => r.createdAtUtc,
+        sortValue: (r) => movementAt(r),
       },
       type: {
         id: 'type',
@@ -163,6 +169,22 @@ export function useKardexColumns(ids: readonly KardexColumnId[] = KARDEX_COLUMNS
         cell: (r) => <span className="kx-ref">{r.userName ?? ''}</span>,
         exportValue: (r) => r.userName ?? '',
         sortValue: (r) => r.userName,
+      },
+      recorded: {
+        id: 'recorded',
+        header: t('docDate.kardex.recorded'),
+        cell: (r) => {
+          if (!recordedApart(r, localDayOf)) return ''
+          const d = splitDateTime(r.createdAtUtc, lang)
+          return (
+            <span className="mono kx-recorded" title={t('docDate.kardex.recordedTitle', { date: `${d.date} ${d.time}` })}>
+              {d.date} {d.time}
+            </span>
+          )
+        },
+        exportValue: (r) => (recordedApart(r, localDayOf) ? (r.createdAtUtc ?? null) : null),
+        sortValue: (r) => (recordedApart(r, localDayOf) ? r.createdAtUtc : ''),
+        card: 'hidden',
       },
     }
     return key.split(',').map((id) => all[id as KardexColumnId])

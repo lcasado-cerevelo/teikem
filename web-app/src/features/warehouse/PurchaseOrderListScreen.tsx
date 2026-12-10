@@ -46,6 +46,8 @@ import { preloadCost, priceDiffers, ProductPriceNote } from './ProductPriceNote'
 import { ProductPickerInput, ProductSearchSelect, WarehousePickerInput, type ProductFilterItem } from './pickers'
 import { IconCart } from '../../kernel/ui/screenIcons'
 import { formatDate as formatCompanyDate } from '../../kernel/format'
+import { tenantToday } from '../../kernel/api/tenantZone'
+import { expectedBeforeOrder, orderDateIsFuture } from './receiptDate'
 
 const PAGE_SIZE = 25
 const STATUS_DOMAIN = 'PurchaseOrderStatus'
@@ -108,6 +110,11 @@ function CreatePurchaseOrderModal({ open, onClose }: { open: boolean; onClose: (
       z.object({
         supplierId: z.string().min(1, t('warehouse.purchaseOrders.errors.supplierRequired')),
         warehousePublicId: z.string().nullable().refine((v) => Boolean(v), t('warehouse.purchaseOrders.errors.warehouseRequired')),
+        // Lote 269: fecha de la orden (hoy por omisión, sin futuras) y la esperada no antes de ella
+        orderDate: z
+          .string()
+          .min(1, t('docDate.purchaseOrder.errors.required'))
+          .refine((v) => !orderDateIsFuture(v, tenantToday()), t('docDate.purchaseOrder.errors.future')),
         expectedDate: z.string(),
         notes: z.string(),
         lines: z
@@ -125,6 +132,8 @@ function CreatePurchaseOrderModal({ open, onClose }: { open: boolean; onClose: (
               seen.add(l.productPublicId)
             })
           }),
+      }).superRefine((v, ctx) => {
+        if (expectedBeforeOrder(v.expectedDate, v.orderDate)) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['expectedDate'], message: t('docDate.purchaseOrder.errors.expectedBefore') })
       }),
     [t, lineSchema],
   )
@@ -132,7 +141,7 @@ function CreatePurchaseOrderModal({ open, onClose }: { open: boolean; onClose: (
   const emptyLine: LineFormValues = { productPublicId: '', qtyOrdered: null, unitCost: null, storedCost: null, updatePrice: false }
   const form = useForm({
     resolver: zodResolver(schema),
-    defaultValues: { supplierId: '', warehousePublicId: null as string | null, expectedDate: '', notes: '', lines: [emptyLine] },
+    defaultValues: { supplierId: '', warehousePublicId: null as string | null, orderDate: tenantToday(), expectedDate: '', notes: '', lines: [emptyLine] },
   })
   const { fields, append, remove } = useFieldArray({ control: form.control, name: 'lines' })
   const watched = useWatch({ control: form.control, name: 'lines' })
@@ -141,7 +150,7 @@ function CreatePurchaseOrderModal({ open, onClose }: { open: boolean; onClose: (
   const linesError = linesErrors?.message ?? linesErrors?.root?.message
 
   const close = () => {
-    form.reset({ supplierId: '', warehousePublicId: null, expectedDate: '', notes: '', lines: [emptyLine] })
+    form.reset({ supplierId: '', warehousePublicId: null, orderDate: tenantToday(), expectedDate: '', notes: '', lines: [emptyLine] })
     onClose()
   }
 
@@ -170,6 +179,7 @@ function CreatePurchaseOrderModal({ open, onClose }: { open: boolean; onClose: (
           const created = await create.mutateAsync({
             supplierId: Number(v.supplierId),
             warehousePublicId: v.warehousePublicId || null,
+            orderDate: v.orderDate || null,
             expectedDate: v.expectedDate || null,
             notes: v.notes || null,
             lines: v.lines.map((l) => ({ productPublicId: l.productPublicId, qtyOrdered: l.qtyOrdered, unitCost: l.unitCost, updateProductPrice: l.updatePrice && priceDiffers(l.unitCost, l.storedCost) ? true : null })),
@@ -188,6 +198,9 @@ function CreatePurchaseOrderModal({ open, onClose }: { open: boolean; onClose: (
           </Field>
         </div>
         <div className="r2">
+          <Field name="orderDate" label={t('docDate.purchaseOrder.orderDate')} required help={t('docDate.purchaseOrder.orderDateHelp')}>
+            <DateInput max={tenantToday()} />
+          </Field>
           <Field name="expectedDate" label={t('warehouse.purchaseOrders.fields.expectedDate')}>
             <DateInput />
           </Field>

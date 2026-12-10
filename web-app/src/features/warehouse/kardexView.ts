@@ -344,6 +344,20 @@ export function splitDateTime(iso: string | null | undefined, lang: string): { d
   return { date: formatDate(d), time: formatTime(d, lang) }
 }
 
+/**
+ * Lote 269 — la FECHA de un movimiento es la efectiva (`effectiveAtUtc`: un recibo con fecha anterior queda a las 23:59:59 de ese día) y, sin ella,
+ * la de registro (`createdAtUtc`). El Kárdex filtra y ordena en el servidor por esta misma fecha.
+ */
+export function movementAt(r: Pick<KardexRowDto, 'effectiveAtUtc' | 'createdAtUtc'>): string | null | undefined {
+  return r.effectiveAtUtc ?? r.createdAtUtc
+}
+
+/** ¿El movimiento se registró en otro día que el de su fecha efectiva? (columna «Registrado» y «Registrado el» del detalle). `localDay` = día local de un instante. */
+export function recordedApart(r: Pick<KardexRowDto, 'effectiveAtUtc' | 'createdAtUtc'>, localDay: (v: unknown) => string | null): boolean {
+  if (!r.effectiveAtUtc || !r.createdAtUtc) return false
+  return localDay(r.effectiveAtUtc) !== localDay(r.createdAtUtc)
+}
+
 /** "Lote · Serie" de un movimiento ('' si no tiene). */
 export function lotSerialText(r: Pick<KardexRowDto, 'lotNumber' | 'serialNumber'>): string {
   return [r.lotNumber, r.serialNumber].filter(Boolean).join(' · ')

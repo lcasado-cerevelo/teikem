@@ -53631,6 +53631,8 @@ export interface components {
             defaultWarehouseReceivingMode?: string | null;
             receiptRequirement?: string | null;
             salesDispatchMode?: string | null;
+            /** Format: int32 */
+            receiptBackdateDays?: number;
         };
         DeviceHeartbeatDto: {
             isActive?: boolean;
@@ -53642,6 +53644,8 @@ export interface components {
             defaultWarehouseReceivingMode?: string | null;
             receiptRequirement?: string | null;
             salesDispatchMode?: string | null;
+            /** Format: int32 */
+            receiptBackdateDays?: number;
         };
         DeviceLoginRequest: {
             /** Format: uuid */
@@ -55811,6 +55815,8 @@ export interface components {
             userName?: string | null;
             ownerName?: string | null;
             categoryName?: string | null;
+            /** Format: date-time */
+            effectiveAtUtc?: string | null;
         };
         KardexSummaryDto: {
             /** Format: int32 */
@@ -59933,6 +59939,9 @@ export interface components {
             supplierId?: number | null;
             /** Format: uuid */
             warehousePublicId?: string | null;
+            /** Format: date */
+            orderDate?: string | null;
+            clearExpectedDate?: boolean | null;
         } & {
             [key: string]: unknown;
         };
@@ -60412,6 +60421,8 @@ export interface components {
         ReceiptConfirmRequest: {
             comment?: string | null;
             rowVersion?: string | null;
+            /** Format: date */
+            receivedDate?: string | null;
         };
         ReceiptCreateRequest: {
             /** Format: uuid */
@@ -60432,6 +60443,10 @@ export interface components {
             receivingMode?: string | null;
             /** Format: uuid */
             groupKey?: string | null;
+            /** Format: date */
+            receivedDate?: string | null;
+            /** Format: date-time */
+            capturedAtUtc?: string | null;
         };
         ReceiptDetailDto: {
             header?: components["schemas"]["ReceiptListItemDto"];
@@ -60443,6 +60458,8 @@ export interface components {
         };
         ReceiptGroupConfirmRequest: {
             comment?: string | null;
+            /** Format: date */
+            receivedDate?: string | null;
         };
         ReceiptGroupCreateRequest: {
             documents?: components["schemas"]["ReceiptGroupDocumentRequest"][] | null;
@@ -60529,6 +60546,9 @@ export interface components {
             reference?: string | null;
             rowVersion?: string | null;
             receivingMode?: string | null;
+            /** Format: date */
+            receivedDate?: string | null;
+            clearReceivedDate?: boolean | null;
         };
         ReceiptLineDto: {
             /** Format: int32 */
@@ -60697,6 +60717,11 @@ export interface components {
             receivingModeCode?: string | null;
             receivingMode?: string | null;
             groupNumber?: string | null;
+            /** Format: date */
+            receivedDate?: string | null;
+            /** Format: date-time */
+            confirmedAtUtc?: string | null;
+            isBackdated?: boolean;
         };
         ReceiptPageDto: {
             /** Format: int32 */
@@ -60720,6 +60745,10 @@ export interface components {
             clientKey?: string | null;
             /** Format: uuid */
             groupKey?: string | null;
+            /** Format: date */
+            receivedDate?: string | null;
+            /** Format: date-time */
+            capturedAtUtc?: string | null;
         };
         ReceiptTargetSuggestionDto: {
             /** Format: int32 */
@@ -64171,6 +64200,7 @@ export interface components {
             biometricAllowed?: boolean;
             sessionAllowed?: boolean;
             trustedNetworkEnabled?: boolean;
+            companyRequiresMfa?: boolean;
         };
         SalesTaxNoticeDto: {
             level?: string | null;
@@ -66222,6 +66252,8 @@ export interface components {
             salesDispatchMode?: string | null;
             /** Format: int32 */
             salesOfflineMaxAgeHours?: number;
+            /** Format: int32 */
+            receiptBackdateDays?: number;
         };
         TenantSettingsUpdateRequest: {
             name?: string | null;
@@ -66305,6 +66337,8 @@ export interface components {
             salesDispatchMode?: string | null;
             /** Format: int32 */
             salesOfflineMaxAgeHours?: number | null;
+            /** Format: int32 */
+            receiptBackdateDays?: number | null;
         };
         TenantSummaryDto: {
             /** Format: int32 */
@@ -67273,6 +67307,10 @@ export interface components {
             /** Format: date-time */
             completedAtUtc?: string | null;
             moves?: components["schemas"]["WarehouseTaskMoveDto"][] | null;
+            /** Format: int32 */
+            suggestedBinId?: number | null;
+            suggestedBinCode?: string | null;
+            suggestedBy?: string | null;
         };
         WarehouseTaskMoveDto: {
             /** Format: int64 */

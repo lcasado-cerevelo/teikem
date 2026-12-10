@@ -376,14 +376,15 @@ describe('OrderModal — Lote 260: la forma de pago no puede ser más flexible q
     REQUESTED_ORDER = BASE
   })
 
-  it('sin el permiso, el borrador solo ofrece las formas iguales o más estrictas que la del cliente (crédito 15/20/30)', async () => {
+  it('Lote 271 — sin el permiso, la forma de pago del borrador queda bloqueada a la del cliente (solo lectura, con la ayuda)', async () => {
     mock.catalog = { brands: [], ...net30Catalog(false, CLIENT) }
     wrap(DRAFT)
     const dialog = await screen.findByRole('dialog', { name: /Orden OV-00001/ })
-    const term = await within(dialog).findByLabelText('Término del crédito')
-    await waitFor(() => expect(within(term).getAllByRole('option').map((o) => (o as HTMLOptionElement).value)).toEqual(['', 'NET15', 'NET20', 'NET30']))
-    expect(within(within(dialog).getByLabelText('Forma de pago')).queryByRole('option', { name: /Consignación/ })).not.toBeInTheDocument()
-    expect(within(dialog).getByText(/Solo aparecen las formas de pago iguales o más estrictas que la del cliente \(Neto 30\)/)).toBeInTheDocument()
+    const field = await within(dialog).findByRole('textbox', { name: 'Forma de pago' })
+    expect(field).toHaveAttribute('readonly')
+    expect(field).toHaveValue('Crédito · Neto 30')
+    expect(within(dialog).queryByLabelText('Término del crédito')).not.toBeInTheDocument()
+    expect(within(dialog).getByText(/La forma de pago es la del cliente \(Neto 30\)\. Solo quien tiene el permiso «Cambiar términos de pago» puede cambiarlo/)).toBeInTheDocument()
   })
 
   it('con el permiso, una forma más flexible exige el motivo antes de guardar y lo manda en paymentChangeNote', async () => {
@@ -392,12 +393,12 @@ describe('OrderModal — Lote 260: la forma de pago no puede ser más flexible q
     wrap(DRAFT)
     const dialog = await screen.findByRole('dialog', { name: /Orden OV-00001/ })
     const term = await within(dialog).findByLabelText('Término del crédito')
-    await waitFor(() => expect(within(term).getByRole('option', { name: 'Neto 60 · más flexible que la del cliente' })).toBeInTheDocument())
+    await waitFor(() => expect(within(term).getByRole('option', { name: 'Neto 60 · distinta de la del cliente' })).toBeInTheDocument())
     await user.selectOptions(term, 'NET60')
     await user.click(within(dialog).getByRole('button', { name: 'Guardar borrador' }))
-    expect(await within(dialog).findByText('Indique el motivo de la forma de pago más flexible que la del cliente.')).toBeInTheDocument()
+    expect(await within(dialog).findByText('Indique el motivo de la forma de pago distinta de la del cliente.')).toBeInTheDocument()
     expect(sent('PATCH', `/api/v1/sales-orders/${DRAFT}`)).toHaveLength(0)
-    await user.type(within(dialog).getByLabelText('Motivo de la forma de pago más flexible (obligatorio)'), 'Cliente de 10 años')
+    await user.type(within(dialog).getByLabelText('Motivo de la forma de pago distinta (obligatorio)'), 'Cliente de 10 años')
     await user.click(within(dialog).getByRole('button', { name: 'Guardar borrador' }))
     await waitFor(() => expect(sent('PATCH', `/api/v1/sales-orders/${DRAFT}`)).toHaveLength(1))
     expect(sent('PATCH', `/api/v1/sales-orders/${DRAFT}`)[0].body).toMatchObject({ paymentMethod: 'CREDIT', paymentTerm: 'NET60', paymentChangeNote: 'Cliente de 10 años' })
@@ -414,8 +415,8 @@ describe('OrderModal — Lote 260: la forma de pago no puede ser más flexible q
     }
     wrap(REQ)
     const dialog = await screen.findByRole('dialog', { name: /Orden OV-00002/ })
-    const chip = within(dialog).getByText('Pago más flexible')
-    expect(chip).toHaveAttribute('title', 'La forma de pago es más flexible que la del cliente. Motivo: Cliente de 10 años')
+    const chip = within(dialog).getByText('Pago distinto')
+    expect(chip).toHaveAttribute('title', 'La forma de pago es distinta de la del cliente. Motivo: Cliente de 10 años')
     expect(within(dialog).getByText('Cambió la forma de pago')).toBeInTheDocument()
     expect(within(dialog).getByText('Motivo de la forma de pago')).toBeInTheDocument()
     expect(within(dialog).getByText('Cliente de 10 años')).toBeInTheDocument()

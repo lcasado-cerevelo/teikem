@@ -104,7 +104,7 @@ public sealed record SalesCatalogDto(Guid? ClientPublicId, DateOnly Date, IReadO
     /// </summary>
     public IReadOnlyList<SalesPaymentOptionDto>? AllowedPaymentOptions { get; init; }
 
-    /// <summary>Lote 260 (solo con clientPublicId): TODAS las formas de pago, mismo orden; IsLooser = es más flexible que la del cliente (exige el permiso y un motivo).</summary>
+    /// <summary>Lote 260 (solo con clientPublicId): TODAS las formas de pago, mismo orden; IsLooser = Lote 271: es DISTINTA de la del cliente (exige el permiso «Cambiar términos de pago» y un motivo; antes: más flexible).</summary>
     public IReadOnlyList<SalesPaymentOptionDto>? PaymentOptions { get; init; }
 
     /// <summary>Lote 260: quien pregunta tiene sales.payment.loosen (puede escoger cualquiera de PaymentOptions; las IsLooser piden el motivo).</summary>
@@ -113,6 +113,6 @@ public sealed record SalesCatalogDto(Guid? ClientPublicId, DateOnly Date, IReadO
 
 /// <summary>
 /// Lote 260 — una forma de pago que se puede escoger en el pedido: la forma (COD_CHECK, COD_CASH, COD_ACH, CREDIT, CONSIGNMENT) y, solo con CREDIT, el término (NET15…,
-/// PK_BY_REP), con sus etiquetas en el idioma de la persona. IsPrefill = la que se prellena con el perfil del cliente; IsLooser = más flexible que la del cliente.
+/// PK_BY_REP), con sus etiquetas en el idioma de la persona. IsPrefill = la que se prellena con el perfil del cliente; IsLooser = distinta de la del cliente (Lote 271; antes: más flexible).
 /// </summary>
 public sealed record SalesPaymentOptionDto(string Method, string? MethodLabel, string? Term, string? TermLabel, bool IsPrefill, bool IsLooser);

@@ -108,6 +108,7 @@ Si el producto aparece en **varias** líneas del documento, la hermana se une a 
 - Al escanear un producto por lote, la app pide el **lote y su vencimiento** (los dos obligatorios: sin ellos «Agregar»/«Siguiente» se queda apagado y dice qué falta); si la línea del aviso ya trae lote y vencimiento, los propone (el de la primera línea de ese producto con algo pendiente). Vencido o a 30 días o menos: solo un aviso en naranja.
 - El mismo producto del documento se puede dejar en **dos posiciones** o en **dos lotes**: ya no sale «No se puede enviar así»; el servidor crea las hermanas al recibir. El reparto por posición del recibo directo también vale contra el documento; dos lotes se capturan por separado (escaneando el producto otra vez). Detalle en el [capítulo 09](09-app-almacen.md).
 - La app de almacén vieja **se actualiza junto con el servidor** (ver `docs/lote262-decisiones.md`): una app que mande un lote sin vencimiento recibiría el 400 en la cola.
+- Lote 269: el recibo repartido lleva **una sola fecha de recepción** (la del encabezado): las partes y las hermanas no tienen fecha propia, y con tandas la fecha queda fija desde la primera. Ver el capítulo [76](76-fecha-del-documento.md).
 
 ## 5. Estatus y transiciones
 

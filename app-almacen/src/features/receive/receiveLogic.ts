@@ -2,6 +2,7 @@
 // datos ni API: solo construye y valida lo que se ve en pantalla, para poder probarlo sin montar nada.
 // Lote 16 (recibo directo a posición): en un almacén "Directo a posición" cada línea lleva la posición destino escaneada
 // (targetBinCode) y el recibo manda su modo; un recibo sin modo (abierto con una app anterior) entra "con acomodo" (D9-A).
+import type { ReceiptDateStamp } from './receiptDate'
 import { parseDateInput } from '../../kernel/format/format'
 import type { FormatSettings } from '../../kernel/format/settings'
 import { getFormatSettings } from '../../kernel/format/store'
@@ -349,9 +350,10 @@ export function partBlock(doc: ReceiptDoc | null, lines: DraftLine[], receivingM
 }
 
 /** Cuerpo de POST /api/v1/receipts/part; `clientKey` hace el reintento idempotente (no suma dos veces). */
-export function buildReceiptPartBody(warehousePublicId: string, doc: ReceiptDoc, lines: DraftLine[], clientKey: string, groupKey: string | null = null) {
+export function buildReceiptPartBody(warehousePublicId: string, doc: ReceiptDoc, lines: DraftLine[], clientKey: string, groupKey: string | null = null, stamp: ReceiptDateStamp | null = null) {
   return {
     ...(groupKey ? { groupKey } : {}),   // Lote 184: la llave del camión (recibir juntos)
+    ...(stamp ? { receivedDate: stamp.receivedDate, capturedAtUtc: stamp.capturedAtUtc } : {}),   // Lote 269: fecha de recepción y momento de la captura
     warehousePublicId,
     purchaseOrderPublicId: doc.asnId == null ? (doc.purchaseOrderPublicId ?? null) : null,
     asnId: doc.asnId ?? null,
@@ -402,9 +404,11 @@ export function buildReceiptBody(
   lines: DraftLine[],
   receivingMode: ReceivingMode | null = null,
   groupKey: string | null = null,
+  stamp: ReceiptDateStamp | null = null,
 ) {
   return {
     ...(groupKey ? { groupKey } : {}),   // Lote 184: la llave del camión (recibir juntos)
+    ...(stamp ? { receivedDate: stamp.receivedDate, capturedAtUtc: stamp.capturedAtUtc } : {}),   // Lote 269: fecha de recepción y momento de la captura
     warehousePublicId,
     purchaseOrderPublicId: doc?.purchaseOrderPublicId ?? null,
     asnId: doc?.asnId ?? null,

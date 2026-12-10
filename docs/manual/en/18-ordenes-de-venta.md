@@ -495,6 +495,28 @@ Whoever saves or sends an order **without** the `sales.payment.loosen` permissio
 
 ![At 360 px: the required reason below the term, without horizontal scrolling](frontend/img/l260-web-movil-supervisor-motivo.png)
 
+### 19.2 Without the permission, the payment method is locked to the client's (Batch 271)
+
+**What changed (Luis's request).** The `sales.payment.loosen` permission is now called **"Change payment terms"** (the code does not change; still only **Sales supervisor** and **Company admin** have it). **Without it**, the order's payment method and term are **locked to the client's profile** on every path: guided order and order window on the web, "Modify order", the seller's app online and offline, and the server. **A stricter method can no longer be chosen** (before the batch it could). **With the permission** any method can be chosen, and every method **different** from the client's asks for the reason (up to 300 characters).
+
+| Client's term | Without the permission | With the permission |
+|---|---|---|
+| Check, cash or ACH | Only that method (read-only field) | Any; different = reason |
+| Credit at N days, "paid by the rep" or consignment | Only that term (read-only field) | Any; different = reason |
+| `COD` or no term (cash on delivery) | Cash on delivery by check, cash or ACH (you choose how they pay) | Any; credit or consignment = reason |
+
+- As before, it is **not retroactive**: an order that already had another method and is not touched is edited and requested as usual.
+- On screen, without the permission the "Payment method" field is **read-only** with the client's method and the help "The payment method is the client's (…). Only someone with the permission «Change payment terms» can change it (sales supervisor or administrator).". In the app, "This is the client's payment method. Only someone with the «Change payment terms» permission can change it.".
+![Seller without the permission, 30-day client: the payment method locked to the client's](frontend/img/l271-web-forma-pago-bloqueada.png)
+
+- The order badge now says **"Different payment"** and the log "Payment method different from the client's authorized by {user}: {reason}".
+- An offline order taken with a download from before the batch, with another method, arrives with the `payment_not_allowed` reason ("Change payment method"): set the client's or have a supervisor authorize it.
+
+| Situation | Exact message | HTTP |
+|---|---|---|
+| Method different from the client's, without the permission | `Falta el permiso 'sales.payment.loosen'.` and in `errors.paymentMethod`: `La forma de pago Contra entrega: efectivo es distinta de la del cliente (30 días): solo quien tiene el permiso «Cambiar términos de pago» (sales.payment.loosen) puede cambiarla, con un motivo.` (in English: "The payment method … differs from the client's (…): only someone with the "Change payment terms" permission (sales.payment.loosen) can change it, with a reason.") | 403 |
+| With the permission, different and without a reason | `Indique el motivo de la forma de pago distinta de la del cliente.` ("Enter the reason for the payment method that differs from the client's.") | 400 (`paymentChangeNote`) |
+
 ## 20. Shipping charge (Batch 222)
 
 <!-- kemi:staff -->
@@ -722,6 +744,7 @@ Luis's decision (2026-11-10). It applies to the **New order** window, the **guid
 | `biometricAllowed` | The server accepts the fingerprint (`BIOMETRIC`) now (there is a recent verification) |
 | `sessionAllowed` | It can be submitted with `SESSION` now |
 | `trustedNetworkEnabled` | The preferred network is on in the server |
+| `companyRequiresMfa` | (Batch 271) The company or the person's membership requires MFA; with `false` the code is never asked |
 
 **How it is recorded.** The order keeps how it was confirmed in `terms.submittedWithAuth`: `PASSWORD`, `BIOMETRIC` or **`SESSION`** (in the order's email: “Sent with the session's recent verification”). The security log (Security and audit → Activity, type REAUTH) records each submission with `stage = sales_submit`, the method, the mode, the order and the session; when the preferred network skipped the code, also `mfaSkipped = "trusted_network"` with the name and the range of the entry (the IP of the connection goes in its usual column).
 
@@ -751,6 +774,25 @@ Luis's decision (2026-11-10). It applies to the **New order** window, the **guid
 - “It asks me for the password and the MFA on every order”: the company is in `ALWAYS` (the usual). The administrator can choose `WINDOW` or `TRUSTED_NETWORK` in the security policy.
 - “I am at the office and it keeps asking me for the code”: check that the mode is `TRUSTED_NETWORK`, that the feature is on in the server (the preferred IPs panel says so), that your IP is in the list (the panel shows “Your current IP”) and that the person does not have “always MFA”.
 - `WINDOW` on a shared computer: while the window lasts, anyone in front of that open session can submit orders in that person's name. Sign out when leaving the computer.
+
+### 30.1 With MFA off in the company: only the password (Batch 271)
+
+**What changed (Luis's request).** The submission's MFA code is asked **only if the company requires MFA** (System → Security and audit → Sessions and MFA, "Require MFA for everyone") **or if the person's membership has "always MFA"** (Users). With both off, "Submit order" with the password asks **only for the password**, even if the person has MFA enrolled, and the server **checks no code**. With MFA required, everything stays as in section 30. The server (`GET /sales-orders/submit-auth` and the `PASSWORD` submission), the web and the staff app decide the same way.
+
+| Company requires MFA | Membership "always MFA" | Person with MFA enrolled | What the password submission asks |
+|---|---|---|---|
+| Yes | — | Yes | Password and code (as always) |
+| No | Yes | Yes | Password and code |
+| No | No | Yes | **Only the password** (does not renew the session verification) |
+| No | No | No | Only the password (as always; renews the session verification) |
+
+- A wrong password still counts toward the account lockout (`Contraseña incorrecta.`, 400 on `password`).
+- The password-only submission does **not** leave the session verified (there was no code): biometrics, `SESSION` in `WINDOW` mode and sensitive actions still ask for a full verification. In `WINDOW`, a person with MFA enrolled in a company without MFA types the password on every order.
+- The security log records it with `mfaSkipped = "company_policy"`.
+
+![A seller with MFA enrolled in a company that does not require MFA: the window asks only for the password](frontend/img/l271-web-enviar-solo-contrasena.png)
+
+- **The browser and the phone do not save this password**: the confirmation field is not autofilled and does not offer to be saved (on the web `autoComplete="new-password"` and a neutral name; in the app, without the system autofill).
 
 ## 31. Orders taken offline in the seller's app (Batches 266 to 268)
 

@@ -62,11 +62,12 @@ function api(method, url, body) {
   const u = new URL(url)
   const p = u.pathname
   const json = (b, status = 200) => ({ status, body: JSON.stringify(b) })
-  if (p === '/api/v1/devices/enroll') return json({ devicePublicId: '55555555-5555-4555-8555-555555555555', deviceSecret: 'secreto', tenantName: 'Advance Depot', defaultWarehousePublicId: WH, theme: null, defaultWarehouseReceivingMode: 'PUTAWAY', receiptRequirement: 'FREE', salesDispatchMode: SALES_MODE })
+  if (p === '/api/v1/devices/enroll') return json({ devicePublicId: '55555555-5555-4555-8555-555555555555', deviceSecret: 'secreto', tenantName: 'Advance Depot', defaultWarehousePublicId: WH, theme: null, defaultWarehouseReceivingMode: 'PUTAWAY', receiptRequirement: 'FREE', salesDispatchMode: SALES_MODE, receiptBackdateDays: 3 })
   if (p === '/api/v1/auth/device/users') return json([{ userId: 1, fullName: T('Operador Uno', 'Operator One'), initials: 'OU' }, { userId: 2, fullName: T('Supervisor Almacén', 'Warehouse Supervisor'), initials: 'SA' }])
   if (p === '/api/v1/me/language' && method === 'PUT') return json({ lang: JSON.parse(body).lang })
   if (p === '/api/v1/auth/device/login') return json({ preferredLang: EN ? 'es' : 'en', accessToken: 'a.b.c', accessExpiresAtUtc: '2099-01-01T00:00:00Z', refreshToken: 'r', refreshExpiresAtUtc: '2099-01-01T00:00:00Z', tenantId: 1 })
-  if (p === '/api/v1/devices/heartbeat') return json({ isActive: true, defaultWarehousePublicId: WH, theme: null, defaultWarehouseReceivingMode: 'PUTAWAY', receiptRequirement: 'FREE', salesDispatchMode: SALES_MODE })
+  // Lote 269: la compañía permite registrar recibos de hasta 3 días atrás (el registro y el latido traen receiptBackdateDays)
+  if (p === '/api/v1/devices/heartbeat') return json({ isActive: true, defaultWarehousePublicId: WH, theme: null, defaultWarehouseReceivingMode: 'PUTAWAY', receiptRequirement: 'FREE', salesDispatchMode: SALES_MODE, receiptBackdateDays: 3 })
   if (p === '/api/v1/me') return json({ userId: 1, fullName: T('Operador Uno', 'Operator One'), tenantId: 1, tenantName: 'Advance Depot', permissions: ['sales.view', 'warehouse.receive', 'warehouse.pick', 'warehouse.count', 'warehouse.count.capture', 'warehouse.damage', 'warehouse.transfer', 'warehouse.issue', 'inventory.view'], enabledModules: ['WMS_LOTSERIAL'] })
   if (p === '/api/v1/tenant/settings') return json({ name: 'Advance Depot', regionCode: 'PR', timeZoneId: 'America/Puerto_Rico', currencyCode: 'USD', currencySymbol: '$', currencySymbolPosition: 'BEFORE', currencyDecimals: 2, dateOrder: 'MDY', dateSeparator: '/' })
   if (p === '/api/v1/warehouses') return json([{ id: 1, publicId: WH, code: 'ALM-DEPOT', name: 'Advance Depot', statusCode: 'ACTIVE', isActive: true, receivingModeCode: 'PUTAWAY', defaultReceivingBinId: 1, defaultReceivingBinCode: 'R1' }])
@@ -121,6 +122,8 @@ async function main() {
   const pg = await ctx.newPage()
   const errors = []
   const langCalls = []
+  // Lote 269: cuerpos de los recibos que sube la cola (fecha de recepción y momento de la captura)
+  const receiptPosts = []
   pg.on('pageerror', (e) => errors.push(String(e).slice(0, 200)))
   await pg.route('http://api.test/**', async (route) => {
     const req = route.request()
@@ -128,6 +131,7 @@ async function main() {
     if (req.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: h })
     const r = api(req.method(), req.url(), req.postData())
     if (new URL(req.url()).pathname === '/api/v1/me/language') langCalls.push({ withSession: !!req.headers().authorization, body: req.postData() })
+    if (req.method() === 'POST' && new URL(req.url()).pathname === '/api/v1/receipts') receiptPosts.push(req.postData())
     return route.fulfill({ status: r.status, headers: h, body: r.body })
   })
   const shot = async (name) => { await pg.waitForTimeout(700); await pg.screenshot({ path: path.join(OUT, `${name}.png`) }); console.log('captura', name) }
@@ -291,12 +295,43 @@ async function main() {
   await open(T('Conteo', 'Count'), '13-conteo')
   await home()
   await open(T('Recibir', 'Receive'), '06-recibir')
+  // Lote 269: «Fecha de recepción» al empezar el recibo — hoy por omisión; la lista ofrece hoy y 3 días atrás; se elige ayer
+  const prDay = (msBack) => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Puerto_Rico' }).format(new Date(Date.now() - msBack))
+  const YESTERDAY = prDay(86400000)
+  const noHScroll269 = async () => pg.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)
+  await tryStep('fecha de recepción', async () => {
+    check('fecha: hoy por omisión', (await pg.getByTestId('receive-date-value').innerText()).startsWith(T('Hoy', 'Today')))
+    await pg.setViewportSize({ width: 360, height: 800 })
+    await pg.waitForTimeout(500)
+    check('fecha 360 px: sin desplazamiento horizontal (inicio del recibo)', await noHScroll269())
+    await shot('l269-pistola-fecha-hoy')
+    await pg.getByTestId('receive-date').click()
+    await pg.waitForTimeout(900)
+    const n = await pg.locator('[data-testid^="receive-date-20"]').count()
+    check('fecha: ofrece hoy y 3 días atrás (4 días)', n === 4, String(n))
+    check('fecha 360 px: sin desplazamiento horizontal (lista de días)', await noHScroll269())
+    await shot('l269-pistola-fecha-lista')
+    await pg.getByTestId(`receive-date-${YESTERDAY}`).click()
+    await pg.waitForTimeout(700)
+    check('fecha: ayer elegida', (await pg.getByTestId('receive-date-value').innerText()).startsWith(T('Ayer', 'Yesterday')))
+    await shot('l269-pistola-fecha-ayer')
+    await pg.setViewportSize({ width: 390, height: 844 })
+    await pg.waitForTimeout(300)
+  })
   await tryStep('abrir aviso', async () => {
     await pg.getByText(T('PRUEBA-N1', 'TEST-N1')).first().click()
     await pg.waitForTimeout(1500)
     const mode = pg.getByText(T('Con acomodo', 'With putaway'), { exact: true })
     if (await mode.count()) { await mode.first().click(); await pg.waitForTimeout(1200) }
     await shot('07-recibir-aviso')
+    // Lote 269: el recibo abierto dice con qué fecha se registra
+    check('recibo abierto con fecha de ayer', (await pg.getByTestId('receive-date-chosen').first().innerText()).includes(T('Ayer', 'Yesterday')))
+    await pg.setViewportSize({ width: 360, height: 800 })
+    await pg.waitForTimeout(500)
+    check('recibo abierto 360 px: sin desplazamiento horizontal', await noHScroll269())
+    await shot('l269-pistola-recibo-ayer')
+    await pg.setViewportSize({ width: 390, height: 844 })
+    await pg.waitForTimeout(300)
   })
   await tryStep('capturar linea', async () => {
     await pg.getByText('EXERCISE PEDDLE SILVER VEIN').first().click()
@@ -347,6 +382,13 @@ async function main() {
     await pg.waitForTimeout(1200)
     check('la línea muestra lote y vencimiento', (await pg.getByText(T('L-2030A · vence 03/31/2030', 'L-2030A · exp. 03/31/2030'), { exact: false }).count()) > 0)
     await shot('17-recibir-lineas-lote')
+  })
+  // Lote 269: al confirmar, el recibo sube con receivedDate = ayer y capturedAtUtc (el momento de la captura en el aparato)
+  await tryStep('confirmar con fecha', async () => {
+    await pg.getByText(T('Confirmar recibo', 'Confirm receipt'), { exact: true }).first().click()
+    await pg.waitForTimeout(3500)
+    const b = receiptPosts.map((x) => JSON.parse(x)).at(-1)
+    check('el recibo sube con receivedDate = ayer y capturedAtUtc', Boolean(b) && b.receivedDate === YESTERDAY && typeof b.capturedAtUtc === 'string', JSON.stringify(b ? { receivedDate: b.receivedDate, capturedAtUtc: b.capturedAtUtc } : null))
   })
   console.log(checks.every(Boolean) ? 'COMPROBACIONES: todas bien' : 'COMPROBACIONES: HAY FALLOS')
   console.log('errores de página:', errors.length ? errors.slice(0, 3).join(' | ') : 'ninguno')

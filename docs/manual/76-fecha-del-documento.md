@@ -2,7 +2,7 @@
 
 <!-- kemi:staff -->
 
-Lote 269 (2026-12-10). Pedido de Luis: «me senté hoy a registrar los recibos de ayer». El **recibo** y la **orden de compra** llevan una **fecha del documento** que se puede elegir, distinta del momento en que se captura. Este capítulo cubre el **servidor** (base, API y reglas); las pantallas de la web y de la pistola llegan en su propio lote (diseño en `docs/lote269-diseno.md`).
+Lote 269 (2026-12-10). Pedido de Luis: «me senté hoy a registrar los recibos de ayer». El **recibo** y la **orden de compra** llevan una **fecha del documento** que se puede elegir, distinta del momento en que se captura. Las secciones 1 a 9 cubren el **servidor** (base, API y reglas; diseño en `docs/lote269-diseno.md`); la sección 10 cuenta las **pantallas** de la web y de la pistola.
 
 1. La **fecha del documento** de un recibo es el día en que la mercancía llegó. Con ella se fecha todo lo que sale del recibo: el movimiento del Kárdex, la capa de costo, la contabilización de compras y los análisis.
 2. El **momento real** en que alguien confirmó el recibo se sigue guardando aparte («Registrado el»), junto con quién lo hizo.
@@ -120,3 +120,60 @@ Lo que devuelve la ficha y la lista del recibo:
 - **«Le doy la fecha de hoy y no cambia nada»**: correcto, hoy se comporta igual que antes del lote.
 - **«¿Por qué la valuación de hoy no coincide con la de ayer?»**: entró una capa con fecha anterior; la valuación por capas se recalcula. Lo que ya salió conserva su costo.
 - **«No puedo cambiar la fecha de una orden de compra»**: fuera de borrador la edición está cerrada por omisión (422), o la orden ya está marcada «en QuickBooks» (409).
+
+## 10. En pantalla
+
+Lote 269 (pantallas). La web y la pistola piden la fecha **antes** de enviar y repiten las reglas 1 a 3 con el **mismo mensaje** del servidor; la regla 4 (contabilización de compras viva) y la 5 (tandas) solo las sabe el servidor, y su 422 sale tal cual. Textos en español e inglés; tema claro y oscuro en la web; 360 px sin desplazamiento horizontal.
+
+### 10.1 Recibo (web)
+
+| Dónde | Qué hay |
+|---|---|
+| Encabezado del recibo (Nuevo recibo y lápiz) | **Fecha de recepción**: hoy de la compañía por omisión, calendario sin días futuros y, sin el permiso, sin días antes del límite. La ayuda dice el límite («Puede elegir hasta N días atrás (desde el …).») o que se tiene el permiso |
+| Encabezado con tandas confirmadas | La fecha queda de solo lectura: «El recibo ya tiene tandas confirmadas: la fecha de recepción quedó fija con la primera tanda.» |
+| Datos del recibo (ficha) | Abierto: **Fecha de recepción** (o «Hoy (el día en que se confirme)»). Confirmado del mismo día: **Recibido el** con la hora. Confirmado con fecha anterior: **Fecha de recepción**, **Registrado el** y el distintivo **Con fecha anterior** junto al estatus |
+| Confirmar recibo y Confirmar tanda | El diálogo agrega «Se registrará con fecha de recepción …». Una fecha que ya estaba puesta no se vuelve a revisar al confirmar (como en el servidor): aunque hayan pasado días, el recibo se confirma con ella; solo la contabilización de compras viva (regla 4) lo frena |
+| Lista de recibos | «Recibido …» con la fecha del documento y el distintivo **Con fecha anterior**; Exportar agrega Recibido el, Fecha de recepción, Registrado el y Con fecha anterior |
+
+- Dejar la fecha en **hoy** no manda nada: el recibo se fecha el día en que se confirme (como antes). Volver a hoy un recibo que tenía otra fecha la quita (`clearReceivedDate`).
+- Fecha futura: «La fecha de recepción no puede ser posterior a hoy (AAAA-MM-DD).» bajo el campo. Antes del límite sin el permiso: el mensaje 422 de la sección 7, bajo el campo, y no se envía nada.
+
+![Encabezado del recibo con la Fecha de recepción en ayer](frontend/img/l269-web-recibo-encabezado.png)
+
+![Confirmar recibo: «Se registrará con fecha de recepción …»](frontend/img/l269-web-recibo-confirmar.png)
+
+![Ficha y lista: Fecha de recepción, Registrado el y Con fecha anterior](frontend/img/l269-web-recibo-ficha.png)
+
+![Quien recibe sin el permiso: el mensaje exacto del servidor bajo la fecha (360 px, tema oscuro)](frontend/img/l269-web-recibo-limite-movil.png)
+
+### 10.2 Orden de compra (web)
+
+| Dónde | Qué hay |
+|---|---|
+| Nueva orden de compra | **Fecha de la orden** (obligatoria), hoy por omisión, sin días futuros: «La fecha de la orden no puede ser posterior a hoy.» |
+| Ficha de la orden (pestaña Líneas) | **Fecha de la orden** editable con la misma capacidad que el resto; **Quitar fecha esperada** (al guardar manda `clearExpectedDate`; la ayuda dice «La fecha esperada se quitará al guardar.») |
+| Orden marcada «en QuickBooks» | Aviso «La orden está marcada «en QuickBooks»: para cambiar su fecha, quítele la marca primero.» y, si se intenta, el 409 de la sección 8 en el aviso del formulario |
+
+![Nueva orden de compra con la Fecha de la orden](frontend/img/l269-web-oc-alta.png)
+
+![Ficha de la orden: fecha cambiada y la esperada quitada](frontend/img/l269-web-oc-ficha.png)
+
+![Orden en QuickBooks: el 409 tal cual](frontend/img/l269-web-oc-quickbooks.png)
+
+### 10.3 Kárdex, vistas y Ajustes (web)
+
+- **Kárdex**: Fecha y Hora son las efectivas; la columna **Registrado** (y «Registrado el» en el detalle del movimiento) aparece cuando se registró otro día.
+- **Vistas e informes**: las fuentes «Recepciones» y «Movimientos de inventario» traen los campos nuevos con sus etiquetas («Recibido el», «Registrado el», «Fecha de recepción», «Con fecha anterior»). Las vistas de sistema siguen corriendo; «Kárdex de movimientos» y «Ajustes de inventario» muestran y ordenan por «Registrado el» (su columna de siempre).
+- **Ajustes → Operación → Recibos con fecha anterior** (`admin.tenant`): «Días hacia atrás para registrar recibos», de 0 a 365; fuera de rango, «Los días hacia atrás para registrar recibos deben estar entre 0 y 365.» bajo el campo (el 400 del servidor sale igual).
+
+![Kárdex con la fecha efectiva y la columna Registrado](frontend/img/l269-web-kardex.png)
+
+![Ajustes → Operación: Recibos con fecha anterior](frontend/img/l269-web-ajustes.png)
+
+### 10.4 Pistola (app de almacén)
+
+Al empezar **Recibir**, la fila **Fecha de recepción** (Hoy por omisión) abre la lista de días permitidos; el recibo en curso dice con qué fecha se registra, y cada recibo y parte sube con `receivedDate` y `capturedAtUtc`. Detalle en el capítulo [09](09-app-almacen.md).
+
+![Pistola: Fecha de recepción · Hoy](frontend/img/l269-pistola-fecha-hoy.png)
+
+![Pistola: lista de días](frontend/img/l269-pistola-fecha-lista.png)

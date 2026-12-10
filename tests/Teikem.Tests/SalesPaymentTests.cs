@@ -63,7 +63,7 @@ public sealed class SalesPaymentTests
         var d = await x.DraftAsync(c, p, 2m);
         Assert.Equal((SalesPaymentMethods.Credit, "NET30", false), (d.Terms!.PaymentMethod, d.Terms.PaymentTerm, d.Terms.PaymentChanged));
 
-        var changed = await x.Sales.UpdateAsync(d.PublicId, new SalesOrderRequest(PaymentMethod: SalesPaymentMethods.CodCheck), default);
+        var changed = await x.Sales.UpdateAsync(d.PublicId, new SalesOrderRequest(PaymentMethod: SalesPaymentMethods.CodCheck, PaymentChangeNote: "Pidió pagar con cheque"), default);   // Lote 271: distinta de la del cliente = permiso y motivo
         Assert.Equal((SalesPaymentMethods.CodCheck, (string?)null, true), (changed.Terms!.PaymentMethod, changed.Terms.PaymentTerm, changed.Terms.PaymentChanged));
 
         var back = await x.Sales.UpdateAsync(d.PublicId, new SalesOrderRequest(PaymentMethod: SalesPaymentMethods.Credit, PaymentTerm: "NET30"), default);
@@ -83,7 +83,7 @@ public sealed class SalesPaymentTests
         var d = await x.DraftAsync(c, p, 1m);
         Assert.Equal((SalesPaymentMethods.Consignment, true), (d.Terms!.PaymentMethod, d.Terms.IsConsignment));   // el cliente de consignación la trae marcada
 
-        var off = await x.Sales.UpdateAsync(d.PublicId, new SalesOrderRequest(PaymentMethod: SalesPaymentMethods.CodCash), default);
+        var off = await x.Sales.UpdateAsync(d.PublicId, new SalesOrderRequest(PaymentMethod: SalesPaymentMethods.CodCash, PaymentChangeNote: "Paga en efectivo esta vez"), default);   // Lote 271: con motivo
         Assert.False(off.Terms!.IsConsignment);   // cambiar de forma la quita
 
         var ex = await Assert.ThrowsAsync<ValidationException>(() => x.Sales.UpdateAsync(d.PublicId, new SalesOrderRequest(IsConsignment: true), default));

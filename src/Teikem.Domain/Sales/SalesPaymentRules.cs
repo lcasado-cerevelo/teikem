@@ -103,16 +103,16 @@ public static class SalesPaymentLoosenRules
 
     /// <summary>403: el mismo texto que PermissionService.EnsureAsync da para cualquier permiso que falta.</summary>
     public const string PermissionMissing = "Falta el permiso 'sales.payment.loosen'.";
-    /// <summary>400 en paymentChangeNote: con el permiso, pero sin motivo.</summary>
-    public const string NoteRequired = "Indique el motivo de la forma de pago más flexible que la del cliente.";
+    /// <summary>400 en paymentChangeNote: con el permiso, pero sin motivo. Lote 271: cualquier forma distinta de la del cliente pide el motivo.</summary>
+    public const string NoteRequired = "Indique el motivo de la forma de pago distinta de la del cliente.";
     /// <summary>400 en paymentChangeNote: el motivo pasa de 300 caracteres.</summary>
     public const string NoteTooLong = "El motivo de la forma de pago puede tener hasta 300 caracteres.";
     /// <summary>La explicación del 403 (en errors.paymentMethod): {0} = la forma escogida, {1} = la del cliente.</summary>
-    public const string ExplanationFormat = "La forma de pago {0} es más flexible que la del cliente ({1}): solo quien tiene el permiso 'sales.payment.loosen' puede escogerla, con un motivo.";
+    public const string ExplanationFormat = "La forma de pago {0} es distinta de la del cliente ({1}): solo quien tiene el permiso «Cambiar términos de pago» (sales.payment.loosen) puede cambiarla, con un motivo.";
     /// <summary>La explicación del 403 cuando el cliente no tiene término de pago (se trata como contra entrega): {0} = la forma escogida.</summary>
-    public const string ExplanationNoTermFormat = "La forma de pago {0} es más flexible que la del cliente (sin término de pago: se trata como contra entrega): solo quien tiene el permiso 'sales.payment.loosen' puede escogerla, con un motivo.";
+    public const string ExplanationNoTermFormat = "La forma de pago {0} es distinta de la del cliente (sin término de pago: contra entrega): solo quien tiene el permiso «Cambiar términos de pago» (sales.payment.loosen) puede cambiarla, con un motivo.";
     /// <summary>El comentario de la bitácora de la orden ($reason): {0} = quien la autorizó, {1} = el motivo.</summary>
-    public const string HistoryCommentFormat = "Forma de pago más flexible que la del cliente autorizada por {0}: {1}";
+    public const string HistoryCommentFormat = "Forma de pago distinta de la del cliente autorizada por {0}: {1}";
 
     /// <summary>Tipos de nivel: sin forma, contra entrega, crédito a n días, «cobra el representante», consignación.</summary>
     public const string KindNone = "NONE";
@@ -175,8 +175,22 @@ public static class SalesPaymentLoosenRules
         };
     }
 
-    /// <summary>¿Se puede escoger sin el permiso? (lo contrario de <see cref="IsLooser"/>).</summary>
-    public static bool IsAllowedWithoutPermission(string? clientTerm, string? method, string? term) => !IsLooser(clientTerm, method, term);
+    /// <summary>
+    /// Lote 271 (pedido de Luis) — ¿la forma escogida es DISTINTA de la del cliente? (true = exige sales.payment.loosen, «Cambiar términos de pago», y un motivo). Sin el
+    /// permiso la forma y el término quedan BLOQUEADOS a los del perfil del cliente: ya no se puede escoger una más estricta (antes sí). La del cliente es la prellenada
+    /// (SalesPaymentRules.Prefill): CHEQUE → COD_CHECK, CASH → COD_CASH, ACH → COD_ACH, NETn y PK_BY_REP → CREDIT con ese término, CONSIGNMENT → CONSIGNMENT. Un cliente
+    /// «contra entrega» sin decir cómo (COD), sin término o con uno desconocido acepta cualquiera de las tres formas de contra entrega (como hoy). Nada escogido = no cambia.
+    /// </summary>
+    public static bool DiffersFromClient(string? clientTerm, string? method, string? term)
+    {
+        if (Norm(method) is null) return false;
+        var (pm, pt) = SalesPaymentRules.Prefill(clientTerm);
+        if (pm is null) return !(SalesPaymentMethods.IsCod(Norm(method)) && Norm(term) is null);
+        return !Same(method, term, pm, pt);
+    }
+
+    /// <summary>¿Se puede escoger sin el permiso? Lote 271: solo la del cliente (lo contrario de <see cref="DiffersFromClient"/>).</summary>
+    public static bool IsAllowedWithoutPermission(string? clientTerm, string? method, string? term) => !DiffersFromClient(clientTerm, method, term);
 
     /// <summary>¿Dos formas son la misma? (forma y término, sin distinguir mayúsculas; vacío = null).</summary>
     public static bool Same(string? method1, string? term1, string? method2, string? term2)
@@ -214,9 +228,9 @@ public static class SalesPaymentLoosenRules
         return list.OrderBy(SortKey).ThenBy(c => c.Term, StringComparer.Ordinal).ToList();
     }
 
-    /// <summary>Las que se pueden escoger SIN el permiso para un cliente con ese término de pago (mismo orden).</summary>
+    /// <summary>Las que se pueden escoger SIN el permiso para un cliente con ese término de pago (mismo orden). Lote 271: solo la del cliente (o las tres de contra entrega).</summary>
     public static IReadOnlyList<SalesPaymentChoice> AllowedChoices(string? clientTerm, IEnumerable<string> creditTerms)
-        => AllChoices(creditTerms).Where(c => !IsLooser(clientTerm, c.Method, c.Term)).ToList();
+        => AllChoices(creditTerms).Where(c => !DiffersFromClient(clientTerm, c.Method, c.Term)).ToList();
 
     /// <summary>El motivo normalizado (recortado; vacío = null) y su error (más de 300 caracteres).</summary>
     public static (string? Note, string? Error) NormalizeNote(string? note)
@@ -235,9 +249,9 @@ public static class SalesPaymentLoosenRules
     public static Outcome Decide(bool loosened, bool hasPermission, string? note)
         => !loosened ? Outcome.Allowed : !hasPermission ? Outcome.Forbidden : string.IsNullOrWhiteSpace(note) ? Outcome.NoteRequired : Outcome.Allowed;
 
-    /// <summary>La decisión partiendo del perfil del cliente y la forma escogida (para la matriz de pruebas y las pantallas).</summary>
+    /// <summary>La decisión partiendo del perfil del cliente y la forma escogida (para la matriz de pruebas y las pantallas). Lote 271: cuenta cualquier forma distinta.</summary>
     public static Outcome Decide(string? clientTerm, string? method, string? term, bool hasPermission, string? note)
-        => Decide(IsLooser(clientTerm, method, term), hasPermission, note);
+        => Decide(DiffersFromClient(clientTerm, method, term), hasPermission, note);
 
     /// <summary>El comentario de la bitácora: «Forma de pago más flexible que la del cliente autorizada por {quién}: {motivo}».</summary>
     public static string HistoryComment(string? who, string note)

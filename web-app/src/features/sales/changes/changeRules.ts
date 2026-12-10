@@ -287,10 +287,10 @@ const PATTERNS: readonly Pattern[] = [
   { re: /^Adjunte la evidencia de la autorización/, key: 'salesChanges.blockers.attachmentRequired' },
   { re: /^La orden cambió mientras se modificaba/, key: 'salesChanges.blockers.changed' },
   { re: /^Ya hay una modificación pendiente/, key: 'salesChanges.blockers.pendingExists' },
-  // Lote 260: la forma de pago más flexible que la del cliente (la del cliente sin término va primero: su paréntesis lleva dos puntos)
-  { re: /^La forma de pago (.+) es más flexible que la del cliente \(sin término de pago/, key: 'salesChanges.blockers.paymentLooserNoTerm', params: ['method'] },
-  { re: /^La forma de pago (.+) es más flexible que la del cliente \((.+)\): solo quien/, key: 'salesChanges.blockers.paymentLooser', params: ['method', 'client'] },
-  { re: /^Indique el motivo de la forma de pago más flexible/, key: 'salesChanges.blockers.paymentNote' },
+  // Lote 260 (Lote 271: «distinta», ya no «más flexible»): la forma de pago distinta de la del cliente (la del cliente sin término va primero: su paréntesis lleva dos puntos)
+  { re: /^La forma de pago (.+) es distinta de la del cliente \(sin término de pago/, key: 'salesChanges.blockers.paymentLooserNoTerm', params: ['method'] },
+  { re: /^La forma de pago (.+) es distinta de la del cliente \((.+)\): solo quien/, key: 'salesChanges.blockers.paymentLooser', params: ['method', 'client'] },
+  { re: /^Indique el motivo de la forma de pago distinta/, key: 'salesChanges.blockers.paymentNote' },
   { re: /^Falta el permiso 'sales\.payment\.loosen'\./, key: 'salesChanges.blockers.paymentPermission' },
 ]
 

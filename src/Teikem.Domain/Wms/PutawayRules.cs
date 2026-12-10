@@ -98,3 +98,21 @@ public static class PutawayRules
             .ToList();
     }
 }
+
+/// <summary>
+/// Lote 271 (pedido de Luis) — la posición que la tarea de acomodo trae PRELLENADA en la web y en la pistola (WarehouseTaskDto.SuggestedBinId/Code/By):
+/// 1) la posición preferida del producto (Product.PreferredBinId) si es de ese almacén y está activa (PREFERRED); 2) si no, la ÚLTIMA posición activa donde se acomodó
+/// ese producto en ese almacén (último movimiento de una tarea de acomodo; LAST); 3) si no hay ninguna, nada. El operario puede cambiarla o confirmarla escaneando.
+/// El cupo de la posición no la descarta: en el acomodo el cupo solo avisa, no bloquea (D4).
+/// </summary>
+public static class PutawayTaskSuggestionRules
+{
+    public const string Preferred = "PREFERRED";
+    public const string Last = "LAST";
+
+    /// <summary>La sugerencia: la preferida usable primero, luego la última usada; (null, null) sin ninguna.</summary>
+    public static (int? BinId, string? By) Pick(int? preferredBinId, bool preferredUsable, int? lastBinId)
+        => preferredBinId is int p && preferredUsable ? (p, Preferred)
+            : lastBinId is int l ? (l, Last)
+            : (null, null);
+}

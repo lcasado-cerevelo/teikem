@@ -55,6 +55,19 @@ public sealed partial class AuthService
     public async Task<bool> HasConfirmedMfaAsync(int userId, CancellationToken ct) => await ConfirmedTotpAsync(userId, ct) is not null;
 
     /// <summary>
+    /// Lote 271 — ¿exige MFA la compañía activa (Tenant.MfaRequired) o la membresía de la persona en ella (UserTenant.MfaRequired; como en el inicio de sesión, la marca de
+    /// la membresía no cuenta para el administrador de plataforma)? Con false, el envío del pedido con PASSWORD pide solo la contraseña.
+    /// </summary>
+    public async Task<bool> SalesSubmitMfaRequiredAsync(CancellationToken ct)
+    {
+        var userId = ((TenantContext)tenant).RequireUserId();
+        var tenantId = ((TenantContext)tenant).RequireTenantId();
+        if (await db.Tenants.AsNoTracking().IgnoreQueryFilters().AnyAsync(t => t.TenantId == tenantId && t.MfaRequired, ct)) return true;
+        var platformAdmin = await db.Users.AsNoTracking().Where(u => u.Id == userId).Select(u => u.IsPlatformAdmin).FirstOrDefaultAsync(ct);
+        return !platformAdmin && await db.UserTenants.AsNoTracking().IgnoreQueryFilters().AnyAsync(m => m.UserId == userId && m.TenantId == tenantId && m.MfaRequired, ct);
+    }
+
+    /// <summary>
     /// La red de confianza le salta el código MFA a esta persona en esta compañía, desde la IP de ESTA petición? La MISMA regla que el inicio de sesión
     /// (TrustedNetworkRules.MfaSkipEligible + TrustedNetworkService.MatchAsync, que devuelve null con la función apagada). Devuelve la entrada que coincidió o null.
     /// </summary>

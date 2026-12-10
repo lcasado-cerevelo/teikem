@@ -11,7 +11,8 @@ import { useAccess, permAllowed } from '../../kernel/access'
 import { useLang, useT } from '../../kernel/i18n'
 import { Chip, DataTable, Modal, Spinner, type DataColumn } from '../../kernel/ui'
 import { useInventoryTransaction, type KardexDocumentDto, type KardexRowDto } from './api'
-import { documentLink, fromToText, lotSerialText, movementOrigin, movementQtyView, splitDateTime, txnTypeTone } from './kardexView'
+import { documentLink, fromToText, lotSerialText, movementAt, movementOrigin, movementQtyView, recordedApart, splitDateTime, txnTypeTone } from './kardexView'
+import { localDayOf } from '../../kernel/api/tenantZone'
 import { formatDate, formatDateTime } from './lineRules'
 import './warehouse.css'
 
@@ -65,11 +66,14 @@ function TransactionFacts({
 }) {
   const t = useT()
   const lang = useLang()
-  const when = splitDateTime(row.createdAtUtc, lang)
+  // Lote 269: la fecha efectiva; si se registró otro día, «Registrado el» con el momento real
+  const when = splitDateTime(movementAt(row), lang)
+  const recorded = recordedApart(row, localDayOf) ? splitDateTime(row.createdAtUtc, lang) : null
   const q = movementQtyView(row, lang)
   const dash = '—'
   const facts: { key: string; label: string; value: ReactNode }[] = [
     { key: 'when', label: t('warehouse.kardexDetail.when'), value: `${when.date} ${when.time}`.trim() || dash },
+    ...(recorded ? [{ key: 'recorded', label: t('docDate.kardex.recordedAt'), value: `${recorded.date} ${recorded.time}`.trim() }] : []),
     { key: 'user', label: t('warehouse.kardexDetail.user'), value: row.userName || t('warehouse.kardexDetail.system') },
     { key: 'type', label: t('warehouse.kardexDetail.type'), value: <Chip tone={txnTypeTone(row.typeCode)}>{row.type ?? row.typeCode}</Chip> },
     {
@@ -171,10 +175,10 @@ function RelatedTable({ rows, currentId }: { rows: KardexRowDto[]; currentId: nu
         id: 'when',
         header: t('warehouse.kardexDetail.when'),
         cell: (r) => {
-          const d = splitDateTime(r.createdAtUtc, lang)
+          const d = splitDateTime(movementAt(r), lang)
           return `${d.date} ${d.time}`
         },
-        sortValue: (r) => r.createdAtUtc,
+        sortValue: (r) => movementAt(r),
         card: 'title',
       },
       { id: 'type', header: t('warehouse.kardexDetail.type'), cell: (r) => <Chip tone={txnTypeTone(r.typeCode)}>{r.type ?? r.typeCode}</Chip>, sortValue: (r) => r.type ?? r.typeCode },

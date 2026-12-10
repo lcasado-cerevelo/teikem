@@ -109925,6 +109925,9 @@
           },
           "trustedNetworkEnabled": {
             "type": "boolean"
+          },
+          "companyRequiresMfa": {
+            "type": "boolean"
           }
         },
         "additionalProperties": false
@@ -119505,6 +119508,19 @@
             "items": {
               "$ref": "#/components/schemas/WarehouseTaskMoveDto"
             },
+            "nullable": true
+          },
+          "suggestedBinId": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          },
+          "suggestedBinCode": {
+            "type": "string",
+            "nullable": true
+          },
+          "suggestedBy": {
+            "type": "string",
             "nullable": true
           }
         },

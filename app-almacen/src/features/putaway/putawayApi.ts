@@ -24,6 +24,8 @@ export async function fetchOpenPutawayTasks(warehousePublicId: string): Promise<
     fromBinCode: t.fromBinCode ?? null,
     warehouseCode: t.warehouseCode ?? null,
     refLabel: t.refLabel ?? null,
+    suggestedBinCode: t.suggestedBinCode ?? null,
+    suggestedBy: t.suggestedBy ?? null,
   }))
 }
 

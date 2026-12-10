@@ -4,6 +4,7 @@
 //
 // Modos de la compañía (Tenant.SalesSubmitReauthMode, ver docs/lote261-decisiones.md):
 //   ALWAYS           contraseña y, con MFA confirmado, el código (o la huella con una verificación reciente de la sesión). Como siempre.
+//   (Lote 271: en cualquier modo el código solo si la compañía o la membresía exigen MFA — companyRequiresMfa; con el MFA apagado, solo la contraseña.)
 //   WINDOW           además, dentro de la ventana de verificación de la sesión, se envía SIN pedir nada (authMethod SESSION).
 //   TRUSTED_NETWORK  desde la red de confianza de la compañía, la contraseña sola (sin el código MFA).
 // El servidor vuelve a decidir al enviar: si SESSION ya no vale (403 aal2_required) o la compañía cambió de modo (400 en authMethod), se cae a la huella o a la contraseña.
@@ -20,6 +21,8 @@ export interface SubmitAuthInfo {
   biometricAllowed?: boolean | null;
   sessionAllowed?: boolean | null;
   trustedNetworkEnabled?: boolean | null;
+  /** Lote 271: la compañía o la membresía exigen MFA; con false la contraseña va sola (nunca el código), también al caer de SESSION o de la huella. */
+  companyRequiresMfa?: boolean | null;
 }
 
 /** Por qué se pide la contraseña (cada uno tiene su texto en SALES_ORDER.SEND.WHY_*). */
@@ -66,7 +69,8 @@ export function sessionSubmitAllowed(info: SubmitAuthInfo | null | undefined, se
  */
 export function passwordPlan(info: SubmitAuthInfo | null | undefined, biometricAvailable: boolean, reason?: PasswordReason): PasswordPlan {
   const trusted = trustedNetworkSkips(info);
-  const mfa = trusted ? false : info && info.requiresPassword === true ? info.requiresMfaCode === true : null;
+  // Lote 271: con el MFA apagado en la compañía y la membresía (companyRequiresMfa = false) nunca se pide el código, aunque la cuenta lo tenga
+  const mfa = trusted || info?.companyRequiresMfa === false ? false : info && info.requiresPassword === true ? info.requiresMfaCode === true : null;
   const why: PasswordReason = reason ?? (trusted ? 'TRUSTED' : !info || !biometricAvailable ? 'NO_BIOMETRIC' : 'VERIFY');
   return { kind: 'PASSWORD', reason: why, mfa, trustedNetwork: trusted };
 }

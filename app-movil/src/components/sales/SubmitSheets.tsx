@@ -58,8 +58,10 @@ export function PasswordSheet({ visible, reason, mfa, trustedNetwork = false, bu
               value={password}
               onChangeText={setPassword}
               accessibilityLabel={t('SALES_ORDER.SEND.PASSWORD')}
-              textContentType="password"
-              autoComplete="password"
+              // Lote 271 (pedido de Luis): el teléfono no autocompleta ni ofrece guardar la contraseña de la confirmación del envío
+              textContentType="none"
+              autoComplete="off"
+              importantForAutofill="no"
               onSubmitEditing={confirm}
             />
           </View>
