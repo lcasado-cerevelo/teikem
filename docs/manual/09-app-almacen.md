@@ -1493,3 +1493,38 @@ Dos permisos nuevos (categoría Almacén, Sistema → Roles; el administrador lo
 - **Despacho:** la lista muestra los avisos de salida y/o las órdenes de venta que la compañía exige (**Ajustes → Operación → «el despacho exige documento»**). **«Despachar sin documento» solo sale cuando NO se exige documento** y va directo al producto y la posición. Con la exigencia puesta no existe ese botón ni la pantalla «¿Contra qué despachas?»: Despacho (avisos y órdenes) es la única entrada.
 
 > Capturas de las pantallas de la app de almacén: ver [capturas-apps.md](frontend/capturas-apps.md).
+
+## Recibo rechazado por el servidor: qué se ve y qué hacer (2026-12-10)
+
+Antes, al confirmar un recibo (o recibir una parte) la pistola volvía a Inicio diciendo «Todo enviado» aunque el servidor lo hubiera rechazado, y en Sincronización → «Con error» solo quedaba «Datos inválidos.». Ahora el rechazo no queda mudo.
+
+### Qué ve la persona
+
+1. **Al confirmar el recibo o recibir una parte**, la pistola espera hasta 3 segundos la respuesta del servidor. Si el servidor **lo rechaza**, vuelve a Inicio y muestra una alerta con el título «El servidor no aceptó el recibo» y, debajo, el **motivo exacto del servidor** y esta indicación: «Lo capturado quedó en Sincronización, en «Con error»: descártalo y vuelve a recibir corrigiendo lo que dice arriba.»
+2. **Sin señal** (o si el servidor tarda más de 3 segundos), no hay alerta: el recibo queda **pendiente** y se manda solo cuando haya señal, como siempre.
+3. Un **doble toque en Confirmar** (o en Recibir una parte) no duplica el envío: mientras se espera la respuesta no se puede volver a tocar.
+4. **Sincronización → «Con error»** guarda ahora el **motivo exacto** (los errores por campo que devolvió el servidor, no solo el título «Datos inválidos.»).
+5. **Inicio** muestra en rojo, bajo el estado de sincronización: «Operaciones con error: N. El servidor no las aceptó; toca aquí para ver el motivo.» Al tocarlo se abre Sincronización. El aviso desaparece cuando ya no quedan operaciones con error.
+
+### Qué hacer, paso a paso
+
+1. Lea el motivo (en la alerta o en Sincronización → «Con error»).
+2. Un envío rechazado **no se puede corregir ni reintentar tal cual**: en Sincronización, en la fila del recibo, toque **Descartar**.
+3. Vuelva a **Recibir** y capture el recibo de nuevo corrigiendo lo que dice el motivo.
+4. Si el motivo es de datos del sistema (por ejemplo, una orden de compra con un recibo abierto), pídale a un supervisor que lo resuelva en la web y recíbalo después.
+
+### Mensajes más frecuentes del recibo (con su código HTTP)
+
+| Mensaje del servidor | HTTP | Qué hacer |
+|---|---|---|
+| `El producto {sku} se controla por lote: indique el lote.` | 400 | Capture el lote de esa línea |
+| `El producto {sku} se controla por lote: indique la fecha de vencimiento del lote.` | 400 | Capture la fecha de vencimiento del lote (obligatoria desde el Lote 262) |
+| `La compañía permite registrar recibos de hasta N días atrás (desde el AAAA-MM-DD). Para una fecha anterior, pídaselo a quien tenga el permiso «Recibir con fecha anterior al límite».` | 422 | Elija una fecha dentro del límite o pida que lo registre quien tenga `warehouse.receive_backdate` (ver [capítulo 76](76-fecha-del-documento.md)) |
+| `La orden de compra ya tiene un recibo abierto; confírmelo o elimínelo antes de recibir de nuevo.` | 409 | Alguien dejó un recibo abierto de esa orden: pídale a un supervisor que lo confirme o lo elimine en la web |
+| `La posición SIM-RECEP está en una zona STAGING; la posición destino debe ser de guardado.` | 400 | En «Directo a posición» use una posición **de guardado**. La posición de recepción (zona STAGING) solo sirve con «Con acomodo» |
+
+(La posición `SIM-RECEP` es el ejemplo del mensaje; con otra posición de recepción o de cruce el servidor dice lo mismo con su código y su zona.) Más mensajes del recibo: [capítulo 06](06-inventario-y-almacen.md) y [capítulo 71](71-recibo-lotes-y-reparto.md).
+
+### Cómo saber qué versión tiene la pistola
+
+Al pie de Inicio sale la versión: `versión (código) · sello de fecha y commit`, y `· TEST` si es el APK de pruebas. En la web, **Sistema → Aparatos móviles**, columna **Versión de la app**, muestra la que reportó cada aparato en su última conexión.

@@ -15619,3 +15619,33 @@ Se mandó una forma de pago distinta de la del perfil del cliente sin el permiso
 **¿Qué significa «Indique el motivo de la forma de pago distinta de la del cliente.» (400)?**
 <!-- kemi:staff -->
 Tiene el permiso «Cambiar términos de pago» y escogió una forma distinta de la del cliente: escriba el motivo (hasta 300 caracteres).
+
+## Pistola: envíos rechazados (2026-12-10)
+
+**Recibí en la pistola y no pasó nada. ¿Dónde quedó el recibo?**
+<!-- kemi:staff -->
+Si el servidor lo rechazó, la pistola vuelve a Inicio y muestra «El servidor no aceptó el recibo» con el motivo. Si no vio la alerta, abra Sincronización → «Con error»: ahí queda el motivo exacto. Descarte el envío y vuelva a recibir corrigiendo lo que dice. Sin señal no se rechaza: queda pendiente y sale solo.
+
+**¿Qué significa «Operaciones con error: N» en rojo en Inicio?**
+<!-- kemi:staff -->
+Hay N envíos que el servidor no aceptó. Toque el aviso para abrir Sincronización → «Con error», lea el motivo, descarte el envío y vuelva a hacerlo bien. Un envío rechazado no se corrige: se descarta y se vuelve a capturar.
+
+**¿Cómo sé qué versión de la app tiene la pistola?**
+<!-- kemi:staff -->
+Al pie de Inicio: versión (código) · sello de fecha y commit, y «TEST» si es el APK de pruebas. En la web, Sistema → Aparatos móviles, columna «Versión de la app» (la que reportó cada aparato al conectarse).
+
+**Una pistola con APK viejo recibe y el servidor responde 400 por lote o vencimiento. ¿Qué hago?**
+<!-- kemi:staff -->
+Desde el Lote 262 el servidor exige lote y fecha de vencimiento en productos por lote («El producto {sku} se controla por lote: indique la fecha de vencimiento del lote.», 400). Una APK anterior no los pide. Instale el APK nuevo encima del actual (sin desinstalar) y vuelva a recibir.
+
+**¿Qué significa «La orden de compra ya tiene un recibo abierto; confírmelo o elimínelo antes de recibir de nuevo.» (409) en la pistola?**
+<!-- kemi:staff -->
+Esa orden ya tiene un recibo sin confirmar. Pídale a un supervisor que lo confirme o lo elimine en la web; después descarte el envío con error en la pistola y reciba de nuevo.
+
+**¿Qué significa «La posición SIM-RECEP está en una zona STAGING; la posición destino debe ser de guardado.» (400)?**
+<!-- kemi:staff -->
+Está recibiendo en «Directo a posición» con una posición de recepción. En ese modo use una posición de guardado; la de recepción (STAGING) solo sirve con «Con acomodo».
+
+**El despacho de la pistola no muestra «Hoy» / «Más tarde». ¿Por qué?**
+<!-- kemi:staff -->
+Esa separación es de la APK del Lote 265 en adelante: con una anterior no aparece, así que instale el APK nuevo. Además solo se ve con la exigencia de despacho puesta en «Aviso de salida» y con un despacho abierto. «Metro» e «Isla» no son secciones de la pistola: solo se ve la zona en cada tarjeta.

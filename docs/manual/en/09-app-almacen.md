@@ -1484,3 +1484,38 @@ Two new permissions (Warehouse category, System → Roles; the administrator has
 - **Dispatch:** the list shows the exit notices and/or sales orders that the company requires (**Settings → Operations → “Dispatch requires a document”**). **“Dispatch without a document” only appears when a document is NOT required** and goes straight to the product and the bin. With the requirement set, that button does not exist nor does the “Dispatch against what?” screen: Dispatch (notices and orders) is the only entry point.
 
 > Screenshots of the warehouse app screens: see [capturas-apps.md](frontend/capturas-apps.md).
+
+## Receipt rejected by the server: what you see and what to do (2026-12-10)
+
+Before, when confirming a receipt (or receiving a part) the scanner went back to Home saying "All sent" even if the server had rejected it, and in Sync → "With errors" only "Invalid data." remained. Now a rejection is no longer silent.
+
+### What the person sees
+
+1. **When confirming the receipt or receiving a part**, the scanner waits up to 3 seconds for the server's answer. If the server **rejects it**, it goes back to Home and shows an alert titled "The server did not accept the receipt" and, below, the **exact reason from the server** and this note: "What you captured is in Sync under “With error”: discard it and receive again fixing what is said above."
+2. **Without signal** (or if the server takes more than 3 seconds), there is no alert: the receipt stays **pending** and is sent by itself when there is signal, as always.
+3. A **double tap on Confirm** (or on Receive a part) does not duplicate the send: while the answer is awaited it cannot be tapped again.
+4. **Sync → "With errors"** now keeps the **exact reason** (the per-field errors the server returned, not just the title "Invalid data.").
+5. **Home** shows in red, under the sync status: "Operations with errors: N. The server did not accept them; tap here to see why." Tapping it opens Sync. The notice disappears when no operations with errors remain.
+
+### What to do, step by step
+
+1. Read the reason (in the alert or in Sync → "With errors").
+2. A rejected send **cannot be fixed or retried as is**: in Sync, on the receipt row, tap **Discard**.
+3. Go back to **Receive** and capture the receipt again, fixing what the reason says.
+4. If the reason is about system data (for example, a purchase order with an open receipt), ask a supervisor to resolve it on the web and receive afterwards.
+
+### Most frequent receipt messages (with their HTTP code)
+
+| Server message | HTTP | What to do |
+|---|---|---|
+| `El producto {sku} se controla por lote: indique el lote.` (the product is lot-controlled: enter the lot) | 400 | Capture the lot on that line |
+| `El producto {sku} se controla por lote: indique la fecha de vencimiento del lote.` (enter the lot's expiration date) | 400 | Capture the lot's expiration date (mandatory since Batch 262) |
+| `La compañía permite registrar recibos de hasta N días atrás (desde el AAAA-MM-DD). Para una fecha anterior, pídaselo a quien tenga el permiso «Recibir con fecha anterior al límite».` (the company allows receipts up to N days back) | 422 | Pick a date within the limit or ask someone with `warehouse.receive_backdate` to record it (see [chapter 76](76-fecha-del-documento.md)) |
+| `La orden de compra ya tiene un recibo abierto; confírmelo o elimínelo antes de recibir de nuevo.` (the purchase order already has an open receipt) | 409 | Someone left a receipt open for that order: ask a supervisor to confirm or delete it on the web |
+| `La posición SIM-RECEP está en una zona STAGING; la posición destino debe ser de guardado.` (the target bin must be a storage bin) | 400 | In "Directly to bin" use a **storage** bin. The receiving bin (STAGING zone) only works with "With putaway" |
+
+(Bin `SIM-RECEP` is the example in the message; with another receiving or cross-dock bin the server says the same with its code and zone.) More receipt messages: [chapter 06](06-inventario-y-almacen.md) and [chapter 71](71-recibo-lotes-y-reparto.md).
+
+### How to tell which version the scanner has
+
+At the bottom of Home the version appears: `version (code) · date stamp and commit`, and `· TEST` for the test APK. On the web, **System → Mobile devices**, column **App version**, shows the one each device reported at its last connection.

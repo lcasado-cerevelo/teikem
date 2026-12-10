@@ -15775,3 +15775,33 @@ A payment method different from the client's profile was sent without the permis
 **What does "Enter the reason for the payment method that differs from the client's." (400) mean?**
 <!-- kemi:staff -->
 You have the "Change payment terms" permission and chose a method different from the client's: write the reason (up to 300 characters).
+
+## Scanner: rejected sends (2026-12-10)
+
+**I received on the scanner and nothing happened. Where did the receipt go?**
+<!-- kemi:staff -->
+If the server rejected it, the scanner goes back to Home and shows "The server did not accept the receipt" with the reason. If you did not see the alert, open Sync → "With error": the exact reason is there. Discard the send and receive again fixing what it says. Without signal nothing is rejected: it stays pending and goes out by itself.
+
+**What does the red "Operations with errors: N" on Home mean?**
+<!-- kemi:staff -->
+N sends were not accepted by the server. Tap the notice to open Sync → "With error", read the reason, discard the send and do it again correctly. A rejected send cannot be fixed: it is discarded and captured again.
+
+**How do I know which app version the scanner has?**
+<!-- kemi:staff -->
+At the bottom of Home: version (code) · date stamp and commit, and "TEST" for the test APK. On the web, System → Mobile devices, column "App version" (the one each device reported when it connected).
+
+**A scanner with an old APK receives and the server answers 400 about lot or expiration. What do I do?**
+<!-- kemi:staff -->
+Since Batch 262 the server requires lot and expiration date on lot-controlled products ("El producto {sku} se controla por lote: indique la fecha de vencimiento del lote.", 400). An older APK does not ask for them. Install the new APK over the current one (without uninstalling) and receive again.
+
+**What does "The purchase order already has an open receipt; confirm or delete it before receiving again." (409) mean on the scanner?**
+<!-- kemi:staff -->
+That order already has an unconfirmed receipt. Ask a supervisor to confirm or delete it on the web; then discard the failed send on the scanner and receive again.
+
+**What does "Bin SIM-RECEP is in a STAGING zone; the target bin must be a storage bin." (400) mean?**
+<!-- kemi:staff -->
+You are receiving in "Directly to bin" with a receiving bin. In that mode use a storage bin; the receiving bin (STAGING) only works with "With putaway".
+
+**The scanner's dispatch does not show "Today" / "Later". Why?**
+<!-- kemi:staff -->
+That split exists from the Batch 265 APK onward: an older one does not show it, so install the new APK. It also only shows with the dispatch requirement set to "Exit notice" and with an open dispatch. "Metro" and "Isla" are not sections on the scanner: only the zone appears on each card.
