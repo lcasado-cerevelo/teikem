@@ -41,12 +41,26 @@ export interface CompanyAccess {
   isDriver?: boolean;
 }
 
+// Lote 270: la sesión se guarda en el llavero de iOS como «después del primer desbloqueo, solo este teléfono» (AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY) y no como
+// «solo desbloqueado» (el valor por omisión): la tarea en segundo plano corre casi siempre con el teléfono bloqueado y sin poder leer la sesión no podría subir los pedidos. Sigue cifrada por el
+// sistema y atada al teléfono; antes del primer desbloqueo tras encender no se puede leer. En Android no cambia nada (el Keystore no tiene esta opción).
+// Una sesión guardada con la versión anterior conserva su accesibilidad al actualizarse (el llavero solo cambia el valor), por eso la primera vez se borra y
+// se vuelve a crear; la marca MIGRATED_KEY dice que ya se hizo.
+const ACCESS: SecureStore.SecureStoreOptions = { keychainAccessible: SecureStore.AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY };
+const MIGRATED_KEY = 'teikem.choferes.session.afu';
+
 async function setItem(value: string): Promise<void> {
   if (Platform.OS === 'web') {
     localStorage.setItem(KEY, value);
     return;
   }
-  await SecureStore.setItemAsync(KEY, value);
+  if (Platform.OS === 'ios' && (await SecureStore.getItemAsync(MIGRATED_KEY, ACCESS).catch(() => null)) !== '1') {
+    await SecureStore.deleteItemAsync(KEY).catch(() => undefined);
+    await SecureStore.setItemAsync(KEY, value, ACCESS);
+    await SecureStore.setItemAsync(MIGRATED_KEY, '1', ACCESS).catch(() => undefined);
+    return;
+  }
+  await SecureStore.setItemAsync(KEY, value, ACCESS);
 }
 
 async function getItem(): Promise<string | null> {

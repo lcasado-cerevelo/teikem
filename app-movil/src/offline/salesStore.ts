@@ -155,6 +155,36 @@ let session: { userId: number; tenantIds: number[] } | null = null;
 /** La sesión que usa la descarga automática: la pone (auth)/_layout con las compañías donde hay sales.create y sales.offline (null = nadie). */
 export function setSalesSession(s: { userId: number; tenantIds: number[] } | null): void {
   session = s;
+  // Lote 270: la tarea en segundo plano arranca sin pantallas (sin (auth)/_layout): necesita saber de quién son los pedidos y de qué compañías. Se guarda
+  // solo la sesión con alguien (un null pasajero mientras carga no la borra); se olvida al cerrar sesión (forgetSalesSession, desde clearOfflineData).
+  if (s && s.tenantIds.length > 0) void storage.kvSet(SESSION_KEY, JSON.stringify(s)).catch(() => undefined);
+}
+
+const SESSION_KEY = 'sales.session';
+
+/**
+ * Lote 270: la sesión de ventas guardada (para la tarea en segundo plano y los avisos). `adopt` = además la pone en memoria si no había (solo la tarea en
+ * segundo plano, y solo después de comprobar que la sesión de la app sigue valiendo: así una app sin sesión no intenta sincronizar). null = nadie.
+ */
+export async function restoreSalesSession(adopt = false): Promise<{ userId: number; tenantIds: number[] } | null> {
+  if (session && session.tenantIds.length > 0) return session;
+  const raw = await storage.kvGet(SESSION_KEY).catch(() => null);
+  if (!raw) return null;
+  try {
+    const s = JSON.parse(raw) as { userId?: unknown; tenantIds?: unknown };
+    if (typeof s.userId !== 'number' || !Array.isArray(s.tenantIds) || s.tenantIds.length === 0) return null;
+    const found = { userId: s.userId, tenantIds: s.tenantIds.map(Number).filter((n) => Number.isFinite(n)) };
+    if (adopt && !session) session = found;
+    return found;
+  } catch {
+    return null;
+  }
+}
+
+/** Lote 270: al cerrar sesión (explícito o automático) la tarea en segundo plano ya no tiene de quién subir pedidos. */
+export async function forgetSalesSession(): Promise<void> {
+  session = null;
+  await storage.kvDel(SESSION_KEY).catch(() => undefined);
 }
 
 export function salesSessionUserId(): number | null {

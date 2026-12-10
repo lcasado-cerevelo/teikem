@@ -154,6 +154,10 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     ],
     'expo-web-browser',
     ['expo-notifications', { color: '#03204B' }],
+    // Lote 270: sincronización en segundo plano (mejor esfuerzo) de los pedidos de venta sin enviar. En iOS agrega UIBackgroundModes «processing» y
+    // BGTaskSchedulerPermittedIdentifiers «com.expo.modules.backgroundtask.processing» al Info.plist; en Android usa WorkManager (sin permisos nuevos).
+    // Requiere un build nativo nuevo (APK/IPA): una app instalada antes no trae el módulo y la app sigue sin él (salesBackgroundRegistration.ts lo tolera).
+    'expo-background-task',
     [
       'expo-location',
       {

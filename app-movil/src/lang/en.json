@@ -1287,7 +1287,36 @@
       "VIEW_PENDING": "See pending to send",
       "LOGOUT_VIEW": "See pending",
       "OPEN_SERVER_NEEDS_SIGNAL": "You need signal to open the office's order.",
-      "RESOLVE_ERROR": "The change could not be saved on the phone. Try again."
+      "RESOLVE_ERROR": "The change could not be saved on the phone. Try again.",
+      "LAST_AGO": "Last sync: {{ago}} ({{time}})",
+      "LAST_NEVER": "Last sync: not yet (no orders have reached the server from this phone).",
+      "LAST_BACKGROUND": "Done by the phone in the background, with the app closed.",
+      "LAST_TRY": "Last attempt: {{time}}",
+      "AGO": {
+        "NOW": "just now",
+        "MIN": "{{count}} min ago",
+        "HOUR": "{{count}} h ago",
+        "DAY": "{{count}} d ago"
+      },
+      "STALE_TITLE": "Some orders have been unsent for more than {{hours}} h",
+      "STALE_BODY": "Open the app with signal to send them. With the app closed the phone does not always upload them (on iPhone almost never): before ending the day, open the app where there is signal.",
+      "NOTICES_OFF": "The app notifications are turned off: you will not get the unsent orders reminder or the notice when an order needs your attention.",
+      "NOTICES_ENABLE": "Turn on notifications",
+      "NOTICES_SETTINGS": "Open phone settings"
+    },
+    "SALES_NOTICE": {
+      "CHANNEL": "Unsent orders",
+      "REMINDER_TITLE": "Unsent orders",
+      "REMINDER_BODY_ONE": "You have 1 unsent order: open the app to send it.",
+      "REMINDER_BODY_MANY": "You have {{count}} unsent orders: open the app to send them.",
+      "ATTENTION_ONE_TITLE": "An order needs your attention",
+      "ATTENTION_ONE_BODY": "{{client}}: {{reason}}. Tap to see what happened and what to do.",
+      "ATTENTION_MANY_TITLE": "{{count}} orders need your attention",
+      "ATTENTION_MANY_BODY": "Tap to see what happened with each one and what to do.",
+      "ASK_TITLE": "Unsent order notifications",
+      "ASK_BODY": "If an order stays on the phone, the app will remind you to send it (every 2 hours, from 8:00 a.m. to 8:00 p.m.) and will let you know if one needs your attention. The reminder works even without signal. Allow notifications?",
+      "ASK_LATER": "Not now",
+      "ASK_ALLOW": "Allow notifications"
     }
   }
 }

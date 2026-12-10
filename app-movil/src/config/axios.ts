@@ -41,6 +41,10 @@ let onRefresh: (() => Promise<boolean>) | null = null;
 export function setRefreshHandler(handler: (() => Promise<boolean>) | null): void {
   onRefresh = handler;
 }
+/** Lote 270: ¿la app (AuthContext) está viva para renovar ante un 401? La tarea en segundo plano sin pantallas no la tiene y renueva por su cuenta. */
+export function hasRefreshHandler(): boolean {
+  return onRefresh != null;
+}
 
 // El API responde 403 cuando el token es válido pero el usuario no puede usar esa función (no es chofer, falta el permiso…).
 export interface ForbiddenInfo {

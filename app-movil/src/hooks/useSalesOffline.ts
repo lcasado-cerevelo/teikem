@@ -51,7 +51,7 @@ export function useLocalOrders(userId: number | null | undefined, tenantId?: num
   return userId ? { orders, loaded, reload } : { orders: NONE, loaded: true, reload };
 }
 
-const SYNC_IDLE: TenantSyncStatus = { running: false, mode: null, done: 0, total: 0, lastRunAt: null, last: null, lastTrigger: null };
+const SYNC_IDLE: TenantSyncStatus = { running: false, mode: null, done: 0, total: 0, lastRunAt: null, last: null, lastTrigger: null, info: null };
 
 /** Lote 268: la sincronización de los pedidos de la compañía (para «Pendientes de enviar»). */
 export function useSalesSync(tenantId: number): TenantSyncStatus {

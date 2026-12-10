@@ -2,7 +2,7 @@
 
 <!-- kemi:staff -->
 
-Lote 266 (2026-12-09). Primera parte del **pedido de venta sin conexión** (Lotes 266 a 268, diseño en `docs/lote266-267-268-diseno.md`). Este capítulo cubre el **servidor**: lo que la app del vendedor descarga para tomar pedidos sin señal y cómo el servidor recibe esos pedidos cuando vuelve la señal. La **app del vendedor** con la descarga y el pedido tomado sin conexión (Lote 267) está en la [sección 10](#10-la-app-del-vendedor-descarga-y-pedido-sin-conexión-lote-267); «Pendientes de enviar», «Sincronizar» y la resolución de motivos (Lote 268) en la [sección 11](#11-pendientes-de-enviar-sincronización-y-resolución-lote-268).
+Lote 266 (2026-12-09). Primera parte del **pedido de venta sin conexión** (Lotes 266 a 268, diseño en `docs/lote266-267-268-diseno.md`). Este capítulo cubre el **servidor**: lo que la app del vendedor descarga para tomar pedidos sin señal y cómo el servidor recibe esos pedidos cuando vuelve la señal. La **app del vendedor** con la descarga y el pedido tomado sin conexión (Lote 267) está en la [sección 10](#10-la-app-del-vendedor-descarga-y-pedido-sin-conexión-lote-267); «Pendientes de enviar», «Sincronizar» y la resolución de motivos (Lote 268) en la [sección 11](#11-pendientes-de-enviar-sincronización-y-resolución-lote-268); y lo que hace el teléfono para que los pedidos suban solos (sincronización en segundo plano de mejor esfuerzo, recordatorio y avisos locales, Lote 270) en la [sección 12](#12-pedidos-que-suben-solos-segundo-plano-recordatorio-y-avisos-lote-270).
 
 1. El servidor **sigue siendo el único que decide**: precios, inventario, crédito, vencido, forma de pago y firma. El teléfono baja **resultados ya calculados** (el precio de cada cliente incluido) y nunca recalcula reglas.
 2. Cada pedido del teléfono lleva su **clave** (un UUID creado en el teléfono) y su **revisión** (sube con cada edición). Repetir el envío **nunca duplica** la orden.
@@ -319,7 +319,7 @@ Sin el permiso de autorizar, el botón no aparece (el servidor también lo exige
 
 Se abre desde **«Pedidos» → «Pendientes de enviar (N sin enviar)»**, tocando el aviso **«Tienes N pedidos sin enviar»** (Inicio y «Pedidos») o con **«Ver pendientes de enviar»** al guardar un pedido.
 
-Arriba, el recuadro de la sincronización: **«Con conexión» / «Sin conexión»**, qué pasa con los pedidos, **«Listos para enviar: N · $X (estimado)»**, la **última sincronización** (hora y cuántos se enviaron, esperan autorización, faltan confirmar, requieren atención, se descartaron o no se pudieron enviar), el avance mientras corre («Sincronizando… 3 de 5») y el botón **«Sincronizar»** (sin señal está apagado).
+Arriba, el recuadro de la sincronización: **«Con conexión» / «Sin conexión»**, qué pasa con los pedidos, **«Listos para enviar: N · $X (estimado)»**, la **última sincronización** («hace X» desde el Lote 270, sección 12.6; y cuántos se enviaron, esperan autorización, faltan confirmar, requieren atención, se descartaron o no se pudieron enviar), el avance mientras corre («Sincronizando… 3 de 5») y el botón **«Sincronizar»** (sin señal está apagado).
 
 Debajo, los pedidos por sección (las vacías no salen):
 
@@ -346,11 +346,11 @@ Cada tarjeta dice el cliente, el estado, cuándo se tomó, las líneas y el tota
 
 ### 11.3 La sincronización automática (modo CHECK)
 
-- **Cuándo**: al abrir la app (y al entrar), al **volver la señal**, al volver la app **al frente**, cada **15 minutos** con la app abierta, al «Guardar para enviar» con señal y después de corregir un pedido con señal. **No hay sincronización con la app cerrada** (no hay tarea en segundo plano).
+- **Cuándo**: al abrir la app (y al entrar), al **volver la señal**, al volver la app **al frente**, cada **15 minutos** con la app abierta, al «Guardar para enviar» con señal y después de corregir un pedido con señal. Con la app cerrada, desde el Lote 270, el teléfono **intenta** sincronizar en segundo plano (solo CHECK, mejor esfuerzo y **sin garantía en el iPhone**) y programa un **recordatorio local**: [sección 12](#12-pedidos-que-suben-solos-segundo-plano-recordatorio-y-avisos-lote-270).
 - **Qué sube**: los pedidos «Pendiente de enviar» y los «Falta confirmar» que se corrigieron (revisión nueva); los descartes pendientes; y pregunta por los que «Esperan autorización» (cada 15 minutos). Los que «Requieren atención» esperan a que el vendedor los resuelva; los borradores del teléfono no salen.
 - **Cómo**: modo **CHECK**, sin confirmación: el servidor crea o actualiza el **borrador** (con la clave y la revisión del pedido), revisa faltante, crédito, vencido, precio, firma y forma de pago **sin reservar ni solicitar ni mandar correo**, y devuelve los motivos.
 - **Excepción**: si la compañía confirma el envío en modo **WINDOW** y la sesión está verificada (Lote 261), la sincronización automática **solicita** (SUBMIT con `SESSION`) sin pedir nada. Si el servidor ya no acepta la sesión, se sube en CHECK como siempre.
-- **Si no llega** (sin señal, el servidor no responde): se reintenta **dos veces** en el momento y después espera cada vez más (30 s, 1, 2, 5, 15 y 30 minutos) antes del siguiente intento automático. «Sincronizar» a mano no espera. El pedido se queda como estaba y la tarjeta dice que se reintentará.
+- **Si no llega** (sin señal, el servidor no responde): se reintenta **dos veces** en el momento y después espera cada vez más (30 s, 1, 2, 5, 15 y 30 minutos) antes del siguiente intento automático. «Sincronizar» a mano no espera. Desde el Lote 270, **al volver la señal** la espera se reinicia: los pedidos se intentan enseguida y, si vuelve a fallar, la espera empieza otra vez en 30 s. El pedido se queda como estaba y la tarjeta dice que se reintentará.
 - Va en **lotes de 1 a 20** pedidos (el tope del servidor), en el orden en que se tomaron. El teléfono **no** manda `Idempotency-Key`: la idempotencia es la del servidor por **clave + revisión**, así que un envío cortado se repite tal cual **sin duplicar** la orden.
 
 ### 11.4 «Sincronizar»: una sola confirmación para todos los listos (modo SUBMIT)
@@ -484,3 +484,120 @@ Cerrar sesión desde **Perfil** con pedidos sin enviar **avisa** («Tienes N ped
 - **Sincronicé y no me pidió nada**: la compañía está en modo WINDOW y la sesión estaba verificada (Lote 261): se envió con la sesión.
 - **Tengo más de 20 pedidos listos**: se mandan de 20 en 20 con la misma confirmación. En modo ALWAYS con código MFA, si el código venció entre un lote y otro, la app vuelve a pedir la contraseña para los que faltan.
 - **Soporte necesita identificar un pedido**: la hoja muestra la **clave** (UUID) y la **revisión**; en el servidor es `SalesOrder.ClientOrderKey` / `ClientRevision`.
+
+## 12. Pedidos que suben solos: segundo plano, recordatorio y avisos (Lote 270)
+
+Lote 270 (2026-12-10). Lo que hace el teléfono para que los pedidos tomados sin conexión **lleguen al servidor sin que el vendedor tenga que acordarse**, dicho con honestidad: los vendedores usan **iPhone** (y también Android), e **iOS no garantiza** que una app corra con la app cerrada. Todo es de la app del vendedor (`app-movil`); el servidor no cambió.
+
+1. **Con la app abierta, o al abrirla**: siempre. Sube los pedidos al abrir, al volver al frente, al volver la señal y cada 15 minutos (sección 12.5).
+2. **Con la app cerrada**: **mejor esfuerzo**. El teléfono deja pedida una tarea en segundo plano que sube los pedidos en modo **CHECK** (borrador, sin reservar ni correo). En Android suele correr; en el iPhone **puede tardar horas o no correr nunca** (sección 12.2).
+3. **El recordatorio local sí es confiable**: lo programa el propio teléfono, suena **aunque no haya señal y con la app cerrada**: «Tienes N pedidos sin enviar: abre la app para enviarlos.» (sección 12.3).
+4. **La regla práctica**: **antes de cerrar el día, abre la app donde haya señal** y revisa «Pendientes de enviar» (sección 12.7).
+
+### 12.1 Quién puede
+
+| Qué | Permiso | Módulo |
+|---|---|---|
+| Sincronización en segundo plano, recordatorio y aviso de «requiere atención» de los pedidos propios | `sales.create` **y** `sales.offline` (los mismos de la sección 11.1) | `SALES_ORDERS` |
+| Que el teléfono muestre el recordatorio y el aviso | El permiso de **notificaciones** del teléfono para la app | — |
+
+Sin el permiso de notificaciones la sincronización en segundo plano sigue intentando, pero no suena ningún aviso; «Pendientes de enviar» lo dice (sección 12.6).
+
+### 12.2 La sincronización en segundo plano (mejor esfuerzo)
+
+**Qué hace cuando el sistema la despierta**: lo mismo que la sincronización automática del Lote 268 (sección 11.3), pero **solo en modo CHECK**: sube los pedidos «Pendiente de enviar» y los corregidos como **borrador** (el servidor revisa faltante, crédito, vencido, precio, firma y forma de pago **sin reservar, sin solicitar y sin mandar correo**), avisa los descartes y pregunta por los que esperan autorización. Antes de subir, **reinicia la espera** de los que no llegaron por falta de señal (el sistema solo la lanza con red). Al terminar, si algún pedido quedó «Requiere atención» suena el aviso de la sección 12.4 y se recalcula el recordatorio.
+
+**Qué NO hace**:
+
+- **Nunca solicita** la orden (SUBMIT): solicitar exige la confirmación del vendedor (sesión, huella o contraseña del Lote 261). Aunque la compañía esté en modo WINDOW con la sesión verificada, en segundo plano **no** se solicita; al frente sí (sección 11.3).
+- No pide huella ni contraseña, no descarga la cartera ni los precios, no cierra la sesión (si el servidor rechaza la sesión, no hace nada y la app decide al abrirse).
+- No corre sin red, sin sesión de vendedor, ni si no hay nada que subir (la tarea se da de alta solo mientras hay pedidos por subir y la app la da de baja al abrirse cuando ya no).
+
+| | iPhone (iOS) | Android |
+|---|---|---|
+| Quién decide cuándo corre | El sistema (BGTaskScheduler), según batería, red y **cuánto usa la persona la app**; la app solo pide «no antes de 15 min» | El sistema (WorkManager): cada 15 minutos o más, solo con red |
+| Qué tan seguido corre en la práctica | Sin garantía: a veces en minutos, a menudo horas después (de noche, cargando) y a veces **nunca** | Suele correr cada 15-30 min con red; el ahorro de batería de algunos fabricantes la retrasa |
+| Si el vendedor cierra la app a mano | Deslizarla en el selector de apps la **apaga** hasta volver a abrirla | «Forzar detención» la apaga hasta abrirla; quitarla de recientes casi siempre no (depende del fabricante) |
+| Modo de bajo consumo / ahorro de batería | Casi nunca corre | Puede no correr |
+| Con el teléfono bloqueado | Puede correr (la sesión se guarda para leerse después del primer desbloqueo) | Puede correr |
+| ¿Garantía? | **No** | **No** (mejor esfuerzo) |
+
+Por eso el teléfono **también** programa el recordatorio local (12.3): ese sí suena aunque la tarea no corra.
+
+### 12.3 El recordatorio «Tienes N pedidos sin enviar»
+
+- **Qué cuenta**: los pedidos «Pendiente de enviar», «Enviándose», «Falta confirmar» y «Requiere atención». **No** cuentan los borradores a medias (abrir la app no los manda: falta terminarlos), los que esperan autorización, los enviados, los descartados ni los que se están descartando.
+- **Cuándo suena**: **2 horas** después de que hubo pedidos sin enviar (desde el más viejo) y después **cada 2 horas**, **solo de 8:00 a. m. a 8:00 p. m.** (hora del teléfono). Un pedido guardado a las 7:00 p. m. avisa a las 8:00 a. m. del día siguiente. **Nunca más de uno cada 2 horas**, y el primero nunca antes de 30 minutos desde que se programa.
+- **Programado de antemano**: el teléfono deja programados los de los **próximos 3 días** (21 avisos), así suenan aunque la app esté cerrada y sin señal. Se vuelven a calcular cada vez que cambia un pedido, al sincronizar, al abrir la app y al cambiar el idioma; si la app no se abre en 3 días, la serie se acaba (vuelve al abrirla).
+- **Se cancela** en cuanto ya no hay pedidos sin enviar.
+- **Con la app al frente no aparece** (la app ya muestra «Tienes N pedidos sin enviar»).
+- **Al tocarlo** se abre «Pendientes de enviar» (después de la huella, si la app la pide).
+- En Android llega por el canal **«Pedidos sin enviar»** (se puede silenciar en los ajustes del teléfono).
+
+**El permiso**: la **primera vez que se guarda un pedido sin conexión** («Guardar para enviar»), si el teléfono todavía deja pedirlo, la app explica: **«Si un pedido se queda en el teléfono, la app te recordará enviarlo (cada 2 horas, de 8:00 a. m. a 8:00 p. m.) y te avisará si alguno necesita tu atención. El recordatorio funciona aunque no haya señal. ¿Permitir los avisos?»** con **«Ahora no»** y **«Permitir avisos»** (y entonces el sistema pregunta). Se explica una sola vez.
+
+### 12.4 «Un pedido necesita tu atención»
+
+- **Cuándo**: cuando una sincronización automática (con la app al frente o en segundo plano) deja un pedido «Requiere atención»: inventario insuficiente en la oficina, un precio que subió, el cliente bloqueado o con vencido, la oficina editó o canceló la orden, etc.
+- **Texto**: **«Un pedido necesita tu atención»** — «{cliente}: {motivo}. Tócalo para ver qué pasó y qué hacer.» (con varios: «N pedidos necesitan tu atención» — «Tócalo para ver qué pasó con cada uno y qué hacer.»).
+- **Una sola vez por pedido y revisión**: si se corrige y la revisión nueva vuelve a fallar, avisa otra vez; «Reintentar» sin cambiar nada y que falle igual **no** repite el aviso.
+- **No suena** si el vendedor está viendo «Pendientes de enviar» o si él tocó «Sincronizar» (ya lo está viendo).
+- **Al tocarlo** abre «Pendientes de enviar» de esa compañía; el motivo y las opciones son los de la sección 11.6 (por ejemplo, inventario: «Dejar N (lo disponible)», «Dejar en backorder lo que falte» o «Quitar SKU del pedido»).
+
+### 12.5 Cuándo se sincroniza (resumen)
+
+| Momento | Qué hace |
+|---|---|
+| Al abrir la app y al entrar | Sube lo pendiente (CHECK; o SUBMIT con `SESSION` en WINDOW) y recalcula el recordatorio |
+| Al volver la app al frente | Igual que al abrir |
+| Al volver la señal | **Reinicia la espera** (backoff) de los que no llegaron y sube enseguida |
+| Cada 15 minutos con la app al frente | Sube lo que toque, respetando la espera |
+| «Guardar para enviar» y después de corregir, con señal | Sube ese pedido para que el servidor lo revise |
+| «Sincronizar» | Una confirmación para todos los listos (SUBMIT, sección 11.4) |
+| Con la app cerrada | Lo que deje el sistema: tarea en segundo plano, **solo CHECK** (sección 12.2) |
+
+La espera entre intentos automáticos es la del Lote 268 (30 s, 1, 2, 5, 15 y 30 minutos); al volver la señal empieza de nuevo.
+
+### 12.6 «Última sincronización: hace X» y el aviso de más de 6 horas
+
+En el recuadro de «Pendientes de enviar»:
+
+- **«Última sincronización: hace X (fecha y hora)»**: la última vez que el servidor **respondió** (se guarda en el teléfono: se ve aunque la app se haya cerrado). Si la hizo la tarea en segundo plano, debajo dice **«La hizo el teléfono en segundo plano, con la app cerrada.»**. Si nunca: «Última sincronización: todavía no (los pedidos no han llegado al servidor desde este teléfono).».
+- **«Último intento: hora»** con el resultado y el motivo, cuando el último intento no llegó (por ejemplo sin señal).
+- **Aviso de más de 6 horas** (borde ámbar): si hay pedidos que esperan señal («Pendiente de enviar» o «Falta confirmar») y pasaron **más de 6 horas** desde la última sincronización buena (o desde que se tomó el más viejo, si fue después): **«Hay pedidos sin enviar desde hace más de 6 h»** — «Abre la app con señal para enviarlos. Con la app cerrada el teléfono no siempre los sube (en el iPhone casi nunca): antes de cerrar el día, abre la app donde haya señal.». Los que «Requieren atención» no cuentan para este aviso (esperan al vendedor, no a la señal).
+- **Avisos apagados**: si el teléfono no deja mostrar avisos de la app y hay pedidos sin enviar: «Los avisos de la app están apagados: no te llegará el recordatorio de pedidos sin enviar ni el aviso cuando uno necesite tu atención.» con **«Activar los avisos»** (si el sistema todavía deja pedirlo) o **«Abrir los ajustes del teléfono»**.
+
+![Sin señal hace 8 horas: «hace 7 h», hecha en segundo plano, y el aviso de más de 6 horas](frontend/img/l270-app-pendientes-atrasados-es-light.png)
+
+![Volvió la señal: uno «Requiere atención» por inventario (y el aviso local) y «hace un momento»](frontend/img/l270-app-pendientes-atencion-es-light.png)
+
+### 12.7 La regla práctica del día
+
+1. Durante el día, toma los pedidos como siempre; con señal se suben solos.
+2. Si suena **«Tienes N pedidos sin enviar»**, abre la app **donde haya señal** (no hace falta hacer nada más: al abrirla se suben solos en CHECK).
+3. Si suena **«Un pedido necesita tu atención»**, tócalo y resuélvelo (sección 11.6).
+4. **Antes de cerrar el día**: abre la app con señal, entra a «Pendientes de enviar», toca **«Sincronizar»** y confirma una vez para **solicitar** los que digan «Falta confirmar». El segundo plano nunca solicita.
+
+### 12.8 Mensajes de la app (Lote 270)
+
+| Mensaje | Dónde y cuándo |
+|---|---|
+| «Pedidos sin enviar» — «Tienes N pedidos sin enviar: abre la app para enviarlos.» (con uno: «Tienes 1 pedido sin enviar: abre la app para enviarlo.») | Recordatorio local, cada 2 h de 8:00 a 20:00 |
+| «Un pedido necesita tu atención» — «{cliente}: {motivo}. Tócalo para ver qué pasó y qué hacer.» | Aviso local tras una sincronización automática |
+| «N pedidos necesitan tu atención» — «Tócalo para ver qué pasó con cada uno y qué hacer.» | Igual, con varios pedidos a la vez |
+| «Avisos de pedidos sin enviar» — «Si un pedido se queda en el teléfono, …» con «Ahora no» / «Permitir avisos» | La primera vez que se guarda un pedido sin conexión |
+| «Última sincronización: hace X (fecha)» / «… todavía no …» / «La hizo el teléfono en segundo plano, con la app cerrada.» | Recuadro de «Pendientes de enviar» |
+| «Último intento: hora» | Recuadro, cuando el último intento no llegó |
+| «Hay pedidos sin enviar desde hace más de 6 h» — «Abre la app con señal para enviarlos. …» | «Pendientes de enviar», más de 6 h sin sincronizar con pedidos esperando señal |
+| «Los avisos de la app están apagados: …» con «Activar los avisos» / «Abrir los ajustes del teléfono» | «Pendientes de enviar», sin permiso de notificaciones |
+
+### 12.9 Casos frecuentes (Lote 270)
+
+- **Tengo iPhone y los pedidos no se subieron solos con la app cerrada**: es normal; iOS decide si y cuándo corre la tarea y puede no correrla. Abre la app con señal: se suben solos al abrir.
+- **Cerré la app deslizándola y ya no suena nada de segundo plano**: en el iPhone, cerrar la app a mano apaga la tarea hasta volver a abrirla. El recordatorio ya programado **sí** suena.
+- **No me llega el recordatorio**: revisa que los avisos de la app estén permitidos (en «Pendientes de enviar» sale el aviso con «Abrir los ajustes del teléfono») y que no sea de noche (solo de 8:00 a 20:00). Con la app al frente no aparece.
+- **Me llegó «Un pedido necesita tu atención» y en la app ya lo había corregido**: el aviso es de la sincronización que lo dejó así; abre «Pendientes de enviar» para ver su estado de ahora.
+- **El pedido dice «Falta confirmar» desde la mañana**: el segundo plano solo sube borradores; para solicitarlo toca «Sincronizar» y confirma.
+- **«Última sincronización: hace 7 h» pero tuve señal**: con la app cerrada el teléfono no siempre sincroniza; abre la app con señal y se pone al día.
+- **¿El segundo plano gasta batería?**: muy poco: solo queda pedida mientras hay pedidos por subir, el sistema la corre cuando le conviene y sin nada que subir termina enseguida.
+- **Soporte quiere saber si corrió el segundo plano en un teléfono**: «Pendientes de enviar» dice «La hizo el teléfono en segundo plano» cuando la última buena fue de la tarea; el servidor no guarda por dispositivo cuándo fue la última sincronización.

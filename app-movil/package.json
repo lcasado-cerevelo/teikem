@@ -11,6 +11,7 @@
     "axios": "^1.18.1",
     "expo": "~56.0.12",
     "expo-auth-session": "~56.0.14",
+    "expo-background-task": "~56.0.27",
     "expo-camera": "~56.0.8",
     "expo-constants": "~56.0.18",
     "expo-crypto": "~56.0.4",
@@ -66,7 +67,7 @@
     "web": "expo start --web",
     "lint": "expo lint",
     "typecheck": "tsc --noEmit",
-    "test": "npm run test:tracking && npm run test:fieldroute && npm run test:chat && npm run test:staff && npm run test:street && npm run test:scan && npm run test:lookup && npm run test:login && npm run test:sales && npm run test:overdue && npm run test:authrequest && npm run test:paymentoptions && npm run test:submitauth && npm run test:offlinesales && npm run test:salessync && npm run test:language && npm run test:i18n",
+    "test": "npm run test:tracking && npm run test:fieldroute && npm run test:chat && npm run test:staff && npm run test:street && npm run test:scan && npm run test:lookup && npm run test:login && npm run test:sales && npm run test:overdue && npm run test:authrequest && npm run test:paymentoptions && npm run test:submitauth && npm run test:offlinesales && npm run test:salessync && npm run test:salesbackground && npm run test:language && npm run test:i18n",
     "test:tracking": "node --experimental-strip-types scripts/test-tracking-core.mjs",
     "test:fieldroute": "node --experimental-strip-types scripts/test-fieldroute.mjs",
     "test:chat": "node --experimental-strip-types scripts/test-chat-core.mjs",
@@ -82,6 +83,7 @@
     "test:submitauth": "node --experimental-strip-types scripts/test-submitauth.mjs",
     "test:offlinesales": "node --experimental-strip-types scripts/test-offline-sales.mjs",
     "test:salessync": "node --experimental-strip-types scripts/test-sales-sync.mjs",
+    "test:salesbackground": "node --experimental-strip-types scripts/test-sales-background.mjs",
     "test:language": "node --experimental-strip-types scripts/test-language-sync.mjs",
     "test:i18n": "node --experimental-strip-types scripts/test-i18n.mjs",
     "export:visual": "expo export --platform web --output-dir dist-visual",
@@ -91,7 +93,8 @@
     "visual:paymentoptions": "node scripts/visual-paymentoptions.cjs",
     "visual:submitauth": "node scripts/visual-submitauth.cjs",
     "visual:offline": "node scripts/visual-offline.cjs",
-    "visual:offlinesync": "node scripts/visual-offline-sync.cjs"
+    "visual:offlinesync": "node scripts/visual-offline-sync.cjs",
+    "visual:salesbackground": "node scripts/visual-sales-background.cjs"
   },
   "private": true
 }

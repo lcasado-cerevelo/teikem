@@ -1,5 +1,5 @@
-import { useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { ActivityIndicator, Linking, Modal, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useQuery } from '@tanstack/react-query';
@@ -15,10 +15,12 @@ import { useAccess } from '@hooks/access';
 import { useAuth } from '@hooks/AuthContext';
 import { useIsOnline } from '@hooks/useIsOnline';
 import { useLocalOrders, useSalesSync } from '@hooks/useSalesOffline';
+import { useNoticePermission, usePendingScreenVisible } from '@hooks/useSalesNotices';
 import { useStyles, useTheme } from '@hooks/ThemeContext';
 import type { Colors } from '@constants/theme';
 import { resolveLocalOrder } from '@/offline/salesStore';
-import { salesSyncAuto, salesSyncManual } from '@/offline/salesSync';
+import { loadSyncInfo, salesSyncAuto, salesSyncManual } from '@/offline/salesSync';
+import { askNoticePermission } from '@/offline/salesNotify';
 import { authenticate, isBiometricAvailable } from '@services/auth/biometricAuth';
 import { fetchMfaEnabled, fetchSubmitAuth } from '@services/salesApi';
 import { money } from '@utils/salesOrderRules';
@@ -28,6 +30,7 @@ import {
   canEditLocally, displayState, isInfoProblem, pendingSections, problemKey, resolveActions, syncCounts, type BatchError, type DisplayState, type PushAuth, type ResolveAction,
   type TenantRunResult,
 } from '@utils/salesSyncRules';
+import { agoParts, staleInfo, STALE_HOURS, type SyncInfo } from '@utils/salesBackgroundRules';
 
 // Lote 268 — PENDIENTES DE ENVIAR (app del vendedor, con sales.create y sales.offline): todos los pedidos tomados sin conexión que siguen en el teléfono, por
 // estado (requieren atención, falta confirmar, pendientes, enviándose, borradores, esperando autorización, enviados y descartados de los últimos 7 días).
@@ -37,6 +40,8 @@ import {
 //  - Cada pedido abre su hoja: QUÉ pasó (título traducido + el mensaje exacto del servidor + la sugerencia) y QUÉ se puede hacer (las acciones del servidor
 //    según los permisos: dejar lo disponible, quitar el producto, backorder, aceptar los precios, pedir autorización, autorizar, usar la versión de la oficina,
 //    corregir en el paso que toca, reintentar, ver la orden, descartar).
+//  - Lote 270: «Última sincronización: hace X» (lo guardado en el teléfono: también la que hizo la tarea en segundo plano), el aviso de más de 6 h con pedidos
+//    esperando señal («Abre la app con señal para enviarlos») y, si los avisos del teléfono están apagados, cómo activarlos (el recordatorio no llegaría).
 
 type PwState = { reason: PasswordReason; error: string | null; field: 'password' | 'mfaCode' | null; mfa: boolean | null; trusted: boolean };
 
@@ -68,6 +73,18 @@ export default function SalesPending() {
   const lastInfo = useRef<SubmitAuthInfo | null>(null);
   // si submit-auth no dice si va el código MFA, vale lo que diga la cuenta (como en «Enviar pedido»)
   const mfa = useQuery({ queryKey: ['sales-mfa', tenantId], queryFn: () => fetchMfaEnabled(tenantId), enabled: !!tenantId && online, staleTime: 600_000 });
+  // Lote 270: mientras se ve esta pantalla no se avisa «requiere atención»; la última sincronización guardada; el reloj para «hace X» (cada 30 s)
+  usePendingScreenVisible();
+  const notices = useNoticePermission();
+  useEffect(() => {
+    if (tenantId) void loadSyncInfo(tenantId);
+  }, [tenantId]);
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const id = setInterval(() => setNow(Date.now()), 30_000);
+    return () => clearInterval(id);
+  }, []);
+  const stale = staleInfo({ now, lastOkAt: sync.info?.lastOkAt ?? null, orders: local.orders });
 
   const summary = t('SALES_SYNC.CONFIRM_SUMMARY', { count: counts.ready, total: money(counts.readyTotal) });
 
@@ -148,10 +165,28 @@ export default function SalesPending() {
               <Text style={styles.runningText}>{sync.total > 0 ? t('SALES_SYNC.SYNCING', { done: sync.done, total: sync.total }) : t('SALES_SYNC.SYNCING_SHORT')}</Text>
             </View>
           ) : null}
+          <SyncAgo info={sync.info} now={now} />
           {!sync.running && sync.last && sync.lastRunAt ? <LastRun result={sync.last} at={sync.lastRunAt} /> : null}
           {message ? <ErrorText>{message}</ErrorText> : null}
           <Button label={t('SALES_SYNC.SYNC')} onPress={() => void onSync()} busy={busy || sync.running} disabled={!online} testID="sync-now" />
         </View>
+
+        {stale.stale ? (
+          <View style={styles.stale} testID="sync-stale" accessibilityRole="alert">
+            <Text style={styles.staleTitle}>{t('SALES_SYNC.STALE_TITLE', { hours: STALE_HOURS })}</Text>
+            <Text style={styles.staleBody}>{t('SALES_SYNC.STALE_BODY')}</Text>
+          </View>
+        ) : null}
+        {Platform.OS !== 'web' && notices.status !== 'granted' && counts.unsent > 0 ? (
+          <View style={styles.noticeOff} testID="notice-off">
+            <Text style={styles.staleBody}>{t('SALES_SYNC.NOTICES_OFF')}</Text>
+            {notices.canAskAgain ? (
+              <Button kind="outline" label={t('SALES_SYNC.NOTICES_ENABLE')} onPress={() => void askNoticePermission(true).then(notices.reload)} />
+            ) : (
+              <Button kind="outline" label={t('SALES_SYNC.NOTICES_SETTINGS')} onPress={() => void Linking.openSettings()} />
+            )}
+          </View>
+        ) : null}
 
         {sections.length === 0 ? <Text style={styles.empty} testID="pending-empty">{t('SALES_SYNC.EMPTY')}</Text> : null}
         {sections.map(({ section, orders }) => (
@@ -192,7 +227,21 @@ export default function SalesPending() {
   );
 }
 
-/** «Última sincronización 10:42 · 2 enviado(s) · 1 requiere(n) atención» o por qué no se pudo. */
+/** Lote 270: «Última sincronización: hace 2 h (10:42)» (la última vez que el servidor respondió, guardada en el teléfono) y si la hizo la tarea en segundo plano. */
+function SyncAgo({ info, now }: { info: SyncInfo | null; now: number }) {
+  const { t } = useTranslation();
+  const styles = useStyles(createStyles);
+  if (!info?.lastOkAt) return <Text style={styles.lastTitle} testID="sync-ago">{t('SALES_SYNC.LAST_NEVER')}</Text>;
+  const a = agoParts(info.lastOkAt, now);
+  return (
+    <View style={styles.last} testID="sync-ago">
+      <Text style={styles.lastTitle}>{t('SALES_SYNC.LAST_AGO', { ago: t(`SALES_SYNC.AGO.${a.unit}`, { count: a.count }), time: stamp(info.lastOkAt) })}</Text>
+      {info.source === 'background' ? <Text style={styles.lastBody} testID="sync-ago-background">{t('SALES_SYNC.LAST_BACKGROUND')}</Text> : null}
+    </View>
+  );
+}
+
+/** El resultado de la última sincronización de esta sesión: «2 enviado(s) · 1 requiere(n) atención» o por qué no se pudo (con la hora del intento). */
 function LastRun({ result, at }: { result: TenantRunResult; at: number }) {
   const { t } = useTranslation();
   const styles = useStyles(createStyles);
@@ -207,7 +256,7 @@ function LastRun({ result, at }: { result: TenantRunResult; at: number }) {
   const err = errorText(t, result.error);
   return (
     <View style={styles.last} testID="sync-last" accessibilityLiveRegion="polite">
-      <Text style={styles.lastTitle}>{t('SALES_SYNC.LAST_RUN', { time: stamp(at) })}</Text>
+      {err ? <Text style={styles.lastTitle}>{t('SALES_SYNC.LAST_TRY', { time: stamp(at) })}</Text> : null}
       <Text style={styles.lastBody}>{parts.length ? parts.join(' · ') : t('SALES_SYNC.RESULT.NOTHING')}</Text>
       {err ? <Text style={styles.lastError} testID="sync-error">{err}</Text> : null}
     </View>
@@ -443,6 +492,11 @@ const createStyles = (colors: Colors) => StyleSheet.create({
   lastTitle: { fontSize: 13, fontWeight: '700', color: colors.text },
   lastBody: { fontSize: 13, color: colors.text },
   lastError: { fontSize: 13, fontWeight: '600', color: colors.danger },
+  // Lote 270: el aviso de más de 6 h (ámbar del tema sobre el fondo secundario; contraste AA en check-theme-contrast.mjs) y el de avisos apagados
+  stale: { borderWidth: 1, borderLeftWidth: 4, borderColor: colors.warning, borderRadius: 12, padding: 12, gap: 4, backgroundColor: colors.backgroundSecondary },
+  staleTitle: { fontSize: 15, fontWeight: '700', color: colors.warning },
+  staleBody: { fontSize: 14, color: colors.text },
+  noticeOff: { borderWidth: 1, borderColor: colors.gray, borderRadius: 12, padding: 12, gap: 8, backgroundColor: colors.backgroundSecondary },
   section: { gap: 8 },
   sectionTitle: { fontSize: 16, fontWeight: '700', color: colors.text, marginTop: 4 },
   card: { borderWidth: 1, borderColor: colors.gray, borderRadius: 12, padding: 12, gap: 4, backgroundColor: colors.background },

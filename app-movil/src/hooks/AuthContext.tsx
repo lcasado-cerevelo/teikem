@@ -22,7 +22,6 @@ import {
   type OnboardingEmailSentDto,
   type OnboardingStateDto,
   login as apiLogin,
-  fetchDriverSession,
   serverLogout,
   verifyMfa as apiVerifyMfa,
   type BrowserConfirmationDto,
@@ -30,6 +29,7 @@ import {
   type MfaChallenge,
   type MfaEnrollResultDto,
 } from '@services/auth/teikemAuth';
+import { invalidateRenewals, onSessionRenewed, renewSession } from '@services/auth/sessionRenewal';
 import { getBiometricEnabled, setBiometricEnabled as storeBiometricEnabled, shouldLock } from '@services/auth/biometricAuth';
 
 interface LoginInput {
@@ -120,31 +120,18 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   // Renueva la sesión: un refresh token nuevo (el anterior queda revocado) y el token de acceso de cada compañía. Una sola a la vez: si dos llamadas
   // vencidas la piden juntas, comparten la misma respuesta (el refresh token rota y el segundo intento usaría uno ya revocado).
-  const renewing = useRef<Promise<StoredSession> | null>(null);
-  const renew = useCallback((refreshToken: string, previous?: StoredSession): Promise<StoredSession> => {
-    if (renewing.current) return renewing.current;
-    const run = (async () => {
-      const dto = await fetchDriverSession(refreshToken);
-      const tokens: Record<number, string> = {};
-      const list: CompanyAccess[] = dto.companies.map((c) => {
-        if (c.accessToken) tokens[c.tenantId] = c.accessToken;
-        return { tenantId: c.tenantId, name: c.tenantName, blocked: c.blocked ?? null, permissions: c.permissions ?? [], isDriver: !!c.isDriver };
-      });
-      setCompanyTokens(tokens);
-      const next: StoredSession = { refreshToken: dto.refreshToken, refreshExpiresAt: Date.parse(dto.refreshExpiresAtUtc), user: previous?.user, companies: list, driverOnly: !!dto.driverOnly };
-      setSession(next);
-      setCompanies(list);
-      sessionRef.current = next;
-      await sessionStorage.save(next);
-      return next;
-    })();
-    renewing.current = run;
-    const clear = () => {
-      renewing.current = null;
-    };
-    run.then(clear, clear);
-    return run;
-  }, []);
+  // Lote 270: la renovación es COMPARTIDA con la tarea en segundo plano (services/auth/sessionRenewal.ts): una sola en todo el proceso y, si alguien usa un
+  // refresh token que ya rotó, se usa el vigente (así la app y la tarea nunca se revocan la sesión una a la otra). La app pone su estado al día al escucharla.
+  useEffect(
+    () =>
+      onSessionRenewed((next) => {
+        setSession(next);
+        setCompanies(next.companies ?? []);
+        sessionRef.current = next;
+      }),
+    [],
+  );
+  const renew = useCallback((refreshToken: string, previous?: StoredSession): Promise<StoredSession> => renewSession(refreshToken, previous), []);
 
   // Con la sesión lista: trae quién es y si falta aceptar el documento legal.
   const loadProfile = useCallback(async (s: StoredSession) => {
@@ -182,6 +169,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     // Lote 256: la ruta del vendedor sube lo pendiente y cierra la jornada abierta mientras todavía hay tokens (sin red no bloquea)
     await closeFieldRouteForLogout().catch(() => undefined);
     const current = sessionRef.current;
+    invalidateRenewals(); // Lote 270: una renovación de la tarea en segundo plano que llegue tarde no revive la sesión
     if (current) await serverLogout(current.refreshToken);
     setSession(null);
     setUser(null);

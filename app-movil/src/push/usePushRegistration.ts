@@ -8,10 +8,15 @@ import { useQueryClient } from '@tanstack/react-query';
 import { api, getCompanyTenantIds } from '@config/axios';
 import { useAuth } from '@hooks/AuthContext';
 import { FIELD_SUGGESTION_KIND } from '@/fieldroute/fieldSuggest';
+import { isSalesNoticeKind, SALES_REMINDER_KIND } from '@/offline/salesNotify';
 
 // Avisos emergentes (Firebase). Con la app abierta el aviso se muestra igual; al tocarlo abre la pestaña de avisos (o la conversación, si es un mensaje del chat).
+// Lote 270: el recordatorio local de pedidos sin enviar NO se muestra con la app al frente (la app ya enseña el aviso «Tienes N pedidos sin enviar»).
 Notifications.setNotificationHandler({
-  handleNotification: async () => ({ shouldShowBanner: true, shouldShowList: true, shouldPlaySound: true, shouldSetBadge: false }),
+  handleNotification: async (n) =>
+    n.request.content.data?.kind === SALES_REMINDER_KIND
+      ? { shouldShowBanner: false, shouldShowList: false, shouldPlaySound: false, shouldSetBadge: false }
+      : { shouldShowBanner: true, shouldShowList: true, shouldPlaySound: true, shouldSetBadge: false },
 });
 
 /**
@@ -64,6 +69,8 @@ export function usePushRegistration() {
       void qc.invalidateQueries({ queryKey: ['threads'] });
       // un mensaje del chat abre su conversación; la sugerencia de visita (Lote 256), «Ruta de visitas»; cualquier otro aviso, la bandeja de avisos
       const data = response.notification.request.content.data as { kind?: string; thread?: string; tenant?: string } | undefined;
+      // Lote 270: los avisos locales de pedidos sin enviar los abre useSalesNoticeTaps (espera a que la app esté desbloqueada)
+      if (isSalesNoticeKind(data?.kind)) return;
       if (data?.kind === FIELD_SUGGESTION_KIND) router.push('/(auth)/FieldRoute');
       else if (data?.kind === 'MESSAGE' && data.thread && data.tenant) router.push({ pathname: '/(auth)/Chat', params: { tenantId: data.tenant, threadId: data.thread } });
       else if (data?.kind === 'MESSAGE') router.push('/(auth)/(tabs)/messages');

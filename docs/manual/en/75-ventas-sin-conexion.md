@@ -2,7 +2,7 @@
 
 <!-- kemi:staff -->
 
-Batch 266 (2026-12-09). First part of the **offline sales order** (Batches 266 to 268, design in `docs/lote266-267-268-diseno.md`). This chapter covers the **server**: what the seller's app downloads to take orders without signal and how the server receives those orders when the signal comes back. The **seller's app** with the download and the order taken offline (Batch 267) is in [section 10](#10-the-sellers-app-download-and-offline-order-batch-267); “Pending to send”, “Sync” and resolving reasons (Batch 268) are in [section 11](#11-pending-to-send-sync-and-resolution-batch-268).
+Batch 266 (2026-12-09). First part of the **offline sales order** (Batches 266 to 268, design in `docs/lote266-267-268-diseno.md`). This chapter covers the **server**: what the seller's app downloads to take orders without signal and how the server receives those orders when the signal comes back. The **seller's app** with the download and the order taken offline (Batch 267) is in [section 10](#10-the-sellers-app-download-and-offline-order-batch-267); “Pending to send”, “Sync” and resolving reasons (Batch 268) are in [section 11](#11-pending-to-send-sync-and-resolution-batch-268); and what the phone does so that orders upload by themselves (best-effort background sync, local reminder and notices, Batch 270) is in [section 12](#12-orders-that-upload-by-themselves-background-reminder-and-notices-batch-270).
 
 1. The server **is still the only one that decides**: prices, inventory, credit, overdue, payment method and signature. The phone downloads **results already calculated** (each client's price included) and never recalculates rules.
 2. Each phone order carries its **key** (a UUID created on the phone) and its **revision** (it goes up with every edit). Repeating the upload **never duplicates** the order.
@@ -319,7 +319,7 @@ Without the permission to authorize, the button does not appear (the server requ
 
 It opens from **“Orders” → “Pending to send (N unsent)”**, by tapping the **“You have N unsent orders”** notice (Home and “Orders”) or with **“See pending to send”** after saving an order.
 
-At the top, the sync box: **“Online” / “Offline”**, what happens with the orders, **“Ready to send: N · $X (estimated)”**, the **last sync** (time and how many were sent, await authorization, need confirmation, need attention, were discarded or could not be sent), the progress while it runs (“Syncing… 3 of 5”) and the **“Sync”** button (off without signal).
+At the top, the sync box: **“Online” / “Offline”**, what happens with the orders, **“Ready to send: N · $X (estimated)”**, the **last sync** (“X ago” since Batch 270, section 12.6; and how many were sent, await authorization, need confirmation, need attention, were discarded or could not be sent), the progress while it runs (“Syncing… 3 of 5”) and the **“Sync”** button (off without signal).
 
 Below, the orders by section (empty ones are hidden):
 
@@ -346,11 +346,11 @@ Each card shows the client, the state, when it was taken, the lines and the tota
 
 ### 11.3 Automatic sync (CHECK mode)
 
-- **When**: on opening the app (and on signing in), when the **signal comes back**, when the app comes **to the foreground**, every **15 minutes** with the app open, on “Save to send” with signal and after fixing an order with signal. **There is no sync with the app closed** (no background task).
+- **When**: on opening the app (and on signing in), when the **signal comes back**, when the app comes **to the foreground**, every **15 minutes** with the app open, on “Save to send” with signal and after fixing an order with signal. With the app closed, since Batch 270, the phone **tries** to sync in the background (CHECK only, best effort and **with no guarantee on iPhone**) and schedules a **local reminder**: [section 12](#12-orders-that-upload-by-themselves-background-reminder-and-notices-batch-270).
 - **What it uploads**: “Pending to send” orders and “Needs confirmation” orders that were fixed (new revision); pending discards; and it asks about the ones “Awaiting authorization” (every 15 minutes). Those that “Need attention” wait for the seller to fix them; drafts on the phone do not leave.
 - **How**: **CHECK** mode, without confirmation: the server creates or updates the **draft** (with the order's key and revision), checks shortage, credit, overdue, price, signature and payment method **without reserving, requesting or sending email**, and returns the reasons.
 - **Exception**: if the company confirms sending in **WINDOW** mode and the session is verified (Batch 261), the automatic sync **requests** (SUBMIT with `SESSION`) without asking anything. If the server no longer accepts the session, it uploads in CHECK as usual.
-- **If it does not arrive** (no signal, the server does not respond): it retries **twice** right away and then waits longer each time (30 s, 1, 2, 5, 15 and 30 minutes) before the next automatic attempt. “Sync” by hand does not wait. The order stays as it was and the card says it will retry.
+- **If it does not arrive** (no signal, the server does not respond): it retries **twice** right away and then waits longer each time (30 s, 1, 2, 5, 15 and 30 minutes) before the next automatic attempt. “Sync” by hand does not wait. Since Batch 270, **when the signal comes back** the wait restarts: the orders are tried right away and, if it fails again, the wait starts over at 30 s. The order stays as it was and the card says it will retry.
 - It goes in **batches of 1 to 20** orders (the server's limit), in the order they were taken. The phone does **not** send `Idempotency-Key`: idempotency is the server's by **key + revision**, so an interrupted upload is repeated as is **without duplicating** the order.
 
 ### 11.4 “Sync”: a single confirmation for all ready orders (SUBMIT mode)
@@ -484,3 +484,120 @@ Logging out from **Profile** with unsent orders **warns** (“You have N unsent 
 - **I synced and it did not ask me anything**: the company is in WINDOW mode and the session was verified (Batch 261): it was sent with the session.
 - **I have more than 20 ready orders**: they are sent 20 at a time with the same confirmation. In ALWAYS mode with an MFA code, if the code expired between one batch and the next, the app asks for the password again for the remaining ones.
 - **Support needs to identify an order**: the sheet shows the **key** (UUID) and the **revision**; on the server it is `SalesOrder.ClientOrderKey` / `ClientRevision`.
+
+## 12. Orders that upload by themselves: background, reminder and notices (Batch 270)
+
+Batch 270 (2026-12-10). What the phone does so that orders taken offline **reach the server without the seller having to remember**, said honestly: sellers use **iPhone** (and also Android), and **iOS does not guarantee** that an app runs while it is closed. Everything is in the seller's app (`app-movil`); the server did not change.
+
+1. **With the app open, or when opening it**: always. It uploads orders on opening, on coming back to the foreground, when the signal comes back and every 15 minutes (section 12.5).
+2. **With the app closed**: **best effort**. The phone leaves a background task requested that uploads orders in **CHECK** mode (draft, no reservation, no email). On Android it usually runs; on iPhone it **may take hours or never run** (section 12.2).
+3. **The local reminder is reliable**: the phone itself schedules it and it rings **even without signal and with the app closed**: “You have N unsent orders: open the app to send them.” (section 12.3).
+4. **The practical rule**: **before ending the day, open the app where there is signal** and check “Pending to send” (section 12.7).
+
+### 12.1 Who can
+
+| What | Permission | Module |
+|---|---|---|
+| Background sync, reminder and “needs attention” notice for one's own orders | `sales.create` **and** `sales.offline` (the same as section 11.1) | `SALES_ORDERS` |
+| For the phone to show the reminder and the notice | The phone's **notifications** permission for the app | — |
+
+Without the notifications permission the background sync still tries, but no notice rings; “Pending to send” says so (section 12.6).
+
+### 12.2 Background sync (best effort)
+
+**What it does when the system wakes it up**: the same as the automatic sync of Batch 268 (section 11.3), but **in CHECK mode only**: it uploads “Pending to send” and fixed orders as **drafts** (the server checks shortage, credit, overdue, price, signature and payment method **without reserving, without requesting and without sending email**), reports discards and asks about the ones awaiting authorization. Before uploading, it **restarts the wait** of the ones that did not arrive for lack of signal (the system only launches it with network). When it finishes, if an order was left “Needs attention” the notice in section 12.4 rings and the reminder is recalculated.
+
+**What it does NOT do**:
+
+- It **never requests** the order (SUBMIT): requesting needs the seller's confirmation (session, fingerprint or password, Batch 261). Even if the company is in WINDOW mode with the session verified, in the background it does **not** request; in the foreground it does (section 11.3).
+- It does not ask for fingerprint or password, does not download the portfolio or prices, and does not log out (if the server rejects the session, it does nothing and the app decides when it opens).
+- It does not run without network, without a seller session, or when there is nothing to upload (the task is registered only while there are orders to upload and the app unregisters it on opening when there are none).
+
+| | iPhone (iOS) | Android |
+|---|---|---|
+| Who decides when it runs | The system (BGTaskScheduler), based on battery, network and **how much the person uses the app**; the app only asks for “not before 15 min” | The system (WorkManager): every 15 minutes or more, only with network |
+| How often it runs in practice | No guarantee: sometimes in minutes, often hours later (at night, while charging) and sometimes **never** | It usually runs every 15-30 min with network; some manufacturers' battery saving delays it |
+| If the seller closes the app by hand | Swiping it away in the app switcher **turns it off** until it is opened again | “Force stop” turns it off until it is opened; removing it from recents usually does not (depends on the manufacturer) |
+| Low power mode / battery saver | It almost never runs | It may not run |
+| With the phone locked | It may run (the session is saved so it can be read after the first unlock) | It may run |
+| Guarantee? | **No** | **No** (best effort) |
+
+That is why the phone **also** schedules the local reminder (12.3): that one rings even if the task does not run.
+
+### 12.3 The “You have N unsent orders” reminder
+
+- **What counts**: orders “Pending to send”, “Sending”, “Needs confirmation” and “Needs attention”. Half-done drafts (opening the app does not send them: they need to be finished), orders awaiting authorization, sent, discarded or being discarded do **not** count.
+- **When it rings**: **2 hours** after there were unsent orders (from the oldest one) and then **every 2 hours**, **only from 8:00 a.m. to 8:00 p.m.** (phone time). An order saved at 7:00 p.m. reminds at 8:00 a.m. the next day. **Never more than one every 2 hours**, and the first one never earlier than 30 minutes after it is scheduled.
+- **Scheduled in advance**: the phone leaves scheduled the ones for the **next 3 days** (21 notices), so they ring even with the app closed and no signal. They are recalculated every time an order changes, on syncing, on opening the app and on changing the language; if the app is not opened in 3 days, the series ends (it comes back when opened).
+- **It is cancelled** as soon as there are no unsent orders.
+- **With the app in the foreground it does not appear** (the app already shows “You have N unsent orders”).
+- **Tapping it** opens “Pending to send” (after the fingerprint, if the app asks for it).
+- On Android it arrives through the **“Unsent orders”** channel (it can be muted in the phone's settings).
+
+**The permission**: the **first time an order is saved offline** (“Save to send”), if the phone still allows asking, the app explains: **“If an order stays on the phone, the app will remind you to send it (every 2 hours, from 8:00 a.m. to 8:00 p.m.) and will let you know if one needs your attention. The reminder works even without signal. Allow notifications?”** with **“Not now”** and **“Allow notifications”** (and then the system asks). It is explained only once.
+
+### 12.4 “An order needs your attention”
+
+- **When**: when an automatic sync (with the app in the foreground or in the background) leaves an order “Needs attention”: not enough inventory at the office, a price that went up, the client blocked or with overdue invoices, the office edited or cancelled the order, etc.
+- **Text**: **“An order needs your attention”** — “{client}: {reason}. Tap to see what happened and what to do.” (with several: “N orders need your attention” — “Tap to see what happened with each one and what to do.”).
+- **Only once per order and revision**: if it is fixed and the new revision fails again, it notifies again; “Retry” without changing anything that fails the same way does **not** repeat the notice.
+- **It does not ring** if the seller is looking at “Pending to send” or if they tapped “Sync” (they are already looking at it).
+- **Tapping it** opens that company's “Pending to send”; the reason and options are those in section 11.6 (for example, inventory: “Keep N (what is available)”, “Leave the missing amount on backorder” or “Remove SKU from the order”).
+
+### 12.5 When it syncs (summary)
+
+| Moment | What it does |
+|---|---|
+| On opening the app and on signing in | Uploads what is pending (CHECK; or SUBMIT with `SESSION` in WINDOW) and recalculates the reminder |
+| When the app comes back to the foreground | Same as on opening |
+| When the signal comes back | **Restarts the wait** (backoff) of the ones that did not arrive and uploads right away |
+| Every 15 minutes with the app in the foreground | Uploads what is due, respecting the wait |
+| “Save to send” and after fixing, with signal | Uploads that order so the server checks it |
+| “Sync” | One confirmation for all ready orders (SUBMIT, section 11.4) |
+| With the app closed | Whatever the system allows: background task, **CHECK only** (section 12.2) |
+
+The wait between automatic attempts is that of Batch 268 (30 s, 1, 2, 5, 15 and 30 minutes); when the signal comes back it starts over.
+
+### 12.6 “Last sync: X ago” and the more-than-6-hours notice
+
+In the “Pending to send” box:
+
+- **“Last sync: X ago (date and time)”**: the last time the server **answered** (it is saved on the phone: it shows even if the app was closed). If the background task did it, below it says **“Done by the phone in the background, with the app closed.”**. If never: “Last sync: not yet (no orders have reached the server from this phone).”.
+- **“Last attempt: time”** with the result and the reason, when the last attempt did not arrive (for example, without signal).
+- **More-than-6-hours notice** (amber border): if there are orders waiting for signal (“Pending to send” or “Needs confirmation”) and **more than 6 hours** passed since the last good sync (or since the oldest one was taken, if that was later): **“Some orders have been unsent for more than 6 h”** — “Open the app with signal to send them. With the app closed the phone does not always upload them (on iPhone almost never): before ending the day, open the app where there is signal.”. Orders that “Need attention” do not count for this notice (they wait for the seller, not for the signal).
+- **Notifications turned off**: if the phone does not allow the app's notifications and there are unsent orders: “The app notifications are turned off: you will not get the unsent orders reminder or the notice when an order needs your attention.” with **“Turn on notifications”** (if the system still allows asking) or **“Open phone settings”**.
+
+![No signal for 8 hours: “7 h ago”, done in the background, and the more-than-6-hours notice](frontend/img/l270-app-pendientes-atrasados-en-light.png)
+
+![The signal came back: one “Needs attention” for inventory (and the local notice) and “just now”](frontend/img/l270-app-pendientes-atencion-en-light.png)
+
+### 12.7 The practical rule of the day
+
+1. During the day, take orders as usual; with signal they upload by themselves.
+2. If **“You have N unsent orders”** rings, open the app **where there is signal** (nothing else is needed: when opened they upload by themselves in CHECK).
+3. If **“An order needs your attention”** rings, tap it and fix it (section 11.6).
+4. **Before ending the day**: open the app with signal, go to “Pending to send”, tap **“Sync”** and confirm once to **request** the ones that say “Needs confirmation”. The background never requests.
+
+### 12.8 App messages (Batch 270)
+
+| Message | Where and when |
+|---|---|
+| “Unsent orders” — “You have N unsent orders: open the app to send them.” (with one: “You have 1 unsent order: open the app to send it.”) | Local reminder, every 2 h from 8:00 to 20:00 |
+| “An order needs your attention” — “{client}: {reason}. Tap to see what happened and what to do.” | Local notice after an automatic sync |
+| “N orders need your attention” — “Tap to see what happened with each one and what to do.” | Same, with several orders at once |
+| “Unsent order notifications” — “If an order stays on the phone, …” with “Not now” / “Allow notifications” | The first time an order is saved offline |
+| “Last sync: X ago (date)” / “… not yet …” / “Done by the phone in the background, with the app closed.” | “Pending to send” box |
+| “Last attempt: time” | Box, when the last attempt did not arrive |
+| “Some orders have been unsent for more than 6 h” — “Open the app with signal to send them. …” | “Pending to send”, more than 6 h without syncing with orders waiting for signal |
+| “The app notifications are turned off: …” with “Turn on notifications” / “Open phone settings” | “Pending to send”, without notifications permission |
+
+### 12.9 Frequent cases (Batch 270)
+
+- **I have an iPhone and the orders did not upload by themselves with the app closed**: that is normal; iOS decides whether and when the task runs and may not run it. Open the app with signal: they upload by themselves on opening.
+- **I closed the app by swiping it away and nothing runs in the background anymore**: on iPhone, closing the app by hand turns the task off until it is opened again. The already scheduled reminder **does** ring.
+- **The reminder does not reach me**: check that the app's notifications are allowed (“Pending to send” shows the notice with “Open phone settings”) and that it is not night time (only from 8:00 to 20:00). With the app in the foreground it does not appear.
+- **I got “An order needs your attention” and I had already fixed it in the app**: the notice is from the sync that left it that way; open “Pending to send” to see its current state.
+- **The order says “Needs confirmation” since the morning**: the background only uploads drafts; to request it tap “Sync” and confirm.
+- **“Last sync: 7 h ago” but I had signal**: with the app closed the phone does not always sync; open the app with signal and it catches up.
+- **Does the background use battery?**: very little: it is only requested while there are orders to upload, the system runs it when it suits it and with nothing to upload it finishes right away.
+- **Support wants to know whether the background ran on a phone**: “Pending to send” says “Done by the phone in the background” when the last good one was from the task; the server does not store per device when the last sync was.

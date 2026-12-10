@@ -25,6 +25,7 @@ import { useLocalOrders, useSalesOffline } from '@hooks/useSalesOffline';
 import { sourceFor } from '@services/salesSource';
 import { getLocalOrder, localClient, localTaxRates, saveLocalOrder } from '@/offline/salesStore';
 import { salesSyncAuto } from '@/offline/salesSync';
+import { askNoticePermission } from '@/offline/salesNotify';
 import {
   canStartLocalOrder, creditEstimate, estimateTotals, isEditable, localModeFor, OFFLINE_PERMISSION, pendingTotalFor, resumeLocal, unsentCount, type LocalConfirmation,
   type LocalOrder, type LocalOrderDraft,
@@ -535,6 +536,8 @@ export default function NewSalesOrder() {
       setLocalDone(rec);
       // Lote 268: con señal se sube enseguida como borrador para que el servidor lo revise (CHECK; o SUBMIT si la compañía deja enviar con la sesión)
       if (online) void salesSyncAuto();
+      // Lote 270: la primera vez, se explica para qué son los avisos locales (recordatorio y «requiere atención») y se pide el permiso si aún se puede
+      void askNoticePermission();
     } catch {
       setServerErr(t('SALES_OFFLINE.SAVE_ERROR'));
     } finally {

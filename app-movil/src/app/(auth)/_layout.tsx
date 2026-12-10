@@ -4,12 +4,14 @@ import { useAuth } from '@hooks/AuthContext';
 import { useAuthSync, useAutoSync } from '@hooks/queries';
 import { useAppStore } from '@/stores';
 import { usePushRegistration } from '@/push/usePushRegistration';
+import { useSalesNoticeTaps } from '@hooks/useSalesNotices';
 import { useRouteTracking } from '@/tracking/useRouteTracking';
 import { useSalesFieldRoute } from '@/fieldroute/useSalesFieldRoute';
 import LockScreen from '@components/LockScreen';
 import { useAccess } from '@hooks/access';
 import { salesCatchUp, setSalesSession } from '@/offline/salesStore';
 import { salesSyncAuto } from '@/offline/salesSync';
+import { refreshSalesReminders } from '@/offline/salesNotify';
 import { OFFLINE_PERMISSION } from '@utils/offlineSalesRules';
 import Legal from './Legal';
 
@@ -23,6 +25,8 @@ export default function AuthLayout() {
     setSalesSession(isLoggedIn && userId ? { userId, tenantIds: offlineTenants ? offlineTenants.split(',').map(Number) : [] } : null);
     // Lote 268: al entrar (o al cambiar las compañías) se suben los pedidos pendientes y después se descarga lo que toque
     if (isLoggedIn && userId && offlineTenants) void salesSyncAuto().finally(() => void salesCatchUp());
+    // Lote 270: el recordatorio local de pedidos sin enviar se calcula al entrar (y la tarea en segundo plano se registra si hay algo que subir)
+    if (isLoggedIn && userId && offlineTenants) void refreshSalesReminders();
   }, [isLoggedIn, userId, offlineTenants]);
   // Sincroniza las entregas del chofer apenas autentica (no-op si no hay sesión).
   useAuthSync();
@@ -45,6 +49,8 @@ export default function AuthLayout() {
   // Lote 256: la ruta del vendedor (solo con una jornada abierta; sin ella no hace nada)
   useSalesFieldRoute();
   usePushRegistration();
+  // Lote 270: tocar el recordatorio de pedidos sin enviar o «Un pedido necesita tu atención» abre «Pendientes de enviar» (ya desbloqueada la app)
+  useSalesNoticeTaps(isLoggedIn && !locked && legalRequired !== true);
 
   if (!isLoggedIn) return <Redirect href="/(no-auth)/Login" />;
   // con «Abrir con huella» activo, la app arranca y vuelve de segundo plano bloqueada

@@ -1287,7 +1287,36 @@
       "VIEW_PENDING": "Ver pendientes de enviar",
       "LOGOUT_VIEW": "Ver pendientes",
       "OPEN_SERVER_NEEDS_SIGNAL": "Necesitas señal para abrir la orden de la oficina.",
-      "RESOLVE_ERROR": "No se pudo guardar el cambio en el teléfono. Intenta otra vez."
+      "RESOLVE_ERROR": "No se pudo guardar el cambio en el teléfono. Intenta otra vez.",
+      "LAST_AGO": "Última sincronización: {{ago}} ({{time}})",
+      "LAST_NEVER": "Última sincronización: todavía no (los pedidos no han llegado al servidor desde este teléfono).",
+      "LAST_BACKGROUND": "La hizo el teléfono en segundo plano, con la app cerrada.",
+      "LAST_TRY": "Último intento: {{time}}",
+      "AGO": {
+        "NOW": "hace un momento",
+        "MIN": "hace {{count}} min",
+        "HOUR": "hace {{count}} h",
+        "DAY": "hace {{count}} d"
+      },
+      "STALE_TITLE": "Hay pedidos sin enviar desde hace más de {{hours}} h",
+      "STALE_BODY": "Abre la app con señal para enviarlos. Con la app cerrada el teléfono no siempre los sube (en el iPhone casi nunca): antes de cerrar el día, abre la app donde haya señal.",
+      "NOTICES_OFF": "Los avisos de la app están apagados: no te llegará el recordatorio de pedidos sin enviar ni el aviso cuando uno necesite tu atención.",
+      "NOTICES_ENABLE": "Activar los avisos",
+      "NOTICES_SETTINGS": "Abrir los ajustes del teléfono"
+    },
+    "SALES_NOTICE": {
+      "CHANNEL": "Pedidos sin enviar",
+      "REMINDER_TITLE": "Pedidos sin enviar",
+      "REMINDER_BODY_ONE": "Tienes 1 pedido sin enviar: abre la app para enviarlo.",
+      "REMINDER_BODY_MANY": "Tienes {{count}} pedidos sin enviar: abre la app para enviarlos.",
+      "ATTENTION_ONE_TITLE": "Un pedido necesita tu atención",
+      "ATTENTION_ONE_BODY": "{{client}}: {{reason}}. Tócalo para ver qué pasó y qué hacer.",
+      "ATTENTION_MANY_TITLE": "{{count}} pedidos necesitan tu atención",
+      "ATTENTION_MANY_BODY": "Tócalo para ver qué pasó con cada uno y qué hacer.",
+      "ASK_TITLE": "Avisos de pedidos sin enviar",
+      "ASK_BODY": "Si un pedido se queda en el teléfono, la app te recordará enviarlo (cada 2 horas, de 8:00 a. m. a 8:00 p. m.) y te avisará si alguno necesita tu atención. El recordatorio funciona aunque no haya señal. ¿Permitir los avisos?",
+      "ASK_LATER": "Ahora no",
+      "ASK_ALLOW": "Permitir avisos"
     }
   }
 }
