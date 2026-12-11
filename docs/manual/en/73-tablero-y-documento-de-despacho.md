@@ -232,6 +232,8 @@ Server-paginated table (25 per page): Order (with its status), Customer, Zone, C
 
 The print icon, **«Print all»** and **«Reprint»** ask the server for the content (`POST /api/v1/sales-dispatch/documents`, which assigns the DSP-##### on the first print) and the browser builds the PDF in **letter** size:
 
+**Order of «Print all».** It prints the orders in the **same order** they appear on the board and on the handheld (first those in «Ships today», then «Ships later», urgent ones first within each column), and it **leaves out** the ones waiting for the client's approval: they cannot be dispatched yet and the handheld does not list them either. The button says how many it prints.
+
 - band with the company logo (or «TEIKEM») and the company name;
 - the **DSP-#####** in large type, the **sales order**, its status and **URGENT** when it is;
 - **two barcodes** (Code 128): the **order** one (what the scanner reads to open it, Batch 265) and the **document** one;

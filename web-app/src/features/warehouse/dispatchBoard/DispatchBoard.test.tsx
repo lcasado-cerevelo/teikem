@@ -145,7 +145,7 @@ describe('Tablero de despacho por orden (modo ORDER)', () => {
     expect(within(table).getByText('EMP-00004')).toBeInTheDocument()
     expect(within(table).getByText('Sin zona')).toBeInTheDocument()
     expect(within(table).getByRole('button', { name: 'Reimprimir el documento de despacho' })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Imprimir todas (3)' })).toBeEnabled()
+    expect(screen.getByRole('button', { name: 'Imprimir todas (2)' })).toBeEnabled()
   })
 
   it('UN solo filtro para las tres listas: urgentes, «Sin zona» del Nivel y el buscador viajan en la misma consulta', async () => {
@@ -172,12 +172,12 @@ describe('Tablero de despacho por orden (modo ORDER)', () => {
     const user = userEvent.setup()
     wrap()
     await screen.findByText('OV-00011')
-    await user.click(screen.getByRole('button', { name: 'Imprimir todas (3)' }))
+    await user.click(screen.getByRole('button', { name: 'Imprimir todas (2)' }))
     await waitFor(() => expect(mock.printed).toHaveLength(1))
     const post = mock.calls.filter((c) => c.method === 'POST' && c.url.pathname === '/api/v1/sales-dispatch/documents')
-    expect(post[0].body).toEqual({ orderPublicIds: [O1, O2, O3] })
-    expect(mock.printed[0].pages).toBe(3)
-    expect(mock.printed[0].fileName).toMatch(/^documentos-de-despacho-3-\d{4}-\d{2}-\d{2}\.pdf$/)
+    expect(post[0].body).toEqual({ orderPublicIds: [O1, O3] })
+    expect(mock.printed[0].pages).toBe(2)
+    expect(mock.printed[0].fileName).toMatch(/^documentos-de-despacho-2-\d{4}-\d{2}-\d{2}\.pdf$/)
 
     await user.click(within(column('Sale después')).getByRole('button', { name: 'Imprimir el documento de despacho de OV-00013' }))
     await waitFor(() => expect(mock.printed).toHaveLength(2))

@@ -79,6 +79,11 @@ describe('boardRules · imprimir todas', () => {
     expect(printAllIds(undefined)).toEqual({ ids: [], total: 0, skipped: 0 })
   })
 
+  it('«Imprimir todas» sigue el orden del tablero (hoy y después) y deja fuera las que esperan la aprobación del cliente', () => {
+    const board = { today: [item('a', { isUrgent: true }), item('b', { awaitingClientApproval: true }), item('c')], later: [item('d'), item('e')] }
+    expect(printAllIds(board).ids).toEqual(['a', 'c', 'd', 'e'])
+  })
+
   it('máximo 100 por impresión: las primeras 100 y cuántas quedaron fuera', () => {
     const today = Array.from({ length: 70 }, (_, i) => item(`t${i}`))
     const later = Array.from({ length: 45 }, (_, i) => item(`l${i}`))

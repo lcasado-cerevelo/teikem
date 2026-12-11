@@ -68,9 +68,12 @@ export function openOrders(board: Pick<SalesDispatchBoardDto, 'today' | 'later'>
   return out
 }
 
-/** «Imprimir todas»: los ids de las dos columnas con el filtro actual, hasta `PRINT_MAX`; `skipped` = cuántas quedaron fuera. */
+/**
+ * «Imprimir todas»: los ids de las dos columnas con el filtro actual, hasta `PRINT_MAX`; `skipped` = cuántas quedaron fuera. Salen en el MISMO orden que ven en el tablero y en la pistola
+ * (hoy y después), y sin las que esperan la aprobación del cliente (no se pueden despachar todavía y la pistola no las lista).
+ */
 export function printAllIds(board: Pick<SalesDispatchBoardDto, 'today' | 'later'> | undefined, max = PRINT_MAX): { ids: string[]; total: number; skipped: number } {
-  const ids = openOrders(board).map((o) => o.publicId!)
+  const ids = openOrders(board).filter((o) => !o.awaitingClientApproval).map((o) => o.publicId!)
   return { ids: ids.slice(0, max), total: ids.length, skipped: Math.max(0, ids.length - max) }
 }
 

@@ -232,6 +232,8 @@ Tabla paginada por el servidor (25 por página): Orden (con su estatus), Cliente
 
 El ícono de imprimir, **«Imprimir todas»** y **«Reimprimir»** piden el contenido al servidor (`POST /api/v1/sales-dispatch/documents`, que asigna el DSP-##### en la primera impresión) y el navegador arma el PDF en **carta**:
 
+**Orden de «Imprimir todas».** Imprime las órdenes en el **mismo orden** en que se ven en el tablero y en la pistola (primero las de «Sale hoy», luego «Sale después», urgentes primero dentro de cada columna), y **deja fuera** las que esperan la aprobación del cliente: no se pueden despachar todavía y la pistola tampoco las lista. El botón dice cuántas imprime.
+
 - banda con el logo de la compañía (o «TEIKEM») y el nombre de la compañía;
 - el **DSP-#####** en grande, la **orden de venta**, su estatus y **URGENTE** si lo es;
 - **dos códigos de barras** (Code 128): el de la **orden** (lo que escanea la pistola para abrirla, Lote 265) y el del **documento**;
