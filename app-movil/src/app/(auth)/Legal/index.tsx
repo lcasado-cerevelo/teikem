@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
 import { Text } from '@components/Text';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useTranslation } from 'react-i18next';
@@ -7,11 +7,7 @@ import { useAuth } from '@hooks/AuthContext';
 import { acceptLegal, fetchLegalDocument, type LegalDocumentDto } from '@services/auth/teikemAuth';
 import { useStyles, useTheme } from '@hooks/ThemeContext';
 import type { Colors } from '@constants/theme';
-
-/** ¿Llegó el lector al final del texto? (margen de unos píxeles; un texto que cabe sin desplazar cuenta como leído). */
-export function reachedEnd(m: { contentOffset: { y: number }; layoutMeasurement: { height: number }; contentSize: { height: number } }, margin = 24): boolean {
-  return m.contentOffset.y + m.layoutMeasurement.height >= m.contentSize.height - margin;
-}
+import { EMPTY_METRICS, mergeMetrics, reachedEnd } from '@utils/legalScrollRules';
 
 // Política de privacidad y términos de uso: un solo documento; «Acepto» se habilita solo al llegar al final. Se pide el primer ingreso y cada vez que cambia el documento.
 export default function Legal() {
@@ -24,6 +20,19 @@ export default function Legal() {
   const [error, setError] = useState(false);
   const [read, setRead] = useState(false);
   const [busy, setBusy] = useState(false);
+  // lo último medido del recuadro: cualquier evento (desplazar, soltar, fin de la inercia, cambio de tamaño) vuelve a evaluar «llegó al final»
+  const metrics = useRef(EMPTY_METRICS);
+  const update = useCallback((next: { y?: number; viewport?: number; content?: number }) => {
+    metrics.current = mergeMetrics(metrics.current, next);
+    if (reachedEnd(metrics.current)) setRead(true);
+  }, []);
+  const onScrollEvent = useCallback(
+    (e: NativeSyntheticEvent<NativeScrollEvent>) => {
+      const n = e.nativeEvent;
+      update({ y: n.contentOffset?.y, viewport: n.layoutMeasurement?.height, content: n.contentSize?.height });
+    },
+    [update],
+  );
 
   useEffect(() => {
     const token = accessToken();
@@ -64,9 +73,13 @@ export default function Legal() {
           <ScrollView
             style={styles.scroll}
             contentContainerStyle={styles.scrollContent}
-            scrollEventThrottle={64}
-            onScroll={(e) => reachedEnd(e.nativeEvent) && setRead(true)}
-            onContentSizeChange={(_w, h) => h < 300 && setRead(true)}
+            testID="legal-scroll"
+            scrollEventThrottle={16}
+            onScroll={onScrollEvent}
+            onScrollEndDrag={onScrollEvent}
+            onMomentumScrollEnd={onScrollEvent}
+            onLayout={(e) => update({ viewport: e.nativeEvent.layout.height })}
+            onContentSizeChange={(_w, h) => update({ content: h })}
           >
             <Text style={styles.intro}>{doc.intro}</Text>
             <Text style={styles.version}>{doc.version}</Text>
@@ -89,7 +102,7 @@ export default function Legal() {
         )
       )}
       {!read && !!doc && <Text style={styles.lead}>{t('LEGAL.SCROLL_HINT')}</Text>}
-      <Pressable style={[styles.accept, (!read || !doc || busy) && styles.disabled]} disabled={!read || !doc || busy} onPress={() => void accept()} accessibilityRole="button">
+      <Pressable style={[styles.accept, (!read || !doc || busy) && styles.disabled]} disabled={!read || !doc || busy} onPress={() => void accept()} accessibilityRole="button" accessibilityState={{ disabled: !read || !doc || busy }} testID="legal-accept">
         {busy ? <ActivityIndicator color={colors.primaryContrast} /> : <Text style={styles.acceptText}>{t('LEGAL.ACCEPT')}</Text>}
       </Pressable>
       <Pressable style={styles.decline} onPress={() => void logout()} accessibilityRole="button">
