@@ -15341,7 +15341,7 @@ A print was requested without any order (`errors.orderPublicIds`). Check at leas
 
 **What does «Se pueden imprimir como máximo 100 documentos a la vez.» («You can print at most 100 documents at a time.», 400) mean?**
 <!-- kemi:staff -->
-More than 100 different orders were sent in a single print (`errors.orderPublicIds`). Filter the board more (warehouse, zone, search) or print in two or more parts.
+More than 100 different orders were sent in a single API call (`errors.orderPublicIds`). The web never does this: «Print all» asks 100 at a time and builds a single PDF. If you call the API directly, send the list in parts of 100 or fewer.
 
 **What does «La orden {número} no está solicitada: no tiene documento de despacho.» («Order {number} is not requested: it has no dispatch document.», 422) mean?**
 <!-- kemi:staff -->
@@ -15391,13 +15391,17 @@ The company's active people with the `warehouse.pick` permission (“Warehouse s
 <!-- kemi:staff -->
 The board only appears with **Dispatch mode = By order** (System → Company settings → Operations) and requires `sales.view` besides the screen's permission, with the sales orders module. In by-batch mode the screen stays as always (free picking on the left and the list on the right).
 
-**What does «Printing the first 100 of {total} orders (the maximum per print). Narrow the filter to print the rest.» mean?**
+**«Print all» asks me «Print all {n} orders?» and says they print in batches. What happens?**
 <!-- kemi:staff -->
-«Print all» brought more than 100 orders in the two columns and the server prints up to 100 at a time: the first 100 were printed (in board order). Filter by level, zone, warehouse or search and print the remaining ones again; the ones already printed keep their number.
+There are more than 100 orders in the two columns with the current filter and the server returns up to 100 documents per call. When you press «Print all {n}» the web asks for them in batches of 100, in the same order as the board, and builds a single PDF with all of them; «Cancel» prints nothing. It may take a moment. If a batch fails no PDF comes out, but the orders of the earlier batches already have their number: print again and they keep the same one.
+
+**Why don't I see a requested order on the board?**
+<!-- kemi:staff -->
+It awaits the new customer's approval: what awaits authorization does not go to dispatch, so it is neither in «Ships today» nor in «Ships later» (nor on the handheld). It shows up on its own as soon as Sales approves the customer (chapter 18). It is also missing if it has nothing reserved (backorder) or if the filter leaves it out.
 
 **Why does an order on the board have no «Collect» button?**
 <!-- kemi:staff -->
-It awaits the new customer's approval («Awaiting customer approval» badge): it cannot be dispatched until the customer is approved (chapter 18). Its document can still be printed. It is also missing if your user does not have `warehouse.pick`.
+Your user does not have `warehouse.pick`, or the order no longer has anything reserved. Orders awaiting the new customer's approval do not even show on the board.
 
 **In by-order mode I do not see «Collect together», «Loads» or «Pack». Is it an error?**
 <!-- kemi:staff -->

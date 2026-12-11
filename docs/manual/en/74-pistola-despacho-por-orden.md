@@ -44,7 +44,7 @@ No new permissions or statuses. No new SQL: everything comes from the columns of
 - **“Today”**: orders whose dispatch day has arrived or passed (or have no day: orders from before Batch 263). **“Later”**: those that leave on a later day. It is compared with the **device's local date**; what was not dispatched moves to “Today” by itself the next day.
 - The order is the **web board's**: urgent first, then the dispatch day, then the moment it was requested and finally the number. The server sends it already calculated (`boardRank`).
 - Each card shows: number, **URGENT** (amber border), customer and consignee, zone and level (or “No zone”), “leaves on …” if it is in “Later”, what is left to dispatch and the **DSP-#####** if the document was already printed.
-- Orders **waiting for the new customer's approval** are not listed (the server does not allow dispatching them); at the end it says how many there are.
+- Orders **waiting for the new customer's approval** are not listed (the server does not allow dispatching them and they do not show on the web board either); at the end it says how many there are.
 - With a company without a document requirement (`FREE`) the **“Dispatch without a document”** button stays.
 
 ## 5. Find the order
@@ -151,5 +151,5 @@ Server messages when syncing (the usual ones of dispatching against the order; t
 ## 11. Server (for support)
 
 - `POST /api/v1/devices/enroll` and `POST /api/v1/devices/heartbeat` add `salesDispatchMode` (`BATCH` | `ORDER`; a stored value that is not recognized goes as `BATCH`).
-- `GET /api/v1/sync/sales-orders` adds to each order, at the end and optional: `dispatchZoneCode`, `zoneGroupCode`, `dispatchDate`, `boardRank` (1 = the first; counted among **all** open orders of the warehouse even when requested by pages; `null` if the order is no longer open) and `dispatchDocumentNumber` (DSP-##### if it was already printed). `isUrgent` and `awaitingClientApproval` were already there (Batch 222).
+- `GET /api/v1/sync/sales-orders` adds to each order, at the end and optional: `dispatchZoneCode`, `zoneGroupCode`, `dispatchDate`, `boardRank` (1 = the first; counted among **all** open orders of the warehouse even when requested by pages; `null` if the order is no longer open or if it awaits the customer's approval, because it is not on the board) and `dispatchDocumentNumber` (DSP-##### if it was already printed). `isUrgent` and `awaitingClientApproval` were already there (Batch 222).
 - The device's local database goes to **version 24** (`sales_order` adds `dispatch_date`, `zone_code`, `zone_group_code`, `board_rank`, `is_urgent`, `awaiting_client_approval` and `dispatch_doc_number`); orders are replaced in full on every sync.

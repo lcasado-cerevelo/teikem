@@ -44,7 +44,7 @@ Sin permisos ni estatus nuevos. Sin SQL nuevo: todo sale de las columnas de los 
 - **«Hoy»**: las órdenes cuyo día de despacho ya llegó o pasó (o no tienen día: órdenes de antes del Lote 263). **«Más tarde»**: las que salen un día después. Se compara con la **fecha local del aparato**; lo que no se despachó pasa solo a «Hoy» al día siguiente.
 - El orden es el del **tablero de la web**: urgente primero, luego el día de despacho, luego el momento en que se solicitó y por último el número. El servidor lo manda ya calculado (`boardRank`).
 - Cada tarjeta muestra: número, **URGENTE** (borde ámbar), cliente y consignatario, zona y nivel (o «Sin zona»), «sale el …» si es de «Más tarde», lo que hay por despachar y el **DSP-#####** si ya se imprimió el documento.
-- Las órdenes que **esperan la aprobación del cliente nuevo** no se listan (el servidor no deja despacharlas); al final sale cuántas son.
+- Las órdenes que **esperan la aprobación del cliente nuevo** no se listan (el servidor no deja despacharlas y tampoco salen en el tablero de la web); al final sale cuántas son.
 - Con la compañía sin exigencia de documento (`FREE`) sigue el botón **«Despachar sin documento»**.
 
 ## 5. Buscar la orden
@@ -151,5 +151,5 @@ Mensajes del servidor al sincronizar (los de siempre del despacho contra la orde
 ## 11. Servidor (para soporte)
 
 - `POST /api/v1/devices/enroll` y `POST /api/v1/devices/heartbeat` agregan `salesDispatchMode` (`BATCH` | `ORDER`; un valor guardado que no se reconoce va como `BATCH`).
-- `GET /api/v1/sync/sales-orders` agrega a cada orden, al final y opcionales: `dispatchZoneCode`, `zoneGroupCode`, `dispatchDate`, `boardRank` (1 = la primera; contado entre **todas** las órdenes abiertas del almacén aunque se pida por páginas; `null` si la orden ya no está abierta) y `dispatchDocumentNumber` (DSP-##### si ya se imprimió). `isUrgent` y `awaitingClientApproval` ya venían (Lote 222).
+- `GET /api/v1/sync/sales-orders` agrega a cada orden, al final y opcionales: `dispatchZoneCode`, `zoneGroupCode`, `dispatchDate`, `boardRank` (1 = la primera; contado entre **todas** las órdenes abiertas del almacén aunque se pida por páginas; `null` si la orden ya no está abierta o si espera la aprobación del cliente, porque no está en el tablero) y `dispatchDocumentNumber` (DSP-##### si ya se imprimió). `isUrgent` y `awaitingClientApproval` ya venían (Lote 222).
 - La base local del aparato pasa a la **versión 24** (`sales_order` agrega `dispatch_date`, `zone_code`, `zone_group_code`, `board_rank`, `is_urgent`, `awaiting_client_approval` y `dispatch_doc_number`); las órdenes se reemplazan completas en cada sincronización.

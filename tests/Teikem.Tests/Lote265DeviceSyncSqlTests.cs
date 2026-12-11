@@ -11,7 +11,7 @@ namespace Teikem.Tests;
 /// <summary>
 /// Lote 265 — lo que la pistola necesita para despachar POR ORDEN, contra SQL Server REAL (los tres scripts de producción y el DI real; <see cref="RealOrdersFixture"/>; se omite sin
 /// TEIKEM_TEST_SQLSERVER): GET /sync/sales-orders trae la zona y el nivel, el día de despacho, el lugar en el tablero (el MISMO orden que el tablero de la web, contado entre todas las
-/// abiertas del almacén aunque se pida por páginas, sin mezclar compañías), urgente y el número del documento de despacho impreso. Sin SQL nuevo: todo sale de las columnas de los
+/// abiertas del almacén aunque se pida por páginas, sin mezclar compañías y sin las que esperan la aprobación del cliente), urgente y el número del documento de despacho impreso. Sin SQL nuevo: todo sale de las columnas de los
 /// Lotes 263 y 264. Nunca hay correo.
 /// </summary>
 [Collection(RealOrdersCollection.Name)]
@@ -87,6 +87,8 @@ public sealed class Lote265DeviceSyncSqlTests(RealOrdersFixture fx)
         var pickup = await RequestedAsync(w, pickup: true);          // sin zona: sale hoy
         var urgent = await RequestedAsync(w, pickup: true, urgent: true);
         await RequestedAsync(other, pickup: true, urgent: true);     // otra compañía: nunca cuenta para el lugar
+        var waiting = await RequestedAsync(w, pickup: true, urgent: true);   // espera la aprobación del cliente: no está en el tablero, así que no tiene lugar
+        await w.ExecAsync($"UPDATE dbo.SalesOrder SET AwaitingClientApproval = 1 WHERE PublicId = '{waiting.PublicId}'");
         await EnableWmsAsync(w);
         string dsp;
         await using (var s = w.Scope())
@@ -94,7 +96,9 @@ public sealed class Lote265DeviceSyncSqlTests(RealOrdersFixture fx)
 
         var items = await SyncAllAsync(w);
         var byId = items.ToDictionary(i => i.PublicId);
-        Assert.Equal(3, items.Count);
+        Assert.Equal(4, items.Count);
+        // la que espera la aprobación llega (activa, para que la pistola la cuente y avise si la escanean) pero SIN lugar: el urgente de ella no corre a nadie
+        Assert.Equal((true, true, (int?)null), (byId[waiting.PublicId].IsActive, byId[waiting.PublicId].AwaitingClientApproval, byId[waiting.PublicId].BoardRank));
         var row = byId[isla1.PublicId];
         Assert.Equal(("PONCE", "ISLA", 3), (row.DispatchZoneCode, row.ZoneGroupCode, row.BoardRank));
         DateOnly today;
@@ -108,7 +112,8 @@ public sealed class Lote265DeviceSyncSqlTests(RealOrdersFixture fx)
         SalesDispatchBoardDto board;
         await using (var s = w.Scope())
             board = await s.Get<SalesDispatchService>().BoardAsync(w.WarehousePublicId, null, null, null, false, false, null, null, 0, 0, default);
-        Assert.Equal(board.Today.Concat(board.Later).Select(b => b.PublicId).ToArray(), items.OrderBy(i => i.BoardRank).Select(i => i.PublicId).ToArray());
+        Assert.Equal(board.Today.Concat(board.Later).Select(b => b.PublicId).ToArray(), items.Where(i => i.BoardRank != null).OrderBy(i => i.BoardRank).Select(i => i.PublicId).ToArray());
+        Assert.DoesNotContain(waiting.PublicId, board.Today.Concat(board.Later).Select(b => b.PublicId));
 
         // por páginas de una en una, el lugar sigue siendo el de todas (no el de la página)
         var paged = await SyncAllAsync(w, take: 1);

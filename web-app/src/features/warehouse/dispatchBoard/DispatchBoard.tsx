@@ -4,9 +4,10 @@
 //    libre, ni Maestras, ni «Recolectar juntos», ni Empacar (el empaque y el label se hacen en otro programa). «Despacho manual» queda en una ventana, solo si la
 //    compañía no exige documento para despachar (`dispatchRequirement` = FREE) y con warehouse.issue.
 // 2. El tablero (pickbatches.view + sales.view, SALES_ORDERS): UN solo filtro (buscador, nivel con «Sin zona», zona, solo urgentes, Desde/Hasta de «Despachados»
-//    y almacén) para las tres listas; «Imprimir todas» (las dos columnas, máx. 100, un solo PDF) y las columnas «Sale hoy» / «Sale después» con una tarjeta por
-//    orden (número, cliente, a dónde va, urgente, total, «Esperando aprobación del cliente» sin Recolectar, imprimir y «Recolectar» = el despacho de la orden sin la
-//    pregunta de después). Al recolectar se vuelve a leer el tablero: la orden sale de su columna y entra en «Despachados».
+//    y almacén) para las tres listas; «Imprimir todas» (TODAS las de las dos columnas, en el orden del tablero, un solo PDF; con más de 100 avisa y pide confirmación
+//    porque se piden en tandas de 100) y las columnas «Sale hoy» / «Sale después» con una tarjeta por orden (número, cliente, a dónde va, urgente, total, imprimir y
+//    «Recolectar» = el despacho de la orden sin la pregunta de después). Las que esperan la aprobación del cliente no llegan: el servidor las deja fuera. Al
+//    recolectar se vuelve a leer el tablero: la orden sale de su columna y entra en «Despachados».
 // 3. «Despachados»: tabla paginada por el servidor (con `exportRows`: ordenar y exportar leen TODO el filtro) con la reimpresión del documento.
 // Con `?order=<publicId>` (enlace del aviso al almacén) la tarjeta de esa orden se resalta y se trae a la vista.
 import { useEffect, useMemo, useRef, useState } from 'react'
@@ -17,6 +18,7 @@ import { useFormat } from '../../../kernel/format'
 import { useT } from '../../../kernel/i18n'
 import {
   Chip,
+  ConfirmDialog,
   DataTable,
   DateRangeFilter,
   Filters,
@@ -30,7 +32,6 @@ import {
   SelectFilter,
   Spinner,
   Tabs,
-  toast,
   type DataColumn,
   type RowAction,
 } from '../../../kernel/ui'
@@ -189,10 +190,12 @@ function BoardSection() {
   const dispatched = board.data?.dispatched
   const exportQuery = useMemo(() => ({ ...query, skip: undefined, take: undefined }), [query])
 
-  const printAll = async () => {
+  const [confirmMany, setConfirmMany] = useState(false)
+  // más de una tanda: primero el aviso con el total; si no, directo a imprimir
+  const printAll = () => {
     if (all.ids.length === 0) return
-    if (all.skipped > 0) toast.info(t('dispatchBoard.print.capped', { max: all.ids.length, total: all.total }))
-    await printer.print(all.ids)
+    if (all.batches > 1) setConfirmMany(true)
+    else void printer.print(all.ids)
   }
 
   const errorText = board.error ? applyProblemDetails(board.error).title : null
@@ -245,8 +248,8 @@ function BoardSection() {
               <span className="dspb-counts" aria-live="polite">
                 {t('dispatchBoard.counts', { today: todayItems.length, later: laterItems.length })}
               </span>
-              <button type="button" className="btn sm" disabled={all.ids.length === 0 || printer.busy} onClick={() => void printAll()}>
-                <IconPrint /> {printer.busy ? t('dispatchBoard.print.busy') : t('dispatchBoard.print.all', { n: all.total })}
+              <button type="button" className="btn sm" disabled={all.ids.length === 0 || printer.busy} onClick={printAll}>
+                <IconPrint /> {printer.busy ? t('dispatchBoard.print.busy') : t('dispatchBoard.print.all', { n: all.ids.length })}
               </button>
             </div>
             <div className="dspb-cols">
@@ -293,6 +296,18 @@ function BoardSection() {
         exportRows={() => exportDispatched(exportQuery)}
         busy={printer.busy}
         onPrint={(it) => void printer.print([it.publicId!])}
+      />
+
+      <ConfirmDialog
+        open={confirmMany}
+        title={t('dispatchBoard.print.manyTitle', { n: all.ids.length })}
+        message={t('dispatchBoard.print.manyMessage', { n: all.ids.length, batches: all.batches })}
+        confirmLabel={t('dispatchBoard.print.manyConfirm', { n: all.ids.length })}
+        onConfirm={() => {
+          // se cierra enseguida; el botón queda en «Imprimiendo…» mientras llegan las tandas
+          void printer.print(all.ids)
+        }}
+        onClose={() => setConfirmMany(false)}
       />
 
       {collecting && (
@@ -386,11 +401,6 @@ function BoardCard({ item, kind, focused, today, busy, onPrint, onCollect }: Boa
             {number}
           </Link>
           {item.isUrgent && <Chip tone="fail">{t('dispatchBoard.card.urgent')}</Chip>}
-          {item.awaitingClientApproval && (
-            <Chip tone="warn" title={t('dispatchBoard.card.awaitingHelp')}>
-              {t('dispatchBoard.card.awaiting')}
-            </Chip>
-          )}
           <span className="dspb-total">{f.money(item.total ?? 0)}</span>
         </div>
         {/* un solo renglón con puntos suspensivos: el nombre resaltado y, en texto tenue, el número y el pueblo */}

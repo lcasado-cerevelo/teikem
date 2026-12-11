@@ -37,12 +37,12 @@ El tablero y el aviso funcionan en los **dos modos de despacho** (por lotes y po
 
 | Lista | Qué trae | Orden |
 |---|---|---|
-| **Sale hoy** (`today`) | Órdenes **solicitadas** o **despachadas en parte** con algo reservado cuyo día de despacho es hoy o ya pasó (o no tiene) | Urgentes primero; luego el día de despacho; luego la hora de solicitud; luego el número |
+| **Sale hoy** (`today`) | Órdenes **solicitadas** o **despachadas en parte** con algo reservado, que **no esperan la aprobación del cliente**, cuyo día de despacho es hoy o ya pasó (o no tiene) | Urgentes primero; luego el día de despacho; luego la hora de solicitud; luego el número |
 | **Sale después** (`later`) | Las mismas órdenes, con día de despacho de mañana en adelante | Igual |
 | **Despachados** (`dispatched`) | Órdenes con alguna **recolección activa** hecha en el rango de días (por omisión **hoy**) | La recolección más reciente primero; paginada |
 
 - Una orden **despachada en parte** que todavía tiene algo reservado aparece en «Sale hoy» **y** en «Despachados».
-- Las órdenes que **esperan la aprobación del cliente nuevo** aparecen con su distintivo (`awaitingClientApproval`), pero **no se pueden recolectar** hasta que aprueben al cliente (capítulo 18).
+- Las órdenes que **esperan la aprobación del cliente nuevo** (`awaitingClientApproval`, capítulo 18) **no salen en el tablero** (ni en «Sale hoy» ni en «Sale después»): lo que espera autorización no sale a despacho. Aparecen solas en cuanto aprueban al cliente. La pistola tampoco las lista (capítulo 74).
 - Una recolección que se **deshizo** ya no cuenta en «Despachados».
 - `companyToday` es el día de hoy de la compañía (con su zona horaria): con él se clasificó «hoy» y «después».
 
@@ -67,7 +67,7 @@ Número, estatus, cliente (nombre y número), almacén, entrega o recogida (`del
 
 ### 4.1 Cómo se imprime
 
-`POST /api/v1/sales-dispatch/documents` con `{ "orderPublicIds": [ … ] }`: de **1 a 100** órdenes (si una se repite, cuenta una vez). La respuesta trae el contenido de cada documento **en el orden pedido** y la web arma el PDF en el navegador. «Imprimir todas» manda las órdenes de las dos columnas con el filtro actual (máximo 100).
+`POST /api/v1/sales-dispatch/documents` con `{ "orderPublicIds": [ … ] }`: de **1 a 100** órdenes (si una se repite, cuenta una vez). La respuesta trae el contenido de cada documento **en el orden pedido** y la web arma el PDF en el navegador. «Imprimir todas» manda **todas** las órdenes de las dos columnas con el filtro actual: si son más de 100, la web las pide en **tandas de 100** (una tras otra, en el orden del tablero) y arma **un solo PDF** con todas.
 
 - El **número DSP-#####** se asigna en la **primera impresión** y es **uno solo por orden**: reimprimir da el mismo número. Dos personas que imprimen la misma orden a la vez reciben el mismo número (la orden se bloquea mientras se numera).
 - Cada impresión sube **`printCount`** y guarda quién y cuándo imprimió por última vez.
@@ -142,7 +142,7 @@ No hay estatus nuevos. Imprimir el documento **no cambia** el estatus de la orde
 | Mensaje | HTTP | Dónde | Qué hacer |
 |---|---|---|---|
 | «Indique al menos una orden.» | 400 | Imprimir documentos, `errors.orderPublicIds` | Escoja al menos una orden |
-| «Se pueden imprimir como máximo 100 documentos a la vez.» | 400 | Imprimir documentos, `errors.orderPublicIds` | Filtre más (almacén, zona, buscador) o imprima por partes |
+| «Se pueden imprimir como máximo 100 documentos a la vez.» | 400 | Imprimir documentos, `errors.orderPublicIds` | Solo con una llamada directa al API: la web pide de a 100. Mande la lista en partes de 100 o menos |
 | «La orden {número} no está solicitada: no tiene documento de despacho.» | 422 | Imprimir documentos | La orden está en borrador o cancelada: solicítela primero, o quítela de la lista |
 | «Orden de venta '{id}' no encontrada.» | 404 | Imprimir documentos | La orden no es de la compañía (o la borraron de su alcance); recargue el tablero |
 | «La fecha inicial de «Despachados» no puede ser posterior a la final.» | 400 | Tablero, `errors.from` | Corrija el rango de días |
@@ -203,16 +203,16 @@ De arriba abajo:
 
 Una tarjeta por orden, en el orden del servidor (urgentes primero, luego el día de despacho, la hora de solicitud y el número):
 
-- **Número** de la orden (abre la orden), **Urgente**, **Esperando aprobación del cliente** y el **total**.
+- **Número** de la orden (abre la orden), **Urgente** y el **total**.
 - **Cliente** (con su número y el pueblo del consignatario).
 - **A dónde va**: «ZONA · NIVEL», **Sin zona** o **Recoge**; en «Sale después» además «Sale jue, 10 dic» y «Entró después del corte»; en «Sale hoy», **«Salía {fecha}»** si su día ya pasó.
 - **Líneas: n** y, si ya se imprimió, **«DSP-00012 · impreso 2»**.
 - El ícono de **imprimir** (el documento de esa orden) y **«Recolectar»** (con `warehouse.pick`): abre el despacho de la orden (lo reservado por línea, se puede cambiar la cantidad) y, al despachar, **termina ahí** (sin la pregunta de retiro o entrega). La orden sale de su columna y entra en «Despachados» sin recargar.
-- Una orden que **espera la aprobación del cliente nuevo** no tiene «Recolectar» (sí se puede imprimir).
+- Las órdenes que **esperan la aprobación del cliente nuevo** no están en las columnas (sección 3).
 
 Cada columna se desplaza por dentro cuando es larga; bajo 900 px las columnas van una debajo de la otra.
 
-![Las dos columnas: la urgente primero, la de recogida y la que espera la aprobación del cliente (sin «Recolectar»); a la derecha, la que entró después del corte](frontend/img/l264-web-tablero.png)
+![Las dos columnas: la urgente primero y la de recogida (la que espera la aprobación del cliente no sale); a la derecha, la que entró después del corte](frontend/img/l264-web-tablero.png)
 
 ![«Recolectar»: el despacho de la orden con lo reservado por línea](frontend/img/l264-web-recolectar.png)
 
@@ -232,7 +232,7 @@ Tabla paginada por el servidor (25 por página): Orden (con su estatus), Cliente
 
 El ícono de imprimir, **«Imprimir todas»** y **«Reimprimir»** piden el contenido al servidor (`POST /api/v1/sales-dispatch/documents`, que asigna el DSP-##### en la primera impresión) y el navegador arma el PDF en **carta**:
 
-**Orden de «Imprimir todas».** Imprime las órdenes en el **mismo orden** en que se ven en el tablero y en la pistola (primero las de «Sale hoy», luego «Sale después», urgentes primero dentro de cada columna), y **deja fuera** las que esperan la aprobación del cliente: no se pueden despachar todavía y la pistola tampoco las lista. El botón dice cuántas imprime.
+**Orden de «Imprimir todas».** Imprime **todas** las órdenes que se ven en las dos columnas (con el filtro actual), en el **mismo orden** en que se ven en el tablero y en la pistola (primero las de «Sale hoy», luego «Sale después», urgentes primero dentro de cada columna). El botón dice el total real («Imprimir todas (n)»).
 
 - banda con el logo de la compañía (o «TEIKEM») y el nombre de la compañía;
 - el **DSP-#####** en grande, la **orden de venta**, su estatus y **URGENTE** si lo es;
@@ -242,7 +242,7 @@ El ícono de imprimir, **«Imprimir todas»** y **«Reimprimir»** piden el cont
 - los **totales** en dólares y centavos: Subtotal, cada componente del IVU con su %, IVU total, Envío (si hay) y Total;
 - al pie de cada hoja: cuándo se imprimió, la impresión n.º y **«DSP-… · OV-… — Página X de Y»** (contada por documento).
 
-**«Imprimir todas»** manda las órdenes de las dos columnas con el filtro actual en **un solo PDF** (cada documento en hoja nueva). Como el servidor acepta hasta **100**, con más se imprimen las primeras 100 y sale el aviso «Se imprimen las primeras 100 de {total} órdenes (máximo por impresión). Filtre más para imprimir el resto.». Sale por la **impresora de documentos de esta estación** (QZ Tray directo si está configurada; si no, el diálogo de impresión del navegador; en un teléfono se descarga el PDF), con el aviso «Documento DSP-00012.» o «4 documentos.» y por dónde salió. Los errores del servidor (sección 9) salen tal cual en un aviso rojo.
+**«Imprimir todas»** manda las órdenes de las dos columnas con el filtro actual en **un solo PDF** (cada documento en hoja nueva). El servidor acepta hasta **100** por llamada, así que con más de 100 la web primero pregunta **«¿Imprimir las {n} órdenes?»** con el aviso «Son {n} órdenes: se imprimen todas en {tandas} tandas de hasta 100, en el mismo orden del tablero, y salen en un solo PDF. Puede tardar un poco.» y los botones **«Imprimir las {n}»** y **«Cancelar»**; al confirmar pide las tandas una tras otra y arma un solo PDF con todas (si una tanda falla, sale el error y no se imprime nada, pero las órdenes de las tandas anteriores ya quedaron numeradas). Con 100 o menos imprime sin preguntar. Sale por la **impresora de documentos de esta estación** (QZ Tray directo si está configurada; si no, el diálogo de impresión del navegador; en un teléfono se descarga el PDF), con el aviso «Documento DSP-00012.» o «4 documentos.» y por dónde salió. Los errores del servidor (sección 9) salen tal cual en un aviso rojo.
 
 ![El documento de despacho de una orden con lote: el número, los dos códigos de barras, a dónde va y los totales](frontend/img/l264-web-documento.png)
 

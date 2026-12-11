@@ -70,7 +70,7 @@ namespace Teikem.Infrastructure.Contracts
     /// Lote 265 (despacho por orden en la pistola): DispatchZoneCode / ZoneGroupCode = zona de despacho de la orden y su nivel (Lote 263; null sin zona o recogida);
     /// DispatchDate = día en que sale (la pistola lo compara con su fecha local: «Hoy» si ya llegó o no tiene, «Más tarde» si no); BoardRank = lugar de la orden en el
     /// tablero de la web (1 = la primera: urgente, día de despacho, solicitud, número, con <see cref="Teikem.Domain.Sales.SalesDispatchBoardRules.Compare"/>), contado entre
-    /// TODAS las abiertas del almacén pedido (no solo las de la página); null si la orden no está abierta. DispatchDocumentNumber = número del documento de despacho
+    /// TODAS las abiertas del almacén pedido (no solo las de la página); null si la orden no está abierta o si espera la aprobación del cliente (no sale en el tablero). DispatchDocumentNumber = número del documento de despacho
     /// (DSP-#####, Lote 264) si ya se imprimió, para encontrar la orden escaneando el papel.
     /// </remarks>
     public sealed record SyncSalesOrderDto(int Id, Guid PublicId, string Number, Guid WarehousePublicId, string ClientName, string? ConsigneeName, string StatusCode,
@@ -483,7 +483,8 @@ namespace Teikem.Infrastructure.Services
                                       select new { r.SalesOrderLineId, r.WarehouseBinId, b.Code, r.LotId, LotNumber = lot == null ? null : lot.LotNumber, r.Quantity, RPublicId = rp == null ? (Guid?)null : rp.PublicId, RSku = rp == null ? null : rp.Sku, RName = rp == null ? null : rp.Name }).ToListAsync(ct);
             var byLine = reservations.ToLookup(r => r.SalesOrderLineId);
             var linesByOrder = lines.ToLookup(l => l.SalesOrderId);
-            // Lote 265: zona y nivel, documento de despacho y lugar en el tablero (entre TODAS las abiertas con algo reservado del almacén pedido, no solo esta página)
+            // Lote 265: zona y nivel, documento de despacho y lugar en el tablero (entre TODAS las abiertas con algo reservado del almacén pedido, no solo esta página;
+            // las que esperan la aprobación del cliente no están en el tablero, así que no tienen lugar: la pistola solo las cuenta)
             var zones = await Teikem.Infrastructure.Orders.SalesOrderZoneResolver.ViewsAsync(db, page.Where(o => o.DispatchZoneId != null).Select(o => o.DispatchZoneId!.Value), ct);
             var documents = ids.Count == 0 ? new Dictionary<int, string>()
                 : await db.Set<Teikem.Domain.Sales.SalesDispatchDocument>().AsNoTracking().Where(d => ids.Contains(d.SalesOrderId)).ToDictionaryAsync(d => d.SalesOrderId, d => d.Number, ct);
@@ -491,7 +492,8 @@ namespace Teikem.Infrastructure.Services
             if (page.Any(o => openIds.Contains(o.StatusCodeId)))
             {
                 var board = db.Set<Teikem.Domain.Sales.SalesOrder>().AsNoTracking()
-                    .Where(o => openIds.Contains(o.StatusCodeId) && db.Set<Teikem.Domain.Sales.SalesOrderLine>().Any(l => l.SalesOrderId == o.SalesOrderId && l.QtyReserved > 0m));
+                    .Where(o => openIds.Contains(o.StatusCodeId) && !o.AwaitingClientApproval
+                        && db.Set<Teikem.Domain.Sales.SalesOrderLine>().Any(l => l.SalesOrderId == o.SalesOrderId && l.QtyReserved > 0m));
                 if (warehouseId is int bw) board = board.Where(o => o.WarehouseId == bw);
                 var keys = await board.Select(o => new { o.SalesOrderId, o.IsUrgent, o.DispatchDate, o.RequestedAtUtc, o.Number }).ToListAsync(ct);
                 ranks = Teikem.Domain.Sales.SalesDispatchBoardRules.Ranks(keys.Select(k => (k.SalesOrderId, new Teikem.Domain.Sales.SalesDispatchBoardKey(k.IsUrgent, k.DispatchDate, k.RequestedAtUtc, k.Number))));

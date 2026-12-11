@@ -16414,12 +16414,12 @@
       "busy": "Printing…",
       "doneOne": "Document {number}.",
       "doneMany": "{n} documents.",
-      "capped": "Printing the first {max} of {total} orders (the maximum per print). Narrow the filter to print the rest."
+      "manyTitle": "Print all {n} orders?",
+      "manyMessage": "There are {n} orders: all of them are printed in {batches} batches of up to 100, in the same order as the board, in a single PDF. It may take a moment.",
+      "manyConfirm": "Print all {n}"
     },
     "card": {
       "urgent": "Urgent",
-      "awaiting": "Awaiting customer approval",
-      "awaitingHelp": "The customer is new and not approved yet: the order cannot be collected until it is approved.",
       "pickup": "Pickup",
       "noZone": "No zone",
       "late": "Was due {date}",

@@ -66,3 +66,10 @@ Fecha: 2026-12-09. Diseño aprobado: `docs/lote263-264-265-diseno.md` (Lotes 263
 - Pruebas del lote: 25 (16 puras + 9 SQL real) más los ajustes, en verde.
 - Suite completa (`dotnet test Teikem.sln -m:1` con `TEIKEM_TEST_SQLSERVER`, SQL Server 2022 local): **8004 pasaron, 0 fallaron, 0 omitidas** (9 min 1 s).
 - Humo `scripts/smoke-despacho-por-orden.sh`: todo bien.
+
+## Corrección de Luis (2026-12-11): «Imprimir todas» sin tope y sin las órdenes en espera de aprobación
+
+- **«Imprimir todas» imprime TODAS** las órdenes de «Sale hoy» y «Sale después» con el filtro actual, en el orden del tablero, en **un solo PDF**. El servidor sigue aceptando de 1 a 100 por llamada (no se subió el límite): la web pide en **tandas de 100**, una tras otra y en orden (`printBatches`), y arma un solo PDF. Con más de 100 pregunta antes («¿Imprimir las {n} órdenes?» / «Son {n} órdenes: se imprimen todas en {tandas} tandas de hasta 100…» con «Imprimir las {n}» y «Cancelar»). El botón dice el total real.
+- **Las órdenes que esperan la aprobación del cliente ya no salen en el tablero** (`BoardAsync` las excluye de «Sale hoy» y «Sale después»). La web quitó el distintivo, el filtro de `printAllIds` y la condición de `canCollectItem`; los textos `dispatchBoard.card.awaiting*` y `dispatchBoard.print.capped` se borraron. La sincronización de la pistola cuenta `BoardRank` con el mismo conjunto (esas órdenes llegan activas, para que la pistola las cuente y avise al escanearlas, pero con `BoardRank = null`).
+- Probado con impresión real sobre una copia desechable de TEST con la simulación (18 órdenes y luego 218 órdenes = 3 tandas 100/100/18): el PDF, el tablero y la pistola tienen las mismas órdenes en el mismo orden, y `OV-00015` (prospecto en espera) no sale en ninguno de los tres.
+- A revisar: en una misma tanda el servidor numera los DSP en el orden interno de las órdenes (id), no en el del tablero; así, una orden nueva que imprime por primera vez puede llevar un DSP menor que la anterior del papel. El orden de las hojas sí es el del tablero.

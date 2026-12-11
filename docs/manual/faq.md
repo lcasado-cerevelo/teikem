@@ -15185,7 +15185,7 @@ Se pidió imprimir sin ninguna orden (`errors.orderPublicIds`). Marque al menos 
 
 **¿Qué significa «Se pueden imprimir como máximo 100 documentos a la vez.» (400)?**
 <!-- kemi:staff -->
-Se mandaron más de 100 órdenes distintas en una sola impresión (`errors.orderPublicIds`). Filtre más el tablero (almacén, zona, buscador) o imprima en dos o más partes.
+Se mandaron más de 100 órdenes distintas en una sola llamada al API (`errors.orderPublicIds`). La web nunca lo hace: «Imprimir todas» pide de a 100 y arma un solo PDF. Si llama al API directamente, mande la lista en partes de 100 o menos.
 
 **¿Qué significa «La orden {número} no está solicitada: no tiene documento de despacho.» (422)?**
 <!-- kemi:staff -->
@@ -15235,13 +15235,17 @@ Las personas activas de la compañía con el permiso `warehouse.pick` («Persona
 <!-- kemi:staff -->
 El tablero solo aparece con **Modo de despacho = Por orden** (Sistema → Ajustes de la compañía → Operación) y pide `sales.view` además del permiso de la pantalla, con el módulo de órdenes de venta. En el modo por lotes la pantalla queda como siempre (recolección libre a la izquierda y la lista a la derecha).
 
-**¿Qué significa «Se imprimen las primeras 100 de {total} órdenes (máximo por impresión). Filtre más para imprimir el resto.»?**
+**«Imprimir todas» me pregunta «¿Imprimir las {n} órdenes?» y dice que se imprimen en tandas. ¿Qué pasa?**
 <!-- kemi:staff -->
-«Imprimir todas» trajo más de 100 órdenes en las dos columnas y el servidor imprime hasta 100 por vez: salieron las primeras 100 (en el orden del tablero). Filtre por nivel, zona, almacén o buscador y vuelva a imprimir las que faltan; las ya impresas conservan su número.
+Hay más de 100 órdenes en las dos columnas con el filtro actual y el servidor entrega hasta 100 documentos por llamada. Al pulsar «Imprimir las {n}» la web los pide en tandas de 100, en el mismo orden del tablero, y arma un solo PDF con todos; «Cancelar» no imprime nada. Puede tardar un poco. Si una tanda falla no sale el PDF, pero las órdenes de las tandas anteriores ya tienen su número: vuelva a imprimir y conservan el mismo.
+
+**¿Por qué no veo en el tablero una orden que está solicitada?**
+<!-- kemi:staff -->
+Espera la aprobación del cliente nuevo: lo que espera autorización no sale a despacho, así que no está ni en «Sale hoy» ni en «Sale después» (ni en la pistola). Aparece sola en cuanto Ventas aprueba al cliente (capítulo 18). También falta si no tiene nada reservado (backorder) o si el filtro la deja fuera.
 
 **¿Por qué una orden del tablero no tiene el botón «Recolectar»?**
 <!-- kemi:staff -->
-Espera la aprobación del cliente nuevo (distintivo «Esperando aprobación del cliente»): no se puede despachar hasta que aprueben al cliente (capítulo 18). Sí se puede imprimir su documento. También falta si su usuario no tiene `warehouse.pick`.
+Su usuario no tiene `warehouse.pick`, o la orden ya no tiene nada reservado. Las que esperan la aprobación del cliente nuevo ni siquiera salen en el tablero.
 
 **En el modo por orden no veo «Recolectar juntos», «Cargas» ni «Empacar». ¿Es un error?**
 <!-- kemi:staff -->

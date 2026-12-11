@@ -22,8 +22,8 @@ namespace Teikem.Tests;
 
 /// <summary>
 /// Lote 264 — despacho por orden contra SQL Server REAL (los tres scripts de producción y el DI real; <see cref="RealOrdersFixture"/>; se omite sin
-/// TEIKEM_TEST_SQLSERVER): la sección del lote dos veces; el tablero (hoy / después en el orden del despacho, filtros, sin mezclar compañías, una orden recolectada
-/// pasa a «Despachados»); las compuertas de módulo y permiso; el documento de despacho (número asignado UNA vez aunque se imprima a la vez, PrintCount, 400, 404,
+/// TEIKEM_TEST_SQLSERVER): la sección del lote dos veces; el tablero (hoy / después en el orden del despacho, filtros, sin mezclar compañías, sin las que esperan la
+/// aprobación del cliente, una orden recolectada pasa a «Despachados»); las compuertas de módulo y permiso; el documento de despacho (número asignado UNA vez aunque se imprima a la vez, PrintCount, 400, 404,
 /// 422; lotes de la reserva antes de recolectar y de la recolección después, precios y totales, recogida, backorder); el aviso al almacén (una vez por orden,
 /// campana a quien puede recolectar y NINGÚN correo por omisión) y «Un solo correo para todos» (un solo envío y un solo renglón con un correo falso). Nunca hay
 /// correo real: el correo de la prueba de grupo es un remitente falso en memoria.
@@ -184,6 +184,8 @@ public sealed class Lote264SalesDispatchSqlTests(RealOrdersFixture fx)
         var urgent = await RequestedAsync(w, pickup: true, urgent: true);
         var draft = await DraftAsync(w, pickup: true);               // borrador: no entra
         var foreign = await RequestedAsync(other, pickup: true);     // otra compañía: nunca entra
+        var waiting = await RequestedAsync(w, pickup: true);         // espera la aprobación del cliente: no sale a despacho (no entra)
+        await w.ExecAsync($"UPDATE dbo.SalesOrder SET AwaitingClientApproval = 1 WHERE PublicId = '{waiting.PublicId}'");
 
         var b = await BoardAsync(w);
         Assert.Equal(await TodayAsync(w), b.CompanyToday);
@@ -199,6 +201,8 @@ public sealed class Lote264SalesDispatchSqlTests(RealOrdersFixture fx)
         var all = Ids(b.Today.Concat(b.Later));
         Assert.DoesNotContain(draft.PublicId, all);
         Assert.DoesNotContain(foreign.PublicId, all);
+        Assert.DoesNotContain(waiting.PublicId, all);
+        Assert.DoesNotContain(waiting.PublicId, Ids((await BoardAsync(w, search: waiting.Number)).Today));
         Assert.DoesNotContain(isla.PublicId, Ids((await BoardAsync(other)).Today.Concat((await BoardAsync(other)).Later)));
 
         // un mismo filtro para las listas: buscador, solo urgentes, a dónde va

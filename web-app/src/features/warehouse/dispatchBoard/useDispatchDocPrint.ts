@@ -1,6 +1,7 @@
 // Lote 264 — imprimir documentos de despacho (uno, o «Imprimir todas» en UN solo PDF): pide el contenido al servidor (`POST /sales-dispatch/documents`, que asigna el
 // DSP-##### en la primera impresión), arma el PDF en el navegador (`kernel/ui/dispatchDocPdf`) y lo manda con `printPdf` por la impresora de DOCUMENTOS de esta estación
 // (QZ Tray directo si corresponde; si no, el diálogo del navegador o la descarga en un teléfono). Después refresca el tablero (número y veces impreso).
+// Más de 100 órdenes (el máximo del servidor por llamada): se piden en tandas de 100, una tras otra y en el orden dado, y se arma UN solo PDF con todas.
 import { useQueryClient } from '@tanstack/react-query'
 import { useContext, useState } from 'react'
 import { SessionContext } from '../../../app/session'
@@ -12,7 +13,8 @@ import { hasCompanyLogo, loadCompanyPdfLogo } from '../../../kernel/ui/pdfLogo'
 import { outcomeMessage, printWith } from '../../printing/printActions'
 import { useStationOptions } from '../../printing/printingApi'
 import { readStationConfig, resolvePrinter } from '../../printing/stationConfig'
-import { DISPATCH_BOARD_PREFIX, fetchDispatchDocuments } from './dispatchBoardApi'
+import { printBatches } from './boardRules'
+import { DISPATCH_BOARD_PREFIX, fetchDispatchDocuments, type SalesDispatchDocumentDto } from './dispatchBoardApi'
 
 export function useDispatchDocPrint() {
   const t = useT()
@@ -22,12 +24,14 @@ export function useDispatchDocPrint() {
   const options = useStationOptions()
   const [busy, setBusy] = useState(false)
 
-  /** Imprime los documentos de esas órdenes (1 a 100, en ese orden). Devuelve cuántos se imprimieron (0 si falló). */
+  /** Imprime los documentos de esas órdenes (todas, en ese orden, en un solo PDF). Devuelve cuántos se imprimieron (0 si falló). */
   async function print(orderPublicIds: readonly string[]): Promise<number> {
     if (orderPublicIds.length === 0) return 0
     setBusy(true)
     try {
-      const docs = await fetchDispatchDocuments(orderPublicIds)
+      // una tanda tras otra (no en paralelo): el servidor numera cada orden con su candado y así el PDF queda en el orden pedido
+      const docs: SalesDispatchDocumentDto[] = []
+      for (const batch of printBatches(orderPublicIds)) docs.push(...(await fetchDispatchDocuments(batch)))
       const printer = resolvePrinter('doc', readStationConfig(session?.tenantId ?? null), options.data)
       const logo = hasCompanyLogo() ? await loadCompanyPdfLogo('dark') : null
       const printedAt = new Date()

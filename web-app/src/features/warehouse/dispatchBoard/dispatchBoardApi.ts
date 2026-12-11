@@ -42,7 +42,7 @@ export function exportDispatched(query: BoardQuery) {
   })
 }
 
-/** Contenido de los documentos de despacho (asigna el número DSP-##### en la primera impresión y sube `printCount`). 1 a 100 órdenes. */
+/** Contenido de los documentos de despacho (asigna el número DSP-##### en la primera impresión y sube `printCount`). 1 a 100 órdenes por llamada (más: en tandas, `printBatches`). */
 export function fetchDispatchDocuments(orderPublicIds: readonly string[]): Promise<SalesDispatchDocumentDto[]> {
   return unwrap(api.POST('/api/v1/sales-dispatch/documents', { body: { orderPublicIds: [...orderPublicIds] } }))
 }

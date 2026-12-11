@@ -37,12 +37,12 @@ The board and the notice work in **both dispatch modes** (in batches and by orde
 
 | List | What it brings | Order |
 |---|---|---|
-| **Ships today** (`today`) | **Requested** or **partially dispatched** orders with something reserved whose dispatch day is today or already passed (or has none) | Urgent first; then the dispatch day; then the request time; then the number |
+| **Ships today** (`today`) | **Requested** or **partially dispatched** orders with something reserved, **not awaiting the client's approval**, whose dispatch day is today or already passed (or has none) | Urgent first; then the dispatch day; then the request time; then the number |
 | **Ships later** (`later`) | The same orders, with a dispatch day from tomorrow on | Same |
 | **Dispatched** (`dispatched`) | Orders with some **active pick** made within the range of days (by default **today**) | The most recent pick first; paged |
 
 - A **partially dispatched** order that still has something reserved appears in “Ships today” **and** in “Dispatched”.
-- Orders **waiting for the new client's approval** appear with their badge (`awaitingClientApproval`), but **cannot be picked** until the client is approved (chapter 18).
+- Orders **waiting for the new client's approval** (`awaitingClientApproval`, chapter 18) **do not show on the board** (neither in “Ships today” nor in “Ships later”): what awaits authorization does not go to dispatch. They show up on their own as soon as the client is approved. The handheld does not list them either (chapter 74).
 - A pick that was **undone** no longer counts in “Dispatched”.
 - `companyToday` is the company's today (with its time zone): “today” and “later” were classified with it.
 
@@ -67,7 +67,7 @@ Number, status, client (name and number), warehouse, delivery or pickup (`delive
 
 ### 4.1 How it is printed
 
-`POST /api/v1/sales-dispatch/documents` with `{ "orderPublicIds": [ … ] }`: from **1 to 100** orders (a repeated one counts once). The answer brings the content of each document **in the order requested** and the web builds the PDF in the browser. “Print all” sends the orders of both columns with the current filter (at most 100).
+`POST /api/v1/sales-dispatch/documents` with `{ "orderPublicIds": [ … ] }`: from **1 to 100** orders (a repeated one counts once). The answer brings the content of each document **in the order requested** and the web builds the PDF in the browser. “Print all” sends **all** the orders of both columns with the current filter: if there are more than 100, the web asks for them in **batches of 100** (one after another, in board order) and builds **one single PDF** with all of them.
 
 - The **DSP-##### number** is assigned on the **first print** and is **only one per order**: reprinting gives the same number. Two people printing the same order at the same time get the same number (the order is locked while it is numbered).
 - Each print increases **`printCount`** and stores who printed last and when.
@@ -142,7 +142,7 @@ There are no new statuses. Printing the document **does not change** the order s
 | Message | HTTP | Where | What to do |
 |---|---|---|---|
 | «Indique al menos una orden.» (“Indicate at least one order.”) | 400 | Print documents, `errors.orderPublicIds` | Choose at least one order |
-| «Se pueden imprimir como máximo 100 documentos a la vez.» (“You can print at most 100 documents at a time.”) | 400 | Print documents, `errors.orderPublicIds` | Filter more (warehouse, zone, search) or print in parts |
+| «Se pueden imprimir como máximo 100 documentos a la vez.» (“You can print at most 100 documents at a time.”) | 400 | Print documents, `errors.orderPublicIds` | Only with a direct API call: the web asks 100 at a time. Send the list in parts of 100 or fewer |
 | «La orden {número} no está solicitada: no tiene documento de despacho.» (“Order {number} is not requested: it has no dispatch document.”) | 422 | Print documents | The order is a draft or cancelled: request it first, or remove it from the list |
 | «Orden de venta '{id}' no encontrada.» (“Sales order '{id}' not found.”) | 404 | Print documents | The order does not belong to the company (or is outside your scope); reload the board |
 | «La fecha inicial de «Despachados» no puede ser posterior a la final.» (“The start date of «Dispatched» cannot be after the end date.”) | 400 | Board, `errors.from` | Fix the range of days |
@@ -203,16 +203,16 @@ From top to bottom:
 
 One card per order, in the server's order (urgent first, then the dispatch day, the request time and the number):
 
-- Order **number** (opens the order), **Urgent**, **Awaiting customer approval** and the **total**.
+- Order **number** (opens the order), **Urgent** and the **total**.
 - **Customer** (with its number and the consignee's town).
 - **Where it goes**: «ZONE · LEVEL», **No zone** or **Pickup**; in «Ships later» also «Ships Thu, Dec 10» and «Came in after the cutoff»; in «Ships today», **«Was due {date}»** if its day already passed.
 - **Lines: n** and, if already printed, **«DSP-00012 · printed 2»**.
 - The **print** icon (that order's document) and **«Collect»** (with `warehouse.pick`): opens the order's dispatch (what is reserved per line; the quantity can be changed) and, when dispatched, **ends there** (no pickup or delivery question). The order leaves its column and enters «Dispatched» without reloading.
-- An order that **awaits the new customer's approval** has no «Collect» (it can be printed).
+- Orders that **await the new customer's approval** are not in the columns (section 3).
 
 Each column scrolls inside itself when it is long; below 900 px the columns go one below the other.
 
-![The two columns: the urgent one first, the pickup one and the one awaiting customer approval (no «Collect»); on the right, the one that came in after the cutoff](frontend/img/l264-web-tablero.png)
+![The two columns: the urgent one first and the pickup one (the one awaiting customer approval does not show); on the right, the one that came in after the cutoff](frontend/img/l264-web-tablero.png)
 
 ![«Collect»: the order's dispatch with what is reserved per line](frontend/img/l264-web-recolectar.png)
 
@@ -232,7 +232,7 @@ Server-paginated table (25 per page): Order (with its status), Customer, Zone, C
 
 The print icon, **«Print all»** and **«Reprint»** ask the server for the content (`POST /api/v1/sales-dispatch/documents`, which assigns the DSP-##### on the first print) and the browser builds the PDF in **letter** size:
 
-**Order of «Print all».** It prints the orders in the **same order** they appear on the board and on the handheld (first those in «Ships today», then «Ships later», urgent ones first within each column), and it **leaves out** the ones waiting for the client's approval: they cannot be dispatched yet and the handheld does not list them either. The button says how many it prints.
+**Order of «Print all».** It prints **all** the orders shown in the two columns (with the current filter), in the **same order** they appear on the board and on the handheld (first those in «Ships today», then «Ships later», urgent ones first within each column). The button says the real total («Print all (n)»).
 
 - band with the company logo (or «TEIKEM») and the company name;
 - the **DSP-#####** in large type, the **sales order**, its status and **URGENT** when it is;
@@ -242,7 +242,7 @@ The print icon, **«Print all»** and **«Reprint»** ask the server for the con
 - the **totals** in dollars and cents: Subtotal, each IVU component with its %, Total IVU, Shipping (if any) and Total;
 - at the foot of each sheet: when it was printed, the print number and **«DSP-… · OV-… — Page X of Y»** (counted per document).
 
-**«Print all»** sends the orders of both columns with the current filter in **one single PDF** (each document on a new sheet). Since the server accepts up to **100**, with more the first 100 are printed and the notice «Printing the first 100 of {total} orders (the maximum per print). Narrow the filter to print the rest.» appears. It goes to **this station's document printer** (QZ Tray directly if configured; otherwise the browser's print dialog; on a phone the PDF is downloaded), with the notice «Document DSP-00012.» or «4 documents.» and where it went. Server errors (section 9) appear as they are in a red notice.
+**«Print all»** sends the orders of both columns with the current filter in **one single PDF** (each document on a new sheet). The server accepts up to **100** per call, so with more than 100 the web first asks **«Print all {n} orders?»** with the notice «There are {n} orders: all of them are printed in {batches} batches of up to 100, in the same order as the board, in a single PDF. It may take a moment.» and the **«Print all {n}»** and **«Cancel»** buttons; on confirming it asks for the batches one after another and builds a single PDF with all of them (if a batch fails, the error shows and nothing is printed, but the orders of the earlier batches were already numbered). With 100 or fewer it prints without asking. It goes to **this station's document printer** (QZ Tray directly if configured; otherwise the browser's print dialog; on a phone the PDF is downloaded), with the notice «Document DSP-00012.» or «4 documents.» and where it went. Server errors (section 9) appear as they are in a red notice.
 
 ![The dispatch document of an order with a lot: the number, the two barcodes, where it goes and the totals](frontend/img/l264-web-documento.png)
 

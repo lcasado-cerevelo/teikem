@@ -18,8 +18,8 @@ namespace Teikem.Infrastructure.Services;
 /// <summary>
 /// Lote 264 — despacho por orden: el TABLERO (hoy, después y despachados con un mismo filtro) y el DOCUMENTO DE DESPACHO (DSP-#####) de cada orden de venta.
 /// <para>
-/// Tablero: «Sale hoy» y «Sale después» son las órdenes SOLICITADAS o DESPACHADAS EN PARTE con algo reservado (las que esperan la aprobación del cliente entran con su
-/// distintivo; no se pueden recolectar), clasificadas con <see cref="DispatchDayRules.Classify"/> contra el día de hoy de la compañía y ordenadas con
+/// Tablero: «Sale hoy» y «Sale después» son las órdenes SOLICITADAS o DESPACHADAS EN PARTE con algo reservado que NO esperan la aprobación del cliente (lo que espera
+/// autorización no sale a despacho; pedido de Luis, 2026-12-11), clasificadas con <see cref="DispatchDayRules.Classify"/> contra el día de hoy de la compañía y ordenadas con
 /// <see cref="SalesDispatchBoardRules.Compare"/> (urgente, día, solicitud, número). «Despachados» = las órdenes con alguna recolección ACTIVA cuyo momento de
 /// recolección cae en el rango de días locales (por omisión hoy), paginadas (máx. 200), la más reciente primero. Almacén, buscador, nivel/zona/sin zona y «solo
 /// urgentes» filtran las TRES listas. Todo bajo el filtro de compañía y el alcance de almacén y cliente del usuario.
@@ -83,9 +83,11 @@ public sealed class SalesDispatchService(TeikemDbContext db, ITenantContext tena
             return q;
         }
 
-        // hoy y después: solicitadas o parciales con algo reservado
+        // hoy y después: solicitadas o parciales con algo reservado, sin las que esperan la aprobación del cliente (el MISMO conjunto con el que la sincronización de
+        // la pistola cuenta el lugar en el tablero, SyncService.SalesOrdersAsync → BoardRank)
         var open = await Filtered()
-            .Where(o => openIds.Contains(o.StatusCodeId) && db.Set<SalesOrderLine>().Any(l => l.SalesOrderId == o.SalesOrderId && l.QtyReserved > 0m))
+            .Where(o => openIds.Contains(o.StatusCodeId) && !o.AwaitingClientApproval
+                && db.Set<SalesOrderLine>().Any(l => l.SalesOrderId == o.SalesOrderId && l.QtyReserved > 0m))
             .ToListAsync(ct);
         var ordered = SalesDispatchBoardRules.Order(open, o => new SalesDispatchBoardKey(o.IsUrgent, o.DispatchDate, o.RequestedAtUtc, o.Number));
 

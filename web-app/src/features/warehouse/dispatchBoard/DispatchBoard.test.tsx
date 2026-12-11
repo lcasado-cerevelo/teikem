@@ -1,7 +1,8 @@
 // Lote 264 — tablero de despacho por orden sobre un fetch simulado: con el modo ORDER, «Recolección y empaque» muestra arriba la lista por documento / por movimiento
 // (sin recolección libre, Maestras, «Recolectar juntos» ni Empacar) y debajo «Sale hoy» / «Sale después» y «Despachados»; el filtro único viaja al API; «Imprimir todas»
-// y el ícono de imprimir piden los documentos y arman el PDF; «Recolectar» despacha la orden sin la pregunta de después y el tablero se vuelve a leer; la espera de
-// aprobación del cliente no tiene Recolectar; «Despacho manual» solo con la exigencia FREE. En el modo BATCH la pantalla queda como siempre.
+// imprime TODAS las de las dos columnas en el orden del tablero y en UN solo PDF (más de 100: aviso con confirmación y tandas de 100); el ícono de imprimir imprime una;
+// «Recolectar» despacha la orden sin la pregunta de después y el tablero se vuelve a leer; «Despacho manual» solo con la exigencia FREE. En el modo BATCH la pantalla
+// queda como siempre.
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
@@ -21,6 +22,8 @@ const mock = vi.hoisted(() => ({
   mode: 'ORDER',
   requirement: 'FREE',
   dispatched: false,
+  /** Órdenes de más en «Sale después» (para probar más de 100). */
+  extraLater: 0,
   printed: [] as { pages: number; fileName: string }[],
 }))
 
@@ -56,18 +59,21 @@ const O3 = 'aaaaaaaa-0000-0000-0000-000000000003'
 const O4 = 'aaaaaaaa-0000-0000-0000-000000000004'
 const TODAY_ITEMS = [
   { publicId: O1, number: 'OV-00011', status: 'REQUESTED', statusLabel: 'Solicitada', clientName: 'Farmacia Central', clientCode: 'C-001', deliveryMode: 'DELIVERY', dispatchZoneCode: 'Z-SJ', zoneGroupCode: 'METRO', dispatchDay: 'TODAY', isUrgent: true, lineCount: 2, qtyReserved: 5, total: 120.5, dispatchDocumentNumber: 'DSP-00001', dispatchDocumentPrintCount: 1 },
-  { publicId: O2, number: 'OV-00012', status: 'REQUESTED', statusLabel: 'Solicitada', clientName: 'Cliente Nuevo', deliveryMode: 'PICKUP', dispatchDay: 'TODAY', awaitingClientApproval: true, lineCount: 1, qtyReserved: 2, total: 10 },
+  { publicId: O2, number: 'OV-00012', status: 'REQUESTED', statusLabel: 'Solicitada', clientName: 'Colmado Dos', deliveryMode: 'PICKUP', dispatchDay: 'TODAY', lineCount: 1, qtyReserved: 2, total: 10 },
 ]
 const LATER_ITEMS = [{ publicId: O3, number: 'OV-00013', status: 'REQUESTED', statusLabel: 'Solicitada', clientName: 'Colmado La Isla', deliveryMode: 'DELIVERY', dispatchZoneCode: 'Z-SUR', zoneGroupCode: 'ISLA', dispatchDate: '2026-12-10', dispatchDay: 'LATER', afterCutoff: true, lineCount: 1, qtyReserved: 1, total: 9.5 }]
 const DISPATCHED = [{ publicId: O4, number: 'OV-00009', status: 'SHIPPED', statusLabel: 'Despachada', clientName: 'Super Uno', deliveryMode: 'DELIVERY', dispatchZoneCode: null, lineCount: 1, qtyReserved: 0, qtyShipped: 4, total: 40, lastCollectedAtUtc: '2026-12-09T15:00:00', pickBatchNumbers: ['EMP-00004'], dispatchDocumentNumber: 'DSP-00002', dispatchDocumentPrintCount: 3 }]
 
 const docOf = (id: string, i: number) => ({ publicId: `d${i}`, number: `DSP-0000${i + 1}`, printCount: 1, orderPublicId: id, orderNumber: `OV-${i}`, clientName: 'X', deliveryMode: 'PICKUP', lines: [], taxes: [], subtotal: 0, taxAmount: 0, shippingCharge: 0, total: 0 })
+const extraId = (i: number) => `bbbbbbbb-0000-0000-0000-${String(i).padStart(12, '0')}`
+const extraLater = () =>
+  Array.from({ length: mock.extraLater }, (_, i) => ({ publicId: extraId(i), number: `OV-1${String(i).padStart(4, '0')}`, status: 'REQUESTED', clientName: 'Lote', deliveryMode: 'PICKUP', dispatchDate: '2026-12-10', dispatchDay: 'LATER', lineCount: 1, qtyReserved: 1, total: 1 }))
 
 function route(method: string, url: URL, body: unknown): [number, unknown] {
   const p = url.pathname
   if (p === '/api/v1/tenant/settings') return [200, { salesDispatchMode: mock.mode, dispatchRequirement: mock.requirement }]
   if (p === '/api/v1/sales-dispatch/board')
-    return [200, { today: mock.dispatched ? TODAY_ITEMS.slice(1) : TODAY_ITEMS, later: LATER_ITEMS, dispatched: { items: DISPATCHED, total: 1, skip: 0, take: 25 }, companyToday: '2026-12-09', from: '2026-12-09', to: '2026-12-09' }]
+    return [200, { today: mock.dispatched ? TODAY_ITEMS.slice(1) : TODAY_ITEMS, later: [...LATER_ITEMS, ...extraLater()], dispatched: { items: DISPATCHED, total: 1, skip: 0, take: 25 }, companyToday: '2026-12-09', from: '2026-12-09', to: '2026-12-09' }]
   if (p === '/api/v1/sales-dispatch/documents' && method === 'POST') return [200, ((body as { orderPublicIds: string[] }).orderPublicIds ?? []).map(docOf)]
   if (p === '/api/v1/pick-batches/documents') return [200, { total: 0, skip: 0, take: 25, items: [] }]
   if (p === '/api/v1/pick-batches') return [200, { total: 0, skip: 0, take: 25, items: [] }]
@@ -106,6 +112,7 @@ beforeEach(() => {
   mock.mode = 'ORDER'
   mock.requirement = 'FREE'
   mock.dispatched = false
+  mock.extraLater = 0
   mock.printed = []
   window.localStorage.clear()
 })
@@ -128,12 +135,12 @@ describe('Tablero de despacho por orden (modo ORDER)', () => {
     expect(within(today).getByText('Z-SJ · METRO')).toBeInTheDocument()
     expect(within(today).getByText('$120.50')).toBeInTheDocument()
     expect(within(today).getByText('DSP-00001 · impreso 1')).toBeInTheDocument()
-    // la que espera la aprobación del cliente: distintivo y SIN Recolectar
-    expect(within(today).getByText('Esperando aprobación del cliente')).toBeInTheDocument()
     expect(within(today).getByText('Recoge')).toBeInTheDocument()
     expect(within(today).getByRole('button', { name: 'Recolectar la orden OV-00011' })).toBeInTheDocument()
-    expect(within(today).queryByRole('button', { name: 'Recolectar la orden OV-00012' })).toBeNull()
+    expect(within(today).getByRole('button', { name: 'Recolectar la orden OV-00012' })).toBeInTheDocument()
     expect(within(today).getByRole('button', { name: 'Imprimir el documento de despacho de OV-00012' })).toBeInTheDocument()
+    // las que esperan la aprobación del cliente ya no llegan del servidor: no hay distintivo que mostrar
+    expect(screen.queryByText('Esperando aprobación del cliente')).toBeNull()
 
     const later = column('Sale después')
     expect(within(later).getByText('OV-00013')).toBeInTheDocument()
@@ -145,7 +152,7 @@ describe('Tablero de despacho por orden (modo ORDER)', () => {
     expect(within(table).getByText('EMP-00004')).toBeInTheDocument()
     expect(within(table).getByText('Sin zona')).toBeInTheDocument()
     expect(within(table).getByRole('button', { name: 'Reimprimir el documento de despacho' })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Imprimir todas (2)' })).toBeEnabled()
+    expect(screen.getByRole('button', { name: 'Imprimir todas (3)' })).toBeEnabled()
   })
 
   it('UN solo filtro para las tres listas: urgentes, «Sin zona» del Nivel y el buscador viajan en la misma consulta', async () => {
@@ -168,16 +175,17 @@ describe('Tablero de despacho por orden (modo ORDER)', () => {
     expect(last.get('skip')).toBe('0')
   })
 
-  it('«Imprimir todas» pide los documentos de las dos columnas y arma UN solo PDF; el ícono imprime una sola', async () => {
+  it('«Imprimir todas» pide los documentos de las dos columnas en el orden del tablero y arma UN solo PDF, sin aviso; el ícono imprime una sola', async () => {
     const user = userEvent.setup()
     wrap()
     await screen.findByText('OV-00011')
-    await user.click(screen.getByRole('button', { name: 'Imprimir todas (2)' }))
+    await user.click(screen.getByRole('button', { name: 'Imprimir todas (3)' }))
     await waitFor(() => expect(mock.printed).toHaveLength(1))
+    expect(screen.queryByRole('dialog')).toBeNull()
     const post = mock.calls.filter((c) => c.method === 'POST' && c.url.pathname === '/api/v1/sales-dispatch/documents')
-    expect(post[0].body).toEqual({ orderPublicIds: [O1, O3] })
-    expect(mock.printed[0].pages).toBe(2)
-    expect(mock.printed[0].fileName).toMatch(/^documentos-de-despacho-2-\d{4}-\d{2}-\d{2}\.pdf$/)
+    expect(post[0].body).toEqual({ orderPublicIds: [O1, O2, O3] })
+    expect(mock.printed[0].pages).toBe(3)
+    expect(mock.printed[0].fileName).toMatch(/^documentos-de-despacho-3-\d{4}-\d{2}-\d{2}\.pdf$/)
 
     await user.click(within(column('Sale después')).getByRole('button', { name: 'Imprimir el documento de despacho de OV-00013' }))
     await waitFor(() => expect(mock.printed).toHaveLength(2))
@@ -185,6 +193,31 @@ describe('Tablero de despacho por orden (modo ORDER)', () => {
     expect(again.at(-1)!.body).toEqual({ orderPublicIds: [O3] })
     expect(mock.printed[1].fileName).toMatch(/^documento-de-despacho-dsp-00001-/)
   })
+
+  it('más de 100: avisa con el total y las tandas, «Cancelar» no imprime y «Imprimir las N» pide TODAS en tandas de 100 en orden y arma UN solo PDF', async () => {
+    mock.extraLater = 230
+    const user = userEvent.setup()
+    wrap()
+    await screen.findByText('OV-00011')
+    const posts = () => mock.calls.filter((c) => c.method === 'POST' && c.url.pathname === '/api/v1/sales-dispatch/documents')
+    await user.click(screen.getByRole('button', { name: 'Imprimir todas (233)' }))
+    let dlg = await screen.findByRole('dialog', { name: '¿Imprimir las 233 órdenes?' })
+    expect(within(dlg).getByText(/Son 233 órdenes: se imprimen todas en 3 tandas de hasta 100/)).toBeInTheDocument()
+    await user.click(within(dlg).getByRole('button', { name: 'Cancelar' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(posts()).toHaveLength(0)
+
+    await user.click(screen.getByRole('button', { name: 'Imprimir todas (233)' }))
+    dlg = await screen.findByRole('dialog', { name: '¿Imprimir las 233 órdenes?' })
+    await user.click(within(dlg).getByRole('button', { name: 'Imprimir las 233' }))
+    await waitFor(() => expect(mock.printed).toHaveLength(1), { timeout: 15000 })
+    const sent = posts().map((c) => (c.body as { orderPublicIds: string[] }).orderPublicIds)
+    expect(sent.map((b) => b.length)).toEqual([100, 100, 33])
+    const expected = [O1, O2, O3, ...Array.from({ length: 230 }, (_, i) => extraId(i))]
+    expect(sent.flat()).toEqual(expected)
+    expect(mock.printed[0].pages).toBe(233)
+    expect(mock.printed[0].fileName).toMatch(/^documentos-de-despacho-233-/)
+  }, 30000)
 
   it('«Recolectar» abre el despacho de la orden, despacha SIN la pregunta de después y la orden sale de «Sale hoy»', async () => {
     const user = userEvent.setup()
