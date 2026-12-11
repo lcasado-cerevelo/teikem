@@ -9,12 +9,14 @@ import type { EstimatedTotals } from '@utils/offlineSalesRules';
 import { addressLine, money, orderSummary, requiredDateValid, type DeliveryChoice, type WizardState } from '@utils/salesOrderRules';
 import { lineStock, type StockInput } from '@utils/salesStockRules';
 import { Text } from '@components/Text';
+import DateField from '@components/DateField';
+import { todayIso } from '@utils/dateField';
 import StockInfo from './StockInfo';
-import { Choice, Field, Help, SectionTitle, SumRow, SwitchRow } from './ui';
+import { Choice, Help, SectionTitle, SumRow, SwitchRow } from './ui';
 
 // Lote 226 — paso 3 del pedido en el teléfono: ENTREGA o RECOGIDO. Con entrega, a dónde (por omisión la dirección física del cliente; con locations.read se puede
 // escoger otro consignatario del cliente). Resumen calculado por el servidor al guardar el borrador: subtotal, IVU, cargo de envío con su porqué y total.
-// «En consignación» solo con esa forma de pago. Fecha requerida opcional (AAAA-MM-DD).
+// «En consignación» solo con esa forma de pago. Fecha requerida opcional (AAAA-MM-DD), escrita o escogida en el calendario (DateField, desde hoy).
 // Lote 267: sin conexión (`estimate`) el resumen es el «Total estimado» (subtotal + IVU estimado) y «El envío se calcula al enviar» (D14); los consignatarios
 // salen de lo descargado (propios del cliente y compartidos).
 export default function DeliveryStep({ tenantId, state, onChange, onRecalc, client, saved, recalculating, canPickOther, stock, warehouseId, source = LIVE_SOURCE, estimate }: {
@@ -80,13 +82,14 @@ export default function DeliveryStep({ tenantId, state, onChange, onRecalc, clie
         <SwitchRow label={t('SALES_ORDER.DELIVERY.CONSIGNMENT')} value={state.isConsignment} onChange={(v) => onChange((s) => ({ ...s, isConsignment: v }))} />
       ) : null}
 
-      <Field
+      {/* Fecha requerida: se escribe (AAAA-MM-DD) o se escoge en el calendario, desde hoy; «Quitar fecha» la deja vacía (es opcional) */}
+      <DateField
+        testID="sales-required-date"
         label={t('SALES_ORDER.DELIVERY.REQUIRED_DATE')}
         value={state.requiredDate}
-        onChangeText={(v) => onChange((s) => ({ ...s, requiredDate: v }))}
+        onChange={(v) => onChange((s) => ({ ...s, requiredDate: v }))}
+        minimumDate={todayIso()}
         placeholder={t('SALES_ORDER.DELIVERY.DATE_PLACEHOLDER')}
-        keyboardType="numbers-and-punctuation"
-        maxLength={10}
         help={t('SALES_ORDER.DELIVERY.REQUIRED_DATE_HELP')}
         error={dateBad ? t('SALES_ORDER.ERRORS.requiredDate') : null}
       />

@@ -810,7 +810,7 @@
         "NO_PHYSICAL": "El cliente no tiene dirección física: escoge otra o márcalo como recogido.",
         "CONSIGNMENT": "En consignación",
         "REQUIRED_DATE": "Fecha requerida (opcional)",
-        "REQUIRED_DATE_HELP": "Año-mes-día, p. ej. 2026-11-20.",
+        "REQUIRED_DATE_HELP": "Año-mes-día (p. ej. 2026-11-20) o escójala en el calendario.",
         "DATE_PLACEHOLDER": "AAAA-MM-DD"
       },
       "SUMMARY": {
@@ -1317,6 +1317,15 @@
       "ASK_BODY": "Si un pedido se queda en el teléfono, la app te recordará enviarlo (cada 2 horas, de 8:00 a. m. a 8:00 p. m.) y te avisará si alguno necesita tu atención. El recordatorio funciona aunque no haya señal. ¿Permitir los avisos?",
       "ASK_LATER": "Ahora no",
       "ASK_ALLOW": "Permitir avisos"
+    },
+    "DATE_FIELD": {
+      "CALENDAR": "Calendario",
+      "OPEN": "Abrir el calendario de {{label}}",
+      "DONE": "Listo",
+      "CLEAR": "Quitar fecha",
+      "CLEAR_LABEL": "Quitar la fecha de {{label}}",
+      "TYPE_HINT": "Escriba año, mes y día; los guiones se ponen solos.",
+      "BEFORE_MIN": "Esa fecha ya pasó: escoja hoy o un día después."
     }
   }
 }

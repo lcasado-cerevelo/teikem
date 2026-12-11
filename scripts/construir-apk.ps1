@@ -161,7 +161,7 @@ $env:TEIKEM_BUILD_STAMP = "$(Get-Date -Format 'yyyy-MM-dd HH:mm') $commit"
 Set-Location $carpetaApp
 # Instala si no hay node_modules O si package-lock.json cambió después de la última instalación (p. ej. un git pull que agregó una dependencia nueva).
 $hayModulos = Test-Path 'node_modules'
-$lockMasNuevo = $hayModulos -and (Test-Path 'package-lock.json') -and ((Get-Item 'package-lock.json').LastWriteTime -gt (Get-Item 'node_modules').LastWriteTime)
+$lockMasNuevo = $hayModulos -and (((Test-Path 'package-lock.json') -and ((Get-Item 'package-lock.json').LastWriteTime -gt (Get-Item 'node_modules').LastWriteTime)) -or ((Get-Item 'package.json').LastWriteTime -gt (Get-Item 'node_modules').LastWriteTime))   # el package-lock.json de app-movil no se versiona: un git pull que agrega una dependencia solo cambia package.json
 if (-not $hayModulos -or $lockMasNuevo) { Paso 'Instalando dependencias'; npm ci --legacy-peer-deps; if ($LASTEXITCODE -ne 0) { Write-Host 'npm ci no pudo (el lock no coincide con esta máquina); se intenta con npm install.' -ForegroundColor Yellow; npm install --legacy-peer-deps; if ($LASTEXITCODE -ne 0) { Fallar 'npm install falló.' } } }
 $env:APP_VARIANT = $variante
 $env:EXPO_PUBLIC_API_URL = $ApiUrl

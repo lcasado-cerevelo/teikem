@@ -174,6 +174,9 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
         cameraPermission: `${brand.name} uses the camera to photograph proof of delivery.`,
       },
     ],
+    // Calendario nativo de los campos de fecha (DateField; versión que fija el SDK 56: 9.1.0). Sin opciones el diálogo de Android sigue el tema del sistema
+    // (claro/oscuro); el módulo es nativo: requiere un APK/IPA nuevo.
+    '@react-native-community/datetimepicker',
   ],
   experiments: {
     typedRoutes: true,

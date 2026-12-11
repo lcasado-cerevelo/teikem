@@ -810,7 +810,7 @@
         "NO_PHYSICAL": "The client has no physical address: choose another one or mark it as pickup.",
         "CONSIGNMENT": "On consignment",
         "REQUIRED_DATE": "Required date (optional)",
-        "REQUIRED_DATE_HELP": "Year-month-day, e.g. 2026-11-20.",
+        "REQUIRED_DATE_HELP": "Year-month-day (e.g. 2026-11-20) or pick it on the calendar.",
         "DATE_PLACEHOLDER": "YYYY-MM-DD"
       },
       "SUMMARY": {
@@ -1317,6 +1317,15 @@
       "ASK_BODY": "If an order stays on the phone, the app will remind you to send it (every 2 hours, from 8:00 a.m. to 8:00 p.m.) and will let you know if one needs your attention. The reminder works even without signal. Allow notifications?",
       "ASK_LATER": "Not now",
       "ASK_ALLOW": "Allow notifications"
+    },
+    "DATE_FIELD": {
+      "CALENDAR": "Calendar",
+      "OPEN": "Open the calendar for {{label}}",
+      "DONE": "Done",
+      "CLEAR": "Clear date",
+      "CLEAR_LABEL": "Clear the date for {{label}}",
+      "TYPE_HINT": "Type year, month and day; the dashes are added for you.",
+      "BEFORE_MIN": "That date has passed: pick today or a later day."
     }
   }
 }
