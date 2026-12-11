@@ -1,7 +1,7 @@
 # Libreto de almacén: cobertura web ↔ aparato — 2026-12-04
 
 **Pedido de Luis:** «lo que se hace en el aparato también tiene que probarse en la aplicación (la web); es un script de prueba, hay que probarlo TODO».
-**Qué se hizo:** se inventarió lo que existe en el aparato (`app-almacen`) y en la web (`web-app`), se agregaron al libreto `docs/pruebas/libreto-almacen.md` los libretos **13 a 19** y una **«Matriz de cobertura web ↔ aparato»**, se amplió el script de datos y se ejecutó lo ejecutable por API y por Playwright en una base desechable.
+**Qué se hizo:** se inventarió lo que existe en el aparato (`app-almacen`) y en la web (`web-app`), se agregaron al libreto `docs/pruebas/libreto-almacen-depot.md` los libretos **13 a 19** y una **«Matriz de cobertura web ↔ aparato»**, se amplió el script de datos y se ejecutó lo ejecutable por API y por Playwright en una base desechable.
 
 ## 1. Inventario (función → web → aparato → libreto)
 
@@ -27,7 +27,7 @@
 
 ## 2. Qué se agregó
 
-- `docs/pruebas/libreto-almacen.md`: libretos 13 (consultar), 14 (transferir), 15 (ajustar), 16 (daños), 17 (despacho manual), 18 (recolectar y empacar en el aparato) y 19 (conteo cíclico); sección «Matriz de cobertura web ↔ aparato»; encabezado, «Mapa de libretos», hoja de seguimiento (B1, B3, D1-D3, DM1-DM2, E4, C1) y anexo D actualizados.
+- `docs/pruebas/libreto-almacen-depot.md`: libretos 13 (consultar), 14 (transferir), 15 (ajustar), 16 (daños), 17 (despacho manual), 18 (recolectar y empacar en el aparato) y 19 (conteo cíclico); sección «Matriz de cobertura web ↔ aparato»; encabezado, «Mapa de libretos», hoja de seguimiento (B1, B3, D1-D3, DM1-DM2, E4, C1) y anexo D actualizados.
 - `scripts/pruebas/preparar-datos-libreto-almacen.sql`: sección **P** (idempotente, dentro de la misma transacción): zona «PRUEBA» con las posiciones vacías `PRUEBA-B2` y `PRUEBA-B3`, y, solo si el almacén no tiene posición de cuarentena activa, zona «PRUEBA-Q» con `PRUEBA-Q1`. Sin existencias, sin candados por nombre de base; la advertencia de «solo pruebas» sigue en el encabezado.
 
 ## 3. Cómo se verificó

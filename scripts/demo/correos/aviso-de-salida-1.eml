@@ -1,0 +1,22 @@
+From: Axiscare Despacho <demo@axiscare.com>
+To: avisos@advancelogisticspr.com
+Subject: Despacho de mercancía (1)
+Date: Sun, 25 Oct 2026 20:31:44 GMT
+Message-ID: <demo-salida.csv-1-1792960304944@axiscare.com>
+MIME-Version: 1.0
+Content-Type: multipart/mixed; boundary="demo-749dad961c4708"
+
+--demo-749dad961c4708
+Content-Type: text/plain; charset=utf-8
+
+Adjunto el documento para que Advance lo reciba. Gracias.
+
+--demo-749dad961c4708
+Content-Type: text/csv; name="salida.csv"
+Content-Disposition: attachment; filename="salida.csv"
+Content-Transfer-Encoding: base64
+
+U0FMLURFTU8tMSw0MDItQklPLTEwNjdTLDI1LEhvc3BpY2lvIFNhbnRhIFJpdGEgLSBQb25jZSwy
+MDI2LTEwLTI3DQpTQUwtREVNTy0xLDQwMi1XT0c0MDE0NDEyUCw0MCxIb3NwaWNpbyBTYW50YSBS
+aXRhIC0gUG9uY2UsMjAyNi0xMC0yNw0K
+--demo-749dad961c4708--

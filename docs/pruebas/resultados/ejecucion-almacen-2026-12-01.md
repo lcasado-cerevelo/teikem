@@ -1,6 +1,6 @@
 # Ejecución del libreto de almacén — 2026-12-01
 
-**Qué es:** el libreto `docs/pruebas/libreto-almacen.md` ejecutado de verdad, paso por paso, **por el API** (la web estaba apagada y no hay aparato físico), con el usuario que indica cada paso.
+**Qué es:** el libreto `docs/pruebas/libreto-almacen-depot.md` ejecutado de verdad, paso por paso, **por el API** (la web estaba apagada y no hay aparato físico), con el usuario que indica cada paso.
 **Dónde:** API de pruebas `http://localhost:5080` (sin correo) · base local `Teikem` · compañía **Advance Depot** · almacén **ALM-DEPOT** · cliente **AxisCare**.
 **Los datos quedaron como quedaron** (no se limpió nada), para verificarlos en pantalla y en el aparato.
 
