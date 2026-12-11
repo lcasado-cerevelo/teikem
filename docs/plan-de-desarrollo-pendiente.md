@@ -561,3 +561,6 @@ No usar un LLM para rutas, posiciones ni reabasto (algoritmos clásicos).
 5. Otros: la ficha de la orden no muestra el cargo por devolución.
 
 Cómo se corre local: API con `--no-launch-profile`, `Legal__RequireAcceptance=false`, `Auth__Sessions__SingleSessionPerBrowser=false`, base limpia con `db-init` + `Diseño/logistica-db-zip-catalog.sql`, módulos encendidos con reautenticación (TAX apagado), `defaultServiceType=STANDARD` y `defaultPackageType=BOX` en los ajustes de la compañía.
+
+## Pendiente anotado el 2026-12-11 (pedido de Luis): filtros iguales en «Por documento» y «Por movimiento»
+En Recolección y empaque, el panel plegable de arriba: que «Por documento» tenga los mismos filtros que «Por movimiento» (fecha, estatus, producto, número de envío, factura), sin «Incluir eliminadas», y que conserve «Solo con pendiente por sacar». Reglas acordadas: la fecha filtra por la fecha del DOCUMENTO (cuándo se solicitó la orden), no por la recolección; con «Solo con pendiente por sacar» marcado NO hay fecha por omisión (se ve todo lo pendiente, también de días atrás); con el pendiente desmarcado la fecha arranca en hoy; el panel debe decir que la fecha es la del documento. Requiere servidor (filtros nuevos en `GET /pick-batches/documents`, el de producto con join por líneas) y pantalla; es un lote aparte.
