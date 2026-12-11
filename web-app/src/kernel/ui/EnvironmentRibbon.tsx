@@ -1,5 +1,7 @@
 // Cinta de ambiente (2026-10-12): en un ambiente que no es producción (staging) la web muestra SIEMPRE, en todas las pantallas, una franja
 // roja arriba y una etiqueta abajo («STAGING · Ambiente de pruebas: no es producción»), y antepone la etiqueta al título de la pestaña.
+// En un celular (≤ 640 px) la pastilla completa tapaba la parte de abajo de la pantalla: ahí queda solo la etiqueta («TEST»), chica y en la esquina,
+// sin tocar clics; la franja roja de arriba sigue avisando en todas las pantallas (.env-more es lo que se oculta).
 // La etiqueta la informa el API en `GET /health` (`environment`, de Hosting:EnvironmentLabel; el instalador la pone en los sitios que no son
 // «Teikem») junto con `database` (el nombre de la base a la que está conectado el sitio; solo en ambientes con etiqueta). La cinta dice
 // «STAGING · Teikem_Staging · Ambiente de pruebas…», para ver de un vistazo contra qué base se trabaja. En producción es null y no se pinta nada; si /health no responde con JSON (p. ej. el servidor de desarrollo) tampoco.
@@ -48,13 +50,15 @@ export function EnvironmentRibbon() {
       <div className="env-ribbon" role="status">
         <strong>{env.label}</strong>
         {env.database && (
-          <>
+          <span className="env-more">
             {' · '}
             <span className="env-db">{env.database}</span>
-          </>
+          </span>
         )}
-        {' · '}
-        {t('environment.notProduction')}
+        <span className="env-more">
+          {' · '}
+          {t('environment.notProduction')}
+        </span>
       </div>
     </>
   )
