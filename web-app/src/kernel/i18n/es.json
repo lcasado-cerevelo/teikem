@@ -3684,7 +3684,7 @@
         "ordersToday": "Pedidos de hoy",
         "urgentOpen": "Urgentes abiertos",
         "clientsToApprove": "Clientes por aprobar",
-        "awaitingApproval": "Pedidos esperando al cliente nuevo",
+        "awaitingApproval": "Pedidos de clientes nuevos pendientes de aprobación",
         "invoicesToQuickBooks": "Facturas por pasar a QuickBooks",
         "consignmentUnpaid": "Consignación sin pagar",
         "monthVsQuota": "Venta del mes vs cuota",
@@ -11261,7 +11261,7 @@
     "priceHelp": "Si no escribe precio se usa el precio de venta del producto; cambiarlo exige el permiso de precios. El impuesto lo calcula el sistema al guardar.",
     "badge": {
       "urgent": "Urgente",
-      "awaiting": "Espera aprobación",
+      "awaiting": "Cliente nuevo pendiente de aprobación",
       "awaitingHelp": "El cliente es nuevo y todavía no lo aprueban: la orden no se puede despachar hasta entonces.",
       "delivery": "Entrega",
       "pickup": "Recogido",
@@ -11495,7 +11495,7 @@
       "results": "Clientes encontrados",
       "none": "No hay clientes con ese texto.",
       "number": "Núm. {code}",
-      "prospect": "Prospecto: espera aprobación",
+      "prospect": "Prospecto: pendiente de aprobación",
       "change": "Cambiar cliente",
       "new": "Cliente nuevo",
       "warehouse": "Almacén",
@@ -11612,7 +11612,7 @@
     },
     "done": {
       "title": "Pedido enviado",
-      "awaiting": "El cliente es prospecto: el pedido quedó reservado pero espera la aprobación del cliente y no se puede despachar todavía.",
+      "awaiting": "El cliente es nuevo y está pendiente de aprobación por la compañía: el pedido quedó reservado, pero no se puede despachar todavía.",
       "backorder": "Parte del pedido quedó en backorder: se surte cuando llegue el inventario.",
       "newOrder": "Nuevo pedido",
       "view": "Ver en Órdenes de venta"

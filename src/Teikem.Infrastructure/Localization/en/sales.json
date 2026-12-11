@@ -256,7 +256,7 @@
   "La orden cambió al mismo tiempo. Recárguela e intente de nuevo.": "The order changed at the same time. Reload it and try again.",
   "La orden cambió desde que se registró la modificación (se despachó, se facturó, se empacó o se modificó): recházela y registre otra.": "The order changed since the modification was registered (it was dispatched, invoiced, packed or modified): reject it and register another.",
   "La orden cambió mientras se modificaba; vuelva a intentar.": "The order changed while it was being modified; try again.",
-  "La orden espera la aprobación del cliente nuevo: no se puede despachar hasta que lo aprueben.": "The order is waiting for the new client's approval: it cannot be dispatched until it is approved.",
+  "La orden es de un cliente nuevo pendiente de aprobación: no se puede despachar hasta que lo aprueben.": "The order belongs to a new client pending approval: it cannot be dispatched until the client is approved.",
   "La orden está cancelada: no se puede modificar.": "The order is cancelled: it cannot be modified.",
   "La orden está en borrador: se cambia desde su edición, no con una modificación.": "The order is a draft: it is changed by editing it, not with a modification.",
   "La orden está en el empaque {0}: para cambiar el pago, la entrega o el consignatario marque «Reabrir el empaque» (permiso warehouse.reopen-pack).": "The order is in pack {0}: to change the payment, the delivery or the consignee, check \"Reopen the pack\" (permission warehouse.reopen-pack).",

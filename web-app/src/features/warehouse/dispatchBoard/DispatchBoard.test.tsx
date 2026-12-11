@@ -140,7 +140,7 @@ describe('Tablero de despacho por orden (modo ORDER)', () => {
     expect(within(today).getByRole('button', { name: 'Recolectar la orden OV-00012' })).toBeInTheDocument()
     expect(within(today).getByRole('button', { name: 'Imprimir el documento de despacho de OV-00012' })).toBeInTheDocument()
     // las que esperan la aprobación del cliente ya no llegan del servidor: no hay distintivo que mostrar
-    expect(screen.queryByText('Esperando aprobación del cliente')).toBeNull()
+    expect(screen.queryByText('Cliente nuevo pendiente de aprobación')).toBeNull()
 
     const later = column('Sale después')
     expect(within(later).getByText('OV-00013')).toBeInTheDocument()

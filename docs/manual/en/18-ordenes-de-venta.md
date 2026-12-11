@@ -389,10 +389,10 @@ Batch 222 (2026-11-07). The sales order is still the same; it now carries the da
 | **On consignment** | Left with the client and collected when sold (section 19; collection in [19 §4e](19-facturacion.md#4e-consignment-batch-224)) | `isConsignment` |
 | **Who authorizes** and their **signature** | Name (up to 150) and drawn signature of whoever authorizes the order | `authorizedByName`, `signatureFilePublicId` |
 | **How it was sent** | `PASSWORD` or `BIOMETRIC` (only if it came from the guided order) | `submittedWithAuth` |
-| **Awaiting approval** | The client is a prospect: it was reserved but is not dispatched (section 21) | `awaitingClientApproval` |
+| **New client pending approval** | The client is new (a prospect) and the company has not approved it yet: it was reserved but is not dispatched (section 21) | `awaitingClientApproval` |
 | **New client** / **requires signature** | Client data the screen needs | `clientIsProspect`, `clientRequiresSignature` |
 
-**Where it shows.** In the order window («Order: urgency, delivery, payment and authorization» section) and in the list, with the badges **Urgent**, **Delivery** / **Pickup**, **On consignment**, **Payment method changed**, **Awaiting approval** and **New client**; the line «Shipping charge: $12.00 (plus IVU …)» or «No shipping charge», with «Why: …»; and «Signature pending» if the client requires it and it is missing.
+**Where it shows.** In the order window («Order: urgency, delivery, payment and authorization» section) and in the list, with the badges **Urgent**, **Delivery** / **Pickup**, **On consignment**, **Payment method changed**, **New client pending approval** and **New client**; the line «Shipping charge: $12.00 (plus IVU …)» or «No shipping charge», with «Why: …»; and «Signature pending» if the client requires it and it is missing.
 
 **How it is captured (API).** `POST /sales-orders` and `PATCH /sales-orders/{publicId}` (draft; `sales.create`) accept, besides the usual: `{ "isUrgent": true, "deliveryMode": "DELIVERY", "paymentMethod": "CREDIT", "paymentTerm": "NET30", "isConsignment": false, "authorizedByName": "Ana Pérez" }`. In the PATCH, what is not sent does not change; `""` removes the value (delivery, payment method, term, name).
 
@@ -415,7 +415,7 @@ Role templates: **Sales supervisor** (`SalesSupervisor`: `sales.pricelist`, `sal
 | `authorizedByName` | Up to 150 | `El nombre de quien autoriza no puede pasar de 150 caracteres.` | The name of who authorizes cannot exceed 150 characters. | 400 (`authorizedByName`) |
 | Requesting for a client that requires a signature, without name or signature | — | `Este cliente exige el nombre y la firma de quien autoriza el pedido.` | This client requires the name and signature of whoever authorizes the order. | 400 (`signature`) |
 | Requesting for a suspended client | — | `El cliente está suspendido: no se le puede solicitar una orden.` | The client is suspended: an order cannot be requested for it. | 422 |
-| Dispatching with the client not approved | — | `La orden espera la aprobación del cliente nuevo: no se puede despachar hasta que lo aprueben.` | The order awaits the new client's approval: it cannot be dispatched until they approve. | 422 |
+| Dispatching with the client not approved | — | `La orden es de un cliente nuevo pendiente de aprobación: no se puede despachar hasta que lo aprueben.` | The order belongs to a new client pending approval: it cannot be dispatched until the client is approved. | 422 |
 
 ## 19. Payment method and consignment (Batch 222)
 
@@ -561,7 +561,7 @@ A client without its own rule always uses the company's **at that moment**: a ch
 
 A client created from an order is born a **Prospect** ([02 §1.8](02-clientes-y-contratos.md#18-prospect-client-minimal-sign-up-and-approval-batch-222)). With a prospect client:
 - The order is **built and requested** as usual: stock and credit are validated and **it reserves**.
-- The order is marked **«Awaiting approval»** (`awaitingClientApproval`) and **cannot be dispatched**: `POST …/dispatch` answers 422 `La orden espera la aprobación del cliente nuevo: no se puede despachar hasta que lo aprueben.`
+- The order is marked **«New client pending approval»** (`awaitingClientApproval`) and **cannot be dispatched**: `POST …/dispatch` answers 422 `La orden es de un cliente nuevo pendiente de aprobación: no se puede despachar hasta que lo aprueben.`
 - When the client is **approved**, the mark is removed and it can be dispatched. When it is **rejected** (the client becomes Suspended) its open orders (draft or requested) **are cancelled** and what was reserved is released.
 - A **Suspended** client cannot request orders (it could before): `El cliente está suspendido: no se le puede solicitar una orden.`
 - The warehouse device receives `isUrgent` and `awaitingClientApproval` when syncing; if it tries to dispatch an order awaiting approval, the server rejects it with the message above.
@@ -583,7 +583,7 @@ A client created from an order is born a **Prospect** ([02 §1.8](02-clientes-y-
 
 Like all sales notices, **the bell and the email need a rule** (System → Notification rules, `notifications.manage`): none is seeded. The «Needs your attention» rows show up on their own by permission.
 
-**Day pulse → «Sales» panel** (`pulse.sales` + `sales.view`, module `SALES_ORDERS`; `GET /sales-orders/pulse`): **Today's orders**, **Open urgent orders**, **Clients to approve**, **Orders waiting for a new client**, **Invoices to send to QuickBooks** (only with `sales.quickbooks.view`) and **Unpaid consignment** (only with `billing.view` or `billing.consignment.pay` and Billing on). Each figure opens its list.
+**Day pulse → «Sales» panel** (`pulse.sales` + `sales.view`, module `SALES_ORDERS`; `GET /sales-orders/pulse`): **Today's orders**, **Open urgent orders**, **Clients to approve**, **Orders from new clients pending approval**, **Invoices to send to QuickBooks** (only with `sales.quickbooks.view`) and **Unpaid consignment** (only with `billing.view` or `billing.consignment.pay` and Billing on). Each figure opens its list.
 
 **Analytics.** The **Sales orders** source (`SALES_ORDER`) adds the field **On consignment** (`IsConsignment`). There is a new source, **«Sales (what was sold)»** (`SALES_REVENUE`, `sales.view`, module `SALES_ORDERS`), used by the default sales indicators and charts **«Ventas (30 días)»** and **«Ventas por día»** (sales, last 30 days / by day): it counts confirmed orders (requested, partially dispatched or dispatched) that are **not** consignment on the day they were created, and **consignment payments** on the day they were paid. The order views (list, «by client», backorders) are operational and stay the same; «Today's orders» counts orders, not sales.
 

@@ -303,7 +303,7 @@ The billing basis for the company's **sales orders** now has three values: **`ON
 
 With `ON_REQUEST`:
 - What is billable is **what was ordered, minus what was returned and what was already invoiced**, without waiting for the dispatch. In a line with a closed backorder, what was dispatched plus what was reserved counts.
-- Requested, partial or shipped orders that are **not waiting for the new client's approval** enter. Drafts and cancelled ones do not. The period is measured by the date the order was requested.
+- Requested, partial or shipped orders that are **not from a new client pending approval** enter. Drafts and cancelled ones do not. The period is measured by the date the order was requested.
 - What was invoiced can be **greater** than what was dispatched: the check «dispatched ≥ invoiced + returned» only holds with the other two bases.
 - The guard against undoing picks (section 4) does not count what was invoiced.
 

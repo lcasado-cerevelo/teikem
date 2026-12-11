@@ -666,7 +666,7 @@
       },
       "BADGE": {
         "URGENT": "Urgent",
-        "AWAITING": "Client pending approval",
+        "AWAITING": "New client pending approval",
         "CONSIGNMENT": "On consignment",
         "PICKUP": "Pickup",
         "BACKORDER": "Backordered",
@@ -893,7 +893,7 @@
       },
       "DONE": {
         "TITLE": "Order sent",
-        "AWAITING": "The client is new: the order is reserved and waits for their approval to ship.",
+        "AWAITING": "The client is new and pending approval by the company: the order is reserved and will not ship until it is approved.",
         "BACKORDER": "Part of the order is pending (backorder).",
         "NEW_ORDER": "New order"
       },

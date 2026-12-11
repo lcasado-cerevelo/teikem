@@ -37,12 +37,12 @@ The board and the notice work in **both dispatch modes** (in batches and by orde
 
 | List | What it brings | Order |
 |---|---|---|
-| **Ships today** (`today`) | **Requested** or **partially dispatched** orders with something reserved, **not awaiting the client's approval**, whose dispatch day is today or already passed (or has none) | Urgent first; then the dispatch day; then the request time; then the number |
+| **Ships today** (`today`) | **Requested** or **partially dispatched** orders with something reserved, **not from a new client pending approval**, whose dispatch day is today or already passed (or has none) | Urgent first; then the dispatch day; then the request time; then the number |
 | **Ships later** (`later`) | The same orders, with a dispatch day from tomorrow on | Same |
 | **Dispatched** (`dispatched`) | Orders with some **active pick** made within the range of days (by default **today**) | The most recent pick first; paged |
 
 - A **partially dispatched** order that still has something reserved appears in “Ships today” **and** in “Dispatched”.
-- Orders **waiting for the new client's approval** (`awaitingClientApproval`, chapter 18) **do not show on the board** (neither in “Ships today” nor in “Ships later”): what awaits authorization does not go to dispatch. They show up on their own as soon as the client is approved. The handheld does not list them either (chapter 74).
+- Orders **from a new client pending approval** (`awaitingClientApproval`, chapter 18) **do not show on the board** (neither in “Ships today” nor in “Ships later”): what awaits authorization does not go to dispatch. They show up on their own as soon as the client is approved. The handheld does not list them either (chapter 74).
 - A pick that was **undone** no longer counts in “Dispatched”.
 - `companyToday` is the company's today (with its time zone): “today” and “later” were classified with it.
 
@@ -61,7 +61,7 @@ The board and the notice work in **both dispatch modes** (in batches and by orde
 
 ### 3.3 What each order brings
 
-Number, status, client (name and number), warehouse, delivery or pickup (`deliveryMode`), consignee and its town, zone and level, dispatch day, `dispatchDay` (`TODAY` / `LATER`, open ones only), “After cutoff”, urgent, waiting for the client's approval, request and required dates, number of lines, reserved and dispatched quantity, whether it has backorder, total, who it is assigned to, the **dispatch document number** and how many times it was printed (empty if never), and its active picks (numbers and the last pick time).
+Number, status, client (name and number), warehouse, delivery or pickup (`deliveryMode`), consignee and its town, zone and level, dispatch day, `dispatchDay` (`TODAY` / `LATER`, open ones only), “After cutoff”, urgent, from a new client pending approval, request and required dates, number of lines, reserved and dispatched quantity, whether it has backorder, total, who it is assigned to, the **dispatch document number** and how many times it was printed (empty if never), and its active picks (numbers and the last pick time).
 
 ## 4. The dispatch document
 
@@ -208,7 +208,7 @@ One card per order, in the server's order (urgent first, then the dispatch day, 
 - **Where it goes**: «ZONE · LEVEL», **No zone** or **Pickup**; in «Ships later» also «Ships Thu, Dec 10» and «Came in after the cutoff»; in «Ships today», **«Was due {date}»** if its day already passed.
 - **Lines: n** and, if already printed, **«DSP-00012 · printed 2»**.
 - The **print** icon (that order's document) and **«Collect»** (with `warehouse.pick`): opens the order's dispatch (what is reserved per line; the quantity can be changed) and, when dispatched, **ends there** (no pickup or delivery question). The order leaves its column and enters «Dispatched» without reloading.
-- Orders that **await the new customer's approval** are not in the columns (section 3).
+- Orders **from a new customer pending approval** are not in the columns (section 3).
 
 Each column scrolls inside itself when it is long; below 900 px the columns go one below the other.
 

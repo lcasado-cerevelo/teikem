@@ -3,7 +3,7 @@
 // Preparación por el API: SALES_ORDERS (plataforma), CATALOG y LTL_GROUND; un producto sin lote y uno por lote (con vencimiento) con existencia en ALM-01; dos niveles
 // propios (ISLA con corte dos minutos antes de ahora, METRO sin corte) con una zona y su código postal cada uno; cuatro clientes (Isla, Metro, de recogida y un
 // PROSPECTO del Lote 222); el modo de despacho «Por orden». Órdenes solicitadas: A a Isla (entra después del corte → «Sale después»), B a Metro URGENTE, C de recogida
-// y D del prospecto (espera la aprobación del cliente: NO sale en el tablero, pedido de Luis 2026-12-11); E ya despachada por el API (sale en «Despachados»).
+// y D del prospecto (cliente nuevo pendiente de aprobación: NO sale en el tablero, pedido de Luis 2026-12-11); E ya despachada por el API (sale en «Despachados»).
 // En pantalla (escritorio): arriba la lista por documento sin Maestras ni «Recolectar juntos»; las dos columnas con sus tarjetas (alto de cada tarjeta medido); el filtro
 // único (solo urgentes); el documento de una orden (el PDF que arma el navegador se captura y se pasa a PNG con pdftoppm para mirarlo); «Imprimir todas» = un solo PDF
 // con una hoja por orden; «Recolectar» B sin la pregunta de después → sale de «Sale hoy» y entra en «Despachados»; reimpresión; tema oscuro; y en Sistema → Reglas de
@@ -273,7 +273,7 @@ test('Lote 264 (web): tablero de despacho por orden, documento DSP con códigos 
   await expect(today.locator('.dspb-card').first()).toContainText(seed.b.number) // urgente primero
   await expect(card(page, seed.b.number)).toContainText('Urgente')
   await expect(card(page, seed.c.number)).toContainText('Recoge')
-  // D espera la aprobación del cliente: no sale a despacho (ni «Sale hoy» ni «Sale después»)
+  // D (cliente nuevo pendiente de aprobación): no sale a despacho (ni «Sale hoy» ni «Sale después»)
   await expect(card(page, seed.d.number)).toHaveCount(0)
   await expect(later.locator('.dspb-card', { hasText: seed.a.number })).toContainText('Entró después del corte')
   await expect(today.locator('.dspb-card')).toHaveCount(2)

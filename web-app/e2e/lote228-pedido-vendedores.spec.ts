@@ -6,7 +6,7 @@
 //
 // 1) Precios y ofertas (escritorio): la pestaña con la oferta como tarjeta, la ventana de una lista y el editor del kit con la promoción.
 // 2) Pedido guiado completo (escritorio): el VENDEDOR da de alta un cliente nuevo (prospecto) con sus fotos, agrega la oferta y productos de dos marcas, entrega con
-//    el envío calculado ($12, regla de la compañía), firma, envía con su contraseña → queda «Espera aprobación» (el despacho se rechaza). El SUPERVISOR aprueba al
+//    el envío calculado ($12, regla de la compañía), firma, envía con su contraseña → queda «Cliente nuevo pendiente de aprobación» (el despacho se rechaza). El SUPERVISOR aprueba al
 //    cliente en su ficha. La oficina (administrador) despacha desde la orden, factura (corrida → revisar → aprobar con reautenticación) y en la pestaña QuickBooks
 //    ve los datos nuevos, exporta, abre el IIF y lo compara con el esperado (renglones exactos del cliente, de los productos y de la factura con el kit desglosado),
 //    confirma («Sí, ya están»), le quita la marca desde el histórico y la vuelve a marcar a mano.
@@ -338,7 +338,7 @@ test('Pedido guiado: cliente nuevo → oferta y productos → entrega con envío
   await expect(nc).toBeHidden({ timeout: 30_000 })
   const picked = page.locator('.wz-picked')
   await expect(picked).toContainText(clientName)
-  await expect(picked).toContainText('Prospecto: espera aprobación')
+  await expect(picked).toContainText('Prospecto: pendiente de aprobación')
   // la forma de pago se prellenó con la del cliente (crédito a 30 días)
   await expect(page.getByLabel('Forma de pago')).toHaveValue('CREDIT')
   await expect(page.getByLabel('Término del crédito')).toHaveValue('NET30')
@@ -406,7 +406,7 @@ test('Pedido guiado: cliente nuevo → oferta y productos → entrega con envío
   await expect(page.getByRole('heading', { name: 'Pedido enviado' })).toBeVisible({ timeout: 30_000 })
   const number = ((await page.locator('.wz-done-number').textContent()) ?? '').trim()
   expect(number).toMatch(/^OV-\d+$/)
-  await expect(page.getByText('El cliente es prospecto: el pedido quedó reservado pero espera la aprobación del cliente')).toBeVisible()
+  await expect(page.getByText('El cliente es nuevo y está pendiente de aprobación por la compañía')).toBeVisible()
   await cap(page, 'l228-enviado', { dark: true, height: WZ_H })
 
   // la orden: solicitada, urgente, espera aprobación; despachar se rechaza mientras el cliente sea prospecto

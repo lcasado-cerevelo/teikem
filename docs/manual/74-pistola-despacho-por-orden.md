@@ -37,14 +37,14 @@ Sin permisos ni estatus nuevos. Sin SQL nuevo: todo sale de las columnas de los 
 
 ## 4. El listado de órdenes: «Hoy» y «Más tarde»
 
-![Listado por orden a 360 px: «Hoy» con la urgente primero y su DSP, «Más tarde» con la de Ponce y la fecha en que sale, y la línea de las que esperan aprobación](frontend/img/l265-app-lista.png)
+![Listado por orden a 360 px: «Hoy» con la urgente primero y su DSP, «Más tarde» con la de Ponce y la fecha en que sale, y la línea de las de clientes nuevos pendientes de aprobación](frontend/img/l265-app-lista.png)
 
 - Entra con **Despacho** en el menú. El título es **«Órdenes por despachar»**.
 - Salen **solo las órdenes de venta con algo reservado** del almacén con que trabaja el aparato. **No** salen los avisos de salida ni el botón «Seleccionar varios» («Recolectar juntos»).
 - **«Hoy»**: las órdenes cuyo día de despacho ya llegó o pasó (o no tienen día: órdenes de antes del Lote 263). **«Más tarde»**: las que salen un día después. Se compara con la **fecha local del aparato**; lo que no se despachó pasa solo a «Hoy» al día siguiente.
 - El orden es el del **tablero de la web**: urgente primero, luego el día de despacho, luego el momento en que se solicitó y por último el número. El servidor lo manda ya calculado (`boardRank`).
 - Cada tarjeta muestra: número, **URGENTE** (borde ámbar), cliente y consignatario, zona y nivel (o «Sin zona»), «sale el …» si es de «Más tarde», lo que hay por despachar y el **DSP-#####** si ya se imprimió el documento.
-- Las órdenes que **esperan la aprobación del cliente nuevo** no se listan (el servidor no deja despacharlas y tampoco salen en el tablero de la web); al final sale cuántas son.
+- Las órdenes que **son de un cliente nuevo pendiente de aprobación** no se listan (el servidor no deja despacharlas y tampoco salen en el tablero de la web); al final sale cuántas son.
 - Con la compañía sin exigencia de documento (`FREE`) sigue el botón **«Despachar sin documento»**.
 
 ## 5. Buscar la orden
@@ -55,7 +55,7 @@ Sin permisos ni estatus nuevos. Sin SQL nuevo: todo sale de las columnas de los 
 - **Escanear** el número de la orden (OV-#####) o el del **documento de despacho** (DSP-#####) **abre la orden directo**. También vale solo el final del número si es una sola orden (por ejemplo, «00021»).
 - **Escribir** (con el botón ⌨) **filtra la lista mientras se escribe**: por número de la orden, número del documento, cliente o consignatario, sin importar mayúsculas ni tildes. Debajo dice cuántas coinciden.
 - Escribir y tocar **Aceptar** es como escanear: si es una orden de la lista, se abre.
-- Una orden que no está en la lista da el mensaje de la sección 8; una que espera aprobación del cliente, el suyo.
+- Una orden que no está en la lista da el mensaje de la sección 8; una de un cliente nuevo pendiente de aprobación, el suyo.
 
 ## 6. Los ítems de la orden
 
@@ -119,7 +119,7 @@ Mensajes de la pistola (no son del servidor: salen en el aparato, también sin s
 | Mensaje | Cuándo | Qué hacer |
 |---|---|---|
 | «X» no es una orden lista para despachar en este almacén. Si es nueva, toca Sincronizar ahora. | Se escaneó o aceptó algo que no es una orden de la lista (ni su DSP). | Revise el número; si la orden es nueva, sincronice. |
-| La orden OV-##### espera la aprobación del cliente nuevo: no se puede despachar hasta que lo aprueben. | Se escaneó o tocó una orden de un cliente nuevo sin aprobar. | Que Ventas apruebe al cliente; después sale en «Hoy». |
+| La orden OV-##### es de un cliente nuevo pendiente de aprobación: no se puede despachar hasta que lo aprueben. | Se escaneó o tocó una orden de un cliente nuevo sin aprobar. | Que Ventas apruebe al cliente; después sale en «Hoy». |
 | «X» no es un producto de esta orden. No se sumó nada. | El producto escaneado no está entre los ítems. | Revise el producto; escanee uno de la lista. |
 | SKU ya está completo en esta orden. No se sumó nada. | El producto es de la orden pero ya se confirmó todo. | Siga con otro ítem o toque el ítem para deshacer. |
 | No puedes confirmar más de lo pendiente (N). | La cantidad escrita pasa de lo pendiente del ítem. | Escriba N o menos. |
@@ -132,7 +132,7 @@ Mensajes del servidor al sincronizar (los de siempre del despacho contra la orde
 | Mensaje | Código | Qué hacer |
 |---|---|---|
 | No se puede despachar más de lo reservado: SKU tiene N reservadas. | 409 | Otro despacho tomó parte de la reserva; sincronice y vuelva a abrir la orden. |
-| La orden espera la aprobación del cliente nuevo: no se puede despachar hasta que lo aprueben. | 422 | Igual que arriba: que aprueben al cliente. |
+| La orden es de un cliente nuevo pendiente de aprobación: no se puede despachar hasta que lo aprueben. | 422 | Igual que arriba: que aprueben al cliente. |
 
 ## 9. Casos frecuentes
 
@@ -151,5 +151,5 @@ Mensajes del servidor al sincronizar (los de siempre del despacho contra la orde
 ## 11. Servidor (para soporte)
 
 - `POST /api/v1/devices/enroll` y `POST /api/v1/devices/heartbeat` agregan `salesDispatchMode` (`BATCH` | `ORDER`; un valor guardado que no se reconoce va como `BATCH`).
-- `GET /api/v1/sync/sales-orders` agrega a cada orden, al final y opcionales: `dispatchZoneCode`, `zoneGroupCode`, `dispatchDate`, `boardRank` (1 = la primera; contado entre **todas** las órdenes abiertas del almacén aunque se pida por páginas; `null` si la orden ya no está abierta o si espera la aprobación del cliente, porque no está en el tablero) y `dispatchDocumentNumber` (DSP-##### si ya se imprimió). `isUrgent` y `awaitingClientApproval` ya venían (Lote 222).
+- `GET /api/v1/sync/sales-orders` agrega a cada orden, al final y opcionales: `dispatchZoneCode`, `zoneGroupCode`, `dispatchDate`, `boardRank` (1 = la primera; contado entre **todas** las órdenes abiertas del almacén aunque se pida por páginas; `null` si la orden ya no está abierta o si es de un cliente nuevo pendiente de aprobación, porque no está en el tablero) y `dispatchDocumentNumber` (DSP-##### si ya se imprimió). `isUrgent` y `awaitingClientApproval` ya venían (Lote 222).
 - La base local del aparato pasa a la **versión 24** (`sales_order` agrega `dispatch_date`, `zone_code`, `zone_group_code`, `board_rank`, `is_urgent`, `awaiting_client_approval` y `dispatch_doc_number`); las órdenes se reemplazan completas en cada sincronización.

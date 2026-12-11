@@ -22,7 +22,7 @@ Lotes 223 y 226 (2026-11-07) — pedido de vendedores, partes P3 (web) y P4 (app
 Barra de progreso arriba («Paso 2 de 4: Productos»). **Siguiente** guarda el borrador del paso que se deja; **Atrás** no guarda y la barra solo deja volver a pasos anteriores. Lo que se cambia al volver se guarda con el siguiente «Siguiente».
 
 ### Paso 1 — Cliente
-- **Buscar cliente** por número, nombre o teléfono; la lista muestra nombre, pueblo y número. Un cliente prospecto sale marcado «Prospecto: espera aprobación». El buscador toma el foco al entrar y la lista de clientes se despliega al enfocarlo (aunque no se escriba nada); se cierra al salir del campo.
+- **Buscar cliente** por número, nombre o teléfono; la lista muestra nombre, pueblo y número. Un cliente prospecto sale marcado «Prospecto: pendiente de aprobación». El buscador toma el foco al entrar y la lista de clientes se despliega al enfocarlo (aunque no se escriba nada); se cierra al salir del campo.
 - **Un solo cliente:** si la compañía tiene un solo cliente activo, el pedido lo trae escogido por omisión (una sola vez; si se toca «Cambiar», no se vuelve a escoger solo).
 - **Cliente nuevo** abre el alta mínima (negocio, DBA, contacto, teléfono de 10 dígitos y extensión, teléfono 2, correo, SURI, dirección física, dirección postal opcional, forma de pago del cliente y fotos del registro de comerciante y del certificado de revendedor, con cámara o archivo). El cliente **nace prospecto**: el pedido se envía igual, pero no se despacha hasta que lo aprueben. Reglas y mensajes en [02 §1.8](02-clientes-y-contratos.md#18-cliente-prospecto-alta-mínima-y-aprobación-lote-222).
 - **Almacén (Lote 235)**: la orden sale de **un** almacén. Con **un solo almacén activo** no se pregunta ni se muestra (se usa ese). Con **más de uno**, el campo **Almacén** sale **ya escogido con el almacén principal** de la compañía (dice «(principal)»); se puede cambiar, no es un campo vacío obligatorio. El almacén principal se marca en Almacén → Almacenes ([06 §1.7](06-inventario-y-almacen.md#17-almacén-principal-lote-235)). De ese almacén sale el «Disponible» del paso 2.
@@ -76,14 +76,14 @@ Barra de progreso arriba («Paso 2 de 4: Productos»). **Siguiente** guarda el b
   - **Web**: una ventana pide la **contraseña** (y el código de verificación, MFA, si la cuenta lo tiene).
   - **App**: pide **huella o rostro**; si el teléfono no tiene o no se confirma, pide la **contraseña** (más el código MFA si hace falta).
 - Luego el servidor **solicita** la orden: valida inventario y crédito y reserva (igual que «Solicitar» en [18 §6](18-ordenes-de-venta.md#6-solicitar-la-orden-validar-y-reservar-lote-58)). Si falta inventario o se excede el crédito aparece el **diálogo de faltante** de siempre: se repite el envío con backorder, o con la autorización de crédito (`orders.credit_override`).
-- **Pantalla final**: número `OV-#####`, total, y **Nuevo pedido**. Si el cliente es prospecto: «El cliente es prospecto: el pedido quedó reservado pero espera la aprobación del cliente y no se puede despachar todavía.»
+- **Pantalla final**: número `OV-#####`, total, y **Nuevo pedido**. Si el cliente es prospecto: «El cliente es nuevo y está pendiente de aprobación por la compañía: el pedido quedó reservado, pero no se puede despachar todavía.»
 
 ![Paso 4: nombre de quien autoriza y la firma dibujada](frontend/img/l228-paso4-firma.png)
 ![Paso 4 en el tema oscuro](frontend/img/l228-paso4-firma-oscuro.png)
 
 ![«Confirme con su contraseña» al enviar el pedido](frontend/img/l228-contrasena.png)
 
-![Pantalla final de un cliente prospecto: el número, el total y «espera la aprobación del cliente»](frontend/img/l228-enviado.png)
+![Pantalla final de un cliente prospecto: el número, el total y «cliente nuevo pendiente de aprobación»](frontend/img/l228-enviado.png)
 ![Pantalla final en el tema oscuro](frontend/img/l228-enviado-oscuro.png)
 
 **A 360 px** (celular en el navegador): los mismos pasos, sin desplazamiento horizontal de la página.
@@ -184,14 +184,14 @@ El pedido guiado usa los estatus de la orden de venta (`SalesOrderStatuses`) con
 | Borrador → Borrador (cada paso) | `sales.create` | Lo del paso (productos, destino) | Se recalculan precios, impuesto y envío | — |
 | Borrador → Solicitada («Enviar pedido») | `sales.create` + contraseña o huella | Orden completa, firma exigida, inventario, crédito | Reserva inventario; `submittedWithAuth`; aviso «Pedido urgente» si es urgente; prospecto → `awaitingClientApproval` | Ya no se edita ni se cambia la firma («Solo se puede editar una orden en borrador.»); solo se modifican líneas ([18 §7](18-ordenes-de-venta.md#7-cancelar-y-modificar-una-orden-solicitada-lote-58)) |
 | Borrador o Solicitada → Cancelada | `sales.cancel` | Que no tenga nada despachado | Libera lo reservado | Todo |
-| Solicitada → Despachada parcial / Despachada | `warehouse.pick` | Que el cliente no esté «esperando aprobación» | Baja el inventario | Con el cliente sin aprobar: `La orden espera la aprobación del cliente nuevo: no se puede despachar hasta que lo aprueben.` (422) |
+| Solicitada → Despachada parcial / Despachada | `warehouse.pick` | Que el cliente no esté «cliente nuevo pendiente de aprobación» | Baja el inventario | Con el cliente sin aprobar: `La orden es de un cliente nuevo pendiente de aprobación: no se puede despachar hasta que lo aprueben.` (422) |
 
 ## 8. Preguntas frecuentes del módulo
 
 - **No veo «Nuevo pedido» o «Pedidos».** Hace falta `sales.create` y el módulo Órdenes de venta encendido.
 - **«Enviar pedido» me pide la contraseña de nuevo.** Es a propósito: es la firma del vendedor. Con la huella (app) solo la pide si la verificación de la sesión venció.
 - **Me equivoqué de contraseña varias veces.** Cuenta para el bloqueo de la cuenta, como al iniciar sesión.
-- **El cliente es nuevo y el pedido «espera aprobación».** Está reservado, no despachado. Quien tenga `sales.approve_client` lo aprueba en la ficha del cliente.
+- **El cliente es nuevo y el pedido está «cliente nuevo pendiente de aprobación».** Está reservado, no despachado. Quien tenga `sales.approve_client` lo aprueba en la ficha del cliente.
 - **No me sale «Cambiar» en una pieza del kit.** La pieza está marcada «No sustituible», no tiene categoría o precio de venta, o no hay otro producto activo de la misma categoría exacta y el mismo precio de venta (ni que ya sea otra pieza del kit). Lo arregla quien administra los productos (categoría y precio) o el kit (la marca).
 - **La tarjeta de la oferta dice que se cobra el precio negociado.** El cliente tiene un precio de lista más bajo que el de la oferta: entre los dos gana el más bajo.
 - **Salió un aviso de precio en el carrito.** Dos ofertas a la vez, o una oferta más cara que la lista general. Es informativo: se cobra el precio más bajo y se puede enviar el pedido.

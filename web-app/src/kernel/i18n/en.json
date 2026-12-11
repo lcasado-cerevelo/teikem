@@ -3684,7 +3684,7 @@
         "ordersToday": "Today's orders",
         "urgentOpen": "Open urgent orders",
         "clientsToApprove": "Clients to approve",
-        "awaitingApproval": "Orders waiting for a new client",
+        "awaitingApproval": "Orders from new clients pending approval",
         "invoicesToQuickBooks": "Invoices to send to QuickBooks",
         "consignmentUnpaid": "Unpaid consignment",
         "monthVsQuota": "Month sales vs quota",
@@ -11261,7 +11261,7 @@
     "priceHelp": "If you leave the price empty the product's sale price is used; changing it needs the price permission. The system calculates the tax when saving.",
     "badge": {
       "urgent": "Urgent",
-      "awaiting": "Awaiting approval",
+      "awaiting": "New client pending approval",
       "awaitingHelp": "The client is new and has not been approved yet: the order cannot be dispatched until then.",
       "delivery": "Delivery",
       "pickup": "Pickup",
@@ -11495,7 +11495,7 @@
       "results": "Clients found",
       "none": "No clients match that text.",
       "number": "No. {code}",
-      "prospect": "Prospect: awaiting approval",
+      "prospect": "Prospect: pending approval",
       "change": "Change client",
       "new": "New client",
       "warehouse": "Warehouse",
@@ -11612,7 +11612,7 @@
     },
     "done": {
       "title": "Order sent",
-      "awaiting": "The client is a prospect: the order is reserved but awaits the client's approval and cannot be dispatched yet.",
+      "awaiting": "The client is new and pending approval by the company: the order is reserved, but it cannot be dispatched yet.",
       "backorder": "Part of the order is on backorder: it is filled when the stock arrives.",
       "newOrder": "New guided order",
       "view": "View in Sales orders"

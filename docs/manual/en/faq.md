@@ -11102,8 +11102,8 @@ The client's record has «Requires the signature of whoever authorizes the order
 (The client is suspended: an order cannot be requested for it.)
 The client's status is Suspended (422), for example because it was rejected as a prospect. Before requesting, reactivate it (Change status) if appropriate.
 
-**What does "La orden espera la aprobación del cliente nuevo: no se puede despachar hasta que lo aprueben." mean?**
-(The order awaits the new client's approval: it cannot be dispatched until they approve.)
+**What does "La orden es de un cliente nuevo pendiente de aprobación: no se puede despachar hasta que lo aprueben." mean?**
+(The order belongs to a new client pending approval: it cannot be dispatched until the client is approved.)
 The order belongs to a prospect client (422). It is reserved but not dispatched until someone with `sales.approve_client` approves the client on its record. If they reject it, the order is cancelled.
 
 ### Payment method and consignment
@@ -11299,7 +11299,7 @@ The guided order has no offline mode: without a connection you cannot move on. W
 **The new client's photo did not upload.**
 The client is created anyway («The client was created, but a photo could not be uploaded…»). Upload it later on the client's record, «Client documents» panel.
 
-**The new client's order came out «Awaiting approval».**
+**The new client's order came out «New client pending approval».**
 Expected: it is reserved but not dispatched until the supervisor approves the client.
 
 ## Batch 224 — Consignment
@@ -15397,11 +15397,11 @@ There are more than 100 orders in the two columns with the current filter and th
 
 **Why don't I see a requested order on the board?**
 <!-- kemi:staff -->
-It awaits the new customer's approval: what awaits authorization does not go to dispatch, so it is neither in «Ships today» nor in «Ships later» (nor on the handheld). It shows up on its own as soon as Sales approves the customer (chapter 18). It is also missing if it has nothing reserved (backorder) or if the filter leaves it out.
+It is from a new customer pending approval: what awaits authorization does not go to dispatch, so it is neither in «Ships today» nor in «Ships later» (nor on the handheld). It shows up on its own as soon as Sales approves the customer (chapter 18). It is also missing if it has nothing reserved (backorder) or if the filter leaves it out.
 
 **Why does an order on the board have no «Collect» button?**
 <!-- kemi:staff -->
-Your user does not have `warehouse.pick`, or the order no longer has anything reserved. Orders awaiting the new customer's approval do not even show on the board.
+Your user does not have `warehouse.pick`, or the order no longer has anything reserved. Orders from a new customer pending approval do not even show on the board.
 
 **In by-order mode I do not see «Collect together», «Loads» or «Pack». Is it an error?**
 <!-- kemi:staff -->
@@ -15414,7 +15414,7 @@ Chapter [74 — Dispatch by order on the scanner](74-pistola-despacho-por-orden.
 <!-- kemi:staff -->
 What was scanned or typed is not an order on the list nor the number of its dispatch document. Check the number; if the order is new or the document was printed recently, tap Sync now with signal.
 
-**What does «Order OV-##### is waiting for the new customer's approval: it cannot be dispatched until they are approved.» mean on the scanner?**
+**What does «Order OV-##### belongs to a new customer pending approval: it cannot be dispatched until the customer is approved.» mean on the scanner?**
 <!-- kemi:staff -->
 The order belongs to a new customer who has not been approved yet (Batch 222). The server does not allow dispatching it. When Sales approves the customer, the order appears in “Today” on the next sync.
 

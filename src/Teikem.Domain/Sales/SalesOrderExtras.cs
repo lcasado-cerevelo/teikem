@@ -29,7 +29,7 @@ public static class SalesOrderExtraRules
     public const string SignatureRequired = "Este cliente exige el nombre y la firma de quien autoriza el pedido.";
     public const string SignatureNotFound = "Firma";
     public const string SubmitAuthInvalid = "La reautenticación debe ser BIOMETRIC o PASSWORD.";
-    public const string AwaitingClientApproval = "La orden espera la aprobación del cliente nuevo: no se puede despachar hasta que lo aprueben.";
+    public const string AwaitingClientApproval = "La orden es de un cliente nuevo pendiente de aprobación: no se puede despachar hasta que lo aprueben.";
     public const string ClientSuspended = "El cliente está suspendido: no se le puede solicitar una orden.";
 
     /// <summary>Nombre de quien autoriza: recortado, vacío = null, hasta 150. Devuelve (nombre, error).</summary>

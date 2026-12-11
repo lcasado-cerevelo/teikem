@@ -73,7 +73,7 @@ La app baja todo cada vez (no «solo lo que cambió»): la cartera, los precios 
 - `serverUpdatedAtUtc` = la hora de la orden que el teléfono vio la última vez (la devuelve cada resultado); sirve para saber si la oficina la cambió.
 - `localConfirmation` = lo que pidió el teléfono al guardar el pedido (`BIOMETRIC` o `NONE`); queda en la bitácora de seguridad.
 - El teléfono **no manda** `Idempotency-Key` a este endpoint: la idempotencia es por pedido (clave y revisión).
-- La respuesta es **200** con `serverTimeUtc` y un resultado por pedido, en el orden en que llegaron: `clientOrderKey`, `revision`, `outcome`, `order` (número, estatus, total, backorder, espera aprobación del cliente, espera autorización, vencido, `updatedAtUtc`) y `problems` (código, mensaje, campo, línea, producto, pedido y disponible, precio anterior y nuevo, acciones).
+- La respuesta es **200** con `serverTimeUtc` y un resultado por pedido, en el orden en que llegaron: `clientOrderKey`, `revision`, `outcome`, `order` (número, estatus, total, backorder, cliente nuevo pendiente de aprobación, espera autorización, vencido, `updatedAtUtc`) y `problems` (código, mensaje, campo, línea, producto, pedido y disponible, precio anterior y nuevo, acciones).
 
 ## 5. Qué pasa con cada pedido
 

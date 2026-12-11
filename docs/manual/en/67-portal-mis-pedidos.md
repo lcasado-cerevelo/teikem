@@ -57,7 +57,7 @@ The portal **does not change** any status: all it does is show today's state and
 
 ### What the client never sees
 
-The salesperson, the sales route, the warehouse, internal notes, the comments on status changes, the origin of the price (lists, offers or chains), lots and positions, kit components, whether the order is urgent or waiting for a new client's approval, and modifications in progress.
+The salesperson, the sales route, the warehouse, internal notes, the comments on status changes, the origin of the price (lists, offers or chains), lots and positions, kit components, whether the order is urgent or from a new client pending approval, and modifications in progress.
 
 ## 4. Frequent cases
 

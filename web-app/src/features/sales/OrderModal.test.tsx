@@ -209,7 +209,7 @@ describe('OrderModal — Lote 222', () => {
     }
     wrap(REQ)
     const dialog = await screen.findByRole('dialog', { name: /Orden OV-00002/ })
-    for (const text of ['Urgente', 'Espera aprobación', 'Recogido', 'En consignación', 'Cambió la forma de pago', 'Cliente nuevo', 'Firma pendiente']) {
+    for (const text of ['Urgente', 'Cliente nuevo pendiente de aprobación', 'Recogido', 'En consignación', 'Cambió la forma de pago', 'Cliente nuevo', 'Firma pendiente']) {
       expect(within(dialog).getAllByText(text).length).toBeGreaterThan(0)
     }
     expect(within(dialog).getByText('Ana Ruiz', { exact: false })).toBeInTheDocument()

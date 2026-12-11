@@ -24,7 +24,7 @@ Batches 223 and 226 (2026-11-07) — salespeople's order, parts P3 (web) and P4 
 Progress bar on top («Step 2 of 4: Products»). **Next** saves the draft of the step being left; **Back** does not save, and the bar only lets you go back to earlier steps. What is changed when going back is saved with the next «Next».
 
 ### Step 1 — Client
-- **Search client** by number, name or phone; the list shows name, town and number. A prospect client shows marked «Prospect: awaiting approval». The search box takes the focus on entry and the client list opens when it is focused (even with nothing typed); it closes when leaving the field.
+- **Search client** by number, name or phone; the list shows name, town and number. A prospect client shows marked «Prospect: pending approval». The search box takes the focus on entry and the client list opens when it is focused (even with nothing typed); it closes when leaving the field.
 - **A single client:** if the company has just one active client, the order brings it chosen by default (only once; if «Change» is tapped it is not chosen again by itself).
 - **New client** opens the minimal sign-up (business, DBA, contact, 10-digit phone and extension, phone 2, email, SURI, physical address, optional mailing address, the client's payment method and photos of the merchant registration and the reseller certificate, with camera or file). The client **is born as a prospect**: the order is sent anyway, but it is not dispatched until they approve it. Rules and messages in [02 §1.8](02-clientes-y-contratos.md#18-prospect-client-minimal-sign-up-and-approval-batch-222).
 - **Warehouse (Batch 235)**: the order ships from **one** warehouse. With **a single active warehouse** it is neither asked nor shown (that one is used). With **more than one**, the **Warehouse** field comes **already selected with the company's main warehouse** (it says “(main)”); you can change it, it is not an empty required field. The main warehouse is marked in Warehouse → Warehouses ([06 §1.7](06-inventario-y-almacen.md#17-main-warehouse-batch-235)). The “Available” of step 2 comes from that warehouse.
@@ -78,14 +78,14 @@ Progress bar on top («Step 2 of 4: Products»). **Next** saves the draft of the
   - **Web**: a window asks for the **password** (and the verification code, MFA, if the account has one).
   - **App**: asks for **fingerprint or face**; if the phone has none or it is not confirmed, it asks for the **password** (plus the MFA code if needed).
 - Then the server **requests** the order: it checks stock and credit and reserves (same as «Request» in [18 §6](18-ordenes-de-venta.md#6-requesting-the-order-validate-and-reserve-batch-58)). If there is a shortage or the credit is exceeded, the usual **shortage dialog** appears: the sending is repeated with backorder, or with the credit authorization (`orders.credit_override`).
-- **Final screen**: number `OV-#####`, total, and **New guided order**. If the client is a prospect: «The client is a prospect: the order is reserved but awaits the client's approval and cannot be dispatched yet.»
+- **Final screen**: number `OV-#####`, total, and **New guided order**. If the client is a prospect: «The client is new and pending approval by the company: the order is reserved, but it cannot be dispatched yet.»
 
 ![Step 4: name of who authorizes and the drawn signature](frontend/img/l228-paso4-firma.png)
 ![Step 4 in the dark theme](frontend/img/l228-paso4-firma-oscuro.png)
 
 ![«Confirm with your password» when sending the order](frontend/img/l228-contrasena.png)
 
-![Final screen for a prospect client: the number, the total and «awaits the client approval»](frontend/img/l228-enviado.png)
+![Final screen for a prospect client: the number, the total and «new client pending approval»](frontend/img/l228-enviado.png)
 ![Final screen in the dark theme](frontend/img/l228-enviado-oscuro.png)
 
 **At 360 px** (phone browser): the same steps, with no horizontal page scroll.
@@ -186,14 +186,14 @@ The guided order uses the sales order statuses (`SalesOrderStatuses`) with the s
 | Draft → Draft (each step) | `sales.create` | What belongs to the step (products, destination) | Prices, tax and shipping are recalculated | — |
 | Draft → Requested («Send order») | `sales.create` + password or fingerprint | Complete order, required signature, stock, credit | Reserves inventory; `submittedWithAuth`; «Urgent order» notice if urgent; prospect → `awaitingClientApproval` | It can no longer be edited nor the signature changed («Solo se puede editar una orden en borrador.»); only lines are modified ([18 §7](18-ordenes-de-venta.md#7-cancelling-and-modifying-a-requested-order-batch-58)) |
 | Draft or Requested → Cancelled | `sales.cancel` | That nothing has been dispatched | Releases what was reserved | Everything |
-| Requested → Partially dispatched / Dispatched | `warehouse.pick` | That the client is not «awaiting approval» | Lowers inventory | With the client not approved: `La orden espera la aprobación del cliente nuevo: no se puede despachar hasta que lo aprueben.` (422) |
+| Requested → Partially dispatched / Dispatched | `warehouse.pick` | That the client is not «new client pending approval» | Lowers inventory | With the client not approved: `La orden es de un cliente nuevo pendiente de aprobación: no se puede despachar hasta que lo aprueben.` (422) |
 
 ## 8. Frequently asked questions of the module
 
 - **I do not see «Guided order» or «Orders».** `sales.create` and the Sales orders module turned on are needed.
 - **«Send order» asks for my password again.** On purpose: it is the salesperson's signature. With the fingerprint (app) it only asks if the session verification expired.
 - **I typed the wrong password several times.** It counts toward the account lockout, as when signing in.
-- **The client is new and the order «awaits approval».** It is reserved, not dispatched. Whoever has `sales.approve_client` approves it on the client's record.
+- **The client is new and the order is «new client pending approval».** It is reserved, not dispatched. Whoever has `sales.approve_client` approves it on the client's record.
 - **«Change» does not show on a kit piece.** The piece is marked «Not substitutable», has no category or sale price, or there is no other active product of the exact same category and same sale price (or it is already another piece of the kit). Whoever manages the products (category and price) or the kit (the mark) fixes it.
 - **The offer card says the negotiated price is charged.** The client has a list price lower than the offer's: between the two the lowest wins.
 - **A price warning showed in the cart.** Two offers at once, or an offer more expensive than the general list. It is informational: the lowest price is charged and the order can be sent.

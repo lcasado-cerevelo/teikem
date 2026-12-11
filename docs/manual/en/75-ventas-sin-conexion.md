@@ -73,7 +73,7 @@ The app downloads everything every time (not “only what changed”): the portf
 - `serverUpdatedAtUtc` = the order time the phone last saw (each result returns it); it is used to know whether the office changed it.
 - `localConfirmation` = what the phone asked for when saving the order (`BIOMETRIC` or `NONE`); it stays in the security log.
 - The phone **does not send** `Idempotency-Key` to this endpoint: idempotency is per order (key and revision).
-- The response is **200** with `serverTimeUtc` and one result per order, in the order they arrived: `clientOrderKey`, `revision`, `outcome`, `order` (number, status, total, backorder, awaiting client approval, awaiting authorization, overdue, `updatedAtUtc`) and `problems` (code, message, field, line, product, ordered and available, old and new price, actions).
+- The response is **200** with `serverTimeUtc` and one result per order, in the order they arrived: `clientOrderKey`, `revision`, `outcome`, `order` (number, status, total, backorder, new client pending approval, awaiting authorization, overdue, `updatedAtUtc`) and `problems` (code, message, field, line, product, ordered and available, old and new price, actions).
 
 ## 5. What happens with each order
 

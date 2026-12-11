@@ -301,7 +301,7 @@ La base de facturación de las **órdenes de venta** de la compañía ahora tien
 
 Con `ON_REQUEST`:
 - Lo facturable es **lo pedido, menos lo devuelto y lo ya facturado**, sin esperar el despacho. En una línea con backorder cerrado cuenta lo despachado más lo reservado.
-- Entran las órdenes solicitadas, parciales o despachadas que **no estén esperando la aprobación del cliente nuevo**. No entran borradores ni canceladas. El período se mide por la fecha en que se solicitó la orden.
+- Entran las órdenes solicitadas, parciales o despachadas que **no sean de un cliente nuevo pendiente de aprobación**. No entran borradores ni canceladas. El período se mide por la fecha en que se solicitó la orden.
 - Lo facturado puede ser **mayor** que lo despachado: la comprobación «despachado ≥ facturado + devuelto» solo vale con las otras dos bases.
 - La guarda de deshacer recolecciones (sección 4) no cuenta lo facturado.
 

@@ -44,7 +44,7 @@ No new permissions or statuses. No new SQL: everything comes from the columns of
 - **“Today”**: orders whose dispatch day has arrived or passed (or have no day: orders from before Batch 263). **“Later”**: those that leave on a later day. It is compared with the **device's local date**; what was not dispatched moves to “Today” by itself the next day.
 - The order is the **web board's**: urgent first, then the dispatch day, then the moment it was requested and finally the number. The server sends it already calculated (`boardRank`).
 - Each card shows: number, **URGENT** (amber border), customer and consignee, zone and level (or “No zone”), “leaves on …” if it is in “Later”, what is left to dispatch and the **DSP-#####** if the document was already printed.
-- Orders **waiting for the new customer's approval** are not listed (the server does not allow dispatching them and they do not show on the web board either); at the end it says how many there are.
+- Orders **from a new customer pending approval** are not listed (the server does not allow dispatching them and they do not show on the web board either); at the end it says how many there are.
 - With a company without a document requirement (`FREE`) the **“Dispatch without a document”** button stays.
 
 ## 5. Find the order
@@ -55,7 +55,7 @@ No new permissions or statuses. No new SQL: everything comes from the columns of
 - **Scanning** the order number (OV-#####) or the **dispatch document** number (DSP-#####) **opens the order right away**. The end of the number alone also works if it is a single order (for example, “00021”).
 - **Typing** (with the ⌨ button) **filters the list while typing**: by order number, document number, customer or consignee, regardless of capitals or accents. Below it says how many match.
 - Typing and tapping **OK** is like scanning: if it is an order on the list, it opens.
-- An order that is not on the list gives the message in section 8; one waiting for the customer's approval, its own.
+- An order that is not on the list gives the message in section 8; one from a new customer pending approval, its own.
 
 ## 6. The order items
 
@@ -119,7 +119,7 @@ Scanner messages (not from the server: they appear on the device, also without s
 | Message | When | What to do |
 |---|---|---|
 | “X” is not an order ready to dispatch in this warehouse. If it is new, tap Sync now. | Something that is not an order on the list (nor its DSP) was scanned or accepted. | Check the number; if the order is new, sync. |
-| Order OV-##### is waiting for the new customer's approval: it cannot be dispatched until they are approved. | An order of an unapproved new customer was scanned or tapped. | Sales approves the customer; then it appears in “Today”. |
+| Order OV-##### belongs to a new customer pending approval: it cannot be dispatched until the customer is approved. | An order of an unapproved new customer was scanned or tapped. | Sales approves the customer; then it appears in “Today”. |
 | “X” is not a product of this order. Nothing was added. | The scanned product is not among the items. | Check the product; scan one from the list. |
 | SKU is already complete in this order. Nothing was added. | The product is part of the order but everything was already confirmed. | Continue with another item or tap the item to undo. |
 | You cannot confirm more than what is pending (N). | The typed quantity is more than what is pending for the item. | Type N or less. |
@@ -132,7 +132,7 @@ Server messages when syncing (the usual ones of dispatching against the order; t
 | Message | Code | What to do |
 |---|---|---|
 | Cannot dispatch more than what is reserved: SKU has N reserved. | 409 | Another dispatch took part of the reservation; sync and open the order again. |
-| The order is waiting for the new client's approval: it cannot be dispatched until it is approved. | 422 | Same as above: have the customer approved. |
+| The order belongs to a new client pending approval: it cannot be dispatched until the client is approved. | 422 | Same as above: have the customer approved. |
 
 ## 9. Frequent cases
 
@@ -151,5 +151,5 @@ Server messages when syncing (the usual ones of dispatching against the order; t
 ## 11. Server (for support)
 
 - `POST /api/v1/devices/enroll` and `POST /api/v1/devices/heartbeat` add `salesDispatchMode` (`BATCH` | `ORDER`; a stored value that is not recognized goes as `BATCH`).
-- `GET /api/v1/sync/sales-orders` adds to each order, at the end and optional: `dispatchZoneCode`, `zoneGroupCode`, `dispatchDate`, `boardRank` (1 = the first; counted among **all** open orders of the warehouse even when requested by pages; `null` if the order is no longer open or if it awaits the customer's approval, because it is not on the board) and `dispatchDocumentNumber` (DSP-##### if it was already printed). `isUrgent` and `awaitingClientApproval` were already there (Batch 222).
+- `GET /api/v1/sync/sales-orders` adds to each order, at the end and optional: `dispatchZoneCode`, `zoneGroupCode`, `dispatchDate`, `boardRank` (1 = the first; counted among **all** open orders of the warehouse even when requested by pages; `null` if the order is no longer open or if it is from a new customer pending approval, because it is not on the board) and `dispatchDocumentNumber` (DSP-##### if it was already printed). `isUrgent` and `awaitingClientApproval` were already there (Batch 222).
 - The device's local database goes to **version 24** (`sales_order` adds `dispatch_date`, `zone_code`, `zone_group_code`, `board_rank`, `is_urgent`, `awaiting_client_approval` and `dispatch_doc_number`); orders are replaced in full on every sync.

@@ -87,7 +87,7 @@ describe('Despacho por orden en la pistola (modo ORDER)', () => {
     expect(boardNumbers()).toEqual(['OV-00003', 'OV-00001', 'OV-00002'])   // urgente primero; la de mañana en «Más tarde»
     expect(screen.getByText('URGENTE')).toBeTruthy()
     expect(screen.getByText(/DSP-00009/)).toBeTruthy()
-    expect(screen.getByText('Esperan la aprobación del cliente nuevo (no se despachan todavía): 1')).toBeTruthy()
+    expect(screen.getByText('De clientes nuevos pendientes de aprobación (no se despachan todavía): 1')).toBeTruthy()
     expect(screen.queryByTestId('exit-notice-SAL-00009')).toBeNull()
     expect(screen.queryByTestId('exit-group-toggle')).toBeNull()
     expect(screen.queryByTestId('board-order-OV-00004')).toBeNull()
@@ -113,7 +113,7 @@ describe('Despacho por orden en la pistola (modo ORDER)', () => {
     // la que espera aprobación: se explica por qué no se abre
     await fireEvent.changeText(screen.getByTestId('board-search'), 'OV-00004')
     await fireEvent.press(screen.getAllByLabelText('Aceptar')[0])
-    await waitFor(() => expect(screen.getByText('La orden OV-00004 espera la aprobación del cliente nuevo: no se puede despachar hasta que lo aprueben.')).toBeTruthy())
+    await waitFor(() => expect(screen.getByText('La orden OV-00004 es de un cliente nuevo pendiente de aprobación: no se puede despachar hasta que lo aprueben.')).toBeTruthy())
     // el documento de despacho impreso abre su orden
     await fireEvent.changeText(screen.getByTestId('board-search'), 'dsp-00009')
     await fireEvent.press(screen.getAllByLabelText('Aceptar')[0])

@@ -72,7 +72,7 @@ describe('ClientStep — paso 1 del pedido guiado', () => {
     await user.type(screen.getByRole('searchbox', { name: 'Buscar cliente' }), 'farm')
     const list = await screen.findByRole('list', { name: 'Clientes encontrados' })
     expect(within(list).getAllByRole('button')).toHaveLength(2)
-    expect(within(list).getByRole('button', { name: /Farmacia Nueva/ })).toHaveTextContent('Prospecto: espera aprobación')
+    expect(within(list).getByRole('button', { name: /Farmacia Nueva/ })).toHaveTextContent('Prospecto: pendiente de aprobación')
     await user.click(within(list).getByRole('button', { name: /Farmacia Central/ }))
     expect(onPick).toHaveBeenCalledWith('c-1', 'C0001 · Farmacia Central')
     await waitFor(() => expect(mock.requests.filter((r) => r.path === '/api/v1/clients').map((r) => r.url.searchParams.get('search'))).toContain('farm'))

@@ -387,10 +387,10 @@ Lote 222 (2026-11-07). La orden de venta sigue siendo la misma; ahora lleva los 
 | **En consignación** | Se deja al cliente y se cobra cuando lo venda (sección 19; cobro en [19 §4e](19-facturacion.md#4e-consignación-lote-224)) | `isConsignment` |
 | **Quién autoriza** y su **firma** | Nombre (hasta 150) y firma dibujada de quien autoriza el pedido | `authorizedByName`, `signatureFilePublicId` |
 | **Cómo se envió** | `PASSWORD` o `BIOMETRIC` (solo si salió del pedido guiado) | `submittedWithAuth` |
-| **Espera aprobación** | El cliente es prospecto: se reservó, pero no se despacha (sección 21) | `awaitingClientApproval` |
+| **Cliente nuevo pendiente de aprobación** | El cliente es nuevo (prospecto) y la compañía aún no lo aprueba: se reservó, pero no se despacha (sección 21) | `awaitingClientApproval` |
 | **Cliente nuevo** / **exige firma** | Datos del cliente que la pantalla necesita | `clientIsProspect`, `clientRequiresSignature` |
 
-**Dónde se ve.** En la ventana de la orden (sección «Pedido: urgencia, entrega, pago y autorización») y en la lista, con los distintivos **Urgente**, **Entrega** / **Recogido**, **En consignación**, **Cambió la forma de pago**, **Espera aprobación** y **Cliente nuevo**; la línea «Cargo de envío: $12.00 (más IVU …)» o «Envío sin cargo», con «Porqué: …»; y «Firma pendiente» si el cliente la exige y falta.
+**Dónde se ve.** En la ventana de la orden (sección «Pedido: urgencia, entrega, pago y autorización») y en la lista, con los distintivos **Urgente**, **Entrega** / **Recogido**, **En consignación**, **Cambió la forma de pago**, **Cliente nuevo pendiente de aprobación** y **Cliente nuevo**; la línea «Cargo de envío: $12.00 (más IVU …)» o «Envío sin cargo», con «Porqué: …»; y «Firma pendiente» si el cliente la exige y falta.
 
 **Cómo se captura (API).** `POST /sales-orders` y `PATCH /sales-orders/{publicId}` (borrador; `sales.create`) aceptan, además de lo de siempre: `{ "isUrgent": true, "deliveryMode": "DELIVERY", "paymentMethod": "CREDIT", "paymentTerm": "NET30", "isConsignment": false, "authorizedByName": "Ana Pérez" }`. En el PATCH, lo que no se manda no cambia; `""` quita el valor (entrega, forma de pago, término, nombre).
 
@@ -413,7 +413,7 @@ Plantillas de rol: **Supervisor de ventas** (`SalesSupervisor`: `sales.pricelist
 | `authorizedByName` | Hasta 150 | `El nombre de quien autoriza no puede pasar de 150 caracteres.` | 400 (`authorizedByName`) |
 | Solicitar con un cliente que exige firma, sin nombre o sin firma | — | `Este cliente exige el nombre y la firma de quien autoriza el pedido.` | 400 (`signature`) |
 | Solicitar a un cliente suspendido | — | `El cliente está suspendido: no se le puede solicitar una orden.` | 422 |
-| Despachar con el cliente sin aprobar | — | `La orden espera la aprobación del cliente nuevo: no se puede despachar hasta que lo aprueben.` | 422 |
+| Despachar con el cliente sin aprobar | — | `La orden es de un cliente nuevo pendiente de aprobación: no se puede despachar hasta que lo aprueben.` | 422 |
 
 ## 19. Forma de pago y consignación (Lote 222)
 
@@ -559,10 +559,10 @@ El cliente sin regla propia usa siempre la de la compañía **al momento**: un c
 
 Un cliente dado de alta desde un pedido nace **Prospecto** ([02 §1.8](02-clientes-y-contratos.md#18-cliente-prospecto-alta-mínima-y-aprobación-lote-222)). Con un cliente prospecto:
 - Se **arma y se solicita** la orden como siempre: se valida el inventario y el crédito y **se reserva**.
-- La orden queda marcada **«Espera aprobación»** (`awaitingClientApproval`) y **no se puede despachar**: `POST …/dispatch` responde 422 `La orden espera la aprobación del cliente nuevo: no se puede despachar hasta que lo aprueben.`
+- La orden queda marcada **«Cliente nuevo pendiente de aprobación»** (`awaitingClientApproval`) y **no se puede despachar**: `POST …/dispatch` responde 422 `La orden es de un cliente nuevo pendiente de aprobación: no se puede despachar hasta que lo aprueben.`
 - Al **aprobar** al cliente, la marca se quita y ya se despacha. Al **rechazarlo** (el cliente pasa a Suspendido) sus órdenes abiertas (borrador o solicitadas) **se cancelan** y lo reservado se libera.
 - Un cliente **Suspendido** no puede solicitar órdenes (antes sí se podía): `El cliente está suspendido: no se le puede solicitar una orden.`
-- El aparato de almacén recibe `isUrgent` y `awaitingClientApproval` al sincronizar; si intenta despachar una orden que espera aprobación, el servidor la rechaza con el mensaje de arriba.
+- El aparato de almacén recibe `isUrgent` y `awaitingClientApproval` al sincronizar; si intenta despachar una orden de un cliente nuevo pendiente de aprobación, el servidor la rechaza con el mensaje de arriba.
 
 ## 22. Avisos, Pulso y análisis del pedido de vendedores (Lotes 222, 224 y 225)
 
@@ -581,7 +581,7 @@ Un cliente dado de alta desde un pedido nace **Prospecto** ([02 §1.8](02-client
 
 Como todos los avisos de ventas, **la campana y el correo necesitan una regla** (Sistema → Reglas de aviso, `notifications.manage`): no se siembra ninguna. Las filas de «Necesita tu atención» salen solas por permiso.
 
-**Pulso del día → panel «Ventas»** (`pulse.sales` + `sales.view`, módulo `SALES_ORDERS`; `GET /sales-orders/pulse`): **Pedidos de hoy**, **Urgentes abiertos**, **Clientes por aprobar**, **Pedidos esperando al cliente nuevo**, **Facturas por pasar a QuickBooks** (solo con `sales.quickbooks.view`) y **Consignación sin pagar** (solo con `billing.view` o `billing.consignment.pay` y Facturación encendida). Cada cifra abre su lista.
+**Pulso del día → panel «Ventas»** (`pulse.sales` + `sales.view`, módulo `SALES_ORDERS`; `GET /sales-orders/pulse`): **Pedidos de hoy**, **Urgentes abiertos**, **Clientes por aprobar**, **Pedidos de clientes nuevos pendientes de aprobación**, **Facturas por pasar a QuickBooks** (solo con `sales.quickbooks.view`) y **Consignación sin pagar** (solo con `billing.view` o `billing.consignment.pay` y Facturación encendida). Cada cifra abre su lista.
 
 **Análisis.** La fuente **Órdenes de venta** (`SALES_ORDER`) suma el campo **En consignación** (`IsConsignment`). Hay una fuente nueva, **«Ventas (lo vendido)»** (`SALES_REVENUE`, `sales.view`, módulo `SALES_ORDERS`), que usan los indicadores y gráficos de ventas de fábrica **«Ventas (30 días)»** y **«Ventas por día»**: cuenta las órdenes confirmadas (solicitadas, despachadas en parte o despachadas) que **no** son de consignación el día en que se crearon, y los **pagos de consignación** el día en que se pagaron. Las vistas de órdenes (lista, «por cliente», backorders) son operativas y siguen igual; «Pedidos de hoy» cuenta pedidos, no ventas.
 

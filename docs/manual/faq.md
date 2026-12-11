@@ -11067,7 +11067,7 @@ La ficha del cliente tiene «Exige la firma de quien autoriza el pedido» y la o
 **¿Qué significa "El cliente está suspendido: no se le puede solicitar una orden."?**
 El cliente está en estatus Suspendido (422), por ejemplo porque se rechazó como prospecto. Antes de solicitar, reactívelo (Cambiar estatus) si corresponde.
 
-**¿Qué significa "La orden espera la aprobación del cliente nuevo: no se puede despachar hasta que lo aprueben."?**
+**¿Qué significa "La orden es de un cliente nuevo pendiente de aprobación: no se puede despachar hasta que lo aprueben."?**
 El pedido es de un cliente prospecto (422). Está reservado, pero no se despacha hasta que alguien con `sales.approve_client` apruebe al cliente en su ficha. Si lo rechazan, la orden se cancela.
 
 ### Forma de pago y consignación
@@ -11252,7 +11252,7 @@ El pedido guiado no tiene modo sin señal: sin conexión no se avanza. Lo ya gua
 **La foto del cliente nuevo no se subió.**
 El cliente queda creado de todos modos («El cliente quedó creado, pero alguna foto no se pudo subir…»). Súbala después en la ficha del cliente, panel «Documentos del cliente».
 
-**El pedido del cliente nuevo salió con «Espera aprobación».**
+**El pedido del cliente nuevo salió con «Cliente nuevo pendiente de aprobación».**
 Es lo esperado: quedó reservado pero no se despacha hasta que el supervisor apruebe al cliente.
 
 ## Lote 224 — Consignación
@@ -15241,11 +15241,11 @@ Hay más de 100 órdenes en las dos columnas con el filtro actual y el servidor 
 
 **¿Por qué no veo en el tablero una orden que está solicitada?**
 <!-- kemi:staff -->
-Espera la aprobación del cliente nuevo: lo que espera autorización no sale a despacho, así que no está ni en «Sale hoy» ni en «Sale después» (ni en la pistola). Aparece sola en cuanto Ventas aprueba al cliente (capítulo 18). También falta si no tiene nada reservado (backorder) o si el filtro la deja fuera.
+Es de un cliente nuevo pendiente de aprobación: lo que espera autorización no sale a despacho, así que no está ni en «Sale hoy» ni en «Sale después» (ni en la pistola). Aparece sola en cuanto Ventas aprueba al cliente (capítulo 18). También falta si no tiene nada reservado (backorder) o si el filtro la deja fuera.
 
 **¿Por qué una orden del tablero no tiene el botón «Recolectar»?**
 <!-- kemi:staff -->
-Su usuario no tiene `warehouse.pick`, o la orden ya no tiene nada reservado. Las que esperan la aprobación del cliente nuevo ni siquiera salen en el tablero.
+Su usuario no tiene `warehouse.pick`, o la orden ya no tiene nada reservado. Las de un cliente nuevo pendiente de aprobación ni siquiera salen en el tablero.
 
 **En el modo por orden no veo «Recolectar juntos», «Cargas» ni «Empacar». ¿Es un error?**
 <!-- kemi:staff -->
@@ -15258,7 +15258,7 @@ Capítulo [74 — Despacho por orden en la pistola](74-pistola-despacho-por-orde
 <!-- kemi:staff -->
 Lo que se escaneó o escribió no es una orden de la lista ni el número de su documento de despacho. Revise el número; si la orden es nueva o el documento se imprimió hace poco, toque Sincronizar ahora con señal.
 
-**¿Qué significa «La orden OV-##### espera la aprobación del cliente nuevo: no se puede despachar hasta que lo aprueben.» en la pistola?**
+**¿Qué significa «La orden OV-##### es de un cliente nuevo pendiente de aprobación: no se puede despachar hasta que lo aprueben.» en la pistola?**
 <!-- kemi:staff -->
 La orden es de un cliente nuevo que todavía no se aprueba (Lote 222). El servidor no deja despacharla. Cuando Ventas apruebe al cliente, la orden sale en «Hoy» en la siguiente sincronización.
 

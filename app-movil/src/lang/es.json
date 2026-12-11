@@ -666,7 +666,7 @@
       },
       "BADGE": {
         "URGENT": "Urgente",
-        "AWAITING": "Cliente por aprobar",
+        "AWAITING": "Cliente nuevo pendiente de aprobación",
         "CONSIGNMENT": "En consignación",
         "PICKUP": "Recogido",
         "BACKORDER": "Con backorder",
@@ -893,7 +893,7 @@
       },
       "DONE": {
         "TITLE": "Pedido enviado",
-        "AWAITING": "El cliente es nuevo: el pedido queda reservado y espera su aprobación para despacharse.",
+        "AWAITING": "El cliente es nuevo y está pendiente de aprobación por la compañía: el pedido queda reservado y no se despacha hasta que lo aprueben.",
         "BACKORDER": "Parte del pedido quedó pendiente (backorder).",
         "NEW_ORDER": "Nuevo pedido"
       },

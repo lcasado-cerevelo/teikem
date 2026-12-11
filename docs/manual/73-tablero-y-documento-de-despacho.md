@@ -37,12 +37,12 @@ El tablero y el aviso funcionan en los **dos modos de despacho** (por lotes y po
 
 | Lista | Qué trae | Orden |
 |---|---|---|
-| **Sale hoy** (`today`) | Órdenes **solicitadas** o **despachadas en parte** con algo reservado, que **no esperan la aprobación del cliente**, cuyo día de despacho es hoy o ya pasó (o no tiene) | Urgentes primero; luego el día de despacho; luego la hora de solicitud; luego el número |
+| **Sale hoy** (`today`) | Órdenes **solicitadas** o **despachadas en parte** con algo reservado, que **no son de un cliente nuevo pendiente de aprobación**, cuyo día de despacho es hoy o ya pasó (o no tiene) | Urgentes primero; luego el día de despacho; luego la hora de solicitud; luego el número |
 | **Sale después** (`later`) | Las mismas órdenes, con día de despacho de mañana en adelante | Igual |
 | **Despachados** (`dispatched`) | Órdenes con alguna **recolección activa** hecha en el rango de días (por omisión **hoy**) | La recolección más reciente primero; paginada |
 
 - Una orden **despachada en parte** que todavía tiene algo reservado aparece en «Sale hoy» **y** en «Despachados».
-- Las órdenes que **esperan la aprobación del cliente nuevo** (`awaitingClientApproval`, capítulo 18) **no salen en el tablero** (ni en «Sale hoy» ni en «Sale después»): lo que espera autorización no sale a despacho. Aparecen solas en cuanto aprueban al cliente. La pistola tampoco las lista (capítulo 74).
+- Las órdenes que **son de un cliente nuevo pendiente de aprobación** (`awaitingClientApproval`, capítulo 18) **no salen en el tablero** (ni en «Sale hoy» ni en «Sale después»): lo que espera autorización no sale a despacho. Aparecen solas en cuanto aprueban al cliente. La pistola tampoco las lista (capítulo 74).
 - Una recolección que se **deshizo** ya no cuenta en «Despachados».
 - `companyToday` es el día de hoy de la compañía (con su zona horaria): con él se clasificó «hoy» y «después».
 
@@ -61,7 +61,7 @@ El tablero y el aviso funcionan en los **dos modos de despacho** (por lotes y po
 
 ### 3.3 Qué trae cada orden
 
-Número, estatus, cliente (nombre y número), almacén, entrega o recogida (`deliveryMode`), consignatario y su pueblo, zona y nivel, día de despacho, `dispatchDay` (`TODAY` / `LATER`, solo abiertas), «Después del corte», urgente, espera aprobación del cliente, fecha de solicitud y requerida, número de líneas, cantidad reservada y despachada, si tiene backorder, total, a quién está asignada, el **número del documento de despacho** y cuántas veces se imprimió (vacío si nunca), y sus recolecciones activas (números y la última hora de recolección).
+Número, estatus, cliente (nombre y número), almacén, entrega o recogida (`deliveryMode`), consignatario y su pueblo, zona y nivel, día de despacho, `dispatchDay` (`TODAY` / `LATER`, solo abiertas), «Después del corte», urgente, cliente nuevo pendiente de aprobación, fecha de solicitud y requerida, número de líneas, cantidad reservada y despachada, si tiene backorder, total, a quién está asignada, el **número del documento de despacho** y cuántas veces se imprimió (vacío si nunca), y sus recolecciones activas (números y la última hora de recolección).
 
 ## 4. El documento de despacho
 
@@ -208,11 +208,11 @@ Una tarjeta por orden, en el orden del servidor (urgentes primero, luego el día
 - **A dónde va**: «ZONA · NIVEL», **Sin zona** o **Recoge**; en «Sale después» además «Sale jue, 10 dic» y «Entró después del corte»; en «Sale hoy», **«Salía {fecha}»** si su día ya pasó.
 - **Líneas: n** y, si ya se imprimió, **«DSP-00012 · impreso 2»**.
 - El ícono de **imprimir** (el documento de esa orden) y **«Recolectar»** (con `warehouse.pick`): abre el despacho de la orden (lo reservado por línea, se puede cambiar la cantidad) y, al despachar, **termina ahí** (sin la pregunta de retiro o entrega). La orden sale de su columna y entra en «Despachados» sin recargar.
-- Las órdenes que **esperan la aprobación del cliente nuevo** no están en las columnas (sección 3).
+- Las órdenes que **son de un cliente nuevo pendiente de aprobación** no están en las columnas (sección 3).
 
 Cada columna se desplaza por dentro cuando es larga; bajo 900 px las columnas van una debajo de la otra.
 
-![Las dos columnas: la urgente primero y la de recogida (la que espera la aprobación del cliente no sale); a la derecha, la que entró después del corte](frontend/img/l264-web-tablero.png)
+![Las dos columnas: la urgente primero y la de recogida (la de un cliente nuevo pendiente de aprobación no sale); a la derecha, la que entró después del corte](frontend/img/l264-web-tablero.png)
 
 ![«Recolectar»: el despacho de la orden con lo reservado por línea](frontend/img/l264-web-recolectar.png)
 
