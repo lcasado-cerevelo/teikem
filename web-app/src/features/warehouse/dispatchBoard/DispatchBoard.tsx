@@ -3,19 +3,25 @@
 // 1. Lo que en el modo por lotes va a la derecha, a todo el ancho: la lista por documento (con sus filtros) y la de movimientos. En este modo NO hay recolección
 //    libre, ni Maestras, ni «Recolectar juntos», ni Empacar (el empaque y el label se hacen en otro programa). «Despacho manual» queda en una ventana, solo si la
 //    compañía no exige documento para despachar (`dispatchRequirement` = FREE) y con warehouse.issue.
-// 2. El tablero (pickbatches.view + sales.view, SALES_ORDERS): UN solo filtro (buscador, nivel con «Sin zona», zona, solo urgentes, Desde/Hasta de «Despachados»
-//    y almacén) para las tres listas; «Imprimir todas» (TODAS las de las dos columnas, en el orden del tablero, un solo PDF; con más de 100 avisa y pide confirmación
+// 2. El tablero (pickbatches.view + sales.view, SALES_ORDERS): UN solo filtro (buscador, nivel con «Sin zona», zona, solo urgentes y almacén) para las tres
+//    listas; «Imprimir todas» (TODAS las de las dos columnas, en el orden del tablero, un solo PDF; con más de 100 avisa y pide confirmación
 //    porque se piden en tandas de 100) y las columnas «Sale hoy» / «Sale después» con una tarjeta por orden (número, cliente, a dónde va, urgente, total, imprimir y
 //    «Recolectar» = el despacho de la orden sin la pregunta de después). Las que esperan la aprobación del cliente no llegan: el servidor las deja fuera. Al
 //    recolectar se vuelve a leer el tablero: la orden sale de su columna y entra en «Despachados».
-// 3. «Despachados»: tabla paginada por el servidor (con `exportRows`: ordenar y exportar leen TODO el filtro) con la reimpresión del documento.
+// 3. «Despachados»: tabla paginada por el servidor (con `exportRows`: ordenar y exportar leen TODO el filtro) con la reimpresión del documento. Lleva además SU
+//    filtro (2026-12-11, pedido de Luis): Desde/Hasta (hoy por omisión) y un buscador propio (`dispatchedSearch`), que no tocan las columnas.
 // Con `?order=<publicId>` (enlace del aviso al almacén) la tarjeta de esa orden se resalta y se trae a la vista.
-import { useEffect, useMemo, useRef, useState } from 'react'
+// Plegables (pedido de Luis, 2026-12-11): la lista de arriba (1) y «Despachados» (3) son paneles plegables del kit (`Panel collapsible`) que salen CERRADOS
+// al entrar; lo abierto es el tablero (2). No se recuerda entre visitas, pero el estado vive en `PickBatchListScreen` (`folds`), así que un panel abierto
+// sigue abierto al refrescar datos, al cambiar de vista o de pestaña dentro de la pantalla. La lista de arriba no se monta (ni consulta) hasta la primera
+// vez que se abre; «Despachados» sale de la MISMA consulta del tablero, así que el filtro único ya la tiene filtrada aunque esté cerrada.
+import { useCallback, useEffect, useMemo, useRef, useState, type Dispatch, type ReactNode, type SetStateAction } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { Can, ModuleGate, useCan } from '../../../kernel/access'
 import { useTenantSettings } from '../../../kernel/catalogs/api'
 import { useFormat } from '../../../kernel/format'
-import { useT } from '../../../kernel/i18n'
+import { useLang, useT } from '../../../kernel/i18n'
+import { formatQuantity } from '../../../kernel/i18n/numberFormat'
 import {
   Chip,
   ConfirmDialog,
@@ -52,6 +58,7 @@ import {
   NO_ZONE,
   batchesText,
   boardFiltersActive,
+  dispatchedFiltersActive,
   boardQuery,
   canCollectItem,
   emptyBoardFilters,
@@ -72,8 +79,24 @@ const NO_ITEMS: BoardItem[] = []
 const TOP_PAGE_SIZE = 10
 const DISPATCHED_PRESETS = ['today', 'yesterday', 'last7', 'thisWeek', 'lastWeek', 'last30', 'thisMonth', 'lastMonth', 'custom'] as const
 
-export function DispatchBoard() {
+/**
+ * Lo que la pantalla conserva mientras la persona sigue en ella (no entre visitas): los paneles plegables (`true` = abierto; al entrar los dos van cerrados y el
+ * tablero, que no se pliega, queda a la vista) y «Solo con pendiente por sacar» de la lista por documento (marcado al entrar; si lo desmarca, sigue desmarcado).
+ */
+export interface DispatchFolds {
+  top: boolean
+  dispatched: boolean
+  pendingOnly: boolean
+}
+
+export interface DispatchBoardProps {
+  folds: DispatchFolds
+  onFolds: Dispatch<SetStateAction<DispatchFolds>>
+}
+
+export function DispatchBoard({ folds, onFolds }: DispatchBoardProps) {
   const t = useT()
+  const lang = useLang()
   const [params, setParams] = useSearchParams()
   const view: ViewKey = params.get('view') === 'moves' ? 'moves' : 'documents'
   const setView = (v: ViewKey) =>
@@ -92,32 +115,67 @@ export function DispatchBoard() {
   const [manualOpen, setManualOpen] = useState(false)
   const [highlight, setHighlight] = useState<string | null>(null)
 
+  // la lista de arriba se monta la primera vez que se abre y ya no se desmonta (conserva sus filtros y su página al volver a cerrarla)
+  const [topMounted, setTopMounted] = useState(folds.top)
+  if (folds.top && !topMounted) setTopMounted(true)
+  // total que trajo la lista de arriba (solo si ya se cargó): resumen del panel cerrado
+  const [topTotal, setTopTotal] = useState<{ view: ViewKey; n: number } | null>(null)
+  const onDocsTotal = useCallback((n: number) => setTopTotal({ view: 'documents', n }), [])
+  const onMovesTotal = useCallback((n: number) => setTopTotal({ view: 'moves', n }), [])
+  const onPendingOnly = useCallback((v: boolean) => onFolds((prev) => ({ ...prev, pendingOnly: v })), [onFolds])
+  const topSummary =
+    topTotal && topTotal.view === view
+      ? t(view === 'moves' ? 'dispatchBoard.top.summaryMoves' : 'dispatchBoard.top.summaryDocuments', { n: formatQuantity(topTotal.n, lang) })
+      : t('dispatchBoard.top.summaryClosed')
+
   return (
     <OrderDispatchContext.Provider value>
       <div className="dspb">
-        <section className="dspb-top" aria-label={t('dispatchBoard.topLabel')}>
-          <div className="dspb-toolbar">
-            <Tabs<ViewKey>
-              label={t('warehouse.pickBatches.docs.viewLabel')}
-              value={view}
-              onChange={setView}
-              tabs={[
-                { key: 'documents', label: t('warehouse.pickBatches.docs.viewDocuments') },
-                { key: 'moves', label: t('warehouse.pickBatches.docs.viewMoves') },
-              ]}
-            />
-            {canIssue && requirement === 'FREE' && (
-              <button type="button" className="btn sm" onClick={() => setManualOpen(true)}>
-                {t('dispatchBoard.manual.button')}
-              </button>
-            )}
-          </div>
-          {view === 'documents' ? <PickDocumentsPanel highlight={highlight} initialPageSize={TOP_PAGE_SIZE} /> : <PickBatchesPanel highlight={highlight} />}
-        </section>
+        <Panel
+          className="dspb-toppanel"
+          icon={<IconDoc />}
+          title={t('dispatchBoard.top.title')}
+          collapsible
+          collapsed={!folds.top}
+          onCollapsedChange={(c) => onFolds((prev) => ({ ...prev, top: !c }))}
+          summary={topSummary}
+        >
+          {topMounted && (
+            <div className="dspb-top">
+              <div className="dspb-toolbar">
+                <Tabs<ViewKey>
+                  label={t('warehouse.pickBatches.docs.viewLabel')}
+                  value={view}
+                  onChange={setView}
+                  tabs={[
+                    { key: 'documents', label: t('warehouse.pickBatches.docs.viewDocuments') },
+                    { key: 'moves', label: t('warehouse.pickBatches.docs.viewMoves') },
+                  ]}
+                />
+                {canIssue && requirement === 'FREE' && (
+                  <button type="button" className="btn sm" onClick={() => setManualOpen(true)}>
+                    {t('dispatchBoard.manual.button')}
+                  </button>
+                )}
+              </div>
+              {view === 'documents' ? (
+                <PickDocumentsPanel
+                  highlight={highlight}
+                  initialPageSize={TOP_PAGE_SIZE}
+                  onTotal={onDocsTotal}
+                  defaultPendingOnly={folds.pendingOnly}
+                  onPendingOnlyChange={onPendingOnly}
+                />
+              ) : (
+                <PickBatchesPanel highlight={highlight} onTotal={onMovesTotal} />
+              )}
+            </div>
+          )}
+        </Panel>
 
         <ModuleGate module="SALES_ORDERS">
           <Can perm="sales.view">
-            <BoardSection />
+            <BoardSection dispatchedOpen={folds.dispatched} onDispatchedOpen={(open) => onFolds((prev) => ({ ...prev, dispatched: open }))} />
           </Can>
         </ModuleGate>
 
@@ -140,6 +198,7 @@ export function DispatchBoard() {
                   setHighlight(b.publicId ?? null)
                   setManualOpen(false)
                   setView('moves')
+                  onFolds((prev) => ({ ...prev, top: true }))   // el despacho nuevo se ve resaltado en «Por movimiento»
                 }}
               />
             </div>
@@ -150,10 +209,11 @@ export function DispatchBoard() {
   )
 }
 
-/** El tablero: filtro único, «Imprimir todas», las dos columnas y «Despachados». */
-function BoardSection() {
+/** El tablero: filtro único, «Imprimir todas», las dos columnas y «Despachados» (plegable, cerrado al entrar). */
+function BoardSection({ dispatchedOpen, onDispatchedOpen }: { dispatchedOpen: boolean; onDispatchedOpen: (open: boolean) => void }) {
   const t = useT()
   const f = useFormat()
+  const lang = useLang()
   const today = f.today()
   const [params] = useSearchParams()
   const focusOrder = params.get('order')
@@ -163,7 +223,8 @@ function BoardSection() {
   const [pageSize, setPageSize] = useState(DISPATCHED_PAGE_SIZE)
   const [collecting, setCollecting] = useState<BoardItem | null>(null)
   const search = useDebounced(filters.q.trim())
-  const query = useMemo(() => boardQuery(filters, page, pageSize, search), [filters, page, pageSize, search])
+  const dispatchedSearch = useDebounced(filters.dq.trim())
+  const query = useMemo(() => boardQuery(filters, page, pageSize, search, dispatchedSearch), [filters, page, pageSize, search, dispatchedSearch])
   const board = useDispatchBoard(query)
   const printer = useDispatchDocPrint()
 
@@ -189,6 +250,14 @@ function BoardSection() {
   const all = printAllIds(board.data)
   const dispatched = board.data?.dispatched
   const exportQuery = useMemo(() => ({ ...query, skip: undefined, take: undefined }), [query])
+  // resumen de «Despachados» cerrado: sale de la consulta del tablero que ya está cargada (no pide nada de más)
+  const dispatchedSummary = dispatched
+    ? filters.from === filters.to
+      ? filters.from === today
+        ? t('dispatchBoard.dispatched.summaryToday', { n: formatQuantity(dispatched.total ?? 0, lang) })
+        : t('dispatchBoard.dispatched.summaryDay', { n: formatQuantity(dispatched.total ?? 0, lang), date: f.date(filters.from) })
+      : t('dispatchBoard.dispatched.summaryRange', { n: formatQuantity(dispatched.total ?? 0, lang), from: f.date(filters.from), to: f.date(filters.to) })
+    : undefined
 
   const [confirmMany, setConfirmMany] = useState(false)
   // más de una tanda: primero el aviso con el total; si no, directo a imprimir
@@ -211,10 +280,11 @@ function BoardSection() {
         <div className="dspb-filters">
           <Filters
             onClear={
-              boardFiltersActive(filters, today)
+              boardFiltersActive(filters)
                 ? () => {
                     setPage(1)
-                    setFilters(emptyBoardFilters(today))
+                    // solo el filtro del tablero: Desde/Hasta y el buscador de «Despachados» tienen su propio Limpiar
+                    setFilters((prev) => ({ ...emptyBoardFilters(today), from: prev.from, to: prev.to, dq: prev.dq }))
                   }
                 : undefined
             }
@@ -222,15 +292,6 @@ function BoardSection() {
             <SearchSelect label={t('dispatchBoard.filters.level')} options={levelOptions} value={filters.levels} onChange={set('levels')} />
             {zonesQ.isSuccess && <SearchSelect label={t('dispatchBoard.filters.zone')} options={zoneOptions} value={filters.zones} onChange={set('zones')} />}
             <ToggleFilter label={t('dispatchBoard.filters.urgentOnly')} checked={filters.urgentOnly} onChange={set('urgentOnly')} />
-            <DateRangeFilter
-              label={t('dispatchBoard.filters.dispatched')}
-              value={{ from: filters.from, to: filters.to }}
-              presets={[...DISPATCHED_PRESETS]}
-              onChange={(r) => {
-                setPage(1)
-                setFilters((prev) => ({ ...prev, from: r.from || today, to: r.to || r.from || today }))
-              }}
-            />
             {warehouseOptions.length > 1 && <SelectFilter label={t('dispatchBoard.filters.warehouse')} value={filters.warehouse} onChange={set('warehouse')} options={warehouseOptions} />}
           </Filters>
           <div className="dspb-q">
@@ -296,6 +357,36 @@ function BoardSection() {
         exportRows={() => exportDispatched(exportQuery)}
         busy={printer.busy}
         onPrint={(it) => void printer.print([it.publicId!])}
+        open={dispatchedOpen}
+        onOpen={onDispatchedOpen}
+        summary={dispatchedSummary}
+        filters={
+          <div className="dspb-donefilters">
+            <Filters
+              onClear={
+                dispatchedFiltersActive(filters, today)
+                  ? () => {
+                      setPage(1)
+                      setFilters((prev) => ({ ...prev, from: today, to: today, dq: '' }))
+                    }
+                  : undefined
+              }
+            >
+              <DateRangeFilter
+                label={t('dispatchBoard.dispatched.range')}
+                value={{ from: filters.from, to: filters.to }}
+                presets={[...DISPATCHED_PRESETS]}
+                onChange={(r) => {
+                  setPage(1)
+                  setFilters((prev) => ({ ...prev, from: r.from || today, to: r.to || r.from || today }))
+                }}
+              />
+            </Filters>
+            <div className="dspb-q">
+              <QBox value={filters.dq} onChange={set('dq')} placeholder={t('dispatchBoard.dispatched.searchPlaceholder')} />
+            </div>
+          </div>
+        }
       />
 
       <ConfirmDialog
@@ -458,9 +549,14 @@ interface DispatchedPanelProps {
   exportRows: () => ReturnType<typeof exportDispatched>
   busy: boolean
   onPrint: (item: BoardItem) => void
+  open: boolean
+  onOpen: (open: boolean) => void
+  summary?: string
+  /** Filtro propio del panel (Desde/Hasta y buscador), arriba de la tabla. */
+  filters: ReactNode
 }
 
-function DispatchedPanel({ items, total, loading, page, pageSize, onPage, onPageSize, exportRows, busy, onPrint }: DispatchedPanelProps) {
+function DispatchedPanel({ items, total, loading, page, pageSize, onPage, onPageSize, exportRows, busy, onPrint, open, onOpen, summary, filters }: DispatchedPanelProps) {
   const t = useT()
   const f = useFormat()
   const columns = useMemo<DataColumn<BoardItem>[]>(
@@ -515,7 +611,8 @@ function DispatchedPanel({ items, total, loading, page, pageSize, onPage, onPage
     [t, busy, onPrint],
   )
   return (
-    <Panel flush icon={<IconDoc />} title={t('dispatchBoard.dispatched.title')} badge={total}>
+    <Panel flush className="dspb-donepanel" icon={<IconDoc />} title={t('dispatchBoard.dispatched.title')} badge={total} collapsible collapsed={!open} onCollapsedChange={(c) => onOpen(!c)} summary={summary}>
+      {filters}
       <DataTable
         label={t('dispatchBoard.dispatched.title')}
         columns={columns}

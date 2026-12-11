@@ -2,7 +2,9 @@
 // (sin recolección libre, Maestras, «Recolectar juntos» ni Empacar) y debajo «Sale hoy» / «Sale después» y «Despachados»; el filtro único viaja al API; «Imprimir todas»
 // imprime TODAS las de las dos columnas en el orden del tablero y en UN solo PDF (más de 100: aviso con confirmación y tandas de 100); el ícono de imprimir imprime una;
 // «Recolectar» despacha la orden sin la pregunta de después y el tablero se vuelve a leer; «Despacho manual» solo con la exigencia FREE. En el modo BATCH la pantalla
-// queda como siempre.
+// queda como siempre. Plegables (2026-12-11): la lista de arriba y «Despachados» salen cerrados (el tablero abierto), se abren y cierran con clic y con teclado,
+// la lista de arriba no consulta hasta abrirse, el filtro único ya filtró «Despachados» aunque esté cerrado y un panel abierto no se cierra al refrescar.
+// «Solo con pendiente por sacar» sale marcado en «Por documento» (solo en este modo) y, si se desmarca, sigue desmarcado al cerrar y abrir.
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
@@ -104,7 +106,15 @@ function wrap(permissions = PERMS) {
 }
 
 const boardGets = () => mock.calls.filter((c) => c.method === 'GET' && c.url.pathname === '/api/v1/sales-dispatch/board')
+const docGets = () => mock.calls.filter((c) => c.method === 'GET' && c.url.pathname === '/api/v1/pick-batches/documents')
 const column = (name: string) => screen.getByRole('region', { name: new RegExp(`^${name}`) })
+/** La sección del panel plegable con ese título y su flecha. */
+const panelOf = (title: string) => screen.getByRole('heading', { name: title, level: 2 }).closest('section') as HTMLElement
+const foldOf = (title: string) => within(panelOf(title)).getAllByRole('button', { name: /^(Abrir|Cerrar) el panel$/ })[0]
+async function openPanel(user: ReturnType<typeof userEvent.setup>, title: string) {
+  await user.click(foldOf(title))
+  expect(foldOf(title)).toHaveAttribute('aria-expanded', 'true')
+}
 
 beforeAll(() => setLang('es'))
 beforeEach(() => {
@@ -119,8 +129,10 @@ beforeEach(() => {
 
 describe('Tablero de despacho por orden (modo ORDER)', () => {
   it('arriba la lista por documento / por movimiento; sin recolección libre, Maestras ni «Recolectar juntos»; debajo las dos columnas y Despachados', async () => {
+    const user = userEvent.setup()
     wrap()
     expect(await screen.findByText('OV-00011')).toBeInTheDocument()
+    await openPanel(user, 'Documentos y movimientos')
     expect(screen.getByRole('tab', { name: 'Por documento' })).toBeInTheDocument()
     expect(screen.getByRole('tab', { name: 'Por movimiento' })).toBeInTheDocument()
     expect(screen.queryByRole('tab', { name: 'Cargas' })).toBeNull()
@@ -147,6 +159,7 @@ describe('Tablero de despacho por orden (modo ORDER)', () => {
     expect(within(later).getByText('Entró después del corte')).toBeInTheDocument()
 
     // Despachados: tabla paginada por el servidor con la reimpresión
+    await openPanel(user, 'Despachados')
     const table = screen.getByRole('table', { name: 'Despachados' })
     expect(within(table).getByText('OV-00009')).toBeInTheDocument()
     expect(within(table).getByText('EMP-00004')).toBeInTheDocument()
@@ -236,8 +249,11 @@ describe('Tablero de despacho por orden (modo ORDER)', () => {
 
   it('con la exigencia de documento no hay «Despacho manual»', async () => {
     mock.requirement = 'SALES_ORDER'
+    const user = userEvent.setup()
     wrap()
     await screen.findByText('OV-00011')
+    await openPanel(user, 'Documentos y movimientos')
+    expect(await screen.findByRole('tab', { name: 'Por documento' })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Despacho manual' })).toBeNull()
   })
 
@@ -245,6 +261,7 @@ describe('Tablero de despacho por orden (modo ORDER)', () => {
     const user = userEvent.setup()
     wrap()
     await screen.findByText('OV-00011')
+    await openPanel(user, 'Documentos y movimientos')
     await user.click(screen.getByRole('button', { name: 'Despacho manual' }))
     const dlg = await screen.findByRole('dialog', { name: 'Despacho manual (sin documento)' })
     expect(within(dlg).queryByRole('button', { name: 'Recolectar (bajar de inventario)' })).toBeNull()
@@ -252,8 +269,126 @@ describe('Tablero de despacho por orden (modo ORDER)', () => {
     expect(within(dlg).getByLabelText(/Motivo/)).toBeInTheDocument()
   })
 
+  it('al entrar: la lista de arriba y «Despachados» CERRADOS con su resumen, el tablero abierto, y la lista de arriba sin consultar hasta abrirla', async () => {
+    wrap()
+    expect(await screen.findByText('OV-00011')).toBeVisible()
+    expect(foldOf('Documentos y movimientos')).toHaveAttribute('aria-expanded', 'false')
+    expect(foldOf('Despachados')).toHaveAttribute('aria-expanded', 'false')
+    expect(panelOf('Documentos y movimientos')).toHaveClass('kit-collapsed')
+    expect(panelOf('Despachados')).toHaveClass('kit-collapsed')
+    // el tablero no se pliega: filtro, «Imprimir todas» y las columnas a la vista
+    expect(within(panelOf('Tablero de despacho')).queryByRole('button', { name: /^(Abrir|Cerrar) el panel$/ })).toBeNull()
+    expect(screen.getByRole('switch', { name: 'Solo urgentes' })).toBeVisible()
+    expect(screen.getByRole('button', { name: 'Imprimir todas (3)' })).toBeVisible()
+    // resúmenes de una línea: arriba sin datos todavía (no se pidió nada), «Despachados» con lo que ya trajo el tablero
+    expect(screen.getByText('Las recolecciones por documento y por movimiento. Ábralo para ver la lista.')).toBeInTheDocument()
+    expect(await screen.findByText('Órdenes despachadas hoy: 1')).toBeInTheDocument()
+    expect(screen.queryByRole('tab', { name: 'Por documento' })).toBeNull()
+    expect(docGets()).toHaveLength(0)
+    // la flecha nombra su panel (aria-describedby = título) y controla el cuerpo
+    const fold = foldOf('Despachados')
+    expect(fold).toHaveAccessibleDescription('Despachados')
+    expect(document.getElementById(fold.getAttribute('aria-controls')!)).toHaveClass('kit-body-off')
+  })
+
+  it('se abren y se cierran con clic (flecha o título) y con el teclado (Intro y Espacio)', async () => {
+    const user = userEvent.setup()
+    wrap()
+    await screen.findByText('OV-00011')
+    // clic en el título de «Despachados»
+    await user.click(screen.getByRole('heading', { name: 'Despachados', level: 2 }))
+    expect(foldOf('Despachados')).toHaveAttribute('aria-expanded', 'true')
+    expect(within(screen.getByRole('table', { name: 'Despachados' })).getByText('OV-00009')).toBeVisible()
+    expect(screen.queryByText('Órdenes despachadas hoy: 1')).toBeNull()
+    await user.click(foldOf('Despachados'))
+    expect(foldOf('Despachados')).toHaveAttribute('aria-expanded', 'false')
+    // teclado: foco en la flecha de arriba, Intro abre (y monta la lista), Espacio cierra
+    foldOf('Documentos y movimientos').focus()
+    await user.keyboard('{Enter}')
+    expect(foldOf('Documentos y movimientos')).toHaveAttribute('aria-expanded', 'true')
+    expect(await screen.findByRole('tab', { name: 'Por documento' })).toBeVisible()
+    await waitFor(() => expect(docGets().length).toBeGreaterThan(0))
+    expect(foldOf('Documentos y movimientos')).toHaveFocus()
+    await user.keyboard(' ')
+    expect(foldOf('Documentos y movimientos')).toHaveAttribute('aria-expanded', 'false')
+    // ya cargada, el resumen dice cuántos documentos hay
+    expect(screen.getByText('Documentos: 0')).toBeInTheDocument()
+  })
+
+  it('el filtro único filtra «Despachados» aunque esté cerrado (al abrirlo ya viene filtrado) y un panel abierto no se cierra al refrescar el tablero', async () => {
+    const user = userEvent.setup()
+    wrap()
+    await screen.findByText('OV-00011')
+    await user.click(screen.getByRole('switch', { name: 'Solo urgentes' }))
+    await waitFor(() => expect(boardGets().at(-1)!.url.searchParams.get('urgentOnly')).toBe('true'))
+    // «Despachados» sale de la misma consulta: al abrirlo no se pide nada de más
+    const before = boardGets().length
+    await openPanel(user, 'Despachados')
+    expect(boardGets()).toHaveLength(before)
+    expect(within(screen.getByRole('table', { name: 'Despachados' })).getByText('OV-00009')).toBeVisible()
+    // «Recolectar» vuelve a leer el tablero: «Despachados» sigue abierto
+    await user.click(within(column('Sale hoy')).getByRole('button', { name: 'Recolectar la orden OV-00011' }))
+    const dlg = await screen.findByRole('dialog', { name: /Despachar la orden OV-00011/ })
+    await user.click(within(dlg).getByRole('button', { name: 'Despachar' }))
+    await waitFor(() => expect(boardGets().length).toBeGreaterThan(before))
+    await waitFor(() => expect(within(column('Sale hoy')).queryByText('OV-00011')).toBeNull())
+    expect(foldOf('Despachados')).toHaveAttribute('aria-expanded', 'true')
+    // al volver de la pestaña Reabasto sigue abierto (no se recuerda entre visitas, pero sí mientras sigue en la pantalla)
+    await user.click(screen.getByRole('tab', { name: 'Reabasto' }))
+    await user.click(screen.getByRole('tab', { name: 'Recolecciones' }))
+    await screen.findByRole('switch', { name: 'Solo urgentes' })
+    expect(foldOf('Despachados')).toHaveAttribute('aria-expanded', 'true')
+    expect(foldOf('Documentos y movimientos')).toHaveAttribute('aria-expanded', 'false')
+  })
+
+  it('«Solo con pendiente por sacar» sale MARCADO en «Por documento» y, si se desmarca, sigue desmarcado al cerrar y abrir y al cambiar de vista', async () => {
+    const user = userEvent.setup()
+    wrap()
+    await screen.findByText('OV-00011')
+    await openPanel(user, 'Documentos y movimientos')
+    const pending = await screen.findByRole('switch', { name: 'Solo con pendiente por sacar' })
+    expect(pending).toBeChecked()
+    await waitFor(() => expect(docGets().at(-1)!.url.searchParams.get('pendingOnly')).toBe('true'))
+    await user.click(pending)
+    await waitFor(() => expect(docGets().at(-1)!.url.searchParams.get('pendingOnly')).toBeNull())
+    await user.click(foldOf('Documentos y movimientos'))
+    await user.click(foldOf('Documentos y movimientos'))
+    expect(screen.getByRole('switch', { name: 'Solo con pendiente por sacar' })).not.toBeChecked()
+    await user.click(screen.getByRole('tab', { name: 'Por movimiento' }))
+    await user.click(screen.getByRole('tab', { name: 'Por documento' }))
+    expect(await screen.findByRole('switch', { name: 'Solo con pendiente por sacar' })).not.toBeChecked()
+  })
+
+  it('«Despachados» tiene SU filtro (Desde/Hasta y buscador): viaja como from/to y dispatchedSearch, no cambia las columnas, y el tablero ya no tiene Desde/Hasta', async () => {
+    const user = userEvent.setup()
+    wrap()
+    await screen.findByText('OV-00011')
+    const board = panelOf('Tablero de despacho')
+    // el filtro del tablero: nivel, zona, solo urgentes, buscador (sin Desde/Hasta)
+    expect(within(board).queryByText('Recolectadas')).toBeNull()
+    expect(within(board).getByRole('switch', { name: 'Solo urgentes' })).toBeInTheDocument()
+    expect(within(board).getByPlaceholderText('Buscar por número de orden o cliente…')).toBeInTheDocument()
+    await user.type(within(board).getByPlaceholderText('Buscar por número de orden o cliente…'), 'Colmado')
+    await waitFor(() => expect(boardGets().at(-1)!.url.searchParams.get('search')).toBe('Colmado'))
+    await openPanel(user, 'Despachados')
+    const done = panelOf('Despachados')
+    expect(within(done).getByText('Recolectadas')).toBeInTheDocument()
+    await user.type(within(done).getByPlaceholderText('Buscar orden o cliente…'), 'OV-00009')
+    await waitFor(() => expect(boardGets().at(-1)!.url.searchParams.get('dispatchedSearch')).toBe('OV-00009'))
+    // el del tablero sigue puesto (se suman) y las columnas no cambian
+    expect(boardGets().at(-1)!.url.searchParams.get('search')).toBe('Colmado')
+    expect(within(column('Sale hoy')).getByText('OV-00011')).toBeInTheDocument()
+    // su Limpiar solo limpia lo suyo
+    await user.click(within(done).getByRole('button', { name: 'Limpiar' }))
+    await waitFor(() => expect(boardGets().at(-1)!.url.searchParams.get('dispatchedSearch')).toBeNull())
+    expect(boardGets().at(-1)!.url.searchParams.get('search')).toBe('Colmado')
+  })
+
   it('sin sales.view no se ve el tablero (solo la lista de arriba)', async () => {
+    const user = userEvent.setup()
     wrap(['inventory.view', 'pickbatches.view', 'warehouse.pick'])
+    await screen.findByRole('heading', { name: 'Documentos y movimientos', level: 2 })
+    await openPanel(user, 'Documentos y movimientos')
     expect(await screen.findByRole('tab', { name: 'Por documento' })).toBeInTheDocument()
     expect(screen.queryByText('Tablero de despacho')).toBeNull()
     expect(boardGets()).toHaveLength(0)
@@ -269,5 +404,11 @@ describe('Modo por lotes (BATCH): la pantalla de siempre', () => {
     expect(screen.getByRole('button', { name: 'Recolectar juntos' })).toBeInTheDocument()
     expect(screen.queryByText('Tablero de despacho')).toBeNull()
     expect(boardGets()).toHaveLength(0)
+    // sin plegables: la lista de la derecha abierta como siempre y «Solo con pendiente por sacar» sin marcar
+    expect(screen.queryByRole('button', { name: /^(Abrir|Cerrar) el panel$/ })).toBeNull()
+    expect(screen.queryByText('Documentos y movimientos')).toBeNull()
+    expect(await screen.findByRole('switch', { name: 'Solo con pendiente por sacar' })).not.toBeChecked()
+    await waitFor(() => expect(docGets().length).toBeGreaterThan(0))
+    expect(docGets().at(-1)!.url.searchParams.get('pendingOnly')).toBeNull()
   })
 })

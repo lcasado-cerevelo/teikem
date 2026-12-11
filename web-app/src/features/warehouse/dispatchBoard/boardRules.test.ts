@@ -6,6 +6,7 @@ import {
   PRINT_BATCH,
   batchesText,
   boardFiltersActive,
+  dispatchedFiltersActive,
   boardQuery,
   canCollectItem,
   emptyBoardFilters,
@@ -33,11 +34,12 @@ describe('boardRules · filtro único', () => {
       to: TODAY,
       skip: 0,
       take: 25,
+      dispatchedSearch: undefined,
     })
   })
 
   it('buscador, nivel, zona, urgentes, almacén y página viajan juntos (la misma consulta para las tres listas)', () => {
-    const f = { ...emptyBoardFilters(TODAY), q: '  OV-12 ', levels: ['3'], zones: ['7', '9'], urgentOnly: true, warehouse: 'w1', from: '2026-12-01', to: '2026-12-09' }
+    const f = { ...emptyBoardFilters(TODAY), q: '  OV-12 ', levels: ['3'], zones: ['7', '9'], urgentOnly: true, warehouse: 'w1', from: '2026-12-01', to: '2026-12-09', dq: ' Farmacia ' }
     expect(boardQuery(f, 3, 50)).toEqual({
       warehousePublicId: 'w1',
       search: 'OV-12',
@@ -49,6 +51,7 @@ describe('boardRules · filtro único', () => {
       to: '2026-12-09',
       skip: 100,
       take: 50,
+      dispatchedSearch: 'Farmacia',
     })
   })
 
@@ -64,11 +67,15 @@ describe('boardRules · filtro único', () => {
     expect(boardQuery({ ...emptyBoardFilters(TODAY), q: 'OV-1' }, 1, 25, '').search).toBeUndefined()
   })
 
-  it('Limpiar solo aparece con algo distinto de lo de por omisión', () => {
-    expect(boardFiltersActive(emptyBoardFilters(TODAY), TODAY)).toBe(false)
-    expect(boardFiltersActive({ ...emptyBoardFilters(TODAY), urgentOnly: true }, TODAY)).toBe(true)
-    expect(boardFiltersActive({ ...emptyBoardFilters(TODAY), from: '2026-12-01' }, TODAY)).toBe(true)
-    expect(boardFiltersActive({ ...emptyBoardFilters(TODAY), q: '   ' }, TODAY)).toBe(false)
+  it('Limpiar solo aparece con algo distinto de lo de por omisión; el del tablero no mira Desde/Hasta ni el buscador de «Despachados» (tienen el suyo)', () => {
+    expect(boardFiltersActive(emptyBoardFilters(TODAY))).toBe(false)
+    expect(boardFiltersActive({ ...emptyBoardFilters(TODAY), urgentOnly: true })).toBe(true)
+    expect(boardFiltersActive({ ...emptyBoardFilters(TODAY), from: '2026-12-01', dq: 'x' })).toBe(false)
+    expect(boardFiltersActive({ ...emptyBoardFilters(TODAY), q: '   ' })).toBe(false)
+    expect(dispatchedFiltersActive(emptyBoardFilters(TODAY), TODAY)).toBe(false)
+    expect(dispatchedFiltersActive({ ...emptyBoardFilters(TODAY), from: '2026-12-01' }, TODAY)).toBe(true)
+    expect(dispatchedFiltersActive({ ...emptyBoardFilters(TODAY), dq: 'OV-9' }, TODAY)).toBe(true)
+    expect(dispatchedFiltersActive({ ...emptyBoardFilters(TODAY), urgentOnly: true }, TODAY)).toBe(false)
   })
 })
 

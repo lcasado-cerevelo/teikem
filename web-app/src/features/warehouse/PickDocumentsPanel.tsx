@@ -1,7 +1,7 @@
 // Lote 173 (C1) — «Recolección y empaque» por DOCUMENTO: una fila por aviso de salida, orden de venta o envío empacado con su avance (pedido, sacado, por sacar) y cuántas recolecciones tiene;
 // al abrirla se ven sus recolecciones como movimientos (`PickDocumentModal`). Es la misma información de la lista de movimientos (`PickBatchesPanel`), agrupada: no cambia ningún dato.
 // Filtros al API y a la página 1: Tipo, «Solo con pendiente por sacar» y el buscador libre (número o cliente). Tabla paginada por el servidor con `exportRows` (ordenar y exportar usan TODO el filtro).
-import { useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useLang, useT } from '../../kernel/i18n'
 import { Chip, DataTable, Filters, IconDoc, Panel, QBox, SelectFilter, useElementWidth, type DataColumn } from '../../kernel/ui'
 import { exportPickDocuments, usePickDocuments, type PickDocumentDto } from './api'
@@ -16,14 +16,37 @@ const NO_ROWS: never[] = []
 /** Bajo este ancho del panel la tabla pasa a tarjetas. */
 const CARDS_BELOW_PX = 640
 
-/** `initialPageSize` (Lote 264): filas por página al abrir (el tablero de despacho por orden la abre con 10 para que las columnas queden cerca). */
-export function PickDocumentsPanel({ highlight, onCollect, initialPageSize = PAGE_SIZE }: { highlight?: string | null; onCollect?: (d: PickDocumentDto) => void; initialPageSize?: number }) {
+/**
+ * `initialPageSize` (Lote 264): filas por página al abrir (el tablero de despacho por orden la abre con 10 para que las columnas queden cerca).
+ * `onTotal` (Lote 264, plegable del tablero): avisa el total que trajo la consulta, para el resumen del panel cerrado (no pide nada de más).
+ * `defaultPendingOnly` + `onPendingOnlyChange` (pedido de Luis, 2026-12-11): «Solo con pendiente por sacar» marcado al abrir (el tablero por orden lo manda en
+ * `true`; en el modo por lotes queda en `false`, como siempre) y aviso de cada cambio, para que la pantalla lo conserve si la lista se vuelve a montar.
+ */
+export function PickDocumentsPanel({
+  highlight,
+  onCollect,
+  initialPageSize = PAGE_SIZE,
+  onTotal,
+  defaultPendingOnly = false,
+  onPendingOnlyChange,
+}: {
+  highlight?: string | null
+  onCollect?: (d: PickDocumentDto) => void
+  initialPageSize?: number
+  onTotal?: (total: number) => void
+  defaultPendingOnly?: boolean
+  onPendingOnlyChange?: (pendingOnly: boolean) => void
+}) {
   const t = useT()
   const lang = useLang()
   const boxRef = useRef<HTMLDivElement>(null)
   const width = useElementWidth(boxRef)
   const [kind, setKind] = useState('')
-  const [pendingOnly, setPendingOnly] = useState(false)
+  const [pendingOnly, setPendingOnlyState] = useState(defaultPendingOnly)
+  const setPendingOnly = (v: boolean) => {
+    setPendingOnlyState(v)
+    onPendingOnlyChange?.(v)
+  }
   const [q, setQ] = useState('')
   const [page, setPage] = useState(1)
   const [pageSize, setPageSize] = useState(initialPageSize)
@@ -42,6 +65,10 @@ export function PickDocumentsPanel({ highlight, onCollect, initialPageSize = PAG
     [kind, pendingOnly, search, page, pageSize],
   )
   const { data, isLoading, error } = usePickDocuments(query)
+  const total = data?.total
+  useEffect(() => {
+    if (total != null) onTotal?.(total)
+  }, [total, onTotal])
 
   const columns = useMemo<DataColumn<PickDocumentDto>[]>(
     () => [

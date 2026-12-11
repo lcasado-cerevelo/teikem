@@ -15235,6 +15235,18 @@ Las personas activas de la compañía con el permiso `warehouse.pick` («Persona
 <!-- kemi:staff -->
 El tablero solo aparece con **Modo de despacho = Por orden** (Sistema → Ajustes de la compañía → Operación) y pide `sales.view` además del permiso de la pantalla, con el módulo de órdenes de venta. En el modo por lotes la pantalla queda como siempre (recolección libre a la izquierda y la lista a la derecha).
 
+**En el modo por orden no veo la lista por documento, «Por movimiento» ni «Despacho manual». ¿Dónde quedaron?**
+<!-- kemi:staff -->
+Están en el panel **«Documentos y movimientos»**, arriba del tablero, que sale **plegado** al entrar (2026-12-11) para que el tablero quede a la vista. Ábralo con la flecha (›) o con un clic en su cabecera. «Despachados» también sale plegado. La pantalla no recuerda lo abierto entre visitas, pero mientras usted siga en ella el panel se queda abierto.
+
+**¿Dónde quedó Desde/Hasta de «Despachados»?**
+<!-- kemi:staff -->
+Dentro del panel **«Despachados»** (2026-12-11): ábralo y arriba de la tabla están **Recolectadas** (Hoy por omisión) y su propio buscador «Buscar orden o cliente…». Ese filtro solo cambia «Despachados»; el del tablero (buscador, Nivel, Zona, Solo urgentes) aplica a las tres listas y se suma.
+
+**¿Por qué «Por documento» sale con «Solo con pendiente por sacar» marcado?**
+<!-- kemi:staff -->
+En el modo por orden es lo que pidió Luis (2026-12-11): al abrir la lista se ven solo los documentos con algo por sacar. Desmárquelo para ver todos; queda desmarcado mientras siga en la pantalla, aunque pliegue y abra el panel. En el modo por lotes sale sin marcar, como siempre.
+
 **«Imprimir todas» me pregunta «¿Imprimir las {n} órdenes?» y dice que se imprimen en tandas. ¿Qué pasa?**
 <!-- kemi:staff -->
 Hay más de 100 órdenes en las dos columnas con el filtro actual y el servidor entrega hasta 100 documentos por llamada. Al pulsar «Imprimir las {n}» la web los pide en tandas de 100, en el mismo orden del tablero, y arma un solo PDF con todos; «Cancelar» no imprime nada. Puede tardar un poco. Si una tanda falla no sale el PDF, pero las órdenes de las tandas anteriores ya tienen su número: vuelva a imprimir y conservan el mismo.

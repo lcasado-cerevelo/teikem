@@ -16390,16 +16390,20 @@
   },
   "dispatchBoard": {
     "subtitle": "Order dispatch: what ships today, what ships later and what was already dispatched.",
-    "topLabel": "Picks",
+    "top": {
+      "title": "Documents and moves",
+      "summaryClosed": "Picks by document and by move. Open it to see the list.",
+      "summaryDocuments": "Documents: {n}",
+      "summaryMoves": "Moves: {n}"
+    },
     "title": "Dispatch board",
-    "help": "One filter for the three lists. «Collect» dispatches the order; From/To only changes «Dispatched».",
+    "help": "This filter applies to «Ships today», «Ships later» and «Dispatched». «Collect» dispatches the order; «Dispatched» also has its own days and search.",
     "counts": "Ships today: {today} · Ships later: {later}",
     "filters": {
       "level": "Level",
       "zone": "Zone",
       "noZone": "No zone",
       "urgentOnly": "Urgent only",
-      "dispatched": "Dispatched",
       "warehouse": "Warehouse",
       "searchPlaceholder": "Search by order number or customer…"
     },
@@ -16441,7 +16445,12 @@
       "notPrinted": "Not printed",
       "total": "Total",
       "reprint": "Reprint the dispatch document",
-      "empty": "No orders dispatched on those days with this filter."
+      "empty": "No orders dispatched on those days with this filter.",
+      "summaryToday": "Orders dispatched today: {n}",
+      "summaryDay": "Orders dispatched on {date}: {n}",
+      "summaryRange": "Orders dispatched from {from} to {to}: {n}",
+      "range": "Collected",
+      "searchPlaceholder": "Search order or client…"
     },
     "manual": {
       "button": "Manual dispatch",

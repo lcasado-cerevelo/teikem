@@ -50010,6 +50010,13 @@
               "type": "integer",
               "format": "int32"
             }
+          },
+          {
+            "name": "dispatchedSearch",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {

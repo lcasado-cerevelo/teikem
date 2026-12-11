@@ -37687,6 +37687,7 @@ export interface paths {
                     to?: string;
                     skip?: number;
                     take?: number;
+                    dispatchedSearch?: string;
                 };
                 header?: never;
                 path?: never;

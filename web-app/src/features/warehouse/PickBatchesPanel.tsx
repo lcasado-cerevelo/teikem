@@ -8,7 +8,7 @@
 // mide menos de 640 px (`useElementWidth`). Acciones de fila con ícono: Empacar (warehouse.pick + orders.create, con
 // `canPack`) → `PackModal`; Eliminar (warehouse.pick, y orders.cancel si está empacada; un manual exige warehouse.issue; con `canDelete`) →
 // `DeletePickBatchDialog`. Clic en la fila → `PickBatchDetailModal`. `highlight` = recién recolectada (fondo de flujo).
-import { useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useStatuses } from '../../kernel/catalogs'
 import { useLang, useT } from '../../kernel/i18n'
 import {
@@ -50,9 +50,11 @@ const CARDS_BELOW_PX = 640
 export interface PickBatchesPanelProps {
   /** publicId de la recolección recién creada: se resalta y la lista vuelve a la página 1. */
   highlight?: string | null
+  /** Lote 264 (plegable del tablero de despacho): avisa el total que trajo la consulta, para el resumen del panel cerrado. */
+  onTotal?: (total: number) => void
 }
 
-export function PickBatchesPanel({ highlight }: PickBatchesPanelProps) {
+export function PickBatchesPanel({ highlight, onTotal }: PickBatchesPanelProps) {
   const t = useT()
   const lang = useLang()
   const canDelete = usePickBatchCanDelete()
@@ -113,6 +115,10 @@ export function PickBatchesPanel({ highlight }: PickBatchesPanelProps) {
     [range, products, status, kind, order, invoice, search, includeDeleted, page, pageSize],
   )
   const { data, isLoading, error } = usePickBatches(query)
+  const total = data?.total
+  useEffect(() => {
+    if (total != null) onTotal?.(total)
+  }, [total, onTotal])
 
   const columns = useMemo<DataColumn<PickBatchDto>[]>(
     () => [

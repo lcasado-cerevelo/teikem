@@ -16390,16 +16390,20 @@
   },
   "dispatchBoard": {
     "subtitle": "Despacho por orden: lo que sale hoy, lo que sale después y lo ya despachado.",
-    "topLabel": "Recolecciones",
+    "top": {
+      "title": "Documentos y movimientos",
+      "summaryClosed": "Las recolecciones por documento y por movimiento. Ábralo para ver la lista.",
+      "summaryDocuments": "Documentos: {n}",
+      "summaryMoves": "Movimientos: {n}"
+    },
     "title": "Tablero de despacho",
-    "help": "Un solo filtro para las tres listas. «Recolectar» despacha la orden; Desde/Hasta solo cambia «Despachados».",
+    "help": "Este filtro aplica a «Sale hoy», «Sale después» y «Despachados». «Recolectar» despacha la orden; «Despachados» tiene además sus días y su buscador.",
     "counts": "Sale hoy: {today} · Sale después: {later}",
     "filters": {
       "level": "Nivel",
       "zone": "Zona",
       "noZone": "Sin zona",
       "urgentOnly": "Solo urgentes",
-      "dispatched": "Despachados",
       "warehouse": "Almacén",
       "searchPlaceholder": "Buscar por número de orden o cliente…"
     },
@@ -16441,7 +16445,12 @@
       "notPrinted": "Sin imprimir",
       "total": "Total",
       "reprint": "Reimprimir el documento de despacho",
-      "empty": "No hay órdenes despachadas en esos días con este filtro."
+      "empty": "No hay órdenes despachadas en esos días con este filtro.",
+      "summaryToday": "Órdenes despachadas hoy: {n}",
+      "summaryDay": "Órdenes despachadas el {date}: {n}",
+      "summaryRange": "Órdenes despachadas del {from} al {to}: {n}",
+      "range": "Recolectadas",
+      "searchPlaceholder": "Buscar orden o cliente…"
     },
     "manual": {
       "button": "Despacho manual",

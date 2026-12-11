@@ -9,6 +9,8 @@
 // con una hoja por orden; «Recolectar» B sin la pregunta de después → sale de «Sale hoy» y entra en «Despachados»; reimpresión; tema oscuro; y en Sistema → Reglas de
 // aviso el evento del almacén en el catálogo y la casilla «Un solo correo para todos los destinatarios» en la regla del correo al grupo.
 // Móvil (360 px): sin scroll horizontal, columnas una debajo de la otra y tarjetas medidas.
+// Plegables (pedido de Luis, 2026-12-11): al entrar la lista de arriba («Documentos y movimientos») y «Despachados» salen CERRADOS y el tablero abierto (se mide que
+// quede cerca de arriba); los pasos que las tocan primero las abren. «Solo con pendiente por sacar» sale marcado en «Por documento». Al recargar vuelven a cerrarse.
 // Capturas: docs/manual/frontend/img/l264-web-*.png (escritorio) y l264-web-movil-*.png (móvil); con MANUAL_LANG=en y MANUAL_IMG_DIR=docs/manual/en/frontend/img/ en inglés.
 // Correr: API_URL=http://localhost:5274 WEB_URL=http://localhost:5284 PW_CHROMIUM_PATH=/opt/pw-browsers/chromium npx playwright test lote264-despacho-por-orden --project escritorio --project movil --workers 1 --trace off
 import { execFileSync } from 'node:child_process'
@@ -185,7 +187,7 @@ async function snap(page: Page, name: string, target: Locator, tall = 1400) {
 }
 
 /** La pantalla completa (ventana alta); el asistente flotante (Kemi) se oculta solo para la foto. */
-async function fullPage(page: Page, name: string) {
+async function fullPage(page: Page, name: string, height = 2300) {
   mkdirSync(IMG_DIR, { recursive: true })
   await page.waitForLoadState('networkidle')
   await page.mouse.move(0, 0)
@@ -195,7 +197,7 @@ async function fullPage(page: Page, name: string) {
   await manualLang(page, 'en', file)
   // el shell se desplaza por dentro (no la página): ventana alta para que quepa todo y la foto de la ventana
   const size = page.viewportSize()!
-  await page.setViewportSize({ width: size.width, height: 2300 })
+  await page.setViewportSize({ width: size.width, height })
   await page.evaluate(() => document.querySelectorAll('*').forEach((el) => { if (el.scrollTop > 0) el.scrollTop = 0 }))
   await page.screenshot({ path: file, animations: 'disabled', caret: 'hide' })
   await manualLang(page, 'es')
@@ -222,6 +224,14 @@ async function lastPdf(page: Page, count: number): Promise<{ file: string; pages
 function pdfToPng(pdf: string, name: string) {
   mkdirSync(IMG_DIR, { recursive: true })
   execFileSync('pdftoppm', ['-png', '-r', '80', '-f', '1', '-l', '1', '-singlefile', pdf, `${IMG_DIR}${name}`])
+}
+
+/** Flecha de un panel plegable (kit `Panel collapsible`). */
+const foldOf = (panel: Locator) => panel.getByRole('button', { name: /^(Abrir|Cerrar) el panel$/ }).first()
+async function setOpen(panel: Locator, open: boolean) {
+  const fold = foldOf(panel)
+  if ((await fold.getAttribute('aria-expanded')) !== String(open)) await fold.click()
+  await expect(fold).toHaveAttribute('aria-expanded', String(open))
 }
 
 const card = (page: Page, number: string) => page.locator('.dspb-card', { has: page.getByRole('link', { name: number, exact: true }) })
@@ -257,13 +267,46 @@ test('Lote 264 (web): tablero de despacho por orden, documento DSP con códigos 
   await login(page)
   await setLook(page, 'es', 'light')
 
-  // ---- 1. El tablero: arriba la lista por documento (sin Maestras ni «Recolectar juntos»), debajo las dos columnas y Despachados
+  // ---- 1. El tablero: al entrar, la lista de arriba y «Despachados» CERRADAS (con su resumen) y el tablero abierto, cerca de arriba
   await page.goto('/warehouse/pick-batches')
   await expect(page.getByRole('heading', { name: 'Tablero de despacho' })).toBeVisible({ timeout: 30_000 })
+  const topPanel = page.locator('section.panel.dspb-toppanel')
+  const dispatched = page.locator('section.panel', { has: page.getByRole('heading', { name: 'Despachados' }) })
+  await expect(foldOf(topPanel)).toHaveAttribute('aria-expanded', 'false')
+  await expect(foldOf(dispatched)).toHaveAttribute('aria-expanded', 'false')
+  await expect(topPanel).toContainText('Las recolecciones por documento y por movimiento. Ábralo para ver la lista.')
+  await expect(dispatched).toContainText(/Órdenes despachadas hoy: \d+/, { timeout: 30_000 })
+  await expect(page.getByRole('tab', { name: 'Por documento' })).toHaveCount(0)   // la lista de arriba no se monta (ni consulta) hasta abrirla
+  await expect(page.getByRole('switch', { name: 'Solo urgentes' })).toBeVisible()
+  await expect(page.getByRole('button', { name: /^Imprimir todas/ })).toBeVisible()
+  // el tablero queda a la vista sin bajar: su cabecera y el filtro dentro de la primera pantalla
+  const boardTop = (await page.getByRole('heading', { name: 'Tablero de despacho' }).boundingBox())!.y
+  const urgentTop = (await page.getByRole('switch', { name: 'Solo urgentes' }).boundingBox())!.y
+  console.log(`[l264] cabecera del tablero a ${Math.round(boardTop)} px, «Solo urgentes» a ${Math.round(urgentTop)} px (ventana ${page.viewportSize()!.height} px)`)
+  expect(boardTop).toBeLessThan(isMobile ? 420 : 340)
+  expect(urgentTop).toBeLessThan(page.viewportSize()!.height)
+  await expectNoHorizontalScroll(page)
+
+  // la lista de arriba: se abre con su flecha; sin Maestras ni «Recolectar juntos»; «Solo con pendiente por sacar» marcado
+  await setOpen(topPanel, true)
   await expect(page.getByRole('tab', { name: 'Por documento' })).toBeVisible()
   await expect(page.getByRole('tab', { name: 'Cargas' })).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'Recolectar juntos' })).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'Recolectar (bajar de inventario)' })).toHaveCount(0)
+  await expect(topPanel.getByRole('switch', { name: 'Solo con pendiente por sacar' })).toBeChecked()
+  // solo los documentos de este recorrido (la base es compartida): la foto queda corta también a 360 px, donde la tabla pasa a tarjetas
+  await topPanel.getByPlaceholder('Buscar por número o cliente…').fill(seed.sfx)
+  await expect(topPanel.getByText(`Colmado La Isla ${seed.sfx}`)).toBeVisible({ timeout: 30_000 })
+  await expectNoHorizontalScroll(page)
+  await snap(page, `${tag}-arriba`, topPanel, isMobile ? 2400 : 1000)
+  // se puede desmarcar; al cerrar y volver a abrir sigue desmarcado
+  await topPanel.getByRole('switch', { name: 'Solo con pendiente por sacar' }).uncheck()
+  await setOpen(topPanel, false)
+  await expect(topPanel).toContainText(/Documentos: \d+/)
+  await setOpen(topPanel, true)
+  await expect(topPanel.getByRole('switch', { name: 'Solo con pendiente por sacar' })).not.toBeChecked()
+  await topPanel.getByRole('switch', { name: 'Solo con pendiente por sacar' }).check()
+  await setOpen(topPanel, false)
 
   // el filtro del buscador deja solo las órdenes de este recorrido (la otra corrida comparte la base)
   await page.getByPlaceholder('Buscar por número de orden o cliente…').fill(seed.sfx)
@@ -278,8 +321,19 @@ test('Lote 264 (web): tablero de despacho por orden, documento DSP con códigos 
   await expect(later.locator('.dspb-card', { hasText: seed.a.number })).toContainText('Entró después del corte')
   await expect(today.locator('.dspb-card')).toHaveCount(2)
   await expect(later.locator('.dspb-card')).toHaveCount(1)
-  const dispatched = page.locator('section.panel', { has: page.getByRole('heading', { name: 'Despachados' }) })
+  // «Despachados» ya viene filtrado (misma consulta del tablero): se abre y está E
+  await setOpen(dispatched, true)
   await expect(dispatched).toContainText(seed.e.number)
+  // su propio buscador (2026-12-11): solo filtra «Despachados»; las columnas no cambian
+  const doneSearch = dispatched.getByPlaceholder('Buscar orden o cliente…')
+  await doneSearch.fill(seed.b.number)
+  await expect(dispatched).not.toContainText(seed.e.number, { timeout: 20_000 })
+  await expect(today.locator('.dspb-card')).toHaveCount(2)
+  await expect(later.locator('.dspb-card')).toHaveCount(1)
+  await doneSearch.fill('')
+  await expect(dispatched).toContainText(seed.e.number, { timeout: 20_000 })
+  await expectNoHorizontalScroll(page)
+  await setOpen(dispatched, false)
 
   // tarjetas compactas: una fila de la lista no pasa de ~135 px en escritorio (hasta tres renglones de chips con los códigos largos del recorrido; con códigos reales, ~85 px) ni de ~200 px a 360 px (botones abajo y chips en varios renglones)
   const heights = await cardHeights(page)
@@ -299,9 +353,14 @@ test('Lote 264 (web): tablero de despacho por orden, documento DSP con códigos 
     expect(lb.y).toBeGreaterThan(tb.y + tb.height - 1)
   }
   const boardPanel = page.locator('section.panel', { has: page.getByRole('heading', { name: 'Tablero de despacho' }) })
-  if (isMobile) await snap(page, `${tag}-tablero`, boardPanel, 1800)
-  else {
-    await fullPage(page, `${tag}-pantalla`)
+  // la pantalla como se ve al entrar: los dos plegables cerrados (con su resumen) y el tablero abierto
+  await expect(foldOf(topPanel)).toHaveAttribute('aria-expanded', 'false')
+  await expect(foldOf(dispatched)).toHaveAttribute('aria-expanded', 'false')
+  if (isMobile) {
+    await fullPage(page, `${tag}-pantalla`, 1560)
+    await snap(page, `${tag}-tablero`, boardPanel, 1800)
+  } else {
+    await fullPage(page, `${tag}-pantalla`, 1000)
     await snap(page, `${tag}-tablero`, boardPanel, 1100)
   }
 
@@ -339,6 +398,7 @@ test('Lote 264 (web): tablero de despacho por orden, documento DSP con códigos 
   await expect(page.getByRole('dialog')).toHaveCount(0, { timeout: 20_000 })
   await expect(page.getByText('¿Qué sigue con lo despachado?')).toHaveCount(0)
   await expect(today.locator('.dspb-card', { hasText: seed.b.number })).toHaveCount(0, { timeout: 20_000 })
+  await setOpen(dispatched, true)
   await expect(dispatched).toContainText(seed.b.number, { timeout: 20_000 })
   const order = await ok<{ status: string }>(request.get(`${API_URL}/api/v1/sales-orders/${seed.b.publicId}`, { headers: await apiHeaders(request) }), 'orden B')
   expect(order.status).toBe('SHIPPED')
@@ -364,6 +424,11 @@ test('Lote 264 (web): tablero de despacho por orden, documento DSP con códigos 
     await page.reload()
     await page.getByPlaceholder('Buscar por número de orden o cliente…').fill(seed.sfx)
     await expect(card(page, seed.a.number)).toBeVisible({ timeout: 30_000 })
+    await expect(page.locator('.dspb-card')).toHaveCount(2, { timeout: 30_000 })   // el buscador ya aplicado (B ya se recolectó: quedan A y C)
+    // una visita nueva: los dos plegables vuelven a salir cerrados (no se recuerda)
+    await expect(foldOf(topPanel)).toHaveAttribute('aria-expanded', 'false')
+    await expect(foldOf(dispatched)).toHaveAttribute('aria-expanded', 'false')
+    await fullPage(page, `${tag}-pantalla-oscuro`, 1000)
     await snap(page, `${tag}-tablero-oscuro`, page.locator('section.panel', { has: page.getByRole('heading', { name: 'Tablero de despacho' }) }), 1000)
     await setLook(page, 'es', 'light')
     await page.reload()

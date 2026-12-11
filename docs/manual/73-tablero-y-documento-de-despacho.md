@@ -4,7 +4,7 @@
 
 Lote 264 (2026-12-09). Segunda parte del **despacho por orden** (Lotes 263 a 265). Este capítulo cubre lo del servidor:
 
-1. El **tablero de despacho**: «Sale hoy», «Sale después» y «Despachados», con un mismo filtro para las tres listas.
+1. El **tablero de despacho**: «Sale hoy», «Sale después» y «Despachados», con un mismo filtro para las tres listas (y, desde 2026-12-11, «Despachados» con sus días y su buscador propios).
 2. El **documento de despacho** de cada orden (número **DSP-#####**), que el navegador imprime en PDF.
 3. El **aviso al almacén** cuando una orden queda lista para despachar (campana siempre; correo al grupo apagado).
 4. **«Un solo correo para todos»** en las reglas de aviso: un correo para el grupo en vez de uno por persona.
@@ -56,6 +56,7 @@ El tablero y el aviso funcionan en los **dos modos de despacho** (por lotes y po
 | `urgentOnly` | Solo urgentes |
 | `from`, `to` | Días locales de «Despachados» (por omisión hoy; con solo `from`, de ese día a hoy). 400 si `from` es después de `to` o el rango pasa de 366 días |
 | `skip`, `take` | Página de «Despachados» (por omisión 50, máximo 200) |
+| `dispatchedSearch` | (2026-12-11) Buscador **propio** de «Despachados»: número de la orden, nombre o número del cliente, consignatario. Solo filtra «Despachados» (no las columnas) y se **suma** a `search` (entra la orden que cumpla los dos) |
 
 «Sale hoy» y «Sale después» traen **todas** las órdenes abiertas que pasan el filtro (sin paginar).
 
@@ -175,16 +176,28 @@ Lote 264 (web, 2026-12-09). El tablero vive en **Almacén → Recolección y emp
 
 ### 12.1 Cómo se ve la pantalla
 
-De arriba abajo:
+Al entrar se ve **abierto el tablero de despacho**; la lista de arriba y «Despachados» salen **plegados** (pedido de Luis, 2026-12-11). De arriba abajo:
 
-1. **La lista de recolecciones a todo el ancho**: las pestañas **Por documento** (abre con 10 filas por página) y **Por movimiento**, con sus filtros de siempre. En el modo por orden **no** están la recolección libre (el panel «Recolección» de la izquierda), la pestaña **Cargas** (maestras), **«Recolectar juntos»** ni **Empacar** / **Unir al envío** (el empaque y el label se hacen en otro programa). Despachar desde la ficha de un documento tampoco hace la pregunta «¿Qué sigue con lo despachado?».
-2. **«Despacho manual»**: un botón arriba a la derecha que abre el despacho manual (sin documento) en una ventana. Solo aparece con `warehouse.issue` y si la compañía **no** exige documento para despachar (**Exigencia de despacho = Libre**); con cualquier otra exigencia no se ve (el servidor también lo bloquea, capítulo 72).
-3. **El tablero de despacho** (pide `sales.view` y el módulo de órdenes de venta; sin ellos solo se ve la lista de arriba): el filtro único, **«Imprimir todas»** y las columnas **«Sale hoy»** y **«Sale después»**.
-4. **«Despachados»**: la tabla de lo ya recolectado en los días del filtro.
+1. **«Documentos y movimientos»** (plegado): la lista de recolecciones con las pestañas **Por documento** (abre con 10 filas por página) y **Por movimiento**, cada una con su buscador libre por número de orden o cliente y sus filtros de siempre. Plegado muestra un resumen de una línea: «Las recolecciones por documento y por movimiento. Ábralo para ver la lista.» mientras no se ha abierto (la lista **no se pide al servidor** hasta abrirla), y «Documentos: n» / «Movimientos: n» una vez cargada. En **Por documento**, **«Solo con pendiente por sacar» sale marcado** (solo en el modo por orden); se puede desmarcar y queda desmarcado mientras siga en la pantalla, aunque pliegue y vuelva a abrir el panel. En el modo por orden **no** están la recolección libre (el panel «Recolección» de la izquierda), la pestaña **Cargas** (maestras), **«Recolectar juntos»** ni **Empacar** / **Unir al envío** (el empaque y el label se hacen en otro programa). Despachar desde la ficha de un documento tampoco hace la pregunta «¿Qué sigue con lo despachado?».
+2. **«Despacho manual»**: un botón dentro de «Documentos y movimientos», a la derecha de las pestañas (hay que abrir el panel), que abre el despacho manual (sin documento) en una ventana. Solo aparece con `warehouse.issue` y si la compañía **no** exige documento para despachar (**Exigencia de despacho = Libre**); con cualquier otra exigencia no se ve (el servidor también lo bloquea, capítulo 72). Al terminar, el panel se abre en **Por movimiento** con el despacho nuevo resaltado.
+3. **El tablero de despacho** (abierto, no se pliega; pide `sales.view` y el módulo de órdenes de venta; sin ellos solo se ve la lista de arriba): el filtro, **«Imprimir todas»** y las columnas **«Sale hoy»** y **«Sale después»**.
+4. **«Despachados»** (plegado): la tabla de lo ya recolectado, con su propio filtro de días y su buscador. Plegado dice «Órdenes despachadas hoy: n» (o «… el {fecha}: n», «… del {desde} al {hasta}: n»), con lo que el tablero ya trajo: abrirlo no pide nada de más.
 
-![Recolección y empaque en el modo por orden: la lista por documento arriba, el tablero y «Despachados» debajo](frontend/img/l264-web-pantalla.png)
+**Abrir y plegar**: con la flecha (›) a la izquierda del título o con un clic en la cabecera del panel; con el teclado, Tab hasta la flecha e Intro o Espacio. La pantalla **no recuerda** lo abierto entre visitas (al volver a entrar, los dos salen plegados), pero un panel abierto **sigue abierto** mientras la persona trabaja en la pantalla: al recolectar, al cambiar el filtro, al pasar a «Reabasto» y volver. El filtro del tablero aplica a «Despachados» aunque esté plegado: al abrirlo ya viene filtrado.
 
-### 12.2 El filtro (uno solo para las tres listas)
+![Recolección y empaque en el modo por orden, como se ve al entrar: el tablero abierto; «Documentos y movimientos» y «Despachados» plegados con su resumen](frontend/img/l264-web-pantalla.png)
+
+![«Documentos y movimientos» abierto: Por documento con «Solo con pendiente por sacar» marcado y «Despacho manual»](frontend/img/l264-web-arriba.png)
+
+![La pantalla al entrar, en tema oscuro](frontend/img/l264-web-pantalla-oscuro.png)
+
+![A 360 px, al entrar: los paneles plegados y el tablero](frontend/img/l264-web-movil-pantalla.png)
+
+![A 360 px, «Documentos y movimientos» abierto: la lista pasa a tarjetas](frontend/img/l264-web-movil-arriba.png)
+
+### 12.2 El filtro del tablero
+
+Aplica a **«Sale hoy»**, **«Sale después»** y **«Despachados»** (2026-12-11: Desde/Hasta pasó al panel «Despachados»).
 
 | Filtro | Qué hace |
 |---|---|
@@ -192,10 +205,9 @@ De arriba abajo:
 | Nivel | Niveles de zona y la opción **«Sin zona»** |
 | Zona | Zonas de despacho (con `fleet.view`) |
 | Solo urgentes | Solo las órdenes urgentes |
-| Despachados | Días de «Despachados» (Hoy por omisión, Ayer, Últimos 7 días…, Personalizado con Desde/Hasta); no cambia las columnas |
 | Almacén | Solo si la compañía tiene más de un almacén |
 
-**Limpiar** vuelve a lo de por omisión (Despachados de hoy). Cambiar el filtro vuelve «Despachados» a la página 1.
+**Limpiar** quita estos filtros (no toca los días ni el buscador de «Despachados»). Cambiar el filtro vuelve «Despachados» a la página 1.
 
 ![El filtro «Solo urgentes»: en las columnas queda solo la orden urgente](frontend/img/l264-web-filtro.png)
 
@@ -222,9 +234,18 @@ Cada columna se desplaza por dentro cuando es larga; bajo 900 px las columnas va
 
 ### 12.4 «Despachados»
 
+Sale **plegado**; se abre con la flecha o un clic en su cabecera. Arriba de la tabla lleva **su propio filtro**, que **no** cambia las columnas:
+
+| Filtro | Qué hace |
+|---|---|
+| Recolectadas | Días de «Despachados» (**Hoy** por omisión, Ayer, Últimos 7 días…, Personalizado con Desde/Hasta) |
+| Buscador («Buscar orden o cliente…») | Número de la orden, nombre o número del cliente o consignatario; se suma al buscador del tablero (entra la orden que cumpla los dos) |
+
+Su **Limpiar** vuelve a hoy y quita su búsqueda (no toca el filtro del tablero).
+
 Tabla paginada por el servidor (25 por página): Orden (con su estatus), Cliente, Zona, Recolectada, Recolecciones, Documento («Sin imprimir» o «DSP-… · impreso n») y Total, con la acción **«Reimprimir el documento de despacho»**. Ordenar por una columna o **Exportar** leen **todo** lo que dice el filtro, no solo la página. En el teléfono la tabla pasa a tarjetas.
 
-![«Despachados» con la reimpresión](frontend/img/l264-web-despachados.png)
+![«Despachados» abierto: su filtro (Recolectadas y buscador) y la reimpresión](frontend/img/l264-web-despachados.png)
 
 ![«Despachados» a 360 px, en tarjetas](frontend/img/l264-web-movil-despachados.png)
 

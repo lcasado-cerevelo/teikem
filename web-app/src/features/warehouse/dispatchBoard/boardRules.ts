@@ -1,6 +1,8 @@
 // Lote 264 — reglas puras del tablero de despacho por orden: el ÚNICO filtro (buscador, nivel —con «Sin zona»—, zona, solo urgentes, Desde/Hasta de
 // «Despachados» y almacén) que se aplica a las tres listas, qué manda «Imprimir todas» (todas, en tandas de 100), cómo se nombra a dónde va una orden y si se puede
 // recolectar.
+// 2026-12-11 (pedido de Luis): Desde/Hasta y un buscador PROPIO (`dq` → `dispatchedSearch`) pasan al panel «Despachados»: solo filtran esa lista; el resto del filtro
+// (buscador, nivel, zona, urgentes, almacén) sigue aplicando a las tres. Cada parte tiene su «Limpiar» (`boardFiltersActive` / `dispatchedFiltersActive`).
 // La clasificación hoy/después, el orden y el rango de «Despachados» los decide SIEMPRE el servidor (SalesDispatchBoardRules / DispatchDayRules).
 import { NO_ZONE, zoneFilterQuery } from '../../sales/dispatchZoneRules'
 import type { BoardItem, BoardQuery, SalesDispatchBoardDto } from './dispatchBoardApi'
@@ -20,27 +22,34 @@ export interface BoardFilters {
   /** Zonas (ids). */
   zones: string[]
   urgentOnly: boolean
-  /** Días locales de «Despachados» ('YYYY-MM-DD'). Vacíos = hoy (lo decide el servidor). */
+  /** Días locales de «Despachados» ('YYYY-MM-DD'). Vacíos = hoy (lo decide el servidor). Filtro del panel «Despachados». */
   from: string
   to: string
+  /** Buscador propio de «Despachados» (número de la orden o cliente); solo filtra esa lista, además del buscador del tablero. */
+  dq: string
   /** publicId del almacén ('' = todos). */
   warehouse: string
 }
 
 export function emptyBoardFilters(today: string): BoardFilters {
-  return { q: '', levels: [], zones: [], urgentOnly: false, from: today, to: today, warehouse: '' }
+  return { q: '', levels: [], zones: [], urgentOnly: false, from: today, to: today, dq: '', warehouse: '' }
 }
 
-/** ¿El filtro cambia algo respecto del de por omisión? (para el botón Limpiar). */
-export function boardFiltersActive(f: BoardFilters, today: string): boolean {
-  return Boolean(f.q.trim() || f.levels.length || f.zones.length || f.urgentOnly || f.warehouse || f.from !== today || f.to !== today)
+/** ¿El filtro del TABLERO cambia algo respecto del de por omisión? (para su botón Limpiar; Desde/Hasta y el buscador de «Despachados» van aparte). */
+export function boardFiltersActive(f: BoardFilters): boolean {
+  return Boolean(f.q.trim() || f.levels.length || f.zones.length || f.urgentOnly || f.warehouse)
+}
+
+/** ¿El filtro propio de «Despachados» (Desde/Hasta, buscador) cambia algo? (para su Limpiar: vuelve a hoy y sin búsqueda). */
+export function dispatchedFiltersActive(f: BoardFilters, today: string): boolean {
+  return Boolean(f.dq.trim() || f.from !== today || f.to !== today)
 }
 
 /**
  * Consulta del tablero: el mismo filtro para «Sale hoy», «Sale después» y «Despachados». «Sin zona» puede venir en Nivel o en Zona (va como `noZone=true`); niveles y
  * zonas son UN solo filtro en el servidor (entra la orden que cumpla cualquiera). `skip/take` solo paginan «Despachados».
  */
-export function boardQuery(f: BoardFilters, page: number, pageSize: number, search = f.q.trim()): BoardQuery {
+export function boardQuery(f: BoardFilters, page: number, pageSize: number, search = f.q.trim(), dispatchedSearch = f.dq.trim()): BoardQuery {
   const levels = f.levels.filter((l) => l !== NO_ZONE)
   const zones = f.levels.includes(NO_ZONE) && !f.zones.includes(NO_ZONE) ? [...f.zones, NO_ZONE] : f.zones
   const where = zoneFilterQuery(levels, zones)
@@ -53,6 +62,7 @@ export function boardQuery(f: BoardFilters, page: number, pageSize: number, sear
     to: f.to || undefined,
     skip: Math.max(0, (page - 1) * pageSize),
     take: pageSize,
+    dispatchedSearch: dispatchedSearch ? dispatchedSearch.slice(0, 100) : undefined,
   }
 }
 

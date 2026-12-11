@@ -29,6 +29,10 @@ export interface PanelProps {
   summary?: ReactNode
   /** Clave para recordar en este navegador si el panel quedó abierto o cerrado (p. ej. `clients.profile`). */
   storageKey?: string
+  /** Modo controlado (Lote 264, plegables del tablero de despacho): si viene, manda sobre el estado interno y `defaultCollapsed`/`storageKey` solo se usan para guardar. */
+  collapsed?: boolean
+  /** Avisa cada vez que la persona abre o cierra el panel (con el nuevo valor: `true` = cerrado). Sirve para cargar el cuerpo solo al abrirlo o para conservar el estado fuera del panel. */
+  onCollapsedChange?: (collapsed: boolean) => void
   children?: ReactNode
 }
 
@@ -49,25 +53,26 @@ function readCollapsed(storageKey: string | undefined, fallback: boolean): boole
  * línea (ícono + título + contador `.r` + acciones), cuerpo `.pb` y pie `.ft`. No es un modal: los modales usan
  * `Modal` (`.scrim > .pal`, radio 15 px con sombra).
  */
-export function Panel({ title, icon, badge, subtitle, actions, footer, flush, className, collapsible, defaultCollapsed = false, summary, storageKey, children }: PanelProps) {
+export function Panel({ title, icon, badge, subtitle, actions, footer, flush, className, collapsible, defaultCollapsed = false, summary, storageKey, collapsed: collapsedProp, onCollapsedChange, children }: PanelProps) {
   const lang = useLang()
   const t = useT()
   const bodyId = useId()
+  const titleId = useId()
   const [collapsedState, setCollapsed] = useState(() => readCollapsed(storageKey, defaultCollapsed))
-  const collapsed = collapsible === true && collapsedState
+  const current = collapsedProp ?? collapsedState
+  const collapsed = collapsible === true && current
   const toggle = useCallback(() => {
-    setCollapsed((c) => {
-      const next = !c
-      if (storageKey) {
-        try {
-          window.localStorage.setItem(STORAGE_PREFIX + storageKey, next ? '1' : '0')
-        } catch {
-          // sin almacenamiento (ventana privada): solo vale para esta visita
-        }
+    const next = !current
+    if (collapsedProp === undefined) setCollapsed(next)
+    if (storageKey) {
+      try {
+        window.localStorage.setItem(STORAGE_PREFIX + storageKey, next ? '1' : '0')
+      } catch {
+        // sin almacenamiento (ventana privada): solo vale para esta visita
       }
-      return next
-    })
-  }, [storageKey])
+    }
+    onCollapsedChange?.(next)
+  }, [current, collapsedProp, storageKey, onCollapsedChange])
   // un clic en la parte «muerta» de la cabecera también abre y cierra; los botones, enlaces y campos hacen lo suyo
   const onHeadClick = (e: MouseEvent<HTMLElement>) => {
     if (!collapsible) return
@@ -86,13 +91,18 @@ export function Panel({ title, icon, badge, subtitle, actions, footer, flush, cl
               aria-expanded={!collapsed}
               aria-controls={bodyId}
               aria-label={collapsed ? t('ui.panel.expand') : t('ui.panel.collapse')}
+              aria-describedby={title != null ? titleId : undefined}
               onClick={toggle}
             >
               <IconChevronDown />
             </button>
           )}
           {icon != null && <span className="kit-ic">{icon}</span>}
-          {title != null && <h2 className="kit-ph2-title">{title}</h2>}
+          {title != null && (
+            <h2 id={collapsible ? titleId : undefined} className="kit-ph2-title">
+              {title}
+            </h2>
+          )}
           {badge != null && <span className="r">{typeof badge === 'number' ? formatQuantity(badge, lang) : badge}</span>}
           {actions != null && <div className="kit-acts">{actions}</div>}
           {subtitle != null && <p className="kit-sub">{subtitle}</p>}

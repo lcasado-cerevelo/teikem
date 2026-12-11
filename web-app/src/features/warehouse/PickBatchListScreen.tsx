@@ -9,6 +9,8 @@
 // warehouse.manage) y 'Correr reabasto' (warehouse.pick); ver taskQueue.tsx.
 // Lote 264: con el modo de despacho «Por orden» (Ajustes → Operación; `salesDispatchMode` = ORDER) la pestaña Recolecciones es el TABLERO DE DESPACHO
 // (`dispatchBoard/DispatchBoard`): arriba la lista por documento / por movimiento a todo el ancho, debajo «Sale hoy» / «Sale después» y «Despachados».
+// 2026-12-11 (pedido de Luis): la lista de arriba y «Despachados» son plegables y salen CERRADOS al entrar; el estado vive aquí (`folds`) para que un panel
+// abierto siga abierto mientras se navega dentro de la pantalla (pestañas, vistas, datos que se refrescan), sin recordarlo entre visitas.
 // En el modo por lotes (el de siempre) la pantalla no cambia.
 import { useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
@@ -24,7 +26,7 @@ import { PickGroupsPanel } from './PickGroupsPanel'
 import { PickDocumentsPanel } from './PickDocumentsPanel'
 import { preloadFromDocument, type CollectPreload } from './pickDocumentView'
 import { ReplenishButton, TaskQueue } from './taskQueue'
-import { DispatchBoard } from './dispatchBoard/DispatchBoard'
+import { DispatchBoard, type DispatchFolds } from './dispatchBoard/DispatchBoard'
 import { dispatchModeOf } from '../system/settings/dispatchMode'
 import './warehouse.css'
 
@@ -121,6 +123,9 @@ export default function PickBatchListScreen() {
   const raw = params.get('tab')
   const tab: TabKey = isTabKey(raw) ? raw : 'batches'
   const setTab = (key: TabKey) => setParams(key === 'batches' ? {} : { tab: key }, { replace: true })   // (la vista ?view= solo vale en Recolecciones)
+  // modo por orden: los dos plegables cerrados al entrar (un enlace a «Por movimiento», ?view=moves, abre la lista de arriba) y la lista por documento
+  // con «Solo con pendiente por sacar» marcado (pedido de Luis, 2026-12-11)
+  const [folds, setFolds] = useState<DispatchFolds>(() => ({ top: params.get('view') === 'moves', dispatched: false, pendingOnly: true }))
 
   return (
     <div className="wrap">
@@ -148,7 +153,7 @@ export default function PickBatchListScreen() {
         />
       </div>
 
-      {tab === 'batches' && (settings.isPending ? <Spinner block /> : orderMode ? <DispatchBoard /> : <BatchesTab />)}
+      {tab === 'batches' && (settings.isPending ? <Spinner block /> : orderMode ? <DispatchBoard folds={folds} onFolds={setFolds} /> : <BatchesTab />)}
       {tab === 'replenish' && <TaskQueue types={REPLENISH_TYPES} title={t('warehouse.pickBatches.replenishTitle')} icon={<IconBasket />} />}
     </div>
   )

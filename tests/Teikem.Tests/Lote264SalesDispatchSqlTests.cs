@@ -109,10 +109,10 @@ public sealed class Lote264SalesDispatchSqlTests(RealOrdersFixture fx)
     }
 
     private static async Task<SalesDispatchBoardDto> BoardAsync(RealWorld w, Guid? warehouse = null, string? search = null, int[]? groups = null, int[]? zones = null,
-        bool noZone = false, bool urgentOnly = false, DateOnly? from = null, DateOnly? to = null, int skip = 0, int take = 0)
+        bool noZone = false, bool urgentOnly = false, DateOnly? from = null, DateOnly? to = null, int skip = 0, int take = 0, string? dispatchedSearch = null)
     {
         await using var s = w.Scope();
-        return await s.Get<SalesDispatchService>().BoardAsync(warehouse, search, groups, zones, noZone, urgentOnly, from, to, skip, take, default);
+        return await s.Get<SalesDispatchService>().BoardAsync(warehouse, search, groups, zones, noZone, urgentOnly, from, to, skip, take, default, dispatchedSearch);
     }
 
     private static async Task<IReadOnlyList<SalesDispatchDocumentDto>> PrintAsync(RealWorld w, params Guid[] orders)
@@ -261,6 +261,14 @@ public sealed class Lote264SalesDispatchSqlTests(RealOrdersFixture fx)
         Assert.Empty((await BoardAsync(w, from: yesterday, to: yesterday)).Dispatched.Items);
         // el filtro también aplica a «Despachados»
         Assert.Equal(new[] { other.PublicId }, Ids((await BoardAsync(w, search: other.Number)).Dispatched.Items));
+        // 2026-12-11: el buscador propio de «Despachados» solo filtra esa lista (las columnas quedan igual) y se suma al del tablero
+        var all = await BoardAsync(w);
+        var own = await BoardAsync(w, dispatchedSearch: other.Number);
+        Assert.Equal(new[] { other.PublicId }, Ids(own.Dispatched.Items));
+        Assert.Equal(1, own.Dispatched.Total);
+        Assert.Equal(Ids(all.Today), Ids(own.Today));
+        Assert.Equal(Ids(all.Later), Ids(own.Later));
+        Assert.Empty((await BoardAsync(w, search: order.Number, dispatchedSearch: other.Number)).Dispatched.Items);
     }
 
     [SqlServerFact]

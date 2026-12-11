@@ -31,8 +31,8 @@ public sealed class SalesDispatchController(SalesDispatchService dispatch) : Con
     [ProducesResponseType(typeof(SalesDispatchBoardDto), StatusCodes.Status200OK), ProducesResponseType(StatusCodes.Status400BadRequest), ProducesResponseType(StatusCodes.Status404NotFound)]
     public Task<SalesDispatchBoardDto> Board([FromQuery] Guid? warehousePublicId, [FromQuery] string? search, [FromQuery(Name = "zoneGroupIds")] int[]? zoneGroupIds,
         [FromQuery(Name = "zoneIds")] int[]? zoneIds, [FromQuery] bool noZone, [FromQuery] bool urgentOnly, [FromQuery] DateOnly? from, [FromQuery] DateOnly? to,
-        [FromQuery] int skip, [FromQuery] int take, CancellationToken ct)
-        => dispatch.BoardAsync(warehousePublicId, search, zoneGroupIds, zoneIds, noZone, urgentOnly, from, to, skip, take, ct);
+        [FromQuery] int skip, [FromQuery] int take, [FromQuery] string? dispatchedSearch, CancellationToken ct)
+        => dispatch.BoardAsync(warehousePublicId, search, zoneGroupIds, zoneIds, noZone, urgentOnly, from, to, skip, take, ct, dispatchedSearch);
 
     /// <summary>
     /// Imprimir documentos de despacho: { orderPublicIds: [1..100] } → el contenido de cada uno, en el orden pedido. El número DSP-##### se asigna en la primera

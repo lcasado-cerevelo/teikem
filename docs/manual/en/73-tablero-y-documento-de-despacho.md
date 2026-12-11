@@ -4,7 +4,7 @@
 
 Batch 264 (2026-12-09). Second part of **dispatch by order** (Batches 263 to 265). This chapter covers the server side:
 
-1. The **dispatch board**: “Ships today”, “Ships later” and “Dispatched”, with a single filter for the three lists.
+1. The **dispatch board**: “Ships today”, “Ships later” and “Dispatched”, with a single filter for the three lists (and, since 2026-12-11, «Dispatched» with its own days and search).
 2. The **dispatch document** of each order (number **DSP-#####**), which the browser prints as a PDF.
 3. The **warehouse notice** when an order is ready to dispatch (bell always; group email turned off).
 4. **“One email for everyone”** in notification rules: one email for the group instead of one per person.
@@ -56,6 +56,7 @@ The board and the notice work in **both dispatch modes** (in batches and by orde
 | `urgentOnly` | Urgent only |
 | `from`, `to` | Local days of “Dispatched” (by default today; with only `from`, from that day to today). 400 if `from` is after `to` or the range is longer than 366 days |
 | `skip`, `take` | Page of “Dispatched” (by default 50, at most 200) |
+| `dispatchedSearch` | (2026-12-11) **Own** search of “Dispatched”: order number, customer name or number, consignee. It only filters “Dispatched” (not the columns) and **adds up** with `search` (an order must match both) |
 
 “Ships today” and “Ships later” bring **all** the open orders that pass the filter (not paged).
 
@@ -175,16 +176,28 @@ Batch 264 (web, 2026-12-09). The board lives in **Warehouse → Picking & packin
 
 ### 12.1 What the screen looks like
 
-From top to bottom:
+On entering, the **dispatch board is open**; the list above and «Dispatched» come **folded** (Luis's request, 2026-12-11). From top to bottom:
 
-1. **The pick list at full width**: the **By document** tab (opens with 10 rows per page) and **By movement**, with their usual filters. In by-order mode there is **no** free picking (the left «Picking» panel), no **Loads** tab (masters), no **«Collect together»** and no **Pack** / **Join the shipment** (packing and the label are done in another program). Dispatching from a document's card does not ask «What's next with what was dispatched?» either.
-2. **«Manual dispatch»**: a button at the top right that opens the manual dispatch (no document) in a window. It only appears with `warehouse.issue` and if the company does **not** require a document to dispatch (**Dispatch requirement = Free**); with any other requirement it is hidden (the server also blocks it, chapter 72).
-3. **The dispatch board** (requires `sales.view` and the sales orders module; without them only the list above is shown): the single filter, **«Print all»** and the **«Ships today»** and **«Ships later»** columns.
-4. **«Dispatched»**: the table of what was already collected on the filter's days.
+1. **«Documents and moves»** (folded): the pick list with the **By document** tab (opens with 10 rows per page) and **By movement**, each with its free search by order number or customer and its usual filters. Folded, it shows a one-line summary: «Picks by document and by move. Open it to see the list.» while it has not been opened (the list is **not requested from the server** until it is opened), and «Documents: n» / «Moves: n» once loaded. In **By document**, **«Only with pending to collect» comes checked** (only in by-order mode); it can be unchecked and stays unchecked while the person stays on the screen, even if the panel is folded and opened again. In by-order mode there is **no** free picking (the left «Picking» panel), no **Loads** tab (masters), no **«Collect together»** and no **Pack** / **Join the shipment** (packing and the label are done in another program). Dispatching from a document's card does not ask «What's next with what was dispatched?» either.
+2. **«Manual dispatch»**: a button inside «Documents and moves», to the right of the tabs (the panel must be opened), that opens the manual dispatch (no document) in a window. It only appears with `warehouse.issue` and if the company does **not** require a document to dispatch (**Dispatch requirement = Free**); with any other requirement it is hidden (the server also blocks it, chapter 72). When done, the panel opens on **By movement** with the new dispatch highlighted.
+3. **The dispatch board** (open, it does not fold; requires `sales.view` and the sales orders module; without them only the list above is shown): the filter, **«Print all»** and the **«Ships today»** and **«Ships later»** columns.
+4. **«Dispatched»** (folded): the table of what was already collected, with its own days filter and search. Folded it says «Orders dispatched today: n» (or «… on {date}: n», «… from {from} to {to}: n»), with what the board already brought: opening it requests nothing more.
 
-![Picking & packing in by-order mode: the by-document list on top, the board and «Dispatched» below](frontend/img/l264-web-pantalla.png)
+**Opening and folding**: with the arrow (›) to the left of the title or with a click on the panel header; with the keyboard, Tab to the arrow and Enter or Space. The screen does **not remember** what was open between visits (on coming back, both come folded), but an open panel **stays open** while the person works on the screen: when collecting, changing the filter, going to «Replenishment» and back. The board filter applies to «Dispatched» even when it is folded: when opened it is already filtered.
 
-### 12.2 The filter (one for the three lists)
+![Picking & packing in by-order mode, as seen on entering: the board open; «Documents and moves» and «Dispatched» folded with their summary](frontend/img/l264-web-pantalla.png)
+
+![«Documents and moves» open: By document with «Only with pending to collect» checked and «Manual dispatch»](frontend/img/l264-web-arriba.png)
+
+![The screen on entering, in dark theme](frontend/img/l264-web-pantalla-oscuro.png)
+
+![At 360 px, on entering: the folded panels and the board](frontend/img/l264-web-movil-pantalla.png)
+
+![At 360 px, «Documents and moves» open: the list turns into cards](frontend/img/l264-web-movil-arriba.png)
+
+### 12.2 The board filter
+
+It applies to **«Ships today»**, **«Ships later»** and **«Dispatched»** (2026-12-11: From/To moved to the «Dispatched» panel).
 
 | Filter | What it does |
 |---|---|
@@ -192,10 +205,9 @@ From top to bottom:
 | Level | Zone levels and the **«No zone»** option |
 | Zone | Dispatch zones (with `fleet.view`) |
 | Urgent only | Only urgent orders |
-| Dispatched | Days of «Dispatched» (Today by default, Yesterday, Last 7 days…, Custom with From/To); it does not change the columns |
 | Warehouse | Only if the company has more than one warehouse |
 
-**Clear** goes back to the defaults (today's Dispatched). Changing the filter takes «Dispatched» back to page 1.
+**Clear** removes these filters (it does not touch the days or the search of «Dispatched»). Changing the filter takes «Dispatched» back to page 1.
 
 ![The «Urgent only» filter: only the urgent order remains in the columns](frontend/img/l264-web-filtro.png)
 
@@ -222,9 +234,18 @@ Each column scrolls inside itself when it is long; below 900 px the columns go o
 
 ### 12.4 «Dispatched»
 
+It comes **folded**; it opens with the arrow or a click on its header. Above the table it has **its own filter**, which does **not** change the columns:
+
+| Filter | What it does |
+|---|---|
+| Collected | Days of «Dispatched» (**Today** by default, Yesterday, Last 7 days…, Custom with From/To) |
+| Search («Search order or client…») | Order number, customer or consignee name or number; it adds up with the board search (an order must match both) |
+
+Its **Clear** goes back to today and removes its search (it does not touch the board filter).
+
 Server-paginated table (25 per page): Order (with its status), Customer, Zone, Collected, Picks, Document («Not printed» or «DSP-… · printed n») and Total, with the **«Reprint the dispatch document»** action. Sorting by a column or **Export** read **everything** the filter says, not just the page. On a phone the table turns into cards.
 
-![«Dispatched» with the reprint](frontend/img/l264-web-despachados.png)
+![«Dispatched» open: its filter (Collected and search) and the reprint](frontend/img/l264-web-despachados.png)
 
 ![«Dispatched» at 360 px, as cards](frontend/img/l264-web-movil-despachados.png)
 

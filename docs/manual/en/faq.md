@@ -15391,6 +15391,18 @@ The company's active people with the `warehouse.pick` permission (“Warehouse s
 <!-- kemi:staff -->
 The board only appears with **Dispatch mode = By order** (System → Company settings → Operations) and requires `sales.view` besides the screen's permission, with the sales orders module. In by-batch mode the screen stays as always (free picking on the left and the list on the right).
 
+**In by-order mode I do not see the by-document list, «By movement» or «Manual dispatch». Where are they?**
+<!-- kemi:staff -->
+They are in the **«Documents and moves»** panel, above the board, which comes **folded** on entering (2026-12-11) so the board is in view. Open it with the arrow (›) or a click on its header. «Dispatched» also comes folded. The screen does not remember what was open between visits, but while you stay on it the panel stays open.
+
+**Where did the From/To of «Dispatched» go?**
+<!-- kemi:staff -->
+Inside the **«Dispatched»** panel (2026-12-11): open it and above the table there are **Collected** (Today by default) and its own search «Search order or client…». That filter only changes «Dispatched»; the board filter (search, Level, Zone, Urgent only) applies to the three lists and adds up.
+
+**Why does «By document» come with «Only with pending to collect» checked?**
+<!-- kemi:staff -->
+In by-order mode it is what Luis asked for (2026-12-11): when the list opens, only the documents with something to pick are shown. Uncheck it to see them all; it stays unchecked while you stay on the screen, even if you fold and open the panel. In by-batch mode it comes unchecked, as always.
+
 **«Print all» asks me «Print all {n} orders?» and says they print in batches. What happens?**
 <!-- kemi:staff -->
 There are more than 100 orders in the two columns with the current filter and the server returns up to 100 documents per call. When you press «Print all {n}» the web asks for them in batches of 100, in the same order as the board, and builds a single PDF with all of them; «Cancel» prints nothing. It may take a moment. If a batch fails no PDF comes out, but the orders of the earlier batches already have their number: print again and they keep the same one.

@@ -49,7 +49,7 @@ public sealed class SalesDispatchService(TeikemDbContext db, ITenantContext tena
     // ================================================================ tablero
 
     public async Task<SalesDispatchBoardDto> BoardAsync(Guid? warehousePublicId, string? search, IReadOnlyCollection<int>? zoneGroupIds, IReadOnlyCollection<int>? zoneIds,
-        bool noZone, bool urgentOnly, DateOnly? from, DateOnly? to, int skip, int take, CancellationToken ct)
+        bool noZone, bool urgentOnly, DateOnly? from, DateOnly? to, int skip, int take, CancellationToken ct, string? dispatchedSearch = null)
     {
         var today = clock.Today;
         var (rangeFrom, rangeTo, rangeError, rangeField) = SalesDispatchBoardQueryRules.Range(from, to, today);
@@ -65,16 +65,21 @@ public sealed class SalesDispatchService(TeikemDbContext db, ITenantContext tena
         var statuses = await StatusMapAsync(ct);
         var openIds = statuses.Where(kv => IsOpen(kv.Value.Code)).Select(kv => kv.Key).ToList();
 
+        // 2026-12-11 (pedido de Luis): «Despachados» lleva además SU buscador (`dispatchedSearch`), que solo filtra esa lista (no las columnas)
+        var dispatchedTerm = SalesDispatchBoardQueryRules.Search(dispatchedSearch);
+
+        IQueryable<SalesOrder> Matching(IQueryable<SalesOrder> q, string t)
+            => q.Where(o => o.Number.Contains(t)
+                || db.Set<Client>().Any(c => c.ClientId == o.ClientId && (c.Name.Contains(t) || (c.Code != null && c.Code.Contains(t))))
+                || (o.ConsigneeId != null && db.Locations.Any(l => l.LocationId == o.ConsigneeId && l.Name.Contains(t))));
+
         // el MISMO filtro para las tres listas
         IQueryable<SalesOrder> Filtered()
         {
             var q = db.Set<SalesOrder>().AsNoTracking();
             if (warehouseId is int w) q = q.Where(o => o.WarehouseId == w);
             if (urgentOnly) q = q.Where(o => o.IsUrgent);
-            if (term is not null)
-                q = q.Where(o => o.Number.Contains(term)
-                    || db.Set<Client>().Any(c => c.ClientId == o.ClientId && (c.Name.Contains(term) || (c.Code != null && c.Code.Contains(term))))
-                    || (o.ConsigneeId != null && db.Locations.Any(l => l.LocationId == o.ConsigneeId && l.Name.Contains(term))));
+            if (term is not null) q = Matching(q, term);
             // a dónde va (como la lista de órdenes del Lote 263): nivel, zona o «sin zona» son UN filtro; entra la orden que cumpla cualquiera
             if (groupFilter.Count > 0 || zoneFilter.Count > 0 || noZone)
                 q = q.Where(o => (noZone && o.DispatchZoneId == null)
@@ -96,6 +101,7 @@ public sealed class SalesDispatchService(TeikemDbContext db, ITenantContext tena
         var toUtc = clock.StartOfDayUtc(rangeTo.AddDays(1));
         var batches = db.Set<PickBatch>().AsNoTracking().Where(b => b.IsActive && b.SalesOrderId != null && b.CollectedAtUtc >= fromUtc && b.CollectedAtUtc < toUtc);
         var dispatchedQuery = Filtered().Where(o => batches.Any(b => b.SalesOrderId == o.SalesOrderId));
+        if (dispatchedTerm is not null) dispatchedQuery = Matching(dispatchedQuery, dispatchedTerm);
         var total = await dispatchedQuery.CountAsync(ct);
         var page = await dispatchedQuery
             .Select(o => new { Order = o, Last = batches.Where(b => b.SalesOrderId == o.SalesOrderId).Max(b => b.CollectedAtUtc) })
