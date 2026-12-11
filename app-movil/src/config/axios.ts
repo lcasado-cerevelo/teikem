@@ -85,7 +85,9 @@ api.interceptors.response.use(
       return Promise.reject(error);
     }
     if (error.response?.status === 401 && !onRefresh && onUnauthorized) onUnauthorized();
-    if (error.response?.status === 403 && onForbidden && !config?.silentForbidden) onForbidden((error.response.data ?? {}) as ForbiddenInfo);
+    // El aviso general («No puedes usar el sistema») solo sale cuando la persona HIZO algo (guardar, enviar…): un 403 de una consulta (GET) de fondo, como las de Inicio al refrescar, lo
+    // maneja cada pantalla (oculta lo que no puede ver) y NO debe interrumpir con un aviso.
+    if (error.response?.status === 403 && onForbidden && !config?.silentForbidden && String(config?.method ?? 'get').toLowerCase() !== 'get') onForbidden((error.response.data ?? {}) as ForbiddenInfo);
     return Promise.reject(error);
   },
 );
