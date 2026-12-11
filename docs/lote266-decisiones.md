@@ -61,3 +61,6 @@ Todo con resultados reales en este contenedor (SQL Server 2022 local, .NET 8.0.4
 ## Resultado de la suite completa
 
 `dotnet test Teikem.sln -m:1` con `TEIKEM_TEST_SQLSERVER` (SQL Server 2022 local): **8046 de 8046 pasan, 0 omitidas** (6 min 16 s). La primera corrida encontró 4 conteos del catálogo de permisos (171 → 172) y la lista de orden de pantalla (`PermissionDisplayOrder`) sin `sales.offline`; se corrigieron y la segunda corrida quedó limpia. `dotnet build Teikem.sln`: 0 advertencias, 0 errores.
+
+## Cambio 2026-12-11 (pedido de Luis): la descarga trae TODOS los clientes, sin tope
+La decisión D9 (cartera = ruta del vendedor + preferidos; sin ruta, todos hasta 3 000) queda **reemplazada**: la descarga para trabajar sin conexión trae **todos los clientes activos de la compañía**, sin importar la ruta y **sin tope** (un vendedor puede venderle a cualquier cliente; `clientsCapped` sale siempre `false`, `portfolioMode` siempre `ALL`). Cambio en `SalesSellerQueries.PortfolioAsync`; prueba `The_download_brings_meta_portfolio_credit_payment_options_and_stock` ajustada. Los precios se descargan para esos clientes.

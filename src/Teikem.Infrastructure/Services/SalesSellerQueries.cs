@@ -155,29 +155,17 @@ public static class SalesSellerQueries
     }
 
     /// <summary>
-    /// Lote 266 (DECISIÓN D9) — la CARTERA de una persona para el pedido sin conexión: los clientes activos de las rutas donde es titular o apoyo VIGENTE (asignación
-    /// activa y sin fecha de cierre; la ruta efectiva del cliente: la directa o, si no tiene, la de su representante) más los que la tienen de vendedor preferido.
-    /// Si no tiene ninguno (ni ruta ni preferidos), todos los clientes activos de la compañía hasta <paramref name="cap"/> (los de id más bajo; Capped = hubo más).
-    /// Mode = ROUTE | ALL. La consulta es diferida (quien llama pagina por ClientId).
+    /// Lote 266 (DECISIÓN D9, CAMBIADA el 2026-12-11 por Luis) — la CARTERA para el pedido sin conexión son TODOS los clientes activos de la compañía: un vendedor, aunque tenga
+    /// ruta, puede venderle a cualquier cliente. SIN tope (Capped siempre false). Mode = ALL siempre. La consulta es diferida
+    /// (quien llama pagina por ClientId). Los parámetros de persona quedan para no cambiar a quienes llaman.
     /// </summary>
     public static async Task<(string Mode, IQueryable<Teikem.Domain.Clients.Client> Clients, bool Capped)> PortfolioAsync(TeikemDbContext db, int tenantId, int userId, int cap,
         CancellationToken ct)
     {
-        var routeIds = await db.Set<SalesRouteAssignment>().AsNoTracking()
-            .Where(a => a.TenantId == tenantId && a.UserId == userId && a.IsActive && a.ValidTo == null)
-            .Select(a => a.SalesRouteId).Distinct().ToListAsync(ct);
-        var repIds = routeIds.Count == 0 ? new List<int>()
-            : await db.Set<SalesRep>().AsNoTracking().Where(r => r.TenantId == tenantId && r.SalesRouteId != null && routeIds.Contains(r.SalesRouteId.Value))
-                .Select(r => r.SalesRepId).ToListAsync(ct);
+        // SIN TOPE (Luis, 2026-12-11): todos los clientes activos de la compañía. `cap` y `ct` quedan para no cambiar a quienes llaman.
+        await Task.CompletedTask;
         var active = db.Clients.AsNoTracking().Where(c => c.TenantId == tenantId && c.IsActive);
-        var mine = active.Where(c => c.PreferredSalesUserId == userId
-            || (c.SalesRouteId != null && routeIds.Contains(c.SalesRouteId.Value))
-            || (c.SalesRouteId == null && c.SalesRepId != null && repIds.Contains(c.SalesRepId.Value)));
-        if (await mine.AnyAsync(ct)) return (Teikem.Domain.Sales.SalesOfflineRules.PortfolioRoute, mine, false);
-        // sin cartera: todos los activos, con tope (el corte es el id del cliente número «cap»)
-        var cutoff = await active.OrderBy(c => c.ClientId).Skip(cap - 1).Select(c => (int?)c.ClientId).FirstOrDefaultAsync(ct);
-        var capped = cutoff is int last && await active.AnyAsync(c => c.ClientId > last, ct);
-        return (Teikem.Domain.Sales.SalesOfflineRules.PortfolioAll, cutoff is int limit ? active.Where(c => c.ClientId <= limit) : active, capped);
+        return (Teikem.Domain.Sales.SalesOfflineRules.PortfolioAll, active, false);
     }
 
     // ---------------------------------------------------------------- apoyo

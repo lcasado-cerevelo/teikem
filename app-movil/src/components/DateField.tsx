@@ -1,5 +1,5 @@
 import { createElement, useState } from 'react';
-import { Platform, Pressable, StyleSheet, TextInput, View } from 'react-native';
+import { Keyboard, Platform, Pressable, StyleSheet, TextInput, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import DateTimePicker, { DateTimePickerAndroid, type DateTimePickerEvent } from '@react-native-community/datetimepicker';
 import { useTranslation } from 'react-i18next';
@@ -9,7 +9,7 @@ import { Text } from '@components/Text';
 import { clearedDate, formatTypedDate, isBeforeMin, pickedValue, pickerStart } from '@utils/dateField';
 
 // Campo de FECHA con calendario (regla del dueño: toda fecha se escribe O se escoge en el calendario). El valor es texto «AAAA-MM-DD» (vacío = sin fecha).
-// En el teléfono: la caja se puede escribir (los guiones se ponen solos) y el botón «Calendario» abre el selector nativo (diálogo en Android, calendario
+// En el teléfono: la caja se puede escribir (los guiones se ponen solos) y el ícono de calendario (y tocar el campo cuando está vacío) abre el selector nativo (diálogo en Android, calendario
 // en línea en iOS) con la fecha mínima. En la web (recorrido visual) es un <input type="date">. «Quitar fecha» lo deja vacío.
 // La validación de formato la pone quien lo usa (`error`); si la fecha escrita es anterior al mínimo, el campo lo avisa (sin bloquear).
 // Requiere el módulo nativo @react-native-community/datetimepicker: un APK/IPA compilado antes de agregarlo no lo trae.
@@ -77,6 +77,8 @@ export default function DateField({ label, value, onChange, minimumDate, help, e
         placeholderTextColor={colors.muted}
         keyboardType="number-pad"
         maxLength={10}
+        // campo vacío: al tocarlo sale el calendario (sin teclado); con una fecha escrita se puede editar a mano
+        onFocus={() => { if (value === '') { Keyboard.dismiss(); open(); } }}
         accessibilityLabel={label}
         accessibilityHint={t('DATE_FIELD.TYPE_HINT')}
         style={[styles.input, styles.flex, error ? styles.inputError : null]}
@@ -98,7 +100,6 @@ export default function DateField({ label, value, onChange, minimumDate, help, e
             accessibilityState={{ expanded: Platform.OS === 'ios' ? iosOpen : undefined }}
           >
             <Ionicons name="calendar-outline" size={20} color={colors.primary} />
-            <Text style={styles.buttonText}>{t('DATE_FIELD.CALENDAR')}</Text>
           </Pressable>
         ) : null}
       </View>
@@ -143,7 +144,7 @@ const createStyles = (colors: Colors) => StyleSheet.create({
   flex: { flex: 1 },
   input: { borderWidth: 1, borderColor: colors.gray, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 10, fontSize: 16, color: colors.text, backgroundColor: colors.background },
   inputError: { borderColor: colors.danger },
-  button: { flexDirection: 'row', alignItems: 'center', gap: 6, borderWidth: 1, borderColor: colors.primary, borderRadius: 10, paddingHorizontal: 12, minHeight: 44 },
+  button: { alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: colors.primary, borderRadius: 10, width: 44, minHeight: 44 },
   pressed: { opacity: 0.7 },
   buttonText: { fontSize: 15, fontWeight: '600', color: colors.primary },
   iosPanel: { borderWidth: 1, borderColor: colors.gray, borderRadius: 12, padding: 8, backgroundColor: colors.backgroundSecondary },

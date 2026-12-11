@@ -600,7 +600,7 @@ public sealed class Lote266SalesOfflineSqlTests(RealOrdersFixture fx)
         Assert.Equal(2, stock.Products.Count);
         Assert.Equal(48m, stock.Products.Single(p => p.ProductPublicId == c.W.Products[0].PublicId).Stock.Single().Available);
 
-        // con ruta: solo su cartera (la del titular)
+        // con ruta: TAMBIÉN todos los clientes activos (Luis, 2026-12-11: un vendedor puede venderle a cualquiera; sin tope)
         await c.W.ExecAsync($"""
             INSERT dbo.SalesRoute (TenantId, Name, IsActive) VALUES ({c.W.TenantId}, N'Ruta 1', 1);
             DECLARE @route INT = SCOPE_IDENTITY();
@@ -610,8 +610,11 @@ public sealed class Lote266SalesOfflineSqlTests(RealOrdersFixture fx)
             """);
         await using var s2 = As(c);
         var routed = await s2.Get<SalesOfflineSyncService>().ClientsAsync(null, null, default);
-        Assert.Equal(new[] { "C9" }, routed.Items.Select(x => x.Code));
-        Assert.Equal(R.PortfolioRoute, (await s2.Get<SalesOfflineSyncService>().MetaAsync(default)).PortfolioMode);
+        Assert.Equal(2, routed.Items.Count);
+        Assert.Contains("C9", routed.Items.Select(x => x.Code));
+        var meta2 = await s2.Get<SalesOfflineSyncService>().MetaAsync(default);
+        Assert.Equal(R.PortfolioAll, meta2.PortfolioMode);
+        Assert.False(meta2.Counts.ClientsCapped);
         await Assert.ThrowsAsync<ValidationException>(() => s2.Get<SalesOfflineSyncService>().ClientsAsync("no-es-un-cursor", null, default));
         await Assert.ThrowsAsync<ValidationException>(() => s2.Get<SalesOfflineSyncService>().ProductsAsync(null, 501, default));
     }

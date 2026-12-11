@@ -42,7 +42,7 @@ La app baja todo cada vez (no «solo lo que cambió»): la cartera, los precios 
 | `GET /api/v1/sync/sales/stock` | Lo disponible para vender por producto y almacén: lo mismo que `GET /api/v1/sales-orders/stock` |
 
 - **Páginas**: `clients`, `products` y `prices` vienen en páginas de hasta **500** (`take`); la respuesta trae `nextCursor` y se pide la siguiente página con `cursor` igual a ese valor (sin interpretarlo) hasta que venga vacío.
-- **La cartera** (decisión D9): los clientes activos de las rutas donde el vendedor es **titular o apoyo vigente** (la ruta del cliente o, si no tiene, la de su representante) más los que lo tienen de **vendedor preferido** (`portfolioMode = ROUTE`). Si no tiene ninguno, todos los clientes activos hasta **3 000** (`portfolioMode = ALL`; `counts.clientsCapped` dice si hubo más).
+- **La cartera** (cambio del 2026-12-11): **todos los clientes activos de la compañía**, sin importar la ruta del vendedor y **sin tope** (un vendedor puede venderle a cualquier cliente), con sus precios, consignatarios, crédito y vencido.
 - **El precio de un cliente** = su renglón en `prices` o, si no tiene, el precio general de `products`. Un producto con `soldToAll = false` solo se le vende a quien tiene su renglón con `available = true`; un renglón con `available = false` dice que ese producto no se le vende a ese cliente. Es exactamente lo que daría el catálogo del pedido en línea (una prueba lo compara cliente por cliente).
 - Los campos sin valor (por ejemplo, el límite de crédito de un cliente sin límite) **no vienen** en la respuesta.
 
@@ -158,7 +158,7 @@ Los motivos por pedido (sección 6) no son errores HTTP: vienen dentro de la res
 - **El pedido quedó «Requiere atención» por precio**: el precio subió desde la descarga. El vendedor revisa con el cliente y acepta los precios nuevos o edita el pedido.
 - **El cliente está bloqueado por vencido**: si el pedido traía «Pedir autorización al sincronizar», queda esperando autorización y se solicita solo al autorizarlo (con su correo). Si no, el vendedor la pide o, con `orders.overdue_override`, autoriza y solicita.
 - **La descarga tiene más de 72 horas**: la app no toma pedidos nuevos hasta sincronizar. La compañía puede cambiar las horas en Ajustes → Operación → Ventas.
-- **Un vendedor sin ruta ve muchos clientes**: sin ruta ni clientes preferidos, la cartera son todos los clientes activos (hasta 3 000). Asignarle su ruta en Análisis de ventas la reduce.
+- **¿Por qué baja tantos clientes?** La descarga trae todos los clientes activos de la compañía (sin tope): el vendedor puede venderle a cualquiera, aunque pertenezca a otra ruta.
 - **El modo CHECK nunca manda correo** ni reserva: la orden queda en borrador, visible para la oficina, hasta que el vendedor confirme (SUBMIT).
 
 ## 10. La app del vendedor: descarga y pedido sin conexión (Lote 267)

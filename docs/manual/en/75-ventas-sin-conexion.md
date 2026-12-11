@@ -42,7 +42,7 @@ The app downloads everything every time (not “only what changed”): the portf
 | `GET /api/v1/sync/sales/stock` | What is available to sell per product and warehouse: the same as `GET /api/v1/sales-orders/stock` |
 
 - **Pages**: `clients`, `products` and `prices` come in pages of up to **500** (`take`); the response brings `nextCursor` and the next page is requested with `cursor` equal to that value (without interpreting it) until it comes empty.
-- **The portfolio** (decision D9): the active clients of the routes where the seller is the **current primary or support** (the client's route or, if it has none, its sales rep's route) plus those that have the seller as **preferred seller** (`portfolioMode = ROUTE`). If there are none, all active clients up to **3,000** (`portfolioMode = ALL`; `counts.clientsCapped` says whether there were more).
+- **The portfolio** (changed on 2026-12-11): **every active client of the company**, regardless of the seller's route and **with no cap** (a seller can sell to any client), with their prices, consignees, credit and overdue.
 - **A client's price** = its row in `prices` or, if it has none, the general price from `products`. A product with `soldToAll = false` is only sold to whoever has its row with `available = true`; a row with `available = false` says that product is not sold to that client. It is exactly what the online order catalog would give (a test compares it client by client).
 - Fields without a value (for example, the credit limit of a client without a limit) **do not come** in the response.
 
@@ -158,7 +158,7 @@ The per-order reasons (section 6) are not HTTP errors: they come inside the **20
 - **The order ended “Needs attention” because of price**: the price went up since the download. The seller checks with the client and accepts the new prices or edits the order.
 - **The client is blocked for overdue invoices**: if the order came with “Request authorization when syncing”, it waits for authorization and is requested by itself when authorized (with its email). If not, the seller requests it or, with `orders.overdue_override`, authorizes and requests.
 - **The download is older than 72 hours**: the app does not take new orders until it syncs. The company can change the hours in Settings → Operation → Sales.
-- **A seller without a route sees many clients**: without a route or preferred clients, the portfolio is all active clients (up to 3,000). Assigning the seller's route in Sales analysis reduces it.
+- **Why does it download so many clients?** The download brings every active client of the company (no cap): the seller can sell to anyone, even clients of another route.
 - **CHECK mode never sends email** nor reserves: the order stays in draft, visible to the office, until the seller confirms (SUBMIT).
 
 ## 10. The seller's app: download and offline order (Batch 267)

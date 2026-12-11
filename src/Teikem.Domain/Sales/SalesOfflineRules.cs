@@ -81,7 +81,7 @@ public static class SalesOfflineRules
 {
     public const int MaxOrdersPerPush = 20;
     /// <summary>Tope de clientes de la cartera cuando la persona no tiene ruta ni clientes preferidos (DECISIÓN D9: todos los activos, hasta 3 000).</summary>
-    public const int MaxPortfolioClients = 3000;
+    public const int MaxPortfolioClients = 10000;
     public const int DefaultMaxAgeHours = 72;
     public const int MinMaxAgeHours = 1;
     public const int MaxMaxAgeHours = 720;
