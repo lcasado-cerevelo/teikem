@@ -98,7 +98,7 @@ distinta del momento en que se captura. Rama: `master`. Este documento solo dise
 - Capítulo `docs/manual/76-fecha-del-documento-recibo-y-orden-de-compra.md` y su versión en `docs/manual/en/76-…` (qué hace, permisos y módulo, reglas, mensajes con su HTTP, efectos en ledger, FIFO, costo y contabilización, sin conexión, casos frecuentes). Se marca `<!-- kemi:staff -->` porque el cliente no ve recibos.
 - Ajustes en el 06 (Recibo y Compras), el 09 (app de almacén) y el 71.
 - FAQ «Lote 269» en es/en, con cada mensaje y qué hacer. README es/en. `npm run help:index`.
-- **Libreto 26** en `docs/pruebas/libreto-solutions-proceso-y-nuevo.md`, más el paso de la pistola en `libreto-almacen.md`.
+- **Libreto 26** en `docs/pruebas/libreto-solutions-proceso-y-nuevo.md`, más el paso de la pistola en `libreto-almacen-depot.md`.
 - Cierre: `docs/lote269-decisiones.md` y el capítulo de pantallas en `docs/manual/frontend/`.
 
 ## 8. Riesgos y decisiones para Luis

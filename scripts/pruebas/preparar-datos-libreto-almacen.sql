@@ -1,6 +1,6 @@
 -- =====================================================================================================================
 -- preparar-datos-libreto-almacen.sql
--- Usuarios de prueba del libreto docs/pruebas/libreto-almacen.md, en la compañía «Advance Depot».
+-- Usuarios de prueba del libreto docs/pruebas/libreto-almacen-depot.md, en la compañía «Advance Depot».
 --
 -- ¡SOLO EN DESARROLLO O EN TEST! NUNCA EN PRODUCCIÓN.
 --   Crea cuatro usuarios teikem+prueba-depot-<papel>@cerevelo.com con la contraseña genérica y el PIN genérico que
@@ -234,7 +234,7 @@ DECLARE @NUsuariosLegal INT = (SELECT COUNT(*) FROM #Usuarios);
 PRINT N'Términos de uso: aceptados (versión ' + @VerLegal + N') para ' + CAST(@NUsuariosLegal AS NVARCHAR(12)) + N' usuarios de prueba.';
 
 -- ---------------------------------------------------------------------------------------------------------------------
--- P. Posiciones de prueba para los libretos 13 a 19 (transferir, ajustar, daños y conteo; docs/pruebas/libreto-almacen.md).
+-- P. Posiciones de prueba para los libretos 13 a 19 (transferir, ajustar, daños y conteo; docs/pruebas/libreto-almacen-depot.md).
 --    En el almacén ALM-DEPOT: zona «PRUEBA» (tipo Reserva) con las posiciones PRUEBA-B2 y PRUEBA-B3 (vacías, para mover y recuperar mercancía), y,
 --    SOLO si el almacén no tiene ninguna posición de cuarentena activa, la zona «PRUEBA-Q» (tipo Cuarentena) con PRUEBA-Q1 (la que usa el libreto de daños).
 --    No se tocan zonas ni posiciones que ya existan (si PRUEBA-Bn ya está, se deja; si estaba inactiva, se reactiva). No crea existencias.

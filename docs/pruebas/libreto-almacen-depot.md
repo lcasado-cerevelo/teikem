@@ -1,4 +1,4 @@
-# Libreto de pruebas manuales — Almacén
+# Libreto de pruebas manuales — Almacén de Advance Depot
 
 **Para quién es:** cualquier persona que vaya a probar el almacén de Teikem, aunque no haya visto el sistema antes.
 **Qué cubre:** avisos de llegada y de salida, recibir (web y aparato móvil), recibir por partes y acomodar, recibir varios avisos juntos, **asignar y reasignar tareas entre varios operadores**, despachar (web y aparato), recolección y empaque, y —libretos 13 a 19— **consultar existencias, transferir, ajustar, daños, despacho manual, recolectar y empacar en el aparato y conteo cíclico**, cada uno probado **en la web y en el aparato**. La **«Matriz de cobertura web ↔ aparato»** (antes del anexo A) dice, función por función, dónde se prueba y qué existe en una sola plataforma y por qué.
