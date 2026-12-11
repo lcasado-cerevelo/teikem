@@ -9,7 +9,7 @@ import type { AuthUser } from './tokenStorage';
 // Pasos del login: correo y contraseña → (si la compañía o el usuario lo exigen) código MFA → sesión.
 // La huella NO reemplaza ninguno de estos pasos: solo abre la sesión ya guardada en el teléfono (ver biometricAuth.ts y AuthContext).
 
-const http = axios.create({ baseURL: env.baseUrl.replace(/\/api\/?$/, ''), timeout: 20000, headers: { 'Content-Type': 'application/json' } });
+const http = axios.create({ baseURL: env.hostUrl, timeout: 20000, headers: { 'Content-Type': 'application/json' } });
 
 /** Una compañía del chofer con su token de acceso (null si la compañía exige MFA y esta sesión no lo cumplió: «blocked»). */
 export interface CompanyTokenDto {
