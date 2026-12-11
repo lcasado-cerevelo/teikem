@@ -10241,3 +10241,24 @@ BEGIN
     INSERT INTO dbo.AppliedMigration (Code) VALUES ('L272_REPORT_EFFECTIVE_DATE');
 END
 GO
+
+/* ----------------------------------------------------------------------------
+   2026-12-11 (Lote 273) — Los vendedores ven los consignatarios del cliente: permiso locations.read («Ver consignatarios») (pedido de Luis).
+   - Sin él, en «Nuevo pedido» → «Entrega» → «¿A dónde?» el vendedor solo veía la dirección física del cliente (casi ningún cliente la trae) y no podía escoger una
+     dirección de entrega: «El cliente no tiene dirección física: escoge otra o márcalo como recogido.».
+   - Agrega locations.read a las plantillas de rol de ventas (TenantId NULL: Sales, SalesOffice, SalesSupervisor) y a los roles YA clonados de cada compañía con
+     esos nombres o que ya tengan sales.create (activos). UNA sola vez (marca L273_SALES_LOCATIONS_READ). Solo agrega, nunca quita. Sin estructura nueva. Idempotente.
+   ---------------------------------------------------------------------------- */
+IF NOT EXISTS (SELECT 1 FROM dbo.AppliedMigration WHERE Code = 'L273_SALES_LOCATIONS_READ')
+BEGIN
+    INSERT INTO dbo.RolePermission (RoleId, PermissionId)
+    SELECT DISTINCT r.RoleId, pm.PermissionId
+    FROM dbo.Role r
+    JOIN dbo.Permission pm ON pm.Code = 'locations.read'
+    WHERE r.IsActive = 1
+      AND (r.Name IN ('Sales', 'SalesOffice', 'SalesSupervisor')
+           OR EXISTS (SELECT 1 FROM dbo.RolePermission sc JOIN dbo.Permission pc ON pc.PermissionId = sc.PermissionId WHERE sc.RoleId = r.RoleId AND pc.Code = 'sales.create'))
+      AND NOT EXISTS (SELECT 1 FROM dbo.RolePermission x WHERE x.RoleId = r.RoleId AND x.PermissionId = pm.PermissionId);
+    INSERT INTO dbo.AppliedMigration (Code) VALUES ('L273_SALES_LOCATIONS_READ');
+END
+GO

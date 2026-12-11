@@ -1335,12 +1335,14 @@ public static class PermissionCatalog
         ["Sales"] = new[] { MobileUse, SalesView, SalesCreate, SalesCancel, SalesReturn, InventoryView, ClientsRead,
             ClientsCreateBasic, PulseSales,   // Lote 222: el vendedor da de alta al cliente nuevo desde el pedido (nace prospecto) y ve el panel Ventas
             SalesFieldTrack,   // Lote 256: registra su ruta de visitas desde la app
-            SalesOffline },   // Lote 266: toma pedidos sin conexión en la app
+            SalesOffline,   // Lote 266: toma pedidos sin conexión en la app
+            LocationsRead },   // Lote 273: ve los consignatarios del cliente para escoger a dónde se entrega el pedido (sin esto solo podía marcarlo «recogido»)
 
         // Lote 222 (pedido de vendedores): el supervisor de ventas fija las listas de precios y aprueba o rechaza los clientes nuevos;
         // la oficina de ventas captura pedidos (los permisos de QuickBooks y de consignación los suma su propio lote).
         ["SalesSupervisor"] = new[] { MobileUse, SalesPricelist, SalesApproveClient, SalesView, ClientsRead, ClientsUpdate, PulseSales,
             SalesCreate,   // Lote 271 (pedido de Luis): todos los vendedores crean pedidos y los toman sin conexión (sales.create + sales.offline)
+            LocationsRead,   // Lote 273: consignatarios del cliente (a dónde se entrega el pedido)
             SalesAnalysisView, SalesAnalysisManage,   // Lote 238: ve y administra el análisis de ventas (rutas, representantes, cuotas)
             SalesChain,   // Lote 245: administra las cadenas de clientes
             SalesModify, SalesTax, SalesModifyApprove,   // Lote 249: modifica órdenes ya solicitadas, cambia el IVU de una línea y da la segunda aprobación
@@ -1349,7 +1351,7 @@ public static class PermissionCatalog
             SalesPaymentLoosen,   // Lote 260: autoriza una forma de pago más flexible que la del cliente (con motivo)
             SalesOffline },   // Lote 266: pedidos sin conexión (DECISIÓN D3; sirve junto con sales.create)
 
-        ["SalesOffice"] = new[] { MobileUse, SalesView, SalesCreate, PulseSales,
+        ["SalesOffice"] = new[] { MobileUse, SalesView, SalesCreate, PulseSales, LocationsRead,   // Lote 273: consignatarios del cliente
             SalesQuickBooksView, SalesQuickBooksMark, SalesQuickBooksExport,   // Lote 225: la oficina pasa las facturas a QuickBooks
             BillingConsignmentPay,   // Lote 224: y registra los pagos de consignación
             SalesAnalysisView,   // Lote 238: ve el análisis de ventas
