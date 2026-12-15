@@ -401,6 +401,9 @@ public sealed partial class SalesOrderService(TeikemDbContext db, ITenantContext
                 throw new StatusRuleException(OfferKitRules.NotOnSale(product.Sku));
             var qtyError = SalesRules.QuantityError(l.Quantity);
             if (qtyError is not null) throw new ValidationException($"lines[{i}].quantity", qtyError);
+            // 2026-12-15 (requerimiento 6): «Se vende solo por paquete» = múltiplos de su empaque (también el kit que la tenga; sus piezas no)
+            if (SalesPackRules.ValidateMultiple(l.Quantity!.Value, product.SellByPack, product.PackQty, product.Sku) is string packError)
+                throw new ValidationException($"lines[{i}].quantity", packError);
             var priceError = SalesRules.PriceError(l.UnitPrice);
             if (priceError is not null) throw new ValidationException($"lines[{i}].unitPrice", priceError);
 

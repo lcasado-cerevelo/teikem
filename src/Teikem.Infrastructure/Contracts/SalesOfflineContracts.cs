@@ -56,7 +56,8 @@ public sealed record SyncSalesClientDto(int Id, Guid PublicId, string Code, stri
 /// </summary>
 public sealed record SyncSalesProductDto(int Id, Guid PublicId, string Sku, string Name, string? Brand, bool IsKit, bool KitAdjustable, bool IsOfferKit, bool SoldToAll,
     decimal? Price, string PriceSource, Guid? PriceListPublicId, bool IsPromotion, Guid? OfferPublicId, string? OfferName, DateOnly? OfferValidFrom, DateOnly? OfferValidTo,
-    decimal? OfferPrice, decimal? SalePrice, Guid? ImagePublicId, decimal TaxRatePct, string? Barcode);
+    decimal? OfferPrice, decimal? SalePrice, Guid? ImagePublicId, decimal TaxRatePct, string? Barcode,
+    decimal? PackQty = null, bool SellByPack = false);   // 2026-12-15 (requerimiento 6): el empaque y si se vende solo por paquete (múltiplos de PackQty), como el catálogo en línea
 
 /// <summary>
 /// GET /sync/sales/prices — una EXCEPCIÓN de precio de un cliente frente al precio general (lista del cliente, de su cadena, oferta solo para él…), ya resuelta por el
@@ -88,7 +89,9 @@ public sealed record SalesOfflineOrderRequest(Guid? ClientOrderKey = null, int? 
     string? PaymentTerm = null, string? PaymentChangeNote = null, bool? IsConsignment = null, string? DeliveryMode = null, Guid? ConsigneePublicId = null,
     DateOnly? RequiredDate = null, string? AuthorizedByName = null, string? SignaturePngBase64 = null, IReadOnlyList<SalesOfflineLineRequest>? Lines = null,
     decimal? ExpectedTotal = null, bool? AllowBackorder = null, bool? OverrideCredit = null, bool? OverrideOverdue = null, bool? AcceptNewPrices = null,
-    SalesOfflineAuthorizationRequest? RequestAuthorization = null, bool? Discard = null, string? LocalConfirmation = null);
+    SalesOfflineAuthorizationRequest? RequestAuthorization = null, bool? Discard = null, string? LocalConfirmation = null,
+    // 2026-12-15 (requerimiento 11): por qué medio se recibió el pedido (IN_PERSON, PHONE, MESSAGE, EMAIL, OTHER; vacío = sin medio)
+    string? OrderMedium = null);
 
 /// <summary>POST /sync/sales/orders — Mode CHECK | SUBMIT, la confirmación (solo SUBMIT) y de 1 a 20 pedidos (se procesan en orden de captura, cada uno aislado).</summary>
 public sealed record SalesOfflinePushRequest(string? Mode = null, SalesOfflineAuthRequest? Auth = null, IReadOnlyList<SalesOfflineOrderRequest>? Orders = null);

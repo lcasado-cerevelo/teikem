@@ -283,6 +283,7 @@ function ProductEditorForm({
           model: brandModelSchema(t, 'model'),
           packUom: z.string(),
           packQty: z.number(t('warehouse.products.errors.numberInvalid')).nullable(),
+          sellByPack: z.boolean(),   // 2026-12-15 (requerimiento 6): «Se vende solo por paquete» (solo con empaque)
           categoryId: z.string(),
           trackingType: z.string(),
           ownerClientPublicId: z.string().nullable(),
@@ -323,6 +324,8 @@ function ProductEditorForm({
           if (!v.packUom && v.packQty != null) ctx.addIssue({ code: 'custom', path: ['packUom'], message: t('warehouse.products.errors.packQtyWithoutUnit') })
           if (v.packQty != null && !(v.packQty > 0)) ctx.addIssue({ code: 'custom', path: ['packQty'], message: t('warehouse.products.errors.packQtyInvalid') })
           if (v.packUom && v.packUom === v.baseUom) ctx.addIssue({ code: 'custom', path: ['packUom'], message: t('warehouse.products.errors.packSameAsBase') })
+          // 2026-12-15 (requerimiento 6): «Se vende solo por paquete» exige el empaque completo (la casilla se apaga sola al quitarlo; esto es la red)
+          if (v.sellByPack && !(v.packUom && (v.packQty ?? 0) > 0)) ctx.addIssue({ code: 'custom', path: ['packQty'], message: t('warehouse.products.errors.sellByPackWithoutPack') })
           // el volumen (calculado o manual, en m³) y el peso (en kg) deben caber, según la unidad
           for (const issue of measuresIssues(v, t)) ctx.addIssue({ code: 'custom', path: [issue.path], message: issue.message })
         })
@@ -344,6 +347,7 @@ function ProductEditorForm({
       model: product?.model ?? '',
       packUom: product?.packUomCode ?? '',
       packQty: product?.packQty ?? null,
+      sellByPack: product?.sellByPack === true,
       categoryId: product?.categoryId != null ? String(product.categoryId) : defaultCategoryId != null ? String(defaultCategoryId) : '',
       trackingType: product?.trackingTypeCode ?? (hasTrackingOption(DEFAULT_TRACKING) ? DEFAULT_TRACKING : ''),
       ownerClientPublicId: product?.ownerClientPublicId ?? null,
@@ -470,6 +474,7 @@ function ProductEditorForm({
         rotationMethod: v.rotationMethod || null,   // vacío = la de la compañía
         packUom: v.packUom || null,
         packQty: v.packUom ? v.packQty : null,
+        sellByPack: v.packUom && (v.packQty ?? 0) > 0 && v.sellByPack ? true : null,   // 2026-12-15 (requerimiento 6)
         // kit armado: rastreo y costo los deciden las piezas (van null), composición y armar al crear
         ...(kitFields ?? {}),
       })
@@ -551,6 +556,8 @@ function ProductEditorForm({
           packUom: (dirty.packUom || dirty.packQty) && v.packUom ? v.packUom : null,
           packQty: (dirty.packUom || dirty.packQty) && v.packUom ? v.packQty : null,
           clearPack: (dirty.packUom || dirty.packQty) && !v.packUom ? true : null,
+          // 2026-12-15 (requerimiento 6): «Se vende solo por paquete» (sin empaque se manda apagada; el servidor también la apaga al quitar el empaque)
+          sellByPack: dirty.sellByPack || dirty.packUom || dirty.packQty ? Boolean(v.packUom && (v.packQty ?? 0) > 0 && v.sellByPack) : null,
           rowVersion: detail?.rowVersion,
         },
       })
@@ -587,6 +594,12 @@ function ProductEditorForm({
   // Lote 230: medidas al día para el volumen calculado (o el manual) y las opciones de unidad
   const [length, width, height, dimensionUnit, manualVolume] = useWatch({ control: form.control, name: ['length', 'width', 'height', 'dimensionUnit', 'volume'] })
   const baseUomChosen = useWatch({ control: form.control, name: 'baseUom' })
+  // 2026-12-15 (requerimiento 6): la casilla «Se vende solo por paquete» solo se puede marcar con empaque (unidad y unidades > 0); quitar el empaque la desmarca
+  const [packUomChosen, packQtyChosen, sellByPackChosen] = useWatch({ control: form.control, name: ['packUom', 'packQty', 'sellByPack'] })
+  const hasPack = Boolean(packUomChosen) && typeof packQtyChosen === 'number' && packQtyChosen > 0
+  useEffect(() => {
+    if (!hasPack && sellByPackChosen) form.setValue('sellByPack', false, { shouldDirty: true })
+  }, [hasPack, sellByPackChosen, form])
   const measures = { length: length ?? null, width: width ?? null, height: height ?? null, dimensionUnit: dimensionUnit ?? '', volume: manualVolume ?? null }
   const volume = volumeView(measures)
   const volumeLabel = t('warehouse.products.measures.volume', { unit: CUBIC_LABEL[volume.unit] ?? volume.unit })
@@ -683,6 +696,18 @@ function ProductEditorForm({
             <Field name="packQty" label={t('warehouse.products.editor.packQty')} tip={t('warehouse.products.editor.packHelp')}>
               <NumberInput className="mono" min={0} />
             </Field>
+            <div className="pe-active pe-sellbypack">
+              <label className="sw" title={t('warehouse.products.editor.sellByPackHelp')}>
+                <input type="checkbox" role="switch" disabled={!hasPack} aria-describedby={`${formId}-sbp-note`} {...form.register('sellByPack')} />
+                <span className="tk" aria-hidden="true" />
+                <span>{t('warehouse.products.editor.sellByPack')}</span>
+              </label>
+              <div className="help" id={`${formId}-sbp-note`}>
+                {hasPack
+                  ? t('warehouse.products.editor.sellByPackOn', { n: formatNumber(packQtyChosen as number, lang) })
+                  : t('warehouse.products.editor.sellByPackNeedsPack')}
+              </div>
+            </div>
             <Field name="barcode" label={t('warehouse.products.fields.barcode')}>
               <TextInput maxLength={60} />
             </Field>

@@ -426,6 +426,8 @@ public sealed class ProductService(TeikemDbContext db, ITenantContext tenant, IL
         }
         if (errors.ContainsKey("packUom") is false)
             foreach (var (field, message) in ProductRules.ValidatePack(packId is not null, req.PackQty, packId is not null && packId == uomId)) errors[field] = new[] { message };
+        // 2026-12-15 (requerimiento 6): «Se vende solo por paquete» solo con empaque
+        if (ProductRules.SellByPackError(req.SellByPack == true, packId is null ? null : req.PackQty) is string sellByPackError) errors["sellByPack"] = new[] { sellByPackError };
         if (errors.Count > 0) throw new ValidationException(errors);
 
         // Dueño (cliente 3PL) activo del tenant; NULL = propio. Categoría activa del tenant. Preferidos del tenant.
@@ -464,6 +466,7 @@ public sealed class ProductService(TeikemDbContext db, ITenantContext tenant, IL
             BaseUomLookupId = uomId!.Value,
             PackUomLookupId = packId,
             PackQty = packId is null ? null : req.PackQty,
+            SellByPack = req.SellByPack == true,
             TrackingTypeLookupId = trackingId!.Value,
             WeightKg = req.WeightKg,
             VolumeM3 = req.VolumeM3,
@@ -651,11 +654,15 @@ public sealed class ProductService(TeikemDbContext db, ITenantContext tenant, IL
             var finalBaseId = uomId ?? product.BaseUomLookupId;
             var packErrors = ProductRules.ValidatePack(packFinalId is not null, packFinalQty, packFinalId is not null && packFinalId == finalBaseId);
             if (packErrors.Count > 0) throw new ValidationException(packErrors.ToDictionary(e => e.Field, e => new[] { e.Message }));
+            // 2026-12-15 (requerimiento 6): «Se vende solo por paquete» sobre el estado final (quitar el empaque la apaga si no se pidió encendida)
+            var sellByPackFinal = ProductRules.FinalSellByPack(product.SellByPack, req.SellByPack, packFinalQty);
+            if (ProductRules.SellByPackError(sellByPackFinal, packFinalQty) is string sellByPackError) throw new ValidationException("sellByPack", sellByPackError);
 
             // 6. Escritura.
             if (name is not null) product.Name = name;
             product.PackUomLookupId = packFinalId;
             product.PackQty = packFinalQty;
+            product.SellByPack = sellByPackFinal;
             if (trackingId is int tid) product.TrackingTypeLookupId = tid;
             if (uomId is int uid) product.BaseUomLookupId = uid;
             product.ClientId = ownerTarget;
@@ -893,7 +900,8 @@ public sealed class ProductService(TeikemDbContext db, ITenantContext tenant, IL
                 p.Brand, p.Model, p.PackUomLookupId is int pu ? await CodeAsync(pu, ct) : null, p.PackUomLookupId is int pn ? await LabelAsync(pn, ct) : null, p.PackQty,
                 kitTypeId is not null && p.ProductTypeLookupId == kitTypeId,
                 IsAssembledKit: assembledTypeId is not null && p.ProductTypeLookupId == assembledTypeId,
-                ImagePublicId: effectiveImages.GetValueOrDefault(p.ProductId) is int imgId && imagePublic.TryGetValue(imgId, out var imgGuid) ? imgGuid : null));
+                ImagePublicId: effectiveImages.GetValueOrDefault(p.ProductId) is int imgId && imagePublic.TryGetValue(imgId, out var imgGuid) ? imgGuid : null,
+                SellByPack: p.SellByPack));
         }
         return items;
     }

@@ -89,4 +89,19 @@ describe('DeliveryStep — paso 3 del pedido guiado', () => {
     await user.click(screen.getByRole('switch', { name: 'En consignación' }))
     expect(last!.isConsignment).toBe(true)
   })
+
+  it('2026-12-15: «Medio del pedido» son chips opcionales, sin ninguno escogido; tocar el escogido lo quita', async () => {
+    const user = userEvent.setup()
+    let last: WizardState | null = null
+    render(<WizardProviders permissions={['sales.view', 'sales.create']}><Step onState={(s) => (last = s)} /></WizardProviders>)
+    const group = screen.getByRole('group', { name: 'Medio del pedido' })
+    const chips = within(group).getAllByRole('button')
+    expect(chips.map((c) => c.textContent)).toEqual(['Visita presencial', 'Llamada telefónica', 'Mensaje de texto / WhatsApp', 'Correo', 'Otro'])
+    expect(chips.every((c) => c.getAttribute('aria-pressed') === 'false')).toBe(true)
+    await user.click(within(group).getByRole('button', { name: 'Llamada telefónica' }))
+    expect(last!.orderMedium).toBe('PHONE')
+    expect(within(group).getByRole('button', { name: 'Llamada telefónica' })).toHaveAttribute('aria-pressed', 'true')
+    await user.click(within(group).getByRole('button', { name: 'Llamada telefónica' }))
+    expect(last!.orderMedium).toBe('')
+  })
 })

@@ -12,7 +12,7 @@ import {
 import { localOrderToRow, migrationStatements, rowToLocalOrder, SALES_INDEXES, SALES_TABLES } from '../src/offline/salesSchema.ts';
 import { overdueChip } from '../src/utils/overdueRules.ts';
 import { fixedChoice, paymentView } from '../src/utils/paymentOptionsRules.ts';
-import { emptyWizard, firstInvalidStep } from '../src/utils/salesOrderRules.ts';
+import { emptyWizard, firstInvalidStep, setCartQuantity } from '../src/utils/salesOrderRules.ts';
 
 const H = 3_600_000;
 const T0 = Date.parse('2026-12-09T12:00:00Z');
@@ -172,6 +172,16 @@ test('lo que viajará al servidor (Lote 268)', () => {
   assert.equal(signatureData(null), '');
 });
 
+test('2026-12-15: el medio del pedido cuenta para la revisión y viaja al servidor', () => {
+  assert.equal(sameContent(draft(), draft({}, { orderMedium: 'PHONE' })), false, 'cambiar el medio sube la revisión');
+  assert.equal(sameContent(draft({}, { orderMedium: undefined }), draft({}, { orderMedium: '' })), true, 'un pedido de antes sin medio es lo mismo que sin medio');
+  const o = newLocalOrder({ key: 'k-m', tenantId: 1, userId: 7, now: T0, catalogGeneratedAtUtc: null, estimatedTotal: 14, draft: draft({}, { orderMedium: 'MESSAGE' }) });
+  assert.equal(toPushOrder(o).orderMedium, 'MESSAGE');
+  assert.equal(toPushOrder({ ...o, draft: draft({}, { orderMedium: '' }) }).orderMedium, undefined, 'sin medio no viaja');
+  assert.equal(toPushOrder({ ...o, draft: draft({}, { orderMedium: undefined }) }).orderMedium, undefined);
+  assert.equal(resumeLocal(o).wizard.orderMedium, 'MESSAGE');
+});
+
 test('lista y totales pendientes', () => {
   const mk = (key, state, total, client = CLIENT_ID, updatedAt = T0) => ({ ...newLocalOrder({ key, tenantId: 1, userId: 7, now: updatedAt, catalogGeneratedAtUtc: null, estimatedTotal: total, draft: draft({}, { clientPublicId: client }) }), state });
   const list = [mk('a', 'PENDING', 100), mk('b', 'NEEDS_ATTENTION', 50), mk('c', 'SENT', 999), mk('d', 'LOCAL_DRAFT', 10), mk('e', 'PENDING', 70, 'otro'), mk('f', 'AWAITING_AUTH', 30)];
@@ -294,6 +304,20 @@ test('catálogo del cliente', () => {
   assert.deepEqual([cat.clientPaymentTerm, cat.clientPaymentTermLabel, cat.canLoosenPayment], ['NET30', 'Neto 30', false]);
   // una marca que se queda sin nada no se muestra
   assert.deepEqual(clientCatalog([{ publicId: 'x', sku: 'X', brand: 'Solo', soldToAll: false }], [], client, true).brands, []);
+});
+
+test('2026-12-15 (requerimiento 6): el catálogo descargado lleva el paquete y la casilla; una descarga de antes, de a uno', () => {
+  const cat = clientCatalog([
+    { publicId: 'p-6', sku: 'MED-1', brand: 'Kim', price: 2, priceSource: 'GENERAL_LIST', packQty: 6, sellByPack: true },
+    { publicId: 'p-7', sku: 'MED-2', brand: 'Kim', price: 1, priceSource: 'GENERAL_LIST', packQty: 12, sellByPack: false },
+    { publicId: 'p-8', sku: 'MED-3', brand: 'Kim', price: 1, priceSource: 'GENERAL_LIST' },
+  ], [], null, true);
+  const items = cat.brands[0].products;
+  assert.deepEqual(items.map((p) => [p.sku, p.packQty, p.sellByPack]), [['MED-1', 6, true], ['MED-2', 12, false], ['MED-3', null, false]]);
+  // el pedido local valida igual que en línea: no múltiplo no pasa
+  const w = { ...emptyWizard(), clientPublicId: 'c-1', consigneePublicId: 'l-1', cart: setCartQuantity([], items[0], '4') };
+  assert.deepEqual(firstInvalidStep(w, { requiresSignature: false, hasSignature: false }), { step: 'PRODUCTS', error: 'packMultiple' });
+  assert.equal(firstInvalidStep({ ...w, cart: setCartQuantity([], items[0], '12') }, { requiresSignature: false, hasSignature: false }), null);
 });
 
 test('el pedido local pasa las mismas validaciones del asistente', () => {

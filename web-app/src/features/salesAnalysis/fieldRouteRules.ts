@@ -84,10 +84,18 @@ export function formatMeters(m: number | null | undefined, number: (n: number, o
   return t('salesAnalysis.field.fmt.m', { n: number(Math.round(m), { maximumFractionDigits: 0 }) })
 }
 
-/** Clave i18n del modo de la jornada (TRACK = «Persígueme», CHECKIN = «Solo llegadas»); otro valor → null. */
-export function modeKey(mode: string | null | undefined): 'track' | 'checkin' | null {
+/**
+ * Clave i18n del modo de la jornada (TRACK = «Persígueme», CHECKIN = «Solo llegadas», NOTRACK = «Sin rastreo»: la jornada del día con las visitas registradas
+ * sin GPS ni jornada abierta); otro valor → null.
+ */
+export function modeKey(mode: string | null | undefined): 'track' | 'checkin' | 'notrack' | null {
   const m = (mode ?? '').toUpperCase()
-  return m === 'TRACK' ? 'track' : m === 'CHECKIN' ? 'checkin' : null
+  return m === 'TRACK' ? 'track' : m === 'CHECKIN' ? 'checkin' : m === 'NOTRACK' ? 'notrack' : null
+}
+
+/** ¿Visita «sin rastreo»? (registrada sin GPS: sin coordenadas; el servidor la marca con `untracked`). */
+export function isUntracked(v: Pick<FieldVisit, 'untracked' | 'latitude' | 'longitude'>): boolean {
+  return v.untracked === true || v.latitude == null || v.longitude == null || !Number.isFinite(v.latitude) || !Number.isFinite(v.longitude)
 }
 
 /** Clave i18n del origen de la visita (MANUAL = «Manual», SUGGESTED = «Sugerida»); otro valor → null. */
@@ -158,9 +166,13 @@ export function notVisitedRows(coverage: FieldCoverage | null | undefined): NotV
 
 // ---------------------------------------------------------------- plano
 
-/** Las visitas como pines numerados del plano (en orden de llegada; `label` = nombre accesible ya armado). */
+/**
+ * Las visitas como pines numerados del plano (en orden de llegada; `label` = nombre accesible ya armado). Las visitas sin rastreo (sin coordenadas) no van
+ * al plano: se listan en la tabla con la etiqueta «Sin rastreo». El número del pin sigue siendo el de la visita.
+ */
 export function visitStops(visits: readonly FieldVisit[], label: (v: FieldVisit) => string): RouteMapStop[] {
   return [...visits]
+    .filter((v) => !isUntracked(v))
     .sort((a, b) => (a.seq ?? 0) - (b.seq ?? 0))
     .map((v) => ({
       id: v.visitPublicId ?? String(v.seq),

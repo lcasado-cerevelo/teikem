@@ -26,6 +26,9 @@ export interface SalesCatalogItem {
   price?: number | null;
   priceSource?: string | null;
   imagePublicId?: string | null;
+  /** 2026-12-15 (requerimiento 6): unidades por paquete y si se vende SOLO por paquete (la cantidad va en múltiplos de packQty). */
+  packQty?: number | null;
+  sellByPack?: boolean;
 }
 
 export interface SalesCatalogBrand {
@@ -66,6 +69,9 @@ export interface SalesOrderTerms {
   awaitingClientApproval?: boolean;
   clientIsProspect?: boolean;
   clientRequiresSignature?: boolean;
+  /** 2026-12-15: por qué medio se recibió el pedido (IN_PERSON, PHONE, MESSAGE, EMAIL, OTHER) y su etiqueta; null = no se dijo. */
+  orderMedium?: string | null;
+  orderMediumLabel?: string | null;
 }
 
 export interface SalesOrderLine {

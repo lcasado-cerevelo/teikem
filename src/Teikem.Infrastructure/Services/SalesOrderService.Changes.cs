@@ -349,6 +349,9 @@ public sealed partial class SalesOrderService
             switch (kind)
             {
                 case ChangeOpKinds.Qty when row is not null && op.Quantity is decimal q:
+                    // 2026-12-15 (requerimiento 6): la cantidad nueva de un producto «solo por paquete» va en múltiplos (la vista previa lo muestra como bloqueo)
+                    if (q != row.Qty && products.TryGetValue(row.ProductId, out var qp) && SalesPackRules.ValidateMultiple(q, qp.SellByPack, qp.PackQty, qp.Sku) is string qpe)
+                        throw new ValidationException("quantity", qpe);
                     row.Qty = q;
                     break;
                 case ChangeOpKinds.Remove when row is not null:
@@ -368,6 +371,7 @@ public sealed partial class SalesOrderService
                 case ChangeOpKinds.Add when op.ProductId is int pid && op.Quantity is decimal aq:
                 {
                     if (!products.TryGetValue(pid, out var product)) throw new NotFoundException("Producto");
+                    if (SalesPackRules.ValidateMultiple(aq, product.SellByPack, product.PackQty, product.Sku) is string ape) throw new ValidationException("quantity", ape);   // 2026-12-15
                     var r = resolved.GetValueOrDefault(pid);
                     var price = op.UnitPrice ?? r?.Price ?? throw new ValidationException("ops", SalesRules.NoPrice(product.Sku));
                     var removed = rows.Where(x => x.ProductId == pid && x.Removed).OrderBy(x => x.LineNo).FirstOrDefault();
@@ -406,6 +410,7 @@ public sealed partial class SalesOrderService
             ConsigneeId = order.ConsigneeId, PaymentMethodLookupId = order.PaymentMethodLookupId, PaymentTermLookupId = order.PaymentTermLookupId,
             PaymentChanged = order.PaymentChanged, PaymentChangeNote = order.PaymentChangeNote, IsConsignment = order.IsConsignment, Notes = order.Notes, ShippingInvoiced = order.ShippingInvoiced,
             ShippingCharge = order.ShippingCharge, ShippingTaxAmount = order.ShippingTaxAmount, ShippingReasonLookupId = order.ShippingReasonLookupId,
+            OrderMediumLookupId = order.OrderMediumLookupId,   // 2026-12-15: la modificación conserva el medio del pedido
             Subtotal = subtotal, TaxAmount = taxTotal,
         };
         if (ops.Any(o => Norm(o.Kind) == ChangeOpKinds.Terms)) await ApplyTermsInputAsync(draft, order, input.Terms, ct);
@@ -506,8 +511,10 @@ public sealed partial class SalesOrderService
             if (!await modules.IsEnabledAsync(ModuleKeys.Tax, ct)) throw new StatusRuleException(ChangeTaxModuleOff);
             await permissions.EnsureAsync(PermissionCatalog.SalesTax, ct);
         }
-        var skus = await db.Set<Product>().AsNoTracking().Where(p => order.Lines.Select(l => l.ProductId).Contains(p.ProductId))
-            .ToDictionaryAsync(p => p.ProductId, p => p.Sku, ct);
+        var lineProducts = await db.Set<Product>().AsNoTracking().Where(p => order.Lines.Select(l => l.ProductId).Contains(p.ProductId))
+            .Select(p => new { p.ProductId, p.Sku, p.SellByPack, p.PackQty }).ToListAsync(ct);
+        var skus = lineProducts.ToDictionary(p => p.ProductId, p => p.Sku);
+        var packs = lineProducts.ToDictionary(p => p.ProductId, p => (p.SellByPack, p.PackQty));   // 2026-12-15 (requerimiento 6)
         string Sku(SalesOrderLine l) => skus.GetValueOrDefault(l.ProductId, string.Empty);
         SalesOrderLine LineOf(ChangeOp op)
         {
@@ -533,6 +540,9 @@ public sealed partial class SalesOrderService
             if (SalesRules.QuantityError(op.Quantity) is { } qe) throw new ValidationException("quantity", qe);
             var q = op.Quantity!.Value;
             if (line.Components.Count > 0 && decimal.Truncate(q) != q) throw new ValidationException("quantity", SalesRules.KitQuantityWhole(Sku(line)));
+            // 2026-12-15 (requerimiento 6): solo si la cantidad cambia (una línea que no se toca no se vuelve a revisar)
+            if (q != line.QtyOrdered && packs.TryGetValue(line.ProductId, out var pk) && SalesPackRules.ValidateMultiple(q, pk.SellByPack, pk.PackQty, Sku(line)) is string pke)
+                throw new ValidationException("quantity", pke);
             if (q >= line.QtyOrdered) continue;
             if (line.IsClosed) throw new StatusRuleException(SalesChangeRules.LineClosed(line.LineNo, Sku(line)));
             if (q < line.QtyShipped) throw new StatusRuleException(SalesChangeRules.BelowLeft(Sku(line), q, line.QtyShipped));

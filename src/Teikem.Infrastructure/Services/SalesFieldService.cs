@@ -35,6 +35,9 @@ public sealed class SalesFieldOptions
 /// El usuario y la compañía salen de la sesión: cada uno solo ve y toca SUS jornadas (una ajena o de otra compañía da 404 sin decir de quién es). Los reintentos de
 /// la app sin señal no duplican nada: los puntos se descartan por hora repetida y la visita con el mismo cliente y la misma llegada devuelve la que ya existe.
 /// </para>
+/// <para>
+/// 2026-12-15 — «Registrar visita» sin rastreo (<see cref="AddUntrackedVisitAsync"/>): una visita sin ubicación que no pide GPS ni abre seguimiento.
+/// </para>
 /// </summary>
 public sealed class SalesFieldService(TeikemDbContext db, ITenantContext tenant, IOptions<SalesFieldOptions> options, ITenantClock clock)
 {
@@ -240,11 +243,12 @@ public sealed class SalesFieldService(TeikemDbContext db, ITenantContext tenant,
 
     /// <summary>
     /// Marca la salida de una visita (por omisión ahora). 400 si es antes de la llegada o futura; 404 si la jornada o la visita no son suyas; 409 si ya tenía otra
-    /// salida (repetir la misma no cambia nada) o la jornada se cerró hace más de 24 h.
+    /// salida (repetir la misma no cambia nada) o la jornada se cerró hace más de 24 h. En una jornada «Sin rastreo» (NOTRACK) el cierre se corre a la salida si es
+    /// posterior (la jornada abarca de la primera llegada a la última salida del día).
     /// </summary>
     public async Task<SalesFieldVisitDto> LeaveAsync(Guid publicId, Guid visitPublicId, SalesFieldLeaveRequest? req, CancellationToken ct)
     {
-        var session = await OwnSessionAsync(publicId, tracked: false, ct);
+        var session = await OwnSessionAsync(publicId, tracked: true, ct);
         var now = clock.UtcNow;
         if (R.AcceptsLateData(session.EndedAtUtc, now) is { } late) throw new ConflictException(late);
         var sid = session.SalesFieldSessionId;
@@ -259,8 +263,114 @@ public sealed class SalesFieldService(TeikemDbContext db, ITenantContext tenant,
             throw new ConflictException(R.AlreadyLeftMessage);
         }
         visit.LeftAtUtc = left;
+        if (session.Mode == SalesFieldCodes.ModeNoTrack && session.EndedAtUtc is DateTime end && left > end) session.EndedAtUtc = left;
         await db.SaveChangesAsync(ct);
         return (await VisitDtosAsync(sid, visit.SalesFieldVisitId, ct)).Single();
+    }
+
+    // ================================================================ visitas sin rastreo (2026-12-15)
+
+    /// <summary>
+    /// «Registrar visita» sin rastreo: el vendedor anota que estuvo en un cliente SIN ubicación (no se pide permiso de GPS ni se abre seguimiento). 400 sin cliente,
+    /// nota larga, llegada futura o de hace más de 24 h, salida antes de la llegada o futura; 404 si el cliente no es de la compañía (o está inactivo). La visita va a
+    /// la jornada abierta del vendedor si la llegada cae en ella; si no, a su jornada «Sin rastreo» (NOTRACK) de ese día, que se crea ya cerrada y se estira de la
+    /// primera llegada a la última salida (o llegada). No toca la ubicación del cliente ni mide distancias. Idempotente por jornada, cliente y hora de llegada.
+    /// </summary>
+    public async Task<SalesFieldVisitDto> AddUntrackedVisitAsync(SalesFieldUntrackedVisitRequest? req, CancellationToken ct)
+    {
+        if (req?.ClientId is not Guid clientPublicId || clientPublicId == Guid.Empty) throw new ValidationException("clientId", R.ClientRequiredMessage);
+        var (note, noteError) = R.NormalizeNote(req.Note);
+        if (noteError is not null) throw new ValidationException("note", noteError);
+        var now = clock.UtcNow;
+        var arrived = req.ArrivedAtUtc is DateTime a ? Utc(a) : now;
+        if (arrived > now + R.FutureTolerance) throw new ValidationException("arrivedAtUtc", R.ArrivedInFutureMessage);
+        if (arrived < now - TimeSpan.FromHours(R.LateGraceHours)) throw new ValidationException("arrivedAtUtc", R.UntrackedTooOldMessage);
+        DateTime? left = req.LeftAtUtc is DateTime l ? Utc(l) : null;
+        if (left is DateTime lf)
+        {
+            if (lf > now + R.FutureTolerance) throw new ValidationException("leftAtUtc", R.LeftInFutureMessage);
+            if (lf < arrived) throw new ValidationException("leftAtUtc", R.LeftBeforeArrivedMessage);
+        }
+
+        var client = await db.Clients.AsNoTracking().Where(c => c.PublicId == clientPublicId && c.IsActive).Select(c => (int?)c.ClientId).FirstOrDefaultAsync(ct)
+                     ?? throw new NotFoundException(ClientWhat, clientPublicId);
+        var (tid, uid) = (TenantId, UserId);
+        var day = clock.DayOf(arrived);
+        var (dayFrom, dayTo) = (clock.StartOfDayUtc(day), clock.StartOfDayUtc(day.AddDays(1)));
+        var repId = await db.Set<SalesRep>().AsNoTracking().Where(r => r.UserId == uid && r.IsActive).OrderBy(r => r.SalesRepId)
+            .Select(r => (int?)r.SalesRepId).FirstOrDefaultAsync(ct);
+
+        var (sid, visitId) = await db.RunInTransactionAsync(async c =>
+        {
+            // la jornada abierta, si la llegada cae en ella; si no, la «Sin rastreo» del día (o una nueva, ya cerrada)
+            var session = await db.Set<SalesFieldSession>().Where(s => s.UserId == uid && s.IsActive && s.EndedAtUtc == null)
+                .OrderByDescending(s => s.StartedAtUtc).FirstOrDefaultAsync(c);
+            if (session is not null && arrived < session.StartedAtUtc - R.FutureTolerance) session = null;
+            var at = session is not null && arrived < session.StartedAtUtc ? session.StartedAtUtc : arrived;
+            var until = left is DateTime x && x > at ? x : at;
+            if (session is null)
+            {
+                session = await db.Set<SalesFieldSession>()
+                    .Where(s => s.UserId == uid && s.IsActive && s.Mode == SalesFieldCodes.ModeNoTrack && s.StartedAtUtc >= dayFrom && s.StartedAtUtc < dayTo)
+                    .OrderBy(s => s.SalesFieldSessionId).FirstOrDefaultAsync(c);
+                if (session is null)
+                {
+                    session = new SalesFieldSession
+                    {
+                        PublicId = Guid.NewGuid(), TenantId = tid, UserId = uid, SalesRepId = repId, Mode = SalesFieldCodes.ModeNoTrack, StartedAtUtc = at,
+                        EndedAtUtc = until, EndReason = SalesFieldCodes.EndUser, IsActive = true,
+                    };
+                    db.Set<SalesFieldSession>().Add(session);
+                    await db.SaveChangesAsync(c);
+                }
+                else
+                {
+                    if (at < session.StartedAtUtc) session.StartedAtUtc = at;
+                    if (session.EndedAtUtc is not DateTime e || until > e) session.EndedAtUtc = until;
+                }
+            }
+            var sessionId = session.SalesFieldSessionId;
+            var already = await Visits.AsNoTracking().Where(v => v.SalesFieldSessionId == sessionId && v.ClientId == client && v.ArrivedAtUtc == at && v.IsActive)
+                .Select(v => (int?)v.SalesFieldVisitId).FirstOrDefaultAsync(c);
+            if (already is int existingId) return (sessionId, existingId);
+            var visit = new SalesFieldVisit
+            {
+                PublicId = Guid.NewGuid(), TenantId = tid, SalesFieldSessionId = sessionId, ClientId = client, ArrivedAtUtc = at, LeftAtUtc = left is DateTime y && y >= at ? y : null,
+                Latitude = null, Longitude = null, Source = SalesFieldCodes.SourceManual, Note = note, IsActive = true,
+            };
+            db.Set<SalesFieldVisit>().Add(visit);
+            await db.SaveGuardedAsync(R.OpenSessionRaceMessage, c);
+            return (sessionId, visit.SalesFieldVisitId);
+        }, ct);
+        return (await VisitDtosAsync(sid, visitId, ct)).Single();
+    }
+
+    /// <summary>Las visitas sin rastreo de hoy (día de la compañía) del vendedor, en cualquiera de sus jornadas, en orden de llegada.</summary>
+    public async Task<IReadOnlyList<SalesFieldVisitDto>> UntrackedTodayAsync(CancellationToken ct)
+    {
+        var uid = UserId;
+        var today = clock.Today;
+        var (dayFrom, dayTo) = (clock.StartOfDayUtc(today), clock.StartOfDayUtc(today.AddDays(1)));
+        var q = from v in Visits.AsNoTracking()
+                join s in Sessions.AsNoTracking() on v.SalesFieldSessionId equals s.SalesFieldSessionId
+                join c in db.Clients.AsNoTracking() on v.ClientId equals c.ClientId
+                where s.UserId == uid && s.IsActive && v.IsActive && v.Latitude == null && v.ArrivedAtUtc >= dayFrom && v.ArrivedAtUtc < dayTo
+                orderby v.ArrivedAtUtc, v.SalesFieldVisitId
+                select new SalesFieldVisitDto(v.PublicId, c.PublicId, c.Code, c.Name, v.ArrivedAtUtc, v.LeftAtUtc, v.Latitude, v.Longitude, v.AccuracyM, v.Source,
+                    v.DistanceToClientM, v.ClientLocationUpdated, v.Note, v.Latitude == null);
+        return await q.ToListAsync(ct);
+    }
+
+    /// <summary>Marca la salida de una visita propia sin decir la jornada (la de «Registrar visita»). Mismas reglas que <see cref="LeaveAsync"/>; 404 si no es suya.</summary>
+    public async Task<SalesFieldVisitDto> LeaveVisitAsync(Guid visitPublicId, SalesFieldLeaveRequest? req, CancellationToken ct)
+    {
+        var uid = UserId;
+        var sessionPublicId = await (from v in Visits.AsNoTracking()
+                                     join s in Sessions.AsNoTracking() on v.SalesFieldSessionId equals s.SalesFieldSessionId
+                                     where v.PublicId == visitPublicId && v.IsActive && s.IsActive && s.UserId == uid
+                                     select (Guid?)s.PublicId).FirstOrDefaultAsync(ct)
+                              ?? throw new NotFoundException(VisitWhat, visitPublicId, true);
+        return await LeaveAsync(sessionPublicId, visitPublicId, req, ct);
     }
 
     // ================================================================ clientes cercanos
@@ -325,7 +435,7 @@ public sealed class SalesFieldService(TeikemDbContext db, ITenantContext tenant,
                 where v.SalesFieldSessionId == sessionId && v.IsActive && (visitId == null || v.SalesFieldVisitId == visitId)
                 orderby v.ArrivedAtUtc, v.SalesFieldVisitId
                 select new SalesFieldVisitDto(v.PublicId, c.PublicId, c.Code, c.Name, v.ArrivedAtUtc, v.LeftAtUtc, v.Latitude, v.Longitude, v.AccuracyM, v.Source,
-                    v.DistanceToClientM, v.ClientLocationUpdated, v.Note);
+                    v.DistanceToClientM, v.ClientLocationUpdated, v.Note, v.Latitude == null);
         return await q.ToListAsync(ct);
     }
 

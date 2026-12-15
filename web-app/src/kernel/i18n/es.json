@@ -5903,6 +5903,10 @@
         "packUom": "Empaque (opcional)",
         "packQty": "Unidades por empaque",
         "packHelp": "Ej.: Caja de 12 o Barril de 50 (galones). El inventario siempre se lleva en la unidad base; el empaque solo ayuda a contar y a leer cantidades.",
+        "sellByPack": "Se vende solo por paquete",
+        "sellByPackHelp": "En los pedidos de venta la cantidad debe ser múltiplo de las unidades por empaque (paquete de 6: 6, 12, 18…).",
+        "sellByPackOn": "En los pedidos se pide de {n} en {n}.",
+        "sellByPackNeedsPack": "Indique primero el empaque y sus unidades.",
         "rotation": "Rotación",
         "rotationHelp": "De qué saldo de este producto sale primero la mercancía. «Igual que la compañía» sigue el método de Ajustes de la compañía para su tipo (con lote, o sin lote ni series); elige otro solo si este producto lo necesita.",
         "rotationCompany": "Igual que la compañía",
@@ -6078,6 +6082,7 @@
         "packQtyWithoutUnit": "Indique la unidad del empaque (caja, barril, paquete…).",
         "packQtyInvalid": "Las unidades por empaque deben ser un número mayor que 0 (hasta 3 decimales).",
         "packSameAsBase": "La unidad del empaque no puede ser la misma que la unidad base.",
+        "sellByPackWithoutPack": "Para venderse solo por paquete, el producto debe tener un empaque con sus unidades (mayor que 0).",
         "lengthNegative": "El largo no puede ser negativo.",
         "widthNegative": "El ancho no puede ser negativo.",
         "heightNegative": "El alto no puede ser negativo.",
@@ -11286,12 +11291,20 @@
       "authorizedByRequired": "Quién autoriza el pedido (obligatorio)",
       "authorizedByHelp": "Nombre de la persona del negocio que autoriza este pedido (opcional).",
       "signatureRequired": "Este cliente exige el nombre y la firma de quien autoriza el pedido.",
+      "orderMedium": "Medio del pedido",
       "submitted": {
         "label": "Confirmación del envío",
         "PASSWORD": "Confirmado con contraseña",
         "BIOMETRIC": "Confirmado con huella",
         "SESSION": "Confirmado con la verificación de la sesión"
       }
+    },
+    "orderMedium": {
+      "IN_PERSON": "Visita presencial",
+      "PHONE": "Llamada telefónica",
+      "MESSAGE": "Mensaje de texto / WhatsApp",
+      "EMAIL": "Correo",
+      "OTHER": "Otro"
     },
     "ship": {
       "line": "Cargo de envío: {amount}",
@@ -11485,7 +11498,8 @@
       "authorizedByRequired": "Este cliente exige el nombre de quien autoriza el pedido.",
       "signatureRequired": "Dibuje la firma de quien autoriza el pedido.",
       "paymentNoteRequired": "Indique el motivo de la forma de pago distinta de la del cliente.",
-      "paymentNoteMax": "El motivo de la forma de pago puede tener hasta 300 caracteres."
+      "paymentNoteMax": "El motivo de la forma de pago puede tener hasta 300 caracteres.",
+      "packMultiple": "Hay cantidades que no son múltiplo de su paquete: corríjalas (el detalle sale en rojo bajo cada producto)."
     },
     "client": {
       "title": "Cliente",
@@ -11516,6 +11530,7 @@
       "noMatchAll": "Ningún producto ni oferta coincide con la búsqueda.",
       "noProductsInBrand": "Esta marca no tiene productos.",
       "qtyPlaceholder": "Cantidad",
+      "allTab": "Todos",
       "allBrands": "Todas las marcas",
       "photoOf": "Ver la foto de {name}",
       "priceOf": "Precio de {sku}",
@@ -11530,6 +11545,10 @@
       "less": "Quitar uno de {name}",
       "more": "Agregar uno de {name}",
       "qtyOf": "Cantidad de {sku}",
+      "packOf": "Paquete de {n}",
+      "packError": "La cantidad de {sku} debe ser múltiplo de {n} (paquete de {n} unidades). Por ejemplo: {a}, {b}, {c}.",
+      "lessPack": "Quitar un paquete de {name}",
+      "morePack": "Agregar un paquete de {name}",
       "all": "Todos los productos de la marca",
       "listOf": "Productos de {brand}",
       "search": "Buscar por SKU o nombre",
@@ -11574,7 +11593,9 @@
       "otherHelp": "Escoja otra dirección del cliente o cree una nueva.",
       "consignment": "En consignación",
       "requiredDate": "Fecha requerida (opcional)",
-      "requiredDateHelp": "Cuándo lo necesita el cliente."
+      "requiredDateHelp": "Cuándo lo necesita el cliente.",
+      "orderMedium": "Medio del pedido",
+      "orderMediumHelp": "Por dónde llegó el pedido (opcional). Escoger otra vez el mismo lo quita."
     },
     "summary": {
       "title": "Resumen",
@@ -13603,6 +13624,7 @@
         "model": "Modelo",
         "packUom": "Unidad de empaque",
         "packQty": "Cantidad por empaque",
+        "sellByPack": "Se vende solo por paquete (SÍ/NO)",
         "rotationMethod": "Rotación",
         "category": "Categoría"
       },
@@ -14908,11 +14930,13 @@
       },
       "mode": {
         "track": "Persígueme",
-        "checkin": "Solo llegadas"
+        "checkin": "Solo llegadas",
+        "notrack": "Sin rastreo"
       },
       "modeHelp": {
         "track": "La app registró el camino mientras la jornada estuvo abierta.",
-        "checkin": "Solo se registró la ubicación al llegar a cada cliente."
+        "checkin": "Solo se registró la ubicación al llegar a cada cliente.",
+        "notrack": "Visitas que el vendedor registró con «Registrar visita», sin GPS ni jornada abierta: no hay ubicaciones ni camino."
       },
       "open": "Abierta",
       "closed": "Cerrada",
@@ -14942,8 +14966,12 @@
       "pinLabel": "Visita {n} · {code} · {name} · {time}",
       "pathNone": {
         "track": "Esta jornada no tiene puntos del camino: la app no los mandó o ya se borraron (se guardan 60 días).",
-        "checkin": "Jornada «Solo llegadas»: no se registra el camino, solo la ubicación de cada visita."
+        "checkin": "Jornada «Solo llegadas»: no se registra el camino, solo la ubicación de cada visita.",
+        "notrack": "Jornada «Sin rastreo»: las visitas se registraron sin GPS; no hay camino ni ubicaciones que pintar."
       },
+      "untracked": "Sin rastreo",
+      "untrackedHelp": "Visita registrada sin GPS («Registrar visita»): no tiene ubicación, no sale en el mapa y su duración es la de la salida marcada (no se estima).",
+      "untrackedOffMap": "Visitas sin rastreo que no salen en el mapa: {n}.",
       "pathPoints": "Puntos del camino: {n}.",
       "pathReduced": "El mapa muestra {shown} de los {total} puntos del camino.",
       "visitsTitle": "Visitas ({n})",

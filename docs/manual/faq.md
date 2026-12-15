@@ -14751,6 +14751,14 @@ Se intentó registrar una llegada «ahora» en una jornada ya terminada. Abra un
 <!-- kemi:staff -->
 El teléfono intentó subir puntos, visitas o salidas de una jornada cerrada hace más de 24 horas. Ya no se aceptan: lo que quedó guardado en el teléfono se descarta. Para el futuro, abra la app con señal antes de que pasen 24 horas del cierre.
 
+**`La hora de llegada de una visita sin rastreo puede ser de hasta 24 horas atrás.` (400)**
+<!-- kemi:staff -->
+Con **Registrar visita (sin GPS)** se mandó una llegada de hace más de 24 horas. Registre la visita el mismo día (la app ofrece Ahora o hace 15, 30 o 60 minutos). Una visita más vieja no se puede anotar desde la app.
+
+**¿Cómo registro una visita sin encender el GPS?**
+<!-- kemi:staff -->
+En **Ruta de visitas** pulse **Registrar visita (sin GPS)**, escoja el cliente, cuándo llegó y si ya salió, y **Registrar**. No se pide la ubicación ni se abre jornada; la visita sale con «Sin rastreo» y en el informe va sin mapa (ver el capítulo 68, sección 3.10).
+
 **`Ya se marcó la salida de esta visita.` (409)**
 <!-- kemi:staff -->
 La visita ya tiene salida (quizá se marcó dos veces o desde otro teléfono). No hay que hacer nada: la primera salida es la que vale.
@@ -15665,3 +15673,35 @@ Está recibiendo en «Directo a posición» con una posición de recepción. En 
 **El despacho de la pistola no muestra «Hoy» / «Más tarde». ¿Por qué?**
 <!-- kemi:staff -->
 Esa separación es de la APK del Lote 265 en adelante: con una anterior no aparece, así que instale el APK nuevo. Además solo se ve con la exigencia de despacho puesta en «Aviso de salida» y con un despacho abierto. «Metro» e «Isla» no son secciones de la pistola: solo se ve la zona en cada tarjeta.
+
+## Medio del pedido (2026-12-15)
+
+**¿Qué es «Medio del pedido» y es obligatorio?**
+<!-- kemi:staff -->
+Dice por dónde llegó el pedido: Visita presencial, Llamada telefónica, Mensaje de texto / WhatsApp, Correo u Otro. Es opcional: se escoge en el paso «Entrega» del pedido (en la app viene «Visita presencial»; en la web ninguno) y tocar el escogido lo quita. Se ve en la ficha de la orden y las adiciones conservan el de la orden.
+
+**¿Qué significa «El medio del pedido no es válido: use IN_PERSON, PHONE, MESSAGE, EMAIL u OTHER.» (400)?**
+<!-- kemi:staff -->
+Una integración o un programa mandó en `orderMedium` un valor que no es del catálogo. Use uno de esos cinco códigos, o vacío para quitarlo. Desde la web y la app no pasa: los chips solo mandan códigos válidos.
+
+## Venta por paquete (2026-12-15)
+
+**¿Qué hace la casilla «Se vende solo por paquete» del producto?**
+<!-- kemi:staff -->
+Obliga a pedir ese producto en múltiplos de sus unidades por empaque: con paquete de 6 se piden 6, 12, 18… pero no 2. Está en Productos e inventario → Editar producto, junto al empaque, y solo se puede marcar si el producto tiene empaque con sus unidades. En el pedido, el renglón dice «Paquete de 6» y el + y el − saltan de 6 en 6. Un producto con empaque sin la casilla se sigue pidiendo de a uno.
+
+**¿Qué significa «La cantidad de {SKU} debe ser múltiplo de {N} (paquete de {N} unidades). Por ejemplo: {N}, {2N}, {3N}.» (400)?**
+<!-- kemi:staff -->
+Ese producto se vende solo por paquete y la cantidad no es múltiplo del paquete. Cambie la cantidad a uno de los ejemplos (o use el + y el −, que saltan de paquete en paquete). En el pedido guiado sale en rojo bajo el renglón y no deja avanzar ni enviar; en un pedido sin conexión llega como problema del pedido al subirlo: ábralo, corrija la cantidad y envíelo de nuevo. En una modificación o una adición sale igual: escriba un múltiplo.
+
+**¿Qué significa «Para venderse solo por paquete, el producto debe tener un empaque con sus unidades (mayor que 0).» (400)?**
+<!-- kemi:staff -->
+Se intentó marcar «Se vende solo por paquete» en un producto sin empaque o sin sus unidades. Ponga primero el empaque (unidad y unidades por empaque) y después marque la casilla. Si quita el empaque, la casilla se desmarca sola.
+
+**¿Qué significa «Indique si se vende solo por paquete con SÍ o NO (también 1 o 0).» en la importación de productos?**
+<!-- kemi:staff -->
+La columna `sellByPack` del archivo trae un valor que no es sí ni no. Escriba SÍ o NO (también sirven 1/0 o true/false); vacío deja el producto como está.
+
+**Una orden vieja tiene 4 piezas de un producto que ahora se vende por paquete. ¿Se bloquea?**
+<!-- kemi:staff -->
+No: las líneas que ya estaban no se vuelven a revisar mientras no se cambie su cantidad. Solo al cambiarla (o al agregar el producto) hace falta un múltiplo del paquete.

@@ -50838,6 +50838,251 @@
         }
       }
     },
+    "/api/v1/sales-field/visits": {
+      "post": {
+        "tags": [
+          "SalesField"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SalesFieldUntrackedVisitRequest"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SalesFieldUntrackedVisitRequest"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/SalesFieldUntrackedVisitRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/SalesFieldVisitDto"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SalesFieldVisitDto"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SalesFieldVisitDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/sales-field/visits/untracked": {
+      "get": {
+        "tags": [
+          "SalesField"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/SalesFieldVisitDto"
+                  }
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/SalesFieldVisitDto"
+                  }
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/SalesFieldVisitDto"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/sales-field/visits/{visitId}/leave": {
+      "post": {
+        "tags": [
+          "SalesField"
+        ],
+        "parameters": [
+          {
+            "name": "visitId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SalesFieldLeaveRequest"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SalesFieldLeaveRequest"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/SalesFieldLeaveRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/SalesFieldVisitDto"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SalesFieldVisitDto"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SalesFieldVisitDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/sales-field/nearby": {
       "get": {
         "tags": [
@@ -95239,6 +95484,10 @@
             "type": "integer",
             "format": "int32",
             "nullable": true
+          },
+          "sellByPack": {
+            "type": "boolean",
+            "nullable": true
           }
         },
         "additionalProperties": false
@@ -95527,6 +95776,9 @@
             "type": "string",
             "format": "uuid",
             "nullable": true
+          },
+          "sellByPack": {
+            "type": "boolean"
           }
         },
         "additionalProperties": false
@@ -96083,6 +96335,10 @@
           },
           "weightUnit": {
             "type": "string",
+            "nullable": true
+          },
+          "sellByPack": {
+            "type": "boolean",
             "nullable": true
           }
         },
@@ -103167,6 +103423,14 @@
           "chainName": {
             "type": "string",
             "nullable": true
+          },
+          "packQty": {
+            "type": "number",
+            "format": "double",
+            "nullable": true
+          },
+          "sellByPack": {
+            "type": "boolean"
           }
         },
         "additionalProperties": false
@@ -104986,6 +105250,10 @@
           "orderTotal": {
             "type": "number",
             "format": "double"
+          },
+          "untrackedVisits": {
+            "type": "integer",
+            "format": "int32"
           }
         },
         "additionalProperties": false
@@ -105285,11 +105553,13 @@
           },
           "latitude": {
             "type": "number",
-            "format": "double"
+            "format": "double",
+            "nullable": true
           },
           "longitude": {
             "type": "number",
-            "format": "double"
+            "format": "double",
+            "nullable": true
           },
           "prevClientLat": {
             "type": "number",
@@ -105322,6 +105592,9 @@
           "note": {
             "type": "string",
             "nullable": true
+          },
+          "untracked": {
+            "type": "boolean"
           }
         },
         "additionalProperties": false
@@ -105489,6 +105762,31 @@
         },
         "additionalProperties": false
       },
+      "SalesFieldUntrackedVisitRequest": {
+        "type": "object",
+        "properties": {
+          "clientId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "arrivedAtUtc": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "leftAtUtc": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "note": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
       "SalesFieldVisitDto": {
         "type": "object",
         "properties": {
@@ -105519,11 +105817,13 @@
           },
           "latitude": {
             "type": "number",
-            "format": "double"
+            "format": "double",
+            "nullable": true
           },
           "longitude": {
             "type": "number",
-            "format": "double"
+            "format": "double",
+            "nullable": true
           },
           "accuracyM": {
             "type": "number",
@@ -105545,6 +105845,9 @@
           "note": {
             "type": "string",
             "nullable": true
+          },
+          "untracked": {
+            "type": "boolean"
           }
         },
         "additionalProperties": false
@@ -106274,6 +106577,10 @@
             "nullable": true
           },
           "localConfirmation": {
+            "type": "string",
+            "nullable": true
+          },
+          "orderMedium": {
             "type": "string",
             "nullable": true
           }
@@ -107904,6 +108211,10 @@
           "paymentChangeNote": {
             "type": "string",
             "nullable": true
+          },
+          "orderMedium": {
+            "type": "string",
+            "nullable": true
           }
         },
         "additionalProperties": false
@@ -108041,6 +108352,14 @@
             "type": "boolean"
           },
           "paymentChangeNote": {
+            "type": "string",
+            "nullable": true
+          },
+          "orderMedium": {
+            "type": "string",
+            "nullable": true
+          },
+          "orderMediumLabel": {
             "type": "string",
             "nullable": true
           }
@@ -113992,6 +114311,14 @@
           "barcode": {
             "type": "string",
             "nullable": true
+          },
+          "packQty": {
+            "type": "number",
+            "format": "double",
+            "nullable": true
+          },
+          "sellByPack": {
+            "type": "boolean"
           }
         },
         "additionalProperties": false

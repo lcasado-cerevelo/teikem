@@ -16,7 +16,7 @@ import { useDebounced } from '@hooks/useDebounced';
 import { useStyles, useTheme } from '@hooks/ThemeContext';
 import type { Colors } from '@constants/theme';
 import { fetchSalesOrder, listMyAuthRequests, listSalesOrders, withdrawAuthorization, type SalesAuthRequestItem, type SalesOrderRow } from '@services/salesApi';
-import { MY_ORDER_STATUSES, errorMessage, money, myOrders, orderBadges, orderSummary, toApiError, type MyOrderStatus } from '@utils/salesOrderRules';
+import { MY_ORDER_STATUSES, ORDER_MEDIUMS, errorMessage, money, myOrders, orderBadges, orderSummary, toApiError, type MyOrderStatus } from '@utils/salesOrderRules';
 import { latestByOrder, orderAuthView, rowOpens } from '@utils/authRequestRules';
 import { loosenedChip } from '@utils/paymentOptionsRules';
 import { submittedWith } from '@utils/submitAuthRules';
@@ -287,6 +287,13 @@ function OrderSheet({ tenantId, publicId, authReq, onClose, onEdit }: {
                 </View>
               ) : null}
               {o.consigneeName ? <SumRow label={t('SALES_ORDER.DELIVERY.WHERE')} value={o.consigneeName} /> : null}
+              {/* 2026-12-15: por qué medio se recibió el pedido */}
+              {o.terms?.orderMedium ? (
+                <SumRow
+                  label={t('SALES_ORDER.DELIVERY.ORDER_MEDIUM')}
+                  value={(ORDER_MEDIUMS as readonly string[]).includes(o.terms.orderMedium) ? t(`SALES_ORDER.ORDER_MEDIUM.${o.terms.orderMedium}`) : o.terms.orderMediumLabel ?? o.terms.orderMedium}
+                />
+              ) : null}
               {(o.lines ?? []).map((l) => (
                 <View key={l.id ?? l.lineNo} style={styles.line}>
                   <View style={styles.flex}>

@@ -163,6 +163,9 @@ public sealed class ProductImportRows(TeikemDbContext db, ProductService product
             else categoryId = cid;
         }
 
+        // 2026-12-15 (requerimiento 6): «Se vende solo por paquete» (SÍ/NO; vacío = sin cambio al actualizar, no al crear). Que tenga empaque lo revisa el alta/edición.
+        if (!ProductRules.TryYesNo(Get(ProductImportFields.SellByPack), out var sellByPack)) errors[ProductImportFields.SellByPack] = ProductRules.SellByPackInvalid;
+
         var rotation = Get(ProductImportFields.RotationMethod) is { Length: > 0 } rot ? rot : null;
         var key = sku ?? values.GetValueOrDefault(ProductImportFields.Sku, string.Empty);
         if (existingId is Guid productId)
@@ -170,13 +173,16 @@ public sealed class ProductImportRows(TeikemDbContext db, ProductService product
             var patch = new ProductPatchRequest(Name: name, BaseUom: uom.Length > 0 ? uom : null, TrackingType: tracking.Length > 0 ? tracking : null, WeightKg: weight, VolumeM3: volume,
                 Barcode: barcode, PurchaseCost: cost, SalePrice: price, MinQty: minQty, MinPickQty: minPick, MaxPickQty: maxPick, Brand: brand, Model: model,
                 PackUom: packUom.Length > 0 ? packUom : null, PackQty: packQty, RotationMethod: rotation, CategoryId: categoryId,
-                Length: length, Width: width, Height: height, DimensionUnit: dimensionUnit, Weight: weightInUnit, WeightUnit: weightUnit);
+                Length: length, Width: width, Height: height, DimensionUnit: dimensionUnit, Weight: weightInUnit, WeightUnit: weightUnit, SellByPack: sellByPack);
             return new ImportRowCheck(errors, key, name ?? Get(ProductImportFields.Name), new UpdatePayload(productId, patch), IsUpdate: true);
         }
 
         var request = new ProductCreateRequest(sku, name, ownerPublicId, categoryId, uom.Length > 0 ? uom : null, tracking.Length > 0 ? tracking : null, weight, volume, barcode, cost, price,
             null, null, minQty, minPick, maxPick, brand, model, packUom.Length > 0 ? packUom : null, packQty, rotation,
-            length, width, height, dimensionUnit, weightInUnit, weightUnit);
+            length, width, height, dimensionUnit, weightInUnit, weightUnit, SellByPack: sellByPack);
+        // la revisión no guarda: «solo por paquete» sin empaque se avisa aquí con el mismo mensaje del alta
+        if (sellByPack == true && !errors.ContainsKey(ProductImportFields.PackQty) && ProductRules.SellByPackError(true, packQty) is string sbpError)
+            errors[ProductImportFields.SellByPack] = sbpError;
         return new ImportRowCheck(errors, key, name ?? Get(ProductImportFields.Name), request);
     }
 

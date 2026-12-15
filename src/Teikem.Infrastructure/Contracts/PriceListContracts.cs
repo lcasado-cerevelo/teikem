@@ -82,7 +82,10 @@ public sealed record SalesCatalogItemDto(Guid ProductPublicId, string Sku, strin
     Guid? OfferPublicId = null, string? OfferName = null, DateOnly? OfferValidFrom = null, DateOnly? OfferValidTo = null, decimal? OfferPrice = null,
     bool IsOfferKit = false, IReadOnlyList<SalesPriceNoticeDto>? Notices = null,
     // Lote 247: la cadena cuyo precio se aplicó (solo con PriceSource CHAIN_LIST; solo la web del personal la muestra)
-    Guid? ChainPublicId = null, string? ChainName = null);
+    Guid? ChainPublicId = null, string? ChainName = null,
+    // 2026-12-15 (requerimiento 6): el empaque del producto (unidades base por paquete) y si se vende SOLO por paquete (la cantidad va en múltiplos de PackQty;
+    // las pantallas saltan de a paquete con + / − y avisan antes de mandar). SellByPack solo es true con PackQty > 0.
+    decimal? PackQty = null, bool SellByPack = false);
 
 /// <summary>
 /// Una marca del catálogo (Brand null = productos sin marca, al final): sus ofertas vigentes arriba (Lote 229: los renglones de las ofertas publicadas y vigentes que

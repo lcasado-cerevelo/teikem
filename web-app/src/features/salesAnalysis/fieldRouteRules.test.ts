@@ -17,6 +17,7 @@ import {
   formatMinutes,
   kmSortValue,
   minutesToHours,
+  isUntracked,
   modeKey,
   notVisitedRows,
   pathPoints,
@@ -200,6 +201,16 @@ describe('plano', () => {
     expect(stops[0]).toMatchObject({ id: 'v1', label: 'Visita 1 · Farmacia Alfa', short: 'C-1', point: { lat: 18.46, lng: -66.1 } })
     expect(pathPoints(SESSION.path)).toEqual([{ lat: 18.46, lng: -66.1 }, { lat: 18.45, lng: -66.08 }])
     expect(pathPoints(null)).toEqual([])
+  })
+
+  it('las visitas sin rastreo (sin coordenadas) no van al plano; el modo NOTRACK tiene su clave', () => {
+    const untracked = { ...(SESSION.visits ?? [])[0], seq: 3, visitPublicId: 'v3', latitude: null, longitude: null, untracked: true }
+    expect(isUntracked(untracked)).toBe(true)
+    expect(isUntracked((SESSION.visits ?? [])[0])).toBe(false)
+    expect(isUntracked({ latitude: 18.4, longitude: null })).toBe(true)
+    const stops = visitStops([...(SESSION.visits ?? []), untracked], (v) => `Visita ${v.seq}`)
+    expect(stops.map((s) => s.id)).toEqual(['v1', 'v2'])
+    expect(modeKey('NOTRACK')).toBe('notrack')
   })
 })
 

@@ -18,5 +18,6 @@
   "Ya tienes una jornada abierta. Vuelve a intentarlo.": "You already have an open field session. Try again.",
   "La fecha «desde» no puede ser posterior a «hasta».": "The \"from\" date cannot be later than \"to\".",
   "El período del informe puede ser de hasta 366 días.": "The report period can be up to 366 days.",
+  "La hora de llegada de una visita sin rastreo puede ser de hasta 24 horas atrás.": "The arrival time of a visit without tracking can be up to 24 hours ago.",
   "{0} puntos, {1} avisos de seguimiento, {2} avisos de choferes y {3} puntos de vendedores borrados.": "{0} points, {1} tracking notices, {2} driver notices and {3} sales rep points deleted."
 }

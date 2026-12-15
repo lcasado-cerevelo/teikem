@@ -9,6 +9,12 @@ import type { FakeApi } from './wizardTestApi'
 import { StepHarness, WizardProviders } from './wizardTestKit'
 import { cartToLines, type WizardState } from './wizardRules'
 
+// «Todos» es la pestaña por omisión (requerimiento 4): estas pruebas miran una marca, así que la escogen
+async function pickBrand(name: string) {
+  await userEvent.click(await screen.findByRole('tab', { name }))
+}
+
+
 const mock = vi.hoisted(() => ({ requests: [], route: null }) as FakeApi)
 
 vi.mock('../../../kernel/api/client', async (importOriginal) => {
@@ -56,7 +62,10 @@ describe('ProductsStep — paso 2 del pedido guiado', () => {
   it('pide el catálogo con los precios del cliente y pinta una pestaña por marca (sin marca al final)', async () => {
     render(<WizardProviders><Step /></WizardProviders>)
     const tabs = await screen.findByRole('tablist', { name: 'Marcas' })
-    expect(within(tabs).getAllByRole('tab').map((x) => x.textContent)).toEqual(['Ammex', 'Uline', 'Sin marca'])
+    expect(within(tabs).getAllByRole('tab').map((x) => x.textContent)).toEqual(['Todos', 'Ammex', 'Uline', 'Sin marca'])
+    // «Todos» es la pestaña por omisión
+    expect(within(tabs).getByRole('tab', { selected: true }).textContent).toBe('Todos')
+    await pickBrand('Ammex')
     expect(mock.requests.find((r) => r.path === '/api/v1/sales-orders/catalog')?.url.searchParams.get('clientPublicId')).toBe('c-1')
     const offers = screen.getByRole('list', { name: 'Ofertas de Ammex' })
     expect(within(offers).getByText('Oferta guantes y cajas')).toBeInTheDocument()
@@ -69,6 +78,7 @@ describe('ProductsStep — paso 2 del pedido guiado', () => {
 
   it('cada renglón de la lista lleva su cuadrito de foto; sin foto queda vacío y sin botón de ampliar', async () => {
     render(<WizardProviders><Step /></WizardProviders>)
+    await pickBrand('Ammex')
     const list = await screen.findByRole('list', { name: 'Productos de Ammex' })
     const rows = within(list).getAllByRole('listitem')
     expect(rows).toHaveLength(2)
@@ -83,6 +93,7 @@ describe('ProductsStep — paso 2 del pedido guiado', () => {
     const user = userEvent.setup()
     let last: WizardState | null = null
     render(<WizardProviders><Step onState={(s) => (last = s)} /></WizardProviders>)
+    await pickBrand('Ammex')
     const list = await screen.findByRole('list', { name: 'Productos de Ammex' })
     await user.type(within(list).getByRole('textbox', { name: 'Cantidad de 52800' }), '4')
     expect(last!.cart).toMatchObject([{ productPublicId: 'p-1', sku: '52800', quantity: '4', price: 6.25 }])
@@ -95,6 +106,7 @@ describe('ProductsStep — paso 2 del pedido guiado', () => {
     const user = userEvent.setup()
     let last: WizardState | null = null
     render(<WizardProviders><Step onState={(s) => (last = s)} /></WizardProviders>)
+    await pickBrand('Ammex')
     const offers = await screen.findByRole('list', { name: 'Ofertas de Ammex' })
     const more = within(offers).getByRole('button', { name: 'Agregar uno de Oferta guantes y cajas' })
     await user.click(more)
@@ -118,9 +130,65 @@ describe('ProductsStep — paso 2 del pedido guiado', () => {
     await waitFor(() => expect(last!.cart.map((l) => l.sku)).toEqual(['070120']))
   })
 
+  // 2026-12-15 (requerimiento 6): venta por paquete
+  it('un producto que se vende solo por paquete dice «Paquete de N», el + salta de a paquete y lo que no es múltiplo sale en rojo bajo la fila', async () => {
+    const user = userEvent.setup()
+    let last: WizardState | null = null
+    mock.route = (r) =>
+      r.method === 'GET' && r.path === '/api/v1/sales-orders/catalog'
+        ? {
+            ...CATALOG,
+            brands: [
+              {
+                brand: 'Ammex',
+                offers: [item('k-6', 'OFERTA6', 'Oferta de seis', 12, { isPromotion: true, packQty: 6, sellByPack: true })],
+                products: [item('p-6', 'MED-1', 'Guantes x 6', 2, { packQty: 6, sellByPack: true }), item('p-7', 'MED-2', 'Cajas (empaque informativo)', 1, { packQty: 12, sellByPack: false })],
+              },
+            ],
+          }
+        : undefined
+    render(<WizardProviders><Step onState={(s) => (last = s)} /></WizardProviders>)
+    await pickBrand('Ammex')
+    const list = await screen.findByRole('list', { name: 'Productos de Ammex' })
+    const row = within(list).getByRole('textbox', { name: 'Cantidad de MED-1' }).closest('li')!
+    expect(within(row).getByText('Paquete de 6')).toBeInTheDocument()
+    // el empaque informativo no se anuncia ni obliga
+    const info = within(list).getByRole('textbox', { name: 'Cantidad de MED-2' }).closest('li')!
+    expect(within(info).queryByText(/Paquete de/)).toBeNull()
+
+    await user.type(within(list).getByRole('textbox', { name: 'Cantidad de MED-1' }), '2')
+    expect(within(row).getByRole('alert')).toHaveTextContent('La cantidad de MED-1 debe ser múltiplo de 6 (paquete de 6 unidades). Por ejemplo: 6, 12, 18.')
+    await user.type(within(info).getByRole('textbox', { name: 'Cantidad de MED-2' }), '5')
+    expect(within(info).queryByRole('alert')).toBeNull()
+    await user.clear(within(list).getByRole('textbox', { name: 'Cantidad de MED-1' }))
+    await user.type(within(list).getByRole('textbox', { name: 'Cantidad de MED-1' }), '12')
+    expect(within(row).queryByRole('alert')).toBeNull()
+
+    // la oferta: «Agregar un paquete», de 6 en 6
+    const offers = screen.getByRole('list', { name: 'Ofertas de Ammex' })
+    const more = within(offers).getByRole('button', { name: 'Agregar un paquete de Oferta de seis' })
+    await user.click(more)
+    await user.click(more)
+    expect(within(offers).getByRole('textbox', { name: 'Cantidad de OFERTA6' })).toHaveValue('12')
+    await user.click(within(offers).getByRole('button', { name: 'Quitar un paquete de Oferta de seis' }))
+    expect(within(offers).getByRole('textbox', { name: 'Cantidad de OFERTA6' })).toHaveValue('6')
+
+    // en el carrito: el paquete en chico y el aviso al corregir mal
+    await user.click(screen.getByRole('button', { name: /Carrito: 3 producto/ }))
+    const region = screen.getByRole('region', { name: 'Carrito' })
+    const qty = within(region).getByRole('textbox', { name: 'Cantidad de MED-1' })
+    const cartLine = qty.closest('li')!
+    expect(within(cartLine).getByText('Paquete de 6')).toBeInTheDocument()
+    await user.clear(qty)
+    await user.type(qty, '7')
+    expect(within(cartLine).getByRole('alert')).toHaveTextContent('La cantidad de MED-1 debe ser múltiplo de 6')
+    expect(last!.cart.find((l) => l.sku === 'MED-1')).toMatchObject({ quantity: '7', packQty: 6 })
+  })
+
   it('el buscador filtra la lista de la marca por SKU o nombre', async () => {
     const user = userEvent.setup()
     render(<WizardProviders><Step /></WizardProviders>)
+    await pickBrand('Ammex')
     const list = await screen.findByRole('list', { name: 'Productos de Ammex' })
     await user.type(screen.getByRole('searchbox', { name: /Buscar por SKU o nombre/ }), 'nitrilo')
     expect(within(list).getAllByRole('listitem')).toHaveLength(1)
@@ -148,6 +216,7 @@ describe('ProductsStep — paso 2 del pedido guiado', () => {
       return undefined
     }
     render(<WizardProviders><Step onState={(s) => (last = s)} /></WizardProviders>)
+    await pickBrand('Ammex')
     const offers = await screen.findByRole('list', { name: 'Ofertas de Ammex' })
     await user.click(within(offers).getByRole('button', { name: 'Agregar uno de Oferta guantes y cajas' }))
     await user.click(screen.getByRole('button', { name: /Carrito: 1 producto/ }))

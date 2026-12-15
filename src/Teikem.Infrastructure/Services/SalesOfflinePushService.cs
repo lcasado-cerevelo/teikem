@@ -233,7 +233,8 @@ public sealed class SalesOfflinePushService(TeikemDbContext db, ITenantContext t
         Notes: update ? o.Notes ?? string.Empty : o.Notes,
         Lines: (o.Lines ?? Array.Empty<SalesOfflineLineRequest>()).Select(l => new SalesOrderLineRequest(l.ProductPublicId, l.Quantity, l.UnitPrice)).ToList(),
         IsUrgent: o.IsUrgent ?? false, DeliveryMode: o.DeliveryMode ?? string.Empty, PaymentMethod: o.PaymentMethod, PaymentTerm: o.PaymentTerm,
-        IsConsignment: o.IsConsignment, AuthorizedByName: o.AuthorizedByName ?? (update ? string.Empty : null), PaymentChangeNote: o.PaymentChangeNote);
+        IsConsignment: o.IsConsignment, AuthorizedByName: o.AuthorizedByName ?? (update ? string.Empty : null), PaymentChangeNote: o.PaymentChangeNote,
+        OrderMedium: o.OrderMedium ?? (update ? string.Empty : null));   // 2026-12-15: el medio del pedido (al reemplazar, sin medio = quitarlo)
 
     // ---------------------------------------------------------------- motivos
 

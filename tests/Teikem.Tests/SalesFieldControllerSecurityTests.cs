@@ -35,6 +35,7 @@ public class SalesFieldControllerSecurityTests
             ["Config"] = "GET config", ["Current"] = "GET sessions/current", ["Start"] = "POST sessions", ["List"] = "GET sessions",
             ["Pings"] = "POST sessions/{id:guid}/pings", ["Visit"] = "POST sessions/{id:guid}/visits", ["Leave"] = "POST sessions/{id:guid}/visits/{visitId:guid}/leave",
             ["End"] = "POST sessions/{id:guid}/end", ["Nearby"] = "GET nearby",
+            ["UntrackedVisit"] = "POST visits", ["UntrackedToday"] = "GET visits/untracked", ["LeaveVisit"] = "POST visits/{visitId:guid}/leave",
         };
         var actions = Actions(t);
         Assert.Equal(expected.Keys.OrderBy(x => x), actions.Select(a => a.Name).OrderBy(x => x));

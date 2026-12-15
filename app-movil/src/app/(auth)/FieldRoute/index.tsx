@@ -9,15 +9,17 @@ import ScreenHeader from '@components/ScreenHeader';
 import CompanyChips from '@components/CompanyChips';
 import Card from '@components/Card';
 import { Badge, Button, Choice, ErrorText, Help, SectionTitle } from '@components/sales/ui';
-import { ClientPickerModal, ConfirmSheet, fmtTime, VisitCard } from '@components/fieldroute/FieldRouteParts';
+import { ClientPickerModal, ConfirmSheet, fmtTime, UntrackedVisitSheet, VisitCard } from '@components/fieldroute/FieldRouteParts';
 import { useAccess } from '@hooks/access';
 import { useStyles, useTheme } from '@hooks/ThemeContext';
 import type { Colors } from '@constants/theme';
 import type { ClientHit } from '@services/salesApi';
 import { errorMessage, toApiError } from '@utils/salesOrderRules';
 import { getCurrentFix } from '@utils/location';
-import { DEFAULT_FIELD_CONFIG, FIELD_PERMISSION, type FieldMode, type FieldVisit } from '@/fieldroute/fieldTypes';
-import { endFieldSession, fetchCurrentSession, fetchFieldConfig, leaveFieldVisit, postFieldVisit, startFieldSession } from '@/fieldroute/fieldApi';
+import { DEFAULT_FIELD_CONFIG, FIELD_PERMISSION, type ArrivedAgo, type FieldMode, type FieldVisit } from '@/fieldroute/fieldTypes';
+import {
+  endFieldSession, fetchCurrentSession, fetchFieldConfig, fetchUntrackedToday, leaveFieldVisit, leaveVisitById, postFieldVisit, postUntrackedVisit, startFieldSession,
+} from '@/fieldroute/fieldApi';
 import { fieldStore, useFieldRouteStore } from '@/fieldroute/fieldStore';
 import { ensureFieldTask, finishLocalSession, requestFieldPermission } from '@/fieldroute/fieldControl';
 import { refreshFieldConfig, uploadFieldPoints } from '@/fieldroute/fieldUpload';
@@ -27,6 +29,8 @@ import { acceptSuggestion, declineSuggestion, rememberVisit } from '@/fieldroute
 // «Llegué a un cliente» (buscador de clientes; registra la visita con la ubicación de ese momento y el servidor actualiza la ubicación del cliente), las visitas de
 // hoy con «Marcar salida» y «Terminar jornada». La primera vez, antes de iniciar, el aviso de privacidad (qué se recoge, para qué, cuándo y cada cuánto).
 // La jornada vive en el servidor; el teléfono guarda una copia (fieldStore) para que la tarea en segundo plano sepa a dónde subir los puntos.
+// 2026-12-15 — «Registrar visita» (sin rastreo): con o sin jornada abierta, anota una visita SIN ubicación: no pide permiso de GPS ni abre seguimiento
+// (cliente, cuándo llegó y si ya salió). Sin jornada abierta se listan aquí las visitas sin rastreo de hoy, con su «Marcar salida».
 export default function FieldRoute() {
   const { t, i18n } = useTranslation();
   const { colors } = useTheme();
@@ -48,8 +52,14 @@ export default function FieldRoute() {
   const cfg = config.data ?? DEFAULT_FIELD_CONFIG;
   const session = current.data?.active ? current.data.session : null;
 
+  const untracked = useQuery({ queryKey: ['field-untracked', tenantId], queryFn: () => fetchUntrackedToday(tenantId), enabled: !!company && current.isSuccess && !session, staleTime: 10_000 });
+
   const [mode, setMode] = useState<FieldMode>('TRACK');
-  const [busy, setBusy] = useState<null | 'start' | 'end' | 'visit' | 'suggest' | 'perm'>(null);
+  const [busy, setBusy] = useState<null | 'start' | 'end' | 'visit' | 'suggest' | 'perm' | 'untracked'>(null);
+  /** Para qué se abrió el buscador de clientes: «Llegué a un cliente» (con GPS) o «Registrar visita» (sin rastreo). */
+  const [pickFor, setPickFor] = useState<'arrived' | 'untracked'>('arrived');
+  const [untrackedClient, setUntrackedClient] = useState<ClientHit | null>(null);
+  const [untrackedError, setUntrackedError] = useState<string | null>(null);
   const [leavingId, setLeavingId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -156,13 +166,52 @@ export default function FieldRoute() {
     }
   };
 
+  const openUntracked = () => {
+    setError(null);
+    setNotice(null);
+    setPickError(null);
+    setPickFor('untracked');
+    setPicking(true);
+  };
+
+  const onPick = (c: ClientHit) => {
+    if (pickFor === 'arrived') {
+      void onPickClient(c);
+      return;
+    }
+    // «Registrar visita»: primero el cliente, después cuándo llegó y si ya salió
+    setPicking(false);
+    setUntrackedError(null);
+    setUntrackedClient(c);
+  };
+
+  const onSaveUntracked = async (ago: ArrivedAgo, alreadyLeft: boolean) => {
+    const c = untrackedClient;
+    if (!company || !c) return;
+    setUntrackedError(null);
+    setBusy('untracked');
+    try {
+      const v = await postUntrackedVisit(company.tenantId, c.publicId, ago, alreadyLeft);
+      await rememberVisit(c.publicId, v.arrivedAtUtc || new Date().toISOString());
+      setUntrackedClient(null);
+      setNotice(t('FIELD_ROUTE.UNTRACKED_SAVED', { client: v.clientName || c.name }));
+      await Promise.all([current.refetch(), untracked.refetch()]);
+    } catch (e) {
+      setUntrackedError(explain(e));
+    } finally {
+      setBusy(null);
+    }
+  };
+
   const onLeave = async (v: FieldVisit) => {
-    if (!company || !session) return;
+    if (!company) return;
     setError(null);
     setLeavingId(v.publicId);
     try {
-      await leaveFieldVisit(company.tenantId, session.publicId, v.publicId);
-      await current.refetch();
+      // sin jornada abierta solo se ven las visitas sin rastreo de hoy: su salida va sin decir la jornada
+      if (session) await leaveFieldVisit(company.tenantId, session.publicId, v.publicId);
+      else await leaveVisitById(company.tenantId, v.publicId);
+      await Promise.all([current.refetch(), session ? Promise.resolve() : untracked.refetch()]);
     } catch (e) {
       setError(explain(e));
     } finally {
@@ -223,6 +272,7 @@ export default function FieldRoute() {
 
   const minutes = Math.max(1, Math.round(cfg.pingEverySeconds / 60));
   const visits = [...(session?.visits ?? [])].sort((a, b) => Date.parse(b.arrivedAtUtc) - Date.parse(a.arrivedAtUtc));
+  const untrackedToday = session ? [] : [...(untracked.data ?? [])].sort((a, b) => Date.parse(b.arrivedAtUtc) - Date.parse(a.arrivedAtUtc));
 
   return (
     <SafeAreaView style={styles.container} edges={['top']}>
@@ -282,7 +332,8 @@ export default function FieldRoute() {
 
             {session ? (
               <View style={styles.block}>
-                <Button label={t('FIELD_ROUTE.ARRIVED')} onPress={() => { setPickError(null); setPicking(true); }} disabled={busy != null} testID="field-arrived" />
+                <Button label={t('FIELD_ROUTE.ARRIVED')} onPress={() => { setPickError(null); setPickFor('arrived'); setPicking(true); }} disabled={busy != null} testID="field-arrived" />
+                <Button kind="outline" label={t('FIELD_ROUTE.UNTRACKED_BUTTON')} onPress={openUntracked} disabled={busy != null} testID="field-untracked-open" />
                 <SectionTitle>{t('FIELD_ROUTE.VISITS_TITLE')}</SectionTitle>
                 {visits.length === 0 ? <Help>{t('FIELD_ROUTE.VISITS_NONE')}</Help> : null}
                 {visits.map((v) => (
@@ -298,6 +349,12 @@ export default function FieldRoute() {
                 <Choice label={t('FIELD_ROUTE.MODE.TRACK')} help={t('FIELD_ROUTE.MODE.TRACK_HELP', { minutes, meters: cfg.minDistanceMeters })} selected={mode === 'TRACK'} onPress={() => setMode('TRACK')} />
                 <Choice label={t('FIELD_ROUTE.MODE.CHECKIN')} help={t('FIELD_ROUTE.MODE.CHECKIN_HELP')} selected={mode === 'CHECKIN'} onPress={() => setMode('CHECKIN')} />
                 <Button label={t('FIELD_ROUTE.START')} onPress={() => void onStart()} busy={busy === 'start'} testID="field-start" />
+                <SectionTitle>{t('FIELD_ROUTE.UNTRACKED_SECTION')}</SectionTitle>
+                <Help>{t('FIELD_ROUTE.UNTRACKED_SECTION_HELP')}</Help>
+                <Button kind="outline" label={t('FIELD_ROUTE.UNTRACKED_BUTTON')} onPress={openUntracked} disabled={busy != null} testID="field-untracked-open" />
+                {untrackedToday.map((v) => (
+                  <VisitCard key={v.publicId} visit={v} lang={i18n.language} leaving={leavingId === v.publicId} onLeave={() => void onLeave(v)} />
+                ))}
               </View>
             )}
           </>
@@ -325,8 +382,16 @@ export default function FieldRoute() {
         testID="field-end-confirm"
       />
       {company ? (
-        <ClientPickerModal visible={picking} tenantId={company.tenantId} busy={busy === 'visit'} error={pickError} onPick={(c) => void onPickClient(c)} onClose={() => setPicking(false)} />
+        <ClientPickerModal visible={picking} tenantId={company.tenantId} busy={busy === 'visit'} error={pickError} onPick={onPick} onClose={() => setPicking(false)} />
       ) : null}
+      <UntrackedVisitSheet
+        key={untrackedClient?.publicId ?? 'none'}
+        client={untrackedClient}
+        busy={busy === 'untracked'}
+        error={untrackedError}
+        onSave={(ago, left) => void onSaveUntracked(ago, left)}
+        onClose={() => setUntrackedClient(null)}
+      />
     </SafeAreaView>
   );
 }

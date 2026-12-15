@@ -15,6 +15,12 @@ import { recordingFormData, type FakeApi, type FakeRequest } from './wizardTestA
 import { StepHarness, WizardProviders } from './wizardTestKit'
 import type { WizardState } from './wizardRules'
 
+// «Todos» es la pestaña por omisión (requerimiento 4): estas pruebas miran una marca, así que la escogen
+async function pickBrand(name: string) {
+  await userEvent.click(await screen.findByRole('tab', { name }))
+}
+
+
 const mock = vi.hoisted(() => ({ requests: [], route: null, forms: [] }) as FakeApi)
 
 vi.mock('../../../kernel/api/client', async (importOriginal) => {
@@ -96,6 +102,7 @@ describe('Lote 235 — almacén de la orden y disponible en el pedido guiado', (
 
   it('paso Productos: cada renglón y cada tarjeta de oferta dicen lo disponible en el almacén de la orden', async () => {
     render(<WizardProviders><Products /></WizardProviders>)
+    await pickBrand('Ammex')
     const list = await screen.findByRole('list', { name: 'Productos de Ammex' })
     const rows = within(list).getAllByRole('listitem')
     expect(within(rows[0]).getByText('Disponible: 5')).toBeInTheDocument()
@@ -107,6 +114,7 @@ describe('Lote 235 — almacén de la orden y disponible en el pedido guiado', (
 
   it('la nota de otros almacenes: uno → «Hay disponible en X: N»; varios → la lista; ninguno → nada', async () => {
     render(<WizardProviders><Products /></WizardProviders>)
+    await pickBrand('Ammex')
     const list = await screen.findByRole('list', { name: 'Productos de Ammex' })
     const rows = within(list).getAllByRole('listitem')
     expect(within(rows[0]).getByText('Hay disponible en: Bayamón 12 · Mayagüez 3')).toBeInTheDocument()
@@ -116,6 +124,7 @@ describe('Lote 235 — almacén de la orden y disponible en el pedido guiado', (
 
   it('con un solo almacén no sale ninguna nota de otros almacenes', async () => {
     render(<WizardProviders><Products stock={ONE_WAREHOUSE} /></WizardProviders>)
+    await pickBrand('Ammex')
     const list = await screen.findByRole('list', { name: 'Productos de Ammex' })
     expect(within(list).getAllByText('Disponible: 5')).toHaveLength(1)
     expect(screen.queryByText(/Hay disponible/)).toBeNull()
@@ -125,6 +134,7 @@ describe('Lote 235 — almacén de la orden y disponible en el pedido guiado', (
     const user = userEvent.setup()
     let last: WizardState | null = null
     render(<WizardProviders><Products onState={(s) => (last = s)} /></WizardProviders>)
+    await pickBrand('Ammex')
     const list = await screen.findByRole('list', { name: 'Productos de Ammex' })
     const row = within(list).getAllByRole('listitem')[0]
     await user.type(within(row).getByRole('textbox', { name: 'Cantidad de 52800' }), '5')
@@ -199,6 +209,7 @@ describe('Lote 235 — almacén de la orden y disponible en el pedido guiado', (
     expect((sent('POST', '/api/v1/sales-orders')[0].body as { warehousePublicId?: string }).warehousePublicId).toBe('w-2')
 
     // 8 con 5 disponibles: marcado, pero el paso avanza y el borrador guarda la cantidad completa
+    await pickBrand('Ammex')
     const list = await screen.findByRole('list', { name: 'Productos de Ammex' })
     await user.type(within(list).getByRole('textbox', { name: 'Cantidad de 52800' }), '8')
     expect(within(list).getByText('Backorder: 3')).toBeInTheDocument()

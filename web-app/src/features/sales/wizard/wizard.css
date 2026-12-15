@@ -84,6 +84,13 @@
 .wz-radio input { margin-top: 3px; }
 .wz-radio:focus-within { outline: 2px solid var(--flow); outline-offset: 2px; }
 .wz-date { max-width: 260px; }
+/* 2026-12-15: medio del pedido (chips que se escogen; tocar el escogido lo quita) */
+.wz-medium-label { display: block; font-weight: 600; margin-bottom: 6px; }
+.wz-medium { display: flex; flex-wrap: wrap; gap: 6px; }
+.wz-medium-chip { white-space: nowrap; display: inline-flex; align-items: center; padding: 6px 12px; border: 1px solid var(--line); border-radius: 999px; background: var(--panel); color: var(--text); font: inherit; font-size: 13px; line-height: 1.2; cursor: pointer; }
+.wz-medium-chip:hover { border-color: var(--flow-line); }
+.wz-medium-chip[aria-pressed='true'] { border-color: var(--flow); background: var(--flow-bg); font-weight: 700; }
+.wz-medium-chip:focus-visible { outline: 2px solid var(--flow); outline-offset: 2px; }
 .wz-summary { border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 10px 12px; background: var(--panel-2); }
 .wz-summary h3 { margin: 0 0 8px; font-size: 15px; display: flex; align-items: center; gap: 8px; }
 .wz-summary dl, .wz-final-sum { margin: 0; display: flex; flex-direction: column; gap: 6px; }
@@ -155,3 +162,9 @@
   font-size: 12.5px;
   overflow-wrap: anywhere;
 }
+
+/* 2026-12-15 (requerimiento 6): venta por paquete — «Paquete de N» en chico y el aviso en rojo bajo la fila (a todo lo ancho) */
+.wz-pack { font-size: 12px; }
+.wz-prod > .wz-pack-err { grid-column: 1 / -1; margin: 0; }
+.wz-cart-line > .wz-pack-err { margin: 0; }
+.wz-offer-body > .wz-pack-err { margin: 0; }

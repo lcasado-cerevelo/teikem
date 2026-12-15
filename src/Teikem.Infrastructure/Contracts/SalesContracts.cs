@@ -31,7 +31,10 @@ public sealed record SalesOrderRequest(Guid? WarehousePublicId = null, Guid? Cli
     int? SellerUserId = null, bool? ClearSeller = null,
     // Lote 260: el motivo (máx. 300) cuando se escoge una forma de pago MÁS FLEXIBLE que la del perfil del cliente (exige sales.payment.loosen; sin motivo, 400 en
     // paymentChangeNote). Se ignora si la forma no afloja o no cambia.
-    string? PaymentChangeNote = null);
+    string? PaymentChangeNote = null,
+    // 2026-12-15 (requerimiento 11): por qué medio se recibió el pedido (IN_PERSON, PHONE, MESSAGE, EMAIL, OTHER; null = sin cambio en el PATCH; "" = quitarlo).
+    // Código desconocido: 400 en orderMedium.
+    string? OrderMedium = null);
 
 /// <remarks>
 /// Lote 247: el ORIGEN guardado del precio de la línea (DECISIÓN 12): PriceSource (CLIENT_LIST, CHAIN_LIST, OFFER, GENERAL_LIST, PRODUCT, NONE; null = línea de antes
@@ -162,7 +165,9 @@ public sealed record SalesOrderTermsDto(bool IsUrgent, string DeliveryMode, bool
     string? PaymentTermLabel, bool PaymentChanged, decimal ShippingCharge, decimal ShippingTaxAmount, string? ShippingReason, string? ShippingReasonLabel, bool IsConsignment,
     string? AuthorizedByName, Guid? SignatureFilePublicId, string? SubmittedWithAuth, bool AwaitingClientApproval, bool ClientIsProspect, bool ClientRequiresSignature,
     // Lote 260: la forma de pago se aflojó (más flexible que la del perfil del cliente, autorizada con sales.payment.loosen) y el motivo que se escribió
-    bool PaymentLoosened = false, string? PaymentChangeNote = null);
+    bool PaymentLoosened = false, string? PaymentChangeNote = null,
+    // 2026-12-15 (requerimiento 11): el medio por el que se recibió el pedido (código del catálogo SalesOrderMedium y su etiqueta; null = no se dijo)
+    string? OrderMedium = null, string? OrderMediumLabel = null);
 
 // ---------------------------------------------------------------- Lote 58 — solicitar, disponibilidad, modificar línea
 

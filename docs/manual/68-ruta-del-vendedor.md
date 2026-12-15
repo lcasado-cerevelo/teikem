@@ -102,6 +102,24 @@ Pulsar **Terminar jornada** y confirmar en «Terminar la jornada»: «La app dej
 - **Cuánto tiempo:** los **puntos del camino se borran a los 60 días**. Las jornadas y las visitas **se quedan**: son el registro del informe.
 - **Quién lo ve:** quien tenga `sales.analysis.view` en la compañía. El borrador del aviso para los vendedores está en `docs/aviso-privacidad-vendedor-borrador.md` (pendiente de revisión legal).
 
+### 3.10 «Registrar visita (sin GPS)»: una visita sin rastreo
+
+Para anotar que el vendedor estuvo en una farmacia **sin encender el GPS ni abrir una jornada** (por ejemplo, sin señal de ubicación, o porque no quiere que lo sigan). Mismo permiso (`sales.fieldtrack`) y módulo que el resto de la ruta. **No pide permiso de ubicación, no inicia seguimiento y no cambia la ubicación del cliente.**
+
+![«Registrar visita»: el cliente, cuándo llegó y si ya salió](frontend/img/l5sr-app-registrar-hace-30-es-claro.png)
+
+1. En **Ruta de visitas** pulsar **Registrar visita (sin GPS)** (sale con o sin jornada abierta; sin jornada, bajo «Visitas sin rastreo»).
+2. Buscar y tocar el cliente (el mismo buscador de «Llegué a un cliente»).
+3. **¿Cuándo llegó?** Ahora, Hace 15 min, Hace 30 min o Hace 60 min (por omisión, Ahora). **¿Ya salió?** «Sigo aquí» (por omisión; se marca la salida después con **Marcar salida**) o «Ya salí (ahora)» (solo si la llegada no fue «Ahora»).
+4. **Registrar.** La app dice «Visita a {cliente} registrada sin rastreo.» y la visita sale con el distintivo **Sin rastreo**.
+
+A dónde va la visita:
+
+- **Con una jornada abierta** (Persígueme o Solo llegadas): a esa jornada, sin ubicación (no corta el camino ni cuenta en los km).
+- **Sin jornada abierta:** a la jornada **«Sin rastreo»** del día del vendedor, que el sistema crea ya cerrada (no se abre nunca ni registra nada) y que va de la primera llegada a la última salida (o llegada) de ese día. Sin jornada abierta, la pantalla lista las **visitas sin rastreo de hoy** con su **Marcar salida**.
+
+La llegada puede ser de hasta 24 horas atrás. Reintentar la misma visita (mismo cliente y misma hora) no la duplica. Endpoints: `POST api/v1/sales-field/visits` (`{clientId, arrivedAtUtc?, leftAtUtc?, note?}`), `GET api/v1/sales-field/visits/untracked` (las de hoy) y `POST api/v1/sales-field/visits/{visitId}/leave` (la salida sin decir la jornada). Más adelante, la fecha y las horas se podrán corregir en el formulario del informe diario de visitas.
+
 ## 4. En la web: el informe «Ruta del vendedor»
 
 **Dónde:** menú **Análisis → Análisis de ventas**, pestaña **Ruta del vendedor** (enlace directo `?tab=field`). Es de solo lectura.
@@ -132,7 +150,7 @@ Una fila por jornada que el vendedor abrió. Tocar una fila (o la flecha) abre s
 | Fecha | El día de la compañía en que empezó la jornada |
 | Vendedor | Quién la abrió |
 | Ruta | La ruta de venta del vendedor |
-| Modo | «Persígueme» o «Solo llegadas» |
+| Modo | «Persígueme», «Solo llegadas» o «Sin rastreo» (la jornada del día con las visitas registradas sin GPS ni jornada abierta) |
 | Inicio | Hora en que se abrió |
 | Fin | Hora en que se terminó, o **Abierta** si sigue abierta |
 | Visitas | Cuántas visitas tiene |
@@ -151,6 +169,10 @@ Una fila por jornada que el vendedor abrió. Tocar una fila (o la flecha) abre s
 
 - **Resumen:** modo, ruta, inicio, fin (con «La cerró el vendedor» o «Se cerró sola»), visitas y clientes, ubicaciones actualizadas, km, minutos en campo, en visitas y de traslado, y las órdenes del día.
 - **Mapa:** el camino recorrido (línea) y las visitas numeradas en orden de llegada. Si el camino tiene más de 1,500 puntos, el mapa muestra una selección («El mapa muestra N de los M puntos del camino.»). Una jornada «Solo llegadas» no tiene camino («Jornada «Solo llegadas»: no se registra el camino, solo la ubicación de cada visita.»); una de Persígueme sin puntos dice «Esta jornada no tiene puntos del camino: la app no los mandó o ya se borraron (se guardan 60 días).»
+- **Visitas sin rastreo:** no tienen ubicación, así que **no salen en el mapa**; se listan en la tabla con **Sin rastreo** en la columna Origen, sin distancia ni km, y su **duración solo aparece si se marcó la salida** (nunca se estima). Debajo del mapa: «Visitas sin rastreo que no salen en el mapa: N.» Una jornada «Sin rastreo» no muestra mapa: «Jornada «Sin rastreo»: las visitas se registraron sin GPS; no hay camino ni ubicaciones que pintar.»
+
+![Una jornada «Sin rastreo» en el informe](frontend/img/l5sr-web-sin-rastreo-es-claro.png)
+
 - **Visitas:** una fila por visita.
 
 | Columna | Qué dice |
@@ -163,7 +185,7 @@ Una fila por jornada que el vendedor abrió. Tocar una fila (o la flecha) abre s
 | Salida | Hora de salida (con «estimada» si el vendedor no la marcó) |
 | Duración | Minutos entre llegada y salida |
 | Distancia a la ubicación anterior | A cuántos metros de la ubicación que tenía el cliente estaba el vendedor al llegar; «-» si el cliente no tenía ubicación |
-| Origen | «Manual» (el vendedor pulsó «Llegué a un cliente») o «Sugerida» (la app la sugirió y el vendedor dijo Sí) |
+| Origen | «Manual» (el vendedor pulsó «Llegué a un cliente»), «Sugerida» (la app la sugirió y el vendedor dijo Sí) o «Sin rastreo» (registrada sin GPS) |
 | Ubicación actualizada | «Sí» si la visita cambió la ubicación del cliente (las manuales), «No» si no (las sugeridas) |
 | Km desde la anterior | Kilómetros desde la visita anterior (o desde el inicio) |
 | Min desde la anterior | Minutos desde la visita anterior |
@@ -221,6 +243,7 @@ Los mensajes del servidor salen en el idioma de la pantalla (en inglés se tradu
 | `Escoge el cliente de la visita.` | 400 | La visita llega sin cliente |
 | `La hora de llegada no puede ser futura.` | 400 | Hora de llegada más de 5 minutos adelantada (reloj del teléfono mal puesto) |
 | `La hora de llegada debe caer dentro de la jornada.` | 400 | Llegada antes del inicio o después del cierre de la jornada |
+| `La hora de llegada de una visita sin rastreo puede ser de hasta 24 horas atrás.` | 400 | «Registrar visita» (sin GPS) con una llegada de hace más de 24 horas |
 | `La hora de salida no puede ser anterior a la llegada.` | 400 | Salida marcada antes de la llegada |
 | `La hora de salida no puede ser futura.` | 400 | Hora de salida más de 5 minutos adelantada |
 | `La jornada ya está cerrada.` | 409 | Registrar una llegada «ahora» en una jornada ya terminada |

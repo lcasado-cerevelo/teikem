@@ -34,6 +34,7 @@ import { TaxNoticeBanner } from './wizard/TaxNoticeBanner'
 import { priceSourceOf, savedLineOrigin } from './wizard/priceSource'
 import { useSalesCatalog } from './wizard/wizardApi'
 import { submittedWithAuthOf } from './wizard/submitAuthRules'
+import { ORDER_MEDIUMS } from './wizard/wizardRules'
 import { keepPaymentNote, needsPaymentNote, paymentNoteIssue, paymentPolicy, paymentServerErrors, type PaymentServerErrors, type StoredPayment } from './paymentChoice'
 import { PaymentFields } from './PaymentFields'
 import { AUTHORIZED_BY_MAX, authorizerMissing, DELIVERY_MODES, draftError, draftSubtotal, effectivePrice, EXTRA_DEFAULTS, lineAmount, parseNumber, paymentChanged, prefillPayment, toRequest, withMethod, type DeliveryMode, type LineDraft, type OrderDraft } from './salesRules'
@@ -854,6 +855,8 @@ function OrderView({ order, onClose, onReturn, onOpenOrder }: { order: SalesOrde
           {terms?.paymentMethodLabel && <div><dt>{t('sales.extra.payment')}</dt><dd>{[terms.paymentMethodLabel, terms.paymentTermLabel].filter(Boolean).join(' · ')}</dd></div>}
           {/* Lote 260: el motivo de la forma de pago más flexible que la del cliente (lo escribió quien tiene sales.payment.loosen) */}
           {terms?.paymentLoosened && terms.paymentChangeNote && <div className="pyc-fact"><dt>{t('salesPayment.reasonFact')}</dt><dd>{terms.paymentChangeNote}</dd></div>}
+          {/* 2026-12-15 (requerimiento 11): por qué medio se recibió el pedido */}
+          {terms?.orderMedium && <div className="so-medium-fact"><dt>{t('sales.extra.orderMedium')}</dt><dd>{(ORDER_MEDIUMS as readonly string[]).includes(terms.orderMedium) ? t(`sales.orderMedium.${terms.orderMedium}`) : terms.orderMediumLabel ?? terms.orderMedium}</dd></div>}
           {terms?.deliveryModeSet && <div><dt>{t('sales.extra.delivery')}</dt><dd>{t(terms.deliveryMode === 'PICKUP' ? 'sales.badge.pickup' : 'sales.badge.delivery')}</dd></div>}
           {(terms?.authorizedByName || terms?.clientRequiresSignature) && (
             <div>

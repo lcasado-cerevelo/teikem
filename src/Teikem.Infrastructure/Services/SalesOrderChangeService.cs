@@ -678,6 +678,7 @@ public sealed class SalesOrderChangeService(
         SalesOrderId = 0, PublicId = parent.PublicId, Number = parent.Number, TenantId = parent.TenantId, ClientId = parent.ClientId, WarehouseId = parent.WarehouseId,
         DeliveryMode = parent.DeliveryMode, ConsigneeId = parent.ConsigneeId, PaymentMethodLookupId = parent.PaymentMethodLookupId, PaymentTermLookupId = parent.PaymentTermLookupId,
         IsConsignment = parent.IsConsignment, RequestedDate = clock.Today, StatusCodeId = parent.StatusCodeId,
+        OrderMediumLookupId = parent.OrderMediumLookupId,   // 2026-12-15: la adición hereda el medio del pedido
     };
 
     private async Task<bool> AdditionCreditAsync(StoredRequest stored, int rootId, bool overrideCredit, CancellationToken ct)

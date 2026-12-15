@@ -596,3 +596,5 @@ button.whs-zone-main:focus-visible{outline:2px solid var(--flow);outline-offset:
 .pod-expected{display:flex;flex-direction:column;gap:6px;min-width:0}
 .pod-clear{align-self:flex-start}
 .pod-qb{margin:0 0 12px}
+/* 2026-12-15 (requerimiento 6): «Se vende solo por paquete» junto al empaque */
+.pe-sellbypack .help{margin:4px 0 0;font-size:12px}

@@ -1,0 +1,6 @@
+{
+  "$comment": "2026-12-15 (requerimiento 6 del plan de ventas y rutas) — venta por paquete: «Se vende solo por paquete» del producto (ProductRules) y múltiplos en las órdenes de venta (SalesPackRules). Llave = español exacto del código.",
+  "La cantidad de {0} debe ser múltiplo de {1} (paquete de {2} unidades). Por ejemplo: {3}, {4}, {5}.": "The quantity of {0} must be a multiple of {1} (pack of {2} units). For example: {3}, {4}, {5}.",
+  "Para venderse solo por paquete, el producto debe tener un empaque con sus unidades (mayor que 0).": "To be sold by pack only, the product must have a pack with its units (greater than 0).",
+  "Indique si se vende solo por paquete con SÍ o NO (también 1 o 0).": "Indicate whether it is sold by pack only with YES or NO (also 1 or 0)."
+}

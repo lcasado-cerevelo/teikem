@@ -422,4 +422,18 @@ describe('OrderModal — Lote 260: la forma de pago no puede ser más flexible q
     expect(within(dialog).getByText('Cliente de 10 años')).toBeInTheDocument()
     expect(within(dialog).getByText('Crédito · Neto 45')).toBeInTheDocument()
   })
+
+  it('2026-12-15: la ficha dice el medio del pedido; sin medio no sale el renglón', async () => {
+    REQUESTED_ORDER = { ...BASE, publicId: REQ, number: 'OV-00003', status: 'REQUESTED', statusLabel: 'Solicitada', terms: { ...TERMS, orderMedium: 'MESSAGE', orderMediumLabel: 'Mensaje de texto / WhatsApp' } }
+    wrap(REQ)
+    const dialog = await screen.findByRole('dialog', { name: /Orden OV-00003/ })
+    expect(within(dialog).getByText('Medio del pedido').nextSibling).toHaveTextContent('Mensaje de texto / WhatsApp')
+  })
+
+  it('2026-12-15: una orden sin medio no pinta «Medio del pedido»', async () => {
+    REQUESTED_ORDER = { ...BASE, publicId: REQ, number: 'OV-00004', status: 'REQUESTED', statusLabel: 'Solicitada', terms: { ...TERMS } }
+    wrap(REQ)
+    const dialog = await screen.findByRole('dialog', { name: /Orden OV-00004/ })
+    expect(within(dialog).queryByText('Medio del pedido')).not.toBeInTheDocument()
+  })
 })

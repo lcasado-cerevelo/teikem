@@ -4,7 +4,7 @@
 // hora de la compañía; se prueban sin descargar nada.
 import type { WorkBook } from 'xlsx'
 import { FMT, buildWorkbook, col, fx, num, type SheetSpec, type XRow } from './salesAnalysisExcel'
-import { endReasonKey, modeKey, notVisitedRows, sourceKey, type FieldCoverage, type FieldDays, type FieldSessionReport, type TFn } from './fieldRouteRules'
+import { endReasonKey, isUntracked, modeKey, notVisitedRows, sourceKey, type FieldCoverage, type FieldDays, type FieldSessionReport, type TFn } from './fieldRouteRules'
 
 type XlsxModule = typeof import('xlsx')
 
@@ -54,7 +54,7 @@ export function fieldSheets({ days, sessions, coverage, t, fmt }: FieldWorkbookI
       r.userName ?? '',
       r.salesRouteName ?? '',
       mode(r.mode),
-      state(r.isOpen, r.endReason),
+      modeKey(r.mode) === 'notrack' ? t('salesAnalysis.field.closed') : state(r.isOpen, r.endReason),
       fmt.time(r.startedAtUtc),
       r.isOpen ? t('salesAnalysis.field.open') : fmt.time(r.endedAtUtc),
       num(r.visitCount ?? 0, FMT.units),
@@ -115,7 +115,7 @@ export function fieldSheets({ days, sessions, coverage, t, fmt }: FieldWorkbookI
         x.leftAtUtc ? yesNo(x.leftEstimated, t) : '',
         num(x.durationMinutes, FMT.units),
         num(x.distanceToClientM, FMT.units),
-        src ? t(`salesAnalysis.field.source.${src}`) : (x.source ?? ''),
+        isUntracked(x) ? t('salesAnalysis.field.untracked') : src ? t(`salesAnalysis.field.source.${src}`) : (x.source ?? ''),
         yesNo(x.clientLocationUpdated, t),
         num(x.kmFromPrevious, FMT.dec2),
         num(x.minutesFromPrevious, FMT.units),

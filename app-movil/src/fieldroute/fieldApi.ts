@@ -1,6 +1,6 @@
 import { api } from '@config/axios';
 import {
-  endBody, FIELD_API, leaveBody, nearbyParams, pingsBody, startBody, toConfig, toCurrent, toNearby, toSession, toVisit, visitBody,
+  endBody, FIELD_API, leaveBody, nearbyParams, pingsBody, startBody, toConfig, toCurrent, toNearby, toSession, toVisit, toVisits, untrackedVisitBody, visitBody,
   type FieldConfig, type FieldCurrent, type FieldMode, type FieldSession, type FieldVisit, type Fix, type NearbyClient, type PingDto, type VisitSource,
 } from './fieldTypes';
 
@@ -41,6 +41,23 @@ export async function leaveFieldVisit(tenantId: number, sessionId: string, visit
 
 export async function endFieldSession(tenantId: number, sessionId: string, fix: Fix | null): Promise<void> {
   await api.post(FIELD_API.end(sessionId), endBody(fix), opts(tenantId));
+}
+
+/** «Registrar visita» sin rastreo (2026-12-15): sin ubicación ni jornada; el servidor la pone en la jornada abierta o en la «Sin rastreo» del día. */
+export async function postUntrackedVisit(tenantId: number, clientPublicId: string, arrivedAgoMinutes: number, alreadyLeft: boolean, note?: string | null): Promise<FieldVisit> {
+  const { data } = await api.post<unknown>(FIELD_API.untrackedVisit, untrackedVisitBody(clientPublicId, arrivedAgoMinutes, alreadyLeft, Date.now(), note), opts(tenantId));
+  return toVisit(data);
+}
+
+/** Las visitas sin rastreo de hoy del vendedor (para verlas y marcarles la salida sin jornada abierta). */
+export async function fetchUntrackedToday(tenantId: number): Promise<FieldVisit[]> {
+  const { data } = await api.get<unknown>(FIELD_API.untrackedToday, opts(tenantId));
+  return toVisits(data);
+}
+
+/** Salida de una visita propia sin decir la jornada (la de «Registrar visita»). */
+export async function leaveVisitById(tenantId: number, visitId: string): Promise<void> {
+  await api.post(FIELD_API.leaveVisit(visitId), leaveBody(new Date().toISOString()), opts(tenantId));
 }
 
 export async function fetchNearbyClients(tenantId: number, lat: number, lng: number): Promise<NearbyClient[]> {

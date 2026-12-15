@@ -10262,3 +10262,79 @@ BEGIN
     INSERT INTO dbo.AppliedMigration (Code) VALUES ('L273_SALES_LOCATIONS_READ');
 END
 GO
+
+/* ----------------------------------------------------------------------------
+   2026-12-15 — Medio del pedido (requerimiento 11 de docs/ventas-y-rutas-plan-2026-12-15.md): por qué medio se recibió la orden de venta.
+   - dbo.SalesOrder.OrderMediumLookupId (INT NULL, FK a LookupCode; NULL = no se dijo). Lo deja el vendedor al tomar el pedido (web y app); las adiciones y las
+     modificaciones conservan el de la orden. Las órdenes de antes quedan en NULL (no se rellenan).
+   - Catálogo SalesOrderMedium: IN_PERSON (Visita presencial), PHONE (Llamada telefónica), MESSAGE (Mensaje de texto / WhatsApp), EMAIL (Correo), OTHER (Otro).
+   - Sin permisos nuevos (viaja con sales.create como el resto del pedido). Solo agrega. Idempotente.
+   ---------------------------------------------------------------------------- */
+IF COL_LENGTH(N'dbo.SalesOrder', N'OrderMediumLookupId') IS NULL
+    ALTER TABLE dbo.SalesOrder ADD OrderMediumLookupId INT NULL CONSTRAINT FK_SalesOrder_OrderMedium REFERENCES dbo.LookupCode(LookupCodeId);
+GO
+MERGE dbo.CatalogDomain AS t
+USING (VALUES
+    (N'SalesOrderMedium', N'{"es":"Medios del pedido de venta","en":"Sales order mediums"}')
+) AS s (DomainKey, LabelJson) ON t.DomainKey = s.DomainKey
+WHEN NOT MATCHED THEN
+    INSERT (DomainKey, Scope, LabelJson, IsSystem, IsActive)
+    VALUES (s.DomainKey, 1, s.LabelJson, 1, 1);
+GO
+MERGE dbo.LookupCode AS t
+USING (VALUES
+    (N'IN_PERSON', N'{"es":"Visita presencial","en":"In-person visit"}',              10),
+    (N'PHONE',     N'{"es":"Llamada telefónica","en":"Phone call"}',                  20),
+    (N'MESSAGE',   N'{"es":"Mensaje de texto / WhatsApp","en":"Text message / WhatsApp"}', 30),
+    (N'EMAIL',     N'{"es":"Correo","en":"Email"}',                                    40),
+    (N'OTHER',     N'{"es":"Otro","en":"Other"}',                                      90)
+) AS s (Code, LabelJson, Srt)
+ON t.Entity = N'SalesOrderMedium' AND t.InternalCode = s.Code
+WHEN NOT MATCHED THEN
+    INSERT (Entity, InternalCode, LabelJson, SortOrder, IsSystem, IsActive)
+    VALUES (N'SalesOrderMedium', s.Code, s.LabelJson, s.Srt, 1, 1);
+GO
+
+/* ----------------------------------------------------------------------------
+   2026-12-15 — Visita sin rastreo GPS (requerimiento 5 de docs/ventas-y-rutas-plan-2026-12-15.md): el vendedor registra una visita a un cliente desde la app
+   («Ruta de visitas» → «Registrar visita») SIN activar el GPS ni abrir una jornada de rastreo.
+   - dbo.SalesFieldVisit.Latitude/Longitude pasan a NULL: las dos NULL = visita «sin rastreo» (no toca la ubicación del cliente ni sale en el mapa del informe).
+     CK_SalesFieldVisit_Coords se rehace: las dos o ninguna, y en rango.
+   - dbo.SalesFieldSession admite el modo NOTRACK («Sin rastreo»): la jornada del día que junta las visitas registradas sin jornada abierta; la crea el servidor
+     ya cerrada (de la primera llegada a la última salida o llegada) y nunca se abre. CK_SalesFieldSession_Mode se rehace con TRACK, CHECKIN y NOTRACK.
+   - Sin permisos nuevos (sales.fieldtrack, como el resto de la ruta). Las visitas y jornadas que ya existen no cambian. Idempotente.
+   ---------------------------------------------------------------------------- */
+IF EXISTS (SELECT 1 FROM sys.columns WHERE object_id = OBJECT_ID(N'dbo.SalesFieldVisit') AND name IN (N'Latitude', N'Longitude') AND is_nullable = 0)
+BEGIN
+    IF OBJECT_ID(N'dbo.CK_SalesFieldVisit_Coords', N'C') IS NOT NULL
+        ALTER TABLE dbo.SalesFieldVisit DROP CONSTRAINT CK_SalesFieldVisit_Coords;
+    ALTER TABLE dbo.SalesFieldVisit ALTER COLUMN Latitude DECIMAL(9,6) NULL;
+    ALTER TABLE dbo.SalesFieldVisit ALTER COLUMN Longitude DECIMAL(9,6) NULL;
+END
+GO
+IF OBJECT_ID(N'dbo.CK_SalesFieldVisit_Coords', N'C') IS NULL
+    ALTER TABLE dbo.SalesFieldVisit ADD CONSTRAINT CK_SalesFieldVisit_Coords CHECK ((Latitude IS NULL AND Longitude IS NULL)
+        OR (Latitude IS NOT NULL AND Longitude IS NOT NULL AND Latitude BETWEEN -90 AND 90 AND Longitude BETWEEN -180 AND 180));
+GO
+IF EXISTS (SELECT 1 FROM sys.check_constraints WHERE name = N'CK_SalesFieldSession_Mode' AND parent_object_id = OBJECT_ID(N'dbo.SalesFieldSession')
+           AND definition NOT LIKE N'%NOTRACK%')
+    ALTER TABLE dbo.SalesFieldSession DROP CONSTRAINT CK_SalesFieldSession_Mode;
+GO
+IF OBJECT_ID(N'dbo.CK_SalesFieldSession_Mode', N'C') IS NULL
+    ALTER TABLE dbo.SalesFieldSession ADD CONSTRAINT CK_SalesFieldSession_Mode CHECK (Mode IN (N'TRACK', N'CHECKIN', N'NOTRACK'));
+GO
+
+/* ----------------------------------------------------------------------------
+   2026-12-15 — Venta por paquete (requerimiento 6 de docs/ventas-y-rutas-plan-2026-12-15.md): un producto marcado «Se vende solo por paquete» se pide en
+   múltiplos de las unidades de su empaque (paquete de 6: 6, 12, 18… pero no 2). La cantidad sigue en unidad base; el empaque de los demás productos sigue
+   siendo solo informativo.
+   - dbo.Product.SellByPack (BIT NOT NULL, DEFAULT 0): todos los productos de antes quedan en 0 (no cambia nada hasta que alguien la marque).
+   - CK_Product_SellByPack: solo encendida con empaque (PackQty > 0).
+   - Sin permisos nuevos (se edita con el producto: inventory.manage). Solo agrega. Idempotente.
+   ---------------------------------------------------------------------------- */
+IF COL_LENGTH(N'dbo.Product', N'SellByPack') IS NULL
+    ALTER TABLE dbo.Product ADD SellByPack BIT NOT NULL CONSTRAINT DF_Product_SellByPack DEFAULT 0;
+GO
+IF OBJECT_ID(N'dbo.CK_Product_SellByPack', N'C') IS NULL
+    ALTER TABLE dbo.Product ADD CONSTRAINT CK_Product_SellByPack CHECK (SellByPack = 0 OR (PackQty IS NOT NULL AND PackQty > 0));
+GO

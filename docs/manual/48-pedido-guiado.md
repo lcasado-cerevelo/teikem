@@ -51,7 +51,13 @@ Barra de progreso arriba («Paso 2 de 4: Productos»). **Siguiente** guarda el b
 - **El carrito fijo no deja ver la lista por detrás (Lote 236).** En el teléfono (menos de 720 px) el bloque de abajo (carrito, Atrás / Siguiente y la nota del borrador) queda pegado al borde inferior de la pantalla, con fondo opaco de lado a lado: la lista ya no se ve pasar por debajo ni por los lados, y al llegar al final el último renglón queda completo encima del bloque. La mascota Kemi y, en un ambiente de pruebas, la cinta roja «TEST · …» quedan **por encima** del bloque (la cinta se ve siempre; Kemi se puede arrastrar a otra esquina).
 - **Pedir más de lo disponible se permite (backorder).** No se bloquea: el vendedor puede saber que viene una compra de camino. El renglón queda **marcado en rojo** con el distintivo **«Backorder: N»** y el texto «Solo hay X disponibles en {almacén}; N quedan en backorder.» (con 1: «Solo hay 1 disponible en {almacén}; …»; sin nada: «No hay disponible en {almacén}; N quedan en backorder.»). El mismo aviso sale en el **carrito** y en el **resumen del paso 3**. El paso avanza y el borrador se guarda con la cantidad completa.
 - **Nota de otros almacenes.** Si el producto tiene disponible en **otro** almacén activo, debajo del renglón sale una nota informativa: «Hay disponible en {almacén}: N» o, si son varios, «Hay disponible en: {almacén A} N · {almacén B} M». Solo informa (la orden sigue saliendo de su almacén; para venderlo del otro se cambia el almacén en el paso 1). Con un solo almacén no sale nada.
+- **Productos que se venden solo por paquete (2026-12-15).** Si el producto tiene marcada **«Se vende solo por paquete»** ([06 — Empaque](06-inventario-y-almacen.md)), el renglón dice en chico **«Paquete de N»** (también en la tarjeta de oferta y en el carrito) y la cantidad tiene que ser **múltiplo de N**: paquete de 6 → 6, 12, 18… pero no 2. Los botones **+** y **−** saltan de un paquete en uno («Agregar un paquete de …» / «Quitar un paquete de …»; desde una cantidad suelta van al múltiplo de al lado: de 7, + da 12 y − da 6). Si se teclea una cantidad que no es múltiplo, debajo del renglón sale en rojo «La cantidad de {SKU} debe ser múltiplo de {N} (paquete de {N} unidades). Por ejemplo: {N}, {2N}, {3N}.» y **no se puede avanzar ni enviar** hasta corregirla («Hay cantidades que no son múltiplo de su paquete: corríjalas (el detalle sale en rojo bajo cada producto).»). El servidor lo revisa igual (400) en el borrador, en el pedido sin conexión, en la adición y en la modificación. Un producto con empaque **sin** la casilla se sigue pidiendo de a uno. En un kit se revisa el kit si tiene la casilla, nunca sus piezas.
 - «Siguiente» guarda con `step = PRODUCTS`: desde aquí la orden necesita al menos un producto.
+
+![Paso 2: un producto que se vende solo por paquete con 2 unidades: «Paquete de 6» y el aviso en rojo bajo el renglón](frontend/img/paquete-error.png)
+![El mismo renglón en el tema oscuro](frontend/img/paquete-error-oscuro.png)
+![A 360 px: el aviso completo encima del carrito fijo](frontend/img/paquete-error-movil.png)
+![En el carrito: el paquete en chico y el mismo aviso](frontend/img/paquete-carrito.png)
 
 ![Paso 2: pestañas por marca, la oferta con foto y la lista de la marca con el precio de la lista](frontend/img/l228-paso2-productos.png)
 ![Paso 2 en el tema oscuro](frontend/img/l228-paso2-productos-oscuro.png)
@@ -61,6 +67,7 @@ Barra de progreso arriba («Paso 2 de 4: Productos»). **Siguiente** guarda el b
 ### Paso 3 — Entrega
 - **Entrega** (se lleva al cliente) o **Recogido** (lo recoge: no lleva cargo de envío). Con «Entrega», el destino por omisión es la **dirección física del cliente**; se puede escoger otra dirección (consignatario) del cliente o crear una (en la web).
 - **En consignación**: solo si la forma de pago es Consignación.
+- **Medio del pedido** (2026-12-15, opcional): por dónde llegó el pedido, en chips: **Visita presencial**, **Llamada telefónica**, **Mensaje de texto / WhatsApp**, **Correo** u **Otro**. En la app viene escogido «Visita presencial»; en la web no viene ninguno. Tocar el escogido lo quita. Se ve en la ficha de la orden («Medio del pedido»), queda en su historial como cualquier otro cambio y las adiciones y modificaciones conservan el de la orden. Viaja también con los pedidos tomados sin conexión.
 - **Fecha requerida** (opcional). En la app se escribe `AAAA-MM-DD` (los guiones se ponen solos) o se escoge con el botón **Calendario**, que abre el calendario del teléfono desde **hoy** (no deja escoger un día que ya pasó; si se escribe uno, el campo avisa «Esa fecha ya pasó: escoja hoy o un día después.»). **Quitar fecha** la deja vacía. Una fecha mal escrita no deja seguir: «Escriba la fecha como año-mes-día (2026-11-20) o déjela vacía.». El calendario necesita la app actualizada (APK nuevo); en una app anterior el botón no abre nada y la fecha se sigue escribiendo.
 - **Avisos de precio**: si algún producto del carrito tiene un aviso (dos ofertas a la vez, o una oferta más cara que la lista general), el paso muestra el recuadro «Avisos de precio» con el SKU y el texto, y la nota «Se cobra siempre el precio más bajo; estos avisos son para que lo sepa, no impiden enviar el pedido.». Los de la orden guardada solo están en la respuesta de guardar el borrador; al volver a abrirlo quedan los del catálogo.
 - **Resumen**: subtotal, IVU, **cargo de envío** (con su «Por qué») y **total**. Lo calcula el servidor con la regla de la compañía y del cliente ([18 §20](18-ordenes-de-venta.md#20-cargo-de-envío-lote-222)); cambiar entrega/recogido o el destino guarda el borrador al momento para recalcular.
@@ -68,6 +75,8 @@ Barra de progreso arriba («Paso 2 de 4: Productos»). **Siguiente** guarda el b
 
 ![Paso 3: entrega a la dirección física y el resumen con el cargo de envío de $12 y su porqué](frontend/img/l228-paso3-entrega.png)
 ![Paso 3 en el tema oscuro](frontend/img/l228-paso3-entrega-oscuro.png)
+![Paso 3: «Medio del pedido» con «Llamada telefónica» escogido](frontend/img/medio-pedido-paso3.png)
+![«Medio del pedido» en la ficha de la orden](frontend/img/medio-pedido-ficha.png)
 
 ### Paso 4 — Autorización y envío
 - **Backorder ya visto (Lote 235).** Si al enviar alguna línea pide más de lo disponible (el vendedor ya vio «Backorder: N» al capturar), el pedido se envía **aceptando el backorder** (`allowBackorder`), sin el diálogo de faltante: se reserva lo disponible y lo demás queda en backorder. El diálogo de faltante de siempre solo sale si el inventario cambió entre la captura y el envío (otra venta se lo llevó).
@@ -118,6 +127,7 @@ Barra de progreso arriba («Paso 2 de 4: Productos»). **Siguiente** guarda el b
 | Quitar la firma | `POST /api/v1/sales-orders/{publicId}/signature/remove` | `sales.create` |
 | Enviar el pedido | `POST /api/v1/sales-orders/{publicId}/submit` `{ "authMethod": "PASSWORD", "password": "…", "mfaCode": "123456", "allowBackorder": false }` | `sales.create` |
 
+- **Medio del pedido** (2026-12-15): `orderMedium` en el POST y el PATCH (`IN_PERSON`, `PHONE`, `MESSAGE`, `EMAIL`, `OTHER`; ausente = sin cambio; `""` = quitarlo; también en `POST /sync/sales/orders`). La orden lo devuelve en `terms.orderMedium` y `terms.orderMediumLabel` (catálogo `SalesOrderMedium`).
 - La firma se ve con `GET /files/{terms.signatureFilePublicId}` (permiso `sales.view`). Subir otra **reemplaza** la anterior; quitar o reemplazar la **desliga**, el archivo no se borra. `authorizedByName` ausente = sin cambio; `""` = quitarlo.
 - `authMethod`: **`PASSWORD`** (la contraseña del propio usuario, y `mfaCode` si tiene MFA confirmado; renueva la verificación reciente de la sesión) o **`BIOMETRIC`** (la app ya validó huella o rostro; el servidor exige que la sesión tenga una verificación reciente —contraseña y MFA al entrar o al reautenticarse— dentro de la ventana de la compañía, 30 minutos si no hay otra; si no, 403 `aal2_required` y la app pide la contraseña). La huella nunca se salta el MFA.
 - El envío valida la orden **antes** de la contraseña (borrador, productos, destino, firma exigida): no se gasta un intento de contraseña en un pedido que no se puede enviar. Una contraseña o código MFA incorrectos responden **400** (no 401) y **cuentan para el bloqueo de la cuenta**.
@@ -138,12 +148,14 @@ Barra de progreso arriba («Paso 2 de 4: Productos»). **Siguiente** guarda el b
 | Cliente suspendido | No puede solicitar | `El cliente está suspendido: no se le puede solicitar una orden.` | 422 |
 | Almacén | Varios y no se indicó | Ya no es un error (Lote 235): se toma el **almacén principal**. `Almacén no encontrado.` / `El almacén está inactivo.` siguen saliendo si se manda uno malo. | 404 / 422 |
 | Cantidad mayor que lo disponible | — | No es un error: aviso en pantalla «Solo hay X disponibles en {almacén}; N quedan en backorder.» (no bloquea). Al enviar sin aceptar el backorder: `No alcanza el inventario de {SKU}: pedido {n}, disponible {n}, faltante {n}.` | — / 409 |
+| Cantidad de un producto que se vende solo por paquete (2026-12-15) | Múltiplo de las unidades por empaque (3 decimales); borrador, pedido sin conexión, adición y modificación (QTY y ADD; en la vista previa sale como bloqueo) | `La cantidad de {SKU} debe ser múltiplo de {N} (paquete de {N} unidades). Por ejemplo: {N}, {2N}, {3N}.` | 400 (`lines[i].quantity` o `quantity`) |
 | Nota | Hasta 500 | `Las notas no pueden pasar de 500 caracteres.` | 400 |
 | Forma de pago, término, consignación | Ver [18 §19](18-ordenes-de-venta.md#19-forma-de-pago-y-consignación-lote-222) | — | 400 |
 | Firma | Archivo obligatorio | `Dibuje la firma de quien autoriza el pedido.` | 400 (`file`) |
 | Firma | Solo PNG o JPG (por su contenido) | `La firma debe ser una imagen PNG o JPG.` | 400 (`file`) |
 | Firma o nombre en una orden que ya no es borrador | Solo borrador | `Solo se puede editar una orden en borrador.` | 422 |
 | Nombre de quien autoriza | Hasta 150 | `El nombre de quien autoriza no puede pasar de 150 caracteres.` | 400 (`authorizedByName`) |
+| Medio del pedido (2026-12-15) | IN_PERSON, PHONE, MESSAGE, EMAIL u OTHER (sin distinguir mayúsculas); vacío lo quita | `El medio del pedido no es válido: use IN_PERSON, PHONE, MESSAGE, EMAIL u OTHER.` | 400 (`orderMedium`) |
 | Enviar: el cliente exige firma | Nombre y firma | `Este cliente exige el nombre y la firma de quien autoriza el pedido.` | 400 (`signature`) |
 | Enviar: método | PASSWORD o BIOMETRIC | `La reautenticación debe ser BIOMETRIC o PASSWORD.` | 400 (`authMethod`) |
 | Enviar: sin método | Obligatorio | `Indique cómo se confirmó el envío del pedido: PASSWORD (contraseña) o BIOMETRIC (huella o rostro en la app).` | 400 (`authMethod`) |

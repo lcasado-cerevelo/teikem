@@ -31,6 +31,7 @@ import {
   formatKm,
   formatMeters,
   formatMinutes,
+  isUntracked,
   kmSortValue,
   leftSortValue,
   modeKey,
@@ -202,7 +203,7 @@ function SessionChips({ row }: { row: Pick<FieldDayRow, 'mode' | 'isOpen' | 'end
   const mode = modeKey(row.mode)
   return (
     <span className="frt-chips">
-      <Chip tone={mode === 'track' ? 'route' : 'cap'} title={mode ? t(`${K}.modeHelp.${mode}`) : undefined}>
+      <Chip tone={mode === 'track' ? 'route' : mode === 'notrack' ? 'neutral' : 'cap'} title={mode ? t(`${K}.modeHelp.${mode}`) : undefined}>
         {mode ? t(`${K}.mode.${mode}`) : (row.mode ?? '—')}
       </Chip>
       {row.isOpen && <Chip tone="warn">{t(`${K}.open`)}</Chip>}
@@ -347,7 +348,7 @@ function SessionDetail({ publicId, onClose }: { publicId: string; onClose: () =>
       {
         id: 'distance',
         header: t(`${K}.vcol.distance`),
-        cell: (v) => <span title={v.distanceToClientM == null ? t(`${K}.noPrevLocation`) : undefined}>{formatMeters(v.distanceToClientM, f.number, t)}</span>,
+        cell: (v) => <span title={v.distanceToClientM == null ? t(isUntracked(v) ? `${K}.untrackedHelp` : `${K}.noPrevLocation`) : undefined}>{formatMeters(v.distanceToClientM, f.number, t)}</span>,
         sortValue: (v) => v.distanceToClientM ?? null,
         align: 'end',
         exportValue: (v) => v.distanceToClientM ?? null,
@@ -356,11 +357,13 @@ function SessionDetail({ publicId, onClose }: { publicId: string; onClose: () =>
         id: 'source',
         header: t(`${K}.vcol.source`),
         cell: (v) => {
+          // sin rastreo (sin GPS): no tiene ubicación; se marca aquí porque no sale en el mapa
+          if (isUntracked(v)) return <Chip tone="neutral" title={t(`${K}.untrackedHelp`)}>{t(`${K}.untracked`)}</Chip>
           const s = sourceKey(v.source)
           return <Chip tone={s === 'suggested' ? 'cap' : 'route'} title={s ? t(`${K}.sourceHelp.${s}`) : undefined}>{s ? t(`${K}.source.${s}`) : (v.source ?? '—')}</Chip>
         },
-        sortValue: (v) => v.source ?? '',
-        exportValue: (v) => (sourceKey(v.source) ? t(`${K}.source.${sourceKey(v.source)}`) : (v.source ?? '')),
+        sortValue: (v) => (isUntracked(v) ? 'ZZ' : (v.source ?? '')),
+        exportValue: (v) => (isUntracked(v) ? t(`${K}.untracked`) : sourceKey(v.source) ? t(`${K}.source.${sourceKey(v.source)}`) : (v.source ?? '')),
       },
       {
         id: 'located',
@@ -379,11 +382,12 @@ function SessionDetail({ publicId, onClose }: { publicId: string; onClose: () =>
   )
 
   const mode = modeKey(h?.mode)
+  const offMap = visits.filter(isUntracked).length
   const pathNote = !d
     ? null
     : (d.pathPointCount ?? 0) === 0
-      ? mode === 'checkin'
-        ? t(`${K}.pathNone.checkin`)
+      ? mode === 'checkin' || mode === 'notrack'
+        ? t(`${K}.pathNone.${mode}`)
         : t(`${K}.pathNone.track`)
       : d.pathReduced
         ? t(`${K}.pathReduced`, { shown: track.length, total: d.pathPointCount ?? 0 })
@@ -422,7 +426,7 @@ function SessionDetail({ publicId, onClose }: { publicId: string; onClose: () =>
               </div>
               <div>
                 <dt>{t(`${K}.col.end`)}</dt>
-                <dd>{h.isOpen ? t(`${K}.open`) : `${f.time(h.endedAtUtc)}${endReasonKey(h.endReason) ? ` · ${t(`${K}.endReason.${endReasonKey(h.endReason)}`)}` : ''}`}</dd>
+                <dd>{h.isOpen ? t(`${K}.open`) : `${f.time(h.endedAtUtc)}${endReasonKey(h.endReason) && mode !== 'notrack' ? ` · ${t(`${K}.endReason.${endReasonKey(h.endReason)}`)}` : ''}`}</dd>
               </div>
               <div>
                 <dt>{t(`${K}.col.visits`)}</dt>
@@ -459,32 +463,40 @@ function SessionDetail({ publicId, onClose }: { publicId: string; onClose: () =>
                 <dd>{t(`${K}.ordersOf`, { n: h.orderCount ?? 0, total: fm.money(h.orderTotal ?? 0) })}</dd>
               </div>
             </dl>
-            <RouteMap
-              className="frt-map"
-              label={t(`${K}.mapLabel`, { seller: h.userName ?? '', date: f.date(h.date) })}
-              stops={stops}
-              track={track}
-              selectedId={picked}
-              onSelect={(id) => setPicked((p) => (p === id ? null : id))}
-              height={cards ? 260 : 360}
-              plainPins
-              emptyHint={t(`${K}.mapEmptyHint`)}
-              legendExtra={
-                <>
-                  <span className="lp">
-                    <i className="frt-lg-visit" aria-hidden="true" />
-                    {t(`${K}.legendVisit`)}
-                  </span>
-                  {track.length > 1 && (
+            {/* una jornada «Sin rastreo» no tiene nada que pintar: sin mapa, solo la nota */}
+            {mode !== 'notrack' && (
+              <RouteMap
+                className="frt-map"
+                label={t(`${K}.mapLabel`, { seller: h.userName ?? '', date: f.date(h.date) })}
+                stops={stops}
+                track={track}
+                selectedId={picked}
+                onSelect={(id) => setPicked((p) => (p === id ? null : id))}
+                height={cards ? 260 : 360}
+                plainPins
+                emptyHint={t(`${K}.mapEmptyHint`)}
+                legendExtra={
+                  <>
                     <span className="lp">
-                      <i className="frt-lg-path" aria-hidden="true" />
-                      {t(`${K}.legendPath`)}
+                      <i className="frt-lg-visit" aria-hidden="true" />
+                      {t(`${K}.legendVisit`)}
                     </span>
-                  )}
-                </>
-              }
-            />
+                    {track.length > 1 && (
+                      <span className="lp">
+                        <i className="frt-lg-path" aria-hidden="true" />
+                        {t(`${K}.legendPath`)}
+                      </span>
+                    )}
+                  </>
+                }
+              />
+            )}
             {pathNote && <p className="frt-pathnote">{pathNote}</p>}
+            {offMap > 0 && mode !== 'notrack' && (
+              <p className="frt-pathnote" data-testid="frt-offmap">
+                {t(`${K}.untrackedOffMap`, { n: offMap })}
+              </p>
+            )}
             <h3 className="frt-h3">{t(`${K}.visitsTitle`, { n: visits.length })}</h3>
             <div className="frt-flush">
               <DataTable

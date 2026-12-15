@@ -15,7 +15,13 @@ public static class SalesFieldCodes
     public const string ModeTrack = "TRACK";
     /// <summary>Solo llegadas: no se sigue el camino; solo se registra dónde estaba el vendedor al pulsar «Llegué a un cliente».</summary>
     public const string ModeCheckin = "CHECKIN";
+    /// <summary>Lo que el vendedor puede abrir desde la app («Iniciar jornada»).</summary>
     public static readonly string[] Modes = { ModeTrack, ModeCheckin };
+    /// <summary>
+    /// 2026-12-15 — Sin rastreo: la jornada del día que junta las visitas que el vendedor registró con «Registrar visita» sin una jornada abierta (sin GPS ni
+    /// seguimiento). La crea el servidor ya cerrada (de la primera llegada a la última salida o llegada del día) y nunca se abre; no se puede pedir al iniciar.
+    /// </summary>
+    public const string ModeNoTrack = "NOTRACK";
 
     /// <summary>La cerró el vendedor.</summary>
     public const string EndUser = "USER";
@@ -74,6 +80,7 @@ public class SalesFieldPing : ITenantScoped
 /// <summary>
 /// Lote 256 — visita a un cliente dentro de una jornada. DistanceToClientM = distancia a la ubicación que tenía el cliente ANTES (NULL si no tenía). Una llegada
 /// MANUAL actualiza la ubicación del cliente (ClientLocationUpdated) y guarda la anterior en PrevClientLat/PrevClientLng por si el vendedor se equivocó de cliente.
+/// 2026-12-15 — Latitude/Longitude NULL (las dos) = visita «sin rastreo» («Registrar visita»): sin ubicación, no toca la del cliente ni sale en el mapa.
 /// </summary>
 [AuditEntity(SalesFieldCodes.EntityType)]
 public class SalesFieldVisit : ITenantScoped, ISoftDeletable
@@ -85,8 +92,8 @@ public class SalesFieldVisit : ITenantScoped, ISoftDeletable
     public int ClientId { get; set; }
     public DateTime ArrivedAtUtc { get; set; }
     public DateTime? LeftAtUtc { get; set; }
-    public decimal Latitude { get; set; }
-    public decimal Longitude { get; set; }
+    public decimal? Latitude { get; set; }
+    public decimal? Longitude { get; set; }
     public decimal? AccuracyM { get; set; }
     public string Source { get; set; } = SalesFieldCodes.SourceManual;
     public int? DistanceToClientM { get; set; }

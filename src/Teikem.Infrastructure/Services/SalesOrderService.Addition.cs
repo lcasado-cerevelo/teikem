@@ -52,10 +52,12 @@ public sealed partial class SalesOrderService
             : null;
         var method = parent.PaymentMethodLookupId is int m ? (await lookups.GetAsync(m, ct))?.InternalCode : null;
         var term = parent.PaymentTermLookupId is int t ? (await lookups.GetAsync(t, ct))?.InternalCode : null;
+        var medium = parent.OrderMediumLookupId is int md ? (await lookups.GetAsync(md, ct))?.InternalCode : null;   // 2026-12-15: el medio de la madre
 
         // "" = sin forma de pago / sin término (si no, el alta los prellenaría con los del cliente y no serían los de la madre)
         var req = new SalesOrderRequest(warehousePublicId, clientPublicId, consigneePublicId, null, parent.RequiredDate, null, AdditionNotes(root.Number, notes), lines,
-            DeliveryMode: parent.DeliveryMode ?? string.Empty, PaymentMethod: method ?? string.Empty, PaymentTerm: term ?? string.Empty, IsConsignment: parent.IsConsignment);
+            DeliveryMode: parent.DeliveryMode ?? string.Empty, PaymentMethod: method ?? string.Empty, PaymentTerm: term ?? string.Empty, IsConsignment: parent.IsConsignment,
+            OrderMedium: medium ?? string.Empty);
         // Lote 260: la forma heredada de la madre no se vuelve a revisar contra el perfil del cliente (ni pide permiso) y se copia su motivo
         var (id, _, _, _) = await CreateCoreAsync(req, new SalesOrderCreateOptions(root.SalesOrderId, PaymentBaseline: parent), ct);
         await RequestAsync(id, new SalesOrderRequestRequest(allowBackorder, overrideCredit, comment), ct);

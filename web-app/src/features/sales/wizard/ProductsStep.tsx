@@ -29,6 +29,9 @@ import {
   cartQuantity,
   cartSummary,
   isManualPrice,
+  packExamples,
+  packIssue,
+  packOf,
   removeFromCart,
   setCartPieces,
   setCartPrice,
@@ -39,6 +42,7 @@ import {
 } from './wizardRules'
 
 const NO_BRAND = '__none__'
+const ALL_BRANDS = '__all__'
 const brandKey = (b: SalesCatalogBrandDto) => b.brand ?? NO_BRAND
 
 export interface ProductsStepProps {
@@ -72,6 +76,28 @@ function ProductThumb({ item }: { item: SalesCatalogItemDto }) {
   )
 }
 
+/** 2026-12-15 (requerimiento 6): «Paquete de N» en chico (solo si se vende solo por paquete). */
+function PackHint({ pack }: { pack: number | null }) {
+  const t = useT()
+  const f = useFormat()
+  if (!pack) return null
+  return <span className="help wz-pack">{t('salesWizard.products.packOf', { n: f.number(pack) })}</span>
+}
+
+/** 2026-12-15 (requerimiento 6): la cantidad escrita no es múltiplo del paquete — el aviso en rojo bajo la fila (bloquea avanzar y someter). */
+function PackError({ sku, pack, quantity }: { sku: string; pack: number | null; quantity: string }) {
+  const t = useT()
+  const f = useFormat()
+  const bad = packIssue(quantity, pack)
+  if (bad === null) return null
+  const [a, b, c] = packExamples(bad)
+  return (
+    <p className="ferr wz-pack-err" role="alert">
+      {t('salesWizard.products.packError', { sku, n: f.number(bad), a: f.number(a), b: f.number(b), c: f.number(c) })}
+    </p>
+  )
+}
+
 /** Solo dígitos y un punto decimal (hasta 4 decimales, como el precio del servidor). */
 function decimalText(text: string): string {
   const t = text.replace(/[^\d.]/g, '')
@@ -85,6 +111,7 @@ function OfferCard({ item, quantity, onStep, onSet, stock, warehouseId, pieces }
   const f = useFormat()
   const name = item.name ?? item.sku ?? ''
   const canSell = item.price != null
+  const pack = packOf(item)
   return (
     <li className={`wz-offer${quantity ? ' on' : ''}`}>
       <StoredImage publicId={item.imagePublicId} alt={t('salesWizard.products.offerPhoto', { name })} className="wz-offer-img" emptyClassName="wz-offer-img empty" />
@@ -92,6 +119,7 @@ function OfferCard({ item, quantity, onStep, onSet, stock, warehouseId, pieces }
         <Chip tone="cod">{t('salesWizard.products.offer')}</Chip>
         <b>{name}</b>
         <span className="help">{item.sku}</span>
+        <PackHint pack={pack} />
         {/* Lote 229: la oferta de donde sale (nombre y «válida hasta …» o «sin fecha de fin») */}
         {item.offerName && <span className="wz-offer-when">{item.offerName}</span>}
         {item.offerPublicId && (
@@ -107,11 +135,12 @@ function OfferCard({ item, quantity, onStep, onSet, stock, warehouseId, pieces }
           <PriceNoticeList notices={itemNotices(item, noticeText)} label={t('salesWizard.products.notices', { sku: item.sku ?? '' })} />
         </span>
         <StockInfo stock={stock} warehousePublicId={warehouseId} productPublicId={item.productPublicId} quantity={quantity} pieces={pieces} />
+        <PackError sku={item.sku ?? ''} pack={pack} quantity={quantity} />
       </div>
       <div className="wz-stepper">
-        <button type="button" className="btn sm" aria-label={t('salesWizard.products.less', { name })} disabled={!canSell || !quantity} onClick={() => onStep(-1)}>−</button>
+        <button type="button" className="btn sm" aria-label={t(pack ? 'salesWizard.products.lessPack' : 'salesWizard.products.less', { name })} disabled={!canSell || !quantity} onClick={() => onStep(-1)}>−</button>
         <input aria-label={t('salesWizard.products.qtyOf', { sku: item.sku ?? '' })} inputMode="decimal" className="wz-qty" value={quantity} disabled={!canSell} onChange={(e) => onSet(e.target.value)} />
-        <button type="button" className="btn sm" aria-label={t('salesWizard.products.more', { name })} disabled={!canSell} onClick={() => onStep(1)}>+</button>
+        <button type="button" className="btn sm" aria-label={t(pack ? 'salesWizard.products.morePack' : 'salesWizard.products.more', { name })} disabled={!canSell} onClick={() => onStep(1)}>+</button>
       </div>
     </li>
   )
@@ -124,12 +153,13 @@ export function ProductsStep({ state, onChange, stock, warehouseId }: ProductsSt
   const catalog = useSalesCatalog(state.clientPublicId)
   const canPrice = useCan('sales.price')
   const brands = useMemo(() => (catalog.data?.brands ?? []).filter((b) => (b.offers ?? []).length + (b.products ?? []).length > 0), [catalog.data])
-  const [tab, setTab] = useState<string>('')
+  // Requerimiento ventas 4: «Todos» es la pestaña por omisión (todas las marcas); escoger una marca filtra
+  const [tab, setTab] = useState<string>(ALL_BRANDS)
   const [q, setQ] = useState('')
-  // la pestaña escogida o, si ya no está (otro cliente, catálogo nuevo), la primera marca
-  const current = brands.find((b) => brandKey(b) === tab) ?? brands[0]
+  // la marca escogida; si ya no está (otro cliente, catálogo nuevo) o es «Todos», undefined = todas las marcas
+  const current = tab === ALL_BRANDS ? undefined : brands.find((b) => brandKey(b) === tab)
   // con texto en el buscador se busca en TODAS las marcas (productos y ofertas); sin texto, la lista de la marca escogida
-  const searching = q.trim() !== ''
+  const searching = q.trim() !== '' || !current
   const products = useMemo(
     // Lote 229: un kit de oferta solo sale como tarjeta (no en la lista de la marca)
     () => (searching ? brands.flatMap((b) => b.products ?? []) : current?.products ?? []).filter((p) => !p.isOfferKit && matchesQ(q, p.sku ?? '', p.name ?? '')),
@@ -162,9 +192,9 @@ export function ProductsStep({ state, onChange, stock, warehouseId }: ProductsSt
         <>
           <Tabs
             label={t('salesWizard.products.brands')}
-            value={brandKey(current!)}
+            value={current ? brandKey(current) : ALL_BRANDS}
             onChange={(k) => (setTab(k), setQ(''))}
-            tabs={brands.map((b) => ({ key: brandKey(b), label: b.brand ?? t('salesWizard.products.noBrand') }))}
+            tabs={[{ key: ALL_BRANDS, label: t('salesWizard.products.allTab') }, ...brands.map((b) => ({ key: brandKey(b), label: b.brand ?? t('salesWizard.products.noBrand') }))]}
           />
           {offers.length > 0 && (
             <>
@@ -186,12 +216,14 @@ export function ProductsStep({ state, onChange, stock, warehouseId }: ProductsSt
             <ul className="wz-prods" aria-label={t('salesWizard.products.listOf', { brand: searching ? t('salesWizard.products.allBrands') : current?.brand ?? t('salesWizard.products.noBrand') })}>
               {products.map((p) => {
                 const qty = cartQuantity(state.cart, p.productPublicId)
+                const pack = packOf(p)
                 return (
                   <li key={p.productPublicId} className={`wz-prod${qty ? ' on' : ''}`}>
                     <ProductThumb item={p} />
                     <div className="wz-prod-main">
                       <b className="mono">{p.sku}</b>
                       <span>{p.name}</span>
+                      <PackHint pack={pack} />
                       {p.isKit && <Chip tone="neutral">{t('sales.kit.badge')}</Chip>}
                       <PriceNoticeList notices={itemNotices(p, noticeText)} label={t('salesWizard.products.notices', { sku: p.sku ?? '' })} />
                       <StockInfo stock={stock} warehousePublicId={warehouseId} productPublicId={p.productPublicId} quantity={qty} />
@@ -250,6 +282,7 @@ export function ProductsStep({ state, onChange, stock, warehouseId }: ProductsSt
                         })()}
                       </span>
                     )}
+                    <PackError sku={p.sku ?? ''} pack={pack} quantity={qty} />
                   </li>
                 )
               })}
@@ -287,12 +320,14 @@ export function CartBar({ state, onChange, saved, stock, warehouseId }: { state:
                   <div className="wz-prod-main">
                     <b className="mono">{l.sku}</b>
                     <span>{l.name}</span>
+                    <PackHint pack={l.packQty ?? null} />
                   </div>
                   <input aria-label={t('salesWizard.products.qtyOf', { sku: l.sku })} inputMode="decimal" className="wz-qty" value={l.quantity} onChange={(e) => setQty(l, e.target.value)} />
                   <span className="mono wz-amount">{l.price == null ? '—' : f.money(cartLineAmount(l))}</span>
                   <button type="button" className="btn sm" onClick={() => onChange((s) => ({ ...s, cart: removeFromCart(s.cart, l.productPublicId) }))} aria-label={t('salesWizard.cart.removeOf', { sku: l.sku })}>
                     {t('salesWizard.cart.remove')}
                   </button>
+                  <PackError sku={l.sku} pack={l.packQty ?? null} quantity={l.quantity} />
                   <StockInfo stock={stock} warehousePublicId={warehouseId} productPublicId={l.productPublicId} quantity={l.quantity} pieces={orderKitPieces(l.components, saved?.lines?.find((x) => x.productPublicId === l.productPublicId))} />
                   <CartLinePriceInfo productPublicId={l.productPublicId} sku={l.sku} clientPublicId={state.clientPublicId} saved={saved} />
                   {l.isKit && (

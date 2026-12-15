@@ -128,6 +128,10 @@ public class SalesOrder : ITenantScoped, IHasStatus, IAuditStamped
     /// <summary>Cuándo se tomó el pedido en el teléfono (UTC, la hora del teléfono, nunca después de la llegada). NULL = no se tomó sin conexión.</summary>
     public DateTime? CapturedOfflineAtUtc { get; set; }
 
+    // --- 2026-12-15 (requerimiento 11 del plan de ventas y rutas) ---
+    /// <summary>Por qué medio se recibió el pedido (catálogo SalesOrderMedium: IN_PERSON, PHONE, MESSAGE, EMAIL, OTHER). NULL = no se dijo.</summary>
+    public int? OrderMediumLookupId { get; set; }
+
     public List<SalesOrderLine> Lines { get; set; } = new();
 }
 

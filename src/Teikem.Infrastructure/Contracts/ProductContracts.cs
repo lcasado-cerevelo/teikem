@@ -16,7 +16,8 @@ public sealed record ProductCreateRequest(string? Sku, string? Name, Guid? Owner
     string? PackUom = null, decimal? PackQty = null, string? RotationMethod = null,
     decimal? Length = null, decimal? Width = null, decimal? Height = null, string? DimensionUnit = null, decimal? Weight = null, string? WeightUnit = null,
     bool? IsAssembledKit = null, IReadOnlyList<AssembledKitPieceInput>? KitPieces = null, decimal? AssembleQuantity = null, Guid? AssembleWarehousePublicId = null,
-    int? AssembleToBinId = null);
+    int? AssembleToBinId = null, bool? SellByPack = null);
+// 2026-12-15 (requerimiento 6): SellByPack = «Se vende solo por paquete» (true solo con empaque: PackQty > 0; null o false = no). Ver SalesPackRules.
 // Lote 232 (al final del alta): IsAssembledKit = «¿Es un kit?» (kit ARMADO, con existencia propia); KitPieces = su composición (piezas y cantidad por kit); AssembleQuantity
 // (opcional) = cuántos kits armar al crearlo, en AssembleWarehousePublicId (o el único almacén activo) y la posición AssembleToBinId (armar pide además inventory.adjust).
 
@@ -32,7 +33,8 @@ public sealed record ProductPatchRequest(string? Name = null, Guid? OwnerClientP
     Guid? PreferredWarehousePublicId = null, int? PreferredBinId = null, bool? ClearPreferred = null, decimal? MinQty = null,
     decimal? MinPickQty = null, decimal? MaxPickQty = null, string? RowVersion = null, string? Brand = null, string? Model = null,
     string? PackUom = null, decimal? PackQty = null, bool? ClearPack = null, string? RotationMethod = null,
-    decimal? Length = null, decimal? Width = null, decimal? Height = null, string? DimensionUnit = null, decimal? Weight = null, string? WeightUnit = null)
+    decimal? Length = null, decimal? Width = null, decimal? Height = null, string? DimensionUnit = null, decimal? Weight = null, string? WeightUnit = null,
+    bool? SellByPack = null)   // 2026-12-15 (requerimiento 6): null = sin cambio; true exige empaque; quitar el empaque la apaga sola (ProductRules.FinalSellByPack)
 {
     [JsonExtensionData]
     public IDictionary<string, JsonElement>? Extra { get; set; }
@@ -72,7 +74,8 @@ public sealed record ProductListItemDto(int Id, Guid PublicId, string Sku, strin
     Guid? OwnerClientPublicId, string? OwnerName, bool IsOwn, string BaseUomCode, string TrackingTypeCode, string? Barcode,
     decimal? PurchaseCost, decimal? SalePrice, decimal QtyOnHand, decimal QtyReserved, decimal QtyAvailable, decimal? MinQty,
     bool IsBelowMin, bool IsActive, string? Brand, string? Model, string? PackUomCode = null, string? PackUomName = null, decimal? PackQty = null, bool IsKit = false, bool IsAssembledKit = false,
-    Guid? ImagePublicId = null);   // Lote 240: la foto que se muestra en la lista (la propia o, en un kit sin foto, la de sus piezas); null = sin foto o la compañía no maneja fotos
+    Guid? ImagePublicId = null,   // Lote 240: la foto que se muestra en la lista (la propia o, en un kit sin foto, la de sus piezas); null = sin foto o la compañía no maneja fotos
+    bool SellByPack = false);   // 2026-12-15 (requerimiento 6): se vende solo por paquete (múltiplos de PackQty en ventas)
 
 public sealed record ProductPageDto(int Total, int Skip, int Take, IReadOnlyList<ProductListItemDto> Items);
 

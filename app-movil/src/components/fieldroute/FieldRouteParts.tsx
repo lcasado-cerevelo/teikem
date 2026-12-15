@@ -4,12 +4,12 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { Text } from '@components/Text';
-import { Badge, Button, Field, Help } from '@components/sales/ui';
+import { Badge, Button, Choice, Field, Help, SectionTitle } from '@components/sales/ui';
 import { useDebounced } from '@hooks/useDebounced';
 import { useStyles, useTheme } from '@hooks/ThemeContext';
 import type { Colors } from '@constants/theme';
 import { searchClientsForOrder, type ClientHit } from '@services/salesApi';
-import type { FieldVisit } from '@/fieldroute/fieldTypes';
+import { ARRIVED_AGO_MINUTES, type ArrivedAgo, type FieldVisit } from '@/fieldroute/fieldTypes';
 
 // Lote 256 — piezas de «Ruta de visitas»: la hoja de confirmación (aviso de privacidad y «Terminar jornada»), el buscador de clientes de «Llegué a un cliente»
 // (el mismo GET /clients del pedido) y la tarjeta de una visita. Colores del tema (claro y oscuro); botones con texto; campos con etiqueta.
@@ -106,14 +106,59 @@ export function VisitCard({ visit, lang, leaving, onLeave }: { visit: FieldVisit
       <Text style={styles.name}>{visit.clientName || visit.clientCode}</Text>
       {visit.clientCode ? <Text style={styles.meta}>{t('FIELD_ROUTE.CLIENT_NUMBER', { code: visit.clientCode })}</Text> : null}
       <Text style={styles.times}>{times}</Text>
-      {visit.source === 'SUGGESTED' || visit.clientLocationUpdated ? (
+      {visit.source === 'SUGGESTED' || visit.clientLocationUpdated || visit.untracked ? (
         <View style={styles.badges}>
+          {visit.untracked ? <Badge label={t('FIELD_ROUTE.UNTRACKED_BADGE')} tone="caution" testID="field-visit-untracked" /> : null}
           {visit.source === 'SUGGESTED' ? <Badge label={t('FIELD_ROUTE.SOURCE_SUGGESTED')} /> : null}
           {visit.clientLocationUpdated ? <Badge label={t('FIELD_ROUTE.LOCATION_UPDATED_BADGE')} /> : null}
         </View>
       ) : null}
       {!visit.leftAtUtc ? <Button kind="outline" label={t('FIELD_ROUTE.LEAVE')} onPress={onLeave} busy={leaving} testID="field-leave" /> : null}
     </View>
+  );
+}
+
+/**
+ * 2026-12-15 — «Registrar visita» sin rastreo: el cliente ya escogido, ¿cuándo llegó? (ahora o hace 15, 30 o 60 min) y ¿ya salió? Todo se toca (no hay horas
+ * que escribir). No pide permiso de ubicación ni abre seguimiento.
+ */
+export function UntrackedVisitSheet({ client, busy, error, onSave, onClose }: {
+  client: ClientHit | null;
+  busy: boolean;
+  error: string | null;
+  onSave: (arrivedAgoMinutes: ArrivedAgo, alreadyLeft: boolean) => void;
+  onClose: () => void;
+}) {
+  const { t } = useTranslation();
+  const styles = useStyles(createStyles);
+  const [ago, setAgo] = useState<ArrivedAgo>(0);
+  const [left, setLeft] = useState(false);
+  const agoLabel = (m: ArrivedAgo) => (m === 0 ? t('FIELD_ROUTE.UNTRACKED_NOW') : t('FIELD_ROUTE.UNTRACKED_AGO', { minutes: m }));
+  return (
+    <Modal visible={client != null} transparent animationType="fade" onRequestClose={onClose}>
+      <View style={styles.backdrop}>
+        <View style={styles.sheet} testID="field-untracked" accessibilityViewIsModal>
+          <ScrollView contentContainerStyle={styles.sheetBody}>
+            <Text style={styles.sheetTitle} accessibilityRole="header">{t('FIELD_ROUTE.UNTRACKED_TITLE')}</Text>
+            {client ? <Text style={styles.name}>{client.name}</Text> : null}
+            {client ? <Text style={styles.meta}>{t('FIELD_ROUTE.CLIENT_NUMBER', { code: client.code })}</Text> : null}
+            <Help>{t('FIELD_ROUTE.UNTRACKED_HELP')}</Help>
+            <SectionTitle>{t('FIELD_ROUTE.UNTRACKED_ARRIVED')}</SectionTitle>
+            {ARRIVED_AGO_MINUTES.map((m) => (
+              <Choice key={m} label={agoLabel(m)} selected={ago === m} onPress={() => setAgo(m)} disabled={busy} testID={`field-untracked-ago-${m}`} />
+            ))}
+            <SectionTitle>{t('FIELD_ROUTE.UNTRACKED_LEFT')}</SectionTitle>
+            <Choice label={t('FIELD_ROUTE.UNTRACKED_STILL_HERE')} help={t('FIELD_ROUTE.UNTRACKED_STILL_HERE_HELP')} selected={!left} onPress={() => setLeft(false)} disabled={busy} testID="field-untracked-here" />
+            <Choice label={t('FIELD_ROUTE.UNTRACKED_ALREADY_LEFT')} selected={left} onPress={() => setLeft(true)} disabled={busy || ago === 0} testID="field-untracked-left" />
+            {error ? <Text style={styles.err} accessibilityRole="alert">{error}</Text> : null}
+          </ScrollView>
+          <View style={styles.sheetButtons}>
+            <Button kind="outline" label={t('FIELD_ROUTE.CANCEL')} onPress={onClose} disabled={busy} flex={1} testID="field-untracked-cancel" />
+            <Button label={t('FIELD_ROUTE.UNTRACKED_SAVE')} onPress={() => onSave(ago, left && ago > 0)} busy={busy} flex={1} testID="field-untracked-save" />
+          </View>
+        </View>
+      </View>
+    </Modal>
   );
 }
 

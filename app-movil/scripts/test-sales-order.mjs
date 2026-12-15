@@ -8,6 +8,7 @@ import {
   isMine, isPaymentChanged, money, myOrders, newClientIssues, opensWizard, orderBadges, orderSummary, removeFromCart, requiredDateValid, resumeStep,
   setCartPieces, setCartQuantity, signatureAction, signatureBase64, stateFromDraft, stepCartQuantity, stepError, stepRequest, submitBody, submitOutcome,
   toApiError, toBasicClientRequest, withClient, withClientPayment, withPaymentMethod, withServerPrices, MY_ORDER_STATUSES, WIZARD_STEPS, CLIENT_DOC_TYPES,
+  ORDER_MEDIUMS, DEFAULT_ORDER_MEDIUM, toggleOrderMedium, isPackMultiple, packExamples, packIssue, packNumber, packOf, packStep,
 } from '../src/utils/salesOrderRules.ts';
 
 const GLOVES = { productPublicId: 'p-1', sku: '52800', name: 'Guantes', price: 6.25, priceSource: 'CLIENT_LIST' };
@@ -373,6 +374,88 @@ const like = (actual, expected, msg) => { for (const [k, v] of Object.entries(ex
   for (const lang of ['es', 'en']) {
     const tr = JSON.parse(readFileSync(new URL(`../src/lang/${lang}.json`, import.meta.url), 'utf8')).translation.SALES_ORDER.STOCK;
     for (const k of ['KIT_AVAILABLE', 'PIECE_AVAILABLE', 'KIT_LIMIT', 'KIT_SHOW', 'KIT_HIDE', 'KIT_LIMITED_BY']) assert.ok(tr[k], `${lang}: STOCK.${k}`);
+  }
+}
+
+// ---------------- 2026-12-15: medio del pedido (por omisión «Visita presencial» en el teléfono; tocar el escogido lo quita)
+{
+  assert.deepEqual([...ORDER_MEDIUMS], ['IN_PERSON', 'PHONE', 'MESSAGE', 'EMAIL', 'OTHER']);
+  assert.equal(emptyWizard().orderMedium, 'IN_PERSON');
+  assert.equal(DEFAULT_ORDER_MEDIUM, 'IN_PERSON');
+  assert.equal(toggleOrderMedium('IN_PERSON', 'PHONE'), 'PHONE');
+  assert.equal(toggleOrderMedium('PHONE', 'PHONE'), '');
+  assert.equal(toggleOrderMedium(undefined, 'EMAIL'), 'EMAIL');
+  // viaja en cada paso: al crear, el de omisión; en un PATCH '' lo quita
+  assert.equal(stepRequest('CLIENT', { ...emptyWizard(), clientPublicId: 'c-1' }).orderMedium, 'IN_PERSON');
+  assert.equal(stepRequest('CLIENT', { ...emptyWizard(), clientPublicId: 'c-1', orderMedium: '' }).orderMedium, undefined);
+  assert.equal(stepRequest('DELIVERY', { ...ready(), orderPublicId: 'o-1', orderMedium: 'MESSAGE' }).orderMedium, 'MESSAGE');
+  assert.equal(stepRequest('DELIVERY', { ...ready(), orderPublicId: 'o-1', orderMedium: '' }).orderMedium, '');
+  assert.equal(stepRequest('DELIVERY', { ...ready(), orderPublicId: 'o-1', orderMedium: undefined }).orderMedium, '', 'un pedido local de antes sin medio');
+  // un borrador guardado conserva el suyo (sin medio = sin medio: el de omisión es solo para un pedido nuevo)
+  assert.equal(stateFromDraft({ publicId: 'o-1', clientPublicId: 'c-1', terms: { orderMedium: 'EMAIL' } }).orderMedium, 'EMAIL');
+  assert.equal(stateFromDraft({ publicId: 'o-1', clientPublicId: 'c-1', terms: { orderMedium: null } }).orderMedium, '');
+  for (const lang of ['es', 'en']) {
+    const tr = JSON.parse(readFileSync(new URL(`../src/lang/${lang}.json`, import.meta.url), 'utf8')).translation.SALES_ORDER;
+    for (const m of ORDER_MEDIUMS) assert.ok(tr.ORDER_MEDIUM[m], `${lang}: ORDER_MEDIUM.${m}`);
+    assert.ok(tr.DELIVERY.ORDER_MEDIUM && tr.DELIVERY.ORDER_MEDIUM_HELP, `${lang}: DELIVERY.ORDER_MEDIUM`);
+  }
+}
+
+// ---------------- 2026-12-15 (requerimiento 6): venta por paquete (los mismos casos de wizardRules.test.ts de la web)
+{
+  const SIX = { productPublicId: 'p-6', sku: 'MED-1', name: 'Guantes x 6', price: 2, priceSource: 'GENERAL_LIST', packQty: 6, sellByPack: true };
+  const INFO = { ...SIX, productPublicId: 'p-7', sku: 'MED-2', sellByPack: false };
+  assert.equal(packOf(SIX), 6);
+  assert.equal(packOf(INFO), null, 'el empaque solo es informativo');
+  assert.equal(packOf({ ...SIX, packQty: null }), null);
+  assert.equal(packOf({ ...SIX, packQty: 0 }), null);
+
+  assert.ok([6, 12, 18].every((q) => isPackMultiple(q, 6)));
+  assert.equal(isPackMultiple(2, 6), false);
+  assert.equal(isPackMultiple(1.5, 0.5), true);
+  assert.equal(isPackMultiple(1.499, 0.5), false);
+  assert.equal(isPackMultiple(0.3, 0.1), true, 'sin errores de coma flotante');
+  assert.equal(isPackMultiple(7, null), true);
+  assert.deepEqual(packExamples(6), [6, 12, 18]);
+  assert.deepEqual(packExamples(0.1), [0.1, 0.2, 0.3]);
+  assert.equal(packNumber(6), '6');
+  assert.equal(packNumber(0.5), '0.5');
+
+  assert.equal(packIssue('2', 6), 6);
+  assert.equal(packIssue('12', 6), null);
+  assert.equal(packIssue('', 6), null);
+  assert.equal(packIssue('abc', 6), null);
+  assert.equal(packIssue('2', null), null);
+
+  assert.deepEqual([packStep(0, 6, 1), packStep(6, 6, 1), packStep(7, 6, 1), packStep(7, 6, -1), packStep(6, 6, -1), packStep(0, 6, -1)], [6, 12, 12, 6, 0, 0]);
+  assert.equal(packStep(0.2, 0.1, 1), 0.3);
+  assert.equal(packStep(2, null, 1), 3);
+  let cart = stepCartQuantity([], SIX, 1);
+  assert.equal(cartQuantity(cart, 'p-6'), '6', '+ salta de a paquete');
+  cart = stepCartQuantity(cart, SIX, 1);
+  assert.equal(cartQuantity(cart, 'p-6'), '12');
+  assert.equal(cart[0].packQty, 6);
+  assert.deepEqual(stepCartQuantity(stepCartQuantity(cart, SIX, -1), SIX, -1), []);
+  assert.equal(cartQuantity(stepCartQuantity([], INFO, 1), 'p-7'), '1', 'sin la casilla, de uno en uno');
+
+  const bad = { ...ready(), cart: setCartQuantity([], SIX, '2') };
+  assert.equal(stepError('PRODUCTS', bad, NO_SIG), 'packMultiple', 'no múltiplo bloquea avanzar');
+  assert.deepEqual(firstInvalidStep(bad, NO_SIG), { step: 'PRODUCTS', error: 'packMultiple' }, 'y enviar');
+  assert.equal(stepError('PRODUCTS', { ...ready(), cart: setCartQuantity([], SIX, '18') }, NO_SIG), null);
+  assert.equal(stepError('PRODUCTS', { ...ready(), cart: setCartQuantity([], INFO, '2') }, NO_SIG), null);
+
+  // un borrador retomado no trae el paquete: lo toma del catálogo al cambiar la cantidad; las líneas de siempre no cambian de forma
+  const resumed = stateFromDraft({ publicId: 'o-1', clientPublicId: 'c-1', lines: [{ productPublicId: 'p-6', sku: 'MED-1', productName: 'Guantes x 6', qtyOrdered: 12, unitPrice: 2 }] });
+  assert.equal(resumed.cart[0].packQty, undefined);
+  const changed = setCartQuantity(resumed.cart, SIX, '13');
+  assert.equal(changed[0].packQty, 6);
+  assert.equal(stepError('PRODUCTS', { ...ready(), cart: changed }, NO_SIG), 'packMultiple');
+  assert.equal('packQty' in setCartQuantity([], GLOVES, '1')[0], false);
+
+  for (const lang of ['es', 'en']) {
+    const tr = JSON.parse(readFileSync(new URL(`../src/lang/${lang}.json`, import.meta.url), 'utf8')).translation.SALES_ORDER;
+    for (const k of ['PACK_OF', 'PACK_ERROR', 'LESS_PACK', 'MORE_PACK']) assert.ok(tr.PRODUCTS[k], `${lang}: PRODUCTS.${k}`);
+    assert.ok(tr.ERRORS.packMultiple, `${lang}: ERRORS.packMultiple`);
   }
 }
 

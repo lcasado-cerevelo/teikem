@@ -1,0 +1,4 @@
+{
+  "$comment": "2026-12-15 (requerimiento 11 del plan de ventas y rutas) — medio del pedido de la orden de venta (SalesOrderMediums, SalesOrderService.Terms). Llave = español exacto del código.",
+  "El medio del pedido no es válido: use IN_PERSON, PHONE, MESSAGE, EMAIL u OTHER.": "The order medium is not valid: use IN_PERSON, PHONE, MESSAGE, EMAIL or OTHER."
+}

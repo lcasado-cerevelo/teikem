@@ -11,7 +11,7 @@ import type { SalesOrderDto } from '../salesApi'
 import { StockInfo } from '../StockInfo'
 import { lineStock, orderKitPieces, type StockInput } from '../stockRules'
 import { DeliveryPriceNotices } from './PriceNotices'
-import { addressLine, orderSummary, type DeliveryChoice, type WizardState } from './wizardRules'
+import { addressLine, ORDER_MEDIUMS, orderSummary, toggleOrderMedium, type DeliveryChoice, type WizardState } from './wizardRules'
 
 type ClientDetailDto = components['schemas']['ClientDetailDto']
 
@@ -92,6 +92,25 @@ export function DeliveryStep({ state, onChange, onRecalc, client, saved, recalcu
           <span>{t('salesWizard.delivery.consignment')}</span>
         </label>
       )}
+
+      {/* 2026-12-15 (requerimiento 11): por qué medio se recibió el pedido; opcional y sin valor por omisión en la web (tocar el escogido lo quita) */}
+      <div className="f">
+        <span id="wz-medium-label" className="wz-medium-label">{t('salesWizard.delivery.orderMedium')}</span>
+        <div className="wz-medium" role="group" aria-labelledby="wz-medium-label">
+          {ORDER_MEDIUMS.map((m) => (
+            <button
+              key={m}
+              type="button"
+              className="wz-medium-chip"
+              aria-pressed={state.orderMedium === m}
+              onClick={() => onChange((s) => ({ ...s, orderMedium: toggleOrderMedium(s.orderMedium, m) }))}
+            >
+              {t(`sales.orderMedium.${m}`)}
+            </button>
+          ))}
+        </div>
+        <p className="help">{t('salesWizard.delivery.orderMediumHelp')}</p>
+      </div>
 
       <div className="f wz-date">
         <label htmlFor="wz-req">{t('salesWizard.delivery.requiredDate')}</label>

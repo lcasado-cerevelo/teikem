@@ -183,6 +183,38 @@ public static class ProductRules
         return errors;
     }
 
+    // ---------------------------------------------------------------- se vende solo por paquete (2026-12-15, requerimiento 6 del plan de ventas y rutas)
+
+    /// <summary>400 en sellByPack: se pidió «Se vende solo por paquete» en un producto sin empaque (o sin sus unidades).</summary>
+    public const string SellByPackWithoutPack = "Para venderse solo por paquete, el producto debe tener un empaque con sus unidades (mayor que 0).";
+    /// <summary>400 en sellByPack de la importación: el texto no es sí ni no.</summary>
+    public const string SellByPackInvalid = "Indique si se vende solo por paquete con SÍ o NO (también 1 o 0).";
+
+    /// <summary>¿Se puede dejar «Se vende solo por paquete» así? Encendida solo con unidades por empaque &gt; 0. Devuelve el mensaje o null.</summary>
+    public static string? SellByPackError(bool sellByPack, decimal? packQty)
+        => sellByPack && !(packQty > 0m) ? SellByPackWithoutPack : null;
+
+    /// <summary>
+    /// Estado final de la casilla en una edición: lo pedido (null = sin cambio) sobre lo actual; si el producto se queda sin empaque y NO se pidió encenderla
+    /// explícitamente, se apaga sola (quitar el empaque no obliga a desmarcar a mano). Pedirla encendida sin empaque es el error de <see cref="SellByPackError"/>.
+    /// </summary>
+    public static bool FinalSellByPack(bool current, bool? requested, decimal? finalPackQty)
+        => requested ?? (current && finalPackQty > 0m);
+
+    /// <summary>
+    /// Sí/no de una celda de importación: vacío = null (sin cambio); SÍ/SI/S/YES/Y/TRUE/1/X = true; NO/N/FALSE/0 = false (sin distinguir mayúsculas ni acentos de SÍ).
+    /// Cualquier otro texto = false en <c>ok</c>.
+    /// </summary>
+    public static bool TryYesNo(string? text, out bool? value)
+    {
+        value = null;
+        var v = (text ?? string.Empty).Trim().ToUpperInvariant();
+        if (v.Length == 0) return true;
+        if (v is "SÍ" or "SI" or "S" or "YES" or "Y" or "TRUE" or "1" or "X") { value = true; return true; }
+        if (v is "NO" or "N" or "FALSE" or "0") { value = false; return true; }
+        return false;
+    }
+
     // ---------------------------------------------------------------- números
 
     /// <summary>

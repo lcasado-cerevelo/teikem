@@ -195,7 +195,8 @@ public sealed class SalesOfflineSyncService(TeikemDbContext db, ITenantContext t
             var f = Fields(sold ? r : null, shown, refs);
             return new SyncSalesProductDto(p.ProductId, p.PublicId, p.Sku, p.Name, p.Brand, isKit, isKit && p.IsOfferKit && p.KitAdjustable, p.IsOfferKit, sold,
                 f.Price, f.Source, f.ListPublicId, f.IsPromotion, f.OfferPublicId, f.OfferName, f.OfferFrom, f.OfferTo, f.OfferPrice, p.SalePrice,
-                fileId is int fid && images.TryGetValue(fid, out var gid) ? gid : null, 0m, p.Barcode);
+                fileId is int fid && images.TryGetValue(fid, out var gid) ? gid : null, 0m, p.Barcode,
+                PackQty: p.PackQty, SellByPack: p.SellByPack && p.PackQty > 0m);   // 2026-12-15 (requerimiento 6)
         }).ToList();
         return _general;
     }

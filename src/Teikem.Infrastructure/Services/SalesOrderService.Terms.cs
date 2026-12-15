@@ -28,7 +28,8 @@ public sealed partial class SalesOrderService
     /// </remarks>
     private sealed record TermsPlan(bool? IsUrgent, bool DeliveryModeGiven, string? DeliveryMode, bool PaymentGiven, int? PaymentMethodId, string? PaymentMethod,
         int? PaymentTermId, string? PaymentTerm, bool PaymentChanged, bool? IsConsignment, bool AuthorizedGiven, string? AuthorizedByName,
-        bool PaymentLoosened = false, string? PaymentChangeNote = null, string? LoosenExplanation = null);
+        bool PaymentLoosened = false, string? PaymentChangeNote = null, string? LoosenExplanation = null,
+        bool OrderMediumGiven = false, int? OrderMediumId = null);
 
     /// <summary>
     /// Valida y resuelve (fuera de la transacción) lo que el pedido trae de nuevo. <paramref name="current"/> = la orden como está (null al crear); <paramref name="clientChanged"/> =
@@ -54,6 +55,12 @@ public sealed partial class SalesOrderService
             if (e is not null) throw new ValidationException("authorizedByName", e);
             authorized = n;
         }
+        // 2026-12-15 (requerimiento 11): el medio del pedido (null = sin cambio; "" = quitarlo; código desconocido = 400)
+        var (mediumGiven, mediumCode, mediumError) = SalesOrderMediums.Normalize(req.OrderMedium);
+        if (mediumError is not null) throw new ValidationException("orderMedium", mediumError);
+        int? mediumId = null;
+        if (mediumCode is not null)
+            mediumId = await lookups.TryGetIdAsync(SalesOrderMediums.Domain, mediumCode, ct) ?? throw new ValidationException("orderMedium", SalesOrderMediums.Invalid);
 
         // forma de pago: la que mandan, o la de la orden, o la prellenada con el cliente
         var clientTerm = client.PaymentTermLookupId is int ctId ? (await lookups.GetAsync(ctId, ct))?.InternalCode : null;
@@ -98,7 +105,8 @@ public sealed partial class SalesOrderService
         string? explanation = loosened ? await LoosenExplanationAsync(clientTerm, method, term, ct) : null;
 
         var plan = new TermsPlan(req.IsUrgent, req.DeliveryMode is not null, deliveryMode, paymentGiven, methodId, method, termId, term,
-            SalesPaymentRules.IsChange(clientTerm, method, term), consignment, req.AuthorizedByName is not null, authorized, loosened, keptNote, explanation);
+            SalesPaymentRules.IsChange(clientTerm, method, term), consignment, req.AuthorizedByName is not null, authorized, loosened, keptNote, explanation,
+            mediumGiven, mediumId);
         if (enforceLoosen) await EnsureLoosenAllowedAsync(plan, ct);
         return plan;
     }
@@ -170,6 +178,7 @@ public sealed partial class SalesOrderService
         }
         if (p.IsConsignment is bool consignment) order.IsConsignment = consignment;
         if (p.AuthorizedGiven) order.AuthorizedByName = p.AuthorizedByName;
+        if (p.OrderMediumGiven) order.OrderMediumLookupId = p.OrderMediumId;   // 2026-12-15
     }
 
     /// <summary>
@@ -238,13 +247,15 @@ public sealed partial class SalesOrderService
             var method = o.PaymentMethodLookupId is int m ? await lookups.GetAsync(m, ct) : null;
             var term = o.PaymentTermLookupId is int t ? await lookups.GetAsync(t, ct) : null;
             var reason = o.ShippingReasonLookupId is int r ? await lookups.GetAsync(r, ct) : null;
+            var medium = o.OrderMediumLookupId is int md ? await lookups.GetAsync(md, ct) : null;   // 2026-12-15
             result[o.SalesOrderId] = new SalesOrderTermsDto(o.IsUrgent, ShippingRules.EffectiveMode(o.DeliveryMode, o.ConsigneeId is not null), o.DeliveryMode is not null,
                 method?.InternalCode, method is null ? null : MultilingualText.Resolve(method.LabelJson, T.Lang),
                 term?.InternalCode, term is null ? null : MultilingualText.Resolve(term.LabelJson, T.Lang), o.PaymentChanged,
                 o.ShippingCharge, o.ShippingTaxAmount, reason?.InternalCode, reason is null ? null : MultilingualText.Resolve(reason.LabelJson, T.Lang),
                 o.IsConsignment, o.AuthorizedByName, o.SignatureFileId is int sf && signatures.TryGetValue(sf, out var sp) ? sp : null, o.SubmittedWithAuth,
                 o.AwaitingClientApproval, c is not null && prospectId is int pid && c.StatusCodeId == pid, c?.RequireOrderSignature ?? false,
-                o.PaymentChangeNote is not null, o.PaymentChangeNote);   // Lote 260
+                o.PaymentChangeNote is not null, o.PaymentChangeNote,   // Lote 260
+                medium?.InternalCode, medium is null ? null : MultilingualText.Resolve(medium.LabelJson, T.Lang));   // 2026-12-15: medio del pedido
         }
         return result;
     }

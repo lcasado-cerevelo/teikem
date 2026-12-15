@@ -67,6 +67,26 @@ export function Choice({ label, help, selected, onPress, disabled, badge, badgeT
   );
 }
 
+/** 2026-12-15: una píldora que se escoge (medio del pedido): llena con el primario cuando está escogida; el texto nunca se parte. */
+export function ChoiceChip({ label, selected, onPress, disabled, testID }: { label: string; selected: boolean; onPress: () => void; disabled?: boolean; testID?: string }) {
+  const styles = useStyles(createStyles);
+  const { colors } = useTheme();
+  return (
+    <Pressable
+      testID={testID}
+      style={[styles.chip, selected ? { backgroundColor: colors.primary, borderColor: colors.primary } : null, disabled && styles.disabled]}
+      onPress={onPress}
+      disabled={disabled}
+      accessibilityRole="button"
+      accessibilityState={{ selected, disabled }}
+      aria-pressed={selected}
+      accessibilityLabel={label}
+    >
+      <Text style={[styles.chipText, { color: selected ? colors.primaryContrast : colors.text }]} numberOfLines={1}>{label}</Text>
+    </Pressable>
+  );
+}
+
 export function Button({ label, onPress, kind = 'primary', busy, disabled, flex, testID }: {
   label: string;
   onPress: () => void;
@@ -161,6 +181,8 @@ export const createStyles = (colors: Colors) => StyleSheet.create({
   outline: { borderWidth: 1, borderColor: colors.primary, borderRadius: 12, paddingVertical: 12, paddingHorizontal: 16, alignItems: 'center', justifyContent: 'center', minHeight: 48 },
   outlineText: { color: colors.primary, fontWeight: '600', fontSize: 15, textAlign: 'center' },
   disabled: { opacity: 0.5 },
+  chip: { borderWidth: 1, borderColor: colors.gray, borderRadius: 20, paddingHorizontal: 14, paddingVertical: 8, minHeight: 40, justifyContent: 'center', backgroundColor: colors.background },
+  chipText: { fontSize: 14, fontWeight: '600' },
   badge: { borderWidth: 1, borderRadius: 10, paddingHorizontal: 8, paddingVertical: 2, alignSelf: 'flex-start' },
   badgeText: { fontSize: 12, fontWeight: '700' },
   section: { fontSize: 16, fontWeight: '700', color: colors.text, marginTop: 6 },

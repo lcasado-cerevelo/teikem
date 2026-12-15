@@ -773,6 +773,12 @@
       "PRODUCTS": {
         "TITLE": "Productos",
         "BRANDS": "Marcas",
+        "ALL_BRANDS": "Todos",
+        "ALL_PRODUCTS": "Todos los productos",
+        "PRICE_OFFER": "Oferta",
+        "PRICE_SPECIAL": "Precio especial",
+        "PRICE_CHAIN": "Precio de cadena",
+        "PRICE_REGULAR": "Precio regular",
         "NO_BRAND": "Sin marca",
         "OFFERS": "Ofertas",
         "OFFER": "Oferta",
@@ -788,7 +794,11 @@
         "CLOSE_PHOTO": "Cerrar la foto",
         "QTY_OF": "Cantidad de {{sku}}",
         "LESS": "Uno menos de {{name}}",
-        "MORE": "Uno más de {{name}}"
+        "MORE": "Uno más de {{name}}",
+        "PACK_OF": "Paquete de {{n}}",
+        "PACK_ERROR": "La cantidad de {{sku}} debe ser múltiplo de {{n}} (paquete de {{n}} unidades). Por ejemplo: {{a}}, {{b}}, {{c}}.",
+        "LESS_PACK": "Un paquete menos de {{name}}",
+        "MORE_PACK": "Un paquete más de {{name}}"
       },
       "CART": {
         "TITLE": "Carrito",
@@ -811,7 +821,16 @@
         "CONSIGNMENT": "En consignación",
         "REQUIRED_DATE": "Fecha requerida (opcional)",
         "REQUIRED_DATE_HELP": "Año-mes-día (p. ej. 2026-11-20) o escójala en el calendario.",
-        "DATE_PLACEHOLDER": "AAAA-MM-DD"
+        "DATE_PLACEHOLDER": "AAAA-MM-DD",
+        "ORDER_MEDIUM": "Medio del pedido",
+        "ORDER_MEDIUM_HELP": "Por dónde llegó el pedido (opcional). Toca el escogido para quitarlo."
+      },
+      "ORDER_MEDIUM": {
+        "IN_PERSON": "Visita presencial",
+        "PHONE": "Llamada telefónica",
+        "MESSAGE": "Mensaje de texto / WhatsApp",
+        "EMAIL": "Correo",
+        "OTHER": "Otro"
       },
       "SUMMARY": {
         "TITLE": "Resumen",
@@ -916,7 +935,8 @@
         "signatureRequired": "Dibuje la firma de quien autoriza el pedido.",
         "requiredDate": "Escriba la fecha como año-mes-día (2026-11-20) o déjela vacía.",
         "paymentNoteRequired": "Indique el motivo de la forma de pago distinta de la del cliente.",
-        "paymentNoteMax": "El motivo de la forma de pago puede tener hasta 300 caracteres."
+        "paymentNoteMax": "El motivo de la forma de pago puede tener hasta 300 caracteres.",
+        "packMultiple": "Hay cantidades que no son múltiplo de su paquete: corríjalas (el detalle sale en rojo bajo cada producto)."
       },
       "PAYMENT_OPTIONS": {
         "CLIENT_TERM": "Forma de pago del cliente: {{term}}",
@@ -988,6 +1008,21 @@
     },
     "FIELD_ROUTE": {
       "TITLE": "Ruta de visitas",
+      "UNTRACKED_BUTTON": "Registrar visita (sin GPS)",
+      "UNTRACKED_SECTION": "Visitas sin rastreo",
+      "UNTRACKED_SECTION_HELP": "Anote que visitó a un cliente sin encender el GPS ni iniciar la jornada. No se guarda su ubicación.",
+      "UNTRACKED_TITLE": "Registrar visita",
+      "UNTRACKED_HELP": "Sin GPS: no se pide su ubicación ni se sigue su camino, y la ubicación del cliente no cambia.",
+      "UNTRACKED_ARRIVED": "¿Cuándo llegó?",
+      "UNTRACKED_NOW": "Ahora",
+      "UNTRACKED_AGO": "Hace {{minutes}} min",
+      "UNTRACKED_LEFT": "¿Ya salió?",
+      "UNTRACKED_STILL_HERE": "Sigo aquí",
+      "UNTRACKED_STILL_HERE_HELP": "Marque la salida cuando se vaya.",
+      "UNTRACKED_ALREADY_LEFT": "Ya salí (ahora)",
+      "UNTRACKED_SAVE": "Registrar",
+      "UNTRACKED_SAVED": "Visita a {{client}} registrada sin rastreo.",
+      "UNTRACKED_BADGE": "Sin rastreo",
       "STATUS_OPEN": "Jornada abierta",
       "STATUS_CLOSED": "Sin jornada abierta",
       "STATUS_CLOSED_HELP": "Inicie la jornada al salir a visitar clientes. Fuera de la jornada la app no registra su ubicación.",

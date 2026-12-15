@@ -101,6 +101,9 @@ export interface SyncProduct extends PriceFields {
   imagePublicId?: string | null;
   taxRatePct?: number;
   barcode?: string | null;
+  /** 2026-12-15 (requerimiento 6): unidades por paquete y si se vende SOLO por paquete (como el catálogo en línea). */
+  packQty?: number | null;
+  sellByPack?: boolean;
 }
 
 /** SyncSalesPriceDto: la EXCEPCIÓN de un cliente frente al precio general (available = false: ese producto no se le vende). */
@@ -337,6 +340,7 @@ function contentOf(d: LocalOrderDraft): string {
     w.deliveryMode === 'DELIVERY' ? w.consigneePublicId : null, w.requiredDate, w.authorizedByName.trim(),
     w.cart.map((l) => [l.productPublicId, l.quantity.trim(), l.price]), d.paymentChangeNote, d.signature, d.allowBackorder, d.requestAuthorization?.note ?? null,
     d.overrideCredit === true, d.overrideOverdue === true, d.acceptNewPrices === true,
+    w.orderMedium ?? '',   // 2026-12-15: el medio del pedido
   ]);
 }
 
@@ -461,6 +465,8 @@ export function toPushOrder(o: LocalOrder) {
     consigneePublicId: w.deliveryMode === 'DELIVERY' ? w.consigneePublicId ?? undefined : undefined,
     requiredDate: w.requiredDate.trim() || undefined,
     authorizedByName: w.authorizedByName.trim() || undefined,
+    // 2026-12-15: el medio del pedido (vacío = sin medio; al reemplazar un borrador ya subido, el servidor lo quita)
+    orderMedium: w.orderMedium || undefined,
     signaturePngBase64: sig || undefined,
     lines: w.cart.map((l) => ({ productPublicId: l.productPublicId, quantity: num(l.quantity) ?? undefined, expectedUnitPrice: l.price ?? undefined })),
     expectedTotal: o.estimatedTotal,
@@ -544,6 +550,9 @@ export interface LocalCatalogItem {
   price: number | null;
   priceSource: string | null;
   imagePublicId: string | null;
+  /** 2026-12-15 (requerimiento 6): el paquete y si se vende solo por paquete (lo descargado; un catálogo de antes no lo trae = de a uno). */
+  packQty: number | null;
+  sellByPack: boolean;
 }
 
 export interface LocalCatalog {
@@ -590,6 +599,7 @@ export function clientCatalog(products: readonly SyncProduct[], rows: readonly S
     productPublicId: p.publicId, sku: p.sku ?? '', name: p.name ?? '', brand: p.brand ?? null, isKit: p.isKit === true, kitAdjustable: p.kitAdjustable === true,
     isPromotion: f.isPromotion === true, promoFrom: f.offerValidFrom ?? null, promoTo: f.offerValidTo ?? null, price: f.price ?? null, priceSource: f.priceSource ?? null,
     imagePublicId: p.imagePublicId ?? null,
+    packQty: p.packQty ?? null, sellByPack: p.sellByPack === true,
   });
   const keys = [...groups.keys()].sort((a, b) => (a === null ? 1 : 0) - (b === null ? 1 : 0) || (a !== null && b !== null ? ordinalUpper(a, b) : 0));
   const brands = keys.map((key) => {

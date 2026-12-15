@@ -13,6 +13,12 @@ import type { FakeApi } from './wizardTestApi'
 import { StepHarness, WizardProviders } from './wizardTestKit'
 import type { WizardState } from './wizardRules'
 
+// «Todos» es la pestaña por omisión (requerimiento 4): estas pruebas miran una marca, así que la escogen
+async function pickBrand(name: string) {
+  await userEvent.click(await screen.findByRole('tab', { name }))
+}
+
+
 const mock = vi.hoisted(() => ({ requests: [], route: null }) as FakeApi)
 
 vi.mock('../../../kernel/api/client', async (importOriginal) => {
@@ -72,6 +78,7 @@ describe('ProductsStep — ofertas nuevas y avisos de precio (lote 229)', () => 
 
   it('la tarjeta dice la oferta y su vigencia; sin fecha de fin lo dice; el kit de oferta solo sale como tarjeta', async () => {
     render(<WizardProviders><Step /></WizardProviders>)
+    await pickBrand('Ammex')
     const offers = await screen.findByRole('list', { name: 'Ofertas de Ammex' })
     const cards = within(offers).getAllByRole('listitem')
     expect(within(cards[0]).getByText('Kit Navidad')).toBeInTheDocument()
@@ -88,6 +95,7 @@ describe('ProductsStep — ofertas nuevas y avisos de precio (lote 229)', () => 
   it('el precio de oferta lleva el chip «Oferta»; el negociado más bajo no; los avisos van junto al producto', async () => {
     const user = userEvent.setup()
     render(<WizardProviders><Step /></WizardProviders>)
+    await pickBrand('Ammex')
     const list = await screen.findByRole('list', { name: 'Productos de Ammex' })
     const [gloves, latex] = within(list).getAllByRole('listitem')
     expect(within(gloves).getByText('Oferta')).toHaveAttribute('title', 'Precio de la oferta «Navidad»')
@@ -102,6 +110,7 @@ describe('ProductsStep — ofertas nuevas y avisos de precio (lote 229)', () => 
   it('en el carrito la línea dice la oferta de donde sale el precio y sus avisos', async () => {
     const user = userEvent.setup()
     render(<WizardProviders><Step /></WizardProviders>)
+    await pickBrand('Ammex')
     const list = await screen.findByRole('list', { name: 'Productos de Ammex' })
     await user.type(within(list).getByRole('textbox', { name: 'Cantidad de 52800' }), '3')
     await user.click(screen.getByRole('button', { name: /Carrito: 1 producto/ }))
@@ -164,6 +173,7 @@ describe('ProductsStep — ofertas nuevas y avisos de precio (lote 229)', () => 
     mock.route = (r) =>
       r.method === 'GET' && r.path === '/api/v1/sales-orders/catalog' ? { ...CATALOG, brands: [{ brand: 'Ammex', offers: [kit], products: [kit] }] } : undefined
     render(<WizardProviders><Step /></WizardProviders>)
+    await pickBrand('Ammex')
     const offers = await screen.findByRole('list', { name: 'Ofertas de Ammex' })
     const [card] = within(offers).getAllByRole('listitem')
     expect(within(offers).getAllByText('Kit Navidad')).toHaveLength(1)

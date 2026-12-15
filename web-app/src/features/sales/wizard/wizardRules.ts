@@ -25,6 +25,9 @@ export interface CatalogItem {
   price?: number | null
   priceSource?: string | null
   imagePublicId?: string | null
+  /** 2026-12-15 (requerimiento 6): unidades base por paquete y si se vende SOLO por paquete (la cantidad va en múltiplos de packQty). */
+  packQty?: number | null
+  sellByPack?: boolean
 }
 
 export interface CartLine {
@@ -44,9 +47,20 @@ export interface CartLine {
   quantity: string
   /** Piezas ajustadas (kit ajustable) o sustituidas (Lote 230) al pedir; null = las del catálogo o las ya guardadas. */
   components: KitPiece[] | null
+  /** 2026-12-15 (requerimiento 6): el paquete de un producto que se vende SOLO por paquete (null o ausente = de a uno). Lo pone el catálogo al agregarlo o cambiarlo. */
+  packQty?: number | null
 }
 
 export type DeliveryChoice = 'DELIVERY' | 'PICKUP'
+
+/** 2026-12-15 (requerimiento 11): por qué medio se recibió el pedido (catálogo SalesOrderMedium). En la web no hay valor por omisión ('' = sin indicar). */
+export const ORDER_MEDIUMS = ['IN_PERSON', 'PHONE', 'MESSAGE', 'EMAIL', 'OTHER'] as const
+export type OrderMedium = (typeof ORDER_MEDIUMS)[number]
+
+/** Tocar un medio: lo escoge; tocar el que ya está escogido lo quita (el campo es opcional). */
+export function toggleOrderMedium(current: string, picked: string): string {
+  return current === picked ? '' : picked
+}
 
 export interface WizardState {
   /** Borrador ya guardado (null = todavía no se ha guardado el primer paso). */
@@ -69,6 +83,8 @@ export interface WizardState {
   consigneePublicId: string | null
   requiredDate: string
   authorizedByName: string
+  /** 2026-12-15: medio del pedido (IN_PERSON, PHONE, MESSAGE, EMAIL, OTHER; '' = sin indicar). */
+  orderMedium: string
 }
 
 export function emptyWizard(): WizardState {
@@ -89,6 +105,7 @@ export function emptyWizard(): WizardState {
     consigneePublicId: null,
     requiredDate: '',
     authorizedByName: '',
+    orderMedium: '',
   }
 }
 
@@ -122,6 +139,43 @@ export function isPaymentChanged(s: WizardState, clientTerm: string | null | und
   return paymentChanged(clientTerm, s.paymentMethod, s.paymentTerm)
 }
 
+// ---------------------------------------------------------------- venta por paquete (2026-12-15, requerimiento 6; espejo de SalesPackRules)
+
+/** El paquete que obliga a pedir en múltiplos: solo si el producto se vende SOLO por paquete y trae unidades por paquete; si no, null (de a uno). */
+export function packOf(item: Pick<CatalogItem, 'packQty' | 'sellByPack'> | null | undefined): number | null {
+  return item?.sellByPack === true && typeof item.packQty === 'number' && item.packQty > 0 ? item.packQty : null
+}
+
+const milli = (n: number) => Math.round(n * 1000)
+
+/** ¿La cantidad es múltiplo del paquete? Con 3 decimales, como el servidor; sin paquete, siempre sí. */
+export function isPackMultiple(quantity: number, pack: number | null | undefined): boolean {
+  if (!pack || pack <= 0) return true
+  const p = milli(pack)
+  return p <= 0 || milli(quantity) % p === 0
+}
+
+/** Los ejemplos del aviso: n, 2n y 3n (a 3 decimales). */
+export function packExamples(pack: number): [number, number, number] {
+  return [1, 2, 3].map((k) => milli(pack * k) / 1000) as [number, number, number]
+}
+
+/** El problema de paquete de una cantidad escrita: null si vale o si todavía no es un número válido (eso lo señala la cantidad); si no, el paquete. */
+export function packIssue(quantityText: string, pack: number | null | undefined): number | null {
+  if (!pack) return null
+  const q = parseNumber(quantityText)
+  if (q === null || q <= 0) return null
+  return isPackMultiple(q, pack) ? null : pack
+}
+
+/** El + / −: el siguiente múltiplo del paquete hacia arriba o hacia abajo desde la cantidad actual (aunque no sea múltiplo); nunca menos de 0. Sin paquete, de uno en uno. */
+export function packStep(current: number, pack: number | null | undefined, delta: number): number {
+  const p = pack && pack > 0 ? pack : 1
+  const k = current / p
+  const next = (delta > 0 ? Math.floor(k + 1e-9) + delta : Math.ceil(k - 1e-9) + delta) * p
+  return next < 0 ? 0 : milli(next) / 1000
+}
+
 // ---------------------------------------------------------------- carrito
 
 function lineOf(item: CatalogItem, quantity: string): CartLine {
@@ -137,7 +191,15 @@ function lineOf(item: CatalogItem, quantity: string): CartLine {
     imagePublicId: item.imagePublicId ?? null,
     quantity,
     components: null,
+    // solo si se vende por paquete (las líneas de siempre no cambian de forma)
+    ...(packOf(item) !== null ? { packQty: packOf(item) } : {}),
   }
+}
+
+/** La cantidad nueva de una línea que ya está, con el paquete al día según el catálogo (una línea de un borrador retomado no lo traía). */
+function withQuantity(l: CartLine, item: CatalogItem, text: string): CartLine {
+  const pack = packOf(item)
+  return pack !== null || l.packQty != null ? { ...l, quantity: text, packQty: pack } : { ...l, quantity: text }
 }
 
 /** Texto de la cantidad de un producto en el carrito ('' = no está). */
@@ -154,14 +216,15 @@ export function setCartQuantity(cart: readonly CartLine[], item: CatalogItem, te
   const trimmed = text.trim()
   const q = parseNumber(trimmed)
   if (trimmed === '' || q === 0) return cart.filter((l) => l.productPublicId !== id)
-  if (cart.some((l) => l.productPublicId === id)) return cart.map((l) => (l.productPublicId === id ? { ...l, quantity: text } : l))
+  // el paquete se refresca con el catálogo (una línea de un borrador retomado no lo traía)
+  if (cart.some((l) => l.productPublicId === id)) return cart.map((l) => (l.productPublicId === id ? withQuantity(l, item, text) : l))
   return [...cart, lineOf(item, text)]
 }
 
-/** Botones + / − de una oferta: suma o resta enteros; a cero sale del carrito. */
+/** Botones + / − de una oferta: suma o resta enteros (de a paquete si se vende solo por paquete, requerimiento 6); a cero sale del carrito. */
 export function stepCartQuantity(cart: readonly CartLine[], item: CatalogItem, delta: number): CartLine[] {
   const current = parseNumber(cartQuantity(cart, item.productPublicId)) ?? 0
-  const next = Math.max(0, Math.floor(current) + delta)
+  const next = packStep(current, packOf(item), delta)
   return setCartQuantity(cart, item, next === 0 ? '' : String(next))
 }
 
@@ -251,6 +314,7 @@ export type WizardErrorKey =
   | 'quantityDecimals'
   | 'kitWhole'
   | 'kitPiece'
+  | 'packMultiple'
   | 'noPrice'
   | 'consignee'
   | 'authorizedByMax'
@@ -284,6 +348,7 @@ export function stepError(step: WizardStep, s: WizardState, ctx: StepContext = {
         if (decimalsOf(q) > 3) return 'quantityDecimals'
         if (l.isKit && !Number.isInteger(q)) return 'kitWhole'
         if (l.isKit && l.components?.some((c) => { const n = parseNumber(c.quantity); return n === null || n <= 0 })) return 'kitPiece'
+        if (!isPackMultiple(q, l.packQty)) return 'packMultiple'   // 2026-12-15 (requerimiento 6): bloquea avanzar y someter
         if (effectivePrice(l) === null) return 'noPrice'
       }
       return null
@@ -341,6 +406,8 @@ export function stepRequest(step: WizardStep, s: WizardState) {
     requiredDate: fromDelivery && s.requiredDate ? s.requiredDate : undefined,
     clearRequiredDate: fromDelivery && !s.requiredDate && update ? true : undefined,
     authorizedByName: step === 'AUTHORIZATION' ? s.authorizedByName.trim() : undefined,
+    // 2026-12-15: el medio del pedido viaja en cada paso como la forma de pago (en un PATCH, '' lo quita; al crear, vacío = sin medio)
+    orderMedium: update ? s.orderMedium : s.orderMedium || undefined,
   }
 }
 
@@ -401,6 +468,7 @@ export interface DraftInput {
     paymentTerm?: string | null
     isConsignment?: boolean
     authorizedByName?: string | null
+    orderMedium?: string | null
   } | null
 }
 
@@ -435,6 +503,7 @@ export function stateFromDraft(dto: DraftInput): WizardState {
     consigneePublicId: dto.consigneePublicId ?? null,
     requiredDate: dto.requiredDate ?? '',
     authorizedByName: dto.terms?.authorizedByName ?? '',
+    orderMedium: dto.terms?.orderMedium ?? '',
   }
 }
 

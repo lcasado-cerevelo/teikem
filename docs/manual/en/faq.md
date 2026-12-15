@@ -14907,6 +14907,14 @@ An arrival «now» was attempted in a workday already ended. Open a new workday 
 <!-- kemi:staff -->
 The phone tried to upload points, visits or departures of a workday closed more than 24 hours ago. They are no longer accepted: what was saved on the phone is discarded. In the future, open the app with signal before 24 hours pass after the close.
 
+**`La hora de llegada de una visita sin rastreo puede ser de hasta 24 horas atrás.` (400)**
+<!-- kemi:staff -->
+The **Record visit (no GPS)** button sent an arrival more than 24 hours ago. Record the visit the same day (the app offers Now or 15, 30 or 60 minutes ago). An older visit can't be noted from the app.
+
+**How do I record a visit without turning on GPS?**
+<!-- kemi:staff -->
+In **Visit route** tap **Record visit (no GPS)**, choose the customer, when you arrived and whether you left, and **Record**. No location is requested and no workday is opened; the visit shows «No tracking» and in the report it goes without a map (see chapter 68, section 3.10).
+
 **`Ya se marcó la salida de esta visita.` (409)**
 <!-- kemi:staff -->
 The visit already has a departure (perhaps it was marked twice or from another phone). Nothing needs to be done: the first departure is the one that counts.
@@ -15821,3 +15829,35 @@ You are receiving in "Directly to bin" with a receiving bin. In that mode use a 
 **The scanner's dispatch does not show "Today" / "Later". Why?**
 <!-- kemi:staff -->
 That split exists from the Batch 265 APK onward: an older one does not show it, so install the new APK. It also only shows with the dispatch requirement set to "Exit notice" and with an open dispatch. "Metro" and "Isla" are not sections on the scanner: only the zone appears on each card.
+
+## Order medium (2026-12-15)
+
+**What is «Order medium» and is it required?**
+<!-- kemi:staff -->
+It says how the order came in: In-person visit, Phone call, Text message / WhatsApp, Email or Other. It is optional: it is chosen in the order's «Delivery» step (in the app «In-person visit» comes chosen; on the web none does) and tapping the chosen one clears it. It shows on the order's detail and additions keep the order's.
+
+**What does «El medio del pedido no es válido: use IN_PERSON, PHONE, MESSAGE, EMAIL u OTHER.» (400) mean?**
+<!-- kemi:staff -->
+An integration or a program sent a value in `orderMedium` that is not in the catalog. Use one of those five codes, or empty to clear it. It does not happen from the web or the app: the chips only send valid codes.
+
+## Sale by pack (2026-12-15)
+
+**What does the product's «Sold by pack only» checkbox do?**
+<!-- kemi:staff -->
+It forces that product to be ordered in multiples of its units per pack: with a pack of 6 you order 6, 12, 18… but not 2. It is in Products & inventory → Edit product, next to the pack, and it can only be checked if the product has a pack with its units. On the order, the row says «Pack of 6» and + and − jump 6 at a time. A product with a pack but without the checkbox is still ordered one by one.
+
+**What does «La cantidad de {SKU} debe ser múltiplo de {N} (paquete de {N} unidades). Por ejemplo: {N}, {2N}, {3N}.» (400) mean?**
+<!-- kemi:staff -->
+That product is sold by pack only and the quantity is not a multiple of the pack. Change the quantity to one of the examples (or use + and −, which jump pack by pack). In the guided order it shows in red under the row and does not let you go on or send; in an offline order it comes back as a problem of the order when it is uploaded: open it, correct the quantity and send it again. In a modification or an addition it shows the same way: enter a multiple.
+
+**What does «Para venderse solo por paquete, el producto debe tener un empaque con sus unidades (mayor que 0).» (400) mean?**
+<!-- kemi:staff -->
+Someone tried to check «Sold by pack only» on a product without a pack or without its units. First set the pack (unit and units per pack) and then check the box. If you remove the pack, the checkbox unchecks itself.
+
+**What does «Indique si se vende solo por paquete con SÍ o NO (también 1 o 0).» mean in the product import?**
+<!-- kemi:staff -->
+The file's `sellByPack` column has a value that is neither yes nor no. Write YES or NO (1/0 or true/false also work); empty leaves the product as it is.
+
+**An old order has 4 units of a product that is now sold by pack. Is it blocked?**
+<!-- kemi:staff -->
+No: lines that were already there are not checked again unless their quantity changes. Only when you change it (or add the product) does it need a multiple of the pack.

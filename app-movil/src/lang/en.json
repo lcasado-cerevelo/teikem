@@ -773,6 +773,12 @@
       "PRODUCTS": {
         "TITLE": "Products",
         "BRANDS": "Brands",
+        "ALL_BRANDS": "All",
+        "ALL_PRODUCTS": "All products",
+        "PRICE_OFFER": "Offer",
+        "PRICE_SPECIAL": "Special price",
+        "PRICE_CHAIN": "Chain price",
+        "PRICE_REGULAR": "Regular price",
         "NO_BRAND": "No brand",
         "OFFERS": "Offers",
         "OFFER": "Offer",
@@ -788,7 +794,11 @@
         "CLOSE_PHOTO": "Close the photo",
         "QTY_OF": "Quantity of {{sku}}",
         "LESS": "One less {{name}}",
-        "MORE": "One more {{name}}"
+        "MORE": "One more {{name}}",
+        "PACK_OF": "Pack of {{n}}",
+        "PACK_ERROR": "The quantity of {{sku}} must be a multiple of {{n}} (pack of {{n}} units). For example: {{a}}, {{b}}, {{c}}.",
+        "LESS_PACK": "One pack less of {{name}}",
+        "MORE_PACK": "One pack more of {{name}}"
       },
       "CART": {
         "TITLE": "Cart",
@@ -811,7 +821,16 @@
         "CONSIGNMENT": "On consignment",
         "REQUIRED_DATE": "Required date (optional)",
         "REQUIRED_DATE_HELP": "Year-month-day (e.g. 2026-11-20) or pick it on the calendar.",
-        "DATE_PLACEHOLDER": "YYYY-MM-DD"
+        "DATE_PLACEHOLDER": "YYYY-MM-DD",
+        "ORDER_MEDIUM": "Order medium",
+        "ORDER_MEDIUM_HELP": "How the order came in (optional). Tap the chosen one to clear it."
+      },
+      "ORDER_MEDIUM": {
+        "IN_PERSON": "In-person visit",
+        "PHONE": "Phone call",
+        "MESSAGE": "Text message / WhatsApp",
+        "EMAIL": "Email",
+        "OTHER": "Other"
       },
       "SUMMARY": {
         "TITLE": "Summary",
@@ -916,7 +935,8 @@
         "signatureRequired": "Draw the signature of whoever authorizes the order.",
         "requiredDate": "Write the date as year-month-day (2026-11-20) or leave it empty.",
         "paymentNoteRequired": "Enter the reason for the payment method that differs from the client's.",
-        "paymentNoteMax": "The payment method reason can have up to 300 characters."
+        "paymentNoteMax": "The payment method reason can have up to 300 characters.",
+        "packMultiple": "Some quantities are not a multiple of their pack: correct them (the detail shows in red under each product)."
       },
       "PAYMENT_OPTIONS": {
         "CLIENT_TERM": "Client's payment method: {{term}}",
@@ -988,6 +1008,21 @@
     },
     "FIELD_ROUTE": {
       "TITLE": "Visit route",
+      "UNTRACKED_BUTTON": "Record visit (no GPS)",
+      "UNTRACKED_SECTION": "Visits without tracking",
+      "UNTRACKED_SECTION_HELP": "Note that you visited a customer without turning on GPS or starting the workday. Your location is not saved.",
+      "UNTRACKED_TITLE": "Record visit",
+      "UNTRACKED_HELP": "No GPS: your location isn't requested, your path isn't followed and the customer's location doesn't change.",
+      "UNTRACKED_ARRIVED": "When did you arrive?",
+      "UNTRACKED_NOW": "Now",
+      "UNTRACKED_AGO": "{{minutes}} min ago",
+      "UNTRACKED_LEFT": "Have you left?",
+      "UNTRACKED_STILL_HERE": "I'm still here",
+      "UNTRACKED_STILL_HERE_HELP": "Record the departure when you leave.",
+      "UNTRACKED_ALREADY_LEFT": "I left (now)",
+      "UNTRACKED_SAVE": "Record",
+      "UNTRACKED_SAVED": "Visit to {{client}} recorded without tracking.",
+      "UNTRACKED_BADGE": "No tracking",
       "STATUS_OPEN": "Workday open",
       "STATUS_CLOSED": "No workday open",
       "STATUS_CLOSED_HELP": "Start the workday when you head out to visit customers. Outside the workday the app does not record your location.",

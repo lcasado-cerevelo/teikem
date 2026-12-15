@@ -10,7 +10,7 @@ import type { Colors } from '@constants/theme';
 import { fileSource, type SalesCatalogBrand, type SalesCatalogItem } from '@services/salesApi';
 import { LIVE_SOURCE, type SalesSource } from '@services/salesSource';
 import {
-  cartLineAmount, cartQuantity, cartSummary, money, removeFromCart, setCartQuantity, stepCartQuantity, type WizardState,
+  cartLineAmount, cartQuantity, cartSummary, money, packExamples, packIssue, packNumber, packOf, removeFromCart, setCartQuantity, stepCartQuantity, type WizardState,
 } from '@utils/salesOrderRules';
 import type { KitPieceInput, StockInput } from '@utils/salesStockRules';
 import StockInfo from './StockInfo';
@@ -24,6 +24,7 @@ import { Badge, Button, Help, SectionTitle } from './ui';
 // El vendedor no teclea precios. Los kits ajustables se piden con las piezas del catálogo (ajustarlas se hace en la web).
 
 const NO_BRAND = '__none__';
+const ALL_BRANDS = '__all__';
 const brandKey = (b: SalesCatalogBrand) => b.brand ?? NO_BRAND;
 const matches = (q: string, ...texts: (string | null | undefined)[]) => {
   const n = q.trim().toLocaleLowerCase();
@@ -42,11 +43,14 @@ export default function ProductsStep({ tenantId, state, onChange, stock, warehou
     staleTime: 60_000,
   });
   const brands = useMemo(() => (catalog.data?.brands ?? []).filter((b) => b.offers.length + b.products.length > 0), [catalog.data]);
-  const [tab, setTab] = useState('');
+  // Requerimiento ventas 4: «Todos» es la pestaña por omisión (productos y ofertas de todas las marcas); una marca la filtra
+  const [tab, setTab] = useState(ALL_BRANDS);
   const [q, setQ] = useState('');
-  const current = brands.find((b) => brandKey(b) === tab) ?? brands[0];
+  const current = tab === ALL_BRANDS ? undefined : brands.find((b) => brandKey(b) === tab);
   const brandName = (b: SalesCatalogBrand | undefined) => b?.brand ?? t('SALES_ORDER.PRODUCTS.NO_BRAND');
-  const products = useMemo(() => (current?.products ?? []).filter((p) => matches(q, p.sku, p.name)), [current, q]);
+  const scope = current ? [current] : brands;
+  const products = useMemo(() => scope.flatMap((b) => b.products).filter((p) => matches(q, p.sku, p.name)), [scope, q]);
+  const offers = useMemo(() => scope.flatMap((b) => b.offers), [scope]);
 
   const set = (item: SalesCatalogItem, text: string) => onChange((s) => ({ ...s, cart: setCartQuantity(s.cart, item, text) }));
   const step = (item: SalesCatalogItem, delta: number) => onChange((s) => ({ ...s, cart: stepCartQuantity(s.cart, item, delta) }));
@@ -60,8 +64,16 @@ export default function ProductsStep({ tenantId, state, onChange, stock, warehou
       <SectionTitle>{t('SALES_ORDER.PRODUCTS.TITLE')}</SectionTitle>
       {stockNote ? <Help>{stockNote}</Help> : null}
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.tabs} accessibilityLabel={t('SALES_ORDER.PRODUCTS.BRANDS')}>
+        <Pressable
+          onPress={() => { setTab(ALL_BRANDS); setQ(''); }}
+          style={[styles.tab, !current ? { backgroundColor: colors.primary, borderColor: colors.primary } : null]}
+          accessibilityRole="tab"
+          accessibilityState={{ selected: !current }}
+        >
+          <Text style={[styles.tabText, { color: !current ? colors.primaryContrast : colors.text }]} numberOfLines={1}>{t('SALES_ORDER.PRODUCTS.ALL_BRANDS')}</Text>
+        </Pressable>
         {brands.map((b) => {
-          const on = brandKey(b) === brandKey(current!);
+          const on = !!current && brandKey(b) === brandKey(current);
           return (
             <Pressable
               key={brandKey(b)}
@@ -76,17 +88,17 @@ export default function ProductsStep({ tenantId, state, onChange, stock, warehou
         })}
       </ScrollView>
 
-      {(current?.offers ?? []).length > 0 ? (
+      {offers.length > 0 ? (
         <View style={styles.block}>
           <Text style={styles.sub}>{t('SALES_ORDER.PRODUCTS.OFFERS')}</Text>
-          {current!.offers.map((o) => (
+          {offers.map((o) => (
             <OfferCard key={o.productPublicId} tenantId={tenantId} photos={catalog.data?.photosEnabled !== false} item={o} quantity={cartQuantity(state.cart, o.productPublicId)} onStep={(d) => step(o, d)} onSet={(text) => set(o, text)} stock={stock} warehouseId={warehouseId} pieces={state.cart.find((l) => l.productPublicId === o.productPublicId)?.components} />
           ))}
         </View>
       ) : null}
 
       <View style={styles.block}>
-        <Text style={styles.sub}>{t('SALES_ORDER.PRODUCTS.ALL', { brand: brandName(current) })}</Text>
+        <Text style={styles.sub}>{current ? t('SALES_ORDER.PRODUCTS.ALL', { brand: brandName(current) }) : t('SALES_ORDER.PRODUCTS.ALL_PRODUCTS')}</Text>
         <TextInput style={styles.search} value={q} onChangeText={setQ} placeholder={t('SALES_ORDER.PRODUCTS.SEARCH')} accessibilityLabel={t('SALES_ORDER.PRODUCTS.SEARCH')} autoCapitalize="none" autoCorrect={false} />
         {products.length === 0 ? <Help>{t('SALES_ORDER.PRODUCTS.NO_MATCH')}</Help> : null}
         {products.map((p) => {
@@ -94,12 +106,15 @@ export default function ProductsStep({ tenantId, state, onChange, stock, warehou
           const canSell = p.price != null;
           return (
             <View key={p.productPublicId} style={[styles.prod, qty ? { borderColor: colors.primary } : null]}>
+              {catalog.data?.photosEnabled !== false ? <ProductPhoto tenantId={tenantId} item={p} size={64} /> : null}
               <View style={styles.flex}>
                 <Text style={styles.sku}>{p.sku}</Text>
                 <Text style={styles.name}>{p.name}</Text>
+                <PackHint pack={packOf(p)} />
                 <View style={styles.inline}>
                   <Text style={canSell ? styles.price : styles.noPrice}>{canSell ? money(p.price) : t('SALES_ORDER.PRODUCTS.NO_PRICE')}</Text>
                   {p.isKit ? <Badge label={t('SALES_ORDER.PRODUCTS.KIT')} /> : null}
+                  {canSell ? <PriceKind source={p.priceSource} /> : null}
                 </View>
                 <StockInfo stock={stock} warehouseId={warehouseId} productPublicId={p.productPublicId} quantity={qty} />
               </View>
@@ -112,11 +127,70 @@ export default function ProductsStep({ tenantId, state, onChange, stock, warehou
                 placeholder="0"
                 accessibilityLabel={t('SALES_ORDER.PRODUCTS.QTY_OF', { sku: p.sku })}
               />
+              <PackError sku={p.sku} pack={packOf(p)} quantity={qty} />
             </View>
           );
         })}
       </View>
     </View>
+  );
+}
+
+/** 2026-12-15 (requerimiento 6): «Paquete de N» en chico (solo si se vende solo por paquete). */
+function PackHint({ pack }: { pack: number | null | undefined }) {
+  const { t } = useTranslation();
+  const styles = useStyles(createStyles);
+  if (!pack) return null;
+  return <Text style={styles.muted}>{t('SALES_ORDER.PRODUCTS.PACK_OF', { n: packNumber(pack) })}</Text>;
+}
+
+/** 2026-12-15 (requerimiento 6): la cantidad escrita no es múltiplo del paquete — el aviso en rojo, a todo lo ancho bajo la fila (bloquea avanzar y enviar). */
+function PackError({ sku, pack, quantity }: { sku: string; pack: number | null | undefined; quantity: string }) {
+  const { t } = useTranslation();
+  const styles = useStyles(createStyles);
+  const bad = packIssue(quantity, pack);
+  if (bad === null) return null;
+  const [a, b, c] = packExamples(bad).map(packNumber);
+  return (
+    <Text style={styles.packErr} accessibilityRole="alert">
+      {t('SALES_ORDER.PRODUCTS.PACK_ERROR', { sku, n: packNumber(bad), a, b, c })}
+    </Text>
+  );
+}
+
+/** Requerimiento ventas 8: el tipo del precio aplicado (oferta, especial del cliente, de la cadena o regular), igual que los chips de la web. */
+function PriceKind({ source }: { source?: string | null }) {
+  const { t } = useTranslation();
+  const styles = useStyles(createStyles);
+  if (source === 'OFFER') return <Badge label={t('SALES_ORDER.PRODUCTS.PRICE_OFFER')} />;
+  if (source === 'CLIENT_LIST') return <Badge label={t('SALES_ORDER.PRODUCTS.PRICE_SPECIAL')} />;
+  if (source === 'CHAIN_LIST') return <Badge label={t('SALES_ORDER.PRODUCTS.PRICE_CHAIN')} />;
+  return <Text style={styles.muted}>{t('SALES_ORDER.PRODUCTS.PRICE_REGULAR')}</Text>;
+}
+
+/** Requerimiento ventas 3: la foto del producto en su fila; un toque la amplía para enseñársela al cliente. */
+function ProductPhoto({ tenantId, item, size }: { tenantId: number; item: SalesCatalogItem; size: number }) {
+  const { t } = useTranslation();
+  const styles = useStyles(createStyles);
+  const [failed, setFailed] = useState(false);
+  const [zoom, setZoom] = useState(false);
+  const name = item.name || item.sku;
+  const box = { width: size, height: size, borderRadius: 8 };
+  if (!item.imagePublicId || failed) return <View style={[box, styles.offerEmpty]}><Text style={styles.muted}>—</Text></View>;
+  const src = fileSource(tenantId, item.imagePublicId, getAccessToken(tenantId));
+  return (
+    <>
+      <Pressable onPress={() => setZoom(true)} accessibilityRole="imagebutton" accessibilityLabel={t('SALES_ORDER.PRODUCTS.ZOOM_PHOTO', { name })}>
+        <Image source={src} style={box} resizeMode="cover" onError={() => setFailed(true)} accessibilityLabel={name} />
+      </Pressable>
+      {zoom ? (
+        <Modal visible transparent animationType="fade" onRequestClose={() => setZoom(false)}>
+          <Pressable style={styles.zoomBackdrop} onPress={() => setZoom(false)} accessibilityRole="button" accessibilityLabel={t('SALES_ORDER.PRODUCTS.CLOSE_PHOTO')}>
+            <Image source={src} style={styles.zoomImg} resizeMode="contain" accessibilityLabel={name} />
+          </Pressable>
+        </Modal>
+      ) : null}
+    </>
   );
 }
 
@@ -128,6 +202,7 @@ function OfferCard({ tenantId, photos, item, quantity, onStep, onSet, stock, war
   const [zoom, setZoom] = useState(false);
   const name = item.name || item.sku;
   const canSell = item.price != null;
+  const pack = packOf(item);
   return (
     <View style={[styles.offer, quantity ? { borderColor: colors.primary, borderWidth: 2 } : null]}>
       {/* Lote 240: sin fotos en la compañía no hay recuadro; con foto, un toque la amplía */}
@@ -149,17 +224,19 @@ function OfferCard({ tenantId, photos, item, quantity, onStep, onSet, stock, war
         <Badge label={t('SALES_ORDER.PRODUCTS.OFFER')} />
         <Text style={styles.name}>{name}</Text>
         <Text style={styles.muted}>{item.sku}</Text>
+        <PackHint pack={pack} />
         <Text style={canSell ? styles.price : styles.noPrice}>{canSell ? money(item.price) : t('SALES_ORDER.PRODUCTS.NO_PRICE')}</Text>
         <StockInfo stock={stock} warehouseId={warehouseId} productPublicId={item.productPublicId} quantity={quantity} pieces={pieces} />
         <View style={styles.stepper}>
-          <Pressable style={[styles.stepBtn, (!canSell || !quantity) && styles.disabled]} disabled={!canSell || !quantity} onPress={() => onStep(-1)} accessibilityRole="button" accessibilityLabel={t('SALES_ORDER.PRODUCTS.LESS', { name })}>
+          <Pressable style={[styles.stepBtn, (!canSell || !quantity) && styles.disabled]} disabled={!canSell || !quantity} onPress={() => onStep(-1)} accessibilityRole="button" accessibilityLabel={t(pack ? 'SALES_ORDER.PRODUCTS.LESS_PACK' : 'SALES_ORDER.PRODUCTS.LESS', { name })}>
             <Text style={styles.stepText}>−</Text>
           </Pressable>
           <TextInput style={styles.qty} value={quantity} onChangeText={onSet} editable={canSell} keyboardType="number-pad" placeholder="0" accessibilityLabel={t('SALES_ORDER.PRODUCTS.QTY_OF', { sku: item.sku })} />
-          <Pressable style={[styles.stepBtn, !canSell && styles.disabled]} disabled={!canSell} onPress={() => onStep(1)} accessibilityRole="button" accessibilityLabel={t('SALES_ORDER.PRODUCTS.MORE', { name })}>
+          <Pressable style={[styles.stepBtn, !canSell && styles.disabled]} disabled={!canSell} onPress={() => onStep(1)} accessibilityRole="button" accessibilityLabel={t(pack ? 'SALES_ORDER.PRODUCTS.MORE_PACK' : 'SALES_ORDER.PRODUCTS.MORE', { name })}>
             <Text style={styles.stepText}>+</Text>
           </Pressable>
         </View>
+        <PackError sku={item.sku} pack={pack} quantity={quantity} />
       </View>
     </View>
   );
@@ -189,6 +266,7 @@ export function CartBar({ state, onChange, stock, warehouseId }: { state: Wizard
                 <View style={styles.flex}>
                   <Text style={styles.sku}>{l.sku}</Text>
                   <Text style={styles.name}>{l.name}</Text>
+                  <PackHint pack={l.packQty} />
                   <Text style={styles.price}>{l.price == null ? '—' : money(cartLineAmount(l))}</Text>
                   <StockInfo stock={stock} warehouseId={warehouseId} productPublicId={l.productPublicId} quantity={l.quantity} pieces={l.components} />
                 </View>
@@ -196,6 +274,7 @@ export function CartBar({ state, onChange, stock, warehouseId }: { state: Wizard
                   <TextInput style={styles.qty} value={l.quantity} onChangeText={(text) => setQty(l.productPublicId, text)} keyboardType="decimal-pad" accessibilityLabel={t('SALES_ORDER.PRODUCTS.QTY_OF', { sku: l.sku })} />
                   <Button kind="danger" label={t('SALES_ORDER.CART.REMOVE')} onPress={() => onChange((s) => ({ ...s, cart: removeFromCart(s.cart, l.productPublicId) }))} />
                 </View>
+                <PackError sku={l.sku} pack={l.packQty} quantity={l.quantity} />
               </View>
             ))}
           </ScrollView>
@@ -220,7 +299,9 @@ const createStyles = (colors: Colors) => StyleSheet.create({
   tabText: { fontSize: 14, fontWeight: '600' },
   sub: { fontSize: 15, fontWeight: '700', color: colors.text },
   search: { borderWidth: 1, borderColor: colors.gray, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 10, fontSize: 16 },
-  prod: { flexDirection: 'row', alignItems: 'center', gap: 10, borderWidth: 1, borderColor: colors.gray, borderRadius: 12, padding: 10 },
+  prod: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 10, borderWidth: 1, borderColor: colors.gray, borderRadius: 12, padding: 10 },
+  // 2026-12-15 (requerimiento 6): el aviso del paquete, a todo lo ancho bajo la fila (la fila envuelve)
+  packErr: { width: '100%', fontSize: 13, fontWeight: '600', color: colors.danger },
   sku: { fontSize: 13, fontWeight: '700', color: colors.text },
   name: { fontSize: 14, color: colors.text },
   price: { fontSize: 14, fontWeight: '600', color: colors.text },

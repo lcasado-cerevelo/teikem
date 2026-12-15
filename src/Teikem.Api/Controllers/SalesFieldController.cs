@@ -66,6 +66,28 @@ public sealed class SalesFieldController(SalesFieldService field) : ControllerBa
     public Task<SalesFieldVisitDto> Leave(Guid id, Guid visitId, [FromBody(EmptyBodyBehavior = EmptyBodyBehavior.Allow)] SalesFieldLeaveRequest? req, CancellationToken ct)
         => field.LeaveAsync(id, visitId, req, ct);
 
+    /// <summary>
+    /// «Registrar visita» sin rastreo {clientId (publicId), arrivedAtUtc?, leftAtUtc?, note?}: sin ubicación, sin pedir GPS ni abrir seguimiento. Va a la jornada
+    /// abierta (si la llegada cae en ella) o a la jornada «Sin rastreo» del día. 400 datos inválidos (llegada futura o de hace más de 24 h, salida antes de la
+    /// llegada); 404 cliente que no es de la compañía.
+    /// </summary>
+    [HttpPost("visits")]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public Task<SalesFieldVisitDto> UntrackedVisit([FromBody] SalesFieldUntrackedVisitRequest req, CancellationToken ct) => field.AddUntrackedVisitAsync(req, ct);
+
+    /// <summary>Las visitas sin rastreo de hoy del usuario (en orden de llegada).</summary>
+    [HttpGet("visits/untracked")]
+    public Task<IReadOnlyList<SalesFieldVisitDto>> UntrackedToday(CancellationToken ct) => field.UntrackedTodayAsync(ct);
+
+    /// <summary>Marca la salida de una visita propia {leftAtUtc?} sin decir la jornada. 400 antes de la llegada o futura; 404 ajena; 409 ya tenía otra salida.</summary>
+    [HttpPost("visits/{visitId:guid}/leave")]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
+    public Task<SalesFieldVisitDto> LeaveVisit(Guid visitId, [FromBody(EmptyBodyBehavior = EmptyBodyBehavior.Allow)] SalesFieldLeaveRequest? req, CancellationToken ct)
+        => field.LeaveVisitAsync(visitId, req, ct);
+
     /// <summary>Cierra la jornada {lat?, lng?}. Repetirlo no cambia nada. 400 ubicación inválida; 404 ajena.</summary>
     [HttpPost("sessions/{id:guid}/end")]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]

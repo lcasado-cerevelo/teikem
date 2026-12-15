@@ -36,11 +36,14 @@ public static class ProductImportFields
     /// <summary>Lote 230: peso en weightUnit (LB, KG); manda sobre weightKg.</summary>
     public const string Weight = "weight";
     public const string WeightUnit = "weightUnit";
+    /// <summary>2026-12-15 (requerimiento 6): «Se vende solo por paquete» (SÍ/NO, 1/0, true/false; vacío = sin cambio o no). Solo con empaque (packQty &gt; 0).</summary>
+    public const string SellByPack = "sellByPack";
 
     public static readonly IReadOnlyList<string> All = new[]
     {
         Sku, Name, OwnerClientCode, BaseUom, TrackingType, WeightKg, VolumeM3, Barcode, PurchaseCost, SalePrice, MinQty, MinPickQty, MaxPickQty, Brand, Model, PackUom, PackQty, RotationMethod, Category,
         Length, Width, Height, DimensionUnit, Weight, WeightUnit,   // Lote 230
+        SellByPack,   // 2026-12-15 (requerimiento 6)
     };
 
     /// <summary>Campos que no admiten valor por defecto (cada producto trae el suyo).</summary>

@@ -38,6 +38,12 @@ public class Product : ITenantScoped, ISoftDeletable
     /// </summary>
     public int? PackUomLookupId { get; set; }
     public decimal? PackQty { get; set; }
+    /// <summary>
+    /// 2026-12-15 (requerimiento 6 del plan de ventas y rutas) — «Se vende solo por paquete»: en una orden de venta la cantidad de este producto (en unidad base)
+    /// tiene que ser múltiplo de <see cref="PackQty"/> (SalesPackRules). Solo puede estar encendida si el producto tiene empaque (PackQty &gt; 0); por omisión false
+    /// (el empaque sigue siendo informativo para todo producto que no la tenga).
+    /// </summary>
+    public bool SellByPack { get; set; }
     public int TrackingTypeLookupId { get; set; }
     public decimal? WeightKg { get; set; }
     public decimal? VolumeM3 { get; set; }

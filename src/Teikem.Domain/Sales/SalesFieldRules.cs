@@ -56,6 +56,8 @@ public static class SalesFieldRules
     public const string OpenSessionRaceMessage = "Ya tienes una jornada abierta. Vuelve a intentarlo.";
     public const string DateRangeInvalidMessage = "La fecha «desde» no puede ser posterior a «hasta».";
     public const string DateRangeTooLongMessage = "El período del informe puede ser de hasta 366 días.";
+    /// <summary>2026-12-15 — «Registrar visita» (sin rastreo): la llegada puede ser de hasta 24 horas atrás.</summary>
+    public const string UntrackedTooOldMessage = "La hora de llegada de una visita sin rastreo puede ser de hasta 24 horas atrás.";
 
     // ---------------------------------------------------------------- validaciones
 

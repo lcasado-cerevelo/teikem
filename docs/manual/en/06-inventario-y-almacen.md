@@ -455,6 +455,20 @@ product already has movements.
 (web and app) and the calculator and the **Receive** entry in the app. The products data source brings `PackUom` and `PackQty` for
 views and indicators. The app downloads the pack with the sync (the first sync after updating downloads the full products).
 
+**Sold by pack only (2026-12-15).** Checkbox **“Sold by pack only”** next to the pack (API: `sellByPack` in `POST/PATCH
+/api/v1/products`; `null` in the PATCH = no change). When on, on **sales orders** the product quantity must be a **multiple of the units per
+pack** (pack of 6: 6, 12, 18… but not 2); the quantity stays in the base unit. It is off by default: the pack of every other product is still only
+informative. It can only be checked with a complete pack (unit and units greater than 0): without a pack the checkbox is disabled and **removing the
+pack unchecks it automatically**. The list and the detail (`sellByPack`), and the product import and export (field `sellByPack`: YES/NO, 1/0,
+true/false; empty = no change) carry it. How such a product is ordered: chapter [48 — Guided order](48-pedido-guiado.md).
+
+| Case | Message | HTTP |
+|---|---|---|
+| Checking it without a pack (or without its units) | `To be sold by pack only, the product must have a pack with its units (greater than 0).` | 400 (`sellByPack`) |
+| Import: the value is neither yes nor no | `Indicate whether it is sold by pack only with YES or NO (also 1 or 0).` | row with an error (`sellByPack`) |
+
+![The «Sold by pack only» checkbox next to the pack, with «On orders it is ordered 6 at a time.»](frontend/img/paquete-producto.png)
+
 **Calculator with pack.** If the product has a pack, each block (rows × columns × depth) is counted in **Units** or in **Box (of 12)**,
 and the **Loose boxes** field appears in addition to **Loose**. Example: 3 × 4 × 2 boxes = 24 boxes × 12 = 288 units, + 2 loose boxes (24) + 5
 loose = **317**. What is saved is the total quantity in units; the breakdown is not saved.

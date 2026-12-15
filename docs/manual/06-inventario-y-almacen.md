@@ -455,6 +455,20 @@ producto ya tenga movimientos.
 conteo (web y app) y la calculadora y la captura de **Recibir** en la app. La fuente de datos de productos trae `PackUom` y `PackQty` para
 vistas e indicadores. La app descarga el empaque con la sincronización (la primera sincronización tras actualizar baja los productos completos).
 
+**Se vende solo por paquete (2026-12-15).** Casilla **«Se vende solo por paquete»** junto al empaque (API: `sellByPack` en `POST/PATCH
+/api/v1/products`; `null` en el PATCH = sin cambio). Encendida, en las **órdenes de venta** la cantidad del producto tiene que ser **múltiplo de las
+unidades por empaque** (paquete de 6: 6, 12, 18… pero no 2); la cantidad sigue en unidad base. Por omisión está apagada: el empaque de los demás
+productos sigue siendo solo informativo. Solo se puede marcar con empaque completo (unidad y unidades mayores que 0): sin empaque la casilla está
+deshabilitada y **quitar el empaque la desmarca sola**. La lista y la ficha (`sellByPack`), la importación y la exportación de productos (campo
+`sellByPack`: SÍ/NO, 1/0, true/false; vacío = sin cambio) la llevan. Cómo se pide un producto así: capítulo [48 — Pedido guiado](48-pedido-guiado.md).
+
+| Caso | Mensaje | HTTP |
+|---|---|---|
+| Marcarla sin empaque (o sin sus unidades) | `Para venderse solo por paquete, el producto debe tener un empaque con sus unidades (mayor que 0).` | 400 (`sellByPack`) |
+| Importación: el valor no es sí ni no | `Indique si se vende solo por paquete con SÍ o NO (también 1 o 0).` | fila con error (`sellByPack`) |
+
+![La casilla «Se vende solo por paquete» junto al empaque, con «En los pedidos se pide de 6 en 6.»](frontend/img/paquete-producto.png)
+
 **Calculadora con empaque.** Si el producto tiene empaque, cada bloque (filas × columnas × fondo) se cuenta en **Unidades** o en **Caja (de 12)**,
 y aparece el campo **Cajas sueltas** además de **Sueltas**. Ejemplo: 3 × 4 × 2 cajas = 24 cajas × 12 = 288 unidades, + 2 cajas sueltas (24) + 5
 sueltas = **317**. Lo que se guarda es la cantidad total en unidades; la cuenta no se guarda.

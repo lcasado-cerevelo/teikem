@@ -10,6 +10,7 @@ import {
 } from '../src/fieldroute/stopCore.ts';
 import {
   toConfig, toCurrent, toSession, toVisit, toNearby, pingsBody, visitBody, startBody, endBody, leaveBody, FIELD_API, DEFAULT_FIELD_CONFIG as C,
+  untrackedVisitBody, toVisits, ARRIVED_AGO_MINUTES,
 } from '../src/fieldroute/fieldTypes.ts';
 
 const MIN = 60_000;
@@ -168,7 +169,7 @@ const series = (fromMs, minutes, stepS, jitterM = 0, lat = LAT) =>
   assert.deepEqual(full, { pingEverySeconds: 240, minDistanceMeters: 80, uploadEverySeconds: 120, nearbyRadiusMeters: 60, stopMinutes: 4, stopRadiusMeters: 40, suggestCooldownMinutes: 90, maxPointsPerBatch: 200, retentionDays: 30 }, 'el lote nunca pasa de 200');
   assert.equal(C.suggestCooldownMinutes, 120);
 
-  const visitDto = { publicId: 'v1', clientPublicId: 'c1', clientCode: '100', clientName: 'Farmacia', arrivedAtUtc: iso(t0), leftAtUtc: null, source: 'SUGGESTED', distanceToClientM: 12, clientLocationUpdated: false, note: null };
+  const visitDto = { publicId: 'v1', clientPublicId: 'c1', clientCode: '100', clientName: 'Farmacia', arrivedAtUtc: iso(t0), leftAtUtc: null, source: 'SUGGESTED', distanceToClientM: 12, clientLocationUpdated: false, note: null, untracked: false };
   assert.deepEqual(toVisit(visitDto), visitDto);
   const nested = toVisit({ id: 'v2', client: { publicId: 'c2', code: '7', name: 'Colmado' }, arrivedAtUtc: iso(t0), source: 'manual', clientLocationUpdated: true });
   assert.deepEqual([nested.publicId, nested.clientPublicId, nested.clientCode, nested.clientName, nested.source, nested.clientLocationUpdated, nested.leftAtUtc, nested.distanceToClientM], ['v2', 'c2', '7', 'Colmado', 'MANUAL', true, null, null], 'cliente anidado e id');
@@ -194,6 +195,25 @@ const series = (fromMs, minutes, stepS, jitterM = 0, lat = LAT) =>
   assert.deepEqual(endBody({ lat: 1, lng: 2 }), { lat: 1, lng: 2 });
   assert.deepEqual(leaveBody(), { leftAtUtc: null });
   assert.equal(FIELD_API.leave('s 1', 'v/2'), 'sales-field/sessions/s%201/visits/v%2F2/leave');
+}
+
+// ---------------------------------------------------------------- visita sin rastreo (2026-12-15): sin ubicación ni jornada
+{
+  const now = t0 + 90 * MIN;
+  assert.deepEqual(untrackedVisitBody('c1', 0, false, now), { clientId: 'c1', arrivedAtUtc: iso(now), leftAtUtc: null, note: null }, 'ahora, sigo aquí: sin lat/lng');
+  assert.deepEqual(untrackedVisitBody('c1', 30, true, now, '  Sin señal '), { clientId: 'c1', arrivedAtUtc: iso(now - 30 * MIN), leftAtUtc: iso(now), note: 'Sin señal' }, 'hace 30 min y ya salí');
+  assert.equal(untrackedVisitBody('c1', -5, false, now).arrivedAtUtc, iso(now), 'nunca en el futuro');
+  assert.ok(!('lat' in untrackedVisitBody('c1', 0, false, now)), 'el cuerpo no lleva ubicación');
+  assert.deepEqual([...ARRIVED_AGO_MINUTES], [0, 15, 30, 60]);
+  assert.equal(FIELD_API.untrackedVisit, 'sales-field/visits');
+  assert.equal(FIELD_API.untrackedToday, 'sales-field/visits/untracked');
+  assert.equal(FIELD_API.leaveVisit('v/1'), 'sales-field/visits/v%2F1/leave');
+  // el servidor la marca con untracked y sin coordenadas; una respuesta vieja sin el campo y con latitude null también cuenta
+  assert.equal(toVisit({ publicId: 'v9', untracked: true, latitude: null, longitude: null }).untracked, true);
+  assert.equal(toVisit({ publicId: 'v9', latitude: null, longitude: null }).untracked, true);
+  assert.equal(toVisit({ publicId: 'v9', latitude: 18.4, longitude: -66.1 }).untracked, false);
+  assert.deepEqual(toVisits([{ publicId: 'a', untracked: true }, { clientName: 'sin id' }]).map((v) => [v.publicId, v.untracked]), [['a', true]]);
+  assert.deepEqual(toVisits({ items: [{ publicId: 'b' }] }).map((v) => v.publicId), ['b']);
 }
 
 console.log('test-fieldroute: ok');

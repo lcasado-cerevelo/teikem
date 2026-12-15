@@ -87,6 +87,9 @@ const SESSION = {
   pathPointCount: 3,
   pathReduced: false,
 }
+// 2026-12-15 — visita «sin rastreo» (registrada sin GPS): sin coordenadas ni km; la duración es la de la salida marcada
+const UNTRACKED_VISIT = { seq: 3, visitPublicId: 'v3', clientPublicId: 'c5', clientCode: 'CL-0005', clientName: 'Farmacia Épsilon', chainName: null, salesRouteName: null, arrivedAtUtc: '2026-12-04T15:00:00', leftAtUtc: null, leftEstimated: false, durationMinutes: null, distanceToClientM: null, source: 'MANUAL', clientLocationUpdated: false, latitude: null, longitude: null, prevClientLat: null, prevClientLng: null, kmFromPrevious: null, minutesFromPrevious: 70, orderCount: 0, orderTotal: 0, note: 'Sin señal', untracked: true }
+const ROW_NOTRACK = { ...ROW_TRACK, sessionPublicId: 's4', mode: 'NOTRACK', km: null, kmEstimated: false, visitCount: 1, clientCount: 1, locationsUpdated: 0, hasEstimatedVisits: false, untrackedVisits: 1 }
 const COVERAGE = {
   from: '2026-11-30',
   to: '2026-12-06',
@@ -143,6 +146,8 @@ vi.mock('../../kernel/api/client', async (importOriginal) => {
     if (p.startsWith('§/field/sessions/')) {
       const id = p.slice('§/field/sessions/'.length)
       if (mock.sessionError) return problem(404, 'No se encontró la jornada.')
+      if (id === 's3') return json({ ...SESSION, visits: [...SESSION.visits, UNTRACKED_VISIT] })
+      if (id === 's4') return json({ header: ROW_NOTRACK, visits: [{ ...UNTRACKED_VISIT, seq: 1 }], path: [], pathPointCount: 0, pathReduced: false })
       return json(id === 's2' ? { ...SESSION, header: ROW_CHECKIN, visits: [], path: [], pathPointCount: 0 } : SESSION)
     }
     if (url.pathname === '/api/v1/tenant/settings') return json({ name: 'Advance Solutions' })
@@ -284,6 +289,31 @@ describe('Análisis de ventas › Ruta del vendedor', () => {
     wrap(VIEW, '/analytics/sales?tab=field&session=s2')
     expect(await screen.findByText('Jornada «Solo llegadas»: no se registra el camino, solo la ubicación de cada visita.')).toBeInTheDocument()
     expect(screen.getByText('Esta jornada no tiene visitas.')).toBeInTheDocument()
+  })
+
+  it('una visita sin rastreo no va al mapa, se lista con «Sin rastreo» y sin duración (no hubo salida); el aviso dice cuántas faltan en el mapa', async () => {
+    wrap(VIEW, '/analytics/sales?tab=field&session=s3')
+    const map = await screen.findByRole('group', { name: /Mapa de la jornada de Ana Rivera/ })
+    expect(within(map).getByRole('button', { name: /Visita 1 · CL-0001/ })).toBeInTheDocument()
+    expect(within(map).queryByRole('button', { name: /CL-0005/ })).toBeNull()
+    expect(within(map).queryByText(/Sin ubicación/)).toBeNull()
+    expect(screen.getByTestId('frt-offmap')).toHaveTextContent('Visitas sin rastreo que no salen en el mapa: 1.')
+    const visits = screen.getByRole('table', { name: 'Visitas de la jornada' })
+    const v3 = within(visits).getByText('Farmacia Épsilon').closest('tr')!
+    expect(within(v3).getByText('Sin rastreo')).toBeInTheDocument()
+    expect(within(v3).queryByText('estimada')).toBeNull()
+    expect(within(v3).getAllByText('—').length).toBeGreaterThanOrEqual(2) // salida, duración, distancia y km vacíos
+  })
+
+  it('una jornada «Sin rastreo» lo explica y no pinta pines', async () => {
+    mock.days = { ...DAYS, rows: [ROW_NOTRACK, ...DAYS.rows] }
+    wrap(VIEW, '/analytics/sales?tab=field&session=s4')
+    expect(await screen.findByText('Jornada «Sin rastreo»: las visitas se registraron sin GPS; no hay camino ni ubicaciones que pintar.')).toBeInTheDocument()
+    expect(screen.queryByTestId('frt-offmap')).toBeNull()
+    const table = screen.getByRole('table', { name: 'Jornadas' })
+    expect(within(table).getAllByText('Sin rastreo').length).toBeGreaterThanOrEqual(1)
+    const visits = screen.getByRole('table', { name: 'Visitas de la jornada' })
+    expect(within(visits).getByText('Sin rastreo')).toBeInTheDocument()
   })
 
   it('el error del detalle (404) sale con el texto del servidor', async () => {

@@ -36,6 +36,8 @@ export interface FieldVisit {
   /** El servidor actualizó la ubicación del cliente con el punto de la visita (solo en las llegadas manuales). */
   clientLocationUpdated: boolean;
   note: string | null;
+  /** «Sin rastreo»: registrada con «Registrar visita», sin ubicación (2026-12-15). */
+  untracked: boolean;
 }
 
 export interface FieldSession {
@@ -82,6 +84,12 @@ export const FIELD_API = {
   leave: (sessionId: string, visitId: string) => `sales-field/sessions/${enc(sessionId)}/visits/${enc(visitId)}/leave`,
   end: (sessionId: string) => `sales-field/sessions/${enc(sessionId)}/end`,
   nearby: 'sales-field/nearby',
+  /** «Registrar visita» sin rastreo (sin GPS ni jornada abierta). */
+  untrackedVisit: 'sales-field/visits',
+  /** Las visitas sin rastreo de hoy. */
+  untrackedToday: 'sales-field/visits/untracked',
+  /** Salida de una visita propia sin decir la jornada. */
+  leaveVisit: (visitId: string) => `sales-field/visits/${enc(visitId)}/leave`,
 } as const;
 
 /** Máximo de puntos por envío (lo exige el servidor). */
@@ -144,7 +152,13 @@ export function toVisit(raw: unknown): FieldVisit {
     distanceToClientM: num(r.distanceToClientM),
     clientLocationUpdated: r.clientLocationUpdated === true,
     note: str(r.note),
+    untracked: r.untracked === true || (r.untracked === undefined && 'latitude' in r && num(r.latitude) == null),
   };
+}
+
+/** Lista de visitas (las sin rastreo de hoy): lista sola o `{ items }`; descarta las que no traen id. */
+export function toVisits(raw: unknown): FieldVisit[] {
+  return list(raw).map(toVisit).filter((v) => v.publicId !== '');
 }
 
 export function toSession(raw: unknown): FieldSession | null {
@@ -199,4 +213,21 @@ export const visitBody = (clientPublicId: string, fix: Fix, source: VisitSource,
   note: note?.trim() ? note.trim() : null,
 });
 export const leaveBody = (leftAtUtc?: string | null) => ({ leftAtUtc: leftAtUtc ?? null });
+
+// ---------------------------------------------------------------- visita sin rastreo (2026-12-15)
+
+/** ¿Cuándo llegó? (se toca, no se escribe): ahora o hace 15, 30 o 60 minutos. */
+export const ARRIVED_AGO_MINUTES = [0, 15, 30, 60] as const;
+export type ArrivedAgo = (typeof ARRIVED_AGO_MINUTES)[number];
+
+/**
+ * Cuerpo de POST /sales-field/visits: el cliente, la llegada (ahora menos los minutos escogidos), la salida (ahora si ya salió; si no, null y luego «Marcar
+ * salida») y la nota opcional. Sin ubicación: no se pide permiso de GPS.
+ */
+export const untrackedVisitBody = (clientPublicId: string, arrivedAgoMinutes: number, alreadyLeft: boolean, nowMs: number, note?: string | null) => ({
+  clientId: clientPublicId,
+  arrivedAtUtc: new Date(nowMs - Math.max(0, arrivedAgoMinutes) * 60_000).toISOString(),
+  leftAtUtc: alreadyLeft ? new Date(nowMs).toISOString() : null,
+  note: note?.trim() ? note.trim() : null,
+});
 export const nearbyParams = (lat: number, lng: number) => ({ lat, lng });

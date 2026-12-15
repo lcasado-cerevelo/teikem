@@ -244,7 +244,8 @@ describe('ProductEditorModal', () => {
     expect(within(dialog).getByRole('combobox', { name: 'Rastreo' })).toHaveValue('Ninguno')
     expect(within(dialog).getByRole('combobox', { name: 'Unidad' })).toHaveValue('Unidad')
     expect(within(dialog).getByRole('combobox', { name: 'Categoría' })).toHaveValue('')
-    expect(within(dialog).queryByRole('switch')).toBeNull()
+    // sin el interruptor «Producto activo» (el de «Se vende solo por paquete» sí está, apagado y deshabilitado sin empaque)
+    expect(within(dialog).queryByRole('switch', { name: /Producto activo/ })).toBeNull()
     expect(within(dialog).queryByRole('button', { name: /Aplicar ajuste/ })).toBeNull()
     expect(within(dialog).queryByRole('button', { name: /Añadir ajuste/ })).toBeNull()
     expect(within(dialog).getByRole('button', { name: 'Cancelar' })).toBeInTheDocument()
@@ -340,7 +341,7 @@ describe('ProductEditorModal', () => {
       'inventory.manage',
     ])
     const dialog = await findDialog('Editar producto')
-    const active = await within(dialog).findByRole('switch')
+    const active = await within(dialog).findByRole('switch', { name: /Producto activo/ })
     expect(active).toBeEnabled()
     expect(within(dialog).queryByText('No se puede desactivar mientras tenga inventario disponible.')).toBeNull()
     expect(within(dialog).getByRole('link', { name: 'Ver series' })).toHaveAttribute('href', `/warehouse/products/${PID}?tab=serials`)
@@ -449,6 +450,44 @@ describe('ProductEditorModal', () => {
     const patch = mock.calls.find((c) => c.method === 'PATCH')!.body as Record<string, unknown>
     expect(patch.brand).toBe('')
     expect(patch.model).toBeNull()
+  })
+
+  // 2026-12-15 (requerimiento 6): «Se vende solo por paquete» junto al empaque
+  it('«Se vende solo por paquete»: deshabilitada sin empaque; con empaque se marca y viaja en el alta; quitar el empaque la desmarca y el PATCH la manda apagada', async () => {
+    const user = userEvent.setup()
+    const { unmount } = wrap(<ProductEditorModal open product={null} onClose={() => {}} />, ['inventory.view', 'inventory.manage'])
+    let dialog = await findDialog('Nuevo producto')
+    const sbp = () => within(dialog).getByRole('switch', { name: 'Se vende solo por paquete' })
+    expect(sbp()).toBeDisabled()
+    expect(within(dialog).getByText('Indique primero el empaque y sus unidades.')).toBeInTheDocument()
+    await user.type(await within(dialog).findByLabelText(/^SKU/), 'PAQ-6')
+    await user.type(within(dialog).getByLabelText(/^Nombre/), 'Guantes x 6')
+    await user.click(within(dialog).getByRole('combobox', { name: 'Empaque (opcional)' }))
+    await user.click(await within(dialog).findByRole('option', { name: 'Caja' }))
+    expect(sbp()).toBeDisabled()   // falta cuántas unidades
+    await user.type(within(dialog).getByLabelText(/^Unidades por empaque/), '6')
+    await waitFor(() => expect(sbp()).toBeEnabled())
+    expect(within(dialog).getByText('En los pedidos se pide de 6 en 6.')).toBeInTheDocument()
+    await user.click(sbp())
+    await user.click(within(dialog).getByRole('button', { name: 'Guardar' }))
+    await waitFor(() => expect(mock.calls.some((c) => c.method === 'POST')).toBe(true))
+    expect(mock.calls.find((c) => c.method === 'POST')!.body).toMatchObject({ sku: 'PAQ-6', packUom: 'BOX', packQty: 6, sellByPack: true })
+    unmount()
+
+    mock.calls = []
+    wrap(<ProductEditorModal open product={detail({ packUomCode: 'BOX', packQty: 6, sellByPack: true })} onClose={() => {}} />, ['inventory.view', 'inventory.manage'])
+    dialog = await findDialog('Editar producto')
+    expect(sbp()).toBeChecked()
+    await user.clear(within(dialog).getByLabelText(/^Unidades por empaque/))
+    await waitFor(() => expect(sbp()).not.toBeChecked())
+    expect(sbp()).toBeDisabled()
+    // con otro empaque vuelve a poderse marcar, pero sigue desmarcada: el PATCH la manda apagada con el empaque nuevo
+    await user.type(within(dialog).getByLabelText(/^Unidades por empaque/), '12')
+    await waitFor(() => expect(sbp()).toBeEnabled())
+    expect(sbp()).not.toBeChecked()
+    await user.click(within(dialog).getByRole('button', { name: 'Guardar' }))
+    await waitFor(() => expect(mock.calls.some((c) => c.method === 'PATCH')).toBe(true))
+    expect(mock.calls.find((c) => c.method === 'PATCH')!.body).toMatchObject({ packUom: 'BOX', packQty: 12, sellByPack: false })
   })
 
   it('rotación (2026-10-20): las opciones de la excepción dependen del tipo — con lote FEFO o FIFO; sin lote ni series FIFO o por posición', async () => {

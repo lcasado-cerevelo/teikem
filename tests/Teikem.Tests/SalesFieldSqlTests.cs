@@ -521,4 +521,88 @@ public sealed class SalesFieldSqlTests(RealOrdersFixture fx)
         Assert.Equal(M(90), all.Single(x => x.ClientPublicId == clientB.PublicId).LastVisitAtUtc);
         Assert.True(all.Single(x => x.ClientPublicId == w.ClientPublicId).HasLocation);   // la llegada MANUAL le puso ubicación
     }
+
+    // ---------------------------------------------------------------- visita sin rastreo (2026-12-15)
+
+    [SqlServerFact]
+    public async Task An_untracked_visit_needs_no_location_nor_open_session_and_the_report_tolerates_it()
+    {
+        var w = await fx.NewWorldAsync("Ruta sin rastreo", products: 1);
+        var a = await ClientAsync(w, "SA", "Farmacia A", 18.2m, -66.3m);
+        var b = await ClientAsync(w, "SB", "Farmacia B");
+        var now = DateTime.UtcNow;
+        now = new DateTime(now.Ticks - now.Ticks % TimeSpan.TicksPerSecond, DateTimeKind.Utc);
+        DateOnly dayA, dayB, today;
+        await using (var s = w.Scope())
+        {
+            var clock = s.Get<ITenantClock>();
+            (dayA, dayB, today) = (clock.DayOf(now.AddMinutes(-30)), clock.DayOf(now.AddMinutes(-50)), clock.Today);
+        }
+
+        // sin jornada abierta: va a la jornada «Sin rastreo» del día, ya cerrada; no toca la ubicación del cliente
+        var vA = await Field(w, f => f.AddUntrackedVisitAsync(new SalesFieldUntrackedVisitRequest(a.PublicId, now.AddMinutes(-30), now.AddMinutes(-10), " Sin señal "), default));
+        Assert.Equal((true, (decimal?)null, (decimal?)null, (int?)null, false, "Sin señal", SalesFieldCodes.SourceManual),
+            (vA.Untracked, vA.Latitude, vA.Longitude, vA.DistanceToClientM, vA.ClientLocationUpdated, vA.Note, vA.Source));
+        Assert.Equal((now.AddMinutes(-30), now.AddMinutes(-10)), (vA.ArrivedAtUtc, vA.LeftAtUtc!.Value));
+        Assert.Equal("18.200000|-66.300000", await w.ScalarAsync<string>($"SELECT CONCAT(GeoLatitude, '|', GeoLongitude) FROM dbo.Client WHERE ClientId = {a.Id}"));
+        Assert.False((await Field(w, f => f.CurrentAsync(default))).Active);   // no abre jornada
+        // la app reintenta: la misma visita
+        Assert.Equal(vA.PublicId, (await Field(w, f => f.AddUntrackedVisitAsync(new SalesFieldUntrackedVisitRequest(a.PublicId, now.AddMinutes(-30)), default))).PublicId);
+
+        // otra, más temprano y sin salida: misma jornada del día (se estira el inicio)
+        var vB = await Field(w, f => f.AddUntrackedVisitAsync(new SalesFieldUntrackedVisitRequest(b.PublicId, now.AddMinutes(-50)), default));
+        Assert.Null(vB.LeftAtUtc);
+        if (dayA == dayB)
+        {
+            Assert.Equal(1, await w.CountAsync("SalesFieldSession", $"Mode = N'{SalesFieldCodes.ModeNoTrack}'"));
+            Assert.Equal($"{Lit(now.AddMinutes(-50))}|{Lit(now.AddMinutes(-10))}|USER", await w.ScalarAsync<string>(
+                $"SELECT CONCAT(FORMAT(StartedAtUtc, 'yyyy-MM-ddTHH:mm:ss.fffffff'), '|', FORMAT(EndedAtUtc, 'yyyy-MM-ddTHH:mm:ss.fffffff'), '|', EndReason) FROM dbo.SalesFieldSession WHERE Mode = N'NOTRACK' AND TenantId = {w.TenantId}"));
+        }
+        if (dayA == today && dayB == today)
+            Assert.Equal(new[] { vB.PublicId, vA.PublicId }, (await Field(w, f => f.UntrackedTodayAsync(default))).Select(v => v.PublicId));
+
+        // la salida sin decir la jornada; corre el cierre de la jornada «Sin rastreo»
+        var left = await Field(w, f => f.LeaveVisitAsync(vB.PublicId, new SalesFieldLeaveRequest(now.AddMinutes(-5)), default));
+        Assert.Equal(now.AddMinutes(-5), left.LeftAtUtc!.Value);
+        Assert.Equal(now.AddMinutes(-5), await w.ScalarAsync<DateTime>($"SELECT EndedAtUtc FROM dbo.SalesFieldSession s JOIN dbo.SalesFieldVisit v ON v.SalesFieldSessionId = s.SalesFieldSessionId WHERE v.PublicId = '{vB.PublicId}'"));
+        var otherUser = await w.AddUserAsync("Otro vendedor sin rastreo");
+        await Assert.ThrowsAsync<NotFoundException>(() => Field(w, f => f.LeaveVisitAsync(vB.PublicId, null, default), otherUser));
+
+        // validaciones
+        async Task<string> Bad(SalesFieldUntrackedVisitRequest r) => (await Assert.ThrowsAsync<ValidationException>(() => Field(w, f => f.AddUntrackedVisitAsync(r, default)))).Message;
+        Assert.Equal(R.ClientRequiredMessage, await Bad(new SalesFieldUntrackedVisitRequest(null)));
+        Assert.Equal(R.ArrivedInFutureMessage, await Bad(new SalesFieldUntrackedVisitRequest(a.PublicId, now.AddHours(1))));
+        Assert.Equal(R.UntrackedTooOldMessage, await Bad(new SalesFieldUntrackedVisitRequest(a.PublicId, now.AddHours(-25))));
+        Assert.Equal(R.LeftBeforeArrivedMessage, await Bad(new SalesFieldUntrackedVisitRequest(a.PublicId, now.AddMinutes(-20), now.AddMinutes(-25))));
+        Assert.Equal(R.LeftInFutureMessage, await Bad(new SalesFieldUntrackedVisitRequest(a.PublicId, now.AddMinutes(-20), now.AddHours(1))));
+        Assert.Equal(R.NoteTooLongMessage, await Bad(new SalesFieldUntrackedVisitRequest(a.PublicId, Note: new string('x', 501))));
+        await Assert.ThrowsAsync<NotFoundException>(() => Field(w, f => f.AddUntrackedVisitAsync(new SalesFieldUntrackedVisitRequest(Guid.NewGuid()), default)));
+
+        // con una jornada abierta: va a esa jornada (sin ubicación) y su salida no se estima
+        var open = await StartAsync(w, SalesFieldCodes.ModeCheckin);
+        await BackdateAsync(w, open.PublicId, now.AddMinutes(-4));
+        var vC = await Field(w, f => f.AddUntrackedVisitAsync(new SalesFieldUntrackedVisitRequest(b.PublicId, now.AddMinutes(-3)), default));
+        var cur = await Field(w, f => f.CurrentAsync(default));
+        Assert.Equal(vC.PublicId, Assert.Single(cur.Session!.Visits).PublicId);
+        Assert.True(cur.Session.Visits[0].Untracked);
+        var openDetail = await Report(w, r => r.SessionAsync(open.PublicId, default));
+        var c = Assert.Single(openDetail.Visits);
+        Assert.Equal((true, (DateTime?)null, false, (int?)null, (decimal?)null), (c.Untracked, c.LeftAtUtc, c.LeftEstimated, c.DurationMinutes, c.KmFromPrevious));
+
+        // el informe: la jornada «Sin rastreo» sin km, con sus visitas sin ubicación y la duración solo de las salidas marcadas
+        var noTrackId = await w.ScalarAsync<Guid>($"SELECT TOP 1 s.PublicId FROM dbo.SalesFieldSession s JOIN dbo.SalesFieldVisit v ON v.SalesFieldSessionId = s.SalesFieldSessionId WHERE v.PublicId = '{vA.PublicId}'");
+        var detail = await Report(w, r => r.SessionAsync(noTrackId, default));
+        Assert.Equal(SalesFieldCodes.ModeNoTrack, detail.Header.Mode);
+        Assert.Null(detail.Header.Km);
+        Assert.All(detail.Visits, v => Assert.True(v.Untracked && v.Latitude is null && v.Longitude is null && v.KmFromPrevious is null && !v.LeftEstimated));
+        Assert.Equal(20, detail.Visits.Single(v => v.VisitPublicId == vA.PublicId).DurationMinutes);
+        Assert.Equal(detail.Visits.Count, detail.Header.UntrackedVisits);
+        Assert.Empty(detail.Path);
+        var days = await Report(w, r => r.DaysAsync(dayB, today, null, null, default));
+        Assert.Contains(days.Rows, x => x.SessionPublicId == noTrackId && x.Mode == SalesFieldCodes.ModeNoTrack && x.Km == null);
+
+        // la base: las coordenadas van las dos o ninguna, y el modo NOTRACK se admite
+        var half = await Assert.ThrowsAsync<SqlException>(() => w.ExecAsync($"UPDATE dbo.SalesFieldVisit SET Latitude = 18 WHERE PublicId = '{vA.PublicId}'"));
+        Assert.Equal(547, half.Number);
+    }
 }

@@ -369,6 +369,9 @@ public sealed partial class SalesOrderService
                     }
                     if (req.Quantity is decimal newQty && newQty != line.QtyOrdered)
                     {
+                        // 2026-12-15 (requerimiento 6): «Se vende solo por paquete» = múltiplos de su empaque
+                        var pack = await db.Set<Product>().AsNoTracking().Where(p => p.ProductId == line.ProductId).Select(p => new { p.Sku, p.SellByPack, p.PackQty }).FirstAsync(ct2);
+                        if (SalesPackRules.ValidateMultiple(newQty, pack.SellByPack, pack.PackQty, pack.Sku) is string packError) throw new Exceptions.ValidationException("quantity", packError);
                         if (newQty > line.QtyOrdered) await IncreaseAsync(order, line, newQty - line.QtyOrdered, allowBackorder, ct2);
                         else await DecreaseAsync(order, line, line.QtyOrdered - newQty, ct2);
                         line.QtyOrdered = newQty;

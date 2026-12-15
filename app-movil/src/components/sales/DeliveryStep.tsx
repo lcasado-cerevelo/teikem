@@ -6,13 +6,13 @@ import type { Colors } from '@constants/theme';
 import type { ClientForOrder, SalesOrder } from '@services/salesApi';
 import { LIVE_SOURCE, type SalesSource } from '@services/salesSource';
 import type { EstimatedTotals } from '@utils/offlineSalesRules';
-import { addressLine, money, orderSummary, requiredDateValid, type DeliveryChoice, type WizardState } from '@utils/salesOrderRules';
+import { addressLine, money, ORDER_MEDIUMS, orderSummary, requiredDateValid, toggleOrderMedium, type DeliveryChoice, type WizardState } from '@utils/salesOrderRules';
 import { lineStock, type StockInput } from '@utils/salesStockRules';
 import { Text } from '@components/Text';
 import DateField from '@components/DateField';
 import { todayIso } from '@utils/dateField';
 import StockInfo from './StockInfo';
-import { Choice, Help, SectionTitle, SumRow, SwitchRow } from './ui';
+import { Choice, ChoiceChip, Help, SectionTitle, SumRow, SwitchRow } from './ui';
 
 // Lote 226 — paso 3 del pedido en el teléfono: ENTREGA o RECOGIDO. Con entrega, a dónde (por omisión la dirección física del cliente; con locations.read se puede
 // escoger otro consignatario del cliente). Resumen calculado por el servidor al guardar el borrador: subtotal, IVU, cargo de envío con su porqué y total.
@@ -82,6 +82,23 @@ export default function DeliveryStep({ tenantId, state, onChange, onRecalc, clie
         <SwitchRow label={t('SALES_ORDER.DELIVERY.CONSIGNMENT')} value={state.isConsignment} onChange={(v) => onChange((s) => ({ ...s, isConsignment: v }))} />
       ) : null}
 
+      {/* 2026-12-15 (requerimiento 11): por qué medio se recibió el pedido; por omisión «Visita presencial», opcional (tocar el escogido lo quita) */}
+      <View style={styles.block}>
+        <SectionTitle>{t('SALES_ORDER.DELIVERY.ORDER_MEDIUM')}</SectionTitle>
+        <View style={styles.chips} accessibilityLabel={t('SALES_ORDER.DELIVERY.ORDER_MEDIUM')}>
+          {ORDER_MEDIUMS.map((m) => (
+            <ChoiceChip
+              key={m}
+              testID={`sales-medium-${m}`}
+              label={t(`SALES_ORDER.ORDER_MEDIUM.${m}`)}
+              selected={(state.orderMedium ?? '') === m}
+              onPress={() => onChange((s) => ({ ...s, orderMedium: toggleOrderMedium(s.orderMedium, m) }))}
+            />
+          ))}
+        </View>
+        <Help>{t('SALES_ORDER.DELIVERY.ORDER_MEDIUM_HELP')}</Help>
+      </View>
+
       {/* Fecha requerida: se escribe (AAAA-MM-DD) o se escoge en el calendario, desde hoy; «Quitar fecha» la deja vacía (es opcional) */}
       <DateField
         testID="sales-required-date"
@@ -137,6 +154,7 @@ const createStyles = (colors: Colors) => StyleSheet.create({
   step: { gap: 14 },
   block: { gap: 8 },
   inline: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   shortLine: { marginTop: 6, borderWidth: 1, borderColor: colors.danger, borderRadius: 10, padding: 8, gap: 2 },
   shortName: { fontSize: 13, fontWeight: '700', color: colors.text },
   summary: { gap: 2, borderWidth: 1, borderColor: colors.gray, borderRadius: 12, padding: 12, backgroundColor: colors.backgroundSecondary },

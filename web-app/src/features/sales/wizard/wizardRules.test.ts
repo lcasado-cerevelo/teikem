@@ -30,6 +30,13 @@ import {
   withPaymentMethod,
   withPaymentNote,
   withServerPrices,
+  ORDER_MEDIUMS,
+  toggleOrderMedium,
+  isPackMultiple,
+  packExamples,
+  packIssue,
+  packOf,
+  packStep,
   type CatalogItem,
   type WizardState,
 } from './wizardRules'
@@ -108,6 +115,74 @@ describe('carrito', () => {
     const cart = withServerPrices(setCartQuantity([], GLOVES, '1'), [{ productPublicId: 'p-1', unitPrice: 5.9 }])
     expect(cart[0].price).toBe(5.9)
     expect(withServerPrices(cart, null)[0].price).toBe(5.9)
+  })
+})
+
+// 2026-12-15 (requerimiento 6): venta por paquete (espejo de SalesPackRules del servidor)
+describe('venta por paquete', () => {
+  const SIX: CatalogItem = { productPublicId: 'p-6', sku: 'MED-1', name: 'Guantes x 6', price: 2, priceSource: 'GENERAL_LIST', packQty: 6, sellByPack: true }
+  const INFO: CatalogItem = { ...SIX, productPublicId: 'p-7', sku: 'MED-2', sellByPack: false }
+
+  it('solo obliga el paquete de un producto que se vende solo por paquete', () => {
+    expect(packOf(SIX)).toBe(6)
+    expect(packOf(INFO)).toBeNull()   // el empaque solo es informativo
+    expect(packOf({ ...SIX, packQty: null })).toBeNull()
+    expect(packOf({ ...SIX, packQty: 0 })).toBeNull()
+  })
+
+  it('múltiplos con 3 decimales, como el servidor', () => {
+    expect([6, 12, 18].every((q) => isPackMultiple(q, 6))).toBe(true)
+    expect(isPackMultiple(2, 6)).toBe(false)
+    expect(isPackMultiple(1.5, 0.5)).toBe(true)
+    expect(isPackMultiple(1.499, 0.5)).toBe(false)
+    expect(isPackMultiple(0.3, 0.1)).toBe(true)   // sin errores de coma flotante
+    expect(isPackMultiple(7, null)).toBe(true)
+    expect(packExamples(6)).toEqual([6, 12, 18])
+    expect(packExamples(0.1)).toEqual([0.1, 0.2, 0.3])
+  })
+
+  it('packIssue: solo con un número válido que no es múltiplo', () => {
+    expect(packIssue('2', 6)).toBe(6)
+    expect(packIssue('12', 6)).toBeNull()
+    expect(packIssue('', 6)).toBeNull()
+    expect(packIssue('abc', 6)).toBeNull()
+    expect(packIssue('2', null)).toBeNull()
+  })
+
+  it('+ / − salta de a paquete (y desde una cantidad suelta, al múltiplo de al lado)', () => {
+    expect(packStep(0, 6, 1)).toBe(6)
+    expect(packStep(6, 6, 1)).toBe(12)
+    expect(packStep(7, 6, 1)).toBe(12)
+    expect(packStep(7, 6, -1)).toBe(6)
+    expect(packStep(6, 6, -1)).toBe(0)
+    expect(packStep(0, 6, -1)).toBe(0)
+    expect(packStep(0.2, 0.1, 1)).toBe(0.3)
+    expect(packStep(2, null, 1)).toBe(3)
+    let cart = stepCartQuantity([], SIX, 1)
+    expect(cartQuantity(cart, 'p-6')).toBe('6')
+    cart = stepCartQuantity(cart, SIX, 1)
+    expect(cartQuantity(cart, 'p-6')).toBe('12')
+    expect(cart[0].packQty).toBe(6)
+    expect(stepCartQuantity(stepCartQuantity(cart, SIX, -1), SIX, -1)).toEqual([])
+    // sin la casilla, de uno en uno
+    expect(cartQuantity(stepCartQuantity([], INFO, 1), 'p-7')).toBe('1')
+  })
+
+  it('una cantidad que no es múltiplo bloquea el paso de productos (y por tanto el envío)', () => {
+    const bad = { ...ready(), cart: setCartQuantity([], SIX, '2') }
+    expect(stepError('PRODUCTS', bad, NO_SIG)).toBe('packMultiple')
+    expect(firstInvalidStep(bad, NO_SIG)).toEqual({ step: 'PRODUCTS', error: 'packMultiple' })
+    expect(stepError('PRODUCTS', { ...ready(), cart: setCartQuantity([], SIX, '18') }, NO_SIG)).toBeNull()
+    expect(stepError('PRODUCTS', { ...ready(), cart: setCartQuantity([], INFO, '2') }, NO_SIG)).toBeNull()
+  })
+
+  it('una línea sin paquete (borrador retomado) lo toma del catálogo al cambiar la cantidad; las líneas de siempre no cambian de forma', () => {
+    const resumed = stateFromDraft({ publicId: 'o-1', clientPublicId: 'c-1', lines: [{ productPublicId: 'p-6', sku: 'MED-1', productName: 'Guantes x 6', qtyOrdered: 12, unitPrice: 2 }] })
+    expect(resumed.cart[0].packQty).toBeUndefined()
+    const changed = setCartQuantity(resumed.cart, SIX, '13')
+    expect(changed[0].packQty).toBe(6)
+    expect(stepError('PRODUCTS', { ...ready(), cart: changed }, NO_SIG)).toBe('packMultiple')
+    expect('packQty' in setCartQuantity([], GLOVES, '1')[0]).toBe(false)
   })
 })
 
@@ -316,5 +391,30 @@ describe('Lote 260 — el motivo de una forma de pago más flexible en el asiste
     expect(withClientPayment(s, 'NET30')).toMatchObject({ paymentMethod: 'CREDIT', paymentTerm: 'NET30', paymentChangeNote: '' })
     expect(emptyWizard().paymentChangeNote).toBe('')
     expect(stateFromDraft({ publicId: 'o-1', clientPublicId: 'c-1', terms: { paymentMethod: 'CREDIT', paymentTerm: 'NET60' } }).paymentChangeNote).toBe('')
+  })
+})
+
+describe('2026-12-15 — medio del pedido', () => {
+  it('los cinco medios del catálogo, sin valor por omisión en la web', () => {
+    expect(ORDER_MEDIUMS).toEqual(['IN_PERSON', 'PHONE', 'MESSAGE', 'EMAIL', 'OTHER'])
+    expect(emptyWizard().orderMedium).toBe('')
+  })
+
+  it('tocar un medio lo escoge; tocar el mismo lo quita', () => {
+    expect(toggleOrderMedium('', 'PHONE')).toBe('PHONE')
+    expect(toggleOrderMedium('PHONE', 'EMAIL')).toBe('EMAIL')
+    expect(toggleOrderMedium('EMAIL', 'EMAIL')).toBe('')
+  })
+
+  it('viaja en cada paso: al crear vacío no se manda; en un PATCH vacío lo quita', () => {
+    expect(stepRequest('CLIENT', { ...emptyWizard(), clientPublicId: 'c-1' }).orderMedium).toBeUndefined()
+    expect(stepRequest('CLIENT', { ...emptyWizard(), clientPublicId: 'c-1', orderMedium: 'PHONE' }).orderMedium).toBe('PHONE')
+    expect(stepRequest('DELIVERY', { ...ready(), orderPublicId: 'o-1', orderMedium: 'MESSAGE' }).orderMedium).toBe('MESSAGE')
+    expect(stepRequest('DELIVERY', { ...ready(), orderPublicId: 'o-1' }).orderMedium).toBe('')
+  })
+
+  it('retomar un borrador trae su medio', () => {
+    expect(stateFromDraft({ publicId: 'o-1', clientPublicId: 'c-1', terms: { orderMedium: 'EMAIL' } }).orderMedium).toBe('EMAIL')
+    expect(stateFromDraft({ publicId: 'o-1', clientPublicId: 'c-1', terms: { orderMedium: null } }).orderMedium).toBe('')
   })
 })

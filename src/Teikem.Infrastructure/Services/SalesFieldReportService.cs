@@ -19,6 +19,7 @@ namespace Teikem.Infrastructure.Services;
 /// que había empezado a la hora de la orden (o en la primera del día). En el detalle, cada orden va a la visita a ese cliente que había empezado (o a la primera).
 /// </para>
 /// Todo sale filtrado por la compañía de la sesión; una jornada de otra compañía da 404.
+/// <para>2026-12-15 — visitas «sin rastreo» (sin ubicación): no cuentan en los km ni en el mapa y su duración es solo la de la salida marcada (no se estima).</para>
 /// </summary>
 public sealed class SalesFieldReportService(TeikemDbContext db, ITenantContext tenant, ITenantClock clock)
 {
@@ -83,21 +84,27 @@ public sealed class SalesFieldReportService(TeikemDbContext db, ITenantContext t
         var result = new List<SalesFieldReportVisitDto>(visits.Count);
         GeoSample? prevPoint = session.StartLat is decimal sl && session.StartLng is decimal sg ? new GeoSample(session.StartedAtUtc, (double)sl, (double)sg) : null;
         var prevTime = session.StartedAtUtc;
+        // los km se miden entre visitas CON ubicación: una visita sin rastreo no corta el tramo (prevGeoTime sigue en la última con ubicación)
+        var prevGeoTime = session.StartedAtUtc;
         for (var i = 0; i < visits.Count; i++)
         {
             var v = visits[i];
-            var here = new GeoSample(v.V.ArrivedAtUtc, (double)v.V.Latitude, (double)v.V.Longitude);
-            var between = pings.Where(p => p.AtUtc > prevTime && p.AtUtc < here.AtUtc).ToList();
+            var untracked = v.V.Latitude is null || v.V.Longitude is null;
             decimal? km = null;
-            if (between.Count > 0 || prevPoint is not null)
+            GeoSample? here = untracked ? null : new GeoSample(v.V.ArrivedAtUtc, (double)v.V.Latitude!.Value, (double)v.V.Longitude!.Value);
+            if (here is GeoSample hs)
             {
-                var path = new List<GeoSample>();
-                if (prevPoint is GeoSample pp) path.Add(pp with { AtUtc = prevTime });
-                path.AddRange(between);
-                path.Add(here);
-                km = Math.Round((decimal)(between.Count > 0 ? R.PathKm(path) : R.StraightKm(path)), 2);
+                var between = pings.Where(p => p.AtUtc > prevGeoTime && p.AtUtc < hs.AtUtc).ToList();
+                if (between.Count > 0 || prevPoint is not null)
+                {
+                    var path = new List<GeoSample>();
+                    if (prevPoint is GeoSample pp) path.Add(pp with { AtUtc = prevGeoTime });
+                    path.AddRange(between);
+                    path.Add(hs);
+                    km = Math.Round((decimal)(between.Count > 0 ? R.PathKm(path) : R.StraightKm(path)), 2);
+                }
             }
-            var minutes = R.Minutes(prevTime, here.AtUtc);
+            var minutes = R.Minutes(prevTime, v.V.ArrivedAtUtc);
             var c = clients.GetValueOrDefault(v.V.ClientId);
             var routeId = c is null ? null : c.SalesRouteId ?? (c.SalesRepId is int rp ? repRoutes.GetValueOrDefault(rp) : null);
             result.Add(new SalesFieldReportVisitDto(i + 1, v.V.PublicId, c?.PublicId ?? Guid.Empty, c?.Code ?? string.Empty, c?.Name ?? string.Empty,
@@ -105,9 +112,13 @@ public sealed class SalesFieldReportService(TeikemDbContext db, ITenantContext t
                 v.V.ArrivedAtUtc, v.Exit.LeftAtUtc, v.Exit.LeftAtUtc is not null && v.Exit.Estimated,
                 v.Exit.LeftAtUtc is DateTime left ? R.Minutes(v.V.ArrivedAtUtc, left) : null,
                 v.V.DistanceToClientM, v.V.Source, v.V.ClientLocationUpdated, v.V.Latitude, v.V.Longitude, v.V.PrevClientLat, v.V.PrevClientLng,
-                km, minutes, v.OrderCount, v.OrderTotal, v.V.Note));
-            prevPoint = here;
+                km, minutes, v.OrderCount, v.OrderTotal, v.V.Note, untracked));
             prevTime = v.Exit.LeftAtUtc ?? v.V.ArrivedAtUtc;
+            if (here is not null)
+            {
+                prevPoint = here;
+                prevGeoTime = prevTime;
+            }
         }
 
         var reduced = R.Reduce(pings, R.MaxReportPoints);
@@ -215,7 +226,10 @@ public sealed class SalesFieldReportService(TeikemDbContext db, ITenantContext t
             {
                 var v = mine[i];
                 DateTime? next = i + 1 < mine.Count ? mine[i + 1].ArrivedAtUtc : null;
-                var exit = R.EstimateExit(v.ArrivedAtUtc, v.LeftAtUtc, (double)v.Latitude, (double)v.Longitude, track, next, s.EndedAtUtc);
+                // sin rastreo (sin ubicación): la salida es la marcada o ninguna; nunca se estima
+                var exit = v.Latitude is decimal la && v.Longitude is decimal lo
+                    ? R.EstimateExit(v.ArrivedAtUtc, v.LeftAtUtc, (double)la, (double)lo, track, next, s.EndedAtUtc)
+                    : new VisitExit(v.LeftAtUtc is DateTime marked && marked < v.ArrivedAtUtc ? v.ArrivedAtUtc : v.LeftAtUtc, false);
                 visitCalcs.Add(new VisitCalc(v, exit));
             }
         }
@@ -276,7 +290,8 @@ public sealed class SalesFieldReportService(TeikemDbContext db, ITenantContext t
             {
                 var straight = new List<GeoSample>();
                 if (s.StartLat is decimal sl && s.StartLng is decimal sg) straight.Add(new GeoSample(s.StartedAtUtc, (double)sl, (double)sg));
-                straight.AddRange(mine.Select(v => new GeoSample(v.V.ArrivedAtUtc, (double)v.V.Latitude, (double)v.V.Longitude)));
+                straight.AddRange(mine.Where(v => v.V.Latitude != null && v.V.Longitude != null)
+                    .Select(v => new GeoSample(v.V.ArrivedAtUtc, (double)v.V.Latitude!.Value, (double)v.V.Longitude!.Value)));
                 if (s.EndLat is decimal el && s.EndLng is decimal eg) straight.Add(new GeoSample(end, (double)el, (double)eg));
                 if (straight.Count >= 2) { km = Math.Round((decimal)R.StraightKm(straight), 2); kmEstimated = true; }
                 else km = null;
@@ -286,7 +301,7 @@ public sealed class SalesFieldReportService(TeikemDbContext db, ITenantContext t
             rows.Add(new RowCalc(s, new SalesFieldDayRowDto(s.PublicId, clock.DayOf(s.StartedAtUtc), s.UserId, names.GetValueOrDefault(s.UserId) ?? string.Empty,
                 routeId, routeName, s.Mode, s.StartedAtUtc, s.EndedAtUtc, s.EndedAtUtc is null, s.EndReason, mine.Count, mine.Select(v => v.V.ClientId).Distinct().Count(),
                 mine.Count(v => v.V.ClientLocationUpdated), km, kmEstimated, field, visitMinutes, Math.Max(0, field - visitMinutes),
-                mine.Any(v => v.Exit.LeftAtUtc is not null && v.Exit.Estimated), orderCount, orderTotal)));
+                mine.Any(v => v.Exit.LeftAtUtc is not null && v.Exit.Estimated), orderCount, orderTotal, mine.Count(v => v.V.Latitude == null))));
         }
         return new Computation(rows, visitCalcs, pings);
     }

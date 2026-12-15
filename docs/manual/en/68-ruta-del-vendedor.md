@@ -102,6 +102,24 @@ Tap **End workday** and confirm in «End the workday»: «The app stops recordin
 - **How long:** **path points are deleted after 60 days.** Workdays and visits **stay**: they are the record behind the report.
 - **Who sees it:** whoever has `sales.analysis.view` in the company. The draft notice for sellers is in `docs/aviso-privacidad-vendedor-borrador.md` (pending legal review).
 
+### 3.10 «Record visit (no GPS)»: a visit without tracking
+
+To note that the seller was at a pharmacy **without turning on GPS or opening a workday** (for example, with no location signal, or because they don't want to be followed). Same permission (`sales.fieldtrack`) and module as the rest of the route. **It doesn't ask for location permission, doesn't start tracking and doesn't change the customer's location.**
+
+![«Record visit»: the customer, when they arrived and whether they left](frontend/img/l5sr-app-registrar-hace-30-en-claro.png)
+
+1. In **Visit route** tap **Record visit (no GPS)** (it shows with or without an open workday; with none, under «Visits without tracking»).
+2. Search for and tap the customer (the same search as «I arrived at a customer»).
+3. **When did you arrive?** Now, 15 min ago, 30 min ago or 60 min ago (Now by default). **Have you left?** «I'm still here» (default; the departure is marked later with **Mark departure**) or «I left (now)» (only if the arrival was not «Now»).
+4. **Record.** The app says «Visit to {customer} recorded without tracking.» and the visit shows the **No tracking** badge.
+
+Where the visit goes:
+
+- **With an open workday** (Follow me or Arrivals only): to that workday, without a location (it doesn't cut the path or count in the km).
+- **With no open workday:** to the seller's **«No tracking»** workday for that day, which the system creates already closed (it never opens or records anything) and which runs from the first arrival to the last departure (or arrival) of that day. With no open workday, the screen lists **today's visits without tracking** with their **Mark departure**.
+
+The arrival can be up to 24 hours ago. Retrying the same visit (same customer and same time) doesn't duplicate it. Endpoints: `POST api/v1/sales-field/visits` (`{clientId, arrivedAtUtc?, leftAtUtc?, note?}`), `GET api/v1/sales-field/visits/untracked` (today's) and `POST api/v1/sales-field/visits/{visitId}/leave` (the departure without naming the workday). Later on, the date and times will be editable in the daily visit report form.
+
 ## 4. On the web: the «Seller route» report
 
 **Where:** menu **Analysis → Sales analysis**, tab **Seller route** (direct link `?tab=field`). It is read-only.
@@ -132,7 +150,7 @@ One row per workday the seller opened. Tap a row (or the arrow) to open its deta
 | Date | The company day the workday started |
 | Seller | Who opened it |
 | Route | The seller's sales route |
-| Mode | «Follow me» or «Arrivals only» |
+| Mode | «Follow me», «Arrivals only» or «No tracking» (the day's workday with the visits recorded without GPS or an open workday) |
 | Start | Time it was opened |
 | End | Time it was ended, or **Open** if it is still open |
 | Visits | How many visits it has |
@@ -151,6 +169,10 @@ One row per workday the seller opened. Tap a row (or the arrow) to open its deta
 
 - **Summary:** mode, route, start, end (with «Closed by the seller» or «Closed automatically»), visits and clients, locations updated, km, minutes in the field, in visits and of travel, and the day's orders.
 - **Map:** the path traveled (line) and the visits numbered in order of arrival. If the path has more than 1,500 points, the map shows a selection («The map shows N of the M path points.»). An «Arrivals only» workday has no path («"Arrivals only" workday: the path isn't recorded, only the location of each visit.»); a Follow me one with no points says «This workday has no path points: the app didn't send them or they were already deleted (they are kept 60 days).»
+- **Visits without tracking:** they have no location, so they **aren't shown on the map**; they are listed in the table with **No tracking** in the Source column, without distance or km, and their **duration only appears if the departure was marked** (it is never estimated). Below the map: «Visits without tracking not shown on the map: N.» A «No tracking» workday shows no map: «"No tracking" workday: the visits were recorded without GPS; there is no path or location to draw.»
+
+![A «No tracking» workday in the report](frontend/img/l5sr-web-sin-rastreo-en-claro.png)
+
 - **Visits:** one row per visit.
 
 | Column | What it says |
@@ -163,7 +185,7 @@ One row per workday the seller opened. Tap a row (or the arrow) to open its deta
 | Departure | Departure time (with «estimated» if the seller did not mark it) |
 | Duration | Minutes between arrival and departure |
 | Distance to the previous location | How many meters from the location the client had the seller was on arriving; «-» if the client had no location |
-| Source | «Manual» (the seller tapped «I arrived at a customer») or «Suggested» (the app suggested it and the seller said Yes) |
+| Source | «Manual» (the seller tapped «I arrived at a customer»), «Suggested» (the app suggested it and the seller said Yes) or «No tracking» (recorded without GPS) |
 | Location updated | «Yes» if the visit changed the client's location (the manual ones), «No» if not (the suggested ones) |
 | Km from the previous one | Kilometers since the previous visit (or since the start) |
 | Min from the previous one | Minutes since the previous visit |
@@ -221,6 +243,7 @@ Server messages appear in the language of the screen (in English they are transl
 | `Escoge el cliente de la visita.` | 400 | The visit arrives without a client |
 | `La hora de llegada no puede ser futura.` | 400 | Arrival time more than 5 minutes ahead (phone clock set wrong) |
 | `La hora de llegada debe caer dentro de la jornada.` | 400 | Arrival before the start or after the end of the workday |
+| `La hora de llegada de una visita sin rastreo puede ser de hasta 24 horas atrás.` | 400 | «Record visit» (no GPS) with an arrival more than 24 hours ago |
 | `La hora de salida no puede ser anterior a la llegada.` | 400 | Departure marked before the arrival |
 | `La hora de salida no puede ser futura.` | 400 | Departure time more than 5 minutes ahead |
 | `La jornada ya está cerrada.` | 409 | Recording an arrival «now» in a workday already ended |
