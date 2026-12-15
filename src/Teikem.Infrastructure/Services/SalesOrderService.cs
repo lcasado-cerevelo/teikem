@@ -51,13 +51,14 @@ public sealed partial class SalesOrderService(TeikemDbContext db, ITenantContext
         int skip, int take, CancellationToken ct, bool assignedToMe = false, int? assignedUserId = null, bool urgentOnly = false,
         IReadOnlyCollection<string>? statuses = null, IReadOnlyCollection<Guid>? clientPublicIds = null, IReadOnlyCollection<Guid>? productPublicIds = null,
         string? dateField = null, int? routeId = null, int? sellerUserId = null, IReadOnlyCollection<Guid>? chainPublicIds = null,
-        IReadOnlyCollection<int>? zoneGroupIds = null, IReadOnlyCollection<int>? zoneIds = null, bool noZone = false)
+        IReadOnlyCollection<int>? zoneGroupIds = null, IReadOnlyCollection<int>? zoneIds = null, bool noZone = false, int? ownerUserId = null)
     {
         skip = Math.Max(0, skip);
         take = Math.Clamp(take <= 0 ? 50 : take, 1, MaxPageSize);
         var byRequired = ParseDateField(dateField);
         var map = await StatusMapAsync(ct);
-        var query = db.Set<SalesOrder>().AsQueryable();
+        // 2026-12-15: quien no tiene sales.viewall solo ve sus órdenes (ownerUserId = VisibleOwnerAsync; null = todas). Los demás filtros se aplican encima.
+        var query = db.Set<SalesOrder>().AsQueryable().OwnedBy(ownerUserId);
         var codes = (statuses ?? Array.Empty<string>()).Select(c => (string?)c).Append(status)
             .Where(c => !string.IsNullOrWhiteSpace(c)).Select(c => c!.Trim().ToUpperInvariant()).Distinct().ToList();
         if (codes.Count > 0)
@@ -287,8 +288,29 @@ public sealed partial class SalesOrderService(TeikemDbContext db, ITenantContext
                 var newChain = clientId == peek.ClientId ? oldChain : await Teikem.Infrastructure.Clients.ClientChainQueries.ActiveChainOfClientAsync(db, clientId, ct2);
                 var oldPrices = await PriceListQueries.ResolveAsync(db, lineProducts, peek.ClientId, oldChain, clock.Today, ct2);
                 var newPrices = clientId == peek.ClientId ? oldPrices : await PriceListQueries.ResolveAsync(db, lineProducts, clientId, newChain, clock.Today, ct2);
+                // 2026-12-15 (requerimiento 7): con OTRO cliente, el precio que se conserva se vuelve a revisar para él: por debajo de su mínimo toma el precio del
+                // cliente nuevo; un AJUSTE del vendedor (permitido para el cliente anterior) que el nuevo no permite, también, salvo que quien guarda tenga sales.price
+                // (no falla: el borrador cambia de cliente y queda con un precio válido). La excepción de siempre con sales.price se conserva como antes.
+                var changed = clientId != peek.ClientId;
+                var oldFloors = changed ? await PriceListQueries.FloorsAsync(db, peek.ClientId, clock.Today, lineProductIds, ct2) : new Dictionary<int, decimal>();
+                var newFloors = changed ? await PriceListQueries.FloorsAsync(db, clientId, clock.Today, lineProductIds, ct2) : new Dictionary<int, decimal>();
+                bool? canPriceNew = null;
+                var kept = new Dictionary<int, decimal>();
+                foreach (var l in order.Lines)
+                {
+                    var keep = PriceListRules.RepriceOnClientChange(l.UnitPrice, oldPrices[l.ProductId].Price, newPrices[l.ProductId].Price);
+                    if (changed && newPrices[l.ProductId].Price is decimal np)
+                    {
+                        var d = SalesPriceFloorRules.Decide(keep, np, null, newFloors.TryGetValue(l.ProductId, out var nf) ? nf : null);
+                        var wasAdjusted = SalesPriceFloorRules.Decide(keep, oldPrices[l.ProductId].Price, null, oldFloors.TryGetValue(l.ProductId, out var of) ? of : null)
+                            == SalesPriceDecision.Adjusted;
+                        if (d == SalesPriceDecision.NeedsPermission && wasAdjusted) canPriceNew ??= await permissions.HasPermissionAsync(PermissionCatalog.SalesPrice, ct2);
+                        if (d == SalesPriceDecision.BelowMinimum || (d == SalesPriceDecision.NeedsPermission && wasAdjusted && canPriceNew != true)) keep = np;
+                    }
+                    kept[l.SalesOrderLineId] = keep;
+                }
                 var again = await PriceAsync(order.Lines.OrderBy(l => l.LineNo).Select(l => new PlannedLine(lineProducts.First(p => p.ProductId == l.ProductId), l.QtyOrdered,
-                        PriceListRules.RepriceOnClientChange(l.UnitPrice, oldPrices[l.ProductId].Price, newPrices[l.ProductId].Price), l.LotId,
+                        kept[l.SalesOrderLineId], l.LotId,
                         l.Components.Count == 0 ? null : SnapshotOf(l.Components), Substituted: SubstitutedOf(l.Components),
                         Resolved: newPrices[l.ProductId], ChainId: newChain)).ToList(),
                     clientId, order.RequestedDate, ct2);
@@ -382,6 +404,7 @@ public sealed partial class SalesOrderService(TeikemDbContext db, ITenantContext
         var kitTypeId = await lookups.TryGetIdAsync(KitCodes.ProductTypeDomain, ProductTypes.Kit, ct);   // Lote 69
         var chainId = await Teikem.Infrastructure.Clients.ClientChainQueries.ActiveChainOfClientAsync(db, clientId, ct);   // Lote 247: la cadena activa, una vez
         var resolved = await PriceListQueries.ResolveAsync(db, products.Values, clientId, chainId, date, ct);   // Lote 221 (y 229: ofertas; 247: cadena)
+        var floors = await PriceListQueries.FloorsAsync(db, clientId, date, products.Values.Select(p => p.ProductId).ToList(), ct);   // 2026-12-15 (requerimiento 7)
         var offerKits = products.Values.Where(x => x.IsOfferKit).Select(x => x.ProductId).ToList();   // Lote 231: kits de oferta (de la biblioteca)
         var offersForKits = offerKits.Count == 0 ? Array.Empty<OfferView>() : await PriceListQueries.OffersInEffectAsync(db, clientId, date, offerKits, ct, chainId);
         var seen = new HashSet<int>();
@@ -411,8 +434,13 @@ public sealed partial class SalesOrderService(TeikemDbContext db, ITenantContext
             var listPrice = resolved[product.ProductId].Price;   // Lote 221: lista del cliente > lista general > precio de venta del producto
             if (l.UnitPrice is decimal given)
             {
-                // escribir un precio distinto del de lista exige el permiso
-                if (PriceListRules.NeedsPricePermission(given, listPrice, previousPrices is not null && previousPrices.TryGetValue(product.ProductId, out var prev) ? prev : null))
+                // escribir un precio distinto del de lista exige el permiso; 2026-12-15 (requerimiento 7): salvo el ajuste del vendedor (hacia abajo, hasta el
+                // mínimo de la combinación producto + cliente), y nunca por debajo del mínimo (tampoco con sales.price)
+                var floor = floors.TryGetValue(product.ProductId, out var fl) ? fl : (decimal?)null;
+                var decision = SalesPriceFloorRules.Decide(given, listPrice, previousPrices is not null && previousPrices.TryGetValue(product.ProductId, out var prev) ? prev : null, floor);
+                if (decision == SalesPriceDecision.BelowMinimum)
+                    throw new ValidationException($"lines[{i}].unitPrice", SalesPriceFloorRules.BelowMinimum(product.Sku, floor!.Value));
+                if (decision == SalesPriceDecision.NeedsPermission)
                 {
                     if (!checkedPrice) { canPrice = await permissions.HasPermissionAsync(PermissionCatalog.SalesPrice, ct); checkedPrice = true; }
                     if (!canPrice) throw new ForbiddenException(SalesRules.PriceNeedsPermission);
@@ -556,6 +584,7 @@ public sealed partial class SalesOrderService(TeikemDbContext db, ITenantContext
         // Lote 245: la cadena ACTUAL de cada cliente (en vivo), con los nombres en una consulta
         var chains = await Teikem.Infrastructure.Clients.ClientChainQueries.ChainsByIdAsync(db, clients.Values.Where(c => c.ChainId != null).Select(c => c.ChainId!.Value), ct);
         var awaiting = await AwaitingAuthorizationAsync(ids, ct);   // Lote 258: chip «Pendiente de autorización»
+        var awaitingTerm = await AwaitingPaymentTermAsync(ids, ct);   // 2026-12-15: chip «Pendiente de autorización del cambio de término»
         var zones = await SalesOrderZoneResolver.ViewsAsync(db, orders.Where(o => o.DispatchZoneId != null).Select(o => o.DispatchZoneId!.Value), ct);   // Lote 263
         var today = clock.Today;
         return orders.Select(o =>
@@ -575,6 +604,7 @@ public sealed partial class SalesOrderService(TeikemDbContext db, ITenantContext
                 o.ParentSalesOrderId is not null, pendingIds.Contains(o.SalesOrderId))   // Lote 249
             {
                 AwaitingAuthorization = awaiting.Contains(o.SalesOrderId),   // Lote 258
+                AwaitingPaymentTermAuthorization = awaitingTerm.Contains(o.SalesOrderId),   // 2026-12-15
                 PaymentLoosened = o.PaymentChangeNote is not null,   // Lote 260
                 // Lote 263: zona, nivel y día de despacho
                 DispatchZoneCode = z?.Code, ZoneGroupCode = z?.ZoneGroupCode, DispatchDate = o.DispatchDate,
@@ -607,6 +637,7 @@ public sealed partial class SalesOrderService(TeikemDbContext db, ITenantContext
         var origins = await PriceOriginNamesAsync(orders.SelectMany(o => o.Lines).ToList(), ct);   // Lote 247: nombres ACTUALES de lista, oferta y cadena
         var family = await ChangeFamilyOfAsync(orders, map, ct);   // Lote 249: madre, adiciones y modificaciones
         var authStates = await AuthorizationStatesAsync(orders.Select(o => o.SalesOrderId).ToList(), ct);   // Lote 258: la autorización por vencido
+        var termStates = await PaymentTermStatesAsync(orders.Select(o => o.SalesOrderId).ToList(), ct);   // 2026-12-15: la del cambio de término de pago
         var zones = await SalesOrderZoneResolver.ViewsAsync(db, orders.Where(o => o.DispatchZoneId != null).Select(o => o.DispatchZoneId!.Value), ct);   // Lote 263
         var today = clock.Today;
         // Lote 69: kits — la foto de componentes de cada línea y lo reservado de cada componente
@@ -668,6 +699,8 @@ public sealed partial class SalesOrderService(TeikemDbContext db, ITenantContext
                 // Lote 258: la solicitud de autorización más reciente y si está pendiente
                 Authorization = authStates.GetValueOrDefault(o.SalesOrderId),
                 AwaitingAuthorization = authStates.GetValueOrDefault(o.SalesOrderId)?.Status == SalesAuthCodes.Pending,
+                PaymentTermAuthorization = termStates.GetValueOrDefault(o.SalesOrderId),   // 2026-12-15
+                AwaitingPaymentTermAuthorization = termStates.GetValueOrDefault(o.SalesOrderId)?.Status == SalesAuthCodes.Pending,
                 // Lote 263: zona (forzada o por dirección), nivel con su hora de corte y día de despacho
                 DispatchZoneCode = z?.Code, DispatchZoneName = z is null ? null : z.Name ?? z.Code, ZoneGroupCode = z?.ZoneGroupCode,
                 ZoneGroupCutoffTime = Teikem.Domain.Fleet.ZoneGroupRules.FormatCutoff(z?.CutoffTime),

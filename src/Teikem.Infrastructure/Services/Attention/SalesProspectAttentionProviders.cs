@@ -105,7 +105,7 @@ public sealed class SalesUrgentAttentionProvider(TeikemDbContext db) : IAttentio
 /// consignación quedan en null hasta que sus partes las sumen.
 /// </summary>
 public sealed class SalesPulseService(TeikemDbContext db, ITenantClock clock, PermissionService permissions, QuickBooksService? quickBooks = null,
-    ConsignmentService? consignment = null, ModuleService? modules = null, SalesAnalysisService? analysis = null)
+    ConsignmentService? consignment = null, ModuleService? modules = null, SalesAnalysisService? analysis = null, ITenantContext? tenantContext = null)
 {
     public async Task<PulseSalesPanelDto> GetAsync(CancellationToken ct)
     {
@@ -114,11 +114,14 @@ public sealed class SalesPulseService(TeikemDbContext db, ITenantClock clock, Pe
         var statuses = await db.StatusCodes.AsNoTracking().Where(s => s.Entity == SalesCodes.StatusDomain).ToDictionaryAsync(s => s.InternalCode, s => s.StatusCodeId, ct);
         var cancelled = statuses.GetValueOrDefault(SalesOrderStatuses.Cancelled, -1);
         var open = new[] { SalesOrderStatuses.Requested, SalesOrderStatuses.Partial }.Where(statuses.ContainsKey).Select(c => statuses[c]).ToList();
-        var todays = db.Set<SalesOrder>().AsNoTracking().Where(o => o.RequestedDate == today && o.StatusCodeId != cancelled);
+        // 2026-12-15: sin sales.viewall las cifras de órdenes son solo las de la persona (es el vendedor o la capturó)
+        var owner = tenantContext is null ? null : await SalesOrderVisibility.RestrictToAsync(permissions, tenantContext, ct);
+        var mine = db.Set<SalesOrder>().AsNoTracking().OwnedBy(owner);
+        var todays = mine.Where(o => o.RequestedDate == today && o.StatusCodeId != cancelled);
         var ordersToday = await todays.CountAsync(ct);
         var amountToday = await todays.SumAsync(o => (decimal?)(o.Subtotal + o.TaxAmount + o.ShippingCharge + o.ShippingTaxAmount), ct) ?? 0m;
-        var urgent = await db.Set<SalesOrder>().AsNoTracking().CountAsync(o => o.IsUrgent && open.Contains(o.StatusCodeId), ct);
-        var awaiting = await db.Set<SalesOrder>().AsNoTracking().CountAsync(o => o.AwaitingClientApproval && open.Contains(o.StatusCodeId), ct);
+        var urgent = await mine.CountAsync(o => o.IsUrgent && open.Contains(o.StatusCodeId), ct);
+        var awaiting = await mine.CountAsync(o => o.AwaitingClientApproval && open.Contains(o.StatusCodeId), ct);
         var prospectId = await db.StatusCodes.AsNoTracking().Where(s => s.Entity == StatusDomains.ClientStatus && s.InternalCode == ClientStatuses.Prospect)
             .Select(s => (int?)s.StatusCodeId).FirstOrDefaultAsync(ct);
         var toApprove = prospectId is int pid ? await db.Clients.AsNoTracking().CountAsync(c => c.IsActive && c.StatusCodeId == pid, ct) : 0;

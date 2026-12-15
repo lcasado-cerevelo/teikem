@@ -55,7 +55,8 @@ public sealed class GlobalSearchService(TeikemDbContext db, ITenantContext tenan
             hits.AddRange(await DocumentsAsync(query, ct));
         }
         if (access.Can(PermissionCatalog.PurchasingView, ModuleKeys.Purchasing)) hits.AddRange(await PurchasingAsync(query, ct));
-        if (access.Can(PermissionCatalog.SalesView, ModuleKeys.SalesOrders)) hits.AddRange(await SalesOrdersAsync(query, ct));
+        if (access.Can(PermissionCatalog.SalesView, ModuleKeys.SalesOrders))   // 2026-12-15: sin sales.viewall, solo las órdenes de la persona
+            hits.AddRange(await SalesOrdersAsync(query, Teikem.Domain.Sales.SalesOrderOwnershipRules.RestrictTo(tenant.UserId, access.HasPermission(PermissionCatalog.SalesViewAll), access.IsPlatformAdmin), ct));
         if (access.Can(PermissionCatalog.BillingView, ModuleKeys.Billing)) hits.AddRange(await InvoicesAsync(query, ct));
         if (access.Can(PermissionCatalog.RentalView, ModuleKeys.RentalEquipment)) hits.AddRange(await RentalsAsync(query, ct));
         hits.AddRange(await PhonesAsync(query, access, ct));
@@ -174,8 +175,8 @@ public sealed class GlobalSearchService(TeikemDbContext db, ITenantContext tenan
         return hits;
     }
 
-    private async Task<List<SearchHitDto>> SalesOrdersAsync(string q, CancellationToken ct)
-        => (await db.Set<SalesOrder>().AsNoTracking().Where(s => s.Number.StartsWith(q)).OrderBy(s => s.Number).Take(PerType).Select(s => new { s.PublicId, s.Number }).ToListAsync(ct))
+    private async Task<List<SearchHitDto>> SalesOrdersAsync(string q, int? owner, CancellationToken ct)
+        => (await db.Set<SalesOrder>().AsNoTracking().OwnedBy(owner).Where(s => s.Number.StartsWith(q)).OrderBy(s => s.Number).Take(PerType).Select(s => new { s.PublicId, s.Number }).ToListAsync(ct))
             .Select(s => Hit(TypeSalesOrder, s.PublicId, s.Number, null, "SALES_ORDER_NUMBER", Eq(s.Number, q))).ToList();
 
     private async Task<List<SearchHitDto>> InvoicesAsync(string q, CancellationToken ct)

@@ -12,7 +12,7 @@ import { CLIENT_RECEIVABLE } from '../overdue/overdueApi'
 import { salesKeys } from '../salesApi'
 import type { SalesAuthApproveRequest } from './salesAuthRules'
 
-export type QueueQuery = { status?: string; mine?: boolean; q?: string }
+export type QueueQuery = { status?: string; mine?: boolean; q?: string; kind?: string }
 
 export const authKeys = {
   all: ['sales', 'auth'] as const,
@@ -75,9 +75,15 @@ export function useSalesAuthMutations() {
         unwrap(api.POST('/api/v1/sales-orders/{publicId}/request-authorization', { params: { path: { publicId: v.orderPublicId } }, body: { note: v.note || undefined } })),
       onSettled: () => void invalidate(),
     }),
+    // 2026-12-15: kind = PAYMENT_TERM retira la del cambio de término de pago (la orden vuelve a la forma de pago del cliente); sin kind, la del vencido
     withdraw: useMutation({
-      mutationFn: (v: { orderPublicId: string; note?: string }) =>
-        unwrap(api.POST('/api/v1/sales-orders/{publicId}/request-authorization/withdraw', { params: { path: { publicId: v.orderPublicId } }, body: { note: v.note || undefined } })),
+      mutationFn: (v: { orderPublicId: string; note?: string; kind?: 'OVERDUE' | 'PAYMENT_TERM' }) =>
+        unwrap(
+          api.POST('/api/v1/sales-orders/{publicId}/request-authorization/withdraw', {
+            params: { path: { publicId: v.orderPublicId }, query: v.kind ? { kind: v.kind } : {} },
+            body: { note: v.note || undefined },
+          }),
+        ),
       onSettled: () => void invalidate(),
     }),
     approve: useMutation({

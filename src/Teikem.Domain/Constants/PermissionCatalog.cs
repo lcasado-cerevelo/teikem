@@ -510,10 +510,23 @@ public static class PermissionCatalog
     public const string SalesPaymentLoosen = "sales.payment.loosen";
 
     /// <summary>
+    /// 2026-12-15 (requerimiento 2 del plan de ventas y rutas): aprobar o rechazar el cambio de término de pago que pidió un vendedor (solicitud PAYMENT_TERM). Quien lo
+    /// tiene y cambia el término él mismo no pide nada. Lo traen el supervisor de ventas, la oficina de ventas y el administrador.
+    /// </summary>
+    public const string SalesPaymentApprove = "sales.payment.approve";
+
+    /// <summary>
     /// Lote 266: tomar pedidos de venta SIN CONEXIÓN en la app del vendedor (descargar la cartera, productos, precios y existencias en /sync/sales y subir los
     /// pedidos). Va junto con sales.create (los endpoints exigen los dos). Lo traen Ventas, Oficina de ventas, Supervisor de ventas y el administrador.
     /// </summary>
     public const string SalesOffline = "sales.offline";
+
+    /// <summary>
+    /// 2026-12-15 (pendiente del 2026-12-11, «ventas del vendedor» punto 2): ver las órdenes de venta de TODOS los vendedores. Sin él, quien tiene sales.view solo ve,
+    /// busca, exporta y suma las suyas (SalesOrderOwnershipRules: es el vendedor de la orden o quien la capturó) y el filtro «Vendedor» sale fijo en su nombre. Lo traen
+    /// todas las plantillas con sales.view MENOS «Sales» (el vendedor): Oficina de ventas, Supervisor de ventas, Operador de almacén y el administrador.
+    /// </summary>
+    public const string SalesViewAll = "sales.viewall";
 
     /// <summary>
     /// Lote 269: registrar un recibo con una fecha del documento ANTERIOR al límite de la compañía (Tenant.ReceiptBackdateDays, por omisión 7 días); sin él, el
@@ -844,9 +857,13 @@ public static class PermissionCatalog
 
         // Lote 260 — forma de pago más flexible que la del cliente
         new(SalesPaymentLoosen, "BILLING", "Cambiar términos de pago", "Change payment terms"),   // Lote 271: solo cambia la etiqueta visible (el código sigue igual)
+        new(SalesPaymentApprove, "BILLING", "Aprobar cambios de término de pago", "Approve payment term changes"),   // 2026-12-15: la solicitud PAYMENT_TERM
 
         // Lote 266 — pedido de venta sin conexión
         new(SalesOffline, "BILLING", "Tomar pedidos sin conexión", "Take orders offline"),
+
+        // 2026-12-15 — el vendedor solo ve sus ventas; con esto se ven las de todos
+        new(SalesViewAll, "BILLING", "Ver las ventas de todos los vendedores", "View the sales of all sellers"),
 
         // Lote 269 — fecha del documento en el recibo
         new(WarehouseReceiveBackdate, "WAREHOUSE", "Recibir con fecha anterior al límite", "Receive with a date before the limit"),
@@ -1327,6 +1344,7 @@ public static class PermissionCatalog
             RentalExtend, RentalReturn,   // Lote 27 (Rentas R1)
 
             SalesView, SalesBackorder,   // Lote 57: ve las órdenes de venta y surte los backorders
+            SalesViewAll,   // 2026-12-15: el almacén despacha las órdenes de todos los vendedores
 
             ExitNoticeCreate },   // Lote 143: avisos de salida
 
@@ -1349,6 +1367,8 @@ public static class PermissionCatalog
             SalesFieldTrack,   // Lote 256: también sale a campo con la ruta de visitas
             SalesReceivablesImport,   // Lote 257: importa el reporte de cobros de QuickBooks (administra el análisis de ventas)
             SalesPaymentLoosen,   // Lote 260: autoriza una forma de pago más flexible que la del cliente (con motivo)
+            SalesPaymentApprove,   // 2026-12-15: aprueba el cambio de término de pago que pide un vendedor
+            SalesViewAll,   // 2026-12-15: ve las ventas de todos los vendedores
             SalesOffline },   // Lote 266: pedidos sin conexión (DECISIÓN D3; sirve junto con sales.create)
 
         ["SalesOffice"] = new[] { MobileUse, SalesView, SalesCreate, PulseSales, LocationsRead,   // Lote 273: consignatarios del cliente
@@ -1356,7 +1376,9 @@ public static class PermissionCatalog
             BillingConsignmentPay,   // Lote 224: y registra los pagos de consignación
             SalesAnalysisView,   // Lote 238: ve el análisis de ventas
             SalesModify,   // Lote 249: modifica órdenes ya solicitadas (con quién autorizó y cómo)
+            SalesPaymentApprove,   // 2026-12-15: aprueba el cambio de término de pago que pide un vendedor
             SalesFieldTrack,   // Lote 256: captura ventas (sales.create), así que también puede registrar su ruta de visitas
+            SalesViewAll,   // 2026-12-15: ve las ventas de todos los vendedores
             SalesOffline },   // Lote 266: toma pedidos sin conexión en la app
 
         // Lote 104: el rol «Servicio al cliente» atiende los mensajes de los clientes (si un cliente no tiene equipo designado, lo atiende quien tenga ClientMessagesReply)

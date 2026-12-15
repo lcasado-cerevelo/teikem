@@ -42,16 +42,29 @@ public sealed record SalesAuthNoticePerson(int UserId, string? Name, string? Ema
 /// </summary>
 public static class SalesAuthQueries
 {
-    /// <summary>La solicitud PENDING de la orden (null = no tiene).</summary>
-    public static Task<SalesOrderAuthRequest?> PendingAsync(TeikemDbContext db, int salesOrderId, CancellationToken ct)
-        => db.Set<SalesOrderAuthRequest>().AsNoTracking().FirstOrDefaultAsync(r => r.SalesOrderId == salesOrderId && r.Status == SalesAuthCodes.Pending, ct);
+    /// <summary>La solicitud PENDING de la orden de esa clase (por omisión, la del vencido; null = no tiene).</summary>
+    public static Task<SalesOrderAuthRequest?> PendingAsync(TeikemDbContext db, int salesOrderId, CancellationToken ct, string kind = SalesAuthCodes.KindOverdue)
+        => db.Set<SalesOrderAuthRequest>().AsNoTracking()
+            .FirstOrDefaultAsync(r => r.SalesOrderId == salesOrderId && r.Kind == kind && r.Status == SalesAuthCodes.Pending, ct);
 
-    /// <summary>409 si la orden espera autorización: no se edita ni se solicita hasta que se retire, se rechace, caduque o se autorice.</summary>
+    /// <summary>
+    /// 409 si la orden espera autorización por vencido: no se edita ni se solicita hasta que se retire, se rechace, caduque o se autorice. (La del cambio de término
+    /// de pago no bloquea editar: solo existe en órdenes ya solicitadas.)
+    /// </summary>
     public static async Task EnsureNotAwaitingAsync(TeikemDbContext db, int salesOrderId, CancellationToken ct)
     {
-        if (await db.Set<SalesOrderAuthRequest>().AsNoTracking().AnyAsync(r => r.SalesOrderId == salesOrderId && r.Status == SalesAuthCodes.Pending, ct))
+        if (await db.Set<SalesOrderAuthRequest>().AsNoTracking()
+                .AnyAsync(r => r.SalesOrderId == salesOrderId && r.Kind == SalesAuthCodes.KindOverdue && r.Status == SalesAuthCodes.Pending, ct))
             throw new ConflictException(A.LockedMessage);
     }
+
+    /// <summary>
+    /// 2026-12-15: los ids de las órdenes que esperan la autorización del cambio de término de pago (PAYMENT_TERM PENDING), como subconsulta componible:
+    /// <c>!SalesAuthQueries.AwaitingPaymentTerm(db).Contains(o.SalesOrderId)</c> deja fuera del despacho y de la facturación a las que esperan.
+    /// </summary>
+    public static IQueryable<int> AwaitingPaymentTerm(TeikemDbContext db)
+        => db.Set<SalesOrderAuthRequest>().AsNoTracking().Where(r => r.Kind == SalesAuthCodes.KindPaymentTerm && r.Status == SalesAuthCodes.Pending)
+            .Select(r => r.SalesOrderId);
 
     /// <summary>El tope de autorización del usuario en la compañía de la sesión (null = sin tope o sin usuario).</summary>
     public static async Task<decimal?> LimitOfAsync(TeikemDbContext db, int? userId, CancellationToken ct)
@@ -112,9 +125,12 @@ public static class SalesAuthQueries
     /// Las personas ACTIVAS de la compañía (usuario activo, membresía ACTIVE) con el permiso orders.overdue_override, por un rol activo de la compañía o directo. Ordenadas
     /// por id.
     /// </summary>
-    public static async Task<List<int>> AuthorizerIdsAsync(TeikemDbContext db, int tenantId, CancellationToken ct)
+    public static Task<List<int>> AuthorizerIdsAsync(TeikemDbContext db, int tenantId, CancellationToken ct)
+        => HoldersOfAsync(db, tenantId, PermissionCatalog.OrdersOverdueOverride, ct);
+
+    /// <summary>Las personas ACTIVAS de la compañía con el permiso <paramref name="code"/> (por un rol activo de la compañía o directo), ordenadas por id.</summary>
+    public static async Task<List<int>> HoldersOfAsync(TeikemDbContext db, int tenantId, string code, CancellationToken ct)
     {
-        const string code = PermissionCatalog.OrdersOverdueOverride;
         var viaRoles = await db.AppUserRoles.AsNoTracking().IgnoreQueryFilters()
             .Where(ur => ur.TenantId == tenantId && ur.Role!.IsActive && ur.Role.Permissions.Any(rp => rp.Permission!.Code == code))
             .Select(ur => ur.UserId).ToListAsync(ct);
@@ -145,6 +161,33 @@ public static class SalesAuthQueries
             var u = users[r.UserId];
             return new SalesAuthNoticePerson(u.Id, string.IsNullOrWhiteSpace(u.FullName) ? u.Email : u.FullName.Trim(), u.Email, u.PhoneNumber);
         }).ToList();
+    }
+
+    /// <summary>
+    /// 2026-12-15 — a quién le llega «hay un cambio de término de pago por aprobar»: las personas activas con sales.payment.approve, sin repetir usuarios ni correos.
+    /// </summary>
+    public static async Task<IReadOnlyList<SalesAuthNoticePerson>> PaymentTermApproversAsync(TeikemDbContext db, int tenantId, CancellationToken ct)
+    {
+        var ids = await HoldersOfAsync(db, tenantId, PermissionCatalog.SalesPaymentApprove, ct);
+        if (ids.Count == 0) return Array.Empty<SalesAuthNoticePerson>();
+        var users = await db.Users.AsNoTracking().Where(u => ids.Contains(u.Id)).Select(u => new { u.Id, u.FullName, u.Email, u.PhoneNumber }).ToDictionaryAsync(u => u.Id, ct);
+        return A.DistinctRecipients(ids.Where(users.ContainsKey).Select(id => new SalesAuthRecipient(id, users[id].Email))).Select(r =>
+        {
+            var u = users[r.UserId];
+            return new SalesAuthNoticePerson(u.Id, string.IsNullOrWhiteSpace(u.FullName) ? u.Email : u.FullName.Trim(), u.Email, u.PhoneNumber);
+        }).ToList();
+    }
+
+    /// <summary>
+    /// 2026-12-15 — la etiqueta de una forma de pago en el idioma dado («Crédito (30 días)», «Contra entrega: cheque»; vacía sin forma) leyendo LookupCode por id.
+    /// </summary>
+    public static async Task<string> PaymentLabelAsync(TeikemDbContext db, int? methodLookupId, int? termLookupId, string lang, CancellationToken ct)
+    {
+        var ids = new[] { methodLookupId, termLookupId }.Where(i => i is not null).Select(i => i!.Value).ToList();
+        if (ids.Count == 0) return string.Empty;
+        var labels = await db.LookupCodes.AsNoTracking().IgnoreQueryFilters().Where(l => ids.Contains(l.LookupCodeId)).ToDictionaryAsync(l => l.LookupCodeId, l => l.LabelJson, ct);
+        string? Label(int? id) => id is int i && labels.TryGetValue(i, out var j) ? Teikem.Domain.Common.MultilingualText.Resolve(j, lang) : null;
+        return SalesPaymentTermAuthRules.PaymentLabel(Label(methodLookupId), Label(termLookupId));
     }
 
     /// <summary>Monto con el formato de los mensajes («0.00»).</summary>

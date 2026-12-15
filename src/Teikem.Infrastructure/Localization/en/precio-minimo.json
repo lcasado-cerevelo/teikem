@@ -1,0 +1,7 @@
+{
+  "$comment": "2026-12-15 (requerimiento 7 del plan de ventas y rutas) — ajuste de precios por producto y cliente: «Permitir ajuste del vendedor» y «Precio mínimo» del precio especial (SpecialPriceRules) y el piso en las órdenes de venta (SalesPriceFloorRules). Llave = español exacto del código.",
+  "El precio de {0} no puede ser menor que el mínimo permitido para este cliente ({1}).": "The price of {0} cannot be lower than the minimum allowed for this client ({1}).",
+  "Indique el precio mínimo (mayor que cero) para permitir el ajuste del vendedor.": "Enter the minimum price (greater than zero) to allow the seller adjustment.",
+  "El precio mínimo no puede ser mayor que el precio especial.": "The minimum price cannot be greater than the special price.",
+  "El ajuste del vendedor se configura en los precios especiales de un cliente, no de una cadena.": "The seller adjustment is set up in a client's special prices, not a chain's."
+}

@@ -17,6 +17,7 @@ import { createProvisionalBin, fetchZones, findLocalBin, type CountZone, type Cr
 import { findListedRow, resolveBinCode, type ProductRowLike } from './countLogic'
 import type { CountProduct } from './localCount'
 import { KeyboardInput } from '../../kernel/ui/KeyboardInput'
+import { CalendarButton, CalendarModal } from '../../kernel/ui/CalendarModal'
 
 export interface OtherBinLot {
   number: string
@@ -46,6 +47,8 @@ export function OtherBinForm({ warehousePublicId, countId, product, rows, onAdde
   const [position, setPosition] = useState('')
   const [lot, setLot] = useState('')
   const [expiry, setExpiry] = useState('')
+  // regla del dueño de FECHAS (2026-12-11): el vencimiento se escribe con el teclado o se escoge en el calendario (botón con ícono)
+  const [expiryCalendar, setExpiryCalendar] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [existing, setExisting] = useState<CreatedBin | null>(null)
   const [busy, setBusy] = useState(false)
@@ -186,7 +189,24 @@ export function OtherBinForm({ warehousePublicId, countId, product, rows, onAdde
             onChange={edit(setExpiry)}
             placeholder={f.datePlaceholder()}
             keyboardType="numbers-and-punctuation"
+            onCalendar={() => setExpiryCalendar(true)}
           />
+          {expiryCalendar ? (
+            <CalendarModal
+              title={t('count.expiryLabel')}
+              value={f.parseDate(expiry) ?? ''}
+              onPick={(iso) => {
+                edit(setExpiry)(f.date(iso))
+                setExpiryCalendar(false)
+              }}
+              onClear={() => {
+                edit(setExpiry)('')
+                setExpiryCalendar(false)
+              }}
+              onClose={() => setExpiryCalendar(false)}
+              testID="otherbin-expiry-picker"
+            />
+          ) : null}
           {expiryIso === null ? <Text style={styles.error}>{t('count.expiryInvalid', { format: f.datePlaceholder() })}</Text> : null}
         </>
       ) : null}
@@ -214,6 +234,7 @@ function Field({
   placeholder,
   autoCapitalize = 'none',
   keyboardType = 'default',
+  onCalendar,
 }: {
   label: string
   value: string
@@ -222,21 +243,40 @@ function Field({
   placeholder?: string
   autoCapitalize?: 'none' | 'characters'
   keyboardType?: 'default' | 'numbers-and-punctuation'
+  /** Campo de fecha: botón con el ícono del calendario al lado, y tocar el campo vacío también lo abre. */
+  onCalendar?: () => void
 }) {
+  const input = (
+    <KeyboardInput
+      value={value}
+      onChangeText={onChange}
+      onPressIn={
+        onCalendar
+          ? () => {
+              if (!value.trim()) onCalendar()
+            }
+          : undefined
+      }
+      style={styles.input}
+      accessibilityLabel={label}
+      autoCapitalize={autoCapitalize}
+      autoCorrect={false}
+      keyboardType={keyboardType}
+      placeholder={placeholder}
+      placeholderTextColor={colors.muted}
+    />
+  )
   return (
     <View style={[styles.field, small && styles.fieldSmall]}>
       <Text style={styles.fieldLabel}>{label}</Text>
-      <KeyboardInput
-        value={value}
-        onChangeText={onChange}
-        style={styles.input}
-        accessibilityLabel={label}
-        autoCapitalize={autoCapitalize}
-        autoCorrect={false}
-        keyboardType={keyboardType}
-        placeholder={placeholder}
-        placeholderTextColor={colors.muted}
-      />
+      {onCalendar ? (
+        <View style={styles.dateRow}>
+          <View style={styles.dateGrow}>{input}</View>
+          <CalendarButton label={label} onPress={onCalendar} />
+        </View>
+      ) : (
+        input
+      )}
     </View>
   )
 }
@@ -266,6 +306,8 @@ const styles = StyleSheet.create({
   field: { gap: spacing.xs },
   fieldSmall: { flexBasis: '47%', flexGrow: 1, minWidth: 0 },
   fieldLabel: { color: colors.text, fontSize: fontSize.message },
+  dateRow: { flexDirection: 'row', alignItems: 'stretch', gap: spacing.sm },
+  dateGrow: { flex: 1, minWidth: 0 },
   input: {
     minHeight: touchTarget,
     borderWidth: 2,

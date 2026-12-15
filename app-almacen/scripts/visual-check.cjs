@@ -368,6 +368,28 @@ async function main() {
     await pg.getByTestId('receive-expiry').scrollIntoViewIfNeeded()
     await shot('15-recibir-lote-sin-vencimiento')
   })
+  // Regla del dueño de FECHAS (2026-12-11): el vencimiento lleva el calendario como botón con ícono, y tocar el campo VACÍO también lo abre
+  await tryStep('vencimiento con calendario', async () => {
+    check('vencimiento: botón del calendario junto al campo', (await pg.getByTestId('receive-expiry-calendar').count()) > 0)
+    // en la web de prueba se toca el ícono (react-native-web no pasa onPressIn del campo; tocar el campo vacío lo prueban las pruebas de jest)
+    await pg.getByTestId('receive-expiry-calendar').click()
+    await pg.waitForTimeout(700)
+    check('el ícono del vencimiento abre el calendario', (await pg.getByTestId('receive-expiry-picker').count()) > 0)
+    await shot('15b-recibir-lote-calendario')
+    await pg.setViewportSize({ width: 360, height: 800 })
+    await pg.waitForTimeout(500)
+    check('calendario a 360 px: sin desplazamiento horizontal', await noHScroll())
+    await shot('15c-recibir-lote-calendario-360')
+    await pg.setViewportSize({ width: 390, height: 844 })
+    await pg.getByTestId('receive-expiry-picker-next').click()
+    const next = new Date(new Date().getFullYear(), new Date().getMonth() + 1, 15)
+    const iso = `${next.getFullYear()}-${String(next.getMonth() + 1).padStart(2, '0')}-15`
+    await pg.getByTestId(`receive-expiry-picker-day-${iso}`).click()
+    await pg.waitForTimeout(500)
+    check('el día escogido queda escrito con el formato de la compañía', (await pg.getByTestId('receive-expiry').inputValue()) === `${iso.slice(5, 7)}/15/${iso.slice(0, 4)}`)
+    await pg.getByTestId('receive-expiry').scrollIntoViewIfNeeded()
+    await shot('15d-recibir-lote-fecha-escogida')
+  })
   await tryStep('lote por vencer', async () => {
     const soon = new Date(Date.now() + 20 * 86400000)
     const mdy = `${String(soon.getMonth() + 1).padStart(2, '0')}/${String(soon.getDate()).padStart(2, '0')}/${soon.getFullYear()}`

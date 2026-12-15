@@ -70,6 +70,9 @@ public sealed record SalesOrderListItemDto(Guid PublicId, string Number, string 
     /// <summary>Lote 258: la orden espera autorización por facturas vencidas (chip «Pendiente de autorización»).</summary>
     public bool AwaitingAuthorization { get; init; }
 
+    /// <summary>2026-12-15: la orden espera la autorización del cambio de término de pago (chip «Pendiente de autorización del cambio de término»).</summary>
+    public bool AwaitingPaymentTermAuthorization { get; init; }
+
     /// <summary>Lote 260: la forma de pago se aflojó (más flexible que la del perfil del cliente, autorizada con sales.payment.loosen y un motivo).</summary>
     public bool PaymentLoosened { get; init; }
 
@@ -111,8 +114,17 @@ public sealed record SalesOrderDto(Guid PublicId, string Number, string Status, 
     /// <summary>Lote 258: la orden espera autorización por facturas vencidas (solicitud PENDING): sigue en borrador, bloqueada para editar y sin reservar.</summary>
     public bool AwaitingAuthorization { get; init; }
 
-    /// <summary>Lote 258: la solicitud de autorización más reciente de la orden (cualquier estado; null = nunca se pidió).</summary>
+    /// <summary>Lote 258: la solicitud de autorización por vencido más reciente de la orden (cualquier estado; null = nunca se pidió).</summary>
     public SalesOrderAuthStateDto? Authorization { get; init; }
+
+    /// <summary>
+    /// 2026-12-15: la orden espera la autorización del cambio de término de pago (solicitud PAYMENT_TERM PENDING): está solicitada y reservada, pero no se despacha
+    /// ni se factura hasta que se apruebe.
+    /// </summary>
+    public bool AwaitingPaymentTermAuthorization { get; init; }
+
+    /// <summary>2026-12-15: la solicitud del cambio de término de pago más reciente de la orden (cualquier estado; null = nunca se pidió).</summary>
+    public SalesOrderAuthStateDto? PaymentTermAuthorization { get; init; }
 
     /// <summary>Lote 263: código de la zona de despacho de la orden (null = sin zona: recogida, sin consignatario o sin zona que lo cubra).</summary>
     public string? DispatchZoneCode { get; init; }

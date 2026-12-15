@@ -761,7 +761,7 @@
       "product": "Producto",
       "qty": "Cantidad",
       "lot": "Lote (opcional)",
-      "expiry": "Vencimiento del lote (AAAA-MM-DD, opcional)",
+      "expiry": "Vencimiento del lote (opcional)",
       "price": "Precio unitario (opcional)",
       "add": "Agregar línea",
       "remove": "Quitar línea"
@@ -769,14 +769,14 @@
     "arrival": {
       "title": "Nuevo aviso de llegada",
       "edit": "Editar aviso de llegada",
-      "date": "Llegada esperada (AAAA-MM-DD, opcional)",
+      "date": "Llegada esperada (opcional)",
       "priceHelp": "Si el producto no tiene costo, el precio de la primera línea pasa a ser su costo."
     },
     "exit": {
       "title": "Nuevo aviso de salida",
       "edit": "Editar aviso de salida",
       "destination": "Destino (retiro, dirección o nota)",
-      "date": "Fecha requerida (AAAA-MM-DD, opcional)",
+      "date": "Fecha requerida (opcional)",
       "notes": "Notas (opcional)",
       "help": "Se reserva en el acto lo que haya; lo que falte queda pendiente."
     },
@@ -870,6 +870,16 @@
   },
   "select": {
     "choose": "Escoja…"
+  },
+  "calendar": {
+    "open": "Abrir el calendario: {label}",
+    "prevMonth": "Mes anterior",
+    "nextMonth": "Mes siguiente",
+    "today": "Hoy",
+    "clear": "Quitar fecha",
+    "cancel": "Cancelar",
+    "months": "Enero,Febrero,Marzo,Abril,Mayo,Junio,Julio,Agosto,Septiembre,Octubre,Noviembre,Diciembre",
+    "weekdays": "D,L,M,M,J,V,S"
   },
   "dateRange": {
     "label": "Fecha",

@@ -185,7 +185,7 @@ Messages of a new client's sign-up: [02 §1.8](02-clientes-y-contratos.md#18-pro
 - **Batches 229 to 232 in the app.** The mobile app was not changed in those batches: it still reads the offers by brand and the price the server resolves (what is charged is correct), but it **does not show** the offer's name, «No end date», the price warnings or «Change» on kit pieces; those are web only. How the offer cards look on a phone with the new data was not tested.
 - **Batch 235 in the app.** Same as the web: with several warehouses step 1 comes with the **main warehouse selected** (you can change it); every product, offer and cart line says “Available: N”; ordering more is marked “Backorder: N” with its text (does not block) and also shows in the delivery summary; the “Available in …” note for other warehouses; and when sending, if any line was marked, the order goes accepting the backorder without asking again.
 - **Batch 236 in the app.** The offer kit says “Can build: N” with its breakdown by piece (“52800 Strips × 6”, “14,022 avail. · limiting”); with more than 3 pieces it opens with “Show pieces (N) · limited by {SKU}” and closes with “Hide pieces (N)”. An assembled kit says “Available: N”.
-- **What the app does not do yet** (done on the web): adjust the pieces of an adjustable kit, create a new delivery address, choose the town from a list (it is typed) and modify an order already requested.
+- **What the app does not do yet** (done on the web): adjust the pieces of an adjustable kit, create a new delivery address, choose the town from a list (it is typed) and modify an order already requested beyond what «Change» in «My orders» allows (adding products, prices, tax, payment method, attached evidence). **Since 2026-12-15** the sales rep changes and deletes their own orders while they are not picked: [section 10](#10-changing-and-deleting-my-orders-from-the-app-2026-12-15).
 - The app's own text is informal; the messages that repeat the server's are formal, as in the Spanish messages of section 5.
 
 ## 7. Statuses and transitions of the order
@@ -198,6 +198,7 @@ The guided order uses the sales order statuses (`SalesOrderStatuses`) with the s
 | Draft → Draft (each step) | `sales.create` | What belongs to the step (products, destination) | Prices, tax and shipping are recalculated | — |
 | Draft → Requested («Send order») | `sales.create` + password or fingerprint | Complete order, required signature, stock, credit | Reserves inventory; `submittedWithAuth`; «Urgent order» notice if urgent; prospect → `awaitingClientApproval` | It can no longer be edited nor the signature changed («Solo se puede editar una orden en borrador.»); only lines are modified ([18 §7](18-ordenes-de-venta.md#7-cancelling-and-modifying-a-requested-order-batch-58)) |
 | Draft or Requested → Cancelled | `sales.cancel` | That nothing has been dispatched | Releases what was reserved | Everything |
+| Draft or Requested → Cancelled (from «My orders», 2026-12-15) | `sales.create` and having taken the order | That nothing has been picked or invoiced | Releases what was reserved; the empty draft is deleted ([section 10](#10-changing-and-deleting-my-orders-from-the-app-2026-12-15)) | Everything |
 | Requested → Partially dispatched / Dispatched | `warehouse.pick` | That the client is not «new client pending approval» | Lowers inventory | With the client not approved: `La orden es de un cliente nuevo pendiente de aprobación: no se puede despachar hasta que lo aprueben.` (422) |
 
 ## 8. Frequently asked questions of the module
@@ -223,3 +224,105 @@ The messages are in the [FAQ](faq.md#batches-223-and-226--guided-order-web-and-m
 - There are no new tables for the step: it is the same `SalesOrder`. The columns `AuthorizedByName`, `SignatureFileId` and `SubmittedWithAuth` were added by Batch 222; the signature is a `StoredFile` of class SIGNATURE (owner `SALES_ORDER`), encrypted.
 - The REAUTH event with `stage = sales_submit` (method, order number, session) says who sent and from which session or phone (System → Audit and security).
 - Web: `web-app/src/features/sales/wizard/*`. App: `app-movil/src/app/(auth)/NewSalesOrder` and `SalesOrders`. The cart and step rules are **copied** in the app (`salesOrderRules.ts`): a change on the web must be repeated there.
+
+## 10. Changing and deleting my orders from the app (2026-12-15)
+
+Requirement 10 of the sales reps meeting and pending item of 2026-12-11 («Delete my order from the mobile app»). In **Orders → My orders** every order **you took** has its buttons while the warehouse **has not picked it**: a draft is edited or deleted; an order already sent (requested) is **changed** or **deleted** (cancelled). Once picked it can no longer be changed or deleted from the app: the row says why and the sales office makes the change on the web.
+
+### 10.1 Who can and what «picked» means
+
+- Module **Sales orders (`SALES_ORDERS`)** and permission **`sales.create`** (the one for taking orders; roles Sales, Sales supervisor and Sales office have it). **Neither** `sales.cancel` **nor** `sales.modify` is needed: it is an **ownership rule** applied by the server, without a new permission. It only works for orders **entered by the same person** (in the app, on the web or offline); someone else's order answers **403** «Solo puede cambiar o borrar los pedidos que usted tomó.» (“You can only change or delete the orders you took.”).
+- **Picked** = the warehouse already took something out for the order: status **Partially shipped** or **Shipped**, a line with something dispatched or an active pick (picked or packed). An **invoiced** or **cancelled** order is not touched either.
+- The office and the supervisor stay the same on the web: **Cancel** (`sales.cancel`) and **Modify** (`sales.modify`, [chapter 57](57-modificaciones-ordenes-venta.md)) for any order.
+
+### 10.2 The buttons of «My orders»
+
+| Order status | Buttons | What they do |
+|---|---|---|
+| Draft | **Edit** and **Delete** | Edit continues the guided order where it was left. Delete discards it (see 10.3). |
+| Draft awaiting an overdue authorization | **Delete** | It is not edited until the request is withdrawn ([chapter 70](70-autorizacion-de-ventas-a-clientes-con-vencido.md)). Delete withdraws the request and discards it. |
+| Requested | **Change** and **Delete** | Change opens «Change order» (10.4). Delete cancels it (10.3). |
+| Requested with a change awaiting approval | **Delete** | The row says «It has a change awaiting approval: you can change it once it is decided.». |
+| Partially shipped or shipped | none | The row says «Already picked at the warehouse: it cannot be changed or deleted.». |
+| Cancelled | none | — |
+
+**Without signal** the buttons turn off and at the top it says «No signal: changing or deleting an order needs a connection.» (there is no queue: it is done when the signal comes back). Orders saved on the phone and not sent are discarded in «Pending to send» ([75](75-ventas-sin-conexion.md)).
+
+![My orders: Edit and Delete on the draft, Change and Delete on the requested one, the change awaiting approval and the picked one](frontend/img/own-app-lista-abajo-en-claro.png)
+
+### 10.3 Delete
+
+Delete asks for confirmation saying what will happen:
+
+- **Draft**: «Delete draft OV-…? The draft is discarded and never reaches the warehouse. If it already had products, it stays in «Cancelled» with a note that you discarded it. This cannot be undone.». Without products it is **deleted** (like the empty draft on the web); with products it becomes **Cancelled** with the comment «Draft discarded by the sales rep from the app.» (nothing with history is deleted).
+- **Requested**: «Delete order OV-…? The order is cancelled: the warehouse no longer prepares it and the inventory it had set aside is released. It stays in «Cancelled» with a note that you cancelled it. This cannot be undone.». It is the **usual cancellation**: it releases exactly what was reserved, deletes the backorder, withdraws the pending change or authorization and sends the «Sales order cancelled» notice; the history says «Order cancelled by the sales rep from the app, before it was picked.».
+- When done, above the list: «Draft OV-… was deleted.», «Draft OV-… was discarded: it stays in «Cancelled».» or «Order OV-… was cancelled and the inventory was released.».
+
+![The confirmation to delete a requested order](frontend/img/own-app-borrar-pedido-en-claro.png)
+
+### 10.4 Changing a requested order
+
+**Change** opens «Change order OV-…» with:
+
+- **Products**: each line with − / + and the quantity (if the product is sold by pack only it says «Pack of N» and − / + go pack by pack; it never goes below one pack: to take it out use **Remove**, undone with **Order again**). Below, «Products (without tax or shipping)» as a guide; the server calculates the real total.
+- **Delivery**: «Pickup (the client collects it)» or one of the client's consignees (with `locations.read`; without it, the order's consignee).
+- **Who asked for it at the client?** (required; filled with who authorized the order), **How did they ask?** (In person, By phone, By message, By email) and **Reason for the change** (required, up to 500).
+
+**Save changes** records a **modification** of [chapter 57](57-modificaciones-ordenes-venta.md) in the sales rep's name: it stays in the order's modification history with who authorized at the client, how and the reason, and follows its rules: pack multiples, price (not changed from here), client credit, payment method and the **second approval** of the company or the client (if they require it, the change waits and the app says «The change to order OV-… is awaiting approval: it applies once approved.»). Without approval it applies right away: «The change to order OV-… was saved.». Raising a quantity reserves what there is; if inventory is missing the server's message shows with the button **Leave what is missing on backorder**. It never reopens a pack or undoes a pick: if the warehouse picks while you edit, the server answers «El pedido ya se recolectó en el almacén…».
+
+What the sheet does not do (done on the web): add new products, change prices or the tax, the payment method and attach the evidence (if the client or the company require evidence, the server answers «Adjunte la evidencia de la autorización del cliente…» and the change is made on the web).
+
+![Change order: + pack by pack, a removed product, the delivery, who asked, how and the reason](frontend/img/own-app-cambiar-listo-en-claro.png)
+
+### 10.5 How to use it (API)
+
+| Method and route | Permission | What it does |
+|---|---|---|
+| `GET /api/v1/sales-orders/{id}/own-options` | `sales.create` | If the order is yours, what Delete (`DISCARD` or `CANCEL`) and Edit (`EDIT_DRAFT` or `MODIFY`) do or why not (`deleteBlockedReason`, `modifyBlockedReason`), who authorized the order, the live lines with their pack and the `rowVersion`. |
+| `POST /api/v1/sales-orders/{id}/own-delete` | `sales.create` | Deletes your own order: `result` = `DELETED` (empty draft), `DISCARDED` (draft cancelled) or `CANCELLED` (requested cancelled), with the order. |
+| `POST /api/v1/sales-orders/{id}/own-changes` | `sales.create` | Records the owner's change: the same body as `POST /changes` ([57](57-modificaciones-ordenes-venta.md)) — `ops` (`QTY`, `REMOVE`, `ADD`, `TERMS`…), `authorizedByName`, `authorizationChannel`, `reason`, `terms`, `allowBackorder`, `rowVersion`; `reopenPack` is ignored. |
+
+### 10.6 Messages
+
+| Message | HTTP | When |
+|---|---|---|
+| `Solo puede cambiar o borrar los pedidos que usted tomó.` (“You can only change or delete the orders you took.”) | 403 | The order was entered by someone else. |
+| `El pedido ya se recolectó en el almacén: ya no lo puede cambiar ni borrar. Si hace falta un cambio, pídaselo a la oficina de ventas.` (“The order has already been picked at the warehouse…”) | 422 | Something was already dispatched (also if it happened while editing). |
+| `El pedido ya está facturado: ya no lo puede cambiar ni borrar. Si hace falta un cambio, pídaselo a la oficina de ventas.` (“The order has already been invoiced…”) | 422 | Something is invoiced. |
+| `El pedido está cancelado: ya no se puede cambiar ni borrar.` (“The order is cancelled…”) | 422 | It was already cancelled. |
+| `El pedido tiene un cambio esperando aprobación: espere la decisión antes de cambiarlo otra vez.` (“The order has a change awaiting approval…”) | 409 | Change with a modification awaiting approval. |
+| `El pedido está en borrador: siga editándolo en el pedido.` (“The order is a draft: keep editing it in the order.”) | 422 | `own-changes` on a draft (it is edited in the guided order). |
+| `La orden espera autorización por facturas vencidas: retire la solicitud para editarla o solicitarla.` | 409 | Changing a draft awaiting authorization. |
+| `La orden cambió mientras se modificaba; vuelva a intentar.` | 409 | Someone else changed the order while you edited: close the sheet and open it again. |
+| `Indique quién autorizó el cambio en el cliente.` / `Indique el motivo de la modificación.` | 400 | Who asked or the reason is missing (the app does not let you save without them). |
+| `La cantidad de {SKU} debe ser múltiplo de {N} (paquete de {N} unidades). Por ejemplo: …` | 400 | The quantity is not a multiple of the pack. |
+
+The questions and answers are in the [FAQ](faq.md#changing-and-deleting-my-orders-from-the-app-2026-12-15).
+
+### 10.7 For support
+
+- Pure rules in `SalesOwnOrderRules` (domain); service in `SalesOrderService.Own.cs` (options and delete) and `SalesOrderChangeService.CreateOwnAsync` (change; it checks «picked» again after the order lock). Controller `SalesOrderOwnController`. In the app: `ownOrderRules.ts`, `salesOwnApi.ts` and `components/sales/OwnOrderActions.tsx`.
+- The owner is whoever entered the order (`SalesOrder.RequestedBy` or `CreatedBy`). The assigned sales rep (`SellerUserId`) who did not enter it cannot change or delete it from the app.
+- What the sales rep did stays in the status history (comments above) and in the order's modification history; there are no new tables or scripts.
+
+## 11. Adjusted price down to the minimum (2026-12-15)
+
+On the products the office set up for the client with **Allow seller adjustment** (see chapter 55, section 13), the **Products** step shows the price as editable even if the sales rep does not have `sales.price`, with **Minimum: $X** under the name. The price can be lowered down to the minimum; never raised above the list price.
+
+![Price below the minimum in the guided order](frontend/img/minimo-web-menor.png)
+
+- Below the minimum, red text under the row says «The price of {SKU} cannot be lower than the minimum allowed for this client ($X).» and **Next** does not move on: «A price is below the minimum allowed for this client: fix it to continue.».
+- Above the list price (without `sales.price`): «The price of {SKU} can only be lowered: it cannot go above the list price ($X).» and **Next** does not move on.
+- With a valid price the line says **Adjusted price**; the order keeps the adjusted price and the list price for auditing.
+
+![Adjusted price in the guided order](frontend/img/minimo-web-ajustado.png)
+
+In the **mobile app** the row has a price field (numeric keypad) with «List: $X · Minimum: $Y», the same red warning and the same **Next** block; also offline (the minimum comes down with the download). The server is the authority: if anything slips through, it returns 400 with the minimum message.
+
+![The adjusted price in the app](frontend/img/minimo-app-menor.png)
+
+## 12. Payment term change pending approval (2026-12-15)
+
+If the sales rep has **«Change payment terms»** but not **«Approve payment term changes»** and picks a term different from the client's, under the payment method it says «When you send the order, this change stays pending approval…». When they **send** it, the order is sent complete (it is **Requested** and reserves), and the final screen says «Approval was requested to change the payment term to {term}; the order moves on and will stay pending until approved.». Meanwhile it is not dispatched or invoiced. In the app, **My orders** shows the chip **«Payment term change pending approval»** and the detail explains what was requested; if rejected, the order goes back to the client's term. Full detail in chapter 70, section 13.
+
+![The term change pending in the app's «My orders»](frontend/img/termino-pago-app-lista.png)

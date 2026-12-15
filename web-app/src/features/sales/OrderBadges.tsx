@@ -14,6 +14,8 @@ export interface OrderBadgeInfo {
   hasPendingChange?: boolean
   /** Lote 258: la orden espera autorización por facturas vencidas (borrador bloqueado para editar). */
   awaitingAuthorization?: boolean
+  /** 2026-12-15: la orden espera la autorización del cambio de término de pago (solicitada, pero no se despacha ni se factura). */
+  awaitingPaymentTermAuthorization?: boolean
   /** Lote 260: la forma de pago se aflojó (más flexible que la del cliente, con el permiso y un motivo) y el motivo, si se conoce (la ficha lo trae; la lista no). */
   paymentLoosened?: boolean
   paymentChangeNote?: string | null
@@ -23,11 +25,12 @@ export interface OrderBadgeInfo {
 export function OrderBadges({ info }: { info: OrderBadgeInfo }) {
   const t = useT()
   const mode = info.deliveryMode === 'PICKUP' || info.deliveryMode === 'DELIVERY' ? info.deliveryMode : null
-  if (!info.isUrgent && !mode && !info.paymentChanged && !info.paymentLoosened && !info.isConsignment && !info.awaitingClientApproval && !info.isAddition && !info.hasPendingChange && !info.awaitingAuthorization) return null
+  if (!info.isUrgent && !mode && !info.paymentChanged && !info.paymentLoosened && !info.isConsignment && !info.awaitingClientApproval && !info.isAddition && !info.hasPendingChange && !info.awaitingAuthorization && !info.awaitingPaymentTermAuthorization) return null
   return (
     <span className="sales-badges">
       {info.isUrgent && <Chip tone="fail">{t('sales.badge.urgent')}</Chip>}
       {info.awaitingAuthorization && <Chip tone="warn" title={t('salesAuth.badgeHelp')}>{t('salesAuth.badge')}</Chip>}
+      {info.awaitingPaymentTermAuthorization && <Chip tone="warn" title={t('salesAuth.term.badgeHelp')}>{t('salesAuth.term.badge')}</Chip>}
       {info.isAddition && <Chip tone="cap" title={t('salesChanges.badge.additionHelp')}>{t('salesChanges.badge.addition')}</Chip>}
       {info.hasPendingChange && <Chip tone="warn" title={t('salesChanges.badge.pendingHelp')}>{t('salesChanges.badge.pending')}</Chip>}
       {info.awaitingClientApproval && <Chip tone="warn" title={t('sales.badge.awaitingHelp')}>{t('sales.badge.awaiting')}</Chip>}

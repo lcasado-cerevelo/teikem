@@ -66,6 +66,32 @@ public static class SpecialPriceRules
     public static string? PriceError(decimal? price)
         => price is decimal p && p <= 0m ? PriceNotPositive : SalesRules.PriceError(price);
 
+    // ---------------------------------------------------------------- 2026-12-15 (requerimiento 7): ajuste del vendedor y precio mínimo
+
+    /// <summary>400 en minPrice: se marcó «Permitir ajuste del vendedor» sin un mínimo válido.</summary>
+    public const string MinPriceRequired = "Indique el precio mínimo (mayor que cero) para permitir el ajuste del vendedor.";
+    /// <summary>400 en minPrice: el mínimo es mayor que el precio especial de esa combinación.</summary>
+    public const string MinPriceAbovePrice = "El precio mínimo no puede ser mayor que el precio especial.";
+    /// <summary>400 en allowSellerAdjust: el ajuste del vendedor es por producto y CLIENTE (no se configura en la cadena).</summary>
+    public const string AdjustOnlyForClients = "El ajuste del vendedor se configura en los precios especiales de un cliente, no de una cadena.";
+
+    /// <summary>
+    /// Validación del ajuste del vendedor de un renglón (con lo que queda después del cambio): sin ajuste, nada que revisar (el mínimo se borra); con ajuste, solo
+    /// en el precio especial de un cliente, mínimo obligatorio &gt; 0 (hasta 4 decimales) y no mayor que el precio especial. Null = sin error.
+    /// </summary>
+    public static (string Field, string Message)? AdjustError(bool allow, decimal? minPrice, decimal price, bool isClientOwner)
+    {
+        if (!allow) return null;
+        if (!isClientOwner) return ("allowSellerAdjust", AdjustOnlyForClients);
+        if (minPrice is not decimal m || m <= 0m) return ("minPrice", MinPriceRequired);
+        if (SalesRules.PriceError(m) is { } e) return ("minPrice", e);
+        if (m > price) return ("minPrice", MinPriceAbovePrice);
+        return null;
+    }
+
+    /// <summary>Lo que se guarda: sin ajuste el mínimo queda vacío (NULL); con ajuste, el mínimo.</summary>
+    public static decimal? StoredMinPrice(bool allow, decimal? minPrice) => allow ? minPrice : null;
+
     /// <summary>Días que le quedan a un precio especial (0 = vence hoy; negativo = ya venció); null = sin «hasta» (no vence).</summary>
     public static int? DaysToExpire(DateOnly? validTo, DateOnly today) => validTo is DateOnly t ? t.DayNumber - today.DayNumber : null;
 }

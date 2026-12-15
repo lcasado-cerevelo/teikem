@@ -3,7 +3,9 @@
 // todas, las más flexibles marcadas, y al escoger una de ellas el MOTIVO obligatorio (hasta 300). Sin regla (sin cliente o sin catálogo) se comporta como siempre:
 // todas las formas del catálogo de valores. Devuelve los campos sueltos (`.f`) para que cada pantalla los acomode en su rejilla. Lo usan el asistente, la ventana
 // de la orden y «Modificar la orden».
+// 2026-12-15: con una forma distinta y sin sales.payment.approve avisa que, al enviar, el cambio queda pendiente de aprobación (la orden sigue su curso).
 import type { ReactNode } from 'react'
+import { useCan } from '../../kernel/access'
 import { useT } from '../../kernel/i18n'
 import { Chip } from '../../kernel/ui'
 import { isCreditTerm } from './salesRules'
@@ -62,6 +64,8 @@ export function PaymentFields({ idPrefix, policy, method, term, note, noteNeeded
   const errId = `${idPrefix}-pay-err`
   const clientTerm = policy ? policy.clientTermLabel ?? t('salesPayment.clientNoTerm') : ''
   const looser = isLooserChoice(policy, method, term)
+  // 2026-12-15 (requerimiento 2): sin «Aprobar cambios de término de pago», el término distinto queda pendiente de aprobación al enviar la orden
+  const canApprove = useCan('sales.payment.approve')
   const tag = (c: { isLooser: boolean; isStored: boolean; label: string }) =>
     [c.label, c.isLooser ? t('salesPayment.looserTag') : '', c.isStored ? t('salesPayment.storedTag') : ''].filter(Boolean).join(' · ')
 
@@ -106,6 +110,9 @@ export function PaymentFields({ idPrefix, policy, method, term, note, noteNeeded
           <p className="help pyc-looser">
             <Chip tone="warn">{t('salesPayment.looserChip')}</Chip>
           </p>
+        )}
+        {looser && !canApprove && (
+          <p className="help pyc-approval" data-testid="pyc-approval">{t('salesPayment.needsApproval')}</p>
         )}
         {serverErrors?.paymentMethod && <p className="ferr" id={errId} role="alert">{serverErrors.paymentMethod}</p>}
         {methodExtra}

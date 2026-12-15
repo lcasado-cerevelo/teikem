@@ -27,6 +27,7 @@ public sealed class SalesAuthNoticeContent(IServiceScopeFactory scopes) : INotif
     public const string NoRecipientsReason = "Nadie tiene el permiso para autorizar el vencido y el cliente no tiene personas de ruta con usuario activo.";
     public const string NoRequesterReason = "Quien pidió la autorización ya no es una persona activa de la compañía.";
     public const string NotPendingReason = "La solicitud de autorización ya no está pendiente: no se avisa.";
+    public const string NoPaymentApproversReason = "Nadie tiene el permiso para aprobar los cambios de término de pago.";
     public const string NotFoundWhat = "Solicitud de autorización";
 
     public IReadOnlyCollection<string> EventCodes { get; } = SalesAuthEventCodes.All;
@@ -45,6 +46,31 @@ public sealed class SalesAuthNoticeContent(IServiceScopeFactory scopes) : INotif
         SalesAuthCodes.Withdrawn => en ? "withdrawn" : "retirada",
         _ => en ? "pending" : "pendiente",
     };
+
+    /// <summary>2026-12-15: el resultado del cambio de término de pago (en masculino: «el cambio quedó aprobado»).</summary>
+    private static string PaymentResultText(string status, bool en) => status switch
+    {
+        SalesAuthCodes.Approved => en ? "approved" : "aprobado",
+        SalesAuthCodes.Rejected => en ? "rejected" : "rechazado",
+        SalesAuthCodes.Expired => en ? "expired" : "caducado",
+        SalesAuthCodes.Withdrawn => en ? "withdrawn" : "retirado",
+        _ => en ? "pending" : "pendiente",
+    };
+
+    /// <summary>2026-12-15: qué sigue tras el cambio de término de pago (aprobado: sigue con el pedido; rechazado o caducado: vuelve al del cliente).</summary>
+    private static string PaymentDetailText(string status, string? note, string clientTerm, bool en)
+    {
+        var n = string.IsNullOrWhiteSpace(note) ? null : note.Trim();
+        return status switch
+        {
+            SalesAuthCodes.Approved => (en ? "The order keeps the requested term and can be dispatched." : "La orden sigue con el término pedido y ya se puede despachar.")
+                + (n is null ? string.Empty : (en ? " Note: " : " Nota: ") + n),
+            SalesAuthCodes.Rejected => (en ? "Reason: " : "Motivo: ") + (n ?? "—") + (en ? $". The order goes back to the client's payment term ({clientTerm})." : $". La orden vuelve a la forma de pago del cliente ({clientTerm})."),
+            SalesAuthCodes.Expired => en ? $"Nobody resolved it in time. The order goes back to the client's payment term ({clientTerm})."
+                : $"Nadie lo resolvió a tiempo. La orden vuelve a la forma de pago del cliente ({clientTerm}).",
+            _ => string.Empty,
+        };
+    }
 
     private static string DetailText(string status, string? note, bool en)
     {
@@ -100,8 +126,14 @@ public sealed class SalesAuthNoticeContent(IServiceScopeFactory scopes) : INotif
             .Select(o => new { o.Number, o.PublicId }).FirstOrDefaultAsync(ct);
         var client = await db.Set<Client>().AsNoTracking().Where(c => c.ClientId == r.ClientId && c.TenantId == tenantId).Select(c => c.Name).FirstOrDefaultAsync(ct);
         var names = await SalesAuthQueries.UserNamesAsync(db, new[] { r.RequestedBy }.Concat(r.DecidedBy is int d ? new[] { d } : Array.Empty<int>()), ct);
+        var payment = r.Kind == SalesAuthCodes.KindPaymentTerm;   // 2026-12-15
+        var requestedTerm = payment ? await SalesAuthQueries.PaymentLabelAsync(db, r.PaymentMethodLookupId, r.PaymentTermLookupId, lang, ct) : string.Empty;
+        var clientTerm = payment ? await SalesAuthQueries.PaymentLabelAsync(db, null, r.ClientPaymentTermLookupId, lang, ct) : string.Empty;
+        if (payment && clientTerm.Length == 0) clientTerm = en ? "no payment term" : SalesPaymentTermAuthRules.NoClientTermLabel;
         return new Dictionary<string, string>(StringComparer.Ordinal)
         {
+            ["requestedTerm"] = requestedTerm,
+            ["clientTerm"] = clientTerm,
             ["orderNumber"] = order?.Number ?? string.Empty,
             ["client"] = client ?? string.Empty,
             ["total"] = TenantFormatText.Money(r.OrderTotal, format),
@@ -112,10 +144,10 @@ public sealed class SalesAuthNoticeContent(IServiceScopeFactory scopes) : INotif
             ["seller"] = names.GetValueOrDefault(r.RequestedBy) ?? string.Empty,
             ["note"] = r.RequestNote ?? string.Empty,
             ["expiresAt"] = TenantFormatText.DateTimeFromUtc(r.ExpiresAtUtc, format),
-            ["result"] = ResultText(r.Status, en),
+            ["result"] = payment ? PaymentResultText(r.Status, en) : ResultText(r.Status, en),
             ["resultCode"] = r.Status,
             ["decidedBy"] = r.DecidedBy is int by ? names.GetValueOrDefault(by) ?? string.Empty : SystemName(en),
-            ["detail"] = DetailText(r.Status, r.DecisionNote, en),
+            ["detail"] = payment ? PaymentDetailText(r.Status, r.DecisionNote, clientTerm, en) : DetailText(r.Status, r.DecisionNote, en),
         };
     }
 
@@ -138,11 +170,18 @@ public sealed class SalesAuthNoticeContent(IServiceScopeFactory scopes) : INotif
     {
         if (!Handles(eventCode)) return NotificationContextResolution.Empty(null);
         var key = (contextKey ?? string.Empty).Trim().ToUpperInvariant();
-        if (key is not (SalesAuthContextRecipients.Authorizers or SalesAuthContextRecipients.Requester)) return NotificationContextResolution.Empty(null);
+        if (key is not (SalesAuthContextRecipients.Authorizers or SalesAuthContextRecipients.Requester or SalesAuthContextRecipients.PaymentTermApprovers))
+            return NotificationContextResolution.Empty(null);
         return await InScopeAsync(tenantId, async (_, db) =>
         {
             var r = await RequestAsync(db, tenantId, values.GetValueOrDefault("requestPublicId"), ct);
             if (r is null) return NotificationContextResolution.Empty(null);
+            if (key == SalesAuthContextRecipients.PaymentTermApprovers)   // 2026-12-15
+            {
+                var approvers = await SalesAuthQueries.PaymentTermApproversAsync(db, tenantId, ct);
+                return approvers.Count == 0 ? NotificationContextResolution.Empty(NoPaymentApproversReason)
+                    : new NotificationContextResolution(approvers.Select(Person).ToList(), null);
+            }
             if (key == SalesAuthContextRecipients.Authorizers)
             {
                 var people = await SalesAuthQueries.NoticeRecipientsAsync(db, tenantId, r.ClientId, ct);
@@ -169,7 +208,8 @@ public sealed class SalesAuthNoticeContent(IServiceScopeFactory scopes) : INotif
         {
             var r = await RequestAsync(db, req.TenantId, req.Values.GetValueOrDefault("requestPublicId"), ct);
             if (r is null) return null;
-            if (req.EventCode == SalesAuthEventCodes.Requested && r.Status != SalesAuthCodes.Pending) return NotificationContent.Skip(NotPendingReason);
+            if ((req.EventCode is SalesAuthEventCodes.Requested or SalesAuthEventCodes.PaymentTermRequested) && r.Status != SalesAuthCodes.Pending)
+                return NotificationContent.Skip(NotPendingReason);
             var values = new Dictionary<string, string>(req.Values, StringComparer.Ordinal);
             foreach (var (k, v) in await ValuesAsync(db, req.TenantId, r, req.Lang, ct)) values[k] = v;   // gana el contenido (en el idioma del destinatario)
             return new NotificationContent(values, new Dictionary<string, NotificationBlock>(), Array.Empty<EmailAttachment>());
@@ -181,8 +221,11 @@ public sealed class SalesAuthNoticeContent(IServiceScopeFactory scopes) : INotif
     public NotificationContent Sample(string eventCode, NotificationAudience audience, string lang)
     {
         var en = string.Equals(lang?.Trim(), "en", StringComparison.OrdinalIgnoreCase);
+        var payment = eventCode is SalesAuthEventCodes.PaymentTermRequested or SalesAuthEventCodes.PaymentTermDecided;   // 2026-12-15
         var values = new Dictionary<string, string>(StringComparer.Ordinal)
         {
+            ["requestedTerm"] = en ? "Credit (30 days)" : "Crédito (30 días)",
+            ["clientTerm"] = en ? "Cash on delivery: check" : "Contra entrega: cheque",
             ["orderNumber"] = "OV-00040",
             ["client"] = "Farmacia Central",
             ["total"] = "$1,250.00",
@@ -193,10 +236,12 @@ public sealed class SalesAuthNoticeContent(IServiceScopeFactory scopes) : INotif
             ["seller"] = "Ana Pérez",
             ["note"] = en ? "The client pays on Friday." : "El cliente paga el viernes.",
             ["expiresAt"] = "12/10/2026 3:30 PM",
-            ["result"] = ResultText(SalesAuthCodes.Rejected, en),
+            ["result"] = payment ? PaymentResultText(SalesAuthCodes.Rejected, en) : ResultText(SalesAuthCodes.Rejected, en),
             ["resultCode"] = SalesAuthCodes.Rejected,
             ["decidedBy"] = "Luis Rivera",
-            ["detail"] = DetailText(SalesAuthCodes.Rejected, en ? "the client must pay first" : "el cliente debe pagar antes", en),
+            ["detail"] = payment
+                ? PaymentDetailText(SalesAuthCodes.Rejected, en ? "the client has no credit" : "el cliente no tiene crédito", en ? "Cash on delivery: check" : "Contra entrega: cheque", en)
+                : DetailText(SalesAuthCodes.Rejected, en ? "the client must pay first" : "el cliente debe pagar antes", en),
         };
         return new NotificationContent(values, new Dictionary<string, NotificationBlock>(), Array.Empty<EmailAttachment>());
     }

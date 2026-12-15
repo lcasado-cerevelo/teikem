@@ -10,7 +10,8 @@ import type { Colors } from '@constants/theme';
 import { fileSource, type SalesCatalogBrand, type SalesCatalogItem } from '@services/salesApi';
 import { LIVE_SOURCE, type SalesSource } from '@services/salesSource';
 import {
-  cartLineAmount, cartQuantity, cartSummary, money, packExamples, packIssue, packNumber, packOf, removeFromCart, setCartQuantity, stepCartQuantity, type WizardState,
+  canAdjustPrice, cartLineAmount, cartQuantity, cartSummary, isAdjustedPrice, money, packExamples, packIssue, packNumber, packOf, priceAboveListIssue, priceFloorIssue,
+  removeFromCart, setCartPrice, setCartQuantity, stepCartQuantity, type CartLine, type WizardState,
 } from '@utils/salesOrderRules';
 import type { KitPieceInput, StockInput } from '@utils/salesStockRules';
 import StockInfo from './StockInfo';
@@ -21,7 +22,8 @@ import { Badge, Button, Help, SectionTitle } from './ui';
 // su casilla de cantidad: teclear una cantidad agrega la línea. El carrito (`CartBar`) va fijo abajo; tocarlo muestra las líneas para corregir o quitar.
 // Lote 235: cada renglón (lista, oferta y carrito) dice «Disponible: N» en el almacén de la orden, marca el backorder si se pide de más (no bloquea) y la nota de
 // otros almacenes (`StockInfo`). Lote 236: el kit de oferta dice «Se pueden armar: N» con su desglose por pieza.
-// El vendedor no teclea precios. Los kits ajustables se piden con las piezas del catálogo (ajustarlas se hace en la web).
+// El vendedor no teclea precios, salvo (requerimiento 7) en la combinación producto + cliente con «Permitir ajuste del vendedor»: ahí baja el precio de la línea
+// hasta el mínimo (`PriceAdjust`). Los kits ajustables se piden con las piezas del catálogo (ajustarlas se hace en la web).
 
 const NO_BRAND = '__none__';
 const ALL_BRANDS = '__all__';
@@ -104,6 +106,7 @@ export default function ProductsStep({ tenantId, state, onChange, stock, warehou
         {products.map((p) => {
           const qty = cartQuantity(state.cart, p.productPublicId);
           const canSell = p.price != null;
+          const line = state.cart.find((l) => l.productPublicId === p.productPublicId);
           return (
             <View key={p.productPublicId} style={[styles.prod, qty ? { borderColor: colors.primary } : null]}>
               {catalog.data?.photosEnabled !== false ? <ProductPhoto tenantId={tenantId} item={p} size={64} /> : null}
@@ -114,7 +117,7 @@ export default function ProductsStep({ tenantId, state, onChange, stock, warehou
                 <View style={styles.inline}>
                   <Text style={canSell ? styles.price : styles.noPrice}>{canSell ? money(p.price) : t('SALES_ORDER.PRODUCTS.NO_PRICE')}</Text>
                   {p.isKit ? <Badge label={t('SALES_ORDER.PRODUCTS.KIT')} /> : null}
-                  {canSell ? <PriceKind source={p.priceSource} /> : null}
+                  {canSell ? <PriceKind source={p.priceSource} adjusted={!!line && isAdjustedPrice(line)} /> : null}
                 </View>
                 <StockInfo stock={stock} warehouseId={warehouseId} productPublicId={p.productPublicId} quantity={qty} />
               </View>
@@ -128,6 +131,7 @@ export default function ProductsStep({ tenantId, state, onChange, stock, warehou
                 accessibilityLabel={t('SALES_ORDER.PRODUCTS.QTY_OF', { sku: p.sku })}
               />
               <PackError sku={p.sku} pack={packOf(p)} quantity={qty} />
+              {canAdjustPrice(p) ? <PriceAdjust item={p} line={line} onChange={(text) => onChange((s) => ({ ...s, cart: setCartPrice(s.cart, p, text) }))} /> : null}
             </View>
           );
         })}
@@ -158,10 +162,40 @@ function PackError({ sku, pack, quantity }: { sku: string; pack: number | null |
   );
 }
 
-/** Requerimiento ventas 8: el tipo del precio aplicado (oferta, especial del cliente, de la cadena o regular), igual que los chips de la web. */
-function PriceKind({ source }: { source?: string | null }) {
+/**
+ * 2026-12-15 (requerimiento 7): el precio editable de la combinación producto + cliente con ajuste permitido — el de lista de referencia y el mínimo, y en rojo el
+ * error si baja del mínimo o sube del de lista (bloquea avanzar y enviar). Se escribe con el teclado decimal una vez que el producto está en el carrito.
+ */
+function PriceAdjust({ item, line, onChange }: { item: SalesCatalogItem; line: CartLine | undefined; onChange: (text: string) => void }) {
   const { t } = useTranslation();
   const styles = useStyles(createStyles);
+  const below = line ? priceFloorIssue(line) : null;
+  const above = line && below === null ? priceAboveListIssue(line) : null;
+  return (
+    <View style={styles.adjust}>
+      <View style={styles.adjustRow}>
+        <TextInput
+          style={[styles.adjustInput, !line && styles.disabled, below !== null || above !== null ? styles.inputError : null]}
+          value={line?.typedPrice ?? ''}
+          onChangeText={(text) => onChange(text.replace(/[^\d.,]/g, ''))}
+          editable={!!line}
+          keyboardType="decimal-pad"
+          placeholder={money(item.price)}
+          accessibilityLabel={t('SALES_ORDER.PRODUCTS.ADJUST_PRICE_OF', { sku: item.sku })}
+        />
+        <Text style={styles.muted}>{t('SALES_ORDER.PRODUCTS.ADJUST_HINT', { list: money(item.price), min: money(item.minPrice) })}</Text>
+      </View>
+      {below !== null ? <Text style={styles.packErr} accessibilityRole="alert">{t('SALES_ORDER.PRODUCTS.BELOW_MIN', { sku: item.sku, min: money(below) })}</Text> : null}
+      {above !== null ? <Text style={styles.packErr} accessibilityRole="alert">{t('SALES_ORDER.PRODUCTS.ABOVE_LIST', { sku: item.sku, price: money(above) })}</Text> : null}
+    </View>
+  );
+}
+
+/** Requerimiento ventas 8: el tipo del precio aplicado (oferta, especial del cliente, de la cadena o regular), igual que los chips de la web. Req. 7: «Precio ajustado». */
+function PriceKind({ source, adjusted = false }: { source?: string | null; adjusted?: boolean }) {
+  const { t } = useTranslation();
+  const styles = useStyles(createStyles);
+  if (adjusted) return <Badge label={t('SALES_ORDER.PRODUCTS.PRICE_ADJUSTED')} />;
   if (source === 'OFFER') return <Badge label={t('SALES_ORDER.PRODUCTS.PRICE_OFFER')} />;
   if (source === 'CLIENT_LIST') return <Badge label={t('SALES_ORDER.PRODUCTS.PRICE_SPECIAL')} />;
   if (source === 'CHAIN_LIST') return <Badge label={t('SALES_ORDER.PRODUCTS.PRICE_CHAIN')} />;
@@ -302,6 +336,11 @@ const createStyles = (colors: Colors) => StyleSheet.create({
   prod: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 10, borderWidth: 1, borderColor: colors.gray, borderRadius: 12, padding: 10 },
   // 2026-12-15 (requerimiento 6): el aviso del paquete, a todo lo ancho bajo la fila (la fila envuelve)
   packErr: { width: '100%', fontSize: 13, fontWeight: '600', color: colors.danger },
+  // 2026-12-15 (requerimiento 7): el precio ajustado, a todo lo ancho bajo la fila
+  adjust: { width: '100%', gap: 4 },
+  adjustRow: { flexDirection: 'row', alignItems: 'center', gap: 10, flexWrap: 'wrap' },
+  adjustInput: { width: 110, borderWidth: 1, borderColor: colors.gray, borderRadius: 10, paddingVertical: 8, paddingHorizontal: 8, fontSize: 16, textAlign: 'right' },
+  inputError: { borderColor: colors.danger },
   sku: { fontSize: 13, fontWeight: '700', color: colors.text },
   name: { fontSize: 14, color: colors.text },
   price: { fontSize: 14, fontWeight: '600', color: colors.text },

@@ -6,6 +6,7 @@ import { applyProblemDetails } from '../../kernel/api/problem'
 import { useLang, useT } from '../../kernel/i18n/useT'
 import { Chip } from '../../kernel/ui/Chip'
 import { ConfirmDialog } from '../../kernel/ui/ConfirmDialog'
+import { DateField } from '../../kernel/ui/DateField'
 import { Panel } from '../../kernel/ui/Panel'
 import { useImportHistory, useSalesStatus } from './salesAnalysisApi'
 import { LINE_CLASSES, classRows, monthShort, totalsMatch, type SalesImportFile, type SalesImportReport, type SalesUnmatched } from './salesAnalysisRules'
@@ -94,7 +95,7 @@ export function ImportHistory({ onLink }: { onLink?: () => void }) {
         </div>
         <div className="f">
           <label htmlFor="sa-imp-cutoff">{t('salesAnalysis.import.cutoff')}</label>
-          <input id="sa-imp-cutoff" type="date" value={cutoffDate} onChange={(e) => (setCutoffDate(e.target.value), setReport(null))} />
+          <DateField id="sa-imp-cutoff" value={cutoffDate} onChange={(v) => (setCutoffDate(v), setReport(null))} />
           <span className="sa-muted">{t('salesAnalysis.import.cutoffHelp')}</span>
         </div>
         <div className="f sa-check">

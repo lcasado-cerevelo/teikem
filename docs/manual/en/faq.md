@@ -15861,3 +15861,153 @@ The file's `sellByPack` column has a value that is neither yes nor no. Write YES
 **An old order has 4 units of a product that is now sold by pack. Is it blocked?**
 <!-- kemi:staff -->
 No: lines that were already there are not checked again unless their quantity changes. Only when you change it (or add the product) does it need a multiple of the pack.
+
+## The seller sees only their own sales (2026-12-15)
+
+**Why does a seller no longer see the other sellers' orders?**
+<!-- kemi:staff -->
+Since 2026-12-15, whoever does not have the “View the sales of all sellers” permission (`sales.viewall`) sees, searches, exports and totals only their own orders: the ones they entered or where they are the seller. The office, the supervisor, the warehouse and the administrator have it; the Sales role does not. If a person should see all of them, the administrator adds `sales.viewall` to their role in System → Roles (chapter 18, section 32).
+
+**Why is the “Seller” filter grey with my name?**
+<!-- kemi:staff -->
+Because you only see your own sales: the filter is fixed to your name and cannot be changed. With `sales.viewall` the filter lets you choose any seller.
+
+**What does “Orden de venta no encontrada.” (“Sales order not found.”, 404) mean when opening an order that does exist?**
+<!-- kemi:staff -->
+If the order belongs to the company, it belongs to another seller and you do not have `sales.viewall`: the system answers as if it did not exist so it is not shown. Ask whoever entered it or the office to check it, or ask the administrator for the permission if your work needs it.
+
+**The office entered an order in my name and I don't see it. What is going on?**
+<!-- kemi:staff -->
+The seller was not chosen in the draft. When the office chooses it (or when the order is requested the seller proposed by the client's route is kept), the order becomes yours and you see it.
+
+**Do the warehouse or billing stop seeing orders because of this change?**
+<!-- kemi:staff -->
+No. Warehouse, dispatch, packing, billing and QuickBooks read orders with their own permission and see all of them. On the update, every active role that already saw sales received `sales.viewall`, except roles named “Sales”.
+
+## Changing and deleting my orders from the app (2026-12-15)
+
+**Can I change or delete an order I already sent?**
+<!-- kemi:staff -->
+Yes, from the app (Orders → My orders), while the warehouse has not picked it and only if you took it. The requested order shows **Change** and **Delete**; the draft, **Edit** and **Delete**. No permission is needed besides the one for taking orders (`sales.create`). See [chapter 48 §10](48-pedido-guiado.md#10-changing-and-deleting-my-orders-from-the-app-2026-12-15).
+
+**What happens when I delete an order?**
+<!-- kemi:staff -->
+A draft without products is deleted. A draft with products becomes «Cancelled» with the note «Draft discarded by the sales rep from the app.». A requested order is cancelled as usual: the warehouse no longer prepares it, the inventory set aside is released and the history says «Order cancelled by the sales rep from the app, before it was picked.». The app asks for confirmation first and it cannot be undone.
+
+**What does «Solo puede cambiar o borrar los pedidos que usted tomó.» (403) mean?**
+<!-- kemi:staff -->
+The order was entered by someone else (for example, the sales office took it in your name). From the app you only change and delete your own orders; ask whoever entered it or the sales office, who do it on the web.
+
+**What does «El pedido ya se recolectó en el almacén: ya no lo puede cambiar ni borrar. Si hace falta un cambio, pídaselo a la oficina de ventas.» (422) mean?**
+<!-- kemi:staff -->
+The warehouse already dispatched something of the order (it is partially or fully shipped, or it was picked while you were editing it). From then on the sales rep does not touch it: the sales office modifies it on the web (with the pick reversal if needed) or makes a return.
+
+**What does «El pedido ya está facturado: ya no lo puede cambiar ni borrar. Si hace falta un cambio, pídaselo a la oficina de ventas.» (422) mean?**
+<!-- kemi:staff -->
+Something of the order is already on an invoice (for example, the company invoices on request). What is invoiced is corrected on the web with an addition or a credit note; ask the sales office.
+
+**What does «El pedido está cancelado: ya no se puede cambiar ni borrar.» (422) mean?**
+<!-- kemi:staff -->
+The order was already cancelled (maybe the office cancelled it, or you did from another phone). Pull the list to refresh it; if needed, take a new order.
+
+**What does «El pedido tiene un cambio esperando aprobación: espere la decisión antes de cambiarlo otra vez.» (409) mean?**
+<!-- kemi:staff -->
+The company (or the client) requires a second approval for changes and the order already has one waiting. Wait until it is approved or rejected; meanwhile the order can be deleted (that withdraws the pending change).
+
+**What does «El pedido está en borrador: siga editándolo en el pedido.» (422) mean?**
+<!-- kemi:staff -->
+Someone tried to record a change on a draft. A draft is changed with **Edit**, which opens it in the guided order where it was left.
+
+**The Change and Delete buttons are turned off. Why?**
+<!-- kemi:staff -->
+There is no signal: at the top it says «No signal: changing or deleting an order needs a connection.». Changing and deleting a sent order is done with the server; it is not queued. Try again when there is signal.
+
+**I saved a change and it says it is awaiting approval. What do I do?**
+<!-- kemi:staff -->
+Nothing: the change applies when someone with the second approval approves it (Sales → To approve, on the web). Until then the order stays as it was and «My orders» says «It has a change awaiting approval».
+
+**When changing an order I get «Adjunte la evidencia de la autorización del cliente…». How do I attach it?**
+<!-- kemi:staff -->
+That client (or the company) requires the evidence for every change and the app does not attach it yet. Make the change on the web (Sales orders → Modify) with the screenshot of the email or the message, or ask the sales office.
+
+## Sales order PDF (2026-12-15)
+
+**How do I send the customer the PDF of their order from the app?**
+<!-- kemi:staff -->
+In **Orders → My orders**, open the order and tap **Share PDF**: the phone's share sheet opens (WhatsApp, email, messages…). With **View PDF** you review it first in the phone's viewer. Details in chapter [77](77-pdf-de-la-orden-de-venta.md).
+
+**What does «The PDF is prepared on the server: it needs signal.» mean?**
+<!-- kemi:staff -->
+The phone has no connection and the server builds the document: the PDF buttons turn off. Find signal and tap the button again. An order saved offline must be sent first.
+
+**What does «The order was not found or you no longer have access to it.» (404) mean?**
+<!-- kemi:staff -->
+The order belongs to another company, is no longer within what you can see or the list was old. Pull the list to refresh it; if you should see the order, ask an administrator to review your scope.
+
+**What does «You do not have permission to view this order.» (403) mean?**
+<!-- kemi:staff -->
+You lack the `sales.view` permission (or the sales orders module is off). Ask a company administrator for it.
+
+**What does «This phone does not allow sharing files from the app.» mean?**
+<!-- kemi:staff -->
+The system share sheet is not available on that phone. Use **View PDF** and share from the PDF viewer.
+
+**What does «The PDF could not be prepared. Try again.» mean?**
+<!-- kemi:staff -->
+An unexpected error happened while building or downloading the document. Retry; if it persists, tell support the order number. If the app does not show the PDF buttons at all, the new APK of the app is needed.
+
+**Does the PDF carry the data from when the order was taken or today's?**
+<!-- kemi:staff -->
+Today's: every tap builds it again with the current order and the totals saved by the system. A draft carries the «DRAFT» mark and a cancelled one «CANCELLED». It carries no internal data (reservations, costs, price lists or approvals).
+
+## Minimum price per client and product (2026-12-15)
+
+**How do I let the sales rep lower a product's price for a client?**
+<!-- kemi:staff -->
+On the client's page, **Special prices**: add (or change) the product's special price, turn on **Allow seller adjustment** and type the **Minimum price**. When ordering, the sales rep can lower that price down to the minimum. It requires `sales.pricelist`.
+
+**What does «The price of {SKU} cannot be lower than the minimum allowed for this client ($X).» (400) mean?**
+<!-- kemi:staff -->
+The price typed on the line is below the minimum set up for that client and product. Type a price equal to or above the minimum (or keep the list price). Not even with `sales.price` can less be recorded; if it is really needed, the office changes the minimum in **Special prices**.
+
+**What does «Enter the minimum price (greater than zero) to allow the seller adjustment.» (400) mean?**
+<!-- kemi:staff -->
+The **Allow seller adjustment** switch is on without a valid minimum price. Type the minimum (greater than zero, up to 4 decimals) or turn the switch off.
+
+**What does «The minimum price cannot be greater than the special price.» (400) mean?**
+<!-- kemi:staff -->
+The minimum is above the special price, or the special price was lowered below its minimum (also from **Prices and offers**). Lower the minimum or raise the price.
+
+**What does «The seller adjustment is set up in a client's special prices, not a chain's.» (400) mean?**
+<!-- kemi:staff -->
+The adjustment is per product and **client**: it is set up on each client's special price, not on their chain's.
+
+**Why can't the sales rep raise the price of the adjustable line?**
+<!-- kemi:staff -->
+The adjustment only lowers the price, down to the minimum. Raising it still requires the `sales.price` permission (403 «Changing the price requires the pricing permission (sales.price).»); the screen says «The price of {SKU} can only be lowered: it cannot go above the list price ($X).».
+
+**Why doesn't a product with the adjustment let me change the price?**
+<!-- kemi:staff -->
+An offer or the general list is cheaper than the minimum: that lower price is charged and there is no room to adjust. It also happens if the combination is not in effect today.
+
+## Payment term change and approval (2026-12-15)
+
+**Why does my order say «Payment term change pending approval»?**
+<!-- kemi:staff -->
+You picked a payment term different from the client's profile and you do not have the «Approve payment term changes» permission. The order is already requested with its inventory reserved, but it is not dispatched or invoiced until the supervisor, the sales office or the admin approves it. If they reject it, it goes back to the client's term.
+
+**What does «The order is awaiting approval of the payment term change: it is not dispatched or invoiced until it is approved or rejected.» (422) mean?**
+<!-- kemi:staff -->
+Someone tried to pick an order with the term change pending. Approve or reject it in Sales → Pending authorization (type «Payment term») and try again.
+
+**What does «Missing permission 'sales.payment.approve'.» (403) mean?**
+<!-- kemi:staff -->
+You tried to approve or reject a term change without the «Approve payment term changes» permission. Ask the admin for it or let the supervisor decide.
+
+**What does «The authorization type must be OVERDUE or PAYMENT_TERM.» (400) mean?**
+<!-- kemi:staff -->
+An integration sent an unknown type in `kind` when listing or withdrawing requests. Use OVERDUE or PAYMENT_TERM.
+
+**What happens if nobody approves the term change in time?**
+<!-- kemi:staff -->
+It expires after the configured hours (48 by default) and the order goes back on its own to the client's payment method; it can then be dispatched with it.

@@ -6,6 +6,7 @@ using Teikem.Domain.Constants;
 using Teikem.Domain.Sales;
 using Teikem.Infrastructure.Abstractions;
 using Teikem.Infrastructure.Persistence;
+using Teikem.Infrastructure.Services;
 
 namespace Teikem.Infrastructure.Analytics;
 
@@ -18,7 +19,8 @@ namespace Teikem.Infrastructure.Analytics;
 /// Actividad de período por SoldAtUtc. AsNoTracking bajo el filtro de tenant (SalesOrder, ConsignmentPayment e Invoice son ITenantScoped), tope MaxRows por cada clase de fila.
 /// Lectura: sales.view y el módulo Órdenes de venta encendido.
 /// </summary>
-public sealed class SalesRevenueDataSource(TeikemDbContext db, ITenantContext tenant, ITenantClock? clock = null) : IDataSource
+/// 2026-12-15: sin sales.viewall solo salen las órdenes de la persona y los pagos de consignación de facturas de SUS órdenes.
+public sealed class SalesRevenueDataSource(TeikemDbContext db, ITenantContext tenant, ITenantClock? clock = null, Services.PermissionService? permissions = null) : IDataSource
 {
     public const string KindOrder = "ORDER";
     public const string KindConsignmentPayment = "CONSIGNMENT_PAYMENT";
@@ -62,7 +64,8 @@ public sealed class SalesRevenueDataSource(TeikemDbContext db, ITenantContext te
 
         // 1) órdenes confirmadas que no son de consignación, en su fecha de creación
         var confirmed = await db.StatusCodes.AsNoTracking().Where(s => s.Entity == SalesCodes.StatusDomain && Confirmed.Contains(s.InternalCode)).Select(s => s.StatusCodeId).ToListAsync(ct);
-        var orders = db.Set<SalesOrder>().AsNoTracking().Where(o => !o.IsConsignment && confirmed.Contains(o.StatusCodeId));
+        var owner = await Services.SalesOrderVisibility.RestrictToAsync(permissions, tenant, ct);
+        var orders = db.Set<SalesOrder>().AsNoTracking().OwnedBy(owner).Where(o => !o.IsConsignment && confirmed.Contains(o.StatusCodeId));
         if (q.FromUtc is DateTime from) orders = orders.Where(o => o.CreatedAtUtc >= from);
         if (q.ToUtc is DateTime to) orders = orders.Where(o => o.CreatedAtUtc < to);
         var orderRows = await orders.OrderByDescending(o => o.SalesOrderId).Take(ClientDataSourceHelpers.MaxRows)
@@ -79,6 +82,14 @@ public sealed class SalesRevenueDataSource(TeikemDbContext db, ITenantContext te
                        from p in pj.DefaultIfEmpty()
                        where cp.VoidedAtUtc == null && (p == null || p.VoidedAtUtc == null) && i.IsActive && invoiceOk.Contains(i.StatusCodeId)
                        select new { cp.ConsignmentPaymentId, cp.InvoiceId, i.InvoiceNumber, i.ClientId, cp.Amount, cp.PaidDate };
+        if (owner is int me)
+        {
+            // la factura tiene alguna línea de una orden de la persona (por la orden o por la línea de la orden)
+            var owned = Services.SalesOrderVisibility.OwnedOrderIds(db, me);
+            payments = payments.Where(x => db.Set<InvoiceLine>().Any(il => il.InvoiceId == x.InvoiceId
+                && ((il.SalesOrderId != null && owned.Contains(il.SalesOrderId.Value))
+                    || db.Set<SalesOrderLine>().Any(sol => il.SalesOrderLineId == sol.SalesOrderLineId && owned.Contains(sol.SalesOrderId)))));
+        }
         if (fromDay is DateOnly fd) payments = payments.Where(x => x.PaidDate >= fd);
         if (toDay is DateOnly td) payments = payments.Where(x => x.PaidDate < td);
         var paymentRows = await payments.OrderByDescending(x => x.ConsignmentPaymentId).Take(ClientDataSourceHelpers.MaxRows).ToListAsync(ct);

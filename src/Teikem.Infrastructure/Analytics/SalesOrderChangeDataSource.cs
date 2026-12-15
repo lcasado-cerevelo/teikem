@@ -14,7 +14,8 @@ namespace Teikem.Infrastructure.Analytics;
 /// orden (SALES_ORDER por OrderId). AsNoTracking bajo el filtro global de compañía (SalesOrderChange es ITenantScoped), tope ClientDataSourceHelpers.MaxRows,
 /// respeta q.Ids y el rango (desde inclusivo, hasta exclusivo). Nombres de campo estables.
 /// </summary>
-public sealed class SalesOrderChangeDataSource(TeikemDbContext db, ILookupCache lookups, ITenantContext tenant) : IDataSource
+/// 2026-12-15: sin sales.viewall solo salen las modificaciones de las órdenes de la persona.
+public sealed class SalesOrderChangeDataSource(TeikemDbContext db, ILookupCache lookups, ITenantContext tenant, Services.PermissionService? permissions = null) : IDataSource
 {
     public string Key => SalesChangeCodes.EntityType;
     public string LabelEs => "Modificaciones de órdenes de venta";
@@ -69,6 +70,11 @@ public sealed class SalesOrderChangeDataSource(TeikemDbContext db, ILookupCache 
     public async Task<List<DataRow>> LoadAsync(DataQuery q, CancellationToken ct)
     {
         var query = db.Set<SalesOrderChange>().AsNoTracking().AsQueryable();
+        if (await Services.SalesOrderVisibility.RestrictToAsync(permissions, tenant, ct) is int owner)
+        {
+            var owned = Services.SalesOrderVisibility.OwnedOrderIds(db, owner);
+            query = query.Where(c => owned.Contains(c.SalesOrderId));
+        }
         if (q.Ids is not null)
         {
             var wanted = q.Ids.ToList();

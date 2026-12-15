@@ -11,8 +11,14 @@ public static class SalesAuthCodes
     /// <summary>EntityType de las solicitudes, las promesas de pago y los topes de autorización (bitácora de auditoría).</summary>
     public const string EntityType = "SALES_AUTH";
 
-    /// <summary>Única clase de solicitud por ahora: el cliente tiene facturas vencidas y el bloqueo del Lote 257 lo detiene.</summary>
+    /// <summary>El cliente tiene facturas vencidas y el bloqueo del Lote 257 lo detiene: la orden sigue en borrador hasta que se autorice.</summary>
     public const string KindOverdue = "OVERDUE";
+    /// <summary>
+    /// 2026-12-15 (requerimiento 2 del plan de ventas y rutas): el vendedor, con sales.payment.loosen, escogió un término de pago DISTINTO del perfil del cliente y
+    /// sometió la orden. La orden queda solicitada (reserva) pero no se despacha ni se factura hasta que alguien con sales.payment.approve lo apruebe.
+    /// </summary>
+    public const string KindPaymentTerm = "PAYMENT_TERM";
+    public static readonly string[] Kinds = { KindOverdue, KindPaymentTerm };
 
     // estados de la solicitud (SalesOrderAuthRequest.Status; CHECK en el SQL)
     /// <summary>Esperando a quien autoriza: la orden sigue en borrador, bloqueada para editar y sin reservar.</summary>
@@ -62,6 +68,11 @@ public class SalesOrderAuthRequest : ITenantScoped
     public DateTime? DecidedAtUtc { get; set; }
     public string? DecisionNote { get; set; }
     public int? ClientAuthorizationId { get; set; }
+    /// <summary>2026-12-15 (PAYMENT_TERM): la forma de pago pedida (SalesPaymentMethod) y, con crédito, su término (PaymentTerm). NULL en las de vencido.</summary>
+    public int? PaymentMethodLookupId { get; set; }
+    public int? PaymentTermLookupId { get; set; }
+    /// <summary>2026-12-15 (PAYMENT_TERM): el término de pago del perfil del cliente al pedirla (foto; NULL = el cliente no tenía término).</summary>
+    public int? ClientPaymentTermLookupId { get; set; }
 }
 
 /// <summary>

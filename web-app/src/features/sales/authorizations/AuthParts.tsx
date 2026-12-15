@@ -7,6 +7,7 @@ import { Chip } from '../../../kernel/ui'
 import {
   AUTH_STATUS_TONE,
   PROMISE_STATUS_TONE,
+  authKindKey,
   ROW_ABILITY_TONE,
   authStatusKey,
   promiseStatusKey,
@@ -21,6 +22,17 @@ export function AuthStatusChip({ status }: { status: string | null | undefined }
   const t = useT()
   const k = authStatusKey(status)
   return <Chip tone={k ? AUTH_STATUS_TONE[k] : 'neutral'}>{k ? t(`salesAuth.status.${k}`) : (status ?? '—')}</Chip>
+}
+
+/** 2026-12-15: la clase de la solicitud: «Vencido» o «Término de pago». */
+export function AuthKindChip({ kind }: { kind: string | null | undefined }) {
+  const t = useT()
+  const k = authKindKey(kind)
+  return (
+    <Chip tone={k === 'PAYMENT_TERM' ? 'cap' : 'fail'} title={t(`salesAuth.kind.${k}Help`)}>
+      {t(`salesAuth.kind.${k}`)}
+    </Chip>
+  )
 }
 
 export function AbilityChip({ ability }: { ability: RowAbility }) {

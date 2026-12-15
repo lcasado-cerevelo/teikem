@@ -183,7 +183,7 @@ Mensajes del alta de un cliente nuevo: [02 §1.8](02-clientes-y-contratos.md#18-
 - **Lotes 229 a 232 en la app.** La app móvil no se cambió en esos lotes: sigue leyendo las ofertas por marca y el precio que resuelve el servidor (lo que se cobra es lo correcto), pero **no muestra** el nombre de la oferta, «Sin fecha de fin», los avisos de precio ni «Cambiar» en las piezas de un kit; eso es solo de la web. No se probó en un teléfono cómo se ven las tarjetas de oferta con los datos nuevos.
 - **Lote 235 en la app.** Igual que en la web: con varios almacenes el paso 1 trae **marcado el almacén principal** (se puede cambiar); cada producto, oferta y línea del carrito dice «Disponible: N»; pedir de más queda marcado «Backorder: N» con su texto (no bloquea) y sale también en el resumen de la entrega; la nota «Hay disponible en …» de otros almacenes; y al enviar, si alguna línea quedó marcada, el pedido se manda aceptando el backorder sin volver a preguntar.
 - **Lote 236 en la app.** El kit de oferta dice «Se pueden armar: N» con su desglose por pieza («52800 Tirillas × 6», «14,022 disp. · limita»); con más de 3 piezas se abre con «Ver piezas (N) · limita {SKU}» y se cierra con «Ocultar piezas (N)». Un kit armado dice «Disponible: N».
-- **Lo que la app todavía no hace** (se hace en la web): ajustar las piezas de un kit ajustable, crear una dirección de entrega nueva, escoger el pueblo de una lista (se escribe) y modificar una orden ya solicitada.
+- **Lo que la app todavía no hace** (se hace en la web): ajustar las piezas de un kit ajustable, crear una dirección de entrega nueva, escoger el pueblo de una lista (se escribe) y modificar una orden ya solicitada más allá de lo que permite «Cambiar» en «Mis pedidos» (agregar productos, precios, IVU, forma de pago, evidencia adjunta). **Desde el 2026-12-15** el vendedor cambia y borra sus propios pedidos mientras no se recolecten: [sección 10](#10-cambiar-y-borrar-mis-pedidos-desde-la-app-2026-12-15).
 - El texto de la app va en «tú»; los mensajes que repiten al servidor van en «usted», tal cual los de la sección 5.
 
 ## 7. Estatus y transiciones del pedido
@@ -196,6 +196,7 @@ El pedido guiado usa los estatus de la orden de venta (`SalesOrderStatuses`) con
 | Borrador → Borrador (cada paso) | `sales.create` | Lo del paso (productos, destino) | Se recalculan precios, impuesto y envío | — |
 | Borrador → Solicitada («Enviar pedido») | `sales.create` + contraseña o huella | Orden completa, firma exigida, inventario, crédito | Reserva inventario; `submittedWithAuth`; aviso «Pedido urgente» si es urgente; prospecto → `awaitingClientApproval` | Ya no se edita ni se cambia la firma («Solo se puede editar una orden en borrador.»); solo se modifican líneas ([18 §7](18-ordenes-de-venta.md#7-cancelar-y-modificar-una-orden-solicitada-lote-58)) |
 | Borrador o Solicitada → Cancelada | `sales.cancel` | Que no tenga nada despachado | Libera lo reservado | Todo |
+| Borrador o Solicitada → Cancelada (desde «Mis pedidos», 2026-12-15) | `sales.create` y haber tomado el pedido | Que no se haya recolectado ni facturado nada | Libera lo reservado; el borrador vacío se borra ([sección 10](#10-cambiar-y-borrar-mis-pedidos-desde-la-app-2026-12-15)) | Todo |
 | Solicitada → Despachada parcial / Despachada | `warehouse.pick` | Que el cliente no esté «cliente nuevo pendiente de aprobación» | Baja el inventario | Con el cliente sin aprobar: `La orden es de un cliente nuevo pendiente de aprobación: no se puede despachar hasta que lo aprueben.` (422) |
 
 ## 8. Preguntas frecuentes del módulo
@@ -221,3 +222,105 @@ Los mensajes están en la [FAQ](faq.md#lotes-223-y-226--pedido-guiado-web-y-app-
 - No hay tablas nuevas para el paso: es la misma `SalesOrder`. Las columnas `AuthorizedByName`, `SignatureFileId` y `SubmittedWithAuth` las puso el Lote 222; la firma es un `StoredFile` de clase SIGNATURE (dueño `SALES_ORDER`), cifrado.
 - El evento REAUTH con `stage = sales_submit` (método, número de orden, sesión) dice quién envió y desde qué sesión o teléfono (Sistema → Auditoría y seguridad).
 - Web: `web-app/src/features/sales/wizard/*`. App: `app-movil/src/app/(auth)/NewSalesOrder` y `SalesOrders`. Las reglas del carrito y de los pasos están **copiadas** en la app (`salesOrderRules.ts`): un cambio en la web hay que repetirlo allá.
+
+## 10. Cambiar y borrar mis pedidos desde la app (2026-12-15)
+
+Requerimiento 10 de la reunión de vendedores y pendiente del 2026-12-11 («Borrar mi pedido desde la app móvil»). En **Pedidos → Mis pedidos** cada pedido que **usted tomó** trae sus botones mientras el almacén **no lo haya recolectado**: un borrador se edita o se borra; un pedido ya enviado (solicitado) se **cambia** o se **borra** (se cancela). Una vez recolectado ya no se puede ni cambiar ni borrar desde la app: la fila dice por qué y el cambio lo hace la oficina de ventas en la web.
+
+### 10.1 Quién puede y qué es «recolectado»
+
+- Módulo **Órdenes de venta (`SALES_ORDERS`)** y permiso **`sales.create`** (el de tomar pedidos; lo tienen los roles Ventas, Supervisor de ventas y Oficina de ventas). **No** hace falta `sales.cancel` ni `sales.modify`: es una **regla de propiedad** que aplica el servidor, sin permiso nuevo. Solo vale para los pedidos que **capturó la misma persona** (en la app, en la web o sin conexión); el pedido de otra persona responde **403** «Solo puede cambiar o borrar los pedidos que usted tomó.».
+- **Recolectado** = el almacén ya sacó algo para el pedido: estatus **Despachada en parte** o **Despachada**, una línea con algo despachado o una recolección activa (recolectada o empacada). Un pedido **facturado** o **cancelado** tampoco se toca.
+- La oficina y el supervisor siguen igual en la web: **Cancelar** (`sales.cancel`) y **Modificar** (`sales.modify`, [capítulo 57](57-modificaciones-ordenes-venta.md)) para cualquier pedido.
+
+### 10.2 Los botones de «Mis pedidos»
+
+| Estatus del pedido | Botones | Qué hacen |
+|---|---|---|
+| Borrador | **Editar** y **Borrar** | Editar sigue el pedido guiado donde se quedó. Borrar lo descarta (ver 10.3). |
+| Borrador esperando autorización por vencido | **Borrar** | No se edita hasta retirar la solicitud ([capítulo 70](70-autorizacion-de-ventas-a-clientes-con-vencido.md)). Borrar retira la solicitud y lo descarta. |
+| Solicitado | **Cambiar** y **Borrar** | Cambiar abre «Cambiar el pedido» (10.4). Borrar lo cancela (10.3). |
+| Solicitado con un cambio esperando aprobación | **Borrar** | La fila dice «Tiene un cambio esperando aprobación: se puede cambiar cuando lo decidan.». |
+| Despachado en parte o despachado | ninguno | La fila dice «Ya se recolectó en el almacén: no se puede cambiar ni borrar.». |
+| Cancelado | ninguno | — |
+
+**Sin señal** los botones se apagan y arriba sale «Sin señal: para cambiar o borrar un pedido hace falta conexión.» (no hay cola: se hace cuando vuelva la señal). Los pedidos guardados en el teléfono sin enviar se descartan en «Pendientes de enviar» ([75](75-ventas-sin-conexion.md)).
+
+![Mis pedidos: Editar y Borrar en el borrador, Cambiar y Borrar en el solicitado, el cambio por aprobar y el recolectado](frontend/img/own-app-lista-final-es-claro.png)
+
+### 10.3 Borrar
+
+Borrar pide confirmación con lo que va a pasar:
+
+- **Borrador**: «¿Borrar el borrador OV-…? El borrador se descarta y nunca llega al almacén. Si ya tenía productos, queda en «Cancelados» con la nota de que usted lo descartó. No se puede deshacer.». Sin productos se **borra** (como el borrador vacío de la web); con productos queda **Cancelada** con el comentario «Borrador descartado por el vendedor desde la app.» (no se borra nada que tenga historial).
+- **Solicitado**: «¿Borrar el pedido OV-…? El pedido se cancela: el almacén ya no lo prepara y se libera el inventario que tenía apartado. Queda en «Cancelados» con la nota de que usted lo canceló. No se puede deshacer.». Es la **cancelación de siempre**: libera exactamente lo reservado, borra el backorder, retira el cambio o la autorización pendiente y manda el aviso «Orden de venta cancelada»; el historial dice «Pedido cancelado por el vendedor desde la app, antes de recolectarse.».
+- Al terminar, arriba de la lista: «Se borró el borrador OV-….», «Se descartó el borrador OV-…: queda en «Cancelados».» o «Se canceló el pedido OV-… y se liberó el inventario.».
+
+![La confirmación de borrar un pedido solicitado](frontend/img/own-app-borrar-pedido-es-claro.png)
+
+### 10.4 Cambiar un pedido solicitado
+
+**Cambiar** abre «Cambiar el pedido OV-…» con:
+
+- **Productos**: cada línea con − / + y la cantidad (si el producto se vende solo por paquete dice «Paquete de N» y el − / + va de paquete en paquete; nunca baja de un paquete: para sacarlo se usa **Quitar**, que se deshace con **Volver a pedir**). Abajo, «Productos (sin IVU ni envío)» como guía; el total real lo calcula el servidor.
+- **Entrega**: «Recogido (el cliente lo busca)» o uno de los consignatarios del cliente (con `locations.read`; sin él, el consignatario del pedido).
+- **¿Quién lo pidió en el cliente?** (obligatorio; viene lleno con quien autorizó el pedido), **¿Cómo lo pidió?** (En persona, Por teléfono, Por mensaje, Por correo) y **Motivo del cambio** (obligatorio, hasta 500).
+
+**Guardar cambios** registra una **modificación** del [capítulo 57](57-modificaciones-ordenes-venta.md) a nombre del vendedor: queda en el historial de modificaciones de la orden con quién autorizó en el cliente, cómo y el motivo, y sigue sus reglas: múltiplos por paquete, precio (no se cambia desde aquí), crédito del cliente, forma de pago y la **segunda aprobación** de la compañía o del cliente (si la piden, el cambio queda esperando y la app dice «El cambio del pedido OV-… quedó esperando aprobación: se aplica cuando lo aprueben.»). Sin aprobación se aplica en el momento: «Se guardó el cambio del pedido OV-….». Subir una cantidad reserva lo que haya; si falta inventario sale el mensaje del servidor y el botón **Dejar lo que falte en backorder**. Nunca reabre un empaque ni deshace una recolección: si el almacén recolecta mientras se edita, el servidor responde «El pedido ya se recolectó en el almacén…».
+
+Lo que la hoja no hace (se hace en la web): agregar productos nuevos, cambiar precios o el IVU, la forma de pago y adjuntar la evidencia (si el cliente o la compañía exigen evidencia, el servidor responde «Adjunte la evidencia de la autorización del cliente…» y el cambio se hace en la web).
+
+![Cambiar el pedido: + de paquete en paquete, un producto quitado, la entrega, quién lo pidió, cómo y el motivo](frontend/img/own-app-cambiar-listo-es-claro.png)
+
+### 10.5 Cómo se usa (API)
+
+| Método y ruta | Permiso | Qué hace |
+|---|---|---|
+| `GET /api/v1/sales-orders/{id}/own-options` | `sales.create` | Si el pedido es suyo, qué hace Borrar (`DISCARD` o `CANCEL`) y Editar (`EDIT_DRAFT` o `MODIFY`) o por qué no (`deleteBlockedReason`, `modifyBlockedReason`), quien autorizó el pedido, las líneas vivas con su paquete y el `rowVersion`. |
+| `POST /api/v1/sales-orders/{id}/own-delete` | `sales.create` | Borra el pedido propio: `result` = `DELETED` (borrador vacío), `DISCARDED` (borrador cancelado) o `CANCELLED` (solicitado cancelado), con la orden. |
+| `POST /api/v1/sales-orders/{id}/own-changes` | `sales.create` | Registra el cambio del dueño: el mismo cuerpo de `POST /changes` ([57](57-modificaciones-ordenes-venta.md)) — `ops` (`QTY`, `REMOVE`, `ADD`, `TERMS`…), `authorizedByName`, `authorizationChannel`, `reason`, `terms`, `allowBackorder`, `rowVersion`; `reopenPack` se ignora. |
+
+### 10.6 Mensajes
+
+| Mensaje | HTTP | Cuándo |
+|---|---|---|
+| `Solo puede cambiar o borrar los pedidos que usted tomó.` | 403 | El pedido lo capturó otra persona. |
+| `El pedido ya se recolectó en el almacén: ya no lo puede cambiar ni borrar. Si hace falta un cambio, pídaselo a la oficina de ventas.` | 422 | Ya se despachó algo (también si pasó mientras se editaba). |
+| `El pedido ya está facturado: ya no lo puede cambiar ni borrar. Si hace falta un cambio, pídaselo a la oficina de ventas.` | 422 | Tiene algo facturado. |
+| `El pedido está cancelado: ya no se puede cambiar ni borrar.` | 422 | Ya estaba cancelado. |
+| `El pedido tiene un cambio esperando aprobación: espere la decisión antes de cambiarlo otra vez.` | 409 | Cambiar con una modificación por aprobar. |
+| `El pedido está en borrador: siga editándolo en el pedido.` | 422 | `own-changes` sobre un borrador (se edita en el pedido guiado). |
+| `La orden espera autorización por facturas vencidas: retire la solicitud para editarla o solicitarla.` | 409 | Cambiar un borrador que espera autorización. |
+| `La orden cambió mientras se modificaba; vuelva a intentar.` | 409 | Otro cambió el pedido mientras se editaba: cierre la hoja y ábrala de nuevo. |
+| `Indique quién autorizó el cambio en el cliente.` / `Indique el motivo de la modificación.` | 400 | Falta quién lo pidió o el motivo (la app no deja guardar sin ellos). |
+| `La cantidad de {SKU} debe ser múltiplo de {N} (paquete de {N} unidades). Por ejemplo: …` | 400 | La cantidad no es múltiplo del paquete. |
+
+Las preguntas y respuestas están en la [FAQ](faq.md#cambiar-y-borrar-mis-pedidos-desde-la-app-2026-12-15).
+
+### 10.7 Para soporte
+
+- Reglas puras en `SalesOwnOrderRules` (dominio); servicio en `SalesOrderService.Own.cs` (opciones y borrar) y `SalesOrderChangeService.CreateOwnAsync` (cambiar; vuelve a revisar «recolectado» después del candado de la orden). Controlador `SalesOrderOwnController`. En la app: `ownOrderRules.ts`, `salesOwnApi.ts` y `components/sales/OwnOrderActions.tsx`.
+- El dueño es quien capturó la orden (`SalesOrder.RequestedBy` o `CreatedBy`). El vendedor asignado (`SellerUserId`) que no la capturó no la puede cambiar ni borrar desde la app.
+- Lo que hizo el vendedor queda en el historial de estatus (comentarios de arriba) y en el historial de modificaciones de la orden; no hay tablas ni scripts nuevos.
+
+## 11. Precio ajustado hasta el mínimo (2026-12-15)
+
+En los productos que la oficina configuró para el cliente con **Permitir ajuste del vendedor** (ver el capítulo 55, sección 13), el paso **Productos** trae el precio editable aunque el vendedor no tenga `sales.price`, con **Mínimo: $X** bajo el nombre. Se puede bajar el precio hasta el mínimo; nunca subirlo del de lista.
+
+![Precio por debajo del mínimo en el pedido guiado](frontend/img/minimo-web-menor.png)
+
+- Por debajo del mínimo sale en rojo bajo la fila «El precio de {SKU} no puede ser menor que el mínimo permitido para este cliente ($X).» y **Siguiente** no avanza: «Hay un precio por debajo del mínimo permitido para este cliente: corríjalo para seguir.».
+- Por encima del de lista (sin `sales.price`): «El precio de {SKU} solo se puede bajar: no puede pasar del precio de lista ($X).» y **Siguiente** no avanza.
+- Con un precio válido la línea dice **Precio ajustado**; el pedido guarda el ajustado y conserva el de lista para auditar.
+
+![Precio ajustado en el pedido guiado](frontend/img/minimo-web-ajustado.png)
+
+En la **app móvil** la fila trae un campo de precio (teclado numérico) con «Lista: $X · Mínimo: $Y», el mismo aviso en rojo y el mismo bloqueo de **Siguiente**; también sin conexión (el mínimo baja con la descarga). El servidor es la autoridad: si algo se cuela, responde 400 con el mensaje del mínimo.
+
+![El precio ajustado en la app](frontend/img/minimo-app-menor.png)
+
+## 12. Cambio de término de pago pendiente de aprobación (2026-12-15)
+
+Si el vendedor tiene **«Cambiar términos de pago»** pero no **«Aprobar cambios de término de pago»** y escoge un término distinto del cliente, debajo de la forma de pago sale «Al enviar la orden, este cambio queda pendiente de aprobación…». Al **enviar**, el pedido se envía completo (queda **Solicitado** y reserva), y la pantalla final dice «Se pidió autorización para cambiar el término de pago a {término}; la orden sigue su curso y quedará pendiente hasta que se apruebe.». Mientras tanto no se despacha ni se factura. En la app, **Mis pedidos** muestra el chip **«Pendiente de autorización del cambio de término»** y el detalle explica qué se pidió; rechazado, el pedido vuelve al término del cliente. Detalle completo en el capítulo 70, sección 13.
+
+![El cambio de término pendiente en «Mis pedidos» de la app](frontend/img/termino-pago-app-lista.png)

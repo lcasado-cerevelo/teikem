@@ -19,12 +19,13 @@ public sealed partial class SalesOrderService
     // ---------------------------------------------------------------- vista
 
     /// <summary>Líneas con backorder de órdenes solicitadas o parciales, de la más antigua a la más reciente.</summary>
-    public async Task<IReadOnlyList<SalesBackorderLineDto>> BackordersAsync(string? q, CancellationToken ct)
+    /// <remarks>2026-12-15: <paramref name="ownerUserId"/> (VisibleOwnerAsync) acota a las órdenes de quien solo ve las suyas; null = todas.</remarks>
+    public async Task<IReadOnlyList<SalesBackorderLineDto>> BackordersAsync(string? q, CancellationToken ct, int? ownerUserId = null)
     {
         var map = await StatusMapAsync(ct);
         var openIds = map.Where(kv => kv.Value.Code is SalesOrderStatuses.Requested or SalesOrderStatuses.Partial).Select(kv => kv.Key).ToList();
         var rows = await (from l in db.Set<SalesOrderLine>().AsNoTracking()
-                          join o in db.Set<SalesOrder>().AsNoTracking() on l.SalesOrderId equals o.SalesOrderId
+                          join o in db.Set<SalesOrder>().AsNoTracking().OwnedBy(ownerUserId) on l.SalesOrderId equals o.SalesOrderId
                           where l.QtyBackordered > 0 && !l.IsClosed && openIds.Contains(o.StatusCodeId)
                           select new { Line = l, Order = o }).ToListAsync(ct);
         if (rows.Count == 0) return Array.Empty<SalesBackorderLineDto>();

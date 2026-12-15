@@ -3,9 +3,11 @@
 // (número de la orden o cliente); la tabla lee toda la consulta con `exportRows` para ordenar y exportar TODO lo filtrado. Por fila: orden, cliente, total, vencido y
 // antigüedad, nota, quién la pidió, «Vence en…» y si quien mira puede autorizarla o «Requiere un tope mayor». Arriba, el tope propio. El detalle se abre al tocar la
 // fila o con `?request=<id>` (los avisos del servidor enlazan ahí).
+// 2026-12-15 (requerimiento 2): la MISMA cola atiende el cambio de término de pago (clase PAYMENT_TERM; sales.payment.approve la ve entera y la decide): columna «Tipo»
+// con el término pedido y el del cliente, y filtro por tipo. Las columnas del vencido salen con «—» en esas filas.
 import { useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { useCan } from '../../../kernel/access'
+import { useCan, useCanAny } from '../../../kernel/access'
 import { fetchAllPages } from '../../../kernel/api/fetchAllPages'
 import { applyProblemDetails } from '../../../kernel/api/problem'
 import { useFormat } from '../../../kernel/format'
@@ -13,10 +15,22 @@ import { useT } from '../../../kernel/i18n'
 import { DataTable, Filters, IconChevronRight, Panel, QBox, SelectFilter, Spinner, type DataColumn } from '../../../kernel/ui'
 import { IconCart } from '../../../kernel/ui/screenIcons'
 import { ToggleFilter } from '../../warehouse/filterControls'
-import { AbilityChip, AuthStatusChip, ExpiresIn, MyLimitText } from './AuthParts'
+import { AbilityChip, AuthKindChip, AuthStatusChip, ExpiresIn, MyLimitText } from './AuthParts'
 import { AuthRequestDetailModal } from './AuthRequestDetail'
 import { authQueuePageReader, useAuthQueue } from './salesAuthApi'
-import { DEFAULT_QUEUE_FILTERS, authStatusKey, expirySortValue, queueQuery, rowAbility, type QueueFilters, type QueueStatusFilter, type SalesAuthItem } from './salesAuthRules'
+import {
+  DEFAULT_QUEUE_FILTERS,
+  authKindKey,
+  authStatusKey,
+  expirySortValue,
+  isPaymentTermItem,
+  queueQuery,
+  rowAbility,
+  type QueueFilters,
+  type QueueKindFilter,
+  type QueueStatusFilter,
+  type SalesAuthItem,
+} from './salesAuthRules'
 import { useNow } from './useNow'
 import './salesAuth.css'
 
@@ -24,7 +38,8 @@ export function AuthorizationsTab({ onOpenOrder }: { onOpenOrder?: (orderPublicI
   const t = useT()
   const f = useFormat()
   const now = useNow(60_000)
-  const canAuthorize = useCan('orders.overdue_override')
+  const canOverdue = useCan('orders.overdue_override')
+  const canAuthorize = useCanAny('orders.overdue_override', 'sales.payment.approve')   // 2026-12-15: decide alguna de las dos clases
   const [params, setParams] = useSearchParams()
   const openId = params.get('request')
   const setOpen = (id: string | null) =>
@@ -51,8 +66,32 @@ export function AuthorizationsTab({ onOpenOrder }: { onOpenOrder?: (orderPublicI
     () => [
       { id: 'order', header: t('salesAuth.col.order'), cell: (r) => <b className="sau-nowrap">{r.orderNumber}</b>, exportValue: (r) => r.orderNumber ?? '', sortValue: (r) => r.orderNumber ?? '', card: 'title' },
       { id: 'client', header: t('salesAuth.col.client'), cell: (r) => r.clientName ?? '—', sortValue: (r) => r.clientName ?? '' },
+      {
+        id: 'kind',
+        header: t('salesAuth.col.kind'),
+        cell: (r) => (
+          <>
+            <AuthKindChip kind={r.kind} />
+            {isPaymentTermItem(r) && (
+              <span className="sau-cell-sub" data-testid="sau-term-line">{t('salesAuth.term.line', { term: r.requestedPaymentLabel ?? '—', client: r.clientPaymentLabel ?? '—' })}</span>
+            )}
+          </>
+        ),
+        exportValue: (r) =>
+          isPaymentTermItem(r)
+            ? `${t('salesAuth.kind.PAYMENT_TERM')} · ${t('salesAuth.term.line', { term: r.requestedPaymentLabel ?? '', client: r.clientPaymentLabel ?? '' })}`
+            : t('salesAuth.kind.OVERDUE'),
+        sortValue: (r) => authKindKey(r.kind),
+      },
       { id: 'total', header: t('salesAuth.col.total'), cell: (r) => f.money(r.orderTotal ?? 0), exportValue: (r) => r.orderTotal ?? 0, sortValue: (r) => r.orderTotal ?? 0, align: 'end' },
-      { id: 'overdue', header: t('salesAuth.col.overdue'), cell: (r) => f.money(r.overdueAmount ?? 0), exportValue: (r) => r.overdueAmount ?? 0, sortValue: (r) => r.overdueAmount ?? 0, align: 'end' },
+      {
+        id: 'overdue',
+        header: t('salesAuth.col.overdue'),
+        cell: (r) => (isPaymentTermItem(r) ? '—' : f.money(r.overdueAmount ?? 0)),
+        exportValue: (r) => (isPaymentTermItem(r) ? '' : (r.overdueAmount ?? 0)),
+        sortValue: (r) => (isPaymentTermItem(r) ? -1 : (r.overdueAmount ?? 0)),
+        align: 'end',
+      },
       {
         id: 'oldest',
         header: t('salesAuth.col.oldest'),
@@ -107,12 +146,16 @@ export function AuthorizationsTab({ onOpenOrder }: { onOpenOrder?: (orderPublicI
   )
 
   const statusOptions = [{ value: 'ALL', label: t('salesAuth.filters.all') }]
+  const kindOptions = [
+    { value: 'OVERDUE', label: t('salesAuth.kind.OVERDUE') },
+    { value: 'PAYMENT_TERM', label: t('salesAuth.kind.PAYMENT_TERM') },
+  ]
   return (
     <Panel flush icon={<IconCart />} title={t('salesAuth.panel')} badge={list.isPending ? undefined : list.data?.total}>
       <div className="pb">
         <div className="sau-queue-top">
           <p className="help">{canAuthorize ? t('salesAuth.queueHelp') : t('salesAuth.queueHelpMine')}</p>
-          {canAuthorize && list.data && (
+          {canOverdue && list.data && (
             <p>
               <MyLimitText limit={list.data.myLimit} />
             </p>
@@ -126,6 +169,13 @@ export function AuthorizationsTab({ onOpenOrder }: { onOpenOrder?: (orderPublicI
             onChange={(v) => set('status')((v === 'ALL' ? 'ALL' : 'PENDING') as QueueStatusFilter)}
             allLabel={t('salesAuth.filters.pending')}
             options={statusOptions}
+          />
+          <SelectFilter
+            label={t('salesAuth.filters.kind')}
+            value={filters.kind && filters.kind !== 'ALL' ? filters.kind : ''}
+            onChange={(v) => set('kind')((v === 'OVERDUE' || v === 'PAYMENT_TERM' ? v : 'ALL') as QueueKindFilter)}
+            allLabel={t('salesAuth.filters.allKinds')}
+            options={kindOptions}
           />
           {canAuthorize && <ToggleFilter label={t('salesAuth.filters.mine')} checked={filters.mine} onChange={set('mine')} />}
         </Filters>
@@ -145,7 +195,7 @@ export function AuthorizationsTab({ onOpenOrder }: { onOpenOrder?: (orderPublicI
             onPage={setPage}
             onPageSize={(s) => (setPageSize(s), setPage(1))}
             onRowClick={(r) => setOpen(r.publicId ?? null)}
-            empty={filters.q || filters.mine || filters.status === 'ALL' ? t('salesAuth.emptyFiltered') : t('salesAuth.empty')}
+            empty={filters.q || filters.mine || filters.status === 'ALL' || (filters.kind && filters.kind !== 'ALL') ? t('salesAuth.emptyFiltered') : t('salesAuth.empty')}
             exportRows={() => fetchAllPages<SalesAuthItem>(authQueuePageReader(query))}
             rowActions={[{ key: 'review', label: t('salesAuth.review'), icon: <IconChevronRight />, onClick: (r) => setOpen(r.publicId ?? null) }]}
           />

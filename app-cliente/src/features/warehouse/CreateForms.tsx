@@ -5,6 +5,7 @@ import { Pressable, Text, View } from 'react-native'
 
 import { apiErrorMessage } from '../../kernel/api/client'
 import { useT } from '../../kernel/i18n/useT'
+import { DateInput } from '../../kernel/ui/DateInput'
 import { Button, Card, Check, Field, Muted, Notice, Spinner, useColors } from '../../kernel/ui/ui'
 import { useAsync } from '../../kernel/ui/useAsync'
 import {
@@ -30,6 +31,17 @@ export function parseNumber(text: string): number | null {
   if (t === '') return null
   const n = Number(t)
   return Number.isFinite(n) ? n : null
+}
+
+/** Fecha con su rótulo: el campo de fecha del kit (calendario como ícono; tocarlo vacío lo abre; valor AAAA-MM-DD, '' = sin fecha). */
+function DateRow({ label, value, onChange, testID }: { label: string; value: string; onChange: (v: string) => void; testID?: string }) {
+  const colors = useColors()
+  return (
+    <View style={{ gap: 4 }}>
+      <Text style={{ fontSize: 13, fontWeight: '600', color: colors.text }}>{label}</Text>
+      <DateInput value={value} onChange={onChange} accessibilityLabel={label} testID={testID} />
+    </View>
+  )
 }
 
 function FormShell({ title, children, error, busy, onSave, onCancel, saveLabel }: { title: string; children: React.ReactNode; error: string | null; busy: boolean; onSave: () => void; onCancel: () => void; saveLabel: string }) {
@@ -170,7 +182,7 @@ function LinesEditor({ lines, setLines, withLotAndPrice, showAvailable }: { line
           {withLotAndPrice && l.product?.trackingType === 'LOT' && (
             <>
               <Field label={t('create.line.lot')} value={l.lot} onChangeText={(v) => patch(i, { lot: v })} autoCapitalize="characters" />
-              {!!l.lot.trim() && <Field label={t('create.line.expiry')} value={l.expiry} onChangeText={(v) => patch(i, { expiry: v })} placeholder="2027-03-01" autoCapitalize="none" />}
+              {!!l.lot.trim() && <DateRow label={t('create.line.expiry')} value={l.expiry} onChange={(v) => patch(i, { expiry: v })} testID={`create-expiry-${i}`} />}
             </>
           )}
           {withLotAndPrice && <Field label={t('create.line.price')} value={l.price} onChangeText={(v) => patch(i, { price: v })} keyboardType="decimal-pad" />}
@@ -253,7 +265,7 @@ export function NewArrivalForm({ onDone, onCancel, arrival }: { onDone: () => vo
     <FormShell title={arrival ? t('create.arrival.edit') : t('create.arrival.title')} error={error} busy={busy} onSave={() => void save()} onCancel={onCancel} saveLabel={t('create.save')}>
       <WarehousePicker value={warehouse} onChange={setWarehouse} />
       <Field label={t('create.reference')} value={reference} onChangeText={setReference} />
-      <Field label={t('create.arrival.date')} value={date} onChangeText={setDate} placeholder="2026-12-31" autoCapitalize="none" />
+      <DateRow label={t('create.arrival.date')} value={date} onChange={setDate} testID="create-arrival-date" />
       <LinesEditor lines={lines} setLines={setLines} withLotAndPrice />
       <Muted>{t('create.arrival.priceHelp')}</Muted>
     </FormShell>
@@ -296,7 +308,7 @@ export function NewExitForm({ onDone, onCancel }: { onDone: () => void; onCancel
       <WarehousePicker value={warehouse} onChange={setWarehouse} />
       <Field label={t('create.reference')} value={reference} onChangeText={setReference} />
       <Field label={t('create.exit.destination')} value={destination} onChangeText={setDestination} />
-      <Field label={t('create.exit.date')} value={date} onChangeText={setDate} placeholder="2026-12-31" autoCapitalize="none" />
+      <DateRow label={t('create.exit.date')} value={date} onChange={setDate} testID="create-exit-date" />
       <Field label={t('create.exit.notes')} value={notes} onChangeText={setNotes} />
       <LinesEditor lines={lines} setLines={setLines} withLotAndPrice={false} showAvailable />
       <Muted>{t('create.exit.help')}</Muted>
@@ -345,7 +357,7 @@ function EditExitBody({ notice, title, onDone, onCancel }: { notice: PortalExitD
     <FormShell title={`${title} ${notice.number ?? ''}`} error={error} busy={busy} onSave={() => void save()} onCancel={onCancel} saveLabel={t('create.save')}>
       <Field label={t('create.reference')} value={reference} onChangeText={setReference} />
       <Field label={t('create.exit.destination')} value={destination} onChangeText={setDestination} />
-      <Field label={t('create.exit.date')} value={date} onChangeText={setDate} placeholder="2026-12-31" autoCapitalize="none" />
+      <DateRow label={t('create.exit.date')} value={date} onChange={setDate} testID="create-exit-date" />
       <Field label={t('create.exit.notes')} value={notes} onChangeText={setNotes} />
       {(notice.lines ?? []).map((l, i) => (
         <Field key={l.lineId} label={`${l.sku} · ${l.productName}`} value={qtys[i] ?? ''} onChangeText={(v) => setQtys(qtys.map((q, n) => (n === i ? v : q)))} keyboardType="decimal-pad" />

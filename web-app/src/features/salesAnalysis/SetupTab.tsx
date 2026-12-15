@@ -11,6 +11,7 @@ import { IconEdit, IconPower, IconRotateCcw } from '../../kernel/ui/actionIcons'
 import { Chip } from '../../kernel/ui/Chip'
 import { ConfirmDialog } from '../../kernel/ui/ConfirmDialog'
 import { DataTable, type DataColumn } from '../../kernel/ui/DataTable'
+import { DateField } from '../../kernel/ui/DateField'
 import { Filters, SelectFilter } from '../../kernel/ui/Filters'
 import { Modal } from '../../kernel/ui/Modal'
 import { Panel } from '../../kernel/ui/Panel'
@@ -722,7 +723,7 @@ function SettingsSection() {
             <div className="f">
               <label htmlFor="sa-set-cutoff">{t('salesAnalysis.setup.cutoff')}</label>
               <div className="sa-inline">
-                <input id="sa-set-cutoff" type="date" value={cutoff} onChange={(e) => setCutoff(e.target.value)} aria-describedby="sa-set-cutoff-help" />
+                <DateField id="sa-set-cutoff" value={cutoff} onChange={setCutoff} aria-describedby="sa-set-cutoff-help" />
                 {cutoff && <button type="button" className="btn sm" onClick={() => setCutoff('')}>{t('salesAnalysis.setup.clearCutoff')}</button>}
               </div>
               <p id="sa-set-cutoff-help" className="sa-help">{t('salesAnalysis.setup.cutoffHelp')}</p>

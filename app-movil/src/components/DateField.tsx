@@ -62,6 +62,11 @@ export default function DateField({ label, value, onChange, minimumDate, help, e
       'aria-label': label,
       'data-testid': `${id}-input`,
       onChange: (e: { target: { value: string } }) => onChange(e.target.value),
+      // campo vacío: tocarlo abre el calendario del navegador (como en el teléfono), no solo su ícono
+      onClick: (e: { currentTarget: { value: string; showPicker?: () => void } }) => {
+        if (e.currentTarget.value !== '' || typeof e.currentTarget.showPicker !== 'function') return;
+        try { e.currentTarget.showPicker(); } catch { /* el navegador lo negó: queda el ícono */ }
+      },
       // estilo DOM (no de React Native): mismas medidas y colores de la paleta que la caja del teléfono; el foco conserva el contorno del navegador
       style: {
         flex: 1, minWidth: 0, minHeight: 44, boxSizing: 'border-box', padding: '10px 12px', fontSize: 16, fontFamily: 'system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif',

@@ -114,6 +114,41 @@ export function orderAuthKind(order: { awaitingAuthorization?: boolean; authoriz
   }
 }
 
+// ---------------------------------------------------------------- 2026-12-15: el cambio de término de pago (clase PAYMENT_TERM)
+
+/** Las dos clases de solicitud de la cola: por facturas vencidas (la orden sigue en borrador) y por el cambio de término de pago (la orden ya está solicitada). */
+export const AUTH_KINDS = ['OVERDUE', 'PAYMENT_TERM'] as const
+export type AuthKind = (typeof AUTH_KINDS)[number]
+
+/** La clase de una solicitud (sin clase = la del vencido, la de siempre). */
+export function authKindKey(k: string | null | undefined): AuthKind {
+  return (k ?? '').toUpperCase() === 'PAYMENT_TERM' ? 'PAYMENT_TERM' : 'OVERDUE'
+}
+
+export const isPaymentTermItem = (item: { kind?: string | null } | null | undefined) => authKindKey(item?.kind) === 'PAYMENT_TERM'
+
+/** El permiso que decide cada clase (aprobar, rechazar y ver todas). */
+export const DECIDE_PERM: Record<AuthKind, string> = { OVERDUE: 'orders.overdue_override', PAYMENT_TERM: 'sales.payment.approve' }
+
+/**
+ * Qué se muestra del cambio de término de pago en la orden: pendiente (la orden está solicitada pero no se despacha ni se factura), rechazado (volvió a la forma de pago
+ * del cliente, con el motivo), caducado, aprobado o retirado; nada si nunca se pidió. `awaitingPaymentTermAuthorization` manda (la lista solo trae la marca).
+ */
+export function orderPaymentTermKind(
+  order: { awaitingPaymentTermAuthorization?: boolean; paymentTermAuthorization?: OrderAuthState | null } | null | undefined,
+): OrderAuthKind {
+  if (!order) return 'none'
+  if (order.awaitingPaymentTermAuthorization) return 'pending'
+  return orderAuthKind({ authorization: order.paymentTermAuthorization ?? null })
+}
+
+/** El término pedido de la orden que acaba de enviarse y quedó pendiente (para el aviso «Se pidió autorización…»); null si no quedó pendiente. */
+export function paymentTermSubmitNotice(order: { awaitingPaymentTermAuthorization?: boolean; paymentTermAuthorization?: OrderAuthState | null } | null | undefined): string | null {
+  if (!order?.awaitingPaymentTermAuthorization) return null
+  const a = order.paymentTermAuthorization
+  return a?.requestedPaymentLabel || a?.paymentTerm || a?.paymentMethod || ''
+}
+
 // ---------------------------------------------------------------- la cola
 
 export type RowAbility = 'can' | 'higherLimit' | 'mine' | 'decided' | 'none'
@@ -134,20 +169,28 @@ export const ROW_ABILITY_TONE: Record<RowAbility, ChipTone> = { can: 'deliv', hi
 /** Filtro de estado de la cola: solo pendientes (por omisión) o todas. */
 export type QueueStatusFilter = 'PENDING' | 'ALL'
 
+/** 2026-12-15: filtro de clase (las dos por omisión). */
+export type QueueKindFilter = 'ALL' | AuthKind
+
 export interface QueueFilters {
   status: QueueStatusFilter
   mine: boolean
   q: string
+  kind?: QueueKindFilter
 }
 
-export const DEFAULT_QUEUE_FILTERS: QueueFilters = { status: 'PENDING', mine: false, q: '' }
+export const DEFAULT_QUEUE_FILTERS: QueueFilters = { status: 'PENDING', mine: false, q: '', kind: 'ALL' }
 
-/** La consulta del API de la cola (sin paginar). Sin el permiso de autorizar, siempre `mine = true` (el servidor de todos modos solo da las propias). */
-export function queueQuery(f: QueueFilters, canAuthorize: boolean): { status?: string; mine?: boolean; q?: string } {
+/**
+ * La consulta del API de la cola (sin paginar). Sin ningún permiso de decidir (vencido o término de pago), siempre `mine = true` (el servidor de todos modos solo da
+ * las propias; con uno de los dos, de la otra clase solo da las propias).
+ */
+export function queueQuery(f: QueueFilters, canAuthorize: boolean): { status?: string; mine?: boolean; q?: string; kind?: string } {
   return {
     status: f.status === 'PENDING' ? 'PENDING' : undefined,
     mine: f.mine || !canAuthorize ? true : undefined,
     q: f.q.trim() || undefined,
+    kind: f.kind && f.kind !== 'ALL' ? f.kind : undefined,
   }
 }
 

@@ -46,8 +46,11 @@ public sealed class SalesRoutesController(SalesRouteService routes) : Controller
     [HttpPost("routes/{id:int}/people/{assignmentId:int}/void"), RequirePermission(Manage)]
     public Task<SalesRoutePeopleDto> Void(int id, int assignmentId, CancellationToken ct) => routes.VoidAsync(id, assignmentId, ct);
 
-    /// <summary>Personas activas de la compañía para ponerlas en una ruta, con buscador por nombre o correo (take hasta 50).</summary>
-    [HttpGet("sellers/candidates"), RequirePermission(Manage)]
+    /// <summary>
+    /// Personas activas de la compañía para ponerlas en una ruta, con buscador por nombre o correo (take hasta 50). 2026-12-15: también con sales.viewall, porque
+    /// es la lista del filtro «Vendedor» de Órdenes de venta para quien ve las ventas de todos (antes, con solo sales.analysis.view, la pantalla iba a «Sin permiso»).
+    /// </summary>
+    [HttpGet("sellers/candidates"), RequirePermission(Manage + "|" + PermissionCatalog.SalesViewAll)]
     public Task<IReadOnlyList<SalesSellerCandidateDto>> Candidates([FromQuery] string? q, [FromQuery] int take = 20, CancellationToken ct = default)
         => routes.ListCandidatesAsync(q, take, ct);
 

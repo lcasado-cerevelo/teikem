@@ -1,0 +1,11 @@
+{
+  "$comment": "2026-12-15 (requerimiento 10 del plan de ventas y rutas) — el vendedor cambia y borra sus propios pedidos desde la app mientras no se recolecten (SalesOwnOrderRules, SalesOrderService.Own, SalesOrderChangeService.CreateOwnAsync). Llave = español exacto del código.",
+  "Solo puede cambiar o borrar los pedidos que usted tomó.": "You can only change or delete the orders you took.",
+  "El pedido ya se recolectó en el almacén: ya no lo puede cambiar ni borrar. Si hace falta un cambio, pídaselo a la oficina de ventas.": "The order has already been picked at the warehouse: you can no longer change or delete it. If a change is needed, ask the sales office.",
+  "El pedido está cancelado: ya no se puede cambiar ni borrar.": "The order is cancelled: it can no longer be changed or deleted.",
+  "El pedido ya está facturado: ya no lo puede cambiar ni borrar. Si hace falta un cambio, pídaselo a la oficina de ventas.": "The order has already been invoiced: you can no longer change or delete it. If a change is needed, ask the sales office.",
+  "El pedido tiene un cambio esperando aprobación: espere la decisión antes de cambiarlo otra vez.": "The order has a change awaiting approval: wait for the decision before changing it again.",
+  "El pedido está en borrador: siga editándolo en el pedido.": "The order is a draft: keep editing it in the order.",
+  "Borrador descartado por el vendedor desde la app.": "Draft discarded by the sales rep from the app.",
+  "Pedido cancelado por el vendedor desde la app, antes de recolectarse.": "Order cancelled by the sales rep from the app, before it was picked."
+}

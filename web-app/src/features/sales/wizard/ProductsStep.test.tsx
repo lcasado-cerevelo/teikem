@@ -185,6 +185,52 @@ describe('ProductsStep — paso 2 del pedido guiado', () => {
     expect(last!.cart.find((l) => l.sku === 'MED-1')).toMatchObject({ quantity: '7', packQty: 6 })
   })
 
+  it('requerimiento 7: el vendedor sin sales.price ajusta el precio de la combinación con mínimo (solo hacia abajo); por debajo del mínimo sale en rojo', async () => {
+    const user = userEvent.setup()
+    let last: WizardState | null = null
+    mock.route = (r) =>
+      r.method === 'GET' && r.path === '/api/v1/sales-orders/catalog'
+        ? {
+            ...CATALOG,
+            brands: [
+              {
+                brand: 'Ammex',
+                offers: [],
+                products: [
+                  item('p-8', 'MED-1', 'Tirillas', 9, { priceSource: 'CLIENT_LIST', priceAdjustable: true, minPrice: 7 }),
+                  item('p-9', 'MED-2', 'Lancetas', 20),
+                ],
+              },
+            ],
+          }
+        : undefined
+    render(<WizardProviders><Step onState={(s) => (last = s)} /></WizardProviders>)
+    await pickBrand('Ammex')
+    const list = await screen.findByRole('list', { name: 'Productos de Ammex' })
+    const row = within(list).getByRole('textbox', { name: 'Cantidad de MED-1' }).closest('li')!
+    const other = within(list).getByRole('textbox', { name: 'Cantidad de MED-2' }).closest('li')!
+    // solo la combinación con ajuste lleva el precio editable y su mínimo
+    expect(within(row).getByText('Mínimo: $7.00')).toBeInTheDocument()
+    expect(within(other).queryByRole('textbox', { name: 'Precio de MED-2' })).toBeNull()
+
+    await user.type(within(row).getByRole('textbox', { name: 'Cantidad de MED-1' }), '2')
+    const price = within(row).getByRole('textbox', { name: 'Precio de MED-1' })
+    await user.type(price, '6.5')
+    expect(within(row).getByRole('alert')).toHaveTextContent('El precio de MED-1 no puede ser menor que el mínimo permitido para este cliente ($7.00).')
+    expect(price).toHaveAttribute('aria-invalid', 'true')
+    // subir del de lista tampoco (el ajuste solo baja)
+    await user.clear(price)
+    await user.type(price, '9.5')
+    expect(within(row).getByRole('alert')).toHaveTextContent('El precio de MED-1 solo se puede bajar: no puede pasar del precio de lista ($9.00).')
+    // 8 sí: «Precio ajustado» y viaja como unitPrice
+    await user.clear(price)
+    await user.type(price, '8')
+    expect(within(row).queryByRole('alert')).toBeNull()
+    expect(within(row).getByText('Precio ajustado')).toBeInTheDocument()
+    expect(last!.cart.find((l) => l.sku === 'MED-1')).toMatchObject({ typedPrice: '8', price: 9, minPrice: 7, priceAdjustable: true })
+    expect(cartToLines(last!.cart)).toEqual([{ productPublicId: 'p-8', quantity: 2, unitPrice: 8, components: undefined }])
+  })
+
   it('el buscador filtra la lista de la marca por SKU o nombre', async () => {
     const user = userEvent.setup()
     render(<WizardProviders><Step /></WizardProviders>)

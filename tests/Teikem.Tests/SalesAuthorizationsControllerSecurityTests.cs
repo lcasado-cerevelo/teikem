@@ -47,17 +47,19 @@ public class SalesAuthorizationsControllerSecurityTests
     [Fact]
     public void Each_action_has_its_route_and_permission()
     {
-        const string queue = PermissionCatalog.OrdersOverdueOverride + "|" + PermissionCatalog.SalesCreate;
+        // 2026-12-15: la cola atiende también el cambio de término de pago (sales.payment.approve decide esa clase)
+        const string queue = PermissionCatalog.OrdersOverdueOverride + "|" + PermissionCatalog.SalesCreate + "|" + PermissionCatalog.SalesPaymentApprove;
+        const string decide = PermissionCatalog.OrdersOverdueOverride + "|" + PermissionCatalog.SalesPaymentApprove;
         const string viewPromises = PermissionCatalog.OrdersOverdueOverride + "|" + PermissionCatalog.SalesAnalysisView + "|" + PermissionCatalog.SalesAnalysisManage;
         var expected = new Dictionary<(Type, string), (string Route, string Permission)>
         {
             [(typeof(SalesAuthorizationsController), "RequestAuthorization")] = ("POST {publicId:guid}/request-authorization", PermissionCatalog.SalesCreate),
             [(typeof(SalesAuthorizationsController), "Withdraw")] = ("POST {publicId:guid}/request-authorization/withdraw",
-                PermissionCatalog.SalesCreate + "|" + PermissionCatalog.OrdersOverdueOverride),
+                PermissionCatalog.SalesCreate + "|" + decide),
             [(typeof(SalesAuthorizationsController), "List")] = ("GET authorizations", queue),
             [(typeof(SalesAuthorizationsController), "Get")] = ("GET authorizations/{requestId:guid}", queue),
-            [(typeof(SalesAuthorizationsController), "Approve")] = ("POST authorizations/{requestId:guid}/approve", PermissionCatalog.OrdersOverdueOverride),
-            [(typeof(SalesAuthorizationsController), "Reject")] = ("POST authorizations/{requestId:guid}/reject", PermissionCatalog.OrdersOverdueOverride),
+            [(typeof(SalesAuthorizationsController), "Approve")] = ("POST authorizations/{requestId:guid}/approve", decide),
+            [(typeof(SalesAuthorizationsController), "Reject")] = ("POST authorizations/{requestId:guid}/reject", decide),
             [(typeof(ClientOverdueAuthorizationsController), "List")] = ("GET {publicId:guid}/overdue-authorizations", viewPromises),
             [(typeof(ClientOverdueAuthorizationsController), "Grant")] = ("POST {publicId:guid}/overdue-authorizations", PermissionCatalog.OrdersOverdueOverride),
             [(typeof(ClientOverdueAuthorizationsController), "Revoke")] = ("POST {publicId:guid}/overdue-authorizations/{authorizationId:guid}/revoke", PermissionCatalog.OrdersOverdueOverride),

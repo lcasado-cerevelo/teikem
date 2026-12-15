@@ -261,13 +261,14 @@ public sealed class SalesOfflineSyncService(TeikemDbContext db, ITenantContext t
         if (!inMine && !inGeneral) return null;
         if (!inMine) return new SyncSalesPriceDto(clientPublicId, productPublicId, false, null, PriceSources.None, null, false, null, null, null, null, null);
         var m = Fields(mr, mine.OfferOf.TryGetValue(productId, out var mo) ? mo : null, refs);
-        if (inGeneral)
+        var floor = mine.FloorOf(productId);   // 2026-12-15 (requerimiento 7): con ajuste del vendedor, el renglón va siempre (lleva el mínimo)
+        if (inGeneral && floor is null)
         {
             var g = Fields(gr, general.OfferOf.TryGetValue(productId, out var go) ? go : null, refs);
             if (m == g) return null;
         }
         return new SyncSalesPriceDto(clientPublicId, productPublicId, true, m.Price, m.Source, m.ListPublicId, m.IsPromotion, m.OfferPublicId, m.OfferName, m.OfferFrom,
-            m.OfferTo, m.OfferPrice);
+            m.OfferTo, m.OfferPrice, SalesPriceFloorRules.IsAdjustable(floor, m.Price), floor);
     }
 
     private sealed record PriceFields(decimal? Price, string Source, Guid? ListPublicId, bool IsPromotion, Guid? OfferPublicId, string? OfferName, DateOnly? OfferFrom,

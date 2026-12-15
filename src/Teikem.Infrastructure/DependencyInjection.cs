@@ -455,6 +455,7 @@ public static class DependencyInjection
         services.AddScoped<SalesTaxNoticeService>();   // Lote 248: aviso de exención vencida / por vencer al vender
         services.AddScoped<SalesOrderService>();   // Lote 57
         services.AddScoped<ISalesDispatchReversal>(sp => sp.GetRequiredService<SalesOrderService>());   // Lote 62: deshacer una recolección de venta
+        services.AddScoped<SalesOrderPdfService>();   // 2026-12-15 (requerimiento 13): el PDF de la orden de venta
         services.AddScoped<SalesOrderChangeService>();   // Lote 249: modificaciones de órdenes de venta (registrar, aprobar, adición, ajustes)
         services.AddScoped<SalesDeliveryService>();   // Lote 62: entrega de una orden de venta
         services.AddScoped<SalesDispatchService>();   // Lote 264: tablero de despacho por orden y documento de despacho DSP-#####

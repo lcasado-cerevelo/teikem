@@ -90,6 +90,11 @@ public class PriceListItem : ITenantScoped, ISoftDeletable
     public int? ImageFileId { get; set; }
     public bool IsActive { get; set; } = true;
     [NotAudited] public DateTime CreatedAtUtc { get; set; }
+
+    // 2026-12-15 (requerimiento 7): ajuste del vendedor por producto y cliente. Solo en el precio especial de un CLIENTE (lista dedicada con SpecialClientId):
+    // el vendedor puede bajar el precio de esa línea hasta MinPrice (nunca menos). MinPrice va solo con AllowSellerAdjust (si no, NULL); ver SalesPriceFloorRules.
+    public bool AllowSellerAdjust { get; set; }
+    public decimal? MinPrice { get; set; }
 }
 
 /// <summary>Cliente al que aplica una lista que NO es general. Quitar = IsActive 0.</summary>

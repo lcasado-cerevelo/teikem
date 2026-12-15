@@ -14,7 +14,7 @@
 // la contraseña y reintenta); con TRUSTED_NETWORK desde la red de confianza, solo la contraseña; si no, lo de siempre. Sin respuesta, lo de siempre.
 import { useContext, useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
-import { Can } from '../../../kernel/access'
+import { Can, useCan } from '../../../kernel/access'
 import { useEntryMode } from '../entryMode'
 import { SessionContext } from '../../../app/session'
 import { applyProblemDetails, toApiError } from '../../../kernel/api/problem'
@@ -25,6 +25,7 @@ import { useClient } from '../../clients/api'
 import { AvailabilityDialog } from '../OrderModal'
 import { OverdueWarnNotice } from '../overdue/OverdueNotice'
 import { overdueWarning } from '../overdue/overdueRules'
+import { paymentTermSubmitNotice } from '../authorizations/salesAuthRules'
 import { useSalesMutations, useSalesOrder, useSalesStock, type SalesAvailabilityDto, type SalesOrderDto, type SalesOrderRequest } from '../salesApi'
 import { anyBackorder, orderKitPieces, orderWarehouseId, showWarehouseField, stockWarehouses } from '../stockRules'
 import { AuthorizationStep, SubmitPasswordModal } from './AuthorizationStep'
@@ -121,7 +122,8 @@ export default function NewOrderScreen() {
     : null
   const policy = paymentPolicy(clientCatalog, stored)
   const paymentNoteNeeded = needsPaymentNote(policy, state.paymentMethod, state.paymentTerm, stored)
-  const ctx: StepContext = { requiresSignature, hasSignature: hasInk(strokes) || hasSavedSignature, paymentNoteNeeded }
+  const canPrice = useCan('sales.price')   // 2026-12-15 (requerimiento 7): sin él, un ajuste del vendedor solo baja (hasta el mínimo)
+  const ctx: StepContext = { requiresSignature, hasSignature: hasInk(strokes) || hasSavedSignature, paymentNoteNeeded, canPrice }
   const physicalId = client.data?.physicalAddress?.isActive === false ? null : client.data?.physicalAddress?.publicId ?? null
   const idx = stepIndex(step)
   // Lote 261: qué pedirá «Enviar pedido» (se consulta al abrir el paso de enviar; un error o sin respuesta = lo de siempre)
@@ -429,6 +431,9 @@ export default function NewOrderScreen() {
             </dl>
             {done.terms?.awaitingClientApproval && <p className="note" role="status">{t('salesWizard.done.awaiting')}</p>}
             {done.hasBackorder && <p className="note" role="status">{t('salesWizard.done.backorder')}</p>}
+            {paymentTermSubmitNotice(done) !== null && (
+              <p className="note" role="status" data-testid="wz-done-term">{t('salesAuth.term.submitted', { term: paymentTermSubmitNotice(done) })}</p>
+            )}
             {overdueWarning(done.overdue) && <OverdueWarnNotice overdue={overdueWarning(done.overdue)!} />}
             <div className="wz-done-actions">
               <button type="button" className="btn flow" onClick={startOver}>{t('salesWizard.done.newOrder')}</button>

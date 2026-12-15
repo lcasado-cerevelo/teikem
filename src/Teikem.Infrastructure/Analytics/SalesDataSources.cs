@@ -6,6 +6,7 @@ using Teikem.Domain.Wms;
 using Teikem.Infrastructure.Abstractions;
 using Teikem.Infrastructure.Clients;
 using Teikem.Infrastructure.Persistence;
+using Teikem.Infrastructure.Services;
 
 namespace Teikem.Infrastructure.Analytics;
 
@@ -43,7 +44,8 @@ internal static class SalesDataSourceHelpers
 /// Lote 263: DispatchZoneId/DispatchZoneCode, ZoneGroupId/ZoneGroupCode (nivel de la zona, en vivo), DispatchDate (día de despacho fijado al solicitar), DispatchDay
 /// (TODAY | LATER, solo en las solicitadas o parciales) y AfterCutoff (sale un día después del que se solicitó).
 /// </summary>
-public sealed class SalesOrderDataSource(TeikemDbContext db, ILookupCache lookups, ITenantContext tenant, ITenantClock? clock = null) : IDataSource
+/// 2026-12-15: sin sales.viewall solo salen las órdenes de la persona (SalesOrderVisibility; sin persona o sin PermissionService, todas).
+public sealed class SalesOrderDataSource(TeikemDbContext db, ILookupCache lookups, ITenantContext tenant, ITenantClock? clock = null, Services.PermissionService? permissions = null) : IDataSource
 {
     public string Key => SalesCodes.EntityType;
     public string LabelEs => "Órdenes de venta";
@@ -110,7 +112,7 @@ public sealed class SalesOrderDataSource(TeikemDbContext db, ILookupCache lookup
 
     public async Task<List<DataRow>> LoadAsync(DataQuery q, CancellationToken ct)
     {
-        var query = db.Set<SalesOrder>().AsNoTracking().AsQueryable();
+        var query = db.Set<SalesOrder>().AsNoTracking().AsQueryable().OwnedBy(await Services.SalesOrderVisibility.RestrictToAsync(permissions, tenant, ct));
         if (q.Ids is not null)
         {
             var wanted = q.Ids.ToList();
@@ -228,7 +230,8 @@ public sealed class SalesOrderDataSource(TeikemDbContext db, ILookupCache lookup
 /// (CreatedAtUtc). DaysWaiting = días que lleva esperando un backorder pendiente (no cerrado) desde que se solicitó la orden.
 /// Lote 249: IsRemoved = línea quitada por una modificación (pedido 0 y cerrada); TaxReason = la razón del impuesto; HasTaxOverride = IVU manual (MANUAL_OVERRIDE).
 /// </summary>
-public sealed class SalesOrderLineDataSource(TeikemDbContext db, ITenantContext tenant) : IDataSource
+/// 2026-12-15: sin sales.viewall solo salen las líneas de las órdenes de la persona.
+public sealed class SalesOrderLineDataSource(TeikemDbContext db, ITenantContext tenant, Services.PermissionService? permissions = null) : IDataSource
 {
     public string Key => EntityTypes.SalesOrderLine;
     public string LabelEs => "Líneas de órdenes de venta";
@@ -271,8 +274,9 @@ public sealed class SalesOrderLineDataSource(TeikemDbContext db, ITenantContext 
 
     public async Task<List<DataRow>> LoadAsync(DataQuery q, CancellationToken ct)
     {
+        var owner = await Services.SalesOrderVisibility.RestrictToAsync(permissions, tenant, ct);
         var query = from l in db.Set<SalesOrderLine>().AsNoTracking()
-                    join o in db.Set<SalesOrder>().AsNoTracking() on l.SalesOrderId equals o.SalesOrderId
+                    join o in db.Set<SalesOrder>().AsNoTracking().OwnedBy(owner) on l.SalesOrderId equals o.SalesOrderId
                     select new { Line = l, Order = o };
         if (q.Ids is not null)
         {

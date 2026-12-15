@@ -28,6 +28,9 @@ export interface CatalogItem {
   /** 2026-12-15 (requerimiento 6): unidades base por paquete y si se vende SOLO por paquete (la cantidad va en múltiplos de packQty). */
   packQty?: number | null
   sellByPack?: boolean
+  /** 2026-12-15 (requerimiento 7): el vendedor puede bajar el precio de la línea hasta `minPrice` (combinación producto + cliente con ajuste permitido). */
+  priceAdjustable?: boolean
+  minPrice?: number | null
 }
 
 export interface CartLine {
@@ -49,6 +52,9 @@ export interface CartLine {
   components: KitPiece[] | null
   /** 2026-12-15 (requerimiento 6): el paquete de un producto que se vende SOLO por paquete (null o ausente = de a uno). Lo pone el catálogo al agregarlo o cambiarlo. */
   packQty?: number | null
+  /** 2026-12-15 (requerimiento 7): el mínimo de la combinación producto + cliente y si el vendedor puede ajustar (bajar) el precio sin `sales.price`. Lo pone el catálogo. */
+  minPrice?: number | null
+  priceAdjustable?: boolean
 }
 
 export type DeliveryChoice = 'DELIVERY' | 'PICKUP'
@@ -193,13 +199,28 @@ function lineOf(item: CatalogItem, quantity: string): CartLine {
     components: null,
     // solo si se vende por paquete (las líneas de siempre no cambian de forma)
     ...(packOf(item) !== null ? { packQty: packOf(item) } : {}),
+    ...floorOf(item),
   }
+}
+
+/** Requerimiento 7: el mínimo y el ajuste del catálogo, solo si el producto los trae (las líneas de siempre no cambian de forma). */
+function floorOf(item: CatalogItem): Pick<CartLine, 'minPrice' | 'priceAdjustable'> {
+  return item.minPrice != null ? { minPrice: item.minPrice, priceAdjustable: item.priceAdjustable === true } : {}
+}
+
+/** La línea con el mínimo al día según el catálogo (una línea de un borrador retomado no lo traía; un mínimo que ya no está se quita). */
+function withFloor(l: CartLine, item: CatalogItem): CartLine {
+  if (item.minPrice != null) return { ...l, ...floorOf(item) }
+  if (l.minPrice == null && l.priceAdjustable === undefined) return l
+  const { minPrice: _m, priceAdjustable: _a, ...rest } = l
+  return rest
 }
 
 /** La cantidad nueva de una línea que ya está, con el paquete al día según el catálogo (una línea de un borrador retomado no lo traía). */
 function withQuantity(l: CartLine, item: CatalogItem, text: string): CartLine {
   const pack = packOf(item)
-  return pack !== null || l.packQty != null ? { ...l, quantity: text, packQty: pack } : { ...l, quantity: text }
+  const next = pack !== null || l.packQty != null ? { ...l, quantity: text, packQty: pack } : { ...l, quantity: text }
+  return withFloor(next, item)
 }
 
 /** Texto de la cantidad de un producto en el carrito ('' = no está). */
@@ -264,9 +285,36 @@ export function isManualPrice(l: CartLine, listPrice: number | null | undefined)
   return hasTypedPrice(l) && effectivePrice(l) !== (listPrice ?? null)
 }
 
-/** Escribe (o borra) el precio de un producto sin precio en el carrito. */
-export function setCartPrice(cart: readonly CartLine[], productPublicId: string, text: string): CartLine[] {
-  return cart.map((l) => (l.productPublicId === productPublicId ? { ...l, typedPrice: text } : l))
+/** Escribe (o borra) el precio de un producto en el carrito; con el renglón del catálogo (`item`) deja además el mínimo al día (requerimiento 7). */
+export function setCartPrice(cart: readonly CartLine[], productPublicId: string, text: string, item?: CatalogItem): CartLine[] {
+  return cart.map((l) => (l.productPublicId === productPublicId ? (item ? withFloor({ ...l, typedPrice: text }, item) : { ...l, typedPrice: text }) : l))
+}
+
+// ---------------------------------------------------------------- ajuste del vendedor y precio mínimo (2026-12-15, requerimiento 7; espejo de SalesPriceFloorRules)
+
+/** ¿Se puede ajustar el precio de un producto sin `sales.price`? Solo con un mínimo que no pase del precio de lista (lo dice el servidor en `priceAdjustable`). */
+export function canAdjustPrice(item: Pick<CatalogItem, 'priceAdjustable' | 'minPrice' | 'price'> | null | undefined): boolean {
+  return item?.priceAdjustable === true && item.minPrice != null && item.price != null && item.minPrice <= item.price
+}
+
+/** El mínimo que incumple el precio escrito (null = sin precio escrito, igual al de lista, sin mínimo o no menor que él). Bloquea avanzar y someter. */
+export function priceFloorIssue(l: Pick<CartLine, 'typedPrice' | 'price' | 'minPrice'>): number | null {
+  const typed = parseNumber(l.typedPrice ?? '')
+  if (typed === null || typed < 0 || l.minPrice == null) return null
+  if (typed === l.price) return null
+  return typed < l.minPrice ? l.minPrice : null
+}
+
+/** Sin `sales.price`, el ajuste solo BAJA: el precio escrito no puede pasar del de lista (el servidor lo rechaza con 403). */
+export function priceAboveListIssue(l: Pick<CartLine, 'typedPrice' | 'price'>): number | null {
+  const typed = parseNumber(l.typedPrice ?? '')
+  return typed !== null && l.price !== null && typed > l.price ? l.price : null
+}
+
+/** ¿La línea lleva un precio AJUSTADO (escrito y distinto del de lista en una combinación con mínimo)? Para el chip «Precio ajustado». */
+export function isAdjustedPrice(l: Pick<CartLine, 'typedPrice' | 'price' | 'minPrice'>): boolean {
+  const typed = parseNumber(l.typedPrice ?? '')
+  return l.minPrice != null && typed !== null && typed >= 0 && typed !== l.price
 }
 
 /** Lo que dice la barra del carrito: líneas, unidades y subtotal (sin IVU ni envío: esos los calcula el servidor). */
@@ -316,6 +364,8 @@ export type WizardErrorKey =
   | 'kitPiece'
   | 'packMultiple'
   | 'noPrice'
+  | 'priceBelowMin'
+  | 'priceAboveList'
   | 'consignee'
   | 'authorizedByMax'
   | 'authorizedByRequired'
@@ -330,6 +380,8 @@ export interface StepContext {
   needsWarehouse?: boolean
   /** Lote 260: la forma escogida es más flexible que la del cliente (y distinta de la guardada): el motivo es obligatorio. */
   paymentNoteNeeded?: boolean
+  /** 2026-12-15 (requerimiento 7): quien pide tiene `sales.price` (sin él, un precio ajustado no puede pasar del de lista). undefined = no se revisa. */
+  canPrice?: boolean
 }
 
 /** Primer problema del paso (la clave se traduce en `salesWizard.errors.*`) o null. */
@@ -350,6 +402,8 @@ export function stepError(step: WizardStep, s: WizardState, ctx: StepContext = {
         if (l.isKit && l.components?.some((c) => { const n = parseNumber(c.quantity); return n === null || n <= 0 })) return 'kitPiece'
         if (!isPackMultiple(q, l.packQty)) return 'packMultiple'   // 2026-12-15 (requerimiento 6): bloquea avanzar y someter
         if (effectivePrice(l) === null) return 'noPrice'
+        if (priceFloorIssue(l) !== null) return 'priceBelowMin'   // requerimiento 7: bloquea avanzar y someter
+        if (ctx.canPrice === false && l.minPrice != null && priceAboveListIssue(l) !== null) return 'priceAboveList'
       }
       return null
     case 'DELIVERY':

@@ -44,6 +44,7 @@ public sealed class PriceListItemConfiguration : IEntityTypeConfiguration<PriceL
         b.ToTable("PriceListItem");
         b.HasKey(i => i.PriceListItemId);
         b.Property(i => i.Price).HasColumnType("decimal(18,4)");
+        b.Property(i => i.MinPrice).HasColumnType("decimal(18,4)");   // 2026-12-15 (requerimiento 7)
         b.HasOne<Teikem.Domain.Wms.Product>().WithMany().HasForeignKey(i => i.ProductId).OnDelete(DeleteBehavior.NoAction);
         b.HasOne<Teikem.Domain.Files.StoredFile>().WithMany().HasForeignKey(i => i.ImageFileId).OnDelete(DeleteBehavior.NoAction);
         b.HasIndex(i => new { i.PriceListId, i.ProductId }).IsUnique().HasFilter("[IsActive] = 1").HasDatabaseName("UX_PriceListItem_Product");

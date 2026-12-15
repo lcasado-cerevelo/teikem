@@ -64,8 +64,13 @@ public sealed record SyncSalesProductDto(int Id, Guid PublicId, string Sku, stri
 /// servidor con las mismas reglas del pedido. Available = false: ese producto (un kit de oferta) NO se le vende a ese cliente; Available = true con un kit que no se
 /// vende a todos: solo ese cliente (o su cadena) puede comprarlo.
 /// </summary>
+/// <remarks>
+/// 2026-12-15 (requerimiento 7): PriceAdjustable / MinPrice como en el catálogo en línea (SalesCatalogItemDto): el producto con «Permitir ajuste del vendedor» para
+/// ese cliente baja SIEMPRE su renglón (aunque el precio sea igual al general), para que la app sepa el mínimo sin conexión.
+/// </remarks>
 public sealed record SyncSalesPriceDto(Guid ClientPublicId, Guid ProductPublicId, bool Available, decimal? Price, string PriceSource, Guid? PriceListPublicId,
-    bool IsPromotion, Guid? OfferPublicId, string? OfferName, DateOnly? OfferValidFrom, DateOnly? OfferValidTo, decimal? OfferPrice);
+    bool IsPromotion, Guid? OfferPublicId, string? OfferName, DateOnly? OfferValidFrom, DateOnly? OfferValidTo, decimal? OfferPrice,
+    bool PriceAdjustable = false, decimal? MinPrice = null);
 
 /// <summary>La confirmación del vendedor para SUBMIT (Lote 261): authMethod PASSWORD | BIOMETRIC | SESSION, la contraseña y el código MFA si hacen falta. Nunca se guarda.</summary>
 public sealed record SalesOfflineAuthRequest(string? AuthMethod = null, string? Password = null, string? MfaCode = null);

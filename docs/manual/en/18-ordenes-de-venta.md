@@ -9,6 +9,7 @@ The full design is in `Diseño/logistica-funcionalidades-maestro.md`, section 13
 - Module **Sales orders (`SALES_ORDERS`)**: it comes **off**; it is turned on per company (System → Modules). With the module off, the whole API answers 403.
 - Permissions (Orders category):
   - **`sales.view`** — view orders. Held by the Company admin, the **Sales** role and the Warehouse operator.
+  - **`sales.viewall`** — view the orders of **all** sellers (2026-12-15); without it, only their own (section 32). Held by every role that sees sales except **Sales**.
   - **`sales.create`** — create and edit the draft (and, in the next batch, request). Company admin and Sales role.
   - **`sales.cancel`** — cancel. Company admin and Sales role.
   - **`sales.price`** — write a price other than the product's sale price. **Only the Company admin**; the administrator assigns it to whoever they want.
@@ -803,3 +804,41 @@ With `sales.create` and `sales.offline`, the seller takes the order on the phone
 - **If the office changes that draft**, the phone **does not overwrite it**: the seller sees “The office changed the order” and chooses to use the office's version or discard their order (D12). If the office **cancels** it, the seller can only discard it.
 - If the seller **discards** an order that was already uploaded as a draft, the draft is **cancelled** with the comment “Discarded by the seller from the app” (D15); one already requested is not cancelled from the app.
 - Repeating the upload (signal that drops) **never duplicates** the order: the order key (`ClientOrderKey`) is unique per company.
+
+## 32. Each seller sees only their own sales (2026-12-15)
+
+<!-- kemi:staff -->
+
+**What it does (Luis's request, pending since 2026-12-11).** Whoever has the **seller** role (`Sales`) sees **only their own orders** in Sales orders; the office, the supervisor, the warehouse and the administrator still see everyone's. The new permission **`sales.viewall` — “View the sales of all sellers”** decides it (Billing category, next to `sales.view`; with it you can enter Sales even without `sales.view` on its own). The server does the restricting: hiding something on the screen is not enough.
+
+**Whose order it is.** An order belongs to a person if **they are the order's seller** (the “Seller” field: in a draft, the one chosen; in a requested order, the one saved when it was requested) **or if they entered it** (created it on the web, in the app or offline). If one person entered it and the seller is another, **both see it**. A draft without a chosen seller belongs only to whoever entered it until it is requested; a “No seller” order entered by the office belongs to no seller.
+
+**Who has it.** The **Sales office** (`SalesOffice`), **Sales supervisor** (`SalesSupervisor`), **Warehouse operator** (`WarehouseOperator`) and **Company admin** (`TenantAdmin`) templates bring it; the **Sales** (`Sales`) template does not. In companies that already existed, the database update gave it **only once** to every active role that already had `sales.view` (or is named like those templates), **except roles named `Sales`**: so nobody else stopped seeing orders they already saw. A custom seller role with another name received it too: if it should see only its own, the administrator removes `sales.viewall` in System → Roles. A permission given directly to the person (not through a role) was not touched.
+
+**What is restricted without the permission:**
+
+| Where | What the seller sees |
+|---|---|
+| Sales orders → Orders (list, panel total, sorting and Export) | Only their orders; the other filters apply on top |
+| “Seller” filter | Shown **disabled** with their name (on hover: “You only see your sales: the ones you entered or where you are the seller.”) |
+| Opening an order (`GET /api/v1/sales-orders/{id}`), its availability and the email preview | Another seller's order answers **404** `Orden de venta no encontrada.` (“Sales order not found.”, like one from another company) |
+| Backorders tab | Only the lines of their orders |
+| Global search (the palette) | Only finds their orders by number |
+| Views, indicators and charts of sales orders, lines, what was sold and changes | Only rows of their orders |
+| Pulse → Sales (today's orders and their amount, urgent, awaiting approval) | Only their orders |
+
+With the permission everything is as before and the **“Seller”** filter lets you choose any seller (the list of sellers comes from sales analysis: it needs `sales.analysis.view`; without it, the filter is not shown).
+
+![The seller sees only her order and the “Seller” filter fixed to her name](frontend/img/ventas-solo-del-vendedor-vendedor.png)
+
+![The office sees everyone's orders and can choose the seller](frontend/img/ventas-solo-del-vendedor-oficina.png)
+
+**What does not change.** Warehouse, dispatch, packing, billing, QuickBooks and notices read orders with their own permission and still see all of the company's. The **Pending authorization** tab already showed the seller only their own (Batch 258). In the seller app, “My orders” was already only theirs.
+
+| Situation | Exact message | HTTP |
+|---|---|---|
+| The seller opens another seller's order | `Orden de venta no encontrada.` (“Sales order not found.”) | 404 |
+
+**Frequent cases.**
+- *“I used to see all orders and now only mine”*: your role does not have `sales.viewall`. If you should see all, the administrator adds it to the role (System → Roles).
+- *“The office entered an order for me and I don't see it”*: the seller was not chosen in the draft; the office chooses the seller on the order (or when it is requested the one proposed by the client's route is kept) and from then on you see it.

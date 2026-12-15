@@ -157,7 +157,8 @@ public sealed class SalesCatalogService(TeikemDbContext db, ITenantClock clock, 
                 r.Price, r.Source, info?.PublicId, info?.Name, p.SalePrice, fileId is int f && images.TryGetValue(f, out var g) ? g : null,
                 shown is { } s1 && offerPublic.TryGetValue(s1.Offer.OfferId, out var op) ? op : null, shown?.Offer.Name, shown?.Offer.ValidFrom, shown?.Offer.ValidTo,
                 shown?.Item.Price, p.IsOfferKit, notices is { Count: > 0 } ? notices : null, byChain?.PublicId, byChain?.Name,
-                PackQty: p.PackQty, SellByPack: p.SellByPack && p.PackQty > 0m);   // 2026-12-15 (requerimiento 6)
+                PackQty: p.PackQty, SellByPack: p.SellByPack && p.PackQty > 0m,   // 2026-12-15 (requerimiento 6)
+                PriceAdjustable: SalesPriceFloorRules.IsAdjustable(pricing.FloorOf(p.ProductId), r.Price), MinPrice: pricing.FloorOf(p.ProductId));   // requerimiento 7
         }
 
         var brands = products
@@ -184,8 +185,14 @@ public sealed class SalesCatalogService(TeikemDbContext db, ITenantClock clock, 
     /// están en una oferta publicada y vigente para él o su cadena), su cadena activa, las listas y ofertas que le aplican, el precio resuelto de cada producto
     /// (OfferRules.Resolve) y la oferta que «presenta» a cada producto (la más barata que lo trae, aunque gane el negociado). Es EXACTAMENTE lo que usa CatalogAsync.
     /// </summary>
+    /// <remarks>2026-12-15 (requerimiento 7): Floors = el precio mínimo de los productos con «Permitir ajuste del vendedor» para ese cliente (vacío sin cliente).</remarks>
     internal sealed record ClientPricing(IReadOnlyList<Product> Products, int? ChainId, IReadOnlyList<PriceListView> Lists, IReadOnlyList<OfferView> Offers,
-        IReadOnlyDictionary<int, ResolvedPrice> Resolved, IReadOnlyDictionary<int, (OfferView Offer, OfferItemView Item)> OfferOf);
+        IReadOnlyDictionary<int, ResolvedPrice> Resolved, IReadOnlyDictionary<int, (OfferView Offer, OfferItemView Item)> OfferOf,
+        IReadOnlyDictionary<int, decimal>? Floors = null)
+    {
+        /// <summary>El mínimo del producto para el cliente (null = sin ajuste configurado).</summary>
+        public decimal? FloorOf(int productId) => Floors is not null && Floors.TryGetValue(productId, out var m) ? m : null;
+    }
 
     /// <summary>Lote 266 — los productos vendibles del catálogo del pedido: propios, activos y sin serie (los kits de oferta se filtran por cliente en PricingAsync).</summary>
     internal async Task<List<Product>> SellableProductsAsync(CancellationToken ct)
@@ -211,7 +218,8 @@ public sealed class SalesCatalogService(TeikemDbContext db, ITenantClock clock, 
                 if (!offerOf.TryGetValue(i.ProductId, out var cur) || i.Price < cur.Item.Price
                     || (i.Price == cur.Item.Price && (o.ValidFrom > cur.Offer.ValidFrom || (o.ValidFrom == cur.Offer.ValidFrom && o.OfferId > cur.Offer.OfferId))))
                     offerOf[i.ProductId] = (o, i);
-        return new ClientPricing(products, chainId, lists, offers, resolved, offerOf);
+        var floors = await PriceListQueries.FloorsAsync(db, clientId, today, null, ct);   // 2026-12-15 (requerimiento 7)
+        return new ClientPricing(products, chainId, lists, offers, resolved, offerOf, floors);
     }
 
     /// <summary>

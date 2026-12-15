@@ -219,10 +219,25 @@ public sealed class SalesOrderChangeService(
     /// sales.price, warehouse.reopen-pack, orders.credit_override), 404 (orden, adjunto, contacto o producto de otra compañía), 409 (pendiente, la orden cambió,
     /// adjunto usado, RowVersion), 422 (bloqueos de la etapa, crédito excedido).
     /// </summary>
-    public async Task<SalesOrderChangeDto> CreateAsync(Guid orderPublicId, SalesOrderChangeRequest? req, CancellationToken ct)
+    public Task<SalesOrderChangeDto> CreateAsync(Guid orderPublicId, SalesOrderChangeRequest? req, CancellationToken ct)
+        => CreateCoreAsync(orderPublicId, req, ownerMode: false, ct);
+
+    /// <summary>
+    /// 2026-12-15 (requerimiento 10) — la modificación que registra el DUEÑO de la orden desde la app (POST own-changes): sin sales.modify, pero solo si es suya, está
+    /// solicitada y no se ha recolectado ni facturado nada (SalesOwnOrderRules; 403 / 409 / 422 con el motivo exacto). Nunca reabre empaques ni deshace recolecciones:
+    /// si el plan lo pidiera, o si el almacén recolectó algo antes del candado, 422 «ya se recolectó». Lo demás es igual que una modificación: quién autorizó en el
+    /// cliente, cómo y el motivo; múltiplos por paquete; sales.price / sales.tax / sales.payment.loosen; crédito; segunda aprobación de la compañía o del cliente.
+    /// </summary>
+    public async Task<SalesOrderChangeDto> CreateOwnAsync(Guid orderPublicId, SalesOrderChangeRequest? req, CancellationToken ct)
+    {
+        await sales.EnsureOwnModifiableAsync(orderPublicId, ct);
+        return await CreateCoreAsync(orderPublicId, (req ?? new SalesOrderChangeRequest()) with { ReopenPack = null, ReopenReason = null }, ownerMode: true, ct);
+    }
+
+    private async Task<SalesOrderChangeDto> CreateCoreAsync(Guid orderPublicId, SalesOrderChangeRequest? req, bool ownerMode, CancellationToken ct)
     {
         req ??= new SalesOrderChangeRequest();
-        await permissions.EnsureAsync(PermissionCatalog.SalesModify, ct);
+        if (!ownerMode) await permissions.EnsureAsync(PermissionCatalog.SalesModify, ct);
         var orderId = await OrderIdAsync(orderPublicId, ct);
 
         // ---- (a) sin transacción
@@ -238,6 +253,9 @@ public sealed class SalesOrderChangeService(
         if (await PendingNoAsync(orderId, ct) is int pendingNo) throw new ConflictException(PendingExists(pendingNo));
 
         var plan = SalesChangeRules.Plan(load.State, stored.Ops, stored.ReopenPack);
+        // requerimiento 10: el dueño nunca toca lo recolectado (ni deshace ni reabre)
+        if (ownerMode && (SalesOwnOrderRules.IsCollected(load.State) || plan.ReverseBatchIds.Count > 0 || plan.NeedsReopen))
+            throw new StatusRuleException(SalesOwnOrderRules.Collected);
         if (plan.IsBlocked) throw new StatusRuleException(plan.Blockers[0]);
         if (plan.NeedsTaxPermission) await permissions.EnsureAsync(PermissionCatalog.SalesTax, ct);
         await sales.EnsureChangePricePermissionAsync(load, stored.Ops, ct);
@@ -257,6 +275,8 @@ public sealed class SalesOrderChangeService(
         var changeId = await RunWithStockRetryAsync(ct2 => db.RunInTransactionAsync(async ct3 =>
         {
             var locked = await sales.LockForChangeAsync(orderId, ct3);
+            // requerimiento 10: el almacén recolectó entre la revisión y el candado → el dueño ya no puede
+            if (ownerMode && SalesOwnOrderRules.IsCollected(locked.State)) throw new StatusRuleException(SalesOwnOrderRules.Collected);
             EnsureRowVersion(locked.Order, req.RowVersion);
             if (!locked.ActiveBatchIds.SequenceEqual(baseBatchIds)) throw new ConflictException(OrderChangedConcurrently);
             var plan2 = SalesChangeRules.Plan(locked.State, stored.Ops, stored.ReopenPack);

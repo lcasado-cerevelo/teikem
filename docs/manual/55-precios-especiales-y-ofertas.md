@@ -414,3 +414,38 @@ En la web del personal ya salen en el idioma de la interfaz y con las fechas de 
 - **«¿Por qué se cobró X?»:** en la orden, el chip de origen y la línea (`priceSource`, `resolvedUnitPrice`, `isManualPrice`). Si falta, la línea es anterior al lote.
 - **Auditoría:** los cambios de cadenas de una lista quedan con el tipo `PRICE_LIST` y los de una oferta con `OFFER`.
 - Sin permiso, o con el módulo apagado, los 403 dejan evento de seguridad `PERMISSION_DENIED`.
+
+## 13. Ajuste del vendedor y precio mínimo (2026-12-15)
+
+Requerimiento 7 del plan de ventas y rutas: el vendedor puede **bajar** el precio de una línea al tomar el pedido, solo en las combinaciones **producto + cliente** que la oficina configura, y nunca por debajo de un **precio mínimo**.
+
+### Dónde se configura
+
+En la ficha del cliente, panel **Precios especiales** (permiso `sales.pricelist`, módulo `SALES_ORDERS`): al agregar o cambiar un precio especial, la casilla **Permitir ajuste del vendedor** abre el campo **Precio mínimo**. En la tabla, el precio lleva el chip **Mín. $X**. Solo existe en el precio especial de un **cliente** (no en el de una cadena). Quitar la casilla borra el mínimo.
+
+![Precios especiales con el ajuste del vendedor](frontend/img/minimo-ficha.png)
+
+| Campo | Regla | Mensaje (400) |
+| --- | --- | --- |
+| Precio mínimo | Obligatorio y mayor que cero con la casilla (hasta 4 decimales) | «Indique el precio mínimo (mayor que cero) para permitir el ajuste del vendedor.» |
+| Precio mínimo | No mayor que el precio especial (también al bajar el precio después) | «El precio mínimo no puede ser mayor que el precio especial.» |
+| Permitir ajuste del vendedor | Solo en el precio especial de un cliente | «El ajuste del vendedor se configura en los precios especiales de un cliente, no de una cadena.» |
+
+Desde **Precios y ofertas** (lista dedicada) tampoco se puede bajar ese renglón por debajo del mínimo (400, el mismo mensaje del mínimo mayor que el precio). En la base lo cuida `CK_PriceListItem_MinPrice`.
+
+### Qué puede hacer cada quien al pedir
+
+| Quién | Qué precio puede escribir en esa línea |
+| --- | --- |
+| Vendedor sin `sales.price` | Entre el mínimo y el precio de lista de ese cliente (solo hacia abajo). Subirlo sigue dando 403 «Cambiar el precio exige el permiso de precios (sales.price).» |
+| Con `sales.price` | Cualquier precio, como siempre, pero nunca por debajo del mínimo |
+| Cualquiera, en un producto sin la combinación | Lo de siempre (sin `sales.price`, el precio de lista) |
+
+Por debajo del mínimo el servidor responde **400** con «El precio de {SKU} no puede ser menor que el mínimo permitido para este cliente ($X).», en todas las rutas que fijan precio de línea: crear y editar el borrador (pedido guiado web y app), pedidos sin conexión, adiciones, modificaciones (PRICE y ADD, también la vista previa) y la ruta vieja de modificar línea. El precio de lista (o una oferta más barata) siempre se acepta, y el precio que la línea ya tenía en el borrador no se vuelve a revisar. Si una oferta o la lista general sale más barata que el mínimo, esa línea no se puede ajustar.
+
+La línea guarda el precio ajustado (`unitPrice`) y conserva el de lista en `resolvedUnitPrice` para auditar; en el pedido guiado y en la app la línea dice **Precio ajustado**. El catálogo del pedido (`GET /api/v1/sales-orders/catalog?clientPublicId=`) y la descarga sin conexión (`GET /api/v1/sync/sales/prices`) traen por producto `priceAdjustable` y `minPrice`.
+
+### Para soporte
+
+- Reglas puras en `SalesPriceFloorRules` y `SpecialPriceRules.AdjustError`; mínimo por cliente en `PriceListQueries.FloorsAsync`. Columnas `PriceListItem.AllowSellerAdjust` y `PriceListItem.MinPrice` (sección 2026-12-15 de `logistica-db-update.sql`). Sin permisos nuevos.
+- Si se cambia el cliente de un borrador, un ajuste que el cliente nuevo no permite (o que queda por debajo de su mínimo) toma el precio del cliente nuevo.

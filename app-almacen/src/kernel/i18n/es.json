@@ -27,6 +27,15 @@
     "network": "No hay conexión con el servidor. La operación queda pendiente de enviar.",
     "forbidden": "No tienes permiso para esta acción. Pide a tu administrador que te lo asigne."
   },
+  "calendar": {
+    "open": "Abrir el calendario: {label}",
+    "prevMonth": "Mes anterior",
+    "nextMonth": "Mes siguiente",
+    "today": "Hoy",
+    "clear": "Quitar fecha",
+    "months": "Enero,Febrero,Marzo,Abril,Mayo,Junio,Julio,Agosto,Septiembre,Octubre,Noviembre,Diciembre",
+    "weekdays": "D,L,M,M,J,V,S"
+  },
   "lang": {
     "es": "Español",
     "en": "English",

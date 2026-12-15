@@ -5,8 +5,9 @@
 // personalizado, `DateRangeFilter`), Cliente (`ClientSearchSelect`), Producto (`ProductSearchSelect`) y Estatus (`SearchSelect`), todos de varias opciones
 // con búsqueda, y «Solo los asignados a mí»; botón Limpiar. Todo va al servidor (también el Exportar y el orden, que leen TODO lo filtrado con `exportRows`).
 // Los filtros viven en la pantalla (no en la pestaña): se conservan al ir a Backorders y volver.
-import { useEffect, useMemo, useState } from 'react'
+import { useContext, useEffect, useMemo, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
+import { SessionContext } from '../../app/session'
 import { useEntryMode, wizardPath } from './entryMode'
 import { Can, permAllowed, useAccess, useCan, useModule } from '../../kernel/access'
 import { ModuleKeys } from '../../kernel/access/modules'
@@ -40,7 +41,7 @@ import { AssignDocumentModal } from '../warehouse/AssignDocumentModal'
 import { ToggleFilter } from '../warehouse/filterControls'
 import { ProductSearchSelect } from '../warehouse/pickers'
 import { useSalesRoutes, useSellerCandidates } from '../salesAnalysis/salesAnalysisApi'
-import { EMPTY_ORDERS_FILTERS, hasOrdersFilters, ordersApiFilters, type OrdersFilterState } from './ordersFilters'
+import { EMPTY_ORDERS_FILTERS, hasOrdersFilters, lockedSellerOption, ordersApiFilters, sellerFilterMode, type OrdersFilterState } from './ordersFilters'
 import { IconCart } from '../../kernel/ui/screenIcons'
 import { OrderBadges } from './OrderBadges'
 import { DispatchZoneBadges } from './DispatchZoneBadges'
@@ -96,7 +97,11 @@ function OrdersTab({ onOpen, filters, onFilters }: { onOpen: (id: string, status
   // Lote 244: filtros por ruta y vendedor (sus listas son del análisis de ventas: sin ese permiso no se pintan)
   const canAnalysis = useCan('sales.analysis.view|sales.analysis.manage')
   const routes = useSalesRoutes(canAnalysis)
-  const sellers = useSellerCandidates('', canAnalysis)
+  // 2026-12-15: la lista de vendedores (GET sales-analysis/sellers/candidates) la leen sales.analysis.manage o sales.viewall; con solo sales.analysis.view
+  // daba 403 y la pantalla se iba a «Sin permiso»
+  const canViewAll = useCan('sales.viewall')
+  const canListSellers = useCan('sales.analysis.manage|sales.viewall')
+  const sellers = useSellerCandidates('', canListSellers)
   const routeOptions = useMemo(
     () => [{ value: '0', label: t('clients.sales.noRoute') }, ...(routes.data ?? []).map((r) => ({ value: String(r.id), label: r.name ?? '' }))],
     [routes.data, t],
@@ -106,6 +111,10 @@ function OrdersTab({ onOpen, filters, onFilters }: { onOpen: (id: string, status
   const chains = useChains(true, '', salesModule)
   const chainOptions = useMemo(() => (chains.data ?? []).map((c) => ({ value: c.publicId ?? '', label: c.isActive ? (c.name ?? '') : `${c.name} (${t('chains.inactive')})` })), [chains.data, t])
   const sellerOptions = useMemo(() => (sellers.data ?? []).map((u) => ({ value: String(u.userId), label: u.name ?? '' })), [sellers.data])
+  // 2026-12-15: sin sales.viewall la persona solo ve sus ventas (lo acota el servidor) y el filtro «Vendedor» sale fijo en su nombre
+  const me = useContext(SessionContext)?.me
+  const sellerMode = sellerFilterMode(canViewAll, canListSellers)
+  const mySeller = useMemo(() => lockedSellerOption(me, t('sales.seller.me')), [me, t])
   // Lote 263: filtros «Nivel de zona» y «Zona de despacho» (con «Sin zona»). Las listas salen de Flota (fleet.view; niveles con CATALOG y zonas con LTL_GROUND):
   // sin acceso la consulta falla en silencio y ese filtro no se pinta (la columna «Zona y día» se ve igual).
   const canFleet = useCan('fleet.view')
@@ -215,8 +224,11 @@ function OrdersTab({ onOpen, filters, onFilters }: { onOpen: (id: string, status
           {canAnalysis && (
             <SelectFilter label={t('sales.seller.filterRoute')} value={filters.route} onChange={set('route')} allLabel={t('sales.seller.anyRoute')} options={routeOptions} />
           )}
-          {canAnalysis && (
+          {sellerMode === 'free' && (
             <SelectFilter label={t('sales.seller.filterSeller')} value={filters.seller} onChange={set('seller')} allLabel={t('sales.seller.anySeller')} options={sellerOptions} />
+          )}
+          {sellerMode === 'locked' && (
+            <SelectFilter label={t('sales.seller.filterSeller')} value={mySeller.value} onChange={() => {}} allLabel={null} options={[mySeller]} disabled hint={t('sales.seller.onlyMine')} />
           )}
           {salesModule && <SearchSelect label={t('sales.orders.filters.chain')} options={chainOptions} value={filters.chains} onChange={set('chains')} />}
           {levelsQ.isSuccess && <SearchSelect label={t('salesZone.filters.level')} options={levelOptions} value={filters.levels} onChange={set('levels')} />}

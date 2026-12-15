@@ -27,4 +27,8 @@
 .datetime-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,.8fr);gap:10px;width:100%}
 .datetime-time{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px;align-items:center}
 .datetime-time select{width:auto}
+/* la hora con su ícono de reloj adentro (igual que el calendario de la fecha); el <input type="time"> del selector va escondido debajo del ícono */
+.datetime-timebox{position:relative;display:flex;align-items:center;min-width:0}
+.datetime-timebox input[type=text]{width:100%;padding-right:34px}
+.datetime-native{position:absolute;right:4px;bottom:0;width:28px;height:1px;padding:0;border:0;opacity:0;pointer-events:none}
 @media (max-width:420px){.datetime-row{grid-template-columns:minmax(0,1fr)}}

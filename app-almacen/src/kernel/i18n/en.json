@@ -27,6 +27,15 @@
     "network": "No connection to the server. The operation is queued to send.",
     "forbidden": "You do not have permission for this action. Ask your administrator to grant it."
   },
+  "calendar": {
+    "open": "Open the calendar: {label}",
+    "prevMonth": "Previous month",
+    "nextMonth": "Next month",
+    "today": "Today",
+    "clear": "Clear date",
+    "months": "January,February,March,April,May,June,July,August,September,October,November,December",
+    "weekdays": "S,M,T,W,T,F,S"
+  },
   "lang": {
     "es": "Español",
     "en": "English",

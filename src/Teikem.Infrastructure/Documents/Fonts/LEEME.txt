@@ -1,0 +1,9 @@
+Fuente del PDF de la orden de venta (2026-12-15, requerimiento 13 del plan de ventas y rutas).
+
+TeikemDocSans-Regular.ttf y TeikemDocSans-Bold.ttf son una VERSION MODIFICADA de Lato 2.015
+(Copyright (c) 2010-2014 by tyPoland Lukasz Dziedzic, SIL Open Font License 1.1, ver OFL.txt):
+- solo el alfabeto latino (U+0020-007E, U+00A0-017F, comillas, rayas, puntos, €, ™ y signo menos),
+- sin hinting ni tablas de composicion (GPOS/GSUB),
+- renombrada «Teikem Doc Sans», porque la licencia OFL no permite usar el nombre reservado «Lato» en una version modificada.
+Se hizo con fontTools (pyftsubset) desde los archivos que trae el paquete QuestPDF 2024.10.2 (carpeta LatoFont).
+Se incrusta en Teikem.Infrastructure (EmbeddedResource) y SkiaSharp la mete en cada PDF.

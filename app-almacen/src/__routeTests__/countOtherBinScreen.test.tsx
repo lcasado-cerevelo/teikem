@@ -52,6 +52,16 @@ describe('Conteo por producto — "Otra posición"', () => {
     expect(screen.getByText('Este producto lleva lote: escribe el número de lote.')).toBeTruthy()
     expect(screen.getByRole('button', { name: 'Agregar posición' }).props.accessibilityState).toMatchObject({ disabled: true })
     await fireEvent.changeText(screen.getByLabelText('Número de lote'), 'L-9')
+    // regla del dueño de FECHAS: tocar el vencimiento vacío abre el calendario; también el botón con el ícono; el día escogido queda en MM/DD/AAAA
+    await fireEvent(screen.getByLabelText('Vencimiento del lote (opcional)'), 'pressIn')
+    expect(screen.getByTestId('otherbin-expiry-picker')).toBeTruthy()
+    await fireEvent.press(screen.getByTestId('otherbin-expiry-picker-cancel'))
+    await fireEvent.press(screen.getByRole('button', { name: 'Abrir el calendario: Vencimiento del lote (opcional)' }))
+    const today = new Date()
+    const todayIso = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`
+    await fireEvent.press(screen.getByTestId(`otherbin-expiry-picker-day-${todayIso}`))
+    expect(screen.queryByTestId('otherbin-expiry-picker')).toBeNull()
+    expect(screen.getByLabelText('Vencimiento del lote (opcional)').props.value).toBe(`${todayIso.slice(5, 7)}/${todayIso.slice(8)}/${todayIso.slice(0, 4)}`)
     await fireEvent.changeText(screen.getByLabelText('Vencimiento del lote (opcional)'), '13/45/2027')
     expect(screen.getByText('La fecha no es válida. Escríbela así: MM/DD/AAAA')).toBeTruthy()
     await fireEvent.changeText(screen.getByLabelText('Vencimiento del lote (opcional)'), '01/31/2027')

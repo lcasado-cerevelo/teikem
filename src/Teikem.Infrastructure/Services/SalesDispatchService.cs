@@ -92,6 +92,7 @@ public sealed class SalesDispatchService(TeikemDbContext db, ITenantContext tena
         // la pistola cuenta el lugar en el tablero, SyncService.SalesOrdersAsync → BoardRank)
         var open = await Filtered()
             .Where(o => openIds.Contains(o.StatusCodeId) && !o.AwaitingClientApproval
+                && !SalesAuthQueries.AwaitingPaymentTerm(db).Contains(o.SalesOrderId)   // 2026-12-15: el cambio de término de pago pendiente no se despacha
                 && db.Set<SalesOrderLine>().Any(l => l.SalesOrderId == o.SalesOrderId && l.QtyReserved > 0m))
             .ToListAsync(ct);
         var ordered = SalesDispatchBoardRules.Order(open, o => new SalesDispatchBoardKey(o.IsUrgent, o.DispatchDate, o.RequestedAtUtc, o.Number));

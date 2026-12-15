@@ -11,6 +11,7 @@ using Teikem.Infrastructure.Exceptions;
 using Teikem.Infrastructure.Notifications;
 using Teikem.Infrastructure.Persistence;
 using A = Teikem.Domain.Sales.SalesAuthRules;
+using P = Teikem.Domain.Sales.SalesPaymentTermAuthRules;
 using NotificationChannels = Teikem.Domain.Notifications.NotificationChannels;
 
 namespace Teikem.Infrastructure.Services;
@@ -31,14 +32,19 @@ namespace Teikem.Infrastructure.Services;
 /// <item><b>Tope por persona</b> (admin.users): sin fila = sin tope. Es por autorización, no un acumulado.</item>
 /// </list>
 /// Todo filtrado por la compañía de la sesión; lo de otra compañía da 404.
+/// <para>
+/// 2026-12-15 (requerimiento 2): la misma cola atiende la clase PAYMENT_TERM (el cambio de término de pago de una orden YA solicitada; la abre SalesOrderService al
+/// solicitar o modificar). Verla todas y decidirlas exige sales.payment.approve (sin él, solo las propias); aprobar no solicita nada (la orden ya lo está) y la deja
+/// despachar; rechazar, caducar o retirar la devuelve a la forma de pago del cliente. Los avisos son SALES_PAYTERM_REQUESTED / SALES_PAYTERM_DECIDED.
+/// </para>
 /// </summary>
 public sealed class SalesAuthorizationService(TeikemDbContext db, ITenantContext tenant, ITenantClock clock, PermissionService permissions, SalesOrderService sales,
     ReceivableReportService receivables, NotificationEventCatalog catalog, ISecurityEventWriter security, INotificationPublisher? notifications = null)
 {
     public const int MaxPageSize = 200;
     /// <summary>Clave de las reglas de aviso que administra Teikem para estos eventos (NotificationRule.ScopeKey).</summary>
-    public const string RequestedScopeKey = "sales-auth:requested";
-    public const string DecidedScopeKey = "sales-auth:decided";
+    public const string RequestedScopeKey = SalesAuthNoticeRules.RequestedScopeKey;
+    public const string DecidedScopeKey = SalesAuthNoticeRules.DecidedScopeKey;
 
     private TenantContext T => (TenantContext)tenant;
 
@@ -68,7 +74,7 @@ public sealed class SalesAuthorizationService(TeikemDbContext db, ITenantContext
         if (promise is not null && A.Covers(promise.IsActive, promise.RevokedAtUtc, promise.ValidUntil, promise.MaxAmount, promise.UsedAmount, clock.Today, total))
             throw new ConflictException(A.NotBlockedMessage);
         var hours = await db.Tenants.AsNoTracking().Where(t => t.TenantId == order.TenantId).Select(t => t.AuthRequestExpiryHours).FirstOrDefaultAsync(ct);
-        await EnsureRuleAsync(SalesAuthEventCodes.Requested, RequestedScopeKey, SalesAuthContextRecipients.Authorizers, ct);
+        await EnsureRuleAsync(SalesAuthEventCodes.Requested, ct);
 
         var now = DateTime.UtcNow;
         var row = new SalesOrderAuthRequest
@@ -84,30 +90,36 @@ public sealed class SalesAuthorizationService(TeikemDbContext db, ITenantContext
             await PublishRequestedAsync(row, order, ct2);
             await db.SaveChangesAsync(ct2);
         }, ct);
-        return (await ItemsAsync(new[] { row }, await HasOverrideAsync(ct), await SalesAuthQueries.LimitOfAsync(db, me, ct), me, ct))[0];
+        return (await ItemsAsync(new[] { row }, await HasOverrideAsync(ct), await HasPaymentApproveAsync(ct), await SalesAuthQueries.LimitOfAsync(db, me, ct), me, ct))[0];
     }
 
-    /// <summary>Retira la solicitud pendiente de la orden (quien la pidió o quien autoriza): la orden vuelve a ser editable. 409 si no tiene una pendiente.</summary>
-    public async Task<SalesAuthRequestListItemDto> WithdrawAsync(Guid orderPublicId, SalesAuthDecisionRequest? req, CancellationToken ct)
+    /// <summary>
+    /// Retira la solicitud pendiente de la orden (quien la pidió o quien decide esa clase): la del vencido deja la orden editable; la del cambio de término de pago
+    /// (kind = PAYMENT_TERM) la devuelve a la forma de pago del cliente. 409 si no tiene una pendiente; 400 si kind no es OVERDUE ni PAYMENT_TERM.
+    /// </summary>
+    public async Task<SalesAuthRequestListItemDto> WithdrawAsync(Guid orderPublicId, SalesAuthDecisionRequest? req, CancellationToken ct, string? kind = null)
     {
         var me = T.RequireUserId();
+        var (k, kindOk) = P.ParseKind(kind, SalesAuthCodes.KindOverdue);
+        if (!kindOk) throw new ValidationException("kind", P.KindInvalidMessage);
         var (note, noteError) = A.NormalizeNote(req?.Note);
         if (noteError is not null) throw new ValidationException("note", noteError);
         var orderId = await db.Set<SalesOrder>().AsNoTracking().Where(o => o.PublicId == orderPublicId).Select(o => (int?)o.SalesOrderId).FirstOrDefaultAsync(ct)
                       ?? throw OrderNotFound();
-        var pending = await SalesAuthQueries.PendingAsync(db, orderId, ct) ?? throw new ConflictException(A.NoPendingMessage);
-        var hasOverride = await HasOverrideAsync(ct);
-        if (pending.RequestedBy != me && !hasOverride) throw new ForbiddenException(A.OnlyRequesterWithdrawsMessage);
+        var pending = await SalesAuthQueries.PendingAsync(db, orderId, ct, k!) ?? throw new ConflictException(A.NoPendingMessage);
+        var (hasOverride, hasPay) = (await HasOverrideAsync(ct), await HasPaymentApproveAsync(ct));
+        if (pending.RequestedBy != me && !CanDecide(pending.Kind, hasOverride, hasPay)) throw new ForbiddenException(A.OnlyRequesterWithdrawsMessage);
         SalesOrderAuthRequest? done = null;
         await db.RunInTransactionAsync(async ct2 =>
         {
             var r = await LockRequestAsync(pending.SalesOrderAuthRequestId, ct2);
             if (r.Status != SalesAuthCodes.Pending) throw new ConflictException(A.NoPendingMessage);
             Decide(r, SalesAuthCodes.Withdrawn, me, note);
+            if (P.IsPaymentTerm(r.Kind)) await sales.RevertPaymentToClientAsync(r, SalesOrderService.PaymentRevertReason.Withdrawn, null, null, ct2);   // 2026-12-15
             await db.SaveGuardedAsync(DbExtensions.ConcurrencyMessage, ct2);
             done = r;
         }, ct);
-        return (await ItemsAsync(new[] { done! }, hasOverride, await SalesAuthQueries.LimitOfAsync(db, me, ct), me, ct))[0];
+        return (await ItemsAsync(new[] { done! }, hasOverride, hasPay, await SalesAuthQueries.LimitOfAsync(db, me, ct), me, ct))[0];
     }
 
     // ================================================================ cola y detalle
@@ -116,17 +128,27 @@ public sealed class SalesAuthorizationService(TeikemDbContext db, ITenantContext
     /// La cola paginada. Con orders.overdue_override, todas (mine = true: solo las que pidió el usuario); sin él, SOLO las propias. status = PENDING | APPROVED |
     /// REJECTED | EXPIRED | WITHDRAWN (vacío = todas); q busca en el número de la orden y en el nombre o número del cliente.
     /// </summary>
-    public async Task<SalesAuthQueueDto> ListAsync(string? status, bool? mine, string? q, int skip, int take, CancellationToken ct)
+    /// <remarks>
+    /// 2026-12-15: kind = OVERDUE | PAYMENT_TERM (vacío = las dos). Cada clase la ve entera quien la decide (orders.overdue_override / sales.payment.approve); de la otra,
+    /// solo las propias.
+    /// </remarks>
+    public async Task<SalesAuthQueueDto> ListAsync(string? status, bool? mine, string? q, int skip, int take, CancellationToken ct, string? kind = null)
     {
         var me = T.RequireUserId();
         var (code, valid) = A.ParseStatus(status);
         if (!valid) throw new ValidationException("status", A.StatusInvalidMessage);
+        var (kindCode, kindOk) = P.ParseKind(kind);
+        if (!kindOk) throw new ValidationException("kind", P.KindInvalidMessage);
         skip = Math.Max(0, skip);
         take = Math.Clamp(take <= 0 ? 50 : take, 1, MaxPageSize);
         var hasOverride = await HasOverrideAsync(ct);
+        var hasPay = await HasPaymentApproveAsync(ct);
         var query = db.Set<SalesOrderAuthRequest>().AsNoTracking();
         if (code is not null) query = query.Where(r => r.Status == code);
-        if (mine == true || !hasOverride) query = query.Where(r => r.RequestedBy == me);
+        if (kindCode is not null) query = query.Where(r => r.Kind == kindCode);
+        if (mine == true || (!hasOverride && !hasPay)) query = query.Where(r => r.RequestedBy == me);
+        else if (!hasOverride) query = query.Where(r => r.RequestedBy == me || r.Kind == SalesAuthCodes.KindPaymentTerm);
+        else if (!hasPay) query = query.Where(r => r.RequestedBy == me || r.Kind == SalesAuthCodes.KindOverdue);
         if (!string.IsNullOrWhiteSpace(q))
         {
             var s = q.Trim();
@@ -137,7 +159,10 @@ public sealed class SalesAuthorizationService(TeikemDbContext db, ITenantContext
         var rows = await query.OrderByDescending(r => r.Status == SalesAuthCodes.Pending).ThenByDescending(r => r.RequestedAtUtc).ThenByDescending(r => r.SalesOrderAuthRequestId)
             .Skip(skip).Take(take).ToListAsync(ct);
         var limit = await SalesAuthQueries.LimitOfAsync(db, me, ct);
-        return new SalesAuthQueueDto(await ItemsAsync(rows, hasOverride, limit, me, ct), total, skip, take, limit, hasOverride);
+        return new SalesAuthQueueDto(await ItemsAsync(rows, hasOverride, hasPay, limit, me, ct), total, skip, take, limit, hasOverride || hasPay)
+        {
+            CanAuthorizeOverdue = hasOverride, CanApprovePaymentTerm = hasPay,
+        };
     }
 
     /// <summary>El detalle: la solicitud con las cuentas por cobrar del cliente (Lote 257), su límite de crédito, el total de hoy y la promesa vigente. 403 si no es suya y no autoriza.</summary>
@@ -145,10 +170,10 @@ public sealed class SalesAuthorizationService(TeikemDbContext db, ITenantContext
     {
         var me = T.RequireUserId();
         var r = await db.Set<SalesOrderAuthRequest>().AsNoTracking().FirstOrDefaultAsync(x => x.PublicId == requestPublicId, ct) ?? throw RequestNotFound();
-        var hasOverride = await HasOverrideAsync(ct);
-        if (!hasOverride && r.RequestedBy != me) throw new ForbiddenException(A.OnlyOwnRequestsMessage);
+        var (hasOverride, hasPay) = (await HasOverrideAsync(ct), await HasPaymentApproveAsync(ct));
+        if (!CanDecide(r.Kind, hasOverride, hasPay) && r.RequestedBy != me) throw new ForbiddenException(A.OnlyOwnRequestsMessage);
         var limit = await SalesAuthQueries.LimitOfAsync(db, me, ct);
-        var item = (await ItemsAsync(new[] { r }, hasOverride, limit, me, ct))[0];
+        var item = (await ItemsAsync(new[] { r }, hasOverride, hasPay, limit, me, ct))[0];
         var client = await db.Set<Client>().AsNoTracking().Where(c => c.ClientId == r.ClientId).Select(c => new { c.PublicId, c.CreditLimit }).FirstAsync(ct);
         var receivable = await receivables.ClientAsync(client.PublicId, ct);
         var order = await db.Set<SalesOrder>().AsNoTracking().FirstAsync(o => o.SalesOrderId == r.SalesOrderId, ct);
@@ -165,6 +190,8 @@ public sealed class SalesAuthorizationService(TeikemDbContext db, ITenantContext
     public async Task<SalesAuthApproveResultDto> ApproveAsync(Guid requestPublicId, SalesAuthApproveRequest? req, CancellationToken ct)
     {
         req ??= new SalesAuthApproveRequest();
+        var kind = await db.Set<SalesOrderAuthRequest>().AsNoTracking().Where(x => x.PublicId == requestPublicId).Select(x => x.Kind).FirstOrDefaultAsync(ct);
+        if (P.IsPaymentTerm(kind)) return await ApprovePaymentTermAsync(requestPublicId, req, ct);   // 2026-12-15
         await permissions.EnsureAsync(PermissionCatalog.OrdersOverdueOverride, ct);
         var me = T.RequireUserId();
         var (note, noteError) = A.NormalizeNote(req.Note);
@@ -174,7 +201,7 @@ public sealed class SalesAuthorizationService(TeikemDbContext db, ITenantContext
         if (r.Status != SalesAuthCodes.Pending) throw new ConflictException(A.NotPendingMessage);
         if (A.IsExpired(r.ExpiresAtUtc, DateTime.UtcNow))
         {
-            await EnsureRuleAsync(SalesAuthEventCodes.Decided, DecidedScopeKey, SalesAuthContextRecipients.Requester, ct);
+            await EnsureRuleAsync(SalesAuthEventCodes.Decided, ct);
             await ExpireOneAsync(r.SalesOrderAuthRequestId, DateTime.UtcNow, ct);
             throw new ConflictException(A.ExpiredMessage);
         }
@@ -182,7 +209,7 @@ public sealed class SalesAuthorizationService(TeikemDbContext db, ITenantContext
         var total = SalesOrderService.TotalForAuthorization(order);
         await SalesAuthQueries.EnsureWithinLimitAsync(db, me, OverdueLimitExceededException.KindOrder, total, ct);   // el tope: el total de ESTA orden
         if (grant is not null) await SalesAuthQueries.EnsureWithinLimitAsync(db, me, OverdueLimitExceededException.KindPromise, grant.Value.MaxAmount, ct);
-        await EnsureRuleAsync(SalesAuthEventCodes.Decided, DecidedScopeKey, SalesAuthContextRecipients.Requester, ct);
+        await EnsureRuleAsync(SalesAuthEventCodes.Decided, ct);
         var requester = (await SalesAuthQueries.UserNamesAsync(db, new[] { r.RequestedBy }, ct)).GetValueOrDefault(r.RequestedBy) ?? string.Empty;
         var requestId = r.SalesOrderAuthRequestId;
         int? promiseId = null;
@@ -199,13 +226,13 @@ public sealed class SalesAuthorizationService(TeikemDbContext db, ITenantContext
                 promiseId = p.ClientOverdueAuthorizationId;
             }
             await PublishDecidedAsync(tracked, ct2);
-        });
+        }, r.RequestedBy);   // 2026-12-15: si la orden trae un término de pago distinto, el cambio se pide a nombre del vendedor
         var orderDto = await sales.RequestApprovedAsync(order.PublicId, new SalesOrderRequestRequest(req.AllowBackorder, req.OverrideCredit, note), approval, ct);
         await security.WriteAsync(SecurityEventTypes.RoleChange, SecurityOutcomes.Success, me, tenant.TenantId,
             new { action = "overdue_request_approved", request = requestPublicId, salesOrder = order.PublicId, total, promise = promiseId is not null }, ct);
         db.ChangeTracker.Clear();
         var done = await db.Set<SalesOrderAuthRequest>().AsNoTracking().FirstAsync(x => x.SalesOrderAuthRequestId == requestId, ct);
-        var item = (await ItemsAsync(new[] { done }, true, await SalesAuthQueries.LimitOfAsync(db, me, ct), me, ct))[0];
+        var item = (await ItemsAsync(new[] { done }, true, await HasPaymentApproveAsync(ct), await SalesAuthQueries.LimitOfAsync(db, me, ct), me, ct))[0];
         ClientOverdueAuthorizationDto? promiseDto = null;
         if (done.ClientAuthorizationId is int pid)
         {
@@ -216,27 +243,67 @@ public sealed class SalesAuthorizationService(TeikemDbContext db, ITenantContext
     }
 
     /// <summary>Rechaza la solicitud (el motivo es obligatorio: lo recibe el vendedor); la orden vuelve a ser editable. 409 si ya no está pendiente.</summary>
+    /// <remarks>2026-12-15: el del cambio de término de pago exige sales.payment.approve y devuelve la orden a la forma de pago del cliente (sigue su curso).</remarks>
     public async Task<SalesAuthRequestListItemDto> RejectAsync(Guid requestPublicId, SalesAuthDecisionRequest? req, CancellationToken ct)
     {
-        await permissions.EnsureAsync(PermissionCatalog.OrdersOverdueOverride, ct);
+        var kind = await db.Set<SalesOrderAuthRequest>().AsNoTracking().Where(x => x.PublicId == requestPublicId).Select(x => x.Kind).FirstOrDefaultAsync(ct);
+        var payment = P.IsPaymentTerm(kind);
+        await permissions.EnsureAsync(payment ? PermissionCatalog.SalesPaymentApprove : PermissionCatalog.OrdersOverdueOverride, ct);
         var me = T.RequireUserId();
         var (note, noteError) = A.NormalizeNote(req?.Note);
         if (noteError is not null) throw new ValidationException("note", noteError);
         if (note is null) throw new ValidationException("note", A.RejectNoteRequiredMessage);
         var r = await db.Set<SalesOrderAuthRequest>().AsNoTracking().FirstOrDefaultAsync(x => x.PublicId == requestPublicId, ct) ?? throw RequestNotFound();
         if (r.Status != SalesAuthCodes.Pending) throw new ConflictException(A.NotPendingMessage);
-        await EnsureRuleAsync(SalesAuthEventCodes.Decided, DecidedScopeKey, SalesAuthContextRecipients.Requester, ct);
+        await EnsureRuleAsync(SalesAuthEventCodes.DecidedOf(r.Kind), ct);
+        var who = payment ? (await SalesAuthQueries.UserNamesAsync(db, new[] { me }, ct)).GetValueOrDefault(me) ?? string.Empty : null;
         SalesOrderAuthRequest? done = null;
         await db.RunInTransactionAsync(async ct2 =>
         {
             var tracked = await LockRequestAsync(r.SalesOrderAuthRequestId, ct2);
             if (tracked.Status != SalesAuthCodes.Pending) throw new ConflictException(A.NotPendingMessage);
             Decide(tracked, SalesAuthCodes.Rejected, me, note);
+            if (payment) await sales.RevertPaymentToClientAsync(tracked, SalesOrderService.PaymentRevertReason.Rejected, who, note, ct2);   // 2026-12-15
             await PublishDecidedAsync(tracked, ct2);
             await db.SaveGuardedAsync(DbExtensions.ConcurrencyMessage, ct2);
             done = tracked;
         }, ct);
-        return (await ItemsAsync(new[] { done! }, true, await SalesAuthQueries.LimitOfAsync(db, me, ct), me, ct))[0];
+        return (await ItemsAsync(new[] { done! }, await HasOverrideAsync(ct), await HasPaymentApproveAsync(ct), await SalesAuthQueries.LimitOfAsync(db, me, ct), me, ct))[0];
+    }
+
+    /// <summary>
+    /// 2026-12-15 — aprueba el cambio de término de pago (sales.payment.approve): la orden ya está solicitada; sigue con el término pedido y ya se puede despachar y
+    /// facturar. 409 si ya no está pendiente o caducó (al caducar, la orden vuelve a la forma de pago del cliente). Sin tope por monto (eso es del vencido).
+    /// </summary>
+    private async Task<SalesAuthApproveResultDto> ApprovePaymentTermAsync(Guid requestPublicId, SalesAuthApproveRequest req, CancellationToken ct)
+    {
+        await permissions.EnsureAsync(PermissionCatalog.SalesPaymentApprove, ct);
+        var me = T.RequireUserId();
+        var (note, noteError) = A.NormalizeNote(req.Note);
+        if (noteError is not null) throw new ValidationException("note", noteError);
+        var r = await db.Set<SalesOrderAuthRequest>().AsNoTracking().FirstOrDefaultAsync(x => x.PublicId == requestPublicId, ct) ?? throw RequestNotFound();
+        if (r.Status != SalesAuthCodes.Pending) throw new ConflictException(A.NotPendingMessage);
+        await EnsureRuleAsync(SalesAuthEventCodes.PaymentTermDecided, ct);
+        if (A.IsExpired(r.ExpiresAtUtc, DateTime.UtcNow))
+        {
+            await ExpireOneAsync(r.SalesOrderAuthRequestId, DateTime.UtcNow, ct);
+            throw new ConflictException(A.ExpiredMessage);
+        }
+        await db.RunInTransactionAsync(async ct2 =>
+        {
+            var tracked = await LockRequestAsync(r.SalesOrderAuthRequestId, ct2);
+            if (tracked.Status != SalesAuthCodes.Pending) throw new ConflictException(A.NotPendingMessage);
+            Decide(tracked, SalesAuthCodes.Approved, me, note);
+            await PublishDecidedAsync(tracked, ct2);
+            await db.SaveGuardedAsync(DbExtensions.ConcurrencyMessage, ct2);
+        }, ct);
+        var orderPublicId = await db.Set<SalesOrder>().AsNoTracking().Where(o => o.SalesOrderId == r.SalesOrderId).Select(o => o.PublicId).FirstAsync(ct);
+        await security.WriteAsync(SecurityEventTypes.RoleChange, SecurityOutcomes.Success, me, tenant.TenantId,
+            new { action = "payment_term_approved", request = requestPublicId, salesOrder = orderPublicId }, ct);
+        db.ChangeTracker.Clear();
+        var done = await db.Set<SalesOrderAuthRequest>().AsNoTracking().FirstAsync(x => x.SalesOrderAuthRequestId == r.SalesOrderAuthRequestId, ct);
+        var item = (await ItemsAsync(new[] { done }, await HasOverrideAsync(ct), true, await SalesAuthQueries.LimitOfAsync(db, me, ct), me, ct))[0];
+        return new SalesAuthApproveResultDto(item, await sales.GetAsync(orderPublicId, ct), null);
     }
 
     // ================================================================ caducidad (trabajo SALES_AUTH_EXPIRY)
@@ -247,7 +314,8 @@ public sealed class SalesAuthorizationService(TeikemDbContext db, ITenantContext
         var due = await db.Set<SalesOrderAuthRequest>().AsNoTracking().Where(r => r.Status == SalesAuthCodes.Pending && r.ExpiresAtUtc <= nowUtc)
             .OrderBy(r => r.ExpiresAtUtc).Select(r => r.SalesOrderAuthRequestId).ToListAsync(ct);
         if (due.Count == 0) return 0;
-        await EnsureRuleAsync(SalesAuthEventCodes.Decided, DecidedScopeKey, SalesAuthContextRecipients.Requester, ct);
+        await EnsureRuleAsync(SalesAuthEventCodes.Decided, ct);
+        await EnsureRuleAsync(SalesAuthEventCodes.PaymentTermDecided, ct);   // 2026-12-15
         var expired = 0;
         foreach (var id in due)
             if (await ExpireOneAsync(id, nowUtc, ct)) expired++;
@@ -260,6 +328,7 @@ public sealed class SalesAuthorizationService(TeikemDbContext db, ITenantContext
             var r = await LockRequestAsync(requestId, ct2);
             if (r.Status != SalesAuthCodes.Pending || !A.IsExpired(r.ExpiresAtUtc, nowUtc)) return false;
             Decide(r, SalesAuthCodes.Expired, null, null, nowUtc);
+            if (P.IsPaymentTerm(r.Kind)) await sales.RevertPaymentToClientAsync(r, SalesOrderService.PaymentRevertReason.Expired, null, null, ct2);   // 2026-12-15
             await PublishDecidedAsync(r, ct2);
             await db.SaveGuardedAsync(DbExtensions.ConcurrencyMessage, ct2);
             return true;
@@ -404,6 +473,12 @@ public sealed class SalesAuthorizationService(TeikemDbContext db, ITenantContext
 
     private Task<bool> HasOverrideAsync(CancellationToken ct) => permissions.HasPermissionAsync(PermissionCatalog.OrdersOverdueOverride, ct);
 
+    /// <summary>2026-12-15: aprueba los cambios de término de pago.</summary>
+    private Task<bool> HasPaymentApproveAsync(CancellationToken ct) => permissions.HasPermissionAsync(PermissionCatalog.SalesPaymentApprove, ct);
+
+    /// <summary>¿Quien mira decide esa clase de solicitud? (vencido: orders.overdue_override; término de pago: sales.payment.approve).</summary>
+    private static bool CanDecide(string kind, bool hasOverride, bool hasPay) => P.IsPaymentTerm(kind) ? hasPay : hasOverride;
+
     private Task<string?> OrderStatusCodeAsync(int statusCodeId, CancellationToken ct)
         => db.StatusCodes.AsNoTracking().Where(s => s.StatusCodeId == statusCodeId && s.Entity == SalesCodes.StatusDomain).Select(s => (string?)s.InternalCode).FirstOrDefaultAsync(ct);
 
@@ -430,9 +505,19 @@ public sealed class SalesAuthorizationService(TeikemDbContext db, ITenantContext
     }
 
     /// <summary>Las filas de la cola con los datos de la orden, del cliente, los nombres y lo que puede hacer quien pregunta.</summary>
-    private async Task<List<SalesAuthRequestListItemDto>> ItemsAsync(IReadOnlyList<SalesOrderAuthRequest> rows, bool hasOverride, decimal? myLimit, int me, CancellationToken ct)
+    private async Task<List<SalesAuthRequestListItemDto>> ItemsAsync(IReadOnlyList<SalesOrderAuthRequest> rows, bool hasOverride, bool hasPay, decimal? myLimit, int me,
+        CancellationToken ct)
     {
         if (rows.Count == 0) return new List<SalesAuthRequestListItemDto>();
+        // 2026-12-15: los códigos y las etiquetas de las formas de pago de las solicitudes del cambio de término (en el idioma de la persona)
+        var lookupIds = rows.SelectMany(r => new[] { r.PaymentMethodLookupId, r.PaymentTermLookupId, r.ClientPaymentTermLookupId }).Where(i => i is not null).Select(i => i!.Value)
+            .Distinct().ToList();
+        var lookupRows = lookupIds.Count == 0 ? new Dictionary<int, (string Code, string Label)>()
+            : (await db.LookupCodes.AsNoTracking().IgnoreQueryFilters().Where(l => lookupIds.Contains(l.LookupCodeId)).Select(l => new { l.LookupCodeId, l.InternalCode, l.LabelJson })
+                .ToListAsync(ct)).ToDictionary(l => l.LookupCodeId, l => (Code: l.InternalCode, Label: MultilingualText.Resolve(l.LabelJson, T.Lang)));
+        string? CodeOf(int? id) => id is int i && lookupRows.TryGetValue(i, out var v) ? v.Code : null;
+        string? LabelOf(int? id) => id is int i && lookupRows.TryGetValue(i, out var v) ? v.Label : null;
+        var noTerm = string.Equals(T.Lang, "en", StringComparison.OrdinalIgnoreCase) ? "no payment term" : P.NoClientTermLabel;
         var orderIds = rows.Select(r => r.SalesOrderId).Distinct().ToList();
         var orders = await db.Set<SalesOrder>().AsNoTracking().Where(o => orderIds.Contains(o.SalesOrderId)).Select(o => new { o.SalesOrderId, o.PublicId, o.Number, o.StatusCodeId })
             .ToDictionaryAsync(o => o.SalesOrderId, ct);
@@ -450,12 +535,17 @@ public sealed class SalesAuthorizationService(TeikemDbContext db, ITenantContext
             var o = orders[r.SalesOrderId];
             var c = clients[r.ClientId];
             var pending = r.Status == SalesAuthCodes.Pending;
-            var exceeds = A.ExceedsLimit(r.OrderTotal, myLimit);
+            var payment = P.IsPaymentTerm(r.Kind);
+            var exceeds = !payment && A.ExceedsLimit(r.OrderTotal, myLimit);   // el tope es del vencido; el cambio de término no tiene tope
+            var decides = CanDecide(r.Kind, hasOverride, hasPay);
+            var clientLabel = payment ? (LabelOf(r.ClientPaymentTermLookupId) ?? noTerm) : null;
             return new SalesAuthRequestListItemDto(r.PublicId, r.Kind, r.Status, o.PublicId, o.Number, statuses.GetValueOrDefault(o.StatusCodeId) ?? string.Empty, c.PublicId, c.Code,
                 c.Name, r.OrderTotal, r.OverdueAmount, r.OldestDaysOverdue, r.RequestNote, r.RequestedBy, names.GetValueOrDefault(r.RequestedBy), r.RequestedAtUtc,
                 r.ExpiresAtUtc, r.DecidedBy, r.DecidedBy is int d ? names.GetValueOrDefault(d) : null, r.DecidedAtUtc, r.DecisionNote,
-                r.ClientAuthorizationId is int pid ? promises.GetValueOrDefault(pid) : null, r.RequestedBy == me, hasOverride && pending && !exceeds,
-                hasOverride && pending && exceeds, pending && (r.RequestedBy == me || hasOverride));
+                r.ClientAuthorizationId is int pid ? promises.GetValueOrDefault(pid) : null, r.RequestedBy == me, decides && pending && !exceeds,
+                decides && pending && exceeds, pending && (r.RequestedBy == me || decides),
+                CodeOf(r.PaymentMethodLookupId), CodeOf(r.PaymentTermLookupId),
+                payment ? P.PaymentLabel(LabelOf(r.PaymentMethodLookupId), LabelOf(r.PaymentTermLookupId)) : null, CodeOf(r.ClientPaymentTermLookupId), clientLabel);
         }).ToList();
     }
 
@@ -465,32 +555,11 @@ public sealed class SalesAuthorizationService(TeikemDbContext db, ITenantContext
     /// La regla de aviso que administra Teikem para el evento (ScopeKey propio): campana (APP) y correo, con el destinatario del evento. Se crea sola la primera vez
     /// (activa); si ya existe no se toca (el administrador la puede ajustar o apagar). Sin publicador de avisos no hace nada.
     /// </summary>
-    private async Task EnsureRuleAsync(string eventCode, string scopeKey, string contextKey, CancellationToken ct)
+    private async Task EnsureRuleAsync(string eventCode, CancellationToken ct)
     {
         if (notifications is null) return;
-        if (await db.NotificationRules.AsNoTracking().AnyAsync(r => r.ScopeKey == scopeKey && r.EventCode == eventCode, ct)) return;
         var def = catalog.Find(eventCode) ?? throw new InvalidOperationException($"Falta el evento {eventCode}.");
-        var tenantId = T.RequireTenantId();
-        var name = eventCode == SalesAuthEventCodes.Requested ? "Ventas: orden por autorizar (vencido)" : "Ventas: autorización de vencido resuelta";
-        if (await db.NotificationRules.AsNoTracking().AnyAsync(r => r.Name == name, ct)) name += " (Teikem)";
-        var rule = new NotificationRule { TenantId = tenantId, EventCode = def.Code, Name = name, ScopeKey = scopeKey, IsActive = true, CreatedAtUtc = DateTime.UtcNow, CreatedBy = tenant.UserId };
-        foreach (var channel in new[] { NotificationChannels.App, NotificationChannels.Email })
-            rule.Channels.Add(new NotificationRuleChannel
-            {
-                TenantId = tenantId, Channel = channel, IsEnabled = true,
-                SubjectJson = MultilingualText.Serialize(new Dictionary<string, string> { ["es"] = def.DefaultSubjectEs, ["en"] = def.DefaultSubjectEn }),
-                BodyJson = MultilingualText.Serialize(new Dictionary<string, string> { ["es"] = def.DefaultBodyEs, ["en"] = def.DefaultBodyEn }),
-            });
-        rule.Recipients.Add(new NotificationRuleRecipient { TenantId = tenantId, Kind = NotificationRecipientKinds.Context, Value = contextKey });
-        db.NotificationRules.Add(rule);
-        try
-        {
-            await db.SaveChangesAsync(ct);
-        }
-        catch (DbUpdateException ex) when (DbExtensions.IsUniqueViolation(ex))
-        {
-            db.ChangeTracker.Clear();   // otra petición la creó a la vez: vale la suya
-        }
+        await SalesAuthNoticeRules.EnsureAsync(db, T.RequireTenantId(), tenant.UserId, def, ct);
     }
 
     /// <summary>«Hay una orden por autorizar» (dentro de la transacción de pedir): una vez por solicitud.</summary>
@@ -515,11 +584,13 @@ public sealed class SalesAuthorizationService(TeikemDbContext db, ITenantContext
         var order = await db.Set<SalesOrder>().AsNoTracking().Where(o => o.SalesOrderId == r.SalesOrderId).Select(o => new { o.Number, o.PublicId }).FirstAsync(ct);
         var client = await db.Set<Client>().AsNoTracking().Where(c => c.ClientId == r.ClientId).Select(c => c.Name).FirstOrDefaultAsync(ct) ?? string.Empty;
         var by = r.DecidedBy is int d ? (await SalesAuthQueries.UserNamesAsync(db, new[] { d }, ct)).GetValueOrDefault(d) ?? string.Empty : string.Empty;
-        await notifications.PublishAsync(SalesAuthEventCodes.Decided, new Dictionary<string, string?>
+        var eventCode = SalesAuthEventCodes.DecidedOf(r.Kind);   // 2026-12-15: el del cambio de término de pago tiene su propio evento
+        await notifications.PublishAsync(eventCode, new Dictionary<string, string?>
         {
             ["orderNumber"] = order.Number, ["client"] = client, ["total"] = A.Money(r.OrderTotal), ["requestPublicId"] = r.PublicId.ToString("N"),
             ["orderPublicId"] = order.PublicId.ToString("N"), ["result"] = r.Status, ["resultCode"] = r.Status, ["decidedBy"] = by, ["detail"] = r.DecisionNote ?? string.Empty,
-            ["scopeKey"] = DecidedScopeKey,
-        }, $"AUTHDEC-{r.PublicId:N}", ct);
+            ["requestedTerm"] = P.IsPaymentTerm(r.Kind) ? await SalesAuthQueries.PaymentLabelAsync(db, r.PaymentMethodLookupId, r.PaymentTermLookupId, "es", ct) : string.Empty,
+            ["scopeKey"] = SalesAuthNoticeRules.ScopeKeyOf(eventCode),
+        }, $"{(P.IsPaymentTerm(r.Kind) ? "PAYTERMDEC" : "AUTHDEC")}-{r.PublicId:N}", ct);
     }
 }

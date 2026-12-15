@@ -6,6 +6,7 @@ import { applyProblemDetails, type AppliedProblem } from '../api/problem'
 import { DateField } from './DateField'
 import { DateTimeField } from './DateTimeField'
 import { PasswordBox } from './PasswordBox'
+import { openPickerIfEmpty } from './nativePicker'
 import { FieldContext, FieldRegistryContext, useFieldInfo, type FieldRegistry } from './formContext'
 import { HelpTip } from './HelpTip'
 import { useT } from '../i18n/useT'
@@ -202,6 +203,8 @@ export function TextInput({ type = 'text', ...rest }: TextInputProps) {
   const { register } = useFormContext()
   // toda contraseña de la web lleva el ojito y el aviso de mayúsculas (Lote 219)
   if (type === 'password') return <PasswordBox pin={rest.inputMode === 'numeric'} {...rest} {...aria} {...register(info.name)} />
+  // hora: el `<input type="time">` del navegador trae su selector (ícono de reloj); tocar el campo vacío lo abre (regla del dueño, 2026-12-11)
+  if (type === 'time') return <input type="time" {...rest} {...aria} {...register(info.name)} onClick={(e) => (openPickerIfEmpty(e.currentTarget), rest.onClick?.(e))} />
   return <input type={type} {...rest} {...aria} {...register(info.name)} />
 }
 

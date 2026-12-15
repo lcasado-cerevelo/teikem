@@ -16,7 +16,8 @@ public sealed partial class SalesOrderService
     /// Lote 258 — la orden se solicita porque se autorizó su solicitud: RequesterName = quién la pidió (va en el historial); OnRequestedAsync corre dentro de la
     /// transacción de solicitar, con la orden ya reservada y antes de guardar (marca la solicitud, crea la promesa y publica el aviso).
     /// </summary>
-    public sealed record SalesAuthApproval(string RequesterName, Func<SalesOrder, CancellationToken, Task> OnRequestedAsync);
+    /// <remarks>2026-12-15: RequesterId = el vendedor que pidió la autorización (si la orden trae un término de pago distinto, el cambio se pide a su nombre).</remarks>
+    public sealed record SalesAuthApproval(string RequesterName, Func<SalesOrder, CancellationToken, Task> OnRequestedAsync, int? RequesterId = null);
 
     /// <summary>Lote 258 — solicita la orden autorizada (mismas reglas de inventario y crédito que POST /request).</summary>
     internal Task<SalesOrderDto> RequestApprovedAsync(Guid publicId, SalesOrderRequestRequest req, SalesAuthApproval approval, CancellationToken ct)
@@ -80,16 +81,16 @@ public sealed partial class SalesOrderService
     {
         if (orderIds.Count == 0) return new HashSet<int>();
         var ids = orderIds.ToList();
-        return (await db.Set<SalesOrderAuthRequest>().AsNoTracking().Where(r => ids.Contains(r.SalesOrderId) && r.Status == SalesAuthCodes.Pending)
+        return (await db.Set<SalesOrderAuthRequest>().AsNoTracking().Where(r => ids.Contains(r.SalesOrderId) && r.Kind == SalesAuthCodes.KindOverdue && r.Status == SalesAuthCodes.Pending)
             .Select(r => r.SalesOrderId).ToListAsync(ct)).ToHashSet();
     }
 
-    /// <summary>Lote 258: la solicitud de autorización más reciente de cada orden (para el detalle).</summary>
+    /// <summary>Lote 258: la solicitud de autorización por vencido más reciente de cada orden (para el detalle). La del término de pago va aparte (PaymentTermStatesAsync).</summary>
     private async Task<Dictionary<int, SalesOrderAuthStateDto>> AuthorizationStatesAsync(IReadOnlyCollection<int> orderIds, CancellationToken ct)
     {
         if (orderIds.Count == 0) return new Dictionary<int, SalesOrderAuthStateDto>();
         var ids = orderIds.ToList();
-        var rows = await db.Set<SalesOrderAuthRequest>().AsNoTracking().Where(r => ids.Contains(r.SalesOrderId)).ToListAsync(ct);
+        var rows = await db.Set<SalesOrderAuthRequest>().AsNoTracking().Where(r => ids.Contains(r.SalesOrderId) && r.Kind == SalesAuthCodes.KindOverdue).ToListAsync(ct);
         if (rows.Count == 0) return new Dictionary<int, SalesOrderAuthStateDto>();
         var latest = rows.GroupBy(r => r.SalesOrderId).Select(g => g.OrderByDescending(r => r.SalesOrderAuthRequestId).First()).ToList();
         var names = await SalesAuthQueries.UserNamesAsync(db, latest.Select(r => r.RequestedBy).Concat(latest.Where(r => r.DecidedBy != null).Select(r => r.DecidedBy!.Value)), ct);

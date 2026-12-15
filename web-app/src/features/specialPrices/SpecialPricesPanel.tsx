@@ -81,6 +81,12 @@ function useRowColumns(editable: boolean, chainName?: string | null): DataColumn
         cell: (r) => (
           <span className="spx-price">
             {f.money(r.price ?? 0)}
+            {/* 2026-12-15 (requerimiento 7): el vendedor puede bajarlo hasta el mínimo */}
+            {r.allowSellerAdjust && r.minPrice != null && (
+              <Chip tone="deliv" title={t(`${K}.adjustChipHelp`, { min: f.money(r.minPrice) })}>
+                {t(`${K}.adjustChip`, { min: f.money(r.minPrice) })}
+              </Chip>
+            )}
             {r.aboveGeneral && (
               <Chip tone="warn" title={t(`${K}.aboveGeneral`)}>
                 <span aria-hidden="true">▲</span>
@@ -90,7 +96,7 @@ function useRowColumns(editable: boolean, chainName?: string | null): DataColumn
           </span>
         ),
         sortValue: (r) => r.price ?? 0,
-        exportValue: (r) => r.price ?? 0,
+        exportValue: (r) => (r.allowSellerAdjust && r.minPrice != null ? `${r.price ?? 0} (${t(`${K}.adjustChip`, { min: f.money(r.minPrice) })})` : r.price ?? 0),
         align: 'end',
       },
       { id: 'from', header: t(`${K}.col.from`), cell: (r) => f.date(r.validFrom), sortValue: (r) => r.validFrom ?? '', exportValue: (r) => r.validFrom ?? '' },
@@ -296,6 +302,7 @@ function AddRow({ ownerKind, ownerPublicId, includeExpired }: { ownerKind: Speci
         <label htmlFor="spx-add-price">{t(`${K}.col.price`)}</label>
         <input id="spx-add-price" inputMode="decimal" value={draft.price} onChange={(e) => setDraft({ ...draft, price: e.target.value })} />
       </div>
+      {ownerKind === 'client' && <AdjustFields idPrefix="spx-add" draft={draft} onChange={setDraft} />}
       <div className="f">
         <label htmlFor="spx-add-from">{t(`${K}.col.from`)}</label>
         <DateField id="spx-add-from" value={draft.validFrom} onChange={(v) => setDraft({ ...draft, validFrom: v })} />
@@ -363,6 +370,11 @@ function EditModal({ row, ownerKind, ownerPublicId, includeExpired, onClose }: {
           <label htmlFor="spx-edit-price">{t(`${K}.col.price`)}</label>
           <input id="spx-edit-price" inputMode="decimal" value={draft.price} onChange={(e) => setDraft({ ...draft, price: e.target.value })} />
         </div>
+        {ownerKind === 'client' && (
+          <div className="spx-adjust-edit">
+            <AdjustFields idPrefix="spx-edit" draft={draft} onChange={setDraft} />
+          </div>
+        )}
         <div className="r2">
           <div className="f">
             <label htmlFor="spx-edit-from">{t(`${K}.col.from`)}</label>
@@ -380,6 +392,36 @@ function EditModal({ row, ownerKind, ownerPublicId, includeExpired, onClose }: {
         )}
       </div>
     </Modal>
+  )
+}
+
+/**
+ * 2026-12-15 (requerimiento 7): «Permitir ajuste del vendedor» y su «Precio mínimo» (solo en el precio especial de un cliente). Con la casilla, el vendedor puede
+ * bajar el precio de esa línea al pedir, hasta el mínimo (nunca menos); sin ella, el mínimo no se pide ni se guarda.
+ */
+function AdjustFields({ idPrefix, draft, onChange }: { idPrefix: string; draft: SpecialPriceDraft; onChange: (d: SpecialPriceDraft) => void }) {
+  const t = useT()
+  const on = draft.allowAdjust === true
+  return (
+    <>
+      <label className="sw spx-adjust">
+        <input
+          id={`${idPrefix}-adjust`}
+          type="checkbox"
+          role="switch"
+          checked={on}
+          onChange={(e) => onChange({ ...draft, allowAdjust: e.target.checked, minPrice: e.target.checked ? draft.minPrice ?? '' : '' })}
+        />
+        <span className="tk" aria-hidden="true" />
+        <span>{t(`${K}.allowAdjust`)}</span>
+      </label>
+      {on && (
+        <div className="f spx-min">
+          <label htmlFor={`${idPrefix}-min`}>{t(`${K}.minPrice`)}</label>
+          <input id={`${idPrefix}-min`} inputMode="decimal" value={draft.minPrice ?? ''} onChange={(e) => onChange({ ...draft, minPrice: e.target.value })} />
+        </div>
+      )}
+    </>
   )
 }
 

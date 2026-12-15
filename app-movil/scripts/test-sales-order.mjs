@@ -9,6 +9,7 @@ import {
   setCartPieces, setCartQuantity, signatureAction, signatureBase64, stateFromDraft, stepCartQuantity, stepError, stepRequest, submitBody, submitOutcome,
   toApiError, toBasicClientRequest, withClient, withClientPayment, withPaymentMethod, withServerPrices, MY_ORDER_STATUSES, WIZARD_STEPS, CLIENT_DOC_TYPES,
   ORDER_MEDIUMS, DEFAULT_ORDER_MEDIUM, toggleOrderMedium, isPackMultiple, packExamples, packIssue, packNumber, packOf, packStep,
+  canAdjustPrice, cartLineAmount, isAdjustedPrice, priceAboveListIssue, priceFloorIssue, setCartPrice,
 } from '../src/utils/salesOrderRules.ts';
 
 const GLOVES = { productPublicId: 'p-1', sku: '52800', name: 'Guantes', price: 6.25, priceSource: 'CLIENT_LIST' };
@@ -456,6 +457,41 @@ const like = (actual, expected, msg) => { for (const [k, v] of Object.entries(ex
     const tr = JSON.parse(readFileSync(new URL(`../src/lang/${lang}.json`, import.meta.url), 'utf8')).translation.SALES_ORDER;
     for (const k of ['PACK_OF', 'PACK_ERROR', 'LESS_PACK', 'MORE_PACK']) assert.ok(tr.PRODUCTS[k], `${lang}: PRODUCTS.${k}`);
     assert.ok(tr.ERRORS.packMultiple, `${lang}: ERRORS.packMultiple`);
+  }
+}
+
+// ---------------- 2026-12-15 (requerimiento 7): ajuste del vendedor hasta el mínimo (espejo de wizardRules.test.ts y de SalesPriceFloorRules)
+{
+  const ADJ = { productPublicId: 'p-9', sku: 'MED-1', name: 'Tirillas', price: 9, priceSource: 'CLIENT_LIST', priceAdjustable: true, minPrice: 7 };
+  assert.equal(canAdjustPrice(ADJ), true);
+  assert.equal(canAdjustPrice(GLOVES), false, 'sin la combinación no se ajusta');
+  assert.equal(canAdjustPrice({ ...ADJ, price: 6 }), false, 'un precio resuelto más bajo que el mínimo no deja ajustar');
+  let cart = setCartQuantity([], ADJ, '2');
+  like(cart[0], { minPrice: 7, priceAdjustable: true }, 'la línea guarda el mínimo');
+  assert.equal('minPrice' in setCartQuantity([], GLOVES, '1')[0], false, 'las líneas de siempre no cambian de forma');
+  cart = setCartPrice(cart, ADJ, '6.5');
+  assert.equal(priceFloorIssue(cart[0]), 7);
+  assert.equal(stepError('PRODUCTS', { ...ready(), cart }, NO_SIG), 'priceBelowMin', 'por debajo del mínimo bloquea avanzar');
+  assert.deepEqual(firstInvalidStep({ ...ready(), cart }, NO_SIG), { step: 'PRODUCTS', error: 'priceBelowMin' }, 'y enviar');
+  cart = setCartPrice(cart, ADJ, '9,5');
+  assert.equal(priceAboveListIssue(cart[0]), 9);
+  assert.equal(stepError('PRODUCTS', { ...ready(), cart }, NO_SIG), 'priceAboveList', 'el ajuste solo baja');
+  cart = setCartPrice(cart, ADJ, '8');
+  assert.equal(stepError('PRODUCTS', { ...ready(), cart }, NO_SIG), null);
+  assert.equal(isAdjustedPrice(cart[0]), true, '«Precio ajustado»');
+  assert.equal(cartLineAmount(cart[0]), 16);
+  assert.deepEqual(cartToLines(cart), [{ productPublicId: 'p-9', quantity: 2, unitPrice: 8, components: undefined }], 'el ajustado viaja como unitPrice');
+  assert.deepEqual(cartToLines(setCartQuantity([], GLOVES, '1')), [{ productPublicId: 'p-1', quantity: 1, components: undefined }], 'sin ajuste el precio no viaja');
+  // tras guardar, la línea ajustada conserva su precio de lista
+  assert.equal(withServerPrices(cart, [{ productPublicId: 'p-9', unitPrice: 8 }])[0].price, 9);
+  // retomar un borrador con el precio bajado: vuelve el de lista y el ajustado escrito
+  const resumed = stateFromDraft({ publicId: 'o-9', clientPublicId: 'c-1', lines: [{ productPublicId: 'p-9', sku: 'MED-1', qtyOrdered: 2, unitPrice: 8, resolvedUnitPrice: 9 }] });
+  like(resumed.cart[0], { price: 9, typedPrice: '8' }, 'retomar');
+  assert.equal(stateFromDraft({ publicId: 'o-9', clientPublicId: 'c-1', lines: [{ productPublicId: 'p-9', qtyOrdered: 2, unitPrice: 9, resolvedUnitPrice: 9 }] }).cart[0].typedPrice, undefined);
+  for (const lang of ['es', 'en']) {
+    const tr = JSON.parse(readFileSync(new URL(`../src/lang/${lang}.json`, import.meta.url), 'utf8')).translation.SALES_ORDER;
+    for (const k of ['PRICE_ADJUSTED', 'ADJUST_PRICE_OF', 'ADJUST_HINT', 'BELOW_MIN', 'ABOVE_LIST']) assert.ok(tr.PRODUCTS[k], `${lang}: PRODUCTS.${k}`);
+    for (const k of ['priceBelowMin', 'priceAboveList']) assert.ok(tr.ERRORS[k], `${lang}: ERRORS.${k}`);
   }
 }
 

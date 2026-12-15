@@ -12,8 +12,16 @@ public static class SalesAuthEventCodes
     public const string Requested = "SALES_AUTH_REQUESTED";
     /// <summary>La solicitud se autorizó, se rechazó o caducó (lo recibe el vendedor que la pidió).</summary>
     public const string Decided = "SALES_AUTH_DECIDED";
+    /// <summary>2026-12-15: un vendedor sometió una orden con un término de pago distinto del cliente (lo reciben quienes tienen sales.payment.approve).</summary>
+    public const string PaymentTermRequested = "SALES_PAYTERM_REQUESTED";
+    /// <summary>2026-12-15: el cambio de término de pago se aprobó, se rechazó o caducó (lo recibe el vendedor que lo pidió).</summary>
+    public const string PaymentTermDecided = "SALES_PAYTERM_DECIDED";
 
-    public static readonly string[] All = { Requested, Decided };
+    public static readonly string[] All = { Requested, Decided, PaymentTermRequested, PaymentTermDecided };
+
+    /// <summary>El evento de «pedida» o «resuelta» según la clase de la solicitud.</summary>
+    public static string RequestedOf(string kind) => kind == Teikem.Domain.Sales.SalesAuthCodes.KindPaymentTerm ? PaymentTermRequested : Requested;
+    public static string DecidedOf(string kind) => kind == Teikem.Domain.Sales.SalesAuthCodes.KindPaymentTerm ? PaymentTermDecided : Decided;
 }
 
 /// <summary>Lote 258 — claves de los destinatarios del evento (Kind CONTEXT) de los avisos de la autorización. Nunca van al cliente.</summary>
@@ -26,6 +34,8 @@ public static class SalesAuthContextRecipients
     public const string Authorizers = "AUTHORIZERS_AND_ROUTE";
     /// <summary>«Vendedor que pidió la autorización» (SalesOrderAuthRequest.RequestedBy), solo si es persona activa.</summary>
     public const string Requester = "REQUESTER";
+    /// <summary>2026-12-15: «Quienes aprueban los cambios de término de pago»: los usuarios activos con sales.payment.approve, sin repetir usuarios ni correos.</summary>
+    public const string PaymentTermApprovers = "PAYMENT_TERM_APPROVERS";
 }
 
 /// <summary>
@@ -83,6 +93,40 @@ public sealed class SalesAuthEventProvider : INotificationEventProvider
             {
                 new NotificationContextRecipientDef(SalesAuthContextRecipients.Requester, "Vendedor que pidió la autorización", "Sales rep who asked for the authorization",
                     IsDefault: true),
+            }),
+        // 2026-12-15 (requerimiento 2): el cambio de término de pago de una orden ya solicitada
+        new NotificationEventDef(
+            SalesAuthEventCodes.PaymentTermRequested, ModuleKeys.SalesOrders, "Cambio de término de pago por aprobar", "Payment term change to approve",
+            Base(
+                new NotificationVariable("requestedTerm", "Término pedido", "Requested term", "Crédito (30 días)"),
+                new NotificationVariable("clientTerm", "Término del cliente", "Client's term", "Contra entrega: cheque"),
+                new NotificationVariable("seller", "Quién lo pidió", "Who asked", "Ana Pérez"),
+                new NotificationVariable("note", "Motivo del vendedor", "Sales rep's reason", "Cliente de 10 años, siempre paga a tiempo."),
+                new NotificationVariable("expiresAt", "Caduca", "Expires", "12/10/2026 3:30 PM")),
+            IsOptional: false, LinkTemplate: RequestedLinkTemplate,
+            "Orden {orderNumber}: cambio de término de pago por aprobar", "Order {orderNumber}: payment term change to approve",
+            "{seller} pide cambiar el término de pago de la orden {orderNumber} de {client} ({total}) a {requestedTerm}; el del cliente es {clientTerm}. Motivo: {note} La orden ya está solicitada, pero no se despacha ni se factura hasta que se apruebe. Caduca el {expiresAt}.",
+            "{seller} asks to change the payment term of order {orderNumber} for {client} ({total}) to {requestedTerm}; the client's is {clientTerm}. Reason: {note} The order is already requested, but it is not dispatched or invoiced until approved. It expires on {expiresAt}.",
+            ContextRecipients: new[]
+            {
+                new NotificationContextRecipientDef(SalesAuthContextRecipients.PaymentTermApprovers, "Quienes aprueban los cambios de término de pago (sin repetir)",
+                    "Payment term change approvers (no repeats)", IsDefault: true),
+            }),
+        new NotificationEventDef(
+            SalesAuthEventCodes.PaymentTermDecided, ModuleKeys.SalesOrders, "Cambio de término de pago resuelto", "Payment term change resolved",
+            Base(
+                new NotificationVariable("requestedTerm", "Término pedido", "Requested term", "Crédito (30 días)"),
+                new NotificationVariable("result", "Resultado (aprobado, rechazado o caducado)", "Result (approved, rejected or expired)", "rechazado"),
+                new NotificationVariable("resultCode", "Código del resultado", "Result code", "REJECTED"),
+                new NotificationVariable("decidedBy", "Quién lo resolvió", "Who resolved it", "Luis Rivera"),
+                new NotificationVariable("detail", "Detalle (motivo o qué sigue)", "Detail (reason or what's next)", "Motivo: el cliente no tiene crédito.")),
+            IsOptional: false, LinkTemplate: DecidedLinkTemplate,
+            "Término de pago de la orden {orderNumber}: {result}", "Payment term of order {orderNumber}: {result}",
+            "El cambio de término de pago de la orden {orderNumber} de {client} ({total}) a {requestedTerm} quedó {result}. {detail}",
+            "The payment term change of order {orderNumber} for {client} ({total}) to {requestedTerm} was {result}. {detail}",
+            ContextRecipients: new[]
+            {
+                new NotificationContextRecipientDef(SalesAuthContextRecipients.Requester, "Vendedor que pidió el cambio", "Sales rep who asked for the change", IsDefault: true),
             }),
     };
 }

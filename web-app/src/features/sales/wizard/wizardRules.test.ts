@@ -37,6 +37,10 @@ import {
   packIssue,
   packOf,
   packStep,
+  canAdjustPrice,
+  isAdjustedPrice,
+  priceAboveListIssue,
+  priceFloorIssue,
   type CatalogItem,
   type WizardState,
 } from './wizardRules'
@@ -416,5 +420,45 @@ describe('2026-12-15 — medio del pedido', () => {
   it('retomar un borrador trae su medio', () => {
     expect(stateFromDraft({ publicId: 'o-1', clientPublicId: 'c-1', terms: { orderMedium: 'EMAIL' } }).orderMedium).toBe('EMAIL')
     expect(stateFromDraft({ publicId: 'o-1', clientPublicId: 'c-1', terms: { orderMedium: null } }).orderMedium).toBe('')
+  })
+})
+
+// 2026-12-15 (requerimiento 7): ajuste del vendedor por producto y cliente y su precio mínimo (espejo de SalesPriceFloorRules)
+describe('wizardRules — ajuste del vendedor y precio mínimo', () => {
+  const adj: CatalogItem = { productPublicId: 'p-1', sku: 'MED-1', name: 'Tirillas', price: 9, priceSource: 'CLIENT_LIST', priceAdjustable: true, minPrice: 7 }
+  const plain: CatalogItem = { productPublicId: 'p-2', sku: 'MED-2', name: 'Lancetas', price: 20, priceSource: 'GENERAL_LIST' }
+
+  it('solo se ajusta la combinación con ajuste y un mínimo que no pase del precio de lista', () => {
+    expect(canAdjustPrice(adj)).toBe(true)
+    expect(canAdjustPrice(plain)).toBe(false)
+    expect(canAdjustPrice({ ...adj, price: 6 })).toBe(false)   // la lista o una oferta salen más baratas que el mínimo
+    expect(canAdjustPrice({ ...adj, priceAdjustable: false })).toBe(false)
+  })
+
+  it('la línea guarda el mínimo; por debajo bloquea el paso; arriba del de lista bloquea sin sales.price', () => {
+    let cart = setCartQuantity([], adj, '2')
+    expect(cart[0]).toMatchObject({ minPrice: 7, priceAdjustable: true })
+    cart = setCartPrice(cart, 'p-1', '6.5', adj)
+    expect(priceFloorIssue(cart[0])).toBe(7)
+    const s = { ...emptyWizard(), clientPublicId: 'c-1', cart }
+    expect(stepError('PRODUCTS', s)).toBe('priceBelowMin')
+    cart = setCartPrice(cart, 'p-1', '9.5', adj)
+    expect(priceFloorIssue(cart[0])).toBeNull()
+    expect(priceAboveListIssue(cart[0])).toBe(9)
+    expect(stepError('PRODUCTS', { ...s, cart }, { requiresSignature: false, hasSignature: false, canPrice: false })).toBe('priceAboveList')
+    expect(stepError('PRODUCTS', { ...s, cart }, { requiresSignature: false, hasSignature: false, canPrice: true })).toBeNull()
+    cart = setCartPrice(cart, 'p-1', '8', adj)
+    expect(stepError('PRODUCTS', { ...s, cart }, { requiresSignature: false, hasSignature: false, canPrice: false })).toBeNull()
+    expect(isAdjustedPrice(cart[0])).toBe(true)
+    expect(cartToLines(cart)[0]).toMatchObject({ unitPrice: 8 })
+    expect(cartLineAmount(cart[0])).toBe(16)
+    // el precio de lista escrito igual no es ajuste
+    expect(isAdjustedPrice(setCartPrice(cart, 'p-1', '9', adj)[0])).toBe(false)
+  })
+
+  it('un producto sin mínimo no cambia de forma ni se revisa', () => {
+    const cart = setCartQuantity([], plain, '1')
+    expect(cart[0]).not.toHaveProperty('minPrice')
+    expect(priceFloorIssue(setCartPrice(cart, 'p-2', '1', plain)[0])).toBeNull()
   })
 })

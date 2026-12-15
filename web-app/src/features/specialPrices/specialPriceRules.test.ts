@@ -44,3 +44,22 @@ describe('specialPriceRules', () => {
     expect(expiresSoon({ state: 'EXPIRED', daysToExpire: 0 })).toBe(false)
   })
 })
+
+// 2026-12-15 (requerimiento 7): «Permitir ajuste del vendedor» y su precio mínimo
+describe('specialPriceRules — ajuste del vendedor', () => {
+  it('con el ajuste el mínimo es obligatorio, mayor que cero y no mayor que el precio', () => {
+    expect(specialDraftError(draft({ allowAdjust: true, minPrice: '' }), TODAY, true)).toBe('minRequired')
+    expect(specialDraftError(draft({ allowAdjust: true, minPrice: '0' }), TODAY, true)).toBe('minRequired')
+    expect(specialDraftError(draft({ allowAdjust: true, minPrice: '9' }), TODAY, true)).toBe('minAbovePrice')
+    expect(specialDraftError(draft({ allowAdjust: true, minPrice: '7,5' }), TODAY, true)).toBeNull()
+    expect(specialDraftError(draft({ allowAdjust: false, minPrice: '99' }), TODAY, true)).toBeNull()
+  })
+
+  it('el cuerpo lleva el ajuste solo si se tocó; quitarlo manda el mínimo vacío', () => {
+    expect(toSpecialRequest(draft({ allowAdjust: true, minPrice: '7' }))).toMatchObject({ allowSellerAdjust: true, minPrice: 7 })
+    expect(toSpecialRequest(draft({ allowAdjust: false }))).not.toHaveProperty('allowSellerAdjust')
+    expect(toSpecialPatch(draft({ allowAdjust: false, minPrice: '7' }))).toMatchObject({ allowSellerAdjust: false, minPrice: null })
+    expect(toSpecialPatch(draft())).not.toHaveProperty('allowSellerAdjust')
+    expect(draftOfRow({ productPublicId: 'p1', price: 9, validFrom: '2026-11-01', validTo: null, allowSellerAdjust: true, minPrice: 7 })).toMatchObject({ allowAdjust: true, minPrice: '7' })
+  })
+})

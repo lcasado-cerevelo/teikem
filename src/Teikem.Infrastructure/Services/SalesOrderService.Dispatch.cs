@@ -57,6 +57,10 @@ public sealed partial class SalesOrderService
                     var code = (await StatusMapAsync(ct2))[order.StatusCodeId].Code;
                     if (code is not (SalesOrderStatuses.Requested or SalesOrderStatuses.Partial)) throw new StatusRuleException(SalesRules.NotDispatchable);
                     if (order.AwaitingClientApproval) throw new StatusRuleException(SalesOrderExtraRules.AwaitingClientApproval);   // Lote 222: cliente nuevo sin aprobar
+                    // 2026-12-15 (requerimiento 2): con el cambio de término de pago pendiente no se despacha
+                    var orderId = order.SalesOrderId;
+                    if (await SalesAuthQueries.AwaitingPaymentTerm(db).AnyAsync(id => id == orderId, ct2))
+                        throw new StatusRuleException(SalesPaymentTermAuthRules.AwaitingDispatchMessage);
 
                     var lineIds = order.Lines.Select(l => l.SalesOrderLineId).ToList();
                     var rows = await db.Set<SalesOrderReservation>().AsTracking().Where(r => lineIds.Contains(r.SalesOrderLineId)).OrderBy(r => r.SalesOrderReservationId).ToListAsync(ct2);

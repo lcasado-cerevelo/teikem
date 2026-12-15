@@ -48,3 +48,20 @@ export function ordersApiFilters(f: OrdersFilterState, search: string): SalesOrd
     ...zoneFilterQuery(f.levels, f.zones),
   }
 }
+
+/**
+ * 2026-12-15 (el vendedor solo ve SUS ventas): cómo sale el filtro «Vendedor». Sin `sales.viewall` sale FIJO en el nombre de la persona (el servidor ya acota la
+ * lista, la búsqueda y la exportación a sus órdenes: la pantalla no manda `sellerUserId`); con el permiso se escoge cualquier vendedor (la lista de vendedores la
+ * leen `sales.viewall` o `sales.analysis.manage`); si no se puede leer la lista, no sale.
+ */
+export type SellerFilterMode = 'locked' | 'free' | 'hidden'
+
+export function sellerFilterMode(canViewAll: boolean, canListSellers: boolean): SellerFilterMode {
+  if (!canViewAll) return 'locked'
+  return canListSellers ? 'free' : 'hidden'
+}
+
+/** La única opción del filtro fijo: la persona de la sesión (su nombre; si no lo tiene, su correo o «Yo»). */
+export function lockedSellerOption(me: { userId?: number; fullName?: string | null; email?: string | null } | undefined, fallback: string): { value: string; label: string } {
+  return { value: String(me?.userId ?? ''), label: me?.fullName?.trim() || me?.email?.trim() || fallback }
+}

@@ -3,7 +3,9 @@ import { useTranslation } from 'react-i18next';
 import { Text } from '@components/Text';
 import { useStyles, useTheme } from '@hooks/ThemeContext';
 import type { Colors } from '@constants/theme';
+import { useAccess } from '@hooks/access';
 import { PAYMENT_NOTE_MAX, type OptionView, type PaymentView } from '@utils/paymentOptionsRules';
+import { needsApprovalNotice } from '@utils/paymentTermAuthRules';
 import { Badge, Choice, Field, Help } from './ui';
 
 // Lote 260 — el selector de FORMA DE PAGO del asistente «Nuevo pedido» cuando el catálogo del pedido trae las formas del cliente. Sin sales.payment.loosen: solo
@@ -26,6 +28,7 @@ export default function PaymentOptionsPicker({ view, loading, note, onNote, onPi
   const { t } = useTranslation();
   const { colors } = useTheme();
   const styles = useStyles(createStyles);
+  const canApprove = useAccess().can('sales.payment.approve');   // 2026-12-15: sin él, el término distinto queda pendiente de aprobación al enviar
 
   if (loading) {
     return (
@@ -74,6 +77,9 @@ export default function PaymentOptionsPicker({ view, loading, note, onNote, onPi
         </View>
       )}
 
+      {needsApprovalNotice(!!view.selected?.isLooser && !view.selected?.isKept, canApprove) ? (
+        <View testID="payment-needs-approval"><Help>{t('SALES_ORDER.PAYMENT_OPTIONS.NEEDS_APPROVAL')}</Help></View>
+      ) : null}
       {view.noteMode === 'EDIT' ? (
         <Field
           testID="payment-note"

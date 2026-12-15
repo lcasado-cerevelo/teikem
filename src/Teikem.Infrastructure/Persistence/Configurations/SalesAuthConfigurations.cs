@@ -22,7 +22,8 @@ public sealed class SalesOrderAuthRequestConfiguration : IEntityTypeConfiguratio
         b.Property(x => x.OverdueAmount).HasColumnType("decimal(18,2)");
         b.Property(x => x.OrderTotal).HasColumnType("decimal(18,2)");
         b.HasIndex(x => x.PublicId).HasDatabaseName("UX_SalesOrderAuthRequest_PublicId").IsUnique();
-        b.HasIndex(x => x.SalesOrderId).IsUnique().HasFilter("[Status] = N'PENDING'").HasDatabaseName("UX_SalesOrderAuthRequest_Pending");
+        // 2026-12-15: una pendiente por orden Y por clase (vencido y término de pago a la vez)
+        b.HasIndex(x => new { x.SalesOrderId, x.Kind }).IsUnique().HasFilter("[Status] = N'PENDING'").HasDatabaseName("UX_SalesOrderAuthRequest_Pending");
         b.HasIndex(x => new { x.TenantId, x.Status, x.ExpiresAtUtc }).HasDatabaseName("IX_SalesOrderAuthRequest_Status");
         b.HasIndex(x => new { x.TenantId, x.RequestedBy, x.RequestedAtUtc }).HasDatabaseName("IX_SalesOrderAuthRequest_RequestedBy");
         b.HasOne<SalesOrder>().WithMany().HasForeignKey(x => x.SalesOrderId).OnDelete(DeleteBehavior.NoAction);

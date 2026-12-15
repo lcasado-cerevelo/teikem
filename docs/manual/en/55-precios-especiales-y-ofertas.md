@@ -416,3 +416,38 @@ On the staff web they now come out in the interface language and with the compan
 - **«Why was X charged?»:** on the order, the source chip and the line (`priceSource`, `resolvedUnitPrice`, `isManualPrice`). If missing, the line predates the batch.
 - **Audit:** changes to a list's chains are logged with type `PRICE_LIST` and an offer's with `OFFER`.
 - Without permission, or with the module off, the 403s leave a `PERMISSION_DENIED` security event.
+
+## 13. Seller adjustment and minimum price (2026-12-15)
+
+Requirement 7 of the sales and routes plan: the sales rep can **lower** the price of a line when taking the order, only for the **product + client** combinations the office sets up, and never below a **minimum price**.
+
+### Where it is set up
+
+On the client's page, **Special prices** panel (permission `sales.pricelist`, module `SALES_ORDERS`): when adding or changing a special price, the **Allow seller adjustment** switch opens the **Minimum price** field. In the table, the price carries the **Min. $X** chip. It only exists on a **client's** special price (not a chain's). Turning the switch off clears the minimum.
+
+![Special prices with the seller adjustment](frontend/img/minimo-ficha.png)
+
+| Field | Rule | Message (400) |
+| --- | --- | --- |
+| Minimum price | Required and greater than zero with the switch on (up to 4 decimals) | «Enter the minimum price (greater than zero) to allow the seller adjustment.» |
+| Minimum price | Not greater than the special price (also when the price is lowered later) | «The minimum price cannot be greater than the special price.» |
+| Allow seller adjustment | Only on a client's special price | «The seller adjustment is set up in a client's special prices, not a chain's.» |
+
+From **Prices and offers** (dedicated list) that line cannot be lowered below the minimum either (400, the same message as a minimum above the price). In the database, `CK_PriceListItem_MinPrice` guards it.
+
+### What each person can do when ordering
+
+| Who | What price they can type on that line |
+| --- | --- |
+| Sales rep without `sales.price` | Between the minimum and that client's list price (only downward). Raising it still returns 403 «Changing the price requires the pricing permission (sales.price).» |
+| With `sales.price` | Any price, as always, but never below the minimum |
+| Anyone, on a product without the combination | As always (without `sales.price`, the list price) |
+
+Below the minimum the server returns **400** with «The price of {SKU} cannot be lower than the minimum allowed for this client ($X).», on every route that sets a line price: creating and editing the draft (guided order on web and app), offline orders, additions, modifications (PRICE and ADD, also the preview) and the old modify-line route. The list price (or a cheaper offer) is always accepted, and the price the line already had in the draft is not checked again. If an offer or the general list is cheaper than the minimum, that line cannot be adjusted.
+
+The line keeps the adjusted price (`unitPrice`) and the list price in `resolvedUnitPrice` for auditing; in the guided order and in the app the line says **Adjusted price**. The order catalog (`GET /api/v1/sales-orders/catalog?clientPublicId=`) and the offline download (`GET /api/v1/sync/sales/prices`) bring `priceAdjustable` and `minPrice` per product.
+
+### For support
+
+- Pure rules in `SalesPriceFloorRules` and `SpecialPriceRules.AdjustError`; per-client minimum in `PriceListQueries.FloorsAsync`. Columns `PriceListItem.AllowSellerAdjust` and `PriceListItem.MinPrice` (2026-12-15 section of `logistica-db-update.sql`). No new permissions.
+- If a draft's client is changed, an adjustment the new client does not allow (or that falls below their minimum) takes the new client's price.

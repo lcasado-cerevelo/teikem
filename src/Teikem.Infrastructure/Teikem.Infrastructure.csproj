@@ -24,5 +24,7 @@
   <ItemGroup>
     <!-- Plan de mensajes bilingües (F1): diccionario del traductor de mensajes, un archivo por módulo (español = llave). -->
     <EmbeddedResource Include="Localization/en/*.json" />
+    <!-- 2026-12-15 (requerimiento 13): la fuente del PDF de la orden de venta («Teikem Doc Sans», subconjunto de Lato, SIL Open Font License 1.1: ver Documents/Fonts/LEEME.txt). -->
+    <EmbeddedResource Include="Documents/Fonts/*.ttf" />
   </ItemGroup>
 </Project>

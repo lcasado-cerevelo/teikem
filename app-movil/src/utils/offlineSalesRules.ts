@@ -83,6 +83,9 @@ export interface PriceFields {
   offerValidFrom?: string | null;
   offerValidTo?: string | null;
   offerPrice?: number | null;
+  /** 2026-12-15 (requerimiento 7): solo en el renglón de un cliente — el vendedor puede bajar el precio hasta `minPrice` (combinación producto + cliente). */
+  priceAdjustable?: boolean;
+  minPrice?: number | null;
 }
 
 /** SyncSalesProductDto: un producto vendible con el precio GENERAL ya resuelto. */
@@ -437,6 +440,12 @@ const num = (text: string): number | null => {
   return Number(clean);
 };
 
+/** Requerimiento 7: el precio ajustado escrito en la línea (null = no hay; el de lista manda). Copia de effectivePrice de salesOrderRules (aquí solo `import type`). */
+const typedPriceOf = (l: Pick<CartLine, 'typedPrice'>): number | null => {
+  const n = num(l.typedPrice ?? '');
+  return n !== null && n >= 0 ? n : null;
+};
+
 /** El base64 de la firma (sin «data:image/png;base64,»). */
 export function signatureData(dataUrl: string | null | undefined): string {
   return (dataUrl ?? '').replace(/^data:image\/\w+;base64,/, '').trim();
@@ -468,7 +477,13 @@ export function toPushOrder(o: LocalOrder) {
     // 2026-12-15: el medio del pedido (vacío = sin medio; al reemplazar un borrador ya subido, el servidor lo quita)
     orderMedium: w.orderMedium || undefined,
     signaturePngBase64: sig || undefined,
-    lines: w.cart.map((l) => ({ productPublicId: l.productPublicId, quantity: num(l.quantity) ?? undefined, expectedUnitPrice: l.price ?? undefined })),
+    // requerimiento 7: el precio AJUSTADO viaja como unitPrice (el servidor lo revisa con el mínimo); si no, el esperado es el que se mostró
+    lines: w.cart.map((l) => {
+      const adjusted = typedPriceOf(l);
+      return adjusted !== null
+        ? { productPublicId: l.productPublicId, quantity: num(l.quantity) ?? undefined, unitPrice: adjusted }
+        : { productPublicId: l.productPublicId, quantity: num(l.quantity) ?? undefined, expectedUnitPrice: l.price ?? undefined };
+    }),
     expectedTotal: o.estimatedTotal,
     allowBackorder: d.allowBackorder,
     overrideCredit: d.overrideCredit === true,
@@ -553,6 +568,9 @@ export interface LocalCatalogItem {
   /** 2026-12-15 (requerimiento 6): el paquete y si se vende solo por paquete (lo descargado; un catálogo de antes no lo trae = de a uno). */
   packQty: number | null;
   sellByPack: boolean;
+  /** 2026-12-15 (requerimiento 7): el ajuste del vendedor y su mínimo (lo descargado en el renglón del cliente; un catálogo de antes no lo trae = sin ajuste). */
+  priceAdjustable: boolean;
+  minPrice: number | null;
 }
 
 export interface LocalCatalog {
@@ -600,6 +618,7 @@ export function clientCatalog(products: readonly SyncProduct[], rows: readonly S
     isPromotion: f.isPromotion === true, promoFrom: f.offerValidFrom ?? null, promoTo: f.offerValidTo ?? null, price: f.price ?? null, priceSource: f.priceSource ?? null,
     imagePublicId: p.imagePublicId ?? null,
     packQty: p.packQty ?? null, sellByPack: p.sellByPack === true,
+    priceAdjustable: f.priceAdjustable === true, minPrice: f.minPrice ?? null,
   });
   const keys = [...groups.keys()].sort((a, b) => (a === null ? 1 : 0) - (b === null ? 1 : 0) || (a !== null && b !== null ? ordinalUpper(a, b) : 0));
   const brands = keys.map((key) => {
@@ -650,8 +669,9 @@ export function estimateTotals(cart: readonly CartLine[], taxRates: Readonly<Rec
   let tax = 0;
   for (const l of cart) {
     const q = num(l.quantity);
-    if (q === null || l.price === null) continue;
-    const amount = Math.round(q * l.price * 10_000) / 10_000;
+    const price = typedPriceOf(l) ?? l.price;   // requerimiento 7: con el precio ajustado
+    if (q === null || price === null) continue;
+    const amount = Math.round(q * price * 10_000) / 10_000;
     subtotal += amount;
     const rate = taxRates[l.productPublicId] ?? 0;
     if (exempt !== 'ALL' && rate > 0) tax += round2((amount * rate) / 100);

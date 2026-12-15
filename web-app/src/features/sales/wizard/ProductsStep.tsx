@@ -25,13 +25,17 @@ import { itemNotices } from './priceSource'
 import { usePriceNoticeText } from '../priceText'
 import { useSalesCatalog, type SalesCatalogBrandDto, type SalesCatalogItemDto } from './wizardApi'
 import {
+  canAdjustPrice,
   cartLineAmount,
   cartQuantity,
   cartSummary,
+  isAdjustedPrice,
   isManualPrice,
   packExamples,
   packIssue,
   packOf,
+  priceAboveListIssue,
+  priceFloorIssue,
   removeFromCart,
   setCartPieces,
   setCartPrice,
@@ -94,6 +98,24 @@ function PackError({ sku, pack, quantity }: { sku: string; pack: number | null; 
   return (
     <p className="ferr wz-pack-err" role="alert">
       {t('salesWizard.products.packError', { sku, n: f.number(bad), a: f.number(a), b: f.number(b), c: f.number(c) })}
+    </p>
+  )
+}
+
+/**
+ * 2026-12-15 (requerimiento 7): bajo el precio editable de una combinación producto + cliente con mínimo, «Mínimo: $X» y, en rojo, el error si el precio escrito
+ * baja del mínimo (o, sin `sales.price`, si sube del de lista: el ajuste solo baja). Ambos bloquean avanzar y someter.
+ */
+function PriceFloorError({ sku, line, canPrice }: { sku: string; line: CartLine | undefined; canPrice: boolean }) {
+  const t = useT()
+  const f = useFormat()
+  if (!line || line.minPrice == null) return null
+  const below = priceFloorIssue(line)
+  const above = canPrice ? null : priceAboveListIssue(line)
+  if (below === null && above === null) return null
+  return (
+    <p className="ferr wz-floor-err" role="alert">
+      {below !== null ? t('salesWizard.products.belowMin', { sku, min: f.money(below) }) : t('salesWizard.products.aboveList', { sku, price: f.money(above ?? 0) })}
     </p>
   )
 }
@@ -217,6 +239,9 @@ export function ProductsStep({ state, onChange, stock, warehouseId }: ProductsSt
               {products.map((p) => {
                 const qty = cartQuantity(state.cart, p.productPublicId)
                 const pack = packOf(p)
+                // requerimiento 7: el precio se edita con sales.price o, sin él, en la combinación producto + cliente con ajuste permitido (solo hacia abajo)
+                const editablePrice = p.price != null && (canPrice || canAdjustPrice(p))
+                const cartLine = state.cart.find((l) => l.productPublicId === p.productPublicId)
                 return (
                   <li key={p.productPublicId} className={`wz-prod${qty ? ' on' : ''}`}>
                     <ProductThumb item={p} />
@@ -227,6 +252,8 @@ export function ProductsStep({ state, onChange, stock, warehouseId }: ProductsSt
                       {p.isKit && <Chip tone="neutral">{t('sales.kit.badge')}</Chip>}
                       <PriceNoticeList notices={itemNotices(p, noticeText)} label={t('salesWizard.products.notices', { sku: p.sku ?? '' })} />
                       <StockInfo stock={stock} warehousePublicId={warehouseId} productPublicId={p.productPublicId} quantity={qty} />
+                      {/* requerimiento 7: el mínimo de la combinación, bajo el nombre (no alarga la columna del precio) */}
+                      {editablePrice && p.minPrice != null && <span className="help wz-floor-min">{t('salesWizard.products.minPrice', { price: f.money(p.minPrice) })}</span>}
                     </div>
                     <input
                       aria-label={t('salesWizard.products.qtyOf', { sku: p.sku ?? '' })}
@@ -261,8 +288,9 @@ export function ProductsStep({ state, onChange, stock, warehouseId }: ProductsSt
                         )}
                         {p.priceSource === 'CHAIN_LIST' && <Chip tone="deliv">{t('salesWizard.cart.originChain', { name: p.chainName ?? '' })}</Chip>}
                         {p.priceSource === 'CLIENT_LIST' && <Chip tone="deliv">{t('salesWizard.cart.originClient')}</Chip>}
-                        {/* Lote 249 (E-01): quien tiene sales.price también escribe el precio de un producto CON precio de lista; el de lista queda al lado */}
-                        {p.price != null && canPrice && (
+                        {/* Lote 249 (E-01): quien tiene sales.price también escribe el precio de un producto CON precio de lista; el de lista queda al lado.
+                            Requerimiento 7: también el vendedor sin él, en la combinación con ajuste permitido (hasta el mínimo). */}
+                        {editablePrice && (
                           <label className="wz-money">
                             <span aria-hidden="true">$</span>
                             <input
@@ -270,19 +298,22 @@ export function ProductsStep({ state, onChange, stock, warehouseId }: ProductsSt
                               inputMode="decimal"
                               className="wz-qty wz-price"
                               placeholder={t('salesWizard.products.priceOverridePlaceholder')}
-                              value={state.cart.find((l) => l.productPublicId === p.productPublicId)?.typedPrice ?? ''}
+                              value={cartLine?.typedPrice ?? ''}
                               disabled={!qty}
-                              onChange={(e) => onChange((s) => ({ ...s, cart: setCartPrice(s.cart, p.productPublicId ?? '', decimalText(e.target.value)) }))}
+                              aria-invalid={cartLine && (priceFloorIssue(cartLine) !== null || (!canPrice && cartLine.minPrice != null && priceAboveListIssue(cartLine) !== null)) ? true : undefined}
+                              onChange={(e) => onChange((s) => ({ ...s, cart: setCartPrice(s.cart, p.productPublicId ?? '', decimalText(e.target.value), p) }))}
                             />
                           </label>
                         )}
-                        {(() => {
-                          const line = state.cart.find((l) => l.productPublicId === p.productPublicId)
-                          return line && isManualPrice(line, p.price) ? <Chip tone="warn" title={t('salesWizard.products.manualPriceHelp', { price: f.money(p.price ?? 0) })}>{t('salesWizard.products.manualPrice')}</Chip> : null
-                        })()}
+                        {cartLine && isAdjustedPrice(cartLine) ? (
+                          <Chip tone="warn" title={t('salesWizard.products.adjustedPriceHelp', { price: f.money(p.price ?? 0) })}>{t('salesWizard.products.adjustedPrice')}</Chip>
+                        ) : cartLine && isManualPrice(cartLine, p.price) ? (
+                          <Chip tone="warn" title={t('salesWizard.products.manualPriceHelp', { price: f.money(p.price ?? 0) })}>{t('salesWizard.products.manualPrice')}</Chip>
+                        ) : null}
                       </span>
                     )}
                     <PackError sku={p.sku ?? ''} pack={pack} quantity={qty} />
+                    {editablePrice && <PriceFloorError sku={p.sku ?? ''} line={cartLine} canPrice={canPrice} />}
                   </li>
                 )
               })}

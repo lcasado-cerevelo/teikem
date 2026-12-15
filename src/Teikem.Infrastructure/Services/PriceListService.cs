@@ -208,7 +208,11 @@ public sealed partial class PriceListService(TeikemDbContext db, ITenantContext 
             foreach (var r in items)
             {
                 var product = products[r.ProductPublicId!.Value];
-                if (active.TryGetValue(product.ProductId, out var existing)) existing.Price = r.Price!.Value;
+                if (active.TryGetValue(product.ProductId, out var existing))
+                {
+                    EnsureNotBelowMin(existing, r.Price!.Value, "items");   // 2026-12-15 (requerimiento 7)
+                    existing.Price = r.Price!.Value;
+                }
                 else
                 {
                     var row = new PriceListItem { TenantId = list.TenantId, ProductId = product.ProductId, Price = r.Price!.Value, IsActive = true, CreatedAtUtc = DateTime.UtcNow };
@@ -228,9 +232,20 @@ public sealed partial class PriceListService(TeikemDbContext db, ITenantContext 
         if (pe is not null) throw new ValidationException("price", pe);
         return MutateAsync(publicId, (list, _) =>
         {
-            RequireItem(list, itemId).Price = req.Price.Value;
+            var item = RequireItem(list, itemId);
+            EnsureNotBelowMin(item, req.Price.Value, "price");   // 2026-12-15 (requerimiento 7)
+            item.Price = req.Price.Value;
             return Task.CompletedTask;
         }, ct);
+    }
+
+    /// <summary>
+    /// 2026-12-15 (requerimiento 7): el renglón de un precio especial con «Permitir ajuste del vendedor» no puede quedar por debajo de su precio mínimo desde
+    /// «Precios y ofertas» (400; el mínimo se cambia o se quita en «Precios especiales» de la ficha del cliente).
+    /// </summary>
+    private static void EnsureNotBelowMin(PriceListItem item, decimal price, string field)
+    {
+        if (item.AllowSellerAdjust && item.MinPrice is decimal min && price < min) throw new ValidationException(field, SpecialPriceRules.MinPriceAbovePrice);
     }
 
     /// <summary>Quita el renglón (en lógico).</summary>

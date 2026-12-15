@@ -131,6 +131,28 @@ internal static class PriceListQueries
     }
 
     /// <summary>
+    /// 2026-12-15 (requerimiento 7) — el PRECIO MÍNIMO de cada producto que el cliente tiene con «Permitir ajuste del vendedor»: los renglones activos de sus listas
+    /// DEDICADAS (precio especial del cliente: PriceList.SpecialClientId) activas, publicadas y vigentes en la fecha. Solo de los productos indicados (null = todos).
+    /// Sin cliente, ninguno. Si dos renglones lo trajeran (no debería: el cruce de fechas lo impide), gana el mínimo más alto.
+    /// </summary>
+    public static async Task<Dictionary<int, decimal>> FloorsAsync(TeikemDbContext db, int? clientId, DateOnly date, IReadOnlyCollection<int>? productIds, CancellationToken ct)
+    {
+        if (clientId is not int cid) return new Dictionary<int, decimal>();
+        var query = from l in db.Set<PriceList>().AsNoTracking()
+                    join i in db.Set<PriceListItem>().AsNoTracking() on l.PriceListId equals i.PriceListId
+                    where l.SpecialClientId == cid && l.IsActive && l.IsPublished && l.ValidFrom <= date && (l.ValidTo == null || l.ValidTo >= date)
+                          && i.IsActive && i.AllowSellerAdjust && i.MinPrice != null
+                    select new { i.ProductId, MinPrice = i.MinPrice!.Value };
+        if (productIds is not null)
+        {
+            var pids = productIds.Distinct().ToList();
+            if (pids.Count == 0) return new Dictionary<int, decimal>();
+            query = query.Where(x => pids.Contains(x.ProductId));
+        }
+        return (await query.ToListAsync(ct)).GroupBy(x => x.ProductId).ToDictionary(g => g.Key, g => g.Max(x => x.MinPrice));
+    }
+
+    /// <summary>
     /// Lote 229 — la foto «del producto» de cada uno, según la regla: la suya y, si es un kit sin foto, la de la primera de sus piezas (por orden) que tenga foto.
     /// (La del renglón, si la hay, la antepone quien llama: <see cref="ProductImageRules.Resolve"/>.)
     /// </summary>

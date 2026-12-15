@@ -761,7 +761,7 @@
       "product": "Product",
       "qty": "Quantity",
       "lot": "Lot (optional)",
-      "expiry": "Lot expiry (YYYY-MM-DD, optional)",
+      "expiry": "Lot expiry (optional)",
       "price": "Unit price (optional)",
       "add": "Add line",
       "remove": "Remove line"
@@ -769,14 +769,14 @@
     "arrival": {
       "title": "New arrival notice",
       "edit": "Edit arrival notice",
-      "date": "Expected arrival (YYYY-MM-DD, optional)",
+      "date": "Expected arrival (optional)",
       "priceHelp": "If the product has no cost, the price on the first line becomes its cost."
     },
     "exit": {
       "title": "New exit notice",
       "edit": "Edit exit notice",
       "destination": "Destination (pickup, address or note)",
-      "date": "Required date (YYYY-MM-DD, optional)",
+      "date": "Required date (optional)",
       "notes": "Notes (optional)",
       "help": "What is available is reserved right away; the rest stays pending."
     },
@@ -870,6 +870,16 @@
   },
   "select": {
     "choose": "Choose…"
+  },
+  "calendar": {
+    "open": "Open the calendar: {label}",
+    "prevMonth": "Previous month",
+    "nextMonth": "Next month",
+    "today": "Today",
+    "clear": "Clear date",
+    "cancel": "Cancel",
+    "months": "January,February,March,April,May,June,July,August,September,October,November,December",
+    "weekdays": "S,M,T,W,T,F,S"
   },
   "dateRange": {
     "label": "Date",

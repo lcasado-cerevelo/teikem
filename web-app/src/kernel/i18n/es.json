@@ -3160,6 +3160,7 @@
     "date": {
       "calendar": "Calendario",
       "openCalendar": "Abrir el calendario",
+      "openTime": "Elegir la hora",
       "prevMonth": "Mes anterior",
       "nextMonth": "Mes siguiente",
       "today": "Hoy",
@@ -11031,7 +11032,9 @@
       "filterSeller": "Vendedor",
       "anyRoute": "Todas las rutas",
       "anySeller": "Todos los vendedores",
-      "noSellerFilter": "Sin vendedor"
+      "noSellerFilter": "Sin vendedor",
+      "onlyMine": "Solo ves tus ventas: las que tú capturaste o de las que eres el vendedor.",
+      "me": "Yo"
     },
     "title": "Órdenes de venta",
     "subtitle": "lo que Ventas le pide al almacén: pedidos, reservas, backorders y crédito del cliente",
@@ -11499,7 +11502,9 @@
       "signatureRequired": "Dibuje la firma de quien autoriza el pedido.",
       "paymentNoteRequired": "Indique el motivo de la forma de pago distinta de la del cliente.",
       "paymentNoteMax": "El motivo de la forma de pago puede tener hasta 300 caracteres.",
-      "packMultiple": "Hay cantidades que no son múltiplo de su paquete: corríjalas (el detalle sale en rojo bajo cada producto)."
+      "packMultiple": "Hay cantidades que no son múltiplo de su paquete: corríjalas (el detalle sale en rojo bajo cada producto).",
+      "priceBelowMin": "Hay un precio por debajo del mínimo permitido para este cliente: corríjalo para seguir.",
+      "priceAboveList": "Hay un precio ajustado por encima del de lista: el ajuste solo baja el precio, hasta el mínimo."
     },
     "client": {
       "title": "Cliente",
@@ -11563,7 +11568,12 @@
       "empty": "No hay productos activos para vender.",
       "priceOverridePlaceholder": "Otro precio",
       "manualPrice": "Precio manual",
-      "manualPriceHelp": "Precio escrito a mano; el de lista es {price}."
+      "manualPriceHelp": "Precio escrito a mano; el de lista es {price}.",
+      "minPrice": "Mínimo: {price}",
+      "belowMin": "El precio de {sku} no puede ser menor que el mínimo permitido para este cliente ({min}).",
+      "aboveList": "El precio de {sku} solo se puede bajar: no puede pasar del precio de lista ({price}).",
+      "adjustedPrice": "Precio ajustado",
+      "adjustedPriceHelp": "Precio ajustado por el vendedor; el de lista es {price}."
     },
     "cart": {
       "title": "Carrito",
@@ -15826,7 +15836,9 @@
       "priceInvalid": "Escriba un precio mayor que cero (hasta 4 decimales).",
       "fromRequired": "Escoja la fecha «desde».",
       "range": "La fecha «hasta» no puede ser anterior a «desde».",
-      "toPast": "La fecha «hasta» ya pasó: un precio especial nuevo tiene que valer hoy o después."
+      "toPast": "La fecha «hasta» ya pasó: un precio especial nuevo tiene que valer hoy o después.",
+      "minRequired": "Indique el precio mínimo (mayor que cero) para permitir el ajuste del vendedor.",
+      "minAbovePrice": "El precio mínimo no puede ser mayor que el precio especial."
     },
     "chainTitle": "De su cadena «{name}»",
     "openChain": "Abrir la cadena",
@@ -15837,7 +15849,11 @@
       "CLIENT": "por el cliente",
       "CHAIN": "por su cadena"
     },
-    "summary": "{n} precios especiales"
+    "summary": "{n} precios especiales",
+    "allowAdjust": "Permitir ajuste del vendedor",
+    "minPrice": "Precio mínimo",
+    "adjustChip": "Mín. {min}",
+    "adjustChipHelp": "El vendedor puede bajar este precio hasta {min} al tomar el pedido."
   },
   "salesChanges": {
     "title": "Modificar la orden {number}",
@@ -16112,7 +16128,7 @@
     "panel": "Pendientes de autorización",
     "badge": "Pendiente de autorización",
     "badgeHelp": "La orden espera autorización porque el cliente tiene facturas vencidas: no se edita ni reserva inventario hasta que la autoricen o la rechacen.",
-    "queueHelp": "Órdenes de clientes con facturas vencidas que esperan su autorización. Autorizar la solicita sola; rechazar la devuelve al vendedor con su motivo.",
+    "queueHelp": "Órdenes que esperan su decisión: las de clientes con facturas vencidas (autorizar la solicita sola) y los cambios de término de pago (la orden ya está solicitada; aprobar la deja despachar y facturar). Rechazar devuelve la solicitud al vendedor con su motivo.",
     "queueHelpMine": "Aquí ve las solicitudes de autorización que usted pidió y en qué quedaron.",
     "myLimit": "Su tope de autorización: {amount}",
     "noLimit": "Usted no tiene tope de autorización (sin límite).",
@@ -16152,7 +16168,8 @@
       "note": "Nota del vendedor",
       "requestedBy": "Pedida por",
       "expires": "Vence en",
-      "status": "Estado"
+      "status": "Estado",
+      "kind": "Tipo"
     },
     "filters": {
       "label": "Filtros de las solicitudes de autorización",
@@ -16160,7 +16177,9 @@
       "status": "Estado",
       "pending": "Pendientes",
       "all": "Todas",
-      "mine": "Solo las que pedí"
+      "mine": "Solo las que pedí",
+      "kind": "Tipo",
+      "allKinds": "Todos los tipos"
     },
     "notice": {
       "canRequest": "Puede pedir autorización: la orden queda en borrador, «Pendiente de autorización», hasta que alguien con el permiso la autorice o la rechace.",
@@ -16315,6 +16334,33 @@
       "amountInvalid": "El monto de la promesa de pago debe ser mayor que 0, hasta 100,000,000, con dos decimales.",
       "limitRequired": "Indique el tope de autorización.",
       "limitInvalid": "El tope de autorización debe ser mayor que 0, hasta 100,000,000, con dos decimales."
+    },
+    "kind": {
+      "OVERDUE": "Vencido",
+      "PAYMENT_TERM": "Término de pago",
+      "OVERDUEHelp": "El cliente tiene facturas vencidas: la orden sigue en borrador hasta que la autoricen.",
+      "PAYMENT_TERMHelp": "El vendedor pidió un término de pago distinto del cliente: la orden ya está solicitada, pero no se despacha ni se factura hasta que se apruebe."
+    },
+    "term": {
+      "line": "Pide {term} · cliente: {client}",
+      "detailHelp": "La orden ya está solicitada y con su inventario reservado. Mientras no se apruebe el cambio de término, no se despacha ni se factura. Si lo rechaza, la orden vuelve a la forma de pago del cliente y sigue su curso.",
+      "requested": "Término pedido",
+      "client": "Término del cliente",
+      "reason": "Motivo del cambio",
+      "reasonLine": "Motivo: {note}",
+      "withdrawBody": "La orden vuelve a la forma de pago del cliente y se podrá despachar y facturar con ella.",
+      "approved": "Cambio de término de la orden {number} aprobado.",
+      "approveTitle": "Aprobar el cambio de término de la orden {number}",
+      "approveBody": "La orden seguirá con {term} (el del cliente es {client}) y ya se podrá despachar y facturar.",
+      "badge": "Pendiente de autorización del cambio de término",
+      "badgeHelp": "Se pidió un término de pago distinto del cliente: la orden está solicitada, pero no se despacha ni se factura hasta que se apruebe.",
+      "pending": "Se pidió cambiar el término de pago a {term} (el del cliente: {client}). La orden sigue su curso, pero no se despacha ni se factura hasta que se apruebe.",
+      "rejected": "Cambio de término a {term} rechazado por {name} el {when}",
+      "backToClient": "La orden volvió a la forma de pago del cliente ({client}).",
+      "expired": "La autorización del cambio de término a {term} caducó el {when} sin que nadie la decidiera.",
+      "withdrawn": "La solicitud del cambio de término a {term} se retiró el {when}.",
+      "approvedLine": "Cambio de término a {term} aprobado por {name} el {when}",
+      "submitted": "Se pidió autorización para cambiar el término de pago a {term}; la orden sigue su curso y quedará pendiente hasta que se apruebe."
     }
   },
   "salesPayment": {
@@ -16335,7 +16381,8 @@
     "badge": "Pago distinto",
     "badgeHelp": "La forma de pago es distinta de la del cliente: la escogió alguien con el permiso «Cambiar términos de pago», con un motivo.",
     "badgeHelpNote": "La forma de pago es distinta de la del cliente. Motivo: {note}",
-    "reasonFact": "Motivo de la forma de pago"
+    "reasonFact": "Motivo de la forma de pago",
+    "needsApproval": "Al enviar la orden, este cambio queda pendiente de aprobación: la orden se envía igual, pero no se despacha ni se factura hasta que alguien con el permiso «Aprobar cambios de término de pago» lo apruebe."
   },
   "salesZone": {
     "col": "Zona y día",

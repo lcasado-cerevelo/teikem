@@ -10338,3 +10338,107 @@ GO
 IF OBJECT_ID(N'dbo.CK_Product_SellByPack', N'C') IS NULL
     ALTER TABLE dbo.Product ADD CONSTRAINT CK_Product_SellByPack CHECK (SellByPack = 0 OR (PackQty IS NOT NULL AND PackQty > 0));
 GO
+
+/* ----------------------------------------------------------------------------
+   2026-12-15 — El vendedor solo ve SUS ventas: permiso sales.viewall «Ver las ventas de todos los vendedores» (pendiente del 2026-12-11, «ventas del
+   vendedor» punto 2; tanda 2 de docs/ventas-y-rutas-plan-2026-12-15.md).
+   - Sin él, quien tiene sales.view solo ve, busca, exporta y suma las órdenes de venta que son suyas (es el vendedor de la orden o quien la capturó); con él,
+     todas, como antes.
+   - Para que el filtro solo le caiga al rol de VENDEDOR, se da UNA sola vez (marca D20261215_SALES_VIEWALL) a todo rol ACTIVO (plantillas TenantId NULL y
+     roles ya clonados de cada compañía) que ya tenga sales.view o se llame como las plantillas que lo traen (SalesOffice, SalesSupervisor, WarehouseOperator,
+     TenantAdmin), MENOS los que se llaman «Sales» (la plantilla del vendedor y sus clones). Así nadie más pierde órdenes que ya veía.
+   - Las compañías nuevas lo reciben al clonar las plantillas (PermissionCatalog.RoleTemplates). Solo agrega, nunca quita. Sin estructura nueva. Idempotente.
+   ---------------------------------------------------------------------------- */
+IF NOT EXISTS (SELECT 1 FROM dbo.Permission WHERE Code = 'sales.viewall')
+    INSERT INTO dbo.Permission (Code, CategoryLookupId, LabelJson, IsSystem)
+    VALUES ('sales.viewall', (SELECT LookupCodeId FROM dbo.LookupCode WHERE Entity = 'PermissionCategory' AND InternalCode = 'BILLING'),
+            N'{"es":"Ver las ventas de todos los vendedores","en":"View the sales of all sellers"}', 1);
+GO
+IF NOT EXISTS (SELECT 1 FROM dbo.AppliedMigration WHERE Code = 'D20261215_SALES_VIEWALL')
+BEGIN
+    INSERT INTO dbo.RolePermission (RoleId, PermissionId)
+    SELECT DISTINCT r.RoleId, pm.PermissionId
+    FROM dbo.Role r
+    JOIN dbo.Permission pm ON pm.Code = 'sales.viewall'
+    WHERE r.IsActive = 1
+      AND r.Name <> N'Sales'
+      AND (r.Name IN (N'SalesOffice', N'SalesSupervisor', N'WarehouseOperator', N'TenantAdmin')
+           OR EXISTS (SELECT 1 FROM dbo.RolePermission sv JOIN dbo.Permission pv ON pv.PermissionId = sv.PermissionId WHERE sv.RoleId = r.RoleId AND pv.Code = 'sales.view'))
+      AND NOT EXISTS (SELECT 1 FROM dbo.RolePermission x WHERE x.RoleId = r.RoleId AND x.PermissionId = pm.PermissionId);
+    INSERT INTO dbo.AppliedMigration (Code) VALUES ('D20261215_SALES_VIEWALL');
+END
+GO
+
+/* ----------------------------------------------------------------------------
+   2026-12-15 — Autorización del cambio de término de pago (requerimiento 2 de docs/ventas-y-rutas-plan-2026-12-15.md, «Cambio de término de pago y autorización»).
+   - dbo.SalesOrderAuthRequest admite la clase PAYMENT_TERM: el vendedor (con sales.payment.loosen) escogió un término DISTINTO del perfil del cliente y sometió la
+     orden; la orden queda solicitada (reserva y sigue su curso) pero no se despacha ni se factura hasta que alguien con sales.payment.approve apruebe el cambio.
+     Rechazada, caducada o retirada: la orden vuelve a la forma de pago del perfil del cliente. CK_SalesOrderAuthRequest_Kind se rehace con OVERDUE y PAYMENT_TERM.
+   - Columnas nuevas (NULL en las de vencido y en las de antes): PaymentMethodLookupId y PaymentTermLookupId (la forma y el término pedidos) y
+     ClientPaymentTermLookupId (el término del perfil del cliente al pedirla), FK a LookupCode.
+   - UX_SalesOrderAuthRequest_Pending se rehace por (SalesOrderId, Kind): una orden puede tener a la vez UNA pendiente por vencido y UNA por término de pago.
+   - Permiso sales.payment.approve (BILLING) «Aprobar cambios de término de pago»: a las plantillas TenantAdmin, SalesSupervisor y SalesOffice (TenantId NULL) y a los
+     roles YA clonados de cada compañía con esos nombres (activos), UNA sola vez (marca D20261215_PAYMENT_APPROVE). No se le da a un rol por tener sales.payment.loosen
+     (el vendedor que cambia el término no se lo aprueba él mismo). Solo agrega, nunca quita. Idempotente.
+   ---------------------------------------------------------------------------- */
+IF COL_LENGTH(N'dbo.SalesOrderAuthRequest', N'PaymentMethodLookupId') IS NULL
+    ALTER TABLE dbo.SalesOrderAuthRequest ADD PaymentMethodLookupId INT NULL CONSTRAINT FK_SalesOrderAuthRequest_PaymentMethod REFERENCES dbo.LookupCode(LookupCodeId);
+GO
+IF COL_LENGTH(N'dbo.SalesOrderAuthRequest', N'PaymentTermLookupId') IS NULL
+    ALTER TABLE dbo.SalesOrderAuthRequest ADD PaymentTermLookupId INT NULL CONSTRAINT FK_SalesOrderAuthRequest_PaymentTerm REFERENCES dbo.LookupCode(LookupCodeId);
+GO
+IF COL_LENGTH(N'dbo.SalesOrderAuthRequest', N'ClientPaymentTermLookupId') IS NULL
+    ALTER TABLE dbo.SalesOrderAuthRequest ADD ClientPaymentTermLookupId INT NULL CONSTRAINT FK_SalesOrderAuthRequest_ClientPaymentTerm REFERENCES dbo.LookupCode(LookupCodeId);
+GO
+IF EXISTS (SELECT 1 FROM sys.check_constraints WHERE name = N'CK_SalesOrderAuthRequest_Kind' AND parent_object_id = OBJECT_ID(N'dbo.SalesOrderAuthRequest')
+           AND definition NOT LIKE N'%PAYMENT_TERM%')
+    ALTER TABLE dbo.SalesOrderAuthRequest DROP CONSTRAINT CK_SalesOrderAuthRequest_Kind;
+GO
+IF OBJECT_ID(N'dbo.CK_SalesOrderAuthRequest_Kind', N'C') IS NULL
+    ALTER TABLE dbo.SalesOrderAuthRequest ADD CONSTRAINT CK_SalesOrderAuthRequest_Kind CHECK (Kind IN (N'OVERDUE', N'PAYMENT_TERM'));
+GO
+IF EXISTS (SELECT 1 FROM sys.indexes i WHERE i.name = 'UX_SalesOrderAuthRequest_Pending' AND i.object_id = OBJECT_ID('dbo.SalesOrderAuthRequest')
+           AND NOT EXISTS (SELECT 1 FROM sys.index_columns ic JOIN sys.columns c ON c.object_id = ic.object_id AND c.column_id = ic.column_id
+                           WHERE ic.object_id = i.object_id AND ic.index_id = i.index_id AND c.name = 'Kind'))
+    DROP INDEX UX_SalesOrderAuthRequest_Pending ON dbo.SalesOrderAuthRequest;
+GO
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'UX_SalesOrderAuthRequest_Pending' AND object_id = OBJECT_ID('dbo.SalesOrderAuthRequest'))
+    EXEC(N'CREATE UNIQUE INDEX UX_SalesOrderAuthRequest_Pending ON dbo.SalesOrderAuthRequest(SalesOrderId, Kind) WHERE Status = N''PENDING'';');
+GO
+IF NOT EXISTS (SELECT 1 FROM dbo.Permission WHERE Code = 'sales.payment.approve')
+    INSERT INTO dbo.Permission (Code, CategoryLookupId, LabelJson, IsSystem)
+    VALUES ('sales.payment.approve', (SELECT LookupCodeId FROM dbo.LookupCode WHERE Entity = 'PermissionCategory' AND InternalCode = 'BILLING'),
+            N'{"es":"Aprobar cambios de término de pago","en":"Approve payment term changes"}', 1);
+GO
+IF NOT EXISTS (SELECT 1 FROM dbo.AppliedMigration WHERE Code = 'D20261215_PAYMENT_APPROVE')
+BEGIN
+    INSERT INTO dbo.RolePermission (RoleId, PermissionId)
+    SELECT DISTINCT r.RoleId, pm.PermissionId
+    FROM dbo.Role r
+    JOIN dbo.Permission pm ON pm.Code = 'sales.payment.approve'
+    WHERE r.IsActive = 1
+      AND r.Name IN (N'TenantAdmin', N'SalesSupervisor', N'SalesOffice')
+      AND NOT EXISTS (SELECT 1 FROM dbo.RolePermission x WHERE x.RoleId = r.RoleId AND x.PermissionId = pm.PermissionId);
+    INSERT INTO dbo.AppliedMigration (Code) VALUES ('D20261215_PAYMENT_APPROVE');
+END
+GO
+
+/* ----------------------------------------------------------------------------
+   2026-12-15 — Ajuste de precios por producto y cliente (requerimiento 7 de docs/ventas-y-rutas-plan-2026-12-15.md, «Precio mínimo»).
+   - dbo.PriceListItem.AllowSellerAdjust (BIT NOT NULL, DEFAULT 0) y dbo.PriceListItem.MinPrice (DECIMAL(18,4) NULL): en el precio especial de un CLIENTE
+     (renglón de su lista dedicada), «Permitir ajuste del vendedor» y su «Precio mínimo». El vendedor (aun sin sales.price) puede bajar el precio de esa
+     línea hasta el mínimo; nadie (tampoco con sales.price) registra un precio por debajo del mínimo. Lo valida el servidor (SalesPriceFloorRules).
+   - CK_PriceListItem_MinPrice: sin ajuste, sin mínimo; con ajuste, mínimo > 0 y no mayor que el precio del renglón.
+   - Todos los renglones de antes quedan sin ajuste (no cambia nada hasta que alguien lo marque). Sin permisos nuevos (se configura con sales.pricelist).
+     Solo agrega. Idempotente.
+   ---------------------------------------------------------------------------- */
+IF COL_LENGTH(N'dbo.PriceListItem', N'AllowSellerAdjust') IS NULL
+    ALTER TABLE dbo.PriceListItem ADD AllowSellerAdjust BIT NOT NULL CONSTRAINT DF_PriceListItem_AllowSellerAdjust DEFAULT 0;
+GO
+IF COL_LENGTH(N'dbo.PriceListItem', N'MinPrice') IS NULL
+    ALTER TABLE dbo.PriceListItem ADD MinPrice DECIMAL(18,4) NULL;
+GO
+IF OBJECT_ID(N'dbo.CK_PriceListItem_MinPrice', N'C') IS NULL
+    ALTER TABLE dbo.PriceListItem ADD CONSTRAINT CK_PriceListItem_MinPrice CHECK ((AllowSellerAdjust = 0 AND MinPrice IS NULL)
+        OR (AllowSellerAdjust = 1 AND MinPrice IS NOT NULL AND MinPrice > 0 AND MinPrice <= Price));
+GO

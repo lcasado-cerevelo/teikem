@@ -85,7 +85,10 @@ public sealed record SalesCatalogItemDto(Guid ProductPublicId, string Sku, strin
     Guid? ChainPublicId = null, string? ChainName = null,
     // 2026-12-15 (requerimiento 6): el empaque del producto (unidades base por paquete) y si se vende SOLO por paquete (la cantidad va en múltiplos de PackQty;
     // las pantallas saltan de a paquete con + / − y avisan antes de mandar). SellByPack solo es true con PackQty > 0.
-    decimal? PackQty = null, bool SellByPack = false);
+    decimal? PackQty = null, bool SellByPack = false,
+    // 2026-12-15 (requerimiento 7): MinPrice = el precio mínimo de la combinación producto + cliente (precio especial con «Permitir ajuste del vendedor»; null = sin
+    // ajuste); PriceAdjustable = el vendedor puede bajar el precio de esa línea hasta MinPrice sin sales.price (el mínimo no pasa del precio resuelto). Solo con cliente.
+    bool PriceAdjustable = false, decimal? MinPrice = null);
 
 /// <summary>
 /// Una marca del catálogo (Brand null = productos sin marca, al final): sus ofertas vigentes arriba (Lote 229: los renglones de las ofertas publicadas y vigentes que

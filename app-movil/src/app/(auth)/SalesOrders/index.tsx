@@ -10,6 +10,7 @@ import ScreenHeader from '@components/ScreenHeader';
 import CompanyChips from '@components/CompanyChips';
 import { Badge, Button, Help, SumRow } from '@components/sales/ui';
 import { AuthChip, AuthPanel, authChipText } from '@components/sales/AuthStatus';
+import { TermChip, TermPanel, termChipText } from '@components/sales/PaymentTermStatus';   // 2026-12-15: el cambio de término de pago
 import { useAccess } from '@hooks/access';
 import { useAuth } from '@hooks/AuthContext';
 import { useDebounced } from '@hooks/useDebounced';
@@ -18,14 +19,18 @@ import type { Colors } from '@constants/theme';
 import { fetchSalesOrder, listMyAuthRequests, listSalesOrders, withdrawAuthorization, type SalesAuthRequestItem, type SalesOrderRow } from '@services/salesApi';
 import { MY_ORDER_STATUSES, ORDER_MEDIUMS, errorMessage, money, myOrders, orderBadges, orderSummary, toApiError, type MyOrderStatus } from '@utils/salesOrderRules';
 import { latestByOrder, orderAuthView, rowOpens } from '@utils/authRequestRules';
+import { latestTermByOrder, paymentTermView } from '@utils/paymentTermAuthRules';
 import { loosenedChip } from '@utils/paymentOptionsRules';
 import { submittedWith } from '@utils/submitAuthRules';
 import OfflineBar from '@components/sales/OfflineBar';
+import OrderPdfActions from '@components/sales/OrderPdfActions';
 import { UnsentBanner } from '@components/sales/OfflineNotices';
 import { useIsOnline } from '@hooks/useIsOnline';
 import { useLocalOrders } from '@hooks/useSalesOffline';
 import { OFFLINE_PERMISSION } from '@utils/offlineSalesRules';
 import { syncCounts, unsentHint } from '@utils/salesSyncRules';
+import { OwnDeleteDialog, OwnModifySheet, OwnNotice, OwnRowButtons } from '@components/sales/OwnOrderActions';
+import { ownRowActions, type OwnDeleteAction } from '@utils/ownOrderRules';
 
 // Lote 226 (P4 del pedido de vendedores) — PEDIDOS en la app del personal (Home → Pedidos, con sales.create): «Mis pedidos» (los que capturé yo, por estatus y
 // con buscador por número, cliente o producto) y «Nuevo pedido». Un borrador se abre en el pedido donde se quedó; lo demás se mira en una hoja (líneas y totales).
@@ -79,6 +84,7 @@ export default function SalesOrders() {
   useFocusEffect(useCallback(() => { if (canList) { void list.refetch(); void myAuth.refetch(); } }, [canList])); // eslint-disable-line react-hooks/exhaustive-deps
   const mine = useMemo(() => myOrders(list.data ?? [], user), [list.data, user]);
   const authByOrder = useMemo(() => latestByOrder(myAuth.data ?? []), [myAuth.data]);
+  const termByOrder = useMemo(() => latestTermByOrder(myAuth.data ?? []), [myAuth.data]);   // 2026-12-15
   // «Vence en N h» se cuenta desde que llegaron los datos (se vuelven a pedir al volver a la pantalla y al jalar para actualizar)
   const now = myAuth.dataUpdatedAt || list.dataUpdatedAt;
 
@@ -87,9 +93,24 @@ export default function SalesOrders() {
     if (rowOpens(row) === 'WIZARD') edit(row.publicId);
     else setOpenId(row.publicId);
   };
+  // 2026-12-15 (requerimiento 10): cambiar y borrar mis pedidos mientras no se recolecten
+  const qc = useQueryClient();
+  const [ownDelete, setOwnDelete] = useState<{ publicId: string; number: string; action: OwnDeleteAction } | null>(null);
+  const [ownModify, setOwnModify] = useState<string | null>(null);
+  const [ownNotice, setOwnNotice] = useState<string | null>(null);
+  const ownDone = (notice: string) => {
+    setOwnDelete(null);
+    setOwnModify(null);
+    setOwnNotice(notice);
+    void qc.invalidateQueries({ queryKey: ['my-sales-orders'] });
+    void qc.invalidateQueries({ queryKey: ['sales-order'] });
+    void qc.invalidateQueries({ queryKey: ['my-sales-auth'] });
+  };
 
   const header = (
     <View style={styles.head}>
+      {ownNotice ? <OwnNotice text={ownNotice} onClose={() => setOwnNotice(null)} /> : null}
+      {canList && !online ? <Help>{t('SALES_OWN.OFFLINE')}</Help> : null}
       {sentNumber !== null ? (
         <View style={styles.sent} testID="auth-sent" accessibilityRole="alert" accessibilityLiveRegion="polite">
           <View style={styles.sentHead}>
@@ -165,15 +186,17 @@ export default function SalesOrders() {
         }
         renderItem={({ item }) => {
           const authView = orderAuthView(item, now, authByOrder.get(item.publicId));
+          const termView = paymentTermView(item, now, termByOrder.get(item.publicId));   // 2026-12-15
           const opens = rowOpens(item);
           const loosened = loosenedChip(item);
           const badges = orderBadges(item);
+          const ownActions = ownRowActions(item);
           return (
           <Pressable
             style={[styles.row, authView?.status === 'PENDING' ? { borderColor: colors.warning } : null]}
             onPress={() => open(item)}
             accessibilityRole="button"
-            accessibilityLabel={[item.number, item.clientName ?? '', item.statusLabel ?? item.status, money(item.total), loosened ? t('SALES_ORDER.BADGE.LOOSENED') : '', authView ? authChipText(t, authView) : ''].filter(Boolean).join(', ')}
+            accessibilityLabel={[item.number, item.clientName ?? '', item.statusLabel ?? item.status, money(item.total), loosened ? t('SALES_ORDER.BADGE.LOOSENED') : '', authView ? authChipText(t, authView) : '', termView ? termChipText(t, termView) : ''].filter(Boolean).join(', ')}
             testID={`sales-row-${item.number}`}
           >
             <View style={styles.rowTop}>
@@ -189,6 +212,7 @@ export default function SalesOrders() {
               </View>
             ) : null}
             {authView ? <AuthChip view={authView} /> : null}
+            {termView ? <TermChip view={termView} /> : null}
             {authView?.status === 'REJECTED' ? (
               <Text style={styles.authNote} numberOfLines={3}>{authView.reason ? t('SALES_AUTH.REJECTED_REASON', { reason: authView.reason }) : t('SALES_AUTH.REJECTED_NO_REASON')}</Text>
             ) : null}
@@ -198,6 +222,13 @@ export default function SalesOrders() {
             ) : opens === 'WIZARD' ? (
               <Text style={styles.continue}>{t('SALES_ORDER.CONTINUE')}</Text>
             ) : null}
+            <OwnRowButtons
+              actions={ownActions}
+              online={online}
+              number={item.number}
+              onEdit={() => (ownActions.edit === 'MODIFY' ? setOwnModify(item.publicId) : edit(item.publicId))}
+              onDelete={() => ownActions.del && setOwnDelete({ publicId: item.publicId, number: item.number, action: ownActions.del })}
+            />
           </Pressable>
           );
         }}
@@ -207,10 +238,15 @@ export default function SalesOrders() {
           tenantId={company.tenantId}
           publicId={openId}
           authReq={authByOrder.get(openId) ?? null}
+          termReq={termByOrder.get(openId) ?? null}
           onClose={() => setOpenId(null)}
           onEdit={(id) => { setOpenId(null); edit(id); }}
         />
       ) : null}
+      {company && ownDelete ? (
+        <OwnDeleteDialog tenantId={company.tenantId} publicId={ownDelete.publicId} number={ownDelete.number} action={ownDelete.action} onClose={() => setOwnDelete(null)} onDone={ownDone} />
+      ) : null}
+      {company && ownModify ? <OwnModifySheet tenantId={company.tenantId} publicId={ownModify} onClose={() => setOwnModify(null)} onDone={ownDone} /> : null}
     </SafeAreaView>
   );
 }
@@ -219,10 +255,12 @@ export default function SalesOrders() {
  * Una orden ya enviada, para mirarla: estatus, distintivos, líneas y totales (cambiarla se hace en la web). Lote 258: también la orden que espera autorización
  * (borrador que no se edita): el chip con «Vence en N h», por qué no se edita, la nota y «Retirar solicitud» (con confirmación); al retirarla, «Editar pedido».
  */
-function OrderSheet({ tenantId, publicId, authReq, onClose, onEdit }: {
+function OrderSheet({ tenantId, publicId, authReq, termReq, onClose, onEdit }: {
   tenantId: number;
   publicId: string;
   authReq: SalesAuthRequestItem | null;
+  /** 2026-12-15: la solicitud del cambio de término de la lista (la de la orden manda). */
+  termReq?: SalesAuthRequestItem | null;
   onClose: () => void;
   onEdit: (publicId: string) => void;
 }) {
@@ -240,6 +278,7 @@ function OrderSheet({ tenantId, publicId, authReq, onClose, onEdit }: {
   const authView = o ? orderAuthView(o, order.dataUpdatedAt, o.authorization ?? authReq) : null;
   const pendingReq = authView?.status === 'PENDING' && authReq && (authReq.status ?? '').toUpperCase() === 'PENDING' ? authReq : null;
   const shownView = authView?.status === 'PENDING' && pendingReq ? { ...authView, canWithdraw: pendingReq.canWithdraw ?? authView.canWithdraw } : authView;
+  const termView = o ? paymentTermView(o, order.dataUpdatedAt, termReq) : null;   // 2026-12-15
 
   const withdraw = async () => {
     setWithdrawing(true);
@@ -273,6 +312,7 @@ function OrderSheet({ tenantId, publicId, authReq, onClose, onEdit }: {
               {confirmedWith ? <Text style={styles.confirmedWith} testID="submitted-with">{t(`SALES_ORDER.SUBMITTED_WITH.${confirmedWith}`)}</Text> : null}
               {withdrawn ? <Text style={styles.okText} accessibilityRole="alert" testID="auth-withdrawn">{t('SALES_AUTH.WITHDRAWN')}</Text> : null}
               {shownView ? <AuthPanel view={shownView} number={o.number} busy={withdrawing} error={withdrawErr} onWithdraw={() => void withdraw()} /> : null}
+              {termView ? <TermPanel view={termView} /> : null}
               <View style={styles.badges}>
                 {o.terms?.isUrgent ? <Badge tone="warn" label={t('SALES_ORDER.BADGE.URGENT')} /> : null}
                 {o.terms?.awaitingClientApproval ? <Badge tone="warn" label={t('SALES_ORDER.BADGE.AWAITING')} /> : null}
@@ -314,7 +354,9 @@ function OrderSheet({ tenantId, publicId, authReq, onClose, onEdit }: {
           )}
         </ScrollView>
         <View style={styles.sheetFoot}>
-          {canEdit ? <Button label={t('SALES_AUTH.EDIT')} onPress={() => onEdit(publicId)} testID="auth-edit" /> : null}
+          {/* 2026-12-15 (requerimiento 13): el PDF de la orden para el cliente */}
+          {o ? <OrderPdfActions tenantId={tenantId} publicId={publicId} number={o.number} /> : null}
+          {canEdit ?<Button label={t('SALES_AUTH.EDIT')} onPress={() => onEdit(publicId)} testID="auth-edit" /> : null}
           <Button kind={canEdit ? 'outline' : 'primary'} label={t('SALES_ORDER.CLOSE')} onPress={onClose} />
         </View>
       </SafeAreaView>

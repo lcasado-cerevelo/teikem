@@ -94,6 +94,9 @@ export interface CatalogItem {
   /** 2026-12-15 (requerimiento 6): unidades base por paquete y si se vende SOLO por paquete (la cantidad va en múltiplos de packQty). */
   packQty?: number | null;
   sellByPack?: boolean;
+  /** 2026-12-15 (requerimiento 7): el vendedor puede bajar el precio de la línea hasta `minPrice` (combinación producto + cliente con ajuste permitido). */
+  priceAdjustable?: boolean;
+  minPrice?: number | null;
 }
 
 export interface CartLine {
@@ -113,6 +116,11 @@ export interface CartLine {
   components: KitPiece[] | null;
   /** 2026-12-15 (requerimiento 6): el paquete de un producto que se vende SOLO por paquete (null o ausente = de a uno). Lo pone el catálogo. */
   packQty?: number | null;
+  /** 2026-12-15 (requerimiento 7): precio AJUSTADO escrito por el vendedor (solo en la combinación con ajuste permitido); viaja como unitPrice. `price` sigue siendo el de lista. */
+  typedPrice?: string;
+  /** El mínimo de la combinación producto + cliente y si se puede ajustar. Lo pone el catálogo. */
+  minPrice?: number | null;
+  priceAdjustable?: boolean;
 }
 
 export type DeliveryChoice = 'DELIVERY' | 'PICKUP';
@@ -252,13 +260,28 @@ function lineOf(item: CatalogItem, quantity: string): CartLine {
     components: null,
     // solo si se vende por paquete (las líneas de siempre no cambian de forma)
     ...(packOf(item) !== null ? { packQty: packOf(item) } : {}),
+    ...floorOf(item),
   };
+}
+
+/** Requerimiento 7: el mínimo y el ajuste del catálogo, solo si el producto los trae (las líneas de siempre no cambian de forma). */
+function floorOf(item: CatalogItem): Pick<CartLine, 'minPrice' | 'priceAdjustable'> {
+  return item.minPrice != null ? { minPrice: item.minPrice, priceAdjustable: item.priceAdjustable === true } : {};
+}
+
+/** La línea con el mínimo al día según el catálogo; si el catálogo ya no lo trae, se quitan el mínimo y el precio ajustado. */
+function withFloor(l: CartLine, item: CatalogItem): CartLine {
+  if (item.minPrice != null) return { ...l, ...floorOf(item) };
+  if (l.minPrice == null && l.priceAdjustable === undefined) return l;
+  const { minPrice: _m, priceAdjustable: _a, typedPrice: _t, ...rest } = l;
+  return rest;
 }
 
 /** La cantidad nueva de una línea que ya está, con el paquete al día según el catálogo (una línea de un borrador retomado no lo traía). */
 function withQuantity(l: CartLine, item: CatalogItem, text: string): CartLine {
   const pack = packOf(item);
-  return pack !== null || l.packQty != null ? { ...l, quantity: text, packQty: pack } : { ...l, quantity: text };
+  const next = pack !== null || l.packQty != null ? { ...l, quantity: text, packQty: pack } : { ...l, quantity: text };
+  return withFloor(next, item);
 }
 
 /** Texto de la cantidad de un producto en el carrito ('' = no está). */
@@ -292,10 +315,55 @@ export function setCartPieces(cart: readonly CartLine[], productPublicId: string
   return cart.map((l) => (l.productPublicId === productPublicId ? { ...l, components } : l));
 }
 
-/** Importe de una línea (cantidad × precio, a 4 decimales como el servidor); sin precio o sin cantidad válida = 0. */
+/** Importe de una línea (cantidad × precio, a 4 decimales como el servidor); sin precio o sin cantidad válida = 0. Con precio ajustado, el ajustado. */
 export function cartLineAmount(l: CartLine): number {
   const q = parseNumber(l.quantity);
-  return q === null || l.price === null ? 0 : Math.round(q * l.price * 10_000) / 10_000;
+  const price = effectivePrice(l);
+  return q === null || price === null ? 0 : Math.round(q * price * 10_000) / 10_000;
+}
+
+// ---------------------------------------------------------------- ajuste del vendedor y precio mínimo (2026-12-15, requerimiento 7; copia de wizardRules.ts, espejo de SalesPriceFloorRules)
+
+/** El precio que se cobra en la línea: el ajustado (si se escribió uno válido) o el de lista. */
+export function effectivePrice(l: Pick<CartLine, 'typedPrice' | 'price'>): number | null {
+  const typed = parseNumber(l.typedPrice ?? '');
+  return typed !== null && typed >= 0 ? typed : l.price;
+}
+
+/** ¿Hay un precio escrito (ajustado) en la línea? */
+export function hasTypedPrice(l: Pick<CartLine, 'typedPrice'>): boolean {
+  const typed = parseNumber(l.typedPrice ?? '');
+  return typed !== null && typed >= 0;
+}
+
+/** ¿El vendedor puede ajustar el precio de este producto? Solo con ajuste permitido y un mínimo que no pase del precio de lista. */
+export function canAdjustPrice(item: Pick<CatalogItem, 'priceAdjustable' | 'minPrice' | 'price'> | null | undefined): boolean {
+  return item?.priceAdjustable === true && item.minPrice != null && item.price != null && item.minPrice <= item.price;
+}
+
+/** El mínimo que incumple el precio escrito (null = sin precio escrito, igual al de lista, sin mínimo o no menor que él). Bloquea avanzar y enviar. */
+export function priceFloorIssue(l: Pick<CartLine, 'typedPrice' | 'price' | 'minPrice'>): number | null {
+  const typed = parseNumber(l.typedPrice ?? '');
+  if (typed === null || typed < 0 || l.minPrice == null || typed === l.price) return null;
+  return typed < l.minPrice ? l.minPrice : null;
+}
+
+/** El ajuste solo BAJA: el precio escrito no puede pasar del de lista (en el teléfono nadie escribe precios con `sales.price`). */
+export function priceAboveListIssue(l: Pick<CartLine, 'typedPrice' | 'price'>): number | null {
+  const typed = parseNumber(l.typedPrice ?? '');
+  return typed !== null && l.price !== null && typed > l.price ? l.price : null;
+}
+
+/** ¿La línea lleva un precio AJUSTADO (escrito y distinto del de lista)? Para «Precio ajustado». */
+export function isAdjustedPrice(l: Pick<CartLine, 'typedPrice' | 'price'>): boolean {
+  const typed = parseNumber(l.typedPrice ?? '');
+  return typed !== null && typed >= 0 && typed !== l.price;
+}
+
+/** Escribe (o borra) el precio ajustado de un producto del carrito, con el mínimo al día según el catálogo. */
+export function setCartPrice(cart: readonly CartLine[], item: CatalogItem, text: string): CartLine[] {
+  const id = item.productPublicId ?? '';
+  return cart.map((l) => (l.productPublicId === id ? withFloor({ ...l, typedPrice: text }, item) : l));
 }
 
 /** Lo que dice la barra del carrito: líneas, unidades y subtotal (sin IVU ni envío: esos los calcula el servidor). */
@@ -305,19 +373,24 @@ export function cartSummary(cart: readonly CartLine[]): { lines: number; units: 
   return { lines: cart.length, units: Math.round(units * 1000) / 1000, subtotal };
 }
 
-/** Las líneas para el servidor: producto, cantidad y (solo kits ajustados) sus piezas. El precio NO viaja: lo resuelve el servidor. */
+/**
+ * Las líneas para el servidor: producto, cantidad y (solo kits ajustados) sus piezas. El precio NO viaja (lo resuelve el servidor), salvo el AJUSTADO por el
+ * vendedor (requerimiento 7: el servidor lo acepta entre el mínimo y el de lista, y lo rechaza con 400 por debajo del mínimo).
+ */
 export function cartToLines(cart: readonly CartLine[]) {
   return cart.map((l) => ({
     productPublicId: l.productPublicId,
     quantity: parseNumber(l.quantity) ?? undefined,
+    ...(hasTypedPrice(l) ? { unitPrice: effectivePrice(l) ?? undefined } : {}),
     components: l.isKit && l.components ? l.components.map((c) => ({ productPublicId: c.productPublicId, quantity: parseNumber(c.quantity) ?? 0 })) : undefined,
   }));
 }
 
-/** Tras guardar, el precio de cada línea es el que dejó el servidor (lista del cliente, general o producto). */
+/** Tras guardar, el precio de cada línea es el que dejó el servidor (lista del cliente, general o producto). Una línea con precio ajustado conserva su precio de lista. */
 export function withServerPrices(cart: readonly CartLine[], lines: readonly { productPublicId?: string; unitPrice?: number }[] | null | undefined): CartLine[] {
   if (!lines) return [...cart];
   return cart.map((l) => {
+    if (hasTypedPrice(l)) return l;
     const saved = lines.find((x) => x.productPublicId === l.productPublicId);
     return saved && typeof saved.unitPrice === 'number' ? { ...l, price: saved.unitPrice } : l;
   });
@@ -337,6 +410,8 @@ export type WizardErrorKey =
   | 'kitPiece'
   | 'packMultiple'
   | 'noPrice'
+  | 'priceBelowMin'
+  | 'priceAboveList'
   | 'consignee'
   | 'authorizedByMax'
   | 'authorizedByRequired'
@@ -369,6 +444,8 @@ export function stepError(step: WizardStep, s: WizardState, ctx: StepContext = {
         if (l.isKit && l.components?.some((c) => { const n = parseNumber(c.quantity); return n === null || n <= 0; })) return 'kitPiece';
         if (!isPackMultiple(q, l.packQty)) return 'packMultiple';   // 2026-12-15 (requerimiento 6): bloquea avanzar y enviar
         if (l.price === null) return 'noPrice';
+        if (priceFloorIssue(l) !== null) return 'priceBelowMin';   // requerimiento 7: bloquea avanzar y enviar
+        if (hasTypedPrice(l) && priceAboveListIssue(l) !== null) return 'priceAboveList';
       }
       return null;
     case 'DELIVERY':
@@ -476,7 +553,7 @@ export interface DraftInput {
   consigneePublicId?: string | null;
   requiredDate?: string | null;
   notes?: string | null;
-  lines?: readonly { productPublicId?: string; sku?: string; productName?: string; qtyOrdered?: number; unitPrice?: number; isKit?: boolean }[] | null;
+  lines?: readonly { productPublicId?: string; sku?: string; productName?: string; qtyOrdered?: number; unitPrice?: number; isKit?: boolean; resolvedUnitPrice?: number | null }[] | null;
   terms?: {
     isUrgent?: boolean;
     deliveryMode?: string;
@@ -507,7 +584,10 @@ export function stateFromDraft(dto: DraftInput): WizardState {
       productPublicId: l.productPublicId ?? '',
       sku: l.sku ?? '',
       name: l.productName ?? '',
-      price: l.unitPrice ?? null,
+      // requerimiento 7: una línea con el precio BAJADO respecto al de lista (ajuste del vendedor) vuelve con el de lista y el ajustado escrito, para no perderlo
+      ...(l.resolvedUnitPrice != null && l.unitPrice != null && l.unitPrice < l.resolvedUnitPrice
+        ? { price: l.resolvedUnitPrice, typedPrice: String(l.unitPrice) }
+        : { price: l.unitPrice ?? null }),
       priceSource: 'ORDER',
       isKit: l.isKit === true,
       kitAdjustable: false,

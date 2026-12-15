@@ -118,6 +118,35 @@ describe('SpecialPricesPanel', () => {
     expect(await screen.findByText('La cadena está inactiva.')).toBeInTheDocument()
   })
 
+  it('requerimiento 7: en el cliente, «Permitir ajuste del vendedor» pide el precio mínimo (no mayor que el precio) y lo manda; la tabla dice el mínimo', async () => {
+    const user = userEvent.setup()
+    dto = DTO('CLIENT', { rows: [ROW(1, 'MED-1', { price: 9, allowSellerAdjust: true, minPrice: 7 })] })
+    wrap('client', EDIT)
+    const table = await screen.findByRole('table', { name: 'Precios especiales' })
+    expect(within(table).getByText('Mín. $7.00')).toBeInTheDocument()
+    await user.click(screen.getByRole('combobox', { name: 'Producto o kit' }))
+    await user.click(await screen.findByRole('option', { name: /MED-3/ }))
+    await user.type(screen.getByLabelText('Precio'), '9')
+    expect(screen.queryByLabelText('Precio mínimo')).toBeNull()
+    await user.click(screen.getByRole('switch', { name: 'Permitir ajuste del vendedor' }))
+    await user.type(screen.getByLabelText('Precio mínimo'), '9.5')
+    await user.click(screen.getByRole('button', { name: 'Agregar precio especial' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('El precio mínimo no puede ser mayor que el precio especial.')
+    expect(sent('POST')).toHaveLength(0)
+    await user.clear(screen.getByLabelText('Precio mínimo'))
+    await user.type(screen.getByLabelText('Precio mínimo'), '7')
+    await user.click(screen.getByRole('button', { name: 'Agregar precio especial' }))
+    await waitFor(() => expect(sent('POST')).toHaveLength(1))
+    expect(sent('POST')[0].body).toMatchObject({ productPublicId: PROD, price: 9, allowSellerAdjust: true, minPrice: 7 })
+  })
+
+  it('requerimiento 7: en la cadena no hay ajuste del vendedor (es por producto y cliente)', async () => {
+    dto = DTO('CHAIN')
+    wrap('chain', EDIT)
+    await screen.findByRole('table', { name: 'Precios especiales' })
+    expect(screen.queryByRole('switch', { name: 'Permitir ajuste del vendedor' })).toBeNull()
+  })
+
   it('quitar pide confirmación y borra el renglón', async () => {
     const user = userEvent.setup()
     wrap('client', EDIT)

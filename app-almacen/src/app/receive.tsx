@@ -45,6 +45,7 @@ import { capMarks, markRecommended, marksToRows, toggleMark, type MarkOption, ty
 import { CauseSelect } from '../features/damage/CauseSelect'
 import { DestinationModal } from '../features/damage/DestinationModal'
 import { KeyboardInput } from '../kernel/ui/KeyboardInput'
+import { CalendarButton, CalendarModal } from '../kernel/ui/CalendarModal'
 import { KeyboardScreen } from '../kernel/ui/KeyboardScreen'
 import {
   addSerial,
@@ -143,6 +144,8 @@ export default function ReceiveScreen() {
   const [damagePrefill, setDamagePrefill] = useState<{ value: string; seq: number } | null>(null)
   // «Dar salida» a lo dañado: primero a dónde va (tirado, devuelto al proveedor, donado, saldo), luego se confirma
   const [askDestination, setAskDestination] = useState(false)
+  // regla del dueño de FECHAS (2026-12-11): el vencimiento del lote se escribe con el teclado o se escoge en el calendario (botón con ícono)
+  const [expiryCalendar, setExpiryCalendar] = useState(false)
 
   // tick fuerza releer la base local tras cada mutación (start/add/remove/confirm); getOpenReceipt() no usa tick.
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -892,15 +895,40 @@ export default function ReceiveScreen() {
             </View>
             <View style={styles.field}>
               <Text style={styles.label}>{t('receive.expiryLabel')}</Text>
-              <KeyboardInput
-                value={draft.expiry}
-                onChangeText={(v) => setDraft((d) => (d ? { ...d, expiry: v } : d))}
-                placeholder={f.datePlaceholder()}
-                placeholderTextColor={colors.muted}
-                style={[styles.input, (lotIssue === 'expiryRequired' || lotIssue === 'expiryInvalid') && styles.inputMissing]}
-                accessibilityLabel={t('receive.expiryLabel')}
-                testID="receive-expiry"
-              />
+              <View style={styles.dateRow}>
+                <View style={styles.dateGrow}>
+                  <KeyboardInput
+                    value={draft.expiry}
+                    onChangeText={(v) => setDraft((d) => (d ? { ...d, expiry: v } : d))}
+                    // tocar el campo vacío abre el calendario (con el lector o el teclado físico se sigue escribiendo igual)
+                    onPressIn={() => {
+                      if (!draft.expiry.trim()) setExpiryCalendar(true)
+                    }}
+                    placeholder={f.datePlaceholder()}
+                    placeholderTextColor={colors.muted}
+                    style={[styles.input, (lotIssue === 'expiryRequired' || lotIssue === 'expiryInvalid') && styles.inputMissing]}
+                    accessibilityLabel={t('receive.expiryLabel')}
+                    testID="receive-expiry"
+                  />
+                </View>
+                <CalendarButton label={t('receive.expiryLabel')} onPress={() => setExpiryCalendar(true)} testID="receive-expiry-calendar" />
+              </View>
+              {expiryCalendar ? (
+                <CalendarModal
+                  title={t('receive.expiryLabel')}
+                  value={f.parseDate(draft.expiry) ?? ''}
+                  onPick={(iso) => {
+                    setDraft((d) => (d ? { ...d, expiry: f.date(iso) } : d))
+                    setExpiryCalendar(false)
+                  }}
+                  onClear={() => {
+                    setDraft((d) => (d ? { ...d, expiry: '' } : d))
+                    setExpiryCalendar(false)
+                  }}
+                  onClose={() => setExpiryCalendar(false)}
+                  testID="receive-expiry-picker"
+                />
+              ) : null}
               {/* región y formatos: la fecha se escribe en el orden de la compañía (o en ISO). Lote 262: obligatoria en producto por lote */}
               {lotIssue === 'expiryInvalid' ? <Text style={styles.error}>{t('receive.expiryInvalid', { format: f.datePlaceholder() })}</Text> : null}
               {lotIssue === 'expiryRequired' ? <Text style={styles.error}>{t('receive.expiryRequired')}</Text> : null}
@@ -1080,6 +1108,9 @@ const styles = StyleSheet.create({
   boxMark: { color: colors.onStrong, fontSize: 20, fontWeight: '700' },
   // Lote 262: campo obligatorio vacío o mal escrito (borde de error de la paleta)
   inputMissing: { borderColor: colors.error },
+  // vencimiento: el campo (con su botón del teclado) y, al lado, el botón del calendario
+  dateRow: { flexDirection: 'row', alignItems: 'stretch', gap: spacing.sm },
+  dateGrow: { flex: 1, minWidth: 0 },
   input: {
     minHeight: 56,
     borderWidth: 2,

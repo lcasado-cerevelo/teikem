@@ -779,6 +779,11 @@
         "PRICE_SPECIAL": "Precio especial",
         "PRICE_CHAIN": "Precio de cadena",
         "PRICE_REGULAR": "Precio regular",
+        "PRICE_ADJUSTED": "Precio ajustado",
+        "ADJUST_PRICE_OF": "Precio de {{sku}}",
+        "ADJUST_HINT": "Lista: {{list}} · Mínimo: {{min}}",
+        "BELOW_MIN": "El precio de {{sku}} no puede ser menor que el mínimo permitido para este cliente ({{min}}).",
+        "ABOVE_LIST": "El precio de {{sku}} solo se puede bajar: no puede pasar del precio de lista ({{price}}).",
         "NO_BRAND": "Sin marca",
         "OFFERS": "Ofertas",
         "OFFER": "Oferta",
@@ -936,7 +941,9 @@
         "requiredDate": "Escriba la fecha como año-mes-día (2026-11-20) o déjela vacía.",
         "paymentNoteRequired": "Indique el motivo de la forma de pago distinta de la del cliente.",
         "paymentNoteMax": "El motivo de la forma de pago puede tener hasta 300 caracteres.",
-        "packMultiple": "Hay cantidades que no son múltiplo de su paquete: corríjalas (el detalle sale en rojo bajo cada producto)."
+        "packMultiple": "Hay cantidades que no son múltiplo de su paquete: corríjalas (el detalle sale en rojo bajo cada producto).",
+        "priceBelowMin": "Hay un precio por debajo del mínimo permitido para este cliente: corríjalo para seguir.",
+        "priceAboveList": "Hay un precio ajustado por encima del de lista: el ajuste solo baja el precio, hasta el mínimo."
       },
       "PAYMENT_OPTIONS": {
         "CLIENT_TERM": "Forma de pago del cliente: {{term}}",
@@ -953,7 +960,8 @@
         "NOTE_KEPT": "Motivo guardado: {{note}}",
         "NONE_AVAILABLE": "No hay formas de pago para escoger: el pedido va sin forma de pago.",
         "LOADING": "Cargando las formas de pago…",
-        "CHIP_NOTE": "Motivo: {{note}}"
+        "CHIP_NOTE": "Motivo: {{note}}",
+        "NEEDS_APPROVAL": "Al enviar el pedido, este cambio queda pendiente de aprobación: el pedido se envía igual, pero no se despacha ni se factura hasta que alguien con el permiso «Aprobar cambios de término de pago» lo apruebe."
       },
       "BIO_OFFER": {
         "TITLE": "¿Quiere usar su huella para enviar pedidos y abrir la app?",
@@ -966,6 +974,88 @@
         "BIOMETRIC": "Confirmado con huella",
         "SESSION": "Confirmado con la verificación de la sesión"
       }
+    },
+    "SALES_OWN": {
+      "EDIT": "Editar",
+      "CHANGE": "Cambiar",
+      "DELETE": "Borrar",
+      "LOCKED_COLLECTED": "Ya se recolectó en el almacén: no se puede cambiar ni borrar.",
+      "PENDING_CHANGE": "Tiene un cambio esperando aprobación: se puede cambiar cuando lo decidan.",
+      "OFFLINE": "Sin señal: para cambiar o borrar un pedido hace falta conexión.",
+      "ERROR": "No se pudo completar. Intente de nuevo.",
+      "CONFIRM": {
+        "DISCARD": {
+          "TITLE": "¿Borrar el borrador {{number}}?",
+          "BODY": "El borrador se descarta y nunca llega al almacén. Si ya tenía productos, queda en «Cancelados» con la nota de que usted lo descartó. No se puede deshacer.",
+          "YES": "Sí, borrar el borrador"
+        },
+        "CANCEL": {
+          "TITLE": "¿Borrar el pedido {{number}}?",
+          "BODY": "El pedido se cancela: el almacén ya no lo prepara y se libera el inventario que tenía apartado. Queda en «Cancelados» con la nota de que usted lo canceló. No se puede deshacer.",
+          "YES": "Sí, cancelar el pedido"
+        },
+        "NO": "No, volver"
+      },
+      "DONE": {
+        "DELETED": "Se borró el borrador {{number}}.",
+        "DISCARDED": "Se descartó el borrador {{number}}: queda en «Cancelados».",
+        "CANCELLED": "Se canceló el pedido {{number}} y se liberó el inventario."
+      },
+      "CHANGE_DONE": "Se guardó el cambio del pedido {{number}}.",
+      "CHANGE_PENDING": "El cambio del pedido {{number}} quedó esperando aprobación: se aplica cuando lo aprueben.",
+      "SHEET": {
+        "TITLE": "Cambiar el pedido {{number}}",
+        "HELP": "Mientras el almacén no lo recolecte, puede cambiar cantidades, quitar productos y la entrega. El cambio queda con su nombre; si la compañía pide aprobación, queda esperando.",
+        "BLOCKED": "Este pedido ya no se puede cambiar desde aquí.",
+        "LINES": "Productos",
+        "PACK": "Paquete de {{n}}",
+        "LESS": "Menos {{sku}}",
+        "MORE": "Más {{sku}}",
+        "QTY": "Cantidad de {{sku}}",
+        "REMOVE": "Quitar",
+        "RESTORE": "Volver a pedir",
+        "REMOVED": "Se quita del pedido",
+        "LINES_TOTAL": "Productos (sin IVU ni envío)",
+        "DELIVERY": "Entrega",
+        "PICKUP": "Recogido (el cliente lo busca)",
+        "WHO": "¿Quién lo pidió en el cliente?",
+        "HOW": "¿Cómo lo pidió?",
+        "REASON": "Motivo del cambio",
+        "REASON_HELP": "Por ejemplo: la farmacia pidió menos cajas.",
+        "SAVE": "Guardar cambios",
+        "CANCEL": "Cancelar",
+        "CLOSE": "Cerrar",
+        "BACKORDER": "Dejar lo que falte en backorder"
+      },
+      "CHANNEL": {
+        "IN_PERSON": "En persona",
+        "PHONE": "Por teléfono",
+        "MESSAGE": "Por mensaje",
+        "EMAIL": "Por correo"
+      },
+      "ISSUE": {
+        "nothing": "No cambió nada: cambie una cantidad, quite un producto o cambie la entrega.",
+        "quantity": "Escriba una cantidad mayor que 0 (hasta 3 decimales).",
+        "pack": "Una cantidad no es múltiplo de su paquete: use − y + para ir de paquete en paquete.",
+        "kitWhole": "Los kits van en cantidades enteras.",
+        "allRemoved": "No puede quitar todos los productos: para eso borre el pedido.",
+        "consignee": "Escoja a dónde se entrega.",
+        "who": "Escriba quién lo pidió en el cliente.",
+        "reason": "Escriba el motivo del cambio."
+      }
+    },
+    "SALES_PDF": {
+      "VIEW": "Ver PDF",
+      "SHARE": "Compartir PDF",
+      "LOADING": "Preparando el PDF…",
+      "SHARE_TITLE": "Orden {{number}}",
+      "NEEDS_SIGNAL": "El PDF se prepara en el servidor: necesita señal.",
+      "NO_SIGNAL": "Sin señal: no se pudo preparar el PDF. Inténtelo cuando tenga conexión.",
+      "NOT_FOUND": "No se encontró la orden o ya no tiene acceso a ella.",
+      "FORBIDDEN": "No tiene permiso para ver esta orden.",
+      "NO_SHARE": "Este teléfono no permite compartir archivos desde la aplicación.",
+      "ERROR": "No se pudo preparar el PDF. Inténtelo de nuevo.",
+      "HELP": "Ábralo para revisarlo y compártalo con el cliente por WhatsApp, correo u otra aplicación."
     },
     "SALES_AUTH": {
       "REQUEST": "Pedir autorización",
@@ -1005,6 +1095,20 @@
       "EXPIRED_HOW": "El pedido volvió a borrador: puede enviarlo de nuevo o volver a pedir autorización.",
       "VIEW_REQUEST": "Ver la solicitud ›",
       "RESUME_PENDING": "El pedido {{number}} espera autorización y no se puede editar. Para cambiarlo, retire la solicitud en «Mis pedidos»."
+    },
+    "SALES_TERM_AUTH": {
+      "CHIP_PENDING": "Pendiente de autorización del cambio de término",
+      "CHIP_REJECTED": "Cambio de término rechazado",
+      "CHIP_APPROVED": "Cambio de término aprobado",
+      "CHIP_EXPIRED": "Cambio de término sin respuesta",
+      "PENDING_TEXT": "Se pidió cambiar el término de pago a {{term}} (el del cliente: {{client}}). La orden sigue su curso, pero no se despacha ni se factura hasta que se apruebe.",
+      "REASON": "Motivo del cambio: {{note}}",
+      "REJECTED_REASON": "El cambio a {{term}} se rechazó: {{reason}}",
+      "REJECTED_NO_REASON": "El cambio a {{term}} se rechazó.",
+      "BACK_TO_CLIENT": "La orden volvió a la forma de pago del cliente ({{client}}) y sigue su curso.",
+      "APPROVED_TEXT": "Se aprobó el cambio a {{term}}: la orden ya se puede despachar y facturar.",
+      "EXPIRED_TEXT": "Nadie resolvió a tiempo el cambio a {{term}}: la orden volvió a la forma de pago del cliente ({{client}}).",
+      "SUBMITTED": "Se pidió autorización para cambiar el término de pago a {{term}}; la orden sigue su curso y quedará pendiente hasta que se apruebe."
     },
     "FIELD_ROUTE": {
       "TITLE": "Ruta de visitas",

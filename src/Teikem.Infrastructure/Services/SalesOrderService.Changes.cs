@@ -295,14 +295,30 @@ public sealed partial class SalesOrderService
         var products = await db.Set<Product>().AsNoTracking().Where(p => productIds.Contains(p.ProductId)).ToListAsync(ct);
         var chainId = await Teikem.Infrastructure.Clients.ClientChainQueries.ActiveChainOfClientAsync(db, order.ClientId, ct);
         var resolved = await PriceListQueries.ResolveAsync(db, products, order.ClientId, chainId, clock.Today, ct);
+        var floors = await PriceListQueries.FloorsAsync(db, order.ClientId, clock.Today, productIds, ct);   // 2026-12-15 (requerimiento 7)
         foreach (var op in priced)
         {
             var pid = Norm(op.Kind) == ChangeOpKinds.Add ? op.ProductId : order.Lines.FirstOrDefault(l => l.SalesOrderLineId == op.LineId)?.ProductId;
             if (pid is not int id || !resolved.TryGetValue(id, out var r)) continue;
             if (Norm(op.Kind) == ChangeOpKinds.Price && order.Lines.FirstOrDefault(l => l.SalesOrderLineId == op.LineId)?.UnitPrice == op.UnitPrice) continue;   // no cambia
-            if (PriceListRules.NeedsPricePermission(op.UnitPrice!.Value, r.Price, null) && !await permissions.HasPermissionAsync(PermissionCatalog.SalesPrice, ct))
+            var floor = floors.TryGetValue(id, out var fl) ? fl : (decimal?)null;
+            var decision = SalesPriceFloorRules.Decide(op.UnitPrice!.Value, r.Price, null, floor);
+            if (decision == SalesPriceDecision.BelowMinimum)
+                throw new ValidationException("unitPrice", SalesPriceFloorRules.BelowMinimum(products.First(p => p.ProductId == id).Sku, floor!.Value));
+            if (decision == SalesPriceDecision.NeedsPermission && !await permissions.HasPermissionAsync(PermissionCatalog.SalesPrice, ct))
                 throw new ForbiddenException(SalesRules.PriceNeedsPermission);
         }
+    }
+
+    /// <summary>
+    /// 2026-12-15 (requerimiento 7): en la vista previa, un precio (PRICE o ADD) por debajo del mínimo de la combinación producto + cliente es un bloqueo (400 en
+    /// unitPrice), como el múltiplo por paquete; el permiso lo revisa <see cref="EnsureChangePricePermissionAsync"/> al registrar.
+    /// </summary>
+    private static void EnsureNotBelowFloor(decimal price, decimal current, ResolvedPrice? resolved, IReadOnlyDictionary<int, decimal> floors, Product product)
+    {
+        if (price == current || !floors.TryGetValue(product.ProductId, out var min)) return;
+        if (SalesPriceFloorRules.Decide(price, resolved?.Price, null, min) == SalesPriceDecision.BelowMinimum)
+            throw new ValidationException("unitPrice", SalesPriceFloorRules.BelowMinimum(product.Sku, min));
     }
 
     private static string? Norm(string? kind) => kind?.Trim().ToUpperInvariant();
@@ -340,6 +356,7 @@ public sealed partial class SalesOrderService
         var products = await db.Set<Product>().AsNoTracking().Where(p => allIds.Contains(p.ProductId)).ToDictionaryAsync(p => p.ProductId, ct);
         var chainId = await Teikem.Infrastructure.Clients.ClientChainQueries.ActiveChainOfClientAsync(db, order.ClientId, ct);
         var resolved = await PriceListQueries.ResolveAsync(db, products.Values, order.ClientId, chainId, clock.Today, ct);
+        var floors = await PriceListQueries.FloorsAsync(db, order.ClientId, clock.Today, allIds, ct);   // 2026-12-15 (requerimiento 7)
         var nextNo = rows.Count == 0 ? 0 : rows.Max(r => r.LineNo);
 
         foreach (var op in ops)
@@ -359,6 +376,7 @@ public sealed partial class SalesOrderService
                     break;
                 case ChangeOpKinds.Price when row is not null && op.UnitPrice is decimal price:
                     if (price == row.Price) break;
+                    if (products.TryGetValue(row.ProductId, out var pp)) EnsureNotBelowFloor(price, row.Price, resolved.GetValueOrDefault(row.ProductId), floors, pp);   // 2026-12-15
                     row.Price = price;
                     if (resolved.TryGetValue(row.ProductId, out var rp)) (row.Resolved, row.Source) = (rp.Price, rp.Source);
                     break;
@@ -374,6 +392,7 @@ public sealed partial class SalesOrderService
                     if (SalesPackRules.ValidateMultiple(aq, product.SellByPack, product.PackQty, product.Sku) is string ape) throw new ValidationException("quantity", ape);   // 2026-12-15
                     var r = resolved.GetValueOrDefault(pid);
                     var price = op.UnitPrice ?? r?.Price ?? throw new ValidationException("ops", SalesRules.NoPrice(product.Sku));
+                    if (op.UnitPrice is decimal given) EnsureNotBelowFloor(given, r?.Price ?? given, r, floors, product);   // 2026-12-15 (requerimiento 7)
                     var removed = rows.Where(x => x.ProductId == pid && x.Removed).OrderBy(x => x.LineNo).FirstOrDefault();
                     if (removed is not null)
                         (removed.Qty, removed.Closed, removed.Price, removed.Resolved, removed.Source, removed.ManualPct) = (aq, false, price, r?.Price, r?.Source, null);
@@ -572,7 +591,11 @@ public sealed partial class SalesOrderService
                 if (price == line.UnitPrice) continue;
                 var product = await db.Set<Product>().AsNoTracking().FirstAsync(p => p.ProductId == line.ProductId, ct);
                 var today = (await PriceListQueries.ResolveAsync(db, new[] { product }, order.ClientId, chainId, clock.Today, ct))[product.ProductId];
-                if (PriceListRules.NeedsPricePermission(price, today.Price, null))
+                // 2026-12-15 (requerimiento 7): el ajuste del vendedor hasta el mínimo no pide sales.price; por debajo del mínimo, 400 (nada se aplica)
+                var floor = (await PriceListQueries.FloorsAsync(db, order.ClientId, clock.Today, new[] { product.ProductId }, ct)).TryGetValue(product.ProductId, out var fl) ? fl : (decimal?)null;
+                var decision = SalesPriceFloorRules.Decide(price, today.Price, null, floor);
+                if (decision == SalesPriceDecision.BelowMinimum) throw new ValidationException("unitPrice", SalesPriceFloorRules.BelowMinimum(product.Sku, floor!.Value));
+                if (decision == SalesPriceDecision.NeedsPermission)
                 {
                     canPrice ??= await permissions.HasPermissionAsync(PermissionCatalog.SalesPrice, ct);
                     if (canPrice != true) throw new ForbiddenException(SalesRules.PriceNeedsPermission);
@@ -631,6 +654,8 @@ public sealed partial class SalesOrderService
         }
         if (termsPlan is not null) await NoteLoosenForAuditAsync(termsPlan, ct);   // Lote 260: el motivo de la forma más flexible, en la bitácora de la orden
         await db.SaveGuardedAsync(SalesRules.Concurrency, ct);
+        // 2026-12-15 (requerimiento 2): la forma de pago cambió: se crea, se reemplaza o se retira la solicitud del cambio de término (ya con la orden guardada)
+        if (termsPlan is { PaymentGiven: true }) await SyncPaymentTermAfterChangeAsync(order, ct);
         return order;
     }
 

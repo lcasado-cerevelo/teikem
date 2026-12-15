@@ -351,3 +351,75 @@ Los mensajes salen en el idioma de la pantalla; aquí van en español (el texto 
 - **No avisa al cliente** de nada de esto, ni de la solicitud ni de la promesa.
 - **No borra** solicitudes, promesas ni topes: quedan en la bitácora (el tope «quitado» queda inactivo).
 - **No crea permisos nuevos** ni cambia el bloqueo del Lote 257.
+
+## 13. Autorización del cambio de término de pago (2026-12-15)
+
+**Qué hace.** Cuando un vendedor cambia el término de pago de una orden a uno **distinto del perfil del cliente** y la **envía**, la orden **se envía igual** (queda **Solicitada**, completa y con su inventario reservado), pero queda **pendiente de autorización del cambio de término**: **no se despacha ni se factura** hasta que alguien con el permiso la apruebe. La solicitud sale en la **misma** cola «Pendientes de autorización», con el tipo **Término de pago**.
+
+### 13.1 Permisos
+
+| Qué | Permiso | Quién lo trae |
+|---|---|---|
+| Cambiar el término de pago de una orden (con motivo) | `sales.payment.loosen` «Cambiar términos de pago» | Supervisor de ventas y Admin de compañía (a un vendedor se le da a mano) |
+| Aprobar o rechazar el cambio de término (y ver todas esas solicitudes) | `sales.payment.approve` «Aprobar cambios de término de pago» | Supervisor de ventas, Oficina de ventas y Admin de compañía |
+
+- **Sin «Cambiar términos de pago»** el vendedor no puede cambiar el término: el campo sale fijo con el del cliente y el servidor responde **403** `Falta el permiso 'sales.payment.loosen'.`
+- **Con «Cambiar términos de pago» pero sin «Aprobar…»**: puede cambiarlo (con motivo) y, al enviar la orden, queda la solicitud. En la pantalla, debajo de la forma de pago, sale: «Al enviar la orden, este cambio queda pendiente de aprobación…».
+- **Con «Aprobar…»** (supervisor, oficina, administrador): el cambio que hace él mismo no pide nada (como antes).
+- Módulo: **Órdenes de venta** (`SALES_ORDERS`).
+
+### 13.2 El flujo
+
+1. El vendedor escoge el término distinto, escribe el motivo y envía la orden (web, pedido guiado, app con y sin conexión). Al terminar ve: «Se pidió autorización para cambiar el término de pago a Crédito (60 días); la orden sigue su curso y quedará pendiente hasta que se apruebe.».
+2. La orden queda **Solicitada** con el chip **«Pendiente de autorización del cambio de término»** (lista, ficha y «Mis pedidos» de la app) y el aviso con el término pedido, el del cliente y el motivo.
+3. Quien aprueba recibe el aviso **«Orden OV-… : cambio de término de pago por aprobar»** (campana y correo; regla de aviso administrada «Ventas: cambio de término de pago por aprobar»).
+4. En **Ventas → Pendientes de autorización** la fila sale con el tipo **Término de pago** y «Pide Crédito (60 días) · cliente: 30 días». El filtro **Tipo** separa Vencido y Término de pago.
+5. **Aprobar** (comentario opcional): la orden sigue con el término pedido y **ya se puede despachar y facturar**. **Rechazar** (motivo obligatorio): la orden **vuelve a la forma de pago del perfil del cliente** y sigue su curso; la bitácora de la orden dice «Cambio de término de pago a … rechazado por …: … La orden vuelve a la forma de pago del cliente (…).».
+6. El vendedor recibe **«Término de pago de la orden OV-…: aprobado / rechazado / caducado»**.
+
+![La orden pendiente del cambio de término](frontend/img/termino-pago-orden-pendiente.png)
+
+![La cola con el tipo «Término de pago»](frontend/img/termino-pago-cola.png)
+
+![El detalle de la solicitud del cambio de término](frontend/img/termino-pago-detalle.png)
+
+![La orden con el cambio rechazado](frontend/img/termino-pago-rechazado.png)
+
+### 13.3 Qué bloquea mientras está pendiente
+
+| Acción | Qué pasa |
+|---|---|
+| Despachar (recolección) | 422 `La orden espera la autorización del cambio de término de pago: no se despacha ni se factura hasta que se apruebe o se rechace.` |
+| Tablero de despacho y la pistola | La orden no sale hasta que se resuelva |
+| Facturar al solicitar (base ON_REQUEST) | No se factura hasta que se resuelva |
+| Cancelar la orden | Se puede; la solicitud queda retirada |
+| Modificar la orden | Se puede; si cambia el término otra vez la solicitud se reemplaza, si vuelve al del cliente se retira |
+
+### 13.4 Caducidad, retirar y las dos solicitudes a la vez
+
+- Caduca a las mismas horas que la del vencido (Ajustes, 48 por omisión). **Caducada = vuelve a la forma de pago del cliente** (nunca se queda detenida).
+- La retira quien la pidió o quien aprueba: la orden vuelve a la forma de pago del cliente.
+- Una orden puede tener a la vez una solicitud por **vencido** y otra por **término de pago** (por ejemplo, la del vencido se autoriza y la orden trae un término distinto: la del término se pide a nombre del vendedor).
+
+### 13.5 API
+
+| Qué | Endpoint | Permiso |
+|---|---|---|
+| La cola (filtro por tipo) | `GET /api/v1/sales-orders/authorizations?kind=PAYMENT_TERM` | `sales.create`, `orders.overdue_override` o `sales.payment.approve` |
+| Aprobar | `POST /api/v1/sales-orders/authorizations/{id}/approve` | `sales.payment.approve` (para esta clase) |
+| Rechazar | `POST /api/v1/sales-orders/authorizations/{id}/reject` | `sales.payment.approve` (para esta clase) |
+| Retirar | `POST /api/v1/sales-orders/{id}/request-authorization/withdraw?kind=PAYMENT_TERM` | `sales.create` (la propia) o `sales.payment.approve` |
+
+La orden trae `awaitingPaymentTermAuthorization` y `paymentTermAuthorization` (con `requestedPaymentLabel` y `clientPaymentLabel`); la lista trae `awaitingPaymentTermAuthorization`.
+
+### 13.6 Mensajes
+
+| Cuándo | Mensaje | HTTP |
+|---|---|---|
+| Aprobar o rechazar sin el permiso | `Falta el permiso 'sales.payment.approve'.` | 403 |
+| Cambiar el término sin el permiso | `Falta el permiso 'sales.payment.loosen'.` | 403 |
+| Despachar con el cambio pendiente | `La orden espera la autorización del cambio de término de pago: no se despacha ni se factura hasta que se apruebe o se rechace.` | 422 |
+| Tipo desconocido en la cola o al retirar | `El tipo de autorización debe ser OVERDUE o PAYMENT_TERM.` | 400 |
+| Rechazar sin motivo | `Escriba el motivo del rechazo.` | 400 |
+| Ya no está pendiente | `La solicitud de autorización ya no está pendiente.` | 409 |
+| Caducó al querer aprobarla | `La solicitud de autorización caducó: el vendedor puede volver a pedirla.` | 409 |

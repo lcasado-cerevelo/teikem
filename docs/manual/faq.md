@@ -15705,3 +15705,153 @@ La columna `sellByPack` del archivo trae un valor que no es sí ni no. Escriba S
 **Una orden vieja tiene 4 piezas de un producto que ahora se vende por paquete. ¿Se bloquea?**
 <!-- kemi:staff -->
 No: las líneas que ya estaban no se vuelven a revisar mientras no se cambie su cantidad. Solo al cambiarla (o al agregar el producto) hace falta un múltiplo del paquete.
+
+## El vendedor solo ve sus ventas (2026-12-15)
+
+**¿Por qué un vendedor ya no ve las órdenes de los demás?**
+<!-- kemi:staff -->
+Desde el 2026-12-15 quien no tiene el permiso «Ver las ventas de todos los vendedores» (`sales.viewall`) ve, busca, exporta y suma solo sus órdenes: las que capturó o de las que es el vendedor. La oficina, el supervisor, el almacén y el administrador lo traen; el rol Ventas no. Si una persona debe ver todas, el administrador agrega `sales.viewall` a su rol en Sistema → Roles (capítulo 18, sección 32).
+
+**¿Por qué el filtro «Vendedor» sale gris con mi nombre?**
+<!-- kemi:staff -->
+Porque usted solo ve sus ventas: el filtro está fijo en su nombre y no se puede cambiar. Con `sales.viewall` el filtro deja escoger a cualquier vendedor.
+
+**¿Qué significa «Orden de venta no encontrada.» (404) al abrir una orden que sí existe?**
+<!-- kemi:staff -->
+Si la orden es de la compañía, es de otro vendedor y usted no tiene `sales.viewall`: el sistema responde como si no existiera para no mostrarla. Pida a quien la capturó o a la oficina que la revise, o al administrador el permiso si su trabajo lo necesita.
+
+**La oficina me capturó un pedido a mi nombre y no lo veo. ¿Qué pasa?**
+<!-- kemi:staff -->
+En el borrador no se escogió el vendedor. Cuando la oficina lo escoge (o al solicitar la orden queda el vendedor que propone la ruta del cliente), la orden pasa a ser suya y la ve.
+
+**¿El almacén o facturación dejan de ver órdenes por este cambio?**
+<!-- kemi:staff -->
+No. Almacén, despacho, empaque, facturación y QuickBooks leen las órdenes con su propio permiso y ven todas. Al actualizar, todo rol activo que ya veía ventas recibió `sales.viewall`, menos los roles llamados «Sales».
+
+## Cambiar y borrar mis pedidos desde la app (2026-12-15)
+
+**¿Puedo cambiar o borrar un pedido que ya envié?**
+<!-- kemi:staff -->
+Sí, desde la app (Pedidos → Mis pedidos), mientras el almacén no lo haya recolectado y solo si usted lo tomó. En el pedido solicitado salen **Cambiar** y **Borrar**; en el borrador, **Editar** y **Borrar**. No hace falta ningún permiso aparte del de tomar pedidos (`sales.create`). Ver el [capítulo 48 §10](48-pedido-guiado.md#10-cambiar-y-borrar-mis-pedidos-desde-la-app-2026-12-15).
+
+**¿Qué pasa cuando borro un pedido?**
+<!-- kemi:staff -->
+Un borrador sin productos se borra. Un borrador con productos queda «Cancelada» con la nota «Borrador descartado por el vendedor desde la app.». Un pedido solicitado se cancela como siempre: el almacén ya no lo prepara, se libera el inventario apartado y el historial dice «Pedido cancelado por el vendedor desde la app, antes de recolectarse.». La app pide confirmación antes y no se puede deshacer.
+
+**¿Qué significa «Solo puede cambiar o borrar los pedidos que usted tomó.» (403)?**
+<!-- kemi:staff -->
+El pedido lo capturó otra persona (por ejemplo, la oficina de ventas lo tomó a su nombre). Desde la app solo se cambian y borran los pedidos propios; pídale el cambio a quien lo capturó o a la oficina de ventas, que lo hace en la web.
+
+**¿Qué significa «El pedido ya se recolectó en el almacén: ya no lo puede cambiar ni borrar. Si hace falta un cambio, pídaselo a la oficina de ventas.» (422)?**
+<!-- kemi:staff -->
+El almacén ya despachó algo del pedido (está despachado en parte o completo, o se recolectó mientras usted lo editaba). Desde ese momento el vendedor no lo toca: la oficina de ventas lo modifica en la web (con la reversa de la recolección si hace falta) o hace una devolución.
+
+**¿Qué significa «El pedido ya está facturado: ya no lo puede cambiar ni borrar. Si hace falta un cambio, pídaselo a la oficina de ventas.» (422)?**
+<!-- kemi:staff -->
+Algo del pedido ya está en una factura (por ejemplo, la compañía factura al solicitar). Lo facturado se corrige en la web con una adición o una nota de crédito; pídaselo a la oficina de ventas.
+
+**¿Qué significa «El pedido está cancelado: ya no se puede cambiar ni borrar.» (422)?**
+<!-- kemi:staff -->
+El pedido ya estaba cancelado (quizás lo canceló la oficina o usted desde otro teléfono). Jale la lista para actualizarla; si hace falta, tome un pedido nuevo.
+
+**¿Qué significa «El pedido tiene un cambio esperando aprobación: espere la decisión antes de cambiarlo otra vez.» (409)?**
+<!-- kemi:staff -->
+La compañía (o el cliente) pide segunda aprobación para los cambios y el pedido ya tiene uno esperando. Espere a que lo aprueben o lo rechacen; mientras tanto el pedido se puede borrar (eso retira el cambio pendiente).
+
+**¿Qué significa «El pedido está en borrador: siga editándolo en el pedido.» (422)?**
+<!-- kemi:staff -->
+Se intentó registrar un cambio sobre un borrador. Un borrador se cambia con **Editar**, que lo abre en el pedido guiado donde se quedó.
+
+**Los botones Cambiar y Borrar están apagados. ¿Por qué?**
+<!-- kemi:staff -->
+No hay señal: arriba dice «Sin señal: para cambiar o borrar un pedido hace falta conexión.». Cambiar y borrar un pedido enviado se hace con el servidor; no queda en cola. Vuelva a intentarlo cuando haya señal.
+
+**Guardé un cambio y dice que quedó esperando aprobación. ¿Qué hago?**
+<!-- kemi:staff -->
+Nada: el cambio se aplica cuando alguien con la segunda aprobación lo aprueba (Ventas → Por aprobar, en la web). Hasta entonces el pedido sigue como estaba y en «Mis pedidos» dice «Tiene un cambio esperando aprobación».
+
+**Al cambiar un pedido me sale «Adjunte la evidencia de la autorización del cliente…». ¿Cómo la adjunto?**
+<!-- kemi:staff -->
+Ese cliente (o la compañía) exige la evidencia para cada cambio y la app todavía no la adjunta. Haga el cambio en la web (Órdenes de venta → Modificar) con la captura del correo o del mensaje, o pídaselo a la oficina de ventas.
+
+## PDF de la orden de venta (2026-12-15)
+
+**¿Cómo le mando al cliente el PDF de su orden desde la app?**
+<!-- kemi:staff -->
+En **Pedidos → Mis pedidos**, abra la orden y toque **Compartir PDF**: se abre la hoja de compartir del teléfono (WhatsApp, correo, mensajes…). Con **Ver PDF** lo revisa antes en el visor del teléfono. Detalle en el capítulo [77](77-pdf-de-la-orden-de-venta.md).
+
+**¿Qué significa «El PDF se prepara en el servidor: necesita señal.»?**
+<!-- kemi:staff -->
+El teléfono no tiene conexión y el documento lo arma el servidor: los botones del PDF se apagan. Busque señal y vuelva a tocar el botón. Un pedido guardado sin conexión primero se envía.
+
+**¿Qué significa «No se encontró la orden o ya no tiene acceso a ella.» (404)?**
+<!-- kemi:staff -->
+La orden es de otra compañía, ya no está dentro de lo que usted puede ver o la lista estaba vieja. Jale la lista para actualizarla; si la orden debería verse, pídale a un administrador que revise su alcance.
+
+**¿Qué significa «No tiene permiso para ver esta orden.» (403)?**
+<!-- kemi:staff -->
+Le falta el permiso `sales.view` (o el módulo de órdenes de venta está apagado). Pídaselo a un administrador de la compañía.
+
+**¿Qué significa «Este teléfono no permite compartir archivos desde la aplicación.»?**
+<!-- kemi:staff -->
+La hoja de compartir del sistema no está disponible en ese teléfono. Use **Ver PDF** y comparta desde el visor de PDF.
+
+**¿Qué significa «No se pudo preparar el PDF. Inténtelo de nuevo.»?**
+<!-- kemi:staff -->
+Hubo un error inesperado al armar o bajar el documento. Repita; si sigue, avise a soporte con el número de la orden. Si la app dice que no aparecen los botones del PDF, hace falta el APK nuevo de la app.
+
+**¿El PDF trae los datos de cuando se tomó el pedido o los de hoy?**
+<!-- kemi:staff -->
+Los de hoy: cada toque lo arma de nuevo con la orden vigente y con los totales guardados por el sistema. Un borrador sale marcado «BORRADOR» y una cancelada, «CANCELADA». No lleva datos internos (reservas, costos, listas de precios ni autorizaciones).
+
+## Precio mínimo por cliente y producto (2026-12-15)
+
+**¿Cómo dejo que el vendedor baje el precio de un producto a un cliente?**
+<!-- kemi:staff -->
+En la ficha del cliente, **Precios especiales**: agregue (o cambie) el precio especial del producto, marque **Permitir ajuste del vendedor** y escriba el **Precio mínimo**. Al pedir, el vendedor podrá bajar ese precio hasta el mínimo. Hace falta `sales.pricelist`.
+
+**¿Qué significa «El precio de {SKU} no puede ser menor que el mínimo permitido para este cliente ($X).» (400)?**
+<!-- kemi:staff -->
+El precio escrito en la línea baja del mínimo configurado para ese cliente y producto. Escriba un precio igual o mayor que el mínimo (o deje el de lista). Ni con `sales.price` se puede registrar menos; si de verdad hace falta, la oficina cambia el mínimo en **Precios especiales**.
+
+**¿Qué significa «Indique el precio mínimo (mayor que cero) para permitir el ajuste del vendedor.» (400)?**
+<!-- kemi:staff -->
+Marcó **Permitir ajuste del vendedor** sin un precio mínimo válido. Escriba el mínimo (mayor que cero, hasta 4 decimales) o quite la casilla.
+
+**¿Qué significa «El precio mínimo no puede ser mayor que el precio especial.» (400)?**
+<!-- kemi:staff -->
+El mínimo pasa del precio especial, o se quiso bajar el precio especial por debajo de su mínimo (también desde **Precios y ofertas**). Baje el mínimo o suba el precio.
+
+**¿Qué significa «El ajuste del vendedor se configura en los precios especiales de un cliente, no de una cadena.» (400)?**
+<!-- kemi:staff -->
+El ajuste es por producto y **cliente**: se configura en el precio especial de cada cliente, no en el de su cadena.
+
+**¿Por qué el vendedor no puede subir el precio de la línea ajustable?**
+<!-- kemi:staff -->
+El ajuste solo baja el precio, hasta el mínimo. Subirlo sigue pidiendo el permiso `sales.price` (403 «Cambiar el precio exige el permiso de precios (sales.price).»); en la pantalla sale «El precio de {SKU} solo se puede bajar: no puede pasar del precio de lista ($X).».
+
+**¿Por qué un producto con ajuste no deja cambiar el precio?**
+<!-- kemi:staff -->
+Una oferta o la lista general salen más baratas que el mínimo: se cobra ese precio más bajo y no hay margen para ajustar. También pasa si la combinación no está vigente hoy.
+
+## Cambio de término de pago y autorización (2026-12-15)
+
+**¿Por qué mi orden dice «Pendiente de autorización del cambio de término»?**
+<!-- kemi:staff -->
+Escogió un término de pago distinto del perfil del cliente y no tiene el permiso «Aprobar cambios de término de pago». La orden ya está solicitada y con su inventario reservado, pero no se despacha ni se factura hasta que el supervisor, la oficina de ventas o el administrador lo apruebe. Si lo rechazan, vuelve al término del cliente.
+
+**¿Qué significa «La orden espera la autorización del cambio de término de pago: no se despacha ni se factura hasta que se apruebe o se rechace.» (422)?**
+<!-- kemi:staff -->
+Se quiso recolectar una orden con el cambio de término pendiente. Apruébelo o recházelo en Ventas → Pendientes de autorización (tipo «Término de pago») y vuelva a intentarlo.
+
+**¿Qué significa «Falta el permiso 'sales.payment.approve'.» (403)?**
+<!-- kemi:staff -->
+Quiso aprobar o rechazar un cambio de término sin el permiso «Aprobar cambios de término de pago». Pídaselo al administrador o deje que lo decida el supervisor.
+
+**¿Qué significa «El tipo de autorización debe ser OVERDUE o PAYMENT_TERM.» (400)?**
+<!-- kemi:staff -->
+Una integración mandó un tipo desconocido en `kind` al listar o retirar solicitudes. Use OVERDUE (vencido) o PAYMENT_TERM (término de pago).
+
+**¿Qué pasa si nadie aprueba el cambio de término a tiempo?**
+<!-- kemi:staff -->
+Caduca a las horas configuradas (48 por omisión) y la orden vuelve sola a la forma de pago del cliente; ya se puede despachar con ella.

@@ -45,11 +45,15 @@ export interface SelectFilterProps {
   options: readonly FilterOption[]
   /** Texto de la opción vacía ('' = sin filtro). Por defecto "Todos". `null` = sin opción vacía. */
   allLabel?: string | null
+  /** Fijo: se ve el valor pero no se puede cambiar (p. ej. «Vendedor» de quien solo ve sus ventas). */
+  disabled?: boolean
+  /** Ayuda del campo (title), útil para decir por qué está fijo. */
+  hint?: string
 }
 
 /** Filtro de selección única. `value === ''` significa "todos". Con valor, se anota en el ámbito (`FilterScope`) con la
  *  etiqueta de la opción (línea de filtros de las exportaciones). */
-export function SelectFilter({ label, value, onChange, options, allLabel }: SelectFilterProps) {
+export function SelectFilter({ label, value, onChange, options, allLabel, disabled, hint }: SelectFilterProps) {
   const t = useT()
   const id = useId()
   const ref = useRef<HTMLDivElement>(null)
@@ -57,7 +61,7 @@ export function SelectFilter({ label, value, onChange, options, allLabel }: Sele
   return (
     <div className="f" ref={ref}>
       <label htmlFor={id}>{label}</label>
-      <select id={id} value={value} onChange={(e) => onChange(e.target.value)}>
+      <select id={id} value={value} onChange={(e) => onChange(e.target.value)} disabled={disabled} title={hint}>
         {allLabel !== null && <option value="">{allLabel ?? t('ui.filters.all')}</option>}
         {options.map((o) => (
           <option key={o.value} value={o.value}>

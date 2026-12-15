@@ -46,7 +46,8 @@ import {
   withClientPayment, withServerPrices, type StepContext, type SubmitAuth, type WizardErrorKey, type WizardState, type WizardStep,
 } from '@utils/salesOrderRules';
 import { doneOverdueNote, overdueBlockedAction, overdueBlockFrom, overdueChip, OVERDUE_OVERRIDE_PERMISSION, type OverdueBlock } from '@utils/overdueRules';
-import { authBlockExtras, authRequestBody, blockedOffer, orderAuthView, promiseKey, type AuthBlockExtras, type AuthView } from '@utils/authRequestRules';
+import { authBlockExtras, authRequestBody, blockedOffer, orderAuthView, promiseKey, type AuthBlockExtras, type AuthView } from '@utils/authRequestRules';
+import { submittedTermNotice } from '@utils/paymentTermAuthRules';
 import {
   fixedChoice, keptChoice, noteAfterPick, noteToSend, paymentNoteError, paymentProblem, paymentView, withOption, withPaymentNote, type OptionView, type PaymentNoteError,
   type PaymentProblem,
@@ -764,6 +765,8 @@ export default function NewSalesOrder() {
           {doneWith ? <Text style={styles.doneWith} testID="done-submitted-with">{t(`SALES_ORDER.SUBMITTED_WITH.${doneWith}`)}</Text> : null}
           {done.terms?.awaitingClientApproval ? <Help>{t('SALES_ORDER.DONE.AWAITING')}</Help> : null}
           {done.hasBackorder ? <Help>{t('SALES_ORDER.DONE.BACKORDER')}</Help> : null}
+          {/* 2026-12-15 (requerimiento 2): el término distinto del cliente quedó pendiente de aprobación; la orden sigue su curso */}
+          {submittedTermNotice(done) !== null ? <View testID="done-term-pending"><Help>{t('SALES_TERM_AUTH.SUBMITTED', { term: submittedTermNotice(done) })}</Help></View> : null}
           {overdueNote ? <Help>{t(`SALES_ORDER.OVERDUE.DONE_${overdueNote}`)}</Help> : null}
           <Button label={t('SALES_ORDER.DONE.NEW_ORDER')} onPress={startOver} />
           <Button kind="outline" label={t('SALES_ORDER.MINE')} onPress={() => router.replace({ pathname: '/(auth)/SalesOrders', params: { tenantId: String(tenantId) } })} />

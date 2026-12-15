@@ -23,9 +23,9 @@ import { ProductPicker, WarehousePicker } from '../warehouse/pickers'
 import { OrderBadges } from './OrderBadges'
 import { DispatchZoneBadges } from './DispatchZoneBadges'
 import { OverdueBlockedNotice, OverdueClientNotice, OverdueWarnNotice } from './overdue/OverdueNotice'
-import { OrderAuthorizationBanner } from './authorizations/OrderAuthorizationBanner'
+import { OrderAuthorizationBanner, PaymentTermBanner } from './authorizations/OrderAuthorizationBanner'
 import { RequestAuthorizationAction } from './authorizations/RequestAuthorization'
-import type { SalesAuthItem } from './authorizations/salesAuthRules'
+import { paymentTermSubmitNotice, type SalesAuthItem } from './authorizations/salesAuthRules'
 import { overdueBlockFromCheck, overdueBlockOf, overdueWarning, type OverdueBlock } from './overdue/overdueRules'
 import { offerKitOptions } from './offerKitOptions'
 import { usePriceNoticeText } from './priceText'
@@ -107,9 +107,13 @@ export function AvailabilityDialog({ order, check, onClose, onDone, onRequest, o
   const busy = request.isPending || sending
 
   const send = async (allowBackorder: boolean, overrideOverdue: boolean) => {
-    if (onRequest) await onRequest(allowBackorder, exceeded && override, overrideOverdue)
-    else await request.mutateAsync({ id: order.publicId!, allowBackorder, overrideCredit: exceeded && override ? true : undefined, overrideOverdue: overrideOverdue || undefined })
+    const result = onRequest
+      ? await onRequest(allowBackorder, exceeded && override, overrideOverdue)
+      : await request.mutateAsync({ id: order.publicId!, allowBackorder, overrideCredit: exceeded && override ? true : undefined, overrideOverdue: overrideOverdue || undefined })
     toast.success(t('sales.requested', { number: order.number ?? '' }))
+    // 2026-12-15 (requerimiento 2): el término distinto del cliente quedó pendiente de aprobación (la orden sigue su curso)
+    const pendingTerm = paymentTermSubmitNotice(result as SalesOrderDto | null | undefined)
+    if (pendingTerm !== null) toast.info(t('salesAuth.term.submitted', { term: pendingTerm }))
     onDone()
   }
 
@@ -395,6 +399,7 @@ function DraftEditor({ order, onClose, onOpenOrder }: { order: SalesOrderDto | n
         </div>
         {/* Lote 258: la última solicitud de autorización por vencido (rechazada con su motivo, caducada o retirada) */}
         {current && <OrderAuthorizationBanner order={current} />}
+        {current && <PaymentTermBanner order={current} />}
         <div className="r2">
           <div className="f">
             <label htmlFor="so-client">{t('sales.client')}</label>
@@ -826,13 +831,15 @@ function OrderView({ order, onClose, onReturn, onOpenOrder }: { order: SalesOrde
           {terms?.clientIsProspect && <> <Chip tone="warn">{t('sales.badge.newClient')}</Chip></>}
           {terms && (
             <OrderBadges
-              info={{ isUrgent: terms.isUrgent, deliveryMode: terms.deliveryModeSet ? terms.deliveryMode : null, paymentChanged: terms.paymentChanged, paymentLoosened: terms.paymentLoosened, paymentChangeNote: terms.paymentChangeNote, isConsignment: terms.isConsignment, awaitingClientApproval: terms.awaitingClientApproval, isAddition: Boolean(order.parentPublicId), hasPendingChange: Boolean(order.pendingChangePublicId), awaitingAuthorization: order.awaitingAuthorization }}
+              info={{ isUrgent: terms.isUrgent, deliveryMode: terms.deliveryModeSet ? terms.deliveryMode : null, paymentChanged: terms.paymentChanged, paymentLoosened: terms.paymentLoosened, paymentChangeNote: terms.paymentChangeNote, isConsignment: terms.isConsignment, awaitingClientApproval: terms.awaitingClientApproval, isAddition: Boolean(order.parentPublicId), hasPendingChange: Boolean(order.pendingChangePublicId), awaitingAuthorization: order.awaitingAuthorization, awaitingPaymentTermAuthorization: order.awaitingPaymentTermAuthorization }}
             />
           )}
         </p>
         {terms?.awaitingClientApproval && <p className="note" role="status">{t('sales.badge.awaitingHelp')}</p>}
         {/* Lote 258: autorización por facturas vencidas (pendiente con «Retirar solicitud» y la cuenta atrás; rechazada con el motivo…) */}
         <OrderAuthorizationBanner order={order} />
+        {/* 2026-12-15: el cambio de término de pago (pendiente: la orden sigue su curso, pero no se despacha ni se factura) */}
+        <PaymentTermBanner order={order} />
         {order.pendingChangePublicId && <PendingApprovalBanner orderPublicId={order.publicId!} changePublicId={order.pendingChangePublicId} />}
         <dl className="sales-facts">
           <div><dt>{t('sales.client')}</dt><dd>{order.clientName}</dd></div>

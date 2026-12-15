@@ -6,6 +6,9 @@
 //    orders.credit_override; el 422 del tope sale con su mensaje tal cual. Con «Requiere un tope mayor» el botón queda apagado y se explica.
 //  · «Rechazar» (motivo obligatorio: lo recibe el vendedor).
 //  · «Retirar solicitud» para quien la pidió (si no autoriza).
+// 2026-12-15 (requerimiento 2): la del CAMBIO DE TÉRMINO DE PAGO (kind PAYMENT_TERM; decide sales.payment.approve): el término pedido, el del cliente y el motivo; la
+// orden ya está solicitada, así que «Aprobar» solo la deja despachar y facturar (comentario opcional, sin tope ni promesa) y «Rechazar» la devuelve a la forma de pago
+// del cliente. El vencido del cliente y sus facturas se siguen viendo como contexto.
 import { useMemo, useState } from 'react'
 import { useCan } from '../../../kernel/access'
 import { applyProblemDetails, toApiError } from '../../../kernel/api/problem'
@@ -13,13 +16,15 @@ import { useFormat } from '../../../kernel/format'
 import { useT } from '../../../kernel/i18n'
 import { ConfirmDialog, DataTable, Modal, Spinner, toast, type DataColumn } from '../../../kernel/ui'
 import { AgingBar, OriginChip } from '../../salesAnalysis/ArParts'
-import { AbilityChip, AuthStatusChip, ExpiresIn } from './AuthParts'
+import { AbilityChip, AuthKindChip, AuthStatusChip, ExpiresIn } from './AuthParts'
 import { PromiseFields } from './PromiseFields'
 import { useAuthRequest, useSalesAuthMutations } from './salesAuthApi'
 import {
   EMPTY_PROMISE,
   MAX_NOTE,
   authStatusKey,
+  DECIDE_PERM,
+  authKindKey,
   hasIssues,
   limitExceededOf,
   oldestInvoices,
@@ -47,7 +52,9 @@ export function AuthRequestDetailModal({ requestId, onClose, onOpenOrder }: Auth
   const t = useT()
   const f = useFormat()
   const q = useAuthRequest(requestId)
-  const canAuthorizePerm = useCan('orders.overdue_override')
+  const d0 = q.data?.request
+  const payment = authKindKey(d0?.kind) === 'PAYMENT_TERM'   // 2026-12-15
+  const canAuthorizePerm = useCan(DECIDE_PERM[payment ? 'PAYMENT_TERM' : 'OVERDUE'])
   const { withdraw } = useSalesAuthMutations()
   const [approving, setApproving] = useState(false)
   const [rejecting, setRejecting] = useState(false)
@@ -94,8 +101,9 @@ export function AuthRequestDetailModal({ requestId, onClose, onOpenOrder }: Auth
         ) : (
           <>
             <p className="sau-detail-chips">
-              <AuthStatusChip status={r.status} /> <AbilityChip ability={ability} /> {pending && <ExpiresIn expiresAtUtc={r.expiresAtUtc} />}
+              <AuthKindChip kind={r.kind} /> <AuthStatusChip status={r.status} /> <AbilityChip ability={ability} /> {pending && <ExpiresIn expiresAtUtc={r.expiresAtUtc} />}
             </p>
+            {payment && <p className="help" data-testid="sau-term-help">{t('salesAuth.term.detailHelp')}</p>}
             {ability === 'higherLimit' && (
               <p className="sau-higher" role="alert">
                 {t('salesAuth.detail.higherLimit', { total: f.money(d.currentOrderTotal ?? r.orderTotal ?? 0), limit: f.money(d.myLimit ?? 0) })}
@@ -114,18 +122,25 @@ export function AuthRequestDetailModal({ requestId, onClose, onOpenOrder }: Auth
                   {d.currentOrderTotal != null && r.orderTotal != null && Math.abs(d.currentOrderTotal - r.orderTotal) > 0.004 && <span className="sau-cell-sub">{t('salesAuth.detail.totalAtRequest', { amount: f.money(r.orderTotal) })}</span>}
                 </dd>
               </div>
-              <div>
-                <dt>{t('salesAuth.detail.overdueAtRequest')}</dt>
-                <dd>
-                  <span className="mono">{f.money(r.overdueAmount ?? 0)}</span>
-                  {r.oldestDaysOverdue != null && <span className="sau-cell-sub">{t('salesAuth.oldest', { n: r.oldestDaysOverdue })}</span>}
-                </dd>
-              </div>
+              {payment ? (
+                <>
+                  <div><dt>{t('salesAuth.term.requested')}</dt><dd data-testid="sau-term-requested">{r.requestedPaymentLabel || '—'}</dd></div>
+                  <div><dt>{t('salesAuth.term.client')}</dt><dd>{r.clientPaymentLabel || '—'}</dd></div>
+                </>
+              ) : (
+                <div>
+                  <dt>{t('salesAuth.detail.overdueAtRequest')}</dt>
+                  <dd>
+                    <span className="mono">{f.money(r.overdueAmount ?? 0)}</span>
+                    {r.oldestDaysOverdue != null && <span className="sau-cell-sub">{t('salesAuth.oldest', { n: r.oldestDaysOverdue })}</span>}
+                  </dd>
+                </div>
+              )}
               <div><dt>{t('salesAuth.detail.creditLimit')}</dt><dd className="mono">{d.creditLimit != null ? f.money(d.creditLimit) : t('salesAuth.detail.noCreditLimit')}</dd></div>
-              <div><dt>{t('salesAuth.detail.yourLimit')}</dt><dd className="mono">{d.myLimit != null ? f.money(d.myLimit) : t('salesAuth.limit.none')}</dd></div>
+              {!payment && <div><dt>{t('salesAuth.detail.yourLimit')}</dt><dd className="mono">{d.myLimit != null ? f.money(d.myLimit) : t('salesAuth.limit.none')}</dd></div>}
               <div><dt>{t('salesAuth.col.requestedBy')}</dt><dd>{r.requestedByName ?? '—'}<span className="sau-cell-sub">{f.dateTime(r.requestedAtUtc)}</span></dd></div>
-              {r.requestNote && <div><dt>{t('salesAuth.col.note')}</dt><dd>{r.requestNote}</dd></div>}
-              {d.activeAuthorization?.isCurrent && (
+              {r.requestNote && <div><dt>{payment ? t('salesAuth.term.reason') : t('salesAuth.col.note')}</dt><dd>{r.requestNote}</dd></div>}
+              {!payment && d.activeAuthorization?.isCurrent && (
                 <div>
                   <dt>{t('salesAuth.detail.promise')}</dt>
                   <dd>{t('salesAuth.detail.promiseLine', { date: f.date(d.activeAuthorization.validUntil), amount: f.money(d.activeAuthorization.maxAmount ?? 0), remaining: f.money(d.activeAuthorization.remaining ?? 0) })}</dd>
@@ -146,15 +161,16 @@ export function AuthRequestDetailModal({ requestId, onClose, onOpenOrder }: Auth
           </>
         )}
       </div>
-      {approving && d && <ApproveDialog detail={d} onClose={() => setApproving(false)} onApproved={(res) => { setApproving(false); onClose(); if (onOpenOrder && res.order?.publicId) onOpenOrder(res.order.publicId) }} />}
+      {approving && d && !payment && <ApproveDialog detail={d} onClose={() => setApproving(false)} onApproved={(res) => { setApproving(false); onClose(); if (onOpenOrder && res.order?.publicId) onOpenOrder(res.order.publicId) }} />}
+      {approving && d && payment && <PaymentTermApproveDialog detail={d} onClose={() => setApproving(false)} onApproved={() => { setApproving(false); onClose() }} />}
       {rejecting && r && <RejectDialog requestId={r.publicId!} number={r.orderNumber ?? ''} onClose={() => setRejecting(false)} onRejected={() => setRejecting(false)} />}
       <ConfirmDialog
         open={withdrawing}
         title={t('salesAuth.withdraw.title', { number: r?.orderNumber ?? '' })}
-        message={t('salesAuth.withdraw.body')}
+        message={payment ? t('salesAuth.term.withdrawBody') : t('salesAuth.withdraw.body')}
         confirmLabel={t('salesAuth.withdraw.button')}
         onConfirm={async () => {
-          await withdraw.mutateAsync({ orderPublicId: r!.orderPublicId! })
+          await withdraw.mutateAsync({ orderPublicId: r!.orderPublicId!, kind: payment ? 'PAYMENT_TERM' : undefined })
           toast.success(t('salesAuth.withdraw.done', { number: r?.orderNumber ?? '' }))
           setWithdrawing(false)
         }}
@@ -292,6 +308,54 @@ export function ApproveDialog({ detail, onClose, onApproved }: { detail: SalesAu
             {allowBackorder && <p>{t('salesAuth.approve.confirmBackorder')}</p>}
           </div>
         )}
+        {error && <p className="ferr" role="alert">{error}</p>}
+      </div>
+    </Modal>
+  )
+}
+
+// ---------------------------------------------------------------- 2026-12-15: aprobar el cambio de término de pago
+
+export function PaymentTermApproveDialog({ detail, onClose, onApproved }: { detail: SalesAuthDetail; onClose: () => void; onApproved: (r: SalesAuthApproveResult) => void }) {
+  const t = useT()
+  const { approve } = useSalesAuthMutations()
+  const r = detail.request
+  const [note, setNote] = useState('')
+  const [error, setError] = useState<string | null>(null)
+  const busy = approve.isPending
+  const send = async () => {
+    setError(null)
+    if (note.trim().length > MAX_NOTE) return setError(t('salesAuth.errors.noteTooLong'))
+    try {
+      const res = await approve.mutateAsync({ requestId: r.publicId!, body: { note: note.trim() || undefined } })
+      toast.success(t('salesAuth.term.approved', { number: r.orderNumber ?? '' }))
+      onApproved(res)
+    } catch (e) {
+      setError(applyProblemDetails(e).title)
+    }
+  }
+  return (
+    <Modal
+      open
+      size="sm"
+      title={t('salesAuth.term.approveTitle', { number: r.orderNumber ?? '' })}
+      onClose={onClose}
+      dismissible={!busy}
+      footer={
+        <>
+          <button type="button" className="btn" onClick={onClose} disabled={busy}>{t('common.cancel')}</button>
+          <button type="button" className="btn flow" onClick={() => void send()} disabled={busy}>{busy ? t('common.loading') : t('salesAuth.approve.button')}</button>
+        </>
+      }
+    >
+      <div className="pb sau-form">
+        <div className="sau-confirm" role="status">
+          <p>{t('salesAuth.term.approveBody', { term: r.requestedPaymentLabel || '—', client: r.clientPaymentLabel || '—' })}</p>
+        </div>
+        <div className="f">
+          <label htmlFor="sau-term-note">{t('salesAuth.approve.note')}</label>
+          <textarea id="sau-term-note" rows={2} maxLength={MAX_NOTE} value={note} onChange={(e) => (setNote(e.target.value), setError(null))} />
+        </div>
         {error && <p className="ferr" role="alert">{error}</p>}
       </div>
     </Modal>

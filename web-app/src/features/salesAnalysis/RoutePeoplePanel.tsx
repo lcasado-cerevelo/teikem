@@ -8,6 +8,7 @@ import { useFormat } from '../../kernel/format'
 import { useT } from '../../kernel/i18n/useT'
 import { Chip } from '../../kernel/ui/Chip'
 import { ConfirmDialog } from '../../kernel/ui/ConfirmDialog'
+import { DateField } from '../../kernel/ui/DateField'
 import { Modal } from '../../kernel/ui/Modal'
 import { SearchMultiSelect } from '../../kernel/ui/SearchSelect'
 import { Spinner } from '../../kernel/ui/Spinner'
@@ -195,7 +196,7 @@ function AddPerson({ routeId, routeName }: { routeId: number; routeName: string 
       </div>
       <div className="f">
         <label htmlFor="sa-route-from">{t('salesAnalysis.routes.validFrom')}</label>
-        <input id="sa-route-from" type="date" max={f.today()} value={from} onChange={(e) => setFrom(e.target.value)} />
+        <DateField id="sa-route-from" max={f.today()} value={from} onChange={setFrom} />
       </div>
       <button type="submit" className="btn flow" disabled={user.length === 0 || assign.isPending}>{t('salesAnalysis.routes.assign')}</button>
       <p className="sa-help" style={{ gridColumn: '1 / -1', margin: 0 }}>{t('salesAnalysis.routes.roleHelp')}</p>
@@ -243,7 +244,7 @@ function CloseDialog({ routeId, value, onClose }: { routeId: number; value: Assi
         {error && <p className="ferr" role="alert">{error}</p>}
         <div className="f">
           <label htmlFor="sa-route-to">{t('salesAnalysis.routes.closeDate')}</label>
-          <input id="sa-route-to" type="date" min={value?.validFrom} max={f.today()} value={date} onChange={(e) => setDate(e.target.value)} />
+          <DateField id="sa-route-to" min={value?.validFrom} max={f.today()} value={date} onChange={setDate} />
           <p className="sa-help">{t('salesAnalysis.routes.closeHelp')}</p>
         </div>
       </form>

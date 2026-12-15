@@ -9,11 +9,15 @@ export interface SpecialPriceDraft {
   validFrom: string
   /** '' = sin fecha final. */
   validTo: string
+  /** 2026-12-15 (requerimiento 7): «Permitir ajuste del vendedor» (solo en el precio especial de un cliente); undefined = no se tocó (en un cambio no viaja). */
+  allowAdjust?: boolean
+  /** Su «Precio mínimo» (obligatorio y > 0 con el ajuste; no mayor que el precio especial). */
+  minPrice?: string
 }
 
 export const emptySpecialDraft = (today: string): SpecialPriceDraft => ({ productPublicId: null, price: '', validFrom: today, validTo: '' })
 
-export type SpecialDraftProblem = 'productRequired' | 'priceInvalid' | 'fromRequired' | 'range' | 'toPast'
+export type SpecialDraftProblem = 'productRequired' | 'priceInvalid' | 'fromRequired' | 'range' | 'toPast' | 'minRequired' | 'minAbovePrice'
 
 /** `creating` = alta: un «hasta» ya pasado no se permite (al editar sí, para cerrar un precio que ya corre). */
 export function specialDraftError(d: SpecialPriceDraft, today: string, creating: boolean): SpecialDraftProblem | null {
@@ -23,20 +27,34 @@ export function specialDraftError(d: SpecialPriceDraft, today: string, creating:
   if (!d.validFrom) return 'fromRequired'
   if (d.validTo && d.validTo < d.validFrom) return 'range'
   if (creating && d.validTo && d.validTo < today) return 'toPast'
+  // requerimiento 7 (espejo de SpecialPriceRules.AdjustError): con el ajuste, el mínimo es obligatorio, > 0 y no mayor que el precio especial
+  if (d.allowAdjust === true) {
+    const min = parsePrice(d.minPrice ?? '')
+    if (min == null || min <= 0) return 'minRequired'
+    if (min > price) return 'minAbovePrice'
+  }
   return null
 }
 
+/** El ajuste del vendedor en el cuerpo: solo si se tocó; sin ajuste, el mínimo viaja vacío (el servidor lo borra). */
+function adjustOf(d: SpecialPriceDraft): { allowSellerAdjust?: boolean; minPrice?: number | null } {
+  if (d.allowAdjust === undefined) return {}
+  return { allowSellerAdjust: d.allowAdjust, minPrice: d.allowAdjust ? parsePrice(d.minPrice ?? '') : null }
+}
+
 export function toSpecialRequest(d: SpecialPriceDraft): SpecialPriceRequest {
-  return { productPublicId: d.productPublicId, price: parsePrice(d.price), validFrom: d.validFrom, validTo: d.validTo || null }
+  return { productPublicId: d.productPublicId, price: parsePrice(d.price), validFrom: d.validFrom, validTo: d.validTo || null, ...(d.allowAdjust ? adjustOf(d) : {}) }
 }
 
 /** Cambio de un renglón: sin «hasta» se manda `clearValidTo` para quitar el que hubiera. */
 export function toSpecialPatch(d: SpecialPriceDraft): SpecialPricePatchRequest {
-  return { price: parsePrice(d.price), validFrom: d.validFrom, validTo: d.validTo || null, clearValidTo: d.validTo ? false : true }
+  return { price: parsePrice(d.price), validFrom: d.validFrom, validTo: d.validTo || null, clearValidTo: d.validTo ? false : true, ...adjustOf(d) }
 }
 
 export function draftOfRow(r: SpecialPriceRowDto): SpecialPriceDraft {
-  return { productPublicId: r.productPublicId ?? null, price: String(r.price ?? ''), validFrom: r.validFrom ?? '', validTo: r.validTo ?? '' }
+  const base = { productPublicId: r.productPublicId ?? null, price: String(r.price ?? ''), validFrom: r.validFrom ?? '', validTo: r.validTo ?? '' }
+  // requerimiento 7: un renglón con ajuste trae su mínimo (los de antes, sin ajuste, no cambian de forma)
+  return r.allowSellerAdjust ? { ...base, allowAdjust: true, minPrice: r.minPrice == null ? '' : String(r.minPrice) } : base
 }
 
 export type ChargedSource = 'CLIENT_LIST' | 'CHAIN_LIST' | 'OFFER' | 'GENERAL_LIST' | 'PRODUCT' | 'NONE'

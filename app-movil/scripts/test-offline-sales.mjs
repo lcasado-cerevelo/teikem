@@ -376,4 +376,17 @@ test('pedido local ⇄ fila', () => {
   assert.equal(rowToLocalOrder({ ...row, local_confirmation: 'PIN' }).localConfirmation, 'NONE');
 });
 
+test('2026-12-15 (requerimiento 7): ajuste del vendedor sin conexión — el mínimo baja con el renglón del cliente, el ajustado viaja como unitPrice', () => {
+  const products = [{ publicId: 'p-a', sku: 'MED-1', name: 'Tirillas', brand: 'X', price: 10, priceSource: 'PRODUCT', soldToAll: true, taxRatePct: 11.5 }];
+  const rows = [{ clientPublicId: CLIENT_ID, productPublicId: 'p-a', available: true, price: 9, priceSource: 'CLIENT_LIST', priceAdjustable: true, minPrice: 7 }];
+  const item = clientCatalog(products, rows, { publicId: CLIENT_ID }, true).brands[0].products[0];
+  assert.deepEqual([item.price, item.priceAdjustable, item.minPrice], [9, true, 7]);
+  const plain = clientCatalog(products, [], { publicId: CLIENT_ID }, true).brands[0].products[0];
+  assert.deepEqual([plain.priceAdjustable, plain.minPrice], [false, null], 'sin renglón (o un catálogo de antes): sin ajuste');
+  const adjusted = { ...line('p-a', 'MED-1', 9, '2'), typedPrice: '8', minPrice: 7, priceAdjustable: true };
+  const o = newLocalOrder({ key: 'k-adj', tenantId: 1, userId: 7, now: T0, catalogGeneratedAtUtc: null, estimatedTotal: 16, draft: draft({}, { cart: [adjusted, line(P2, '61000', 4.5, '1')] }) });
+  assert.deepEqual(toPushOrder(o).lines, [{ productPublicId: 'p-a', quantity: 2, unitPrice: 8 }, { productPublicId: P2, quantity: 1, expectedUnitPrice: 4.5 }]);
+  assert.deepEqual(estimateTotals([adjusted], { 'p-a': 11.5 }, 'NONE'), { subtotal: 16, tax: 1.84, total: 17.84, taxPartial: false, taxExempt: false }, 'el total estimado usa el precio ajustado');
+});
+
 console.log(`offline-sales: ${count} grupos de pruebas OK`);

@@ -88,6 +88,7 @@ public sealed class BillingService(TeikemDbContext db, ITenantContext tenant, St
                            join o in db.Set<SalesOrder>().AsNoTracking() on l.SalesOrderId equals o.SalesOrderId
                            join p in db.Set<Product>().AsNoTracking() on l.ProductId equals p.ProductId
                            where l.QtyOrdered - l.QtyReturned - l.QtyInvoiced > 0m && statusIds.Contains(o.StatusCodeId) && !o.AwaitingClientApproval
+                                 && !SalesAuthQueries.AwaitingPaymentTerm(db).Contains(o.SalesOrderId)   // 2026-12-15: el cambio de término de pago pendiente no se factura
                                  && (clientId == null || o.ClientId == clientId)
                                  && (rangeFrom == null || (o.RequestedAtUtc ?? o.CreatedAtUtc) >= rangeFrom) && (toExclusive == null || (o.RequestedAtUtc ?? o.CreatedAtUtc) < toExclusive)
                            select new { Line = l, Order = o, p.Sku, p.Name }).ToListAsync(ct);
@@ -222,6 +223,10 @@ public sealed class BillingService(TeikemDbContext db, ITenantContext tenant, St
             var headers = await LockOrdersAsync(snapshot.Select(s => s.OrderId), ct2);
             var onRequest = settings.SalesBillingTrigger == SalesBillingTriggers.OnRequest;
             var billableStatusIds = onRequest ? (await OnRequestStatusIdsAsync(ct2)).ToHashSet() : new HashSet<int>();
+            // 2026-12-15: se vuelve a mirar, con las cabeceras bloqueadas, qué órdenes esperan la autorización del cambio de término de pago (no se facturan)
+            var snapshotOrders = snapshot.Select(s => s.OrderId).Distinct().ToList();
+            var awaitingTerm = onRequest && snapshotOrders.Count > 0
+                ? (await SalesAuthQueries.AwaitingPaymentTerm(db).Where(id => snapshotOrders.Contains(id)).ToListAsync(ct2)).ToHashSet() : new HashSet<int>();
             // 1) se bloquean las líneas (en orden) y se vuelve a calcular lo facturable con lo que hay AHORA: dos corridas a la vez no facturan lo mismo
             var ids = snapshot.Select(s => s.LineId).Distinct().OrderBy(i => i).ToList();
             var locked = await LockLinesAsync(ids, ct2);
@@ -237,7 +242,7 @@ public sealed class BillingService(TeikemDbContext db, ITenantContext tenant, St
             {
                 var line = locked[e.LineId];
                 var now = onRequest
-                    ? (billableStatusIds.Contains(headers[e.OrderId].StatusCodeId) && !headers[e.OrderId].AwaitingClientApproval
+                    ? (billableStatusIds.Contains(headers[e.OrderId].StatusCodeId) && !headers[e.OrderId].AwaitingClientApproval && !awaitingTerm.Contains(e.OrderId)
                         ? BillingRules.BillableOnRequest(line.QtyOrdered, line.QtyReserved, line.QtyShipped, line.QtyReturned, line.QtyInvoiced, line.IsClosed) : 0m)
                     : BillingRules.Billable(line.QtyShipped, line.QtyReturned, line.QtyInvoiced);
                 var qty = Math.Min(e.Billable, now);

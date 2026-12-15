@@ -36,13 +36,22 @@ public sealed record SalesAuthDecisionRequest(string? Note = null);
 public sealed record SalesAuthRequestListItemDto(Guid PublicId, string Kind, string Status, Guid OrderPublicId, string OrderNumber, string OrderStatus,
     Guid ClientPublicId, string ClientCode, string ClientName, decimal OrderTotal, decimal OverdueAmount, int? OldestDaysOverdue, string? RequestNote,
     int RequestedByUserId, string? RequestedByName, DateTime RequestedAtUtc, DateTime ExpiresAtUtc, int? DecidedByUserId, string? DecidedByName, DateTime? DecidedAtUtc,
-    string? DecisionNote, Guid? ClientAuthorizationPublicId, bool IsMine, bool CanAuthorize, bool RequiresHigherLimit, bool CanWithdraw);
+    string? DecisionNote, Guid? ClientAuthorizationPublicId, bool IsMine, bool CanAuthorize, bool RequiresHigherLimit, bool CanWithdraw,
+    // 2026-12-15 (Kind = PAYMENT_TERM): la forma y el término pedidos (códigos y etiqueta «Crédito (30 días)») y el término del perfil del cliente al pedirla
+    string? PaymentMethod = null, string? PaymentTerm = null, string? RequestedPaymentLabel = null, string? ClientPaymentTerm = null, string? ClientPaymentLabel = null);
 
 /// <summary>
 /// La cola paginada (pendientes primero, la más reciente primero). MyLimit = el tope de autorización del usuario conectado (ausente = sin tope); CanAuthorize = tiene
 /// orders.overdue_override.
 /// </summary>
-public sealed record SalesAuthQueueDto(IReadOnlyList<SalesAuthRequestListItemDto> Items, int Total, int Skip, int Take, decimal? MyLimit, bool CanAuthorize);
+public sealed record SalesAuthQueueDto(IReadOnlyList<SalesAuthRequestListItemDto> Items, int Total, int Skip, int Take, decimal? MyLimit, bool CanAuthorize)
+{
+    /// <summary>2026-12-15: tiene orders.overdue_override (autoriza el vencido).</summary>
+    public bool CanAuthorizeOverdue { get; init; }
+
+    /// <summary>2026-12-15: tiene sales.payment.approve (aprueba los cambios de término de pago).</summary>
+    public bool CanApprovePaymentTerm { get; init; }
+}
 
 /// <summary>
 /// El detalle de una solicitud: la solicitud, las cuentas por cobrar del cliente (las del Lote 257: vencido por antigüedad, facturas con saldo, créditos, bloqueo),
@@ -51,7 +60,7 @@ public sealed record SalesAuthQueueDto(IReadOnlyList<SalesAuthRequestListItemDto
 public sealed record SalesAuthRequestDto(SalesAuthRequestListItemDto Request, ClientReceivableDto Receivable, decimal? CreditLimit, decimal CurrentOrderTotal,
     ClientOverdueAuthorizationDto? ActiveAuthorization, decimal? MyLimit);
 
-/// <summary>Resultado de autorizar: la solicitud (APPROVED), la orden ya solicitada y la promesa de pago creada (si se pidió).</summary>
+/// <summary>Resultado de autorizar: la solicitud (APPROVED), la orden ya solicitada (o, en un cambio de término de pago, la orden como queda) y la promesa de pago creada (si se pidió).</summary>
 public sealed record SalesAuthApproveResultDto(SalesAuthRequestListItemDto Request, SalesOrderDto Order, ClientOverdueAuthorizationDto? Authorization);
 
 /// <summary>
@@ -59,7 +68,10 @@ public sealed record SalesAuthApproveResultDto(SalesAuthRequestListItemDto Reque
 /// ve el motivo en DecisionNote).
 /// </summary>
 public sealed record SalesOrderAuthStateDto(Guid PublicId, string Status, DateTime RequestedAtUtc, DateTime ExpiresAtUtc, int RequestedByUserId, string? RequestedByName,
-    string? RequestNote, decimal OrderTotal, DateTime? DecidedAtUtc, string? DecidedByName, string? DecisionNote);
+    string? RequestNote, decimal OrderTotal, DateTime? DecidedAtUtc, string? DecidedByName, string? DecisionNote,
+    // 2026-12-15: la clase (OVERDUE | PAYMENT_TERM) y, en la del término de pago, la forma pedida (códigos y etiqueta) y la del perfil del cliente
+    string Kind = Teikem.Domain.Sales.SalesAuthCodes.KindOverdue, string? PaymentMethod = null, string? PaymentTerm = null, string? RequestedPaymentLabel = null,
+    string? ClientPaymentLabel = null);
 
 // ---------------------------------------------------------------- promesas de pago
 

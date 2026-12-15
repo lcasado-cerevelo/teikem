@@ -1,0 +1,17 @@
+{
+  "$comment": "2026-12-15 — autorización del cambio de término de pago (requerimiento 2 de docs/ventas-y-rutas-plan-2026-12-15.md): SalesPaymentTermAuthRules, SalesOrderService.PaymentTermAuth, SalesAuthorizationService (clase PAYMENT_TERM), SalesAuthNoticeContent y SalesAuthNoticeRules. Llave = español exacto del código; {0}, {1}… = valores.",
+  "La orden espera la autorización del cambio de término de pago: no se despacha ni se factura hasta que se apruebe o se rechace.": "The order is awaiting approval of the payment term change: it is not dispatched or invoiced until it is approved or rejected.",
+  "El tipo de autorización debe ser OVERDUE o PAYMENT_TERM.": "The authorization type must be OVERDUE or PAYMENT_TERM.",
+  "La forma de pago volvió a la del cliente.": "The payment method went back to the client's.",
+  "Se reemplazó por otro cambio de término de pago.": "It was replaced by another payment term change.",
+  "La forma de pago la cambió quien puede aprobarla.": "The payment method was changed by someone who can approve it.",
+  "Cambio de término de pago a {0} rechazado por {1}: {2}. La orden vuelve a la forma de pago del cliente ({3}).": "Payment term change to {0} rejected by {1}: {2}. The order goes back to the client's payment method ({3}).",
+  "La autorización del cambio de término de pago a {0} caducó sin respuesta. La orden vuelve a la forma de pago del cliente ({1}).": "The approval of the payment term change to {0} expired without an answer. The order goes back to the client's payment method ({1}).",
+  "Se retiró la solicitud del cambio de término de pago a {0}. La orden vuelve a la forma de pago del cliente ({1}).": "The payment term change request to {0} was withdrawn. The order goes back to the client's payment method ({1}).",
+  "sin término de pago": "no payment term",
+  "Nadie tiene el permiso para aprobar los cambios de término de pago.": "Nobody has the permission to approve payment term changes.",
+  "Ventas: orden por autorizar (vencido)": "Sales: order to authorize (overdue)",
+  "Ventas: autorización de vencido resuelta": "Sales: overdue authorization resolved",
+  "Ventas: cambio de término de pago por aprobar": "Sales: payment term change to approve",
+  "Ventas: cambio de término de pago resuelto": "Sales: payment term change resolved"
+}

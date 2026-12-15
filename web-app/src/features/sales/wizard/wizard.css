@@ -168,3 +168,6 @@
 .wz-prod > .wz-pack-err { grid-column: 1 / -1; margin: 0; }
 .wz-cart-line > .wz-pack-err { margin: 0; }
 .wz-offer-body > .wz-pack-err { margin: 0; }
+/* 2026-12-15 (requerimiento 7): ajuste del vendedor — «Mínimo: $X» bajo el precio y el error en rojo bajo la fila (a todo lo ancho) */
+.wz-floor-min { font-size: 12px; white-space: nowrap; }
+.wz-prod > .wz-floor-err { grid-column: 1 / -1; margin: 0; }

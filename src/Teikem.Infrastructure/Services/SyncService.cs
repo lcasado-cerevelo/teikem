@@ -493,6 +493,7 @@ namespace Teikem.Infrastructure.Services
             {
                 var board = db.Set<Teikem.Domain.Sales.SalesOrder>().AsNoTracking()
                     .Where(o => openIds.Contains(o.StatusCodeId) && !o.AwaitingClientApproval
+                        && !SalesAuthQueries.AwaitingPaymentTerm(db).Contains(o.SalesOrderId)   // 2026-12-15: como el tablero de despacho
                         && db.Set<Teikem.Domain.Sales.SalesOrderLine>().Any(l => l.SalesOrderId == o.SalesOrderId && l.QtyReserved > 0m));
                 if (warehouseId is int bw) board = board.Where(o => o.WarehouseId == bw);
                 var keys = await board.Select(o => new { o.SalesOrderId, o.IsUrgent, o.DispatchDate, o.RequestedAtUtc, o.Number }).ToListAsync(ct);

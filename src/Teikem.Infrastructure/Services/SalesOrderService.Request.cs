@@ -179,6 +179,7 @@ public sealed partial class SalesOrderService
         }
 
         await EnsureWarehouseDispatchRulesAsync(ct);   // Lote 264: las reglas del aviso al almacén (campana activa, correo al grupo apagado), una vez por compañía
+        await EnsurePaymentTermRulesAsync(ct);   // 2026-12-15: las reglas de los avisos del cambio de término de pago, una vez por compañía
         for (var attempt = 1; ; attempt++)
         {
             try
@@ -223,6 +224,8 @@ public sealed partial class SalesOrderService
                     await NotifyRequestedAsync(order, ct2);
                     await NotifyToDispatchAsync(order, ct2);   // Lote 264: el almacén se entera (campana; correo al grupo si lo encienden), una vez por orden
                     if (order.IsUrgent) await NotifyUrgentAsync(order, ct2);   // Lote 222: el almacén se entera del pedido urgente
+                    // 2026-12-15 (requerimiento 2): forma de pago distinta de la del cliente sin poder aprobarla = la orden se solicita igual y queda pendiente del cambio
+                    await OpenPaymentTermOnRequestAsync(order, approval, ct2);
                     if (approval is not null) await approval.OnRequestedAsync(order, ct2);   // Lote 258: la solicitud queda APPROVED en la misma transacción
                     await db.SaveGuardedAsync(SalesRules.Concurrency, ct2);
                 }, ct);
@@ -363,7 +366,11 @@ public sealed partial class SalesOrderService
                         var chainId = await Teikem.Infrastructure.Clients.ClientChainQueries.ActiveChainOfClientAsync(db, order.ClientId, ct2);
                         var resolvedToday = (await PriceListQueries.ResolveAsync(db, new[] { lineProduct }, order.ClientId, chainId, clock.Today, ct2))[lineProduct.ProductId];
                         var listPrice = resolvedToday.Price;
-                        if (PriceListRules.NeedsPricePermission(price, listPrice, null) && !await permissions.HasPermissionAsync(PermissionCatalog.SalesPrice, ct2)) throw new ForbiddenException(SalesRules.PriceNeedsPermission);
+                        // 2026-12-15 (requerimiento 7): el ajuste del vendedor hasta el mínimo de la combinación no pide sales.price; por debajo del mínimo, 400
+                        var floor = (await PriceListQueries.FloorsAsync(db, order.ClientId, clock.Today, new[] { lineProduct.ProductId }, ct2)).TryGetValue(lineProduct.ProductId, out var fl) ? fl : (decimal?)null;
+                        var decision = SalesPriceFloorRules.Decide(price, listPrice, null, floor);
+                        if (decision == SalesPriceDecision.BelowMinimum) throw new Exceptions.ValidationException("unitPrice", SalesPriceFloorRules.BelowMinimum(lineProduct.Sku, floor!.Value));
+                        if (decision == SalesPriceDecision.NeedsPermission && !await permissions.HasPermissionAsync(PermissionCatalog.SalesPrice, ct2)) throw new ForbiddenException(SalesRules.PriceNeedsPermission);
                         line.UnitPrice = price;
                         SetPriceOrigin(line, PriceOriginRules.Copy(resolvedToday, chainId));
                     }

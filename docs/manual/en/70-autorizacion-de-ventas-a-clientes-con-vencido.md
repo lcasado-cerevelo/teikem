@@ -351,3 +351,75 @@ Messages come out in the screen's language; here they are in English (the exact 
 - **It does not notify the client** of any of this, neither the request nor the promise.
 - **It does not delete** requests, promises or limits: they stay in the audit log (a «removed» limit stays inactive).
 - **It does not create new permissions** or change the Batch 257 block.
+
+## 13. Payment term change approval (2026-12-15)
+
+**What it does.** When a sales rep changes an order's payment term to one **different from the client's profile** and **sends** it, the order **is sent anyway** (it is **Requested**, complete and with its inventory reserved), but it stays **pending approval of the term change**: **it is not dispatched or invoiced** until someone with the permission approves it. The request shows up in the **same** «Pending authorization» queue, with the type **Payment term**.
+
+### 13.1 Permissions
+
+| What | Permission | Who has it |
+|---|---|---|
+| Change an order's payment term (with a reason) | `sales.payment.loosen` «Change payment terms» | Sales supervisor and Tenant admin (a sales rep gets it by hand) |
+| Approve or reject the term change (and see all those requests) | `sales.payment.approve` «Approve payment term changes» | Sales supervisor, Sales office and Tenant admin |
+
+- **Without «Change payment terms»** the sales rep cannot change the term: the field is fixed to the client's and the server answers **403** `Missing permission 'sales.payment.loosen'.`
+- **With «Change payment terms» but without «Approve…»**: they can change it (with a reason) and, when they send the order, the request is opened. On screen, under the payment method: «When you send the order, this change stays pending approval…».
+- **With «Approve…»** (supervisor, office, admin): a change they make themselves asks for nothing (as before).
+- Module: **Sales orders** (`SALES_ORDERS`).
+
+### 13.2 The flow
+
+1. The sales rep picks the different term, writes the reason and sends the order (web, guided order, app online and offline). At the end they see: «Approval was requested to change the payment term to Credit (60 days); the order moves on and will stay pending until approved.».
+2. The order is **Requested** with the chip **«Payment term change pending approval»** (list, order and «My orders» in the app) and the notice with the requested term, the client's and the reason.
+3. Approvers get the notice **«Order OV-…: payment term change to approve»** (bell and email; managed notification rule «Ventas: cambio de término de pago por aprobar»).
+4. In **Sales → Pending authorization** the row shows the type **Payment term** and «Asks for Credit (60 days) · client: 30 days». The **Type** filter separates Overdue and Payment term.
+5. **Approve** (optional comment): the order keeps the requested term and **can now be dispatched and invoiced**. **Reject** (reason required): the order **goes back to the client's profile payment method** and moves on; the order's audit log says «Payment term change to … rejected by …: … The order goes back to the client's payment method (…).».
+6. The sales rep gets **«Payment term of order OV-…: approved / rejected / expired»**.
+
+![The order pending the term change](frontend/img/termino-pago-orden-pendiente.png)
+
+![The queue with the «Payment term» type](frontend/img/termino-pago-cola.png)
+
+![The detail of the term change request](frontend/img/termino-pago-detalle.png)
+
+![The order with the change rejected](frontend/img/termino-pago-rechazado.png)
+
+### 13.3 What it blocks while pending
+
+| Action | What happens |
+|---|---|
+| Dispatch (picking) | 422 `The order is awaiting approval of the payment term change: it is not dispatched or invoiced until it is approved or rejected.` |
+| Dispatch board and the scanner | The order does not show until it is resolved |
+| Invoice on request (ON_REQUEST basis) | It is not invoiced until it is resolved |
+| Cancel the order | Allowed; the request is withdrawn |
+| Modify the order | Allowed; if the term changes again the request is replaced, if it goes back to the client's it is withdrawn |
+
+### 13.4 Expiry, withdrawing and both requests at once
+
+- It expires after the same hours as the overdue one (Settings, 48 by default). **Expired = back to the client's payment method** (it never stays stuck).
+- The person who asked or an approver can withdraw it: the order goes back to the client's payment method.
+- An order can have at the same time an **overdue** request and a **payment term** request (for example, the overdue one is authorized and the order has a different term: the term one is opened in the sales rep's name).
+
+### 13.5 API
+
+| What | Endpoint | Permission |
+|---|---|---|
+| The queue (type filter) | `GET /api/v1/sales-orders/authorizations?kind=PAYMENT_TERM` | `sales.create`, `orders.overdue_override` or `sales.payment.approve` |
+| Approve | `POST /api/v1/sales-orders/authorizations/{id}/approve` | `sales.payment.approve` (for this type) |
+| Reject | `POST /api/v1/sales-orders/authorizations/{id}/reject` | `sales.payment.approve` (for this type) |
+| Withdraw | `POST /api/v1/sales-orders/{id}/request-authorization/withdraw?kind=PAYMENT_TERM` | `sales.create` (your own) or `sales.payment.approve` |
+
+The order has `awaitingPaymentTermAuthorization` and `paymentTermAuthorization` (with `requestedPaymentLabel` and `clientPaymentLabel`); the list has `awaitingPaymentTermAuthorization`.
+
+### 13.6 Messages
+
+| When | Message | HTTP |
+|---|---|---|
+| Approve or reject without the permission | `Missing permission 'sales.payment.approve'.` | 403 |
+| Change the term without the permission | `Missing permission 'sales.payment.loosen'.` | 403 |
+| Dispatch with the change pending | `The order is awaiting approval of the payment term change: it is not dispatched or invoiced until it is approved or rejected.` | 422 |
+| Unknown type in the queue or when withdrawing | `The authorization type must be OVERDUE or PAYMENT_TERM.` | 400 |
+| Reject without a reason | `Write the reason for the rejection.` | 400 |
+| No longer pending | `The authorization request is no longer pending.` | 409 |
+| Expired when trying to approve it | `The authorization request expired: the sales rep can ask for it again.` | 409 |

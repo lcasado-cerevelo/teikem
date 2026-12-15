@@ -3160,6 +3160,7 @@
     "date": {
       "calendar": "Calendar",
       "openCalendar": "Open the calendar",
+      "openTime": "Pick the time",
       "prevMonth": "Previous month",
       "nextMonth": "Next month",
       "today": "Today",
@@ -11031,7 +11032,9 @@
       "filterSeller": "Seller",
       "anyRoute": "All routes",
       "anySeller": "All sellers",
-      "noSellerFilter": "No seller"
+      "noSellerFilter": "No seller",
+      "onlyMine": "You only see your sales: the ones you entered or where you are the seller.",
+      "me": "Me"
     },
     "title": "Sales orders",
     "subtitle": "what Sales asks the warehouse for: orders, reservations, backorders and client credit",
@@ -11499,7 +11502,9 @@
       "signatureRequired": "Draw the signature of who authorizes the order.",
       "paymentNoteRequired": "Enter the reason for the payment method that differs from the client's.",
       "paymentNoteMax": "The payment method reason can have up to 300 characters.",
-      "packMultiple": "Some quantities are not a multiple of their pack: correct them (the detail shows in red under each product)."
+      "packMultiple": "Some quantities are not a multiple of their pack: correct them (the detail shows in red under each product).",
+      "priceBelowMin": "A price is below the minimum allowed for this client: fix it to continue.",
+      "priceAboveList": "An adjusted price is above the list price: the adjustment only lowers the price, down to the minimum."
     },
     "client": {
       "title": "Client",
@@ -11563,7 +11568,12 @@
       "empty": "There are no active products to sell.",
       "priceOverridePlaceholder": "Other price",
       "manualPrice": "Manual price",
-      "manualPriceHelp": "Price typed by hand; the list price is {price}."
+      "manualPriceHelp": "Price typed by hand; the list price is {price}.",
+      "minPrice": "Minimum: {price}",
+      "belowMin": "The price of {sku} cannot be lower than the minimum allowed for this client ({min}).",
+      "aboveList": "The price of {sku} can only be lowered: it cannot go above the list price ({price}).",
+      "adjustedPrice": "Adjusted price",
+      "adjustedPriceHelp": "Price adjusted by the seller; the list price is {price}."
     },
     "cart": {
       "title": "Cart",
@@ -15826,7 +15836,9 @@
       "priceInvalid": "Enter a price greater than zero (up to 4 decimals).",
       "fromRequired": "Choose the \"from\" date.",
       "range": "The \"to\" date cannot be before \"from\".",
-      "toPast": "The \"to\" date has already passed: a new special price must be valid today or later."
+      "toPast": "The \"to\" date has already passed: a new special price must be valid today or later.",
+      "minRequired": "Enter the minimum price (greater than zero) to allow the seller adjustment.",
+      "minAbovePrice": "The minimum price cannot be greater than the special price."
     },
     "chainTitle": "From its chain \"{name}\"",
     "openChain": "Open the chain",
@@ -15837,7 +15849,11 @@
       "CLIENT": "by the client",
       "CHAIN": "by its chain"
     },
-    "summary": "{n} special prices"
+    "summary": "{n} special prices",
+    "allowAdjust": "Allow seller adjustment",
+    "minPrice": "Minimum price",
+    "adjustChip": "Min. {min}",
+    "adjustChipHelp": "The seller can lower this price down to {min} when taking the order."
   },
   "salesChanges": {
     "title": "Modify order {number}",
@@ -16112,7 +16128,7 @@
     "panel": "Pending authorization",
     "badge": "Pending authorization",
     "badgeHelp": "The order is awaiting authorization because the client has overdue invoices: it cannot be edited and does not reserve inventory until it is authorized or rejected.",
-    "queueHelp": "Orders for clients with overdue invoices that await your authorization. Authorizing requests the order automatically; rejecting sends it back to the sales rep with your reason.",
+    "queueHelp": "Orders that await your decision: those of clients with overdue invoices (authorizing requests the order automatically) and payment term changes (the order is already requested; approving lets it be dispatched and invoiced). Rejecting sends the request back to the sales rep with your reason.",
     "queueHelpMine": "Here you see the authorization requests you asked for and how they ended.",
     "myLimit": "Your authorization limit: {amount}",
     "noLimit": "You have no authorization limit (no cap).",
@@ -16152,7 +16168,8 @@
       "note": "Sales rep note",
       "requestedBy": "Requested by",
       "expires": "Expires in",
-      "status": "Status"
+      "status": "Status",
+      "kind": "Type"
     },
     "filters": {
       "label": "Authorization request filters",
@@ -16160,7 +16177,9 @@
       "status": "Status",
       "pending": "Pending",
       "all": "All",
-      "mine": "Only the ones I asked for"
+      "mine": "Only the ones I asked for",
+      "kind": "Type",
+      "allKinds": "All types"
     },
     "notice": {
       "canRequest": "You can ask for authorization: the order stays as a draft, «Pending authorization», until someone with the permission authorizes or rejects it.",
@@ -16315,6 +16334,33 @@
       "amountInvalid": "The payment promise amount must be greater than 0, up to 100,000,000, with two decimals.",
       "limitRequired": "Enter the authorization limit.",
       "limitInvalid": "The authorization limit must be greater than 0, up to 100,000,000, with two decimals."
+    },
+    "kind": {
+      "OVERDUE": "Overdue",
+      "PAYMENT_TERM": "Payment term",
+      "OVERDUEHelp": "The client has overdue invoices: the order stays in draft until it is authorized.",
+      "PAYMENT_TERMHelp": "The sales rep asked for a payment term different from the client's: the order is already requested, but it is not dispatched or invoiced until approved."
+    },
+    "term": {
+      "line": "Asks for {term} · client: {client}",
+      "detailHelp": "The order is already requested with its inventory reserved. Until the payment term change is approved, it is not dispatched or invoiced. If you reject it, the order goes back to the client's payment method and moves on.",
+      "requested": "Requested term",
+      "client": "Client's term",
+      "reason": "Reason for the change",
+      "reasonLine": "Reason: {note}",
+      "withdrawBody": "The order goes back to the client's payment method and can be dispatched and invoiced with it.",
+      "approved": "Payment term change of order {number} approved.",
+      "approveTitle": "Approve the payment term change of order {number}",
+      "approveBody": "The order will keep {term} (the client's is {client}) and can now be dispatched and invoiced.",
+      "badge": "Payment term change pending approval",
+      "badgeHelp": "A payment term different from the client's was requested: the order is requested, but it is not dispatched or invoiced until approved.",
+      "pending": "A change of the payment term to {term} was requested (the client's: {client}). The order moves on, but it is not dispatched or invoiced until approved.",
+      "rejected": "Payment term change to {term} rejected by {name} on {when}",
+      "backToClient": "The order went back to the client's payment method ({client}).",
+      "expired": "The approval of the payment term change to {term} expired on {when} without anyone deciding it.",
+      "withdrawn": "The payment term change request to {term} was withdrawn on {when}.",
+      "approvedLine": "Payment term change to {term} approved by {name} on {when}",
+      "submitted": "Approval was requested to change the payment term to {term}; the order moves on and will stay pending until approved."
     }
   },
   "salesPayment": {
@@ -16335,7 +16381,8 @@
     "badge": "Different payment",
     "badgeHelp": "The payment method differs from the client's: someone with the «Change payment terms» permission chose it, with a reason.",
     "badgeHelpNote": "The payment method differs from the client's. Reason: {note}",
-    "reasonFact": "Payment method reason"
+    "reasonFact": "Payment method reason",
+    "needsApproval": "When you send the order, this change stays pending approval: the order is sent anyway, but it is not dispatched or invoiced until someone with the «Approve payment term changes» permission approves it."
   },
   "salesZone": {
     "col": "Zone and day",

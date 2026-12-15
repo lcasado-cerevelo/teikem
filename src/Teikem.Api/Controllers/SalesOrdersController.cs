@@ -29,17 +29,19 @@ public sealed class SalesOrdersController(SalesOrderService sales, SalesOrderCha
     /// Lote 263: zoneGroupIds (niveles), zoneIds (zonas de despacho) y noZone (sin zona) filtran por la zona de la orden; son un solo filtro «a dónde va»: entra la orden
     /// que cumpla cualquiera de los tres. Cada fila trae dispatchZoneCode, zoneGroupCode, dispatchDate, dispatchDay (TODAY | LATER) y afterCutoff.
     /// </summary>
+    /// <remarks>2026-12-15: sin sales.viewall solo salen las órdenes de la persona (es el vendedor o la capturó); sellerUserId se aplica encima.</remarks>
     [HttpGet, RequirePermission(PermissionCatalog.SalesView)]
-    public Task<PagedResult<SalesOrderListItemDto>> List([FromQuery] string[]? status, [FromQuery] Guid[]? clientPublicId, [FromQuery] string? q, [FromQuery] bool backorderOnly,
+    public async Task<PagedResult<SalesOrderListItemDto>> List([FromQuery] string[]? status, [FromQuery] Guid[]? clientPublicId, [FromQuery] string? q, [FromQuery] bool backorderOnly,
         [FromQuery] DateOnly? from, [FromQuery] DateOnly? to, [FromQuery] int skip, [FromQuery] int take, CancellationToken ct,
         [FromQuery] bool assignedToMe = false, [FromQuery] int? assignedUserId = null, [FromQuery] bool urgent = false,
         [FromQuery] Guid[]? productPublicId = null, [FromQuery] string? dateField = null, [FromQuery] int? routeId = null, [FromQuery] int? sellerUserId = null,
         [FromQuery] Guid[]? chainPublicId = null, [FromQuery] int[]? zoneGroupIds = null, [FromQuery] int[]? zoneIds = null, [FromQuery] bool noZone = false)
-        => sales.ListAsync(null, null, q, backorderOnly, from, to, skip, take, ct, assignedToMe, assignedUserId, urgent,   // Lote 222: urgent = solo urgentes
+        => await sales.ListAsync(null, null, q, backorderOnly, from, to, skip, take, ct, assignedToMe, assignedUserId, urgent,   // Lote 222: urgent = solo urgentes
             statuses: status, clientPublicIds: clientPublicId, productPublicIds: productPublicId, dateField: dateField,
             routeId: routeId, sellerUserId: sellerUserId,   // Lote 244: por la ruta de venta y el vendedor guardados en la orden
             chainPublicIds: chainPublicId,   // Lote 245: por la cadena ACTUAL del cliente (repetible: cualquiera de ellas)
-            zoneGroupIds: zoneGroupIds, zoneIds: zoneIds, noZone: noZone);   // Lote 263: por nivel, zona o «Sin zona» (repetibles; los tres juntos = cualquiera de ellos)
+            zoneGroupIds: zoneGroupIds, zoneIds: zoneIds, noZone: noZone,   // Lote 263: por nivel, zona o «Sin zona» (repetibles; los tres juntos = cualquiera de ellos)
+            ownerUserId: await sales.VisibleOwnerAsync(ct));   // 2026-12-15: el vendedor solo ve las suyas
 
     /// <summary>
     /// Lote 244 — para el campo «Vendedor» del borrador: la ruta de venta efectiva del cliente, el vendedor propuesto y las opciones que se pueden escoger
@@ -61,8 +63,9 @@ public sealed class SalesOrdersController(SalesOrderService sales, SalesOrderCha
     [HttpPost("{publicId:guid}/take"), RequirePermission(PermissionCatalog.WarehousePick)]
     public Task<SalesOrderDto> Take(Guid publicId, [FromBody] TaskTakeRequest? req, CancellationToken ct) => sales.TakeAsync(publicId, req, ct);
 
+    /// <summary>El detalle. 2026-12-15: 404 «Orden de venta no encontrada.» si es de otro vendedor y la persona no tiene sales.viewall.</summary>
     [HttpGet("{publicId:guid}"), RequirePermission(PermissionCatalog.SalesView)]
-    public Task<SalesOrderDto> Get(Guid publicId, CancellationToken ct) => sales.GetAsync(publicId, ct);
+    public Task<SalesOrderDto> Get(Guid publicId, CancellationToken ct) => sales.GetVisibleAsync(publicId, ct);
 
     /// <summary>Crea la orden en borrador (OV-#####). Sin precio en una línea se usa el precio de venta del producto; otro precio exige sales.price.</summary>
     [HttpPost, RequirePermission(PermissionCatalog.SalesCreate)]
@@ -86,12 +89,34 @@ public sealed class SalesOrdersController(SalesOrderService sales, SalesOrderCha
     /// lang = es | en (por omisión el de la compañía). 404 «Orden de venta no encontrada.» si no existe en la compañía.
     /// </summary>
     [HttpGet("{publicId:guid}/email-preview"), RequirePermission(PermissionCatalog.SalesView)]
-    public Task<NotificationPreviewDto> EmailPreview(Guid publicId, [FromQuery] string? audience, [FromQuery] string? lang, [FromServices] NotificationRuleService notifications, CancellationToken ct)
-        => notifications.PreviewAsync(new NotificationPreviewRequest(SalesEventCodes.OrderRequested, NotificationChannels.Email, null, null, lang, publicId.ToString("N"), audience), ct);
+    public async Task<NotificationPreviewDto> EmailPreview(Guid publicId, [FromQuery] string? audience, [FromQuery] string? lang, [FromServices] NotificationRuleService notifications, CancellationToken ct)
+    {
+        await sales.EnsureVisibleAsync(publicId, ct);   // 2026-12-15: la de otro vendedor = 404
+        return await notifications.PreviewAsync(new NotificationPreviewRequest(SalesEventCodes.OrderRequested, NotificationChannels.Email, null, null, lang, publicId.ToString("N"), audience), ct);
+    }
+
+    /// <summary>
+    /// 2026-12-15 (requerimiento 13) — el PDF de la orden para mandárselo al cliente (application/pdf, «OV-00012.pdf»): compañía y logo, número, fechas, cliente
+    /// y entrega, vendedor, medio del pedido, forma y término de pago, líneas con su tipo de precio, subtotal, impuesto, envío y total tal como los guardó el
+    /// sistema, y las notas. Sin datos internos. El mismo acceso que GET /sales-orders/{id} (404 «Orden de venta no encontrada.» fuera de él). Idioma: el de
+    /// la petición (?lang=es|en, X-Lang o Accept-Language). Un borrador sale marcado «Borrador» y una cancelada, «Cancelada».
+    /// </summary>
+    [HttpGet("{publicId:guid}/pdf"), RequirePermission(PermissionCatalog.SalesView)]
+    [ProducesResponseType(typeof(FileContentResult), StatusCodes.Status200OK, "application/pdf"), ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> Pdf(Guid publicId, [FromServices] SalesOrderPdfService pdf, CancellationToken ct)
+    {
+        var file = await pdf.BuildAsync(publicId, ct);
+        Response.Headers.CacheControl = "private, no-store";
+        return File(file.Content, "application/pdf", file.FileName);
+    }
 
     /// <summary>Qué pasaría si se solicitara hoy: pedido / disponible / faltante por línea y el crédito del cliente. No guarda nada.</summary>
     [HttpGet("{publicId:guid}/availability"), RequirePermission(PermissionCatalog.SalesCreate)]
-    public Task<SalesAvailabilityDto> Availability(Guid publicId, CancellationToken ct) => sales.CheckAsync(publicId, ct);
+    public async Task<SalesAvailabilityDto> Availability(Guid publicId, CancellationToken ct)
+    {
+        await sales.EnsureVisibleAsync(publicId, ct);   // 2026-12-15: la de otro vendedor = 404
+        return await sales.CheckAsync(publicId, ct);
+    }
 
     /// <summary>Solicita la orden (DRAFT → REQUESTED): valida y reserva en la misma transacción. Faltante = 409; allowBackorder reserva lo disponible; crédito excedido = 422 (overrideCredit con orders.credit_override).</summary>
     [HttpPost("{publicId:guid}/request"), RequirePermission(PermissionCatalog.SalesCreate)]
@@ -107,7 +132,8 @@ public sealed class SalesOrdersController(SalesOrderService sales, SalesOrderCha
 
     /// <summary>Líneas con backorder de las órdenes solicitadas, la más antigua primero, con lo disponible hoy y lo que se podría surtir ahora.</summary>
     [HttpGet("backorders"), RequirePermission(PermissionCatalog.SalesView)]
-    public Task<IReadOnlyList<SalesBackorderLineDto>> Backorders([FromQuery] string? q, CancellationToken ct) => sales.BackordersAsync(q, ct);
+    public async Task<IReadOnlyList<SalesBackorderLineDto>> Backorders([FromQuery] string? q, CancellationToken ct)
+        => await sales.BackordersAsync(q, ct, await sales.VisibleOwnerAsync(ct));   // 2026-12-15: el vendedor solo ve los de sus órdenes
 
     /// <summary>Surte todas las líneas con backorder que se puedan, de la más antigua a la más reciente.</summary>
     [HttpPost("backorders/fulfill"), RequirePermission(PermissionCatalog.SalesBackorder)]

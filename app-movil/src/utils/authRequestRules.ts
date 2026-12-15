@@ -123,6 +123,8 @@ export interface AuthStateLike {
   decisionNote?: string | null;
   decidedByName?: string | null;
   canWithdraw?: boolean;
+  /** 2026-12-15: OVERDUE (por omisión) | PAYMENT_TERM (el cambio de término: lo pinta paymentTermAuthRules, no esto). */
+  kind?: string | null;
 }
 
 export interface OrderAuthLike {
@@ -154,12 +156,12 @@ export function orderAuthView(order: OrderAuthLike | null | undefined, nowMs: nu
   return null;
 }
 
-/** Las solicitudes de la persona por orden: la más reciente de cada orden (por requestedAtUtc). */
+/** Las solicitudes de la persona por orden: la más reciente de cada orden (por requestedAtUtc). 2026-12-15: solo las del vencido (las del término van aparte). */
 export function latestByOrder<T extends AuthStateLike & { orderPublicId?: string | null }>(items: readonly T[] | null | undefined): Map<string, T> {
   const out = new Map<string, T>();
   for (const it of items ?? []) {
     const id = it.orderPublicId;
-    if (!id) continue;
+    if (!id || (it.kind ?? '').trim().toUpperCase() === 'PAYMENT_TERM') continue;
     const prev = out.get(id);
     if (!prev || (parseUtc(it.requestedAtUtc) ?? 0) > (parseUtc(prev.requestedAtUtc) ?? 0)) out.set(id, it);
   }

@@ -75,11 +75,16 @@ public sealed partial class PriceListService
         var from = req.ValidFrom!.Value;
         var to = req.ValidTo;
         var price = req.Price!.Value;
+        // 2026-12-15 (requerimiento 7): «Permitir ajuste del vendedor» y su mínimo (solo en el precio especial de un cliente)
+        var allow = req.AllowSellerAdjust == true;
+        if (SpecialPriceRules.AdjustError(allow, req.MinPrice, price, owner.Kind == SpecialPriceOwnerKinds.Client) is { } adjustError)
+            throw new ValidationException(adjustError.Field, adjustError.Message);
+        var adjust = (allow, SpecialPriceRules.StoredMinPrice(allow, req.MinPrice));
 
         await WriteSpecialAsync(async c =>
         {
             var list = await DedicatedListAsync(owner, from, to, c);
-            PutItem(list, product.ProductId, price, null);
+            PutItem(list, product.ProductId, price, null, adjust);
             await EnsureNoConflictsAsync(list, c);
             await db.SaveGuardedAsync(PriceListRules.Concurrency, c);
         }, ct);
@@ -106,19 +111,26 @@ public sealed partial class PriceListService
             var to = req.ClearValidTo == true ? null : req.ValidTo ?? list.ValidTo;
             if (PriceListRules.DateRangeError(from, to) is { } range) throw new ValidationException("validTo", range);
             var price = req.Price ?? item.Price;
+            // 2026-12-15 (requerimiento 7): lo que no viene no cambia; se valida con lo que queda (bajar el precio por debajo del mínimo también da 400)
+            var allow = req.AllowSellerAdjust ?? item.AllowSellerAdjust;
+            var min = req.MinPrice ?? item.MinPrice;
+            if (SpecialPriceRules.AdjustError(allow, min, price, owner.Kind == SpecialPriceOwnerKinds.Client) is { } adjustError)
+                throw new ValidationException(adjustError.Field, adjustError.Message);
+            var adjust = (allow, SpecialPriceRules.StoredMinPrice(allow, min));
 
             if (from == list.ValidFrom && to == list.ValidTo)
             {
                 item.Price = price;
+                (item.AllowSellerAdjust, item.MinPrice) = adjust;
                 await EnsureNoConflictsAsync(list, c);
             }
             else
             {
-                // pasa a la dedicada de las fechas nuevas: el renglón de aquí se quita (queda en el historial) y se pone allá con su precio y su foto
+                // pasa a la dedicada de las fechas nuevas: el renglón de aquí se quita (queda en el historial) y se pone allá con su precio, su foto y su ajuste
                 item.IsActive = false;
                 if (!list.Items.Any(i => i.IsActive)) list.IsActive = false;
                 var target = await DedicatedListAsync(owner, from, to, c);
-                PutItem(target, item.ProductId, price, item.ImageFileId);
+                PutItem(target, item.ProductId, price, item.ImageFileId, adjust);
                 await EnsureNoConflictsAsync(target, c);
             }
             await db.SaveGuardedAsync(PriceListRules.Concurrency, c);
@@ -236,16 +248,19 @@ public sealed partial class PriceListService
     }
 
     /// <summary>Pone el producto en la dedicada: si ya está (activo), le cambia el precio; si no, agrega el renglón. Respeta el tope de renglones por lista.</summary>
-    private static void PutItem(PriceList list, int productId, decimal price, int? imageFileId)
+    /// <remarks>2026-12-15 (requerimiento 7): <paramref name="adjust"/> = el ajuste del vendedor y su mínimo (ya validados) que quedan en el renglón.</remarks>
+    private static void PutItem(PriceList list, int productId, decimal price, int? imageFileId, (bool Allow, decimal? Min) adjust)
     {
         var existing = list.Items.FirstOrDefault(i => i.IsActive && i.ProductId == productId);
         if (existing is not null)
         {
             existing.Price = price;
+            (existing.AllowSellerAdjust, existing.MinPrice) = adjust;
             return;
         }
         if (list.Items.Count(i => i.IsActive) >= PriceListCodes.MaxItems) throw new ValidationException("productPublicId", PriceListRules.TooManyItems);
-        list.Items.Add(new PriceListItem { TenantId = list.TenantId, ProductId = productId, Price = price, ImageFileId = imageFileId, IsActive = true, CreatedAtUtc = DateTime.UtcNow });
+        list.Items.Add(new PriceListItem { TenantId = list.TenantId, ProductId = productId, Price = price, ImageFileId = imageFileId, IsActive = true, CreatedAtUtc = DateTime.UtcNow,
+            AllowSellerAdjust = adjust.Allow, MinPrice = adjust.Min });
     }
 
     /// <summary>El renglón activo de una dedicada ACTIVA de ESE dueño, con su lista rastreada; si no, 404 «Precio especial no encontrado.».</summary>
@@ -260,14 +275,16 @@ public sealed partial class PriceListService
     }
 
     /// <summary>Un renglón de una dedicada, leído para mostrar.</summary>
-    private sealed record SpecialRowData(int ItemId, Guid ListPublicId, int ProductId, decimal Price, DateOnly ValidFrom, DateOnly? ValidTo, bool IsPublished);
+    private sealed record SpecialRowData(int ItemId, Guid ListPublicId, int ProductId, decimal Price, DateOnly ValidFrom, DateOnly? ValidTo, bool IsPublished,
+        bool AllowSellerAdjust = false, decimal? MinPrice = null);
 
     /// <summary>Los renglones activos de las dedicadas activas del dueño (cliente o cadena).</summary>
     private async Task<List<SpecialRowData>> SpecialRowsAsync(SpecialOwner owner, CancellationToken ct)
         => await (from l in DedicatedOf(owner).AsNoTracking()
                   join i in db.Set<PriceListItem>().AsNoTracking() on l.PriceListId equals i.PriceListId
                   where l.IsActive && i.IsActive
-                  select new SpecialRowData(i.PriceListItemId, l.PublicId, i.ProductId, i.Price, l.ValidFrom, l.ValidTo, l.IsPublished)).ToListAsync(ct);
+                  select new SpecialRowData(i.PriceListItemId, l.PublicId, i.ProductId, i.Price, l.ValidFrom, l.ValidTo, l.IsPublished, i.AllowSellerAdjust, i.MinPrice))
+            .ToListAsync(ct);
 
     /// <summary>
     /// La respuesta de «Precios especiales» (DECISIÓN 16):
@@ -326,7 +343,7 @@ public sealed partial class PriceListService
                 : null;
             return new SpecialPriceRowDto(r.ItemId, r.ListPublicId, p.PublicId, p.Sku, p.Name, p.Brand, kitTypeId is not null && p.ProductTypeLookupId == kitTypeId, r.Price,
                 r.ValidFrom, r.ValidTo, PriceListRules.StateOf(r.IsPublished, r.ValidFrom, r.ValidTo, today), SpecialPriceRules.DaysToExpire(r.ValidTo, today), g,
-                g is decimal gv && r.Price > gv, p.SalePrice, p.IsActive, ch?.Price, ch?.Source, chName);
+                g is decimal gv && r.Price > gv, p.SalePrice, p.IsActive, ch?.Price, ch?.Source, chName, r.AllowSellerAdjust, r.MinPrice);
         }
 
         static List<SpecialPriceRowDto> Ordered(IEnumerable<SpecialPriceRowDto> rows)

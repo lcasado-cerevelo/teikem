@@ -29,6 +29,9 @@ export interface SalesCatalogItem {
   /** 2026-12-15 (requerimiento 6): unidades por paquete y si se vende SOLO por paquete (la cantidad va en múltiplos de packQty). */
   packQty?: number | null;
   sellByPack?: boolean;
+  /** 2026-12-15 (requerimiento 7): el vendedor puede bajar el precio de esta línea hasta `minPrice` (combinación producto + cliente con ajuste permitido). */
+  priceAdjustable?: boolean;
+  minPrice?: number | null;
 }
 
 export interface SalesCatalogBrand {
@@ -112,6 +115,10 @@ export interface SalesOrder {
   awaitingAuthorization?: boolean;
   /** Lote 258: la solicitud de autorización más reciente de la orden (cualquier estado; null = nunca se pidió). */
   authorization?: SalesOrderAuthState | null;
+  /** 2026-12-15: la orden espera la autorización del cambio de término de pago (está solicitada, pero no se despacha ni se factura). */
+  awaitingPaymentTermAuthorization?: boolean;
+  /** 2026-12-15: la solicitud del cambio de término de pago más reciente (cualquier estado). */
+  paymentTermAuthorization?: SalesOrderAuthState | null;
 }
 
 /** Lote 258 — SalesOrderAuthStateDto: la solicitud de autorización más reciente de la orden (con REJECTED, el motivo en decisionNote). */
@@ -126,6 +133,12 @@ export interface SalesOrderAuthState {
   decidedAtUtc?: string | null;
   decidedByName?: string | null;
   decisionNote?: string | null;
+  /** 2026-12-15: OVERDUE | PAYMENT_TERM y, en la del término, la forma pedida y la del cliente. */
+  kind?: string;
+  paymentMethod?: string | null;
+  paymentTerm?: string | null;
+  requestedPaymentLabel?: string | null;
+  clientPaymentLabel?: string | null;
 }
 
 /** Lote 258 — SalesAuthRequestListItemDto: una solicitud de autorización (las del vendedor: GET /sales-orders/authorizations?mine=true). */
@@ -148,6 +161,12 @@ export interface SalesAuthRequestItem {
   decisionNote?: string | null;
   isMine?: boolean;
   canWithdraw?: boolean;
+  /** 2026-12-15: OVERDUE | PAYMENT_TERM y, en la del término, la forma pedida y la del cliente. */
+  kind?: string;
+  requestedPaymentLabel?: string | null;
+  clientPaymentLabel?: string | null;
+  paymentTerm?: string | null;
+  paymentMethod?: string | null;
 }
 
 /** Lote 257 — SalesOverdueDto: el vencido del cliente frente a la orden (decision NONE | WARN | BLOCK). */
@@ -204,6 +223,8 @@ export interface SalesOrderRow {
   deliveryMode?: string | null;
   /** Lote 258: chip «Pendiente de autorización». */
   awaitingAuthorization?: boolean;
+  /** 2026-12-15: chip «Pendiente de autorización del cambio de término». */
+  awaitingPaymentTermAuthorization?: boolean;
 }
 
 export interface SalesAvailability {

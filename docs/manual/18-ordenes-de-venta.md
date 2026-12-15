@@ -9,6 +9,7 @@ El diseño completo está en `Diseño/logistica-funcionalidades-maestro.md`, sec
 - Módulo **Órdenes de venta (`SALES_ORDERS`)**: viene **apagado**; se enciende por compañía (Sistema → Módulos). Con el módulo apagado todo el API responde 403.
 - Permisos (categoría Órdenes):
   - **`sales.view`** — ver órdenes. Lo tienen el Admin de compañía, el rol **Ventas** y el Operador de almacén.
+  - **`sales.viewall`** — ver las órdenes de **todos** los vendedores (2026-12-15); sin él, solo las suyas (sección 32). Lo tienen todos los roles que ven ventas menos **Ventas**.
   - **`sales.create`** — crear y editar el borrador (y, en el lote siguiente, solicitar). Admin de compañía y rol Ventas.
   - **`sales.cancel`** — cancelar. Admin de compañía y rol Ventas.
   - **`sales.price`** — escribir un precio distinto del precio de venta del producto. **Solo el Admin de compañía**; el administrador se lo asigna a quien quiera.
@@ -801,3 +802,41 @@ Con `sales.create` y `sales.offline`, el vendedor toma el pedido en el teléfono
 - **Si la oficina cambia ese borrador**, el teléfono **no lo pisa**: el vendedor ve «La oficina cambió la orden» y escoge usar la versión de la oficina o descartar su pedido (D12). Si la oficina lo **cancela**, el vendedor solo puede descartarlo.
 - Si el vendedor **descarta** un pedido que ya subió como borrador, el borrador queda **cancelado** con el comentario «Descartado por el vendedor desde la app» (D15); uno ya solicitado no se cancela desde la app.
 - Repetir el envío (señal que se corta) **nunca duplica** la orden: la clave del pedido (`ClientOrderKey`) es única por compañía.
+
+## 32. Cada vendedor ve solo sus ventas (2026-12-15)
+
+<!-- kemi:staff -->
+
+**Qué hace (pedido de Luis, pendiente del 2026-12-11).** Quien tiene el rol de **vendedor** (`Sales`) ve en Órdenes de venta **solo sus órdenes**; la oficina, el supervisor, el almacén y el administrador siguen viendo las de todos. Lo decide el permiso nuevo **`sales.viewall` — «Ver las ventas de todos los vendedores»** (categoría Facturación, junto a `sales.view`; con él se entra a Ventas aunque no se tenga `sales.view` suelto). El servidor es quien acota: no basta con esconder algo en la pantalla.
+
+**De quién es una orden.** Una orden es de una persona si **es el vendedor de la orden** (el campo «Vendedor»: en el borrador, el que se escogió; en una solicitada, el que quedó guardado al solicitarla) **o si ella la capturó** (la creó en la web, en la app o sin conexión). Si la capturó una persona y el vendedor es otra, **la ven las dos**. Un borrador sin vendedor escogido es solo de quien lo capturó hasta que se solicita; una orden «Sin vendedor» que capturó la oficina no es de ningún vendedor.
+
+**Quién lo tiene.** Las plantillas **Oficina de ventas** (`SalesOffice`), **Supervisor de ventas** (`SalesSupervisor`), **Operador de almacén** (`WarehouseOperator`) y **Admin de compañía** (`TenantAdmin`) lo traen; la plantilla **Ventas** (`Sales`) no. En las compañías que ya existían, la actualización de la base se lo dio **una sola vez** a todo rol activo que ya tenía `sales.view` (o que se llama como esas plantillas), **menos los roles llamados `Sales`**: así nadie más dejó de ver órdenes que ya veía. Un rol propio de vendedores con otro nombre lo recibió también: si debe ver solo lo suyo, el administrador le quita `sales.viewall` en Sistema → Roles. Un permiso dado directo a la persona (no por rol) no se tocó.
+
+**Qué se acota sin el permiso:**
+
+| Dónde | Qué ve el vendedor |
+|---|---|
+| Órdenes de venta → Órdenes (lista, total del panel, ordenar y Exportar) | Solo sus órdenes; los demás filtros se aplican encima |
+| Filtro «Vendedor» | Sale **deshabilitado** con su nombre (al pasar el ratón: «Solo ves tus ventas: las que tú capturaste o de las que eres el vendedor.») |
+| Abrir una orden (`GET /api/v1/sales-orders/{id}`), su disponibilidad y la vista previa del correo | La de otro vendedor responde **404** `Orden de venta no encontrada.` (como una de otra compañía) |
+| Pestaña Backorders | Solo las líneas de sus órdenes |
+| Búsqueda global (la paleta) | Solo encuentra sus órdenes por número |
+| Vistas, indicadores y gráficos de órdenes de venta, líneas, lo vendido y modificaciones | Solo filas de sus órdenes |
+| Pulso → Ventas (pedidos de hoy y su monto, urgentes, por aprobar) | Solo sus órdenes |
+
+Con el permiso todo es como antes y el filtro **«Vendedor»** deja escoger a cualquier vendedor (la lista de vendedores sale del análisis de ventas: hace falta `sales.analysis.view`; sin él, el filtro no sale).
+
+![La vendedora ve solo su orden y el filtro «Vendedor» fijo en su nombre](frontend/img/ventas-solo-del-vendedor-vendedor.png)
+
+![La oficina ve las órdenes de todos y puede escoger el vendedor](frontend/img/ventas-solo-del-vendedor-oficina.png)
+
+**Lo que no cambia.** Almacén, despacho, empaque, facturación, QuickBooks y los avisos leen las órdenes con su propio permiso y siguen viendo todas las de la compañía. La pestaña **Pendientes de autorización** ya mostraba al vendedor solo las suyas (Lote 258). En la app del vendedor, «Mis pedidos» ya era solo lo suyo.
+
+| Situación | Mensaje exacto | HTTP |
+|---|---|---|
+| El vendedor abre una orden de otro vendedor | `Orden de venta no encontrada.` | 404 |
+
+**Casos frecuentes.**
+- *«Antes veía todas las órdenes y ahora solo las mías»*: su rol no tiene `sales.viewall`. Si debe ver todas, el administrador se lo agrega al rol (Sistema → Roles).
+- *«La oficina me capturó un pedido y no lo veo»*: en el borrador no se escogió el vendedor; la oficina escoge el vendedor en la orden (o al solicitarla queda el propuesto por la ruta del cliente) y desde ahí lo ve.
