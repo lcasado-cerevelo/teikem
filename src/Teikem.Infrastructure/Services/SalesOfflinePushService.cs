@@ -231,10 +231,11 @@ public sealed class SalesOfflinePushService(TeikemDbContext db, ITenantContext t
         WarehousePublicId: o.WarehousePublicId, ClientPublicId: o.ClientPublicId, ConsigneePublicId: o.ConsigneePublicId,
         ClearConsignee: update && o.ConsigneePublicId is null ? true : null, RequiredDate: o.RequiredDate, ClearRequiredDate: update && o.RequiredDate is null ? true : null,
         Notes: update ? o.Notes ?? string.Empty : o.Notes,
-        Lines: (o.Lines ?? Array.Empty<SalesOfflineLineRequest>()).Select(l => new SalesOrderLineRequest(l.ProductPublicId, l.Quantity, l.UnitPrice)).ToList(),
+        Lines: (o.Lines ?? Array.Empty<SalesOfflineLineRequest>()).Select(l => new SalesOrderLineRequest(l.ProductPublicId, l.Quantity, l.UnitPrice, PendingQuantity: l.PendingQuantity)).ToList(),   // 2026-12-15: lo por confirmar
         IsUrgent: o.IsUrgent ?? false, DeliveryMode: o.DeliveryMode ?? string.Empty, PaymentMethod: o.PaymentMethod, PaymentTerm: o.PaymentTerm,
         IsConsignment: o.IsConsignment, AuthorizedByName: o.AuthorizedByName ?? (update ? string.Empty : null), PaymentChangeNote: o.PaymentChangeNote,
-        OrderMedium: o.OrderMedium ?? (update ? string.Empty : null));   // 2026-12-15: el medio del pedido (al reemplazar, sin medio = quitarlo)
+        OrderMedium: o.OrderMedium ?? (update ? string.Empty : null),   // 2026-12-15: el medio del pedido (al reemplazar, sin medio = quitarlo)
+        FieldVisitId: update ? null : o.FieldVisitId);   // 2026-12-15 (requerimiento 12): la visita, solo al crear
 
     // ---------------------------------------------------------------- motivos
 

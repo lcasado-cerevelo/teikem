@@ -28,6 +28,7 @@ import { ClientProfilePanel } from './ClientProfilePanel'
 import { ClientReceivablePanel } from './ClientReceivablePanel'
 import { ClientPromisePanel } from './ClientPromisePanel'
 import { ClientSalesPanel } from '../salesAnalysis/ClientSalesPanel'
+import { ClientPurchaseFrequencyPanel } from '../salesAnalysis/ClientPurchaseFrequencyPanel'
 import { ClientChainPanel } from '../chains/ClientChainPanel'
 import { SpecialPricesPanel } from '../specialPrices/SpecialPricesPanel'
 import { CLIENT_ENTITY_TYPE, CLIENT_STATUS_DOMAIN, isProspect, type ClientDetail } from './clientRules'
@@ -139,6 +140,8 @@ export function ClientDetailPanel({ publicId }: { publicId: string }) {
       {/* Lote 258: promesa de pago (autorizar a vender hasta una fecha y un monto aunque tenga vencido) */}
       <ClientPromisePanel key={`promise-${client.publicId}`} client={client} />
       <ClientSalesPanel key={`sales-${client.publicId}`} client={client} />
+      {/* 2026-12-15 (requerimiento 14): frecuencia de compra del cliente (3, 6 o 12 meses), solo informativo */}
+      <ClientPurchaseFrequencyPanel key={`freq-${client.publicId}`} client={client} />
       <ClientChainPanel key={`chain-${client.publicId}`} client={client} />
       <SpecialPricesPanel key={`special-${client.publicId}`} ownerKind="client" ownerPublicId={client.publicId ?? ''} ownerActive={client.isActive !== false} />
       <Can perm="clients.read">

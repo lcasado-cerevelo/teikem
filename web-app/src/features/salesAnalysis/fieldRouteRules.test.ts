@@ -10,6 +10,7 @@ import {
   FIELD_PRESETS,
   coverageLevel,
   defaultFieldPeriod,
+  durationSourceKey,
   endReasonKey,
   endSortValue,
   formatKm,
@@ -256,5 +257,36 @@ describe('Excel de la ruta del vendedor', () => {
     const sheets = fieldSheets({ days: { ...DAYS, rows: [], totals: {} }, sessions: [], coverage: null, t, fmt })
     expect(sheets[1].rows.flat()).toContain('No hay visitas en el período.')
     expect(sheets[2].rows.flat()).toContain('Ningún vendedor tiene clientes asignados ni visitas en el período.')
+  })
+})
+
+describe('duración de la visita y visitas con y sin venta (2026-12-15, requerimiento 12)', () => {
+  it('el origen de la duración tiene su clave y su etiqueta en los dos idiomas', () => {
+    expect(durationSourceKey('MEASURED')).toBe('measured')
+    expect(durationSourceKey('estimated')).toBe('estimated')
+    expect(durationSourceKey('MANUAL')).toBe('manual')
+    expect(durationSourceKey('GPS')).toBeNull()
+    expect(durationSourceKey(null)).toBeNull()
+    expect(t('salesAnalysis.field.durationSource.manual')).toBe('Ajustada a mano')
+    setLang('en')
+    expect(t('salesAnalysis.field.durationSource.manual')).toBe('Adjusted by hand')
+    setLang('es')
+  })
+
+  it('el Excel lleva el origen de la duración y los pedidos de cada visita, y las visitas con y sin venta de cada jornada', () => {
+    const fmt = { date: (v: string | null | undefined) => (v ?? '').slice(0, 10), time: (v: string | null | undefined) => (v ?? '').slice(11, 16) }
+    const row = ROW({ visitsWithOrder: 1, visitsWithoutOrder: 1, avgVisitMinutes: 20 })
+    const days: FieldDays = { from: '2026-12-06', to: '2026-12-06', rows: [row], totals: { visitCount: 2, visitsWithOrder: 1, visitsWithoutOrder: 1, avgVisitMinutes: 20 }, sellers: [] }
+    const session: FieldSessionReport = {
+      ...SESSION,
+      header: row,
+      visits: [{ ...(SESSION.visits ?? [])[1], seq: 1, durationMinutes: 30, durationSource: 'MANUAL', orderNumbers: ['OV-00012'] }],
+    }
+    const [j, v] = fieldSheets({ days, sessions: [session], coverage: null, t, fmt })
+    expect(j.rows[3].slice(-3)).toEqual(['Visitas con venta', 'Visitas sin venta', 'Min promedio por visita'])
+    expect(j.rows[4].slice(-3).map((c) => (typeof c === 'object' && c ? (c as { v: unknown }).v : c))).toEqual([1, 1, 20])
+    expect(j.rows[5][18]).toMatchObject({ f: 'SUM(S5:S5)', v: 1 })
+    expect(v.rows[3]).toEqual(expect.arrayContaining(['Origen de la duración', 'Pedidos']))
+    expect(v.rows[4]).toEqual(expect.arrayContaining(['Ajustada a mano', 'OV-00012']))
   })
 })

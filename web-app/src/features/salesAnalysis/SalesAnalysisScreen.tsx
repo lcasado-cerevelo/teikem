@@ -6,6 +6,7 @@
 // aviso del ESTADO del análisis (clientes sin representante, marcas sin línea, historial sin emparejar, sin fecha de corte o
 // traslape, sin historial) con enlaces a la sección donde se arregla.
 import { Link, useSearchParams } from 'react-router-dom'
+import { useCan } from '../../kernel/access'
 import { useT } from '../../kernel/i18n/useT'
 import { Tabs } from '../../kernel/ui/Tabs'
 import { ByRepTab } from './ByRepTab'
@@ -14,20 +15,26 @@ import { ChainSalesTab } from '../chains/ChainSalesTab'
 import { ChartsTab } from './ChartsTab'
 import { FieldRouteTab } from './FieldRouteTab'
 import { MovementTab } from './MovementTab'
+import { PurchaseFrequencyTab } from './PurchaseFrequencyTab'
 import { ReceivablesTab } from './ReceivablesTab'
 import { SetupTab } from './SetupTab'
+import { VisitReportsTab } from './VisitReportsTab'
 import { useSalesStatus } from './salesAnalysisApi'
 import { statusIssues } from './salesAnalysisRules'
 import './salesAnalysis.css'
 
-const SA_TABS = ['route', 'rep', 'chain', 'movement', 'field', 'receivables', 'charts', 'setup'] as const
+// 2026-12-15 (requerimiento 14): «Frecuencia de compra» (`?tab=frequency`, la ventana en `?months=`)
+// 2026-12-15 (requerimiento 1): «Informes de visitas» (`?tab=visits`; el informe abierto en `?seller=&day=`), solo con sales.visitreport.review
+const SA_TABS = ['route', 'rep', 'chain', 'movement', 'field', 'frequency', 'visits', 'receivables', 'charts', 'setup'] as const
 type SaTab = (typeof SA_TABS)[number]
 
 export default function SalesAnalysisScreen() {
   const t = useT()
   const [params, setParams] = useSearchParams()
   const raw = params.get('tab') as SaTab | null
-  const tab: SaTab = raw && SA_TABS.includes(raw) ? raw : 'route'
+  const canReview = useCan('sales.visitreport.review')
+  const tabs = SA_TABS.filter((k) => k !== 'visits' || canReview)
+  const tab: SaTab = raw && tabs.includes(raw) ? raw : 'route'
   const setTab = (k: SaTab) =>
     setParams(
       (prev) => {
@@ -35,6 +42,9 @@ export default function SalesAnalysisScreen() {
         next.delete('sec')
         next.delete('session')
         next.delete('arClient')
+        next.delete('months')
+        next.delete('seller')
+        next.delete('day')
         if (k === 'route') next.delete('tab')
         else next.set('tab', k)
         return next
@@ -55,10 +65,10 @@ export default function SalesAnalysisScreen() {
           label={t('salesAnalysis.tabs.label')}
           value={tab}
           onChange={setTab}
-          tabs={SA_TABS.map((k) => ({ key: k, label: t(`salesAnalysis.tabs.${k}`) }))}
+          tabs={tabs.map((k) => ({ key: k, label: t(`salesAnalysis.tabs.${k}`) }))}
         />
       </div>
-      {tab === 'route' ? <ByRouteTab /> : tab === 'rep' ? <ByRepTab /> : tab === 'chain' ? <ChainSalesTab /> : tab === 'movement' ? <MovementTab /> : tab === 'field' ? <FieldRouteTab /> : tab === 'receivables' ? <ReceivablesTab /> : tab === 'charts' ? <ChartsTab /> : <SetupTab />}
+      {tab === 'route' ? <ByRouteTab /> : tab === 'rep' ? <ByRepTab /> : tab === 'chain' ? <ChainSalesTab /> : tab === 'movement' ? <MovementTab /> : tab === 'field' ? <FieldRouteTab /> : tab === 'frequency' ? <PurchaseFrequencyTab /> : tab === 'visits' ? <VisitReportsTab /> : tab === 'receivables' ? <ReceivablesTab /> : tab === 'charts' ? <ChartsTab /> : <SetupTab />}
     </div>
   )
 }

@@ -19,7 +19,7 @@ namespace Teikem.Api.Controllers;
 [RequireModule(ModuleKeys.SalesOrders)]
 [RequirePermission(PermissionCatalog.SalesFieldTrack)]
 [ProducesResponseType(StatusCodes.Status200OK)]
-public sealed class SalesFieldController(SalesFieldService field) : ControllerBase
+public sealed class SalesFieldController(SalesFieldService field, SalesFieldReportService report) : ControllerBase
 {
     /// <summary>Valores de la app: cada cuánto toma y sube puntos, distancia mínima, radio de cliente cercano, minutos y radio de una parada.</summary>
     [HttpGet("config")]
@@ -87,6 +87,24 @@ public sealed class SalesFieldController(SalesFieldService field) : ControllerBa
     [ProducesResponseType(StatusCodes.Status409Conflict)]
     public Task<SalesFieldVisitDto> LeaveVisit(Guid visitId, [FromBody(EmptyBodyBehavior = EmptyBodyBehavior.Allow)] SalesFieldLeaveRequest? req, CancellationToken ct)
         => field.LeaveVisitAsync(visitId, req, ct);
+
+    /// <summary>
+    /// 2026-12-15 (requerimiento 12) — corrige la fecha y las horas de una visita propia {arrivedAtUtc?, leftAtUtc?} (al menos una). La visita queda con origen MANUAL.
+    /// 400 ninguna, futura, salida antes de la llegada, más de 24 horas o llegada fuera de una jornada con rastreo; 404 ajena.
+    /// </summary>
+    [HttpPatch("visits/{visitId:guid}")]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public Task<SalesFieldVisitDto> EditVisit(Guid visitId, [FromBody] SalesFieldVisitEditRequest req, CancellationToken ct) => field.EditVisitAsync(visitId, req, ct);
+
+    /// <summary>
+    /// 2026-12-15 — las visitas PROPIAS de un día (por omisión hoy) con duración, origen, pedidos ligados y la frecuencia de compra de cada cliente (months 3, 6 o 12;
+    /// 6 por omisión). 400 ventana inválida.
+    /// </summary>
+    [HttpGet("day-visits")]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    public Task<SalesFieldDayVisitsDto> DayVisits([FromQuery] DateOnly? date, [FromQuery] int? months, CancellationToken ct)
+        => report.MyDayVisitsAsync(date, months, ct);
 
     /// <summary>Cierra la jornada {lat?, lng?}. Repetirlo no cambia nada. 400 ubicación inválida; 404 ajena.</summary>
     [HttpPost("sessions/{id:guid}/end")]

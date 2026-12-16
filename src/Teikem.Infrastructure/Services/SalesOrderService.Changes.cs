@@ -551,6 +551,7 @@ public sealed partial class SalesOrderService
             var less = line.QtyReserved + line.QtyBackordered;
             if (less > 0m) await DecreaseAsync(order, line, less, ct);
             (line.QtyOrdered, line.IsClosed, line.QtyBackordered) = (0m, true, 0m);
+            line.QtyPendingConfirm = 0m;   // 2026-12-15 (requerimiento 9): quitar la línea también quita lo que estaba por confirmar
             ClearManualTax(line);
         }
         var qtyOps = ops.Where(o => o.Kind == ChangeOpKinds.Qty).Select(o => (Op: o, Line: LineOf(o))).ToList();

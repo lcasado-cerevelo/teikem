@@ -46,7 +46,8 @@ import {
   withClientPayment, withServerPrices, type StepContext, type SubmitAuth, type WizardErrorKey, type WizardState, type WizardStep,
 } from '@utils/salesOrderRules';
 import { doneOverdueNote, overdueBlockedAction, overdueBlockFrom, overdueChip, OVERDUE_OVERRIDE_PERMISSION, type OverdueBlock } from '@utils/overdueRules';
-import { authBlockExtras, authRequestBody, blockedOffer, orderAuthView, promiseKey, type AuthBlockExtras, type AuthView } from '@utils/authRequestRules';
+import { authBlockExtras, authRequestBody, blockedOffer, orderAuthView, promiseKey, type AuthBlockExtras, type AuthView } from '@utils/authRequestRules';
+
 import { submittedTermNotice } from '@utils/paymentTermAuthRules';
 import {
   fixedChoice, keptChoice, noteAfterPick, noteToSend, paymentNoteError, paymentProblem, paymentView, withOption, withPaymentNote, type OptionView, type PaymentNoteError,
@@ -761,7 +762,9 @@ export default function NewSalesOrder() {
           <View style={styles.sumBox}>
             <SumRow label={t('SALES_ORDER.AUTH.CLIENT')} value={done.clientName ?? ''} />
             <SumRow label={t('SALES_ORDER.SUMMARY.TOTAL')} value={money(sum.total)} strong />
+            {sum.pendingConfirm > 0 ? <SumRow label={t('SALES_PENDING.SUMMARY')} value={money(sum.pendingConfirm)} /> : null}
           </View>
+          {sum.pendingConfirm > 0 ? <Help>{t('SALES_ORDER.PARTIAL.DONE_NOTE')}</Help> : null}
           {doneWith ? <Text style={styles.doneWith} testID="done-submitted-with">{t(`SALES_ORDER.SUBMITTED_WITH.${doneWith}`)}</Text> : null}
           {done.terms?.awaitingClientApproval ? <Help>{t('SALES_ORDER.DONE.AWAITING')}</Help> : null}
           {done.hasBackorder ? <Help>{t('SALES_ORDER.DONE.BACKORDER')}</Help> : null}

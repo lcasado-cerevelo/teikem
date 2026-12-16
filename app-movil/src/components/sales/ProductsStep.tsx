@@ -10,8 +10,9 @@ import type { Colors } from '@constants/theme';
 import { fileSource, type SalesCatalogBrand, type SalesCatalogItem } from '@services/salesApi';
 import { LIVE_SOURCE, type SalesSource } from '@services/salesSource';
 import {
-  canAdjustPrice, cartLineAmount, cartQuantity, cartSummary, isAdjustedPrice, money, packExamples, packIssue, packNumber, packOf, priceAboveListIssue, priceFloorIssue,
-  removeFromCart, setCartPrice, setCartQuantity, stepCartQuantity, type CartLine, type WizardState,
+  canAdjustPrice, cartLineAmount, cartPendingSummary, cartQuantity, cartSummary, isAdjustedPrice, lineConfirmed, money, packExamples, packIssue, packNumber, packOf,
+  pendingIssue, priceAboveListIssue, priceFloorIssue, removeFromCart, setCartPending, setCartPrice, setCartQuantity, stepCartQuantity, withPartial, type CartLine,
+  type WizardState,
 } from '@utils/salesOrderRules';
 import type { KitPieceInput, StockInput } from '@utils/salesStockRules';
 import StockInfo from './StockInfo';
@@ -276,18 +277,49 @@ function OfferCard({ tenantId, photos, item, quantity, onStep, onSet, stock, war
   );
 }
 
+/**
+ * 2026-12-15 (requerimiento 9): con «Confirmar parcial», bajo cada línea del carrito: cuánto queda POR CONFIRMAR, lo confirmado y, en rojo, el problema (más que la
+ * cantidad, decimales, paquete, kit entero), que bloquea avanzar y enviar.
+ */
+function PendingControl({ line, onPending }: { line: CartLine; onPending: (text: string) => void }) {
+  const { t } = useTranslation();
+  const styles = useStyles(createStyles);
+  const issue = pendingIssue(line);
+  return (
+    <View style={styles.pendingBox}>
+      <View style={styles.adjustRow}>
+        <Text style={styles.name}>{t('SALES_ORDER.PARTIAL.PENDING')}</Text>
+        <TextInput
+          style={[styles.qty, issue ? styles.inputError : null]}
+          value={line.pending ?? ''}
+          placeholder="0"
+          onChangeText={(text) => onPending(text.replace(/[^\d.]/g, ''))}
+          keyboardType="decimal-pad"
+          accessibilityLabel={t('SALES_ORDER.PARTIAL.PENDING_OF', { sku: line.sku })}
+          testID={`pending-${line.sku}`}
+        />
+        <Text style={styles.muted}>{t('SALES_ORDER.PARTIAL.CONFIRMED', { n: packNumber(lineConfirmed(line)) })}</Text>
+      </View>
+      {issue ? <Text style={styles.packErr} accessibilityRole="alert">{t(`SALES_ORDER.ERRORS.${issue}`)}</Text> : null}
+    </View>
+  );
+}
+
 /** El carrito fijo abajo: conteo y subtotal; abierto, las líneas para corregir la cantidad o quitar. */
 export function CartBar({ state, onChange, stock, warehouseId }: { state: WizardState; onChange: (next: (s: WizardState) => WizardState) => void; stock?: StockInput | null; warehouseId?: string | null }) {
   const { t } = useTranslation();
   const styles = useStyles(createStyles);
   const [open, setOpen] = useState(false);
   const sum = cartSummary(state.cart);
+  const partial = state.partial === true;
+  const pendingSum = cartPendingSummary(state.cart);
   const setQty = (id: string, text: string) => onChange((s) => ({ ...s, cart: s.cart.map((x) => (x.productPublicId === id ? { ...x, quantity: text } : x)) }));
   return (
     <>
       <Pressable style={styles.cartBar} onPress={() => setOpen(true)} accessibilityRole="button" accessibilityLabel={`${t('SALES_ORDER.CART.SUMMARY', { lines: sum.lines, units: sum.units })}, ${money(sum.subtotal)}. ${t('SALES_ORDER.CART.SHOW')}`}>
         <Text style={styles.cartText}>{t('SALES_ORDER.CART.SUMMARY', { lines: sum.lines, units: sum.units })}</Text>
         <Text style={styles.cartTotal}>{money(sum.subtotal)}</Text>
+        {pendingSum.lines > 0 ? <Badge tone="caution" label={t('SALES_ORDER.PARTIAL.BAR', { amount: money(pendingSum.amount) })} /> : null}
         <Text style={styles.cartLink}>{t('SALES_ORDER.CART.SHOW')}</Text>
       </Pressable>
       <Modal visible={open} animationType="slide" onRequestClose={() => setOpen(false)}>
@@ -295,6 +327,18 @@ export function CartBar({ state, onChange, stock, warehouseId }: { state: Wizard
           <Text style={styles.sheetTitle} accessibilityRole="header">{t('SALES_ORDER.CART.TITLE')}</Text>
           <ScrollView contentContainerStyle={styles.sheetBody} keyboardShouldPersistTaps="handled">
             {state.cart.length === 0 ? <Help>{t('SALES_ORDER.CART.EMPTY')}</Help> : null}
+            {/* requerimiento 9: la excepción; por omisión la orden se confirma completa */}
+            {state.cart.length > 0 ? (
+              <View style={styles.partialBox}>
+                <Button
+                  kind={partial ? 'primary' : 'outline'}
+                  label={t(partial ? 'SALES_ORDER.PARTIAL.OFF' : 'SALES_ORDER.PARTIAL.ON')}
+                  onPress={() => onChange((s) => withPartial(s, !partial))}
+                  testID="partial-toggle"
+                />
+                <Help>{t(partial ? 'SALES_ORDER.PARTIAL.HELP_ON' : 'SALES_ORDER.PARTIAL.HELP_OFF')}</Help>
+              </View>
+            ) : null}
             {state.cart.map((l) => (
               <View key={l.productPublicId} style={styles.prod}>
                 <View style={styles.flex}>
@@ -302,18 +346,20 @@ export function CartBar({ state, onChange, stock, warehouseId }: { state: Wizard
                   <Text style={styles.name}>{l.name}</Text>
                   <PackHint pack={l.packQty} />
                   <Text style={styles.price}>{l.price == null ? '—' : money(cartLineAmount(l))}</Text>
-                  <StockInfo stock={stock} warehouseId={warehouseId} productPublicId={l.productPublicId} quantity={l.quantity} pieces={l.components} />
+                  <StockInfo stock={stock} warehouseId={warehouseId} productPublicId={l.productPublicId} quantity={partial ? String(lineConfirmed(l)) : l.quantity} pieces={l.components} />
                 </View>
                 <View style={styles.cartActions}>
                   <TextInput style={styles.qty} value={l.quantity} onChangeText={(text) => setQty(l.productPublicId, text)} keyboardType="decimal-pad" accessibilityLabel={t('SALES_ORDER.PRODUCTS.QTY_OF', { sku: l.sku })} />
                   <Button kind="danger" label={t('SALES_ORDER.CART.REMOVE')} onPress={() => onChange((s) => ({ ...s, cart: removeFromCart(s.cart, l.productPublicId) }))} />
                 </View>
                 <PackError sku={l.sku} pack={l.packQty} quantity={l.quantity} />
+                {partial ? <PendingControl line={l} onPending={(text) => onChange((s) => ({ ...s, cart: setCartPending(s.cart, l.productPublicId, text) }))} /> : null}
               </View>
             ))}
           </ScrollView>
           <View style={styles.sheetFoot}>
             <Text style={styles.cartTotal}>{`${t('SALES_ORDER.SUMMARY.SUBTOTAL')}: ${money(sum.subtotal)}`}</Text>
+            {pendingSum.lines > 0 ? <Text style={styles.name}>{t('SALES_ORDER.PARTIAL.BAR', { amount: money(pendingSum.amount) })}</Text> : null}
             <Button label={t('SALES_ORDER.CART.HIDE')} onPress={() => setOpen(false)} />
           </View>
         </SafeAreaView>
@@ -366,4 +412,7 @@ const createStyles = (colors: Colors) => StyleSheet.create({
   sheetTitle: { fontSize: 20, fontWeight: '700', color: colors.text, padding: 20, paddingBottom: 8 },
   sheetBody: { paddingHorizontal: 20, gap: 8, paddingBottom: 20 },
   sheetFoot: { gap: 10, padding: 16, borderTopWidth: 1, borderTopColor: colors.gray },
+  // 2026-12-15 (requerimiento 9): «Confirmar parcial» y lo por confirmar de cada línea (a todo lo ancho bajo la fila)
+  partialBox: { gap: 6, paddingBottom: 8, borderBottomWidth: 1, borderBottomColor: colors.gray, marginBottom: 4 },
+  pendingBox: { width: '100%', gap: 4 },
 });

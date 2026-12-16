@@ -102,4 +102,14 @@ public class SalesFieldVisit : ITenantScoped, ISoftDeletable
     public decimal? PrevClientLng { get; set; }
     public string? Note { get; set; }
     public bool IsActive { get; set; } = true;
+
+    // --- 2026-12-15 (requerimiento 12 del plan de ventas y rutas: duración de la visita) ---
+    /// <summary>
+    /// MANUAL = el vendedor corrigió la fecha o las horas de llegada y salida (PATCH de la visita); NULL = las horas son las que se registraron (llegada y salida
+    /// marcadas o estimadas con el camino). La duración se calcula siempre con <see cref="SalesVisitDurationRules"/>.
+    /// </summary>
+    public string? TimeSource { get; set; }
+    /// <summary>Cuándo y quién corrigió las horas la última vez (el antes y el después quedan en la bitácora SALES_FIELD).</summary>
+    public DateTime? TimesEditedAtUtc { get; set; }
+    public int? TimesEditedBy { get; set; }
 }

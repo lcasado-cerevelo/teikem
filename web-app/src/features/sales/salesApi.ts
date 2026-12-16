@@ -44,6 +44,8 @@ export interface SalesOrderFilters {
   zoneGroupIds?: readonly number[]
   zoneIds?: readonly number[]
   noZone?: boolean
+  /** 2026-12-15 (requerimiento 9): solo las órdenes con líneas por confirmar. */
+  pendingConfirm?: boolean
 }
 
 const many = (v: readonly string[] | undefined) => (v && v.length > 0 ? [...v] : undefined)
@@ -67,6 +69,7 @@ export function salesOrderListQuery(f: SalesOrderFilters): SalesOrderListQuery {
     zoneGroupIds: f.zoneGroupIds && f.zoneGroupIds.length > 0 ? [...f.zoneGroupIds] : undefined,
     zoneIds: f.zoneIds && f.zoneIds.length > 0 ? [...f.zoneIds] : undefined,
     noZone: f.noZone || undefined,
+    pendingConfirm: f.pendingConfirm || undefined,
   }
 }
 
@@ -195,6 +198,20 @@ export function useSalesMutations() {
     closeLine: useMutation({
       mutationFn: (v: { id: string; lineId: number; comment?: string }) =>
         unwrap(api.POST('/api/v1/sales-orders/{publicId}/lines/{lineId}/close', { params: { path: { publicId: v.id, lineId: v.lineId } }, body: { comment: v.comment } })),
+      onSettled: refresh,
+    }),
+    // 2026-12-15 (requerimiento 9): confirmar o descartar lo «por confirmar» de una línea (quantity vacía = todo)
+    confirmPending: useMutation({
+      mutationFn: (v: { id: string; lineId: number; quantity?: number; allowBackorder?: boolean; overrideCredit?: boolean }) =>
+        unwrap(api.POST('/api/v1/sales-orders/{publicId}/lines/{lineId}/confirm-pending', {
+          params: { path: { publicId: v.id, lineId: v.lineId } },
+          body: { quantity: v.quantity, allowBackorder: v.allowBackorder, overrideCredit: v.overrideCredit },
+        })),
+      onSettled: refresh,
+    }),
+    discardPending: useMutation({
+      mutationFn: (v: { id: string; lineId: number; quantity?: number; reason: string }) =>
+        unwrap(api.POST('/api/v1/sales-orders/{publicId}/lines/{lineId}/discard-pending', { params: { path: { publicId: v.id, lineId: v.lineId } }, body: { quantity: v.quantity, reason: v.reason } })),
       onSettled: refresh,
     }),
   }

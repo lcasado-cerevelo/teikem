@@ -234,6 +234,8 @@ function OrdersTab({ onOpen, filters, onFilters }: { onOpen: (id: string, status
           {levelsQ.isSuccess && <SearchSelect label={t('salesZone.filters.level')} options={levelOptions} value={filters.levels} onChange={set('levels')} />}
           {zonesQ.isSuccess && <SearchSelect label={t('salesZone.filters.zone')} options={zoneOptions} value={filters.zones} onChange={set('zones')} />}
           <ToggleFilter label={t('warehouse.assign.mineOnly')} checked={filters.mine} onChange={set('mine')} />
+          {/* requerimiento 9: las que el cliente todavía tiene que confirmar en parte */}
+          <ToggleFilter label={t('salesPending.filter')} checked={filters.pendingConfirm === true} onChange={set('pendingConfirm')} />
         </Filters>
         {list.isError ? (
           <p className="ferr" role="alert">{applyProblemDetails(list.error).title}</p>

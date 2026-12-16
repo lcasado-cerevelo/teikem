@@ -10,6 +10,7 @@ import {
   toApiError, toBasicClientRequest, withClient, withClientPayment, withPaymentMethod, withServerPrices, MY_ORDER_STATUSES, WIZARD_STEPS, CLIENT_DOC_TYPES,
   ORDER_MEDIUMS, DEFAULT_ORDER_MEDIUM, toggleOrderMedium, isPackMultiple, packExamples, packIssue, packNumber, packOf, packStep,
   canAdjustPrice, cartLineAmount, isAdjustedPrice, priceAboveListIssue, priceFloorIssue, setCartPrice,
+  cartPendingSummary, confirmPendingBody, lineConfirmed, pendingIssue, pendingLines, pendingQtyIssue, pendingRouteKey, setCartPending, withPartial,
 } from '../src/utils/salesOrderRules.ts';
 
 const GLOVES = { productPublicId: 'p-1', sku: '52800', name: 'Guantes', price: 6.25, priceSource: 'CLIENT_LIST' };
@@ -123,7 +124,7 @@ const like = (actual, expected, msg) => { for (const [k, v] of Object.entries(ex
 // ---------------- resumen del servidor
 {
   assert.deepEqual(orderSummary({ subtotal: 100, taxAmount: 11.5, total: 125.88, terms: { shippingCharge: 12, shippingTaxAmount: 1.38, shippingReason: 'COMPANY_RULE', shippingReasonLabel: 'Regla de la compañía' } }),
-    { subtotal: 100, tax: 12.88, shipping: 12, shippingTax: 1.38, total: 125.88, reason: 'COMPANY_RULE', reasonLabel: 'Regla de la compañía' });
+    { subtotal: 100, tax: 12.88, shipping: 12, shippingTax: 1.38, total: 125.88, reason: 'COMPANY_RULE', reasonLabel: 'Regla de la compañía', pendingConfirm: 0 });
   like(orderSummary(null), { subtotal: 0, tax: 0, shipping: 0, total: 0, reason: null });
   like(orderSummary({ subtotal: 10, total: 10, terms: { shippingCharge: 0, shippingReason: 'PICKUP', shippingReasonLabel: 'Recogido' } }), { shipping: 0, reason: 'PICKUP' });
 }
@@ -492,6 +493,53 @@ const like = (actual, expected, msg) => { for (const [k, v] of Object.entries(ex
     const tr = JSON.parse(readFileSync(new URL(`../src/lang/${lang}.json`, import.meta.url), 'utf8')).translation.SALES_ORDER;
     for (const k of ['PRICE_ADJUSTED', 'ADJUST_PRICE_OF', 'ADJUST_HINT', 'BELOW_MIN', 'ABOVE_LIST']) assert.ok(tr.PRODUCTS[k], `${lang}: PRODUCTS.${k}`);
     for (const k of ['priceBelowMin', 'priceAboveList']) assert.ok(tr.ERRORS[k], `${lang}: ERRORS.${k}`);
+  }
+}
+
+// ---------------- 2026-12-15 (requerimiento 9): «Confirmar parcial» (mismas reglas que wizardRules.partial.test.ts de la web)
+{
+  const MED = { productPublicId: 'p-9', sku: 'MED-1', name: 'Tirillas', price: 10, priceSource: 'GENERAL_LIST' };
+  let s = { ...ready(), cart: setCartQuantity([], MED, '10') };
+  assert.equal(cartSummary(s.cart).subtotal, 100, 'por omisión todo confirmado');
+  assert.equal(cartToLines(s.cart)[0].pendingQuantity, undefined);
+  s = withPartial(s, true);
+  s = { ...s, cart: setCartPending(s.cart, 'p-9', '4') };
+  assert.equal(lineConfirmed(s.cart[0]), 6);
+  assert.equal(cartSummary(s.cart).subtotal, 60, 'solo lo confirmado suma');
+  assert.deepEqual(cartPendingSummary(s.cart), { lines: 1, units: 4, amount: 40 });
+  assert.equal(stepRequest('PRODUCTS', s).lines[0].pendingQuantity, 4, 'viaja al servidor');
+  assert.equal(stepError('PRODUCTS', s), null);
+  assert.equal(pendingIssue({ ...s.cart[0], pending: '11' }), 'pendingAbove');
+  assert.equal(pendingIssue({ ...s.cart[0], pending: '1.2345' }), 'pendingDecimals');
+  assert.equal(pendingIssue({ ...s.cart[0], pending: '4', packQty: 6, quantity: '12' }), 'pendingPack');
+  assert.equal(pendingIssue({ ...s.cart[0], pending: '1.5', isKit: true }), 'pendingKit');
+  assert.equal(stepError('PRODUCTS', { ...s, cart: setCartPending(s.cart, 'p-9', '10') }), 'nothingConfirmed');
+  const off = withPartial(s, false);
+  assert.equal(off.cart[0].pending, undefined, 'apagarlo borra lo por confirmar');
+  assert.equal(cartSummary(off.cart).subtotal, 100);
+  // retomar el borrador: cantidad = confirmado + por confirmar, con el modo encendido
+  const back = stateFromDraft({ publicId: 'o-1', clientPublicId: 'c-1', lines: [{ productPublicId: 'p-9', sku: 'MED-1', qtyOrdered: 6, qtyPendingConfirm: 4, unitPrice: 10 }] });
+  assert.equal(back.partial, true);
+  like(back.cart[0], { quantity: '10', pending: '4' }, 'retomar parcial');
+  assert.equal(orderSummary({ subtotal: 60, total: 60, pendingConfirmAmount: 40 }).pendingConfirm, 40);
+  // «Mis pedidos»: el chip, las líneas por confirmar, la cantidad a confirmar o descartar y el cuerpo
+  assert.deepEqual(orderBadges({ hasPendingConfirm: true, isUrgent: true }), ['URGENT', 'PENDING_CONFIRM']);
+  assert.deepEqual(pendingLines([{ id: 1, qtyPendingConfirm: 0 }, { id: 2, qtyPendingConfirm: 3 }, { id: 3, qtyPendingConfirm: 1, isRemoved: true }]).map((l) => l.id), [2]);
+  assert.equal(pendingQtyIssue('', 4), 'QTY_REQUIRED');
+  assert.equal(pendingQtyIssue('5', 4), 'QTY_ABOVE');
+  assert.equal(pendingQtyIssue('1.0001', 4), 'QTY_DECIMALS');
+  assert.equal(pendingQtyIssue('2', 4), null);
+  assert.deepEqual(confirmPendingBody('4', 4, false), {}, 'todo = sin cantidad');
+  assert.deepEqual(confirmPendingBody('2', 4, true), { quantity: 2, allowBackorder: true });
+  assert.equal(pendingRouteKey('ADDITION'), 'SALES_PENDING.ROUTE_ADDITION');
+  assert.equal(pendingRouteKey('DRAFT_IN_PLACE'), 'SALES_PENDING.ROUTE_DRAFT');
+  assert.equal(pendingRouteKey('IN_PLACE'), 'SALES_PENDING.ROUTE_IN_PLACE');
+  for (const lang of ['es', 'en']) {
+    const all = JSON.parse(readFileSync(new URL(`../src/lang/${lang}.json`, import.meta.url), 'utf8')).translation;
+    for (const k of ['ON', 'OFF', 'HELP_ON', 'HELP_OFF', 'PENDING', 'PENDING_OF', 'CONFIRMED', 'BAR', 'SEND_NOTE', 'DONE_NOTE']) assert.ok(all.SALES_ORDER.PARTIAL[k], `${lang}: PARTIAL.${k}`);
+    for (const k of ['pendingAbove', 'pendingDecimals', 'pendingPack', 'pendingKit', 'nothingConfirmed']) assert.ok(all.SALES_ORDER.ERRORS[k], `${lang}: ERRORS.${k}`);
+    assert.ok(all.SALES_ORDER.BADGE.PENDING_CONFIRM, `${lang}: BADGE.PENDING_CONFIRM`);
+    for (const k of ['QTY_REQUIRED', 'QTY_DECIMALS', 'QTY_ABOVE', 'ROUTE_DRAFT', 'ROUTE_IN_PLACE', 'ROUTE_ADDITION', 'REASON_REQUIRED']) assert.ok(all.SALES_PENDING[k], `${lang}: SALES_PENDING.${k}`);
   }
 }
 

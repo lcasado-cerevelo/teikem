@@ -171,3 +171,14 @@
 /* 2026-12-15 (requerimiento 7): ajuste del vendedor — «Mínimo: $X» bajo el precio y el error en rojo bajo la fila (a todo lo ancho) */
 .wz-floor-min { font-size: 12px; white-space: nowrap; }
 .wz-prod > .wz-floor-err { grid-column: 1 / -1; margin: 0; }
+
+/* 2026-12-15 (requerimiento 9): «Confirmar parcial» en el carrito (la excepción) y lo por confirmar de cada línea */
+.wz-partial { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; padding: 4px 0 10px; margin-bottom: 8px; border-bottom: 1px solid var(--line-2); }
+.wz-partial .help { margin: 0; }
+.wz-partial-toggle { display: inline-flex; align-items: center; gap: 8px; font-weight: 600; cursor: pointer; }
+.wz-partial-toggle input { width: 18px; height: 18px; accent-color: var(--action); }
+.wz-pending-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }
+.wz-pending-row .help { margin: 0; }
+.wz-pending { display: inline-flex; align-items: center; gap: 8px; }
+.wz-pending .wz-qty { width: 5rem; }
+.wz-pending-err { flex-basis: 100%; margin: 0; }

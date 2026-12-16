@@ -5,6 +5,7 @@ using Teikem.Infrastructure.Abstractions;
 using Teikem.Infrastructure.Contracts;
 using Teikem.Infrastructure.Exceptions;
 using Teikem.Infrastructure.Persistence;
+using D = Teikem.Domain.Sales.SalesVisitDurationRules;
 using R = Teikem.Domain.Sales.SalesFieldRules;
 
 namespace Teikem.Infrastructure.Services;
@@ -20,8 +21,14 @@ namespace Teikem.Infrastructure.Services;
 /// </para>
 /// Todo sale filtrado por la compañía de la sesión; una jornada de otra compañía da 404.
 /// <para>2026-12-15 — visitas «sin rastreo» (sin ubicación): no cuentan en los km ni en el mapa y su duración es solo la de la salida marcada (no se estima).</para>
+/// <para>
+/// 2026-12-15 (requerimiento 12) — la duración de cada visita sale de <see cref="SalesVisitDurationRules"/> (MEASURED, ESTIMATED o MANUAL, igual que en la app). Un
+/// pedido ligado a una visita (SalesOrder.FieldVisitId) cuenta en ESA visita y en su jornada; los que no tienen visita siguen la regla de siempre (cliente y día).
+/// Cada jornada y los totales dicen las visitas con pedido y sin pedido y el promedio de minutos por visita. <see cref="DayVisitsAsync"/> = las visitas de un vendedor
+/// en un día, con la frecuencia de compra de cada cliente (para el informe diario de visitas).
+/// </para>
 /// </summary>
-public sealed class SalesFieldReportService(TeikemDbContext db, ITenantContext tenant, ITenantClock clock)
+public sealed class SalesFieldReportService(TeikemDbContext db, ITenantContext tenant, ITenantClock clock, PurchaseFrequencyService? frequency = null)
 {
     private const string SessionWhat = "Jornada";
 
@@ -44,9 +51,11 @@ public sealed class SalesFieldReportService(TeikemDbContext db, ITenantContext t
 
         var keep = rows.Select(r => r.Session.SalesFieldSessionId).ToHashSet();
         var distinctClients = calc.Visits.Where(v => keep.Contains(v.V.SalesFieldSessionId)).Select(v => v.V.ClientId).Distinct().Count();
+        var keptVisits = calc.Visits.Where(v => keep.Contains(v.V.SalesFieldSessionId)).ToList();
         var totals = new SalesFieldDaysTotalsDto(rows.Count, rows.Select(r => r.Row.UserId).Distinct().Count(), rows.Sum(r => r.Row.VisitCount), distinctClients,
             rows.Sum(r => r.Row.LocationsUpdated), Math.Round(rows.Sum(r => r.Row.Km ?? 0m), 2), rows.Sum(r => r.Row.FieldMinutes), rows.Sum(r => r.Row.VisitMinutes),
-            rows.Sum(r => r.Row.TravelMinutes), rows.Sum(r => r.Row.OrderCount), rows.Sum(r => r.Row.OrderTotal));
+            rows.Sum(r => r.Row.TravelMinutes), rows.Sum(r => r.Row.OrderCount), rows.Sum(r => r.Row.OrderTotal),
+            rows.Sum(r => r.Row.VisitsWithOrder), rows.Sum(r => r.Row.VisitsWithoutOrder), D.AverageMinutes(keptVisits.Select(v => v.Duration.Minutes)));
         return new SalesFieldDaysDto(f, t, rows.Select(r => r.Row).ToList(), totals, await SellersAsync(ct));
     }
 
@@ -64,7 +73,58 @@ public sealed class SalesFieldReportService(TeikemDbContext db, ITenantContext t
         if (!sameDay.Any(s => s.SalesFieldSessionId == session.SalesFieldSessionId)) sameDay.Add(session);
         var calc = await ComputeAsync(sameDay, ct);
         var me = calc.Rows.Single(r => r.Session.SalesFieldSessionId == session.SalesFieldSessionId);
+        var result = await VisitRowsAsync(session, calc, ct);
+        var pings = calc.Pings.GetValueOrDefault(session.SalesFieldSessionId) ?? new List<GeoSample>();
+        var reduced = R.Reduce(pings, R.MaxReportPoints);
+        var path2 = reduced.Select(p => new SalesFieldPathPointDto(R.Round6((decimal)p.Lat), R.Round6((decimal)p.Lng), p.AtUtc)).ToList();
+        return new SalesFieldSessionReportDto(me.Row, result, path2, pings.Count, reduced.Count < pings.Count);
+    }
 
+    // ================================================================ visitas de un día (2026-12-15)
+
+    /// <summary>
+    /// Las visitas de un vendedor en un día de la compañía (de todas sus jornadas de ese día, en orden de llegada y numeradas 1..n), cada una con su duración y origen,
+    /// los pedidos ligados y la frecuencia de compra de su cliente en la ventana de <paramref name="months"/> (3, 6 o 12; 6 por omisión; 400 si no). Más los totales
+    /// del día. Para el informe diario de visitas (la app pide las suyas; el supervisor, las de cualquiera).
+    /// </summary>
+    public async Task<SalesFieldDayVisitsDto> DayVisitsAsync(DateOnly? day, int userId, int? months, CancellationToken ct)
+    {
+        var date = day ?? clock.Today;
+        var m = PurchaseFrequencyRules.NormalizeMonths(months) ?? throw new ValidationException("months", PurchaseFrequencyRules.MonthsInvalidMessage);
+        var (dayFrom, dayTo) = (clock.StartOfDayUtc(date), clock.StartOfDayUtc(date.AddDays(1)));
+        var withVisits = await (from v in db.Set<SalesFieldVisit>().AsNoTracking()
+                                join s in Sessions.AsNoTracking() on v.SalesFieldSessionId equals s.SalesFieldSessionId
+                                where s.UserId == userId && s.IsActive && v.IsActive && v.ArrivedAtUtc >= dayFrom && v.ArrivedAtUtc < dayTo
+                                select s.SalesFieldSessionId).Distinct().ToListAsync(ct);
+        var sessions = await Sessions.AsNoTracking()
+            .Where(s => s.IsActive && s.UserId == userId && (withVisits.Contains(s.SalesFieldSessionId) || (s.StartedAtUtc >= dayFrom && s.StartedAtUtc < dayTo)))
+            .OrderBy(s => s.StartedAtUtc).ThenBy(s => s.SalesFieldSessionId).ToListAsync(ct);
+        var calc = await ComputeAsync(sessions, ct);
+        var rows = new List<(SalesFieldSession Session, SalesFieldReportVisitDto Visit)>();
+        foreach (var s in sessions)
+            foreach (var v in await VisitRowsAsync(s, calc, ct))
+                if (v.ArrivedAtUtc >= dayFrom && v.ArrivedAtUtc < dayTo) rows.Add((s, v));
+        rows = rows.OrderBy(r => r.Visit.ArrivedAtUtc).ThenBy(r => r.Visit.VisitPublicId).ToList();
+
+        var clientIds = calc.Visits.Where(v => rows.Any(r => r.Visit.VisitPublicId == v.V.PublicId)).Select(v => v.V.ClientId).Distinct().ToList();
+        var freq = frequency is null ? new Dictionary<int, ClientPurchaseFrequencyDto>() : await frequency.ForClientIdsAsync(clientIds, m, ct);
+        var clientOf = calc.Visits.ToDictionary(v => v.V.PublicId, v => v.V.ClientId);
+        var items = rows.Select((r, i) => new SalesFieldDayVisitDto(r.Session.PublicId, r.Session.Mode, r.Visit with { Seq = i + 1 },
+            clientOf.TryGetValue(r.Visit.VisitPublicId, out var cid) ? freq.GetValueOrDefault(cid) : null)).ToList();
+        var visits = items.Select(x => x.Visit).ToList();
+        var totals = new SalesFieldDayVisitTotalsDto(visits.Count, visits.Sum(v => v.DurationMinutes ?? 0), D.AverageMinutes(visits.Select(v => v.DurationMinutes)),
+            visits.Count(v => v.OrderCount > 0), visits.Count(v => v.OrderCount == 0), visits.Sum(v => v.OrderCount), visits.Sum(v => v.OrderTotal));
+        var name = (await UserNamesAsync(new[] { userId }, ct)).GetValueOrDefault(userId) ?? string.Empty;
+        return new SalesFieldDayVisitsDto(date, userId, name, m, items, totals);
+    }
+
+    /// <summary>Las visitas PROPIAS (el usuario de la sesión) de un día (por omisión hoy), para la app del vendedor.</summary>
+    public Task<SalesFieldDayVisitsDto> MyDayVisitsAsync(DateOnly? date, int? months, CancellationToken ct)
+        => DayVisitsAsync(date, ((TenantContext)tenant).RequireUserId(), months, ct);
+
+    /// <summary>Las visitas de una jornada para el informe: cliente, cadena, ruta, salida, duración, km y minutos desde la anterior, pedidos ligados.</summary>
+    private async Task<List<SalesFieldReportVisitDto>> VisitRowsAsync(SalesFieldSession session, Computation calc, CancellationToken ct)
+    {
         // clientes de las visitas: código, nombre, cadena y ruta (la directa o la de su representante)
         var visits = calc.Visits.Where(v => v.V.SalesFieldSessionId == session.SalesFieldSessionId).OrderBy(v => v.V.ArrivedAtUtc).ThenBy(v => v.V.SalesFieldVisitId).ToList();
         var clientIds = visits.Select(v => v.V.ClientId).Distinct().ToList();
@@ -109,10 +169,9 @@ public sealed class SalesFieldReportService(TeikemDbContext db, ITenantContext t
             var routeId = c is null ? null : c.SalesRouteId ?? (c.SalesRepId is int rp ? repRoutes.GetValueOrDefault(rp) : null);
             result.Add(new SalesFieldReportVisitDto(i + 1, v.V.PublicId, c?.PublicId ?? Guid.Empty, c?.Code ?? string.Empty, c?.Name ?? string.Empty,
                 c?.ChainId is int ch ? chains.GetValueOrDefault(ch) : null, routeId is int ri ? routes.GetValueOrDefault(ri) : null,
-                v.V.ArrivedAtUtc, v.Exit.LeftAtUtc, v.Exit.LeftAtUtc is not null && v.Exit.Estimated,
-                v.Exit.LeftAtUtc is DateTime left ? R.Minutes(v.V.ArrivedAtUtc, left) : null,
+                v.V.ArrivedAtUtc, v.Exit.LeftAtUtc, v.Exit.LeftAtUtc is not null && v.Exit.Estimated, v.Duration.Minutes,
                 v.V.DistanceToClientM, v.V.Source, v.V.ClientLocationUpdated, v.V.Latitude, v.V.Longitude, v.V.PrevClientLat, v.V.PrevClientLng,
-                km, minutes, v.OrderCount, v.OrderTotal, v.V.Note, untracked));
+                km, minutes, v.OrderCount, v.OrderTotal, v.V.Note, untracked, v.Duration.Source, D.IsManual(v.V.TimeSource), v.OrderNumbers.ToList()));
             prevTime = v.Exit.LeftAtUtc ?? v.V.ArrivedAtUtc;
             if (here is not null)
             {
@@ -120,10 +179,7 @@ public sealed class SalesFieldReportService(TeikemDbContext db, ITenantContext t
                 prevGeoTime = prevTime;
             }
         }
-
-        var reduced = R.Reduce(pings, R.MaxReportPoints);
-        var path2 = reduced.Select(p => new SalesFieldPathPointDto(R.Round6((decimal)p.Lat), R.Round6((decimal)p.Lng), p.AtUtc)).ToList();
-        return new SalesFieldSessionReportDto(me.Row, result, path2, pings.Count, reduced.Count < pings.Count);
+        return result;
     }
 
     // ================================================================ cobertura
@@ -195,13 +251,23 @@ public sealed class SalesFieldReportService(TeikemDbContext db, ITenantContext t
     {
         public int OrderCount { get; set; }
         public decimal OrderTotal { get; set; }
+        public List<string> OrderNumbers { get; } = new();
+        /// <summary>La duración y su origen (una sola regla para la app, el informe y Excel).</summary>
+        public VisitDuration Duration => D.Duration(V.ArrivedAtUtc, Exit, D.IsManual(V.TimeSource));
+
+        public void AddOrder(string number, decimal total)
+        {
+            OrderCount++;
+            OrderTotal += total;
+            OrderNumbers.Add(number);
+        }
     }
 
     private sealed record RowCalc(SalesFieldSession Session, SalesFieldDayRowDto Row);
 
     private sealed record Computation(List<RowCalc> Rows, List<VisitCalc> Visits, Dictionary<int, List<GeoSample>> Pings);
 
-    private sealed record OrderRow(int UserId, int ClientId, DateTime AtUtc, decimal Total);
+    private sealed record OrderRow(int UserId, int ClientId, DateTime AtUtc, decimal Total, string Number, int? FieldVisitId);
 
     /// <summary>Calcula las filas del informe de un conjunto de jornadas: visitas con su salida (marcada o estimada), km, minutos y órdenes del vendedor.</summary>
     private async Task<Computation> ComputeAsync(List<SalesFieldSession> sessions, CancellationToken ct)
@@ -216,22 +282,15 @@ public sealed class SalesFieldReportService(TeikemDbContext db, ITenantContext t
         var pings = pingRows.GroupBy(p => p.SalesFieldSessionId)
             .ToDictionary(g => g.Key, g => g.Select(p => new GeoSample(p.CapturedAtUtc, (double)p.Latitude, (double)p.Longitude)).ToList());
 
-        // salida de cada visita (marcada o estimada)
+        // salida de cada visita (marcada o estimada; sin rastreo, la marcada o ninguna): la misma regla que la app (SalesVisitDurationRules.Exits)
         var visitCalcs = new List<VisitCalc>(visits.Count);
         foreach (var s in sessions)
         {
             var mine = visits.Where(v => v.SalesFieldSessionId == s.SalesFieldSessionId).OrderBy(v => v.ArrivedAtUtc).ThenBy(v => v.SalesFieldVisitId).ToList();
             var track = pings.GetValueOrDefault(s.SalesFieldSessionId) ?? new List<GeoSample>();
-            for (var i = 0; i < mine.Count; i++)
-            {
-                var v = mine[i];
-                DateTime? next = i + 1 < mine.Count ? mine[i + 1].ArrivedAtUtc : null;
-                // sin rastreo (sin ubicación): la salida es la marcada o ninguna; nunca se estima
-                var exit = v.Latitude is decimal la && v.Longitude is decimal lo
-                    ? R.EstimateExit(v.ArrivedAtUtc, v.LeftAtUtc, (double)la, (double)lo, track, next, s.EndedAtUtc)
-                    : new VisitExit(v.LeftAtUtc is DateTime marked && marked < v.ArrivedAtUtc ? v.ArrivedAtUtc : v.LeftAtUtc, false);
-                visitCalcs.Add(new VisitCalc(v, exit));
-            }
+            var exits = D.Exits(mine.Select(v => new VisitTimes(v.SalesFieldVisitId, v.ArrivedAtUtc, v.LeftAtUtc,
+                v.Latitude is decimal la ? (double)la : null, v.Longitude is decimal lo ? (double)lo : null)).ToList(), track, s.EndedAtUtc);
+            foreach (var v in mine) visitCalcs.Add(new VisitCalc(v, exits[v.SalesFieldVisitId]));
         }
 
         // órdenes de venta de los vendedores en los días de sus jornadas
@@ -241,14 +300,20 @@ public sealed class SalesFieldReportService(TeikemDbContext db, ITenantContext t
         var excluded = await db.StatusCodes.AsNoTracking()
             .Where(x => x.Entity == SalesCodes.StatusDomain && (x.InternalCode == SalesOrderStatuses.Draft || x.InternalCode == SalesOrderStatuses.Cancelled))
             .Select(x => x.StatusCodeId).ToListAsync(ct);
+        // 2026-12-15: las órdenes ligadas a una de estas visitas (FieldVisitId) y, de las que no tienen visita, las del vendedor en esos días (la regla de siempre)
+        var visitIds = visits.Select(v => v.SalesFieldVisitId).ToList();
         var orders = (await db.SalesOrders.AsNoTracking()
-                .Where(o => o.RequestedBy != null && userIds.Contains(o.RequestedBy.Value) && !excluded.Contains(o.StatusCodeId)
-                            && (o.RequestedAtUtc ?? o.CreatedAtUtc) >= ordersFrom && (o.RequestedAtUtc ?? o.CreatedAtUtc) < ordersTo)
-                .Select(o => new { UserId = o.RequestedBy!.Value, o.ClientId, At = o.RequestedAtUtc ?? o.CreatedAtUtc, Total = o.Subtotal + o.TaxAmount + o.ShippingCharge + o.ShippingTaxAmount })
+                .Where(o => !excluded.Contains(o.StatusCodeId)
+                            && ((o.FieldVisitId != null && visitIds.Contains(o.FieldVisitId.Value))
+                                || (o.FieldVisitId == null && o.RequestedBy != null && userIds.Contains(o.RequestedBy.Value)
+                                    && (o.RequestedAtUtc ?? o.CreatedAtUtc) >= ordersFrom && (o.RequestedAtUtc ?? o.CreatedAtUtc) < ordersTo)))
+                .Select(o => new { o.RequestedBy, o.ClientId, At = o.RequestedAtUtc ?? o.CreatedAtUtc, Total = o.Subtotal + o.TaxAmount + o.ShippingCharge + o.ShippingTaxAmount,
+                    o.Number, o.FieldVisitId })
                 .ToListAsync(ct))
-            .Select(o => new OrderRow(o.UserId, o.ClientId, o.At, o.Total)).ToList();
+            .Select(o => new OrderRow(o.RequestedBy ?? 0, o.ClientId, o.At, o.Total, o.Number, o.FieldVisitId)).ToList();
+        var visitCalcById = visitCalcs.ToDictionary(v => v.V.SalesFieldVisitId);
 
-        // cada orden va a UNA jornada del vendedor ese día (la que había empezado a esa hora, o la primera) y a UNA visita a su cliente
+        // cada orden va a UNA jornada del vendedor ese día (la que había empezado a esa hora, o la primera) y a UNA visita a su cliente; la ligada, a su visita
         var sessionOrders = new Dictionary<int, (int Count, decimal Total)>();
         var byUserDay = sessions.GroupBy(s => (s.UserId, Day: clock.DayOf(s.StartedAtUtc)))
             .ToDictionary(g => g.Key, g => g.OrderBy(s => s.StartedAtUtc).ThenBy(s => s.SalesFieldSessionId).ToList());
@@ -257,6 +322,14 @@ public sealed class SalesFieldReportService(TeikemDbContext db, ITenantContext t
             .ToDictionary(g => g.Key, g => g.OrderBy(v => v.V.ArrivedAtUtc).ThenBy(v => v.V.SalesFieldVisitId).ToList());
         foreach (var o in orders)
         {
+            if (o.FieldVisitId is int fv && visitCalcById.TryGetValue(fv, out var linked))
+            {
+                var sc = sessionOrders.GetValueOrDefault(linked.V.SalesFieldSessionId);
+                sessionOrders[linked.V.SalesFieldSessionId] = (sc.Count + 1, sc.Total + o.Total);
+                linked.AddOrder(o.Number, o.Total);
+                continue;
+            }
+            if (o.FieldVisitId is not null) continue;   // ligada a una visita que no está en este cálculo: no se reparte por la regla de siempre
             var day = clock.DayOf(o.AtUtc);
             if (!byUserDay.TryGetValue((o.UserId, day), out var candidates)) continue;
             var target = candidates.LastOrDefault(s => s.StartedAtUtc <= o.AtUtc) ?? candidates[0];
@@ -265,8 +338,7 @@ public sealed class SalesFieldReportService(TeikemDbContext db, ITenantContext t
             if (visitsByUserDayClient.TryGetValue((o.UserId, day, o.ClientId), out var clientVisits))
             {
                 var vc = clientVisits.LastOrDefault(v => v.V.ArrivedAtUtc <= o.AtUtc) ?? clientVisits[0];
-                vc.OrderCount++;
-                vc.OrderTotal += o.Total;
+                vc.AddOrder(o.Number, o.Total);
             }
         }
 
@@ -281,7 +353,7 @@ public sealed class SalesFieldReportService(TeikemDbContext db, ITenantContext t
             var track = pings.GetValueOrDefault(s.SalesFieldSessionId) ?? new List<GeoSample>();
             var end = s.EndedAtUtc ?? (now < s.StartedAtUtc ? s.StartedAtUtc : now);
             var field = R.Minutes(s.StartedAtUtc, end);
-            var visitMinutes = mine.Where(v => v.Exit.LeftAtUtc is not null).Sum(v => R.Minutes(v.V.ArrivedAtUtc, v.Exit.LeftAtUtc!.Value));
+            var visitMinutes = mine.Sum(v => v.Duration.Minutes ?? 0);
             if (visitMinutes > field) visitMinutes = field;
             decimal? km;
             var kmEstimated = false;
@@ -301,7 +373,9 @@ public sealed class SalesFieldReportService(TeikemDbContext db, ITenantContext t
             rows.Add(new RowCalc(s, new SalesFieldDayRowDto(s.PublicId, clock.DayOf(s.StartedAtUtc), s.UserId, names.GetValueOrDefault(s.UserId) ?? string.Empty,
                 routeId, routeName, s.Mode, s.StartedAtUtc, s.EndedAtUtc, s.EndedAtUtc is null, s.EndReason, mine.Count, mine.Select(v => v.V.ClientId).Distinct().Count(),
                 mine.Count(v => v.V.ClientLocationUpdated), km, kmEstimated, field, visitMinutes, Math.Max(0, field - visitMinutes),
-                mine.Any(v => v.Exit.LeftAtUtc is not null && v.Exit.Estimated), orderCount, orderTotal, mine.Count(v => v.V.Latitude == null))));
+                mine.Any(v => v.Exit.LeftAtUtc is not null && v.Exit.Estimated), orderCount, orderTotal, mine.Count(v => v.V.Latitude == null),
+                mine.Count(v => v.OrderCount > 0), mine.Count(v => v.OrderCount == 0), D.AverageMinutes(mine.Select(v => v.Duration.Minutes)),
+                mine.Count(v => D.IsManual(v.V.TimeSource)))));
         }
         return new Computation(rows, visitCalcs, pings);
     }

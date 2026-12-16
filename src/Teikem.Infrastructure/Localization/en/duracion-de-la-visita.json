@@ -1,0 +1,6 @@
+{
+  "$comment": "2026-12-15 (requerimiento 12 del plan de ventas y rutas) — duración de la visita y pedido ligado a la visita (SalesVisitDurationRules, SalesFieldOrderLinkRules). Llave = español exacto del código.",
+  "Una visita puede durar a lo sumo 24 horas: revisa la fecha y las horas de llegada y salida.": "A visit can last at most 24 hours: check the date and the arrival and departure times.",
+  "Indica la nueva hora de llegada o de salida de la visita.": "Enter the new arrival or departure time of the visit.",
+  "La visita indicada no es de este cliente o no es tuya.": "The given visit is not for this client or is not yours."
+}

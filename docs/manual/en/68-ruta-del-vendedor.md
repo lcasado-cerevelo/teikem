@@ -118,7 +118,22 @@ Where the visit goes:
 - **With an open workday** (Follow me or Arrivals only): to that workday, without a location (it doesn't cut the path or count in the km).
 - **With no open workday:** to the seller's **«No tracking»** workday for that day, which the system creates already closed (it never opens or records anything) and which runs from the first arrival to the last departure (or arrival) of that day. With no open workday, the screen lists **today's visits without tracking** with their **Mark departure**.
 
-The arrival can be up to 24 hours ago. Retrying the same visit (same customer and same time) doesn't duplicate it. Endpoints: `POST api/v1/sales-field/visits` (`{clientId, arrivedAtUtc?, leftAtUtc?, note?}`), `GET api/v1/sales-field/visits/untracked` (today's) and `POST api/v1/sales-field/visits/{visitId}/leave` (the departure without naming the workday). Later on, the date and times will be editable in the daily visit report form.
+The arrival can be up to 24 hours ago. Retrying the same visit (same customer and same time) doesn't duplicate it. Endpoints: `POST api/v1/sales-field/visits` (`{clientId, arrivedAtUtc?, leftAtUtc?, note?}`), `GET api/v1/sales-field/visits/untracked` (today's) and `POST api/v1/sales-field/visits/{visitId}/leave` (the departure without naming the workday). The date and times are corrected with **Fix times** (3.11).
+
+### 3.11 Visit duration and «Fix times»
+
+Each of today's visits shows its **duration** and where it comes from: **Measured** (the seller marked the arrival and the departure), **Estimated** (the departure was not marked: the system estimated it, see 5.4) or **Adjusted by hand** (the seller corrected the times). A visit with no departure and nothing to estimate it with shows no duration.
+
+![«Fix date and times» of a visit](frontend/img/vr-app-corregir-en-claro.png)
+
+If the date or the times are wrong (they arrived before opening the app, forgot to mark the departure, the phone had another time), on the visit card tap **Fix times**:
+
+1. The sheet comes **filled in** with what was recorded: **Visit date** (with the calendar icon; tapping the empty field opens the calendar), **Arrival time** and **Departure time** (with the clock icon; they can also be typed as HH:MM). If the visit is still open, the departure comes empty: leave it empty if you are still at the client.
+2. Change only what is needed and tap **Save times**. The app says «Visit times corrected.» and the visit becomes **Adjusted by hand** (the before and after stay in the audit log).
+
+Rules: the departure cannot be before the arrival, neither can be in the future and a visit lasts at most **24 hours**. In a tracked workday (Follow me or Arrivals only) the arrival must fall within the workday; in an **untracked** visit the day can change (it moves to that day's «No tracking» workday). Only **your own** visits can be corrected. Endpoint: `PATCH api/v1/sales-field/visits/{visitId}` (`{arrivedAtUtc?, leftAtUtc?}`).
+
+**The order linked to the visit:** the order the seller takes during a visit is **linked to it**. If the app does not say which one, when the order is requested it links itself to that day's visit to **that client** that had already started (first the one still open; if not, the most recent one). A phone or office order, with no visit, stays without a visit. This way the report counts **visits with and without a sale** and the duration per order.
 
 ## 4. On the web: the «Seller route» report
 
@@ -199,6 +214,24 @@ One row per workday the seller opened. Tap a row (or the arrow) to open its deta
 
 For each seller, how many clients they **have assigned** (through their sales rep: the client with that rep) and how many of them they **visited** in the period, how many are **missing** and the **coverage** percentage; «Other clients visited» are visits to clients that are not in their portfolio. Below, **Clients not visited** lists the assigned ones they did not visit, with their **last visit** (never visited first) and whether they have a **known location**. Coverage is **not filtered by route**. If nobody has assigned clients or visits: «No seller has assigned clients or visits in the period.»
 
+### 4.6 Duration, orders and visits with and without a sale
+
+In the period cards: **Average per visit**, **Visits with a sale** and **Visits without a sale** (besides «Time in visits», which is the time at clients). In the «Workdays» table: **Average per visit**, **With sale** and **No sale**. In the workday detail, each visit has its **Duration**, the **Duration source** (Measured, Estimated or Adjusted by hand, with its explanation when hovering), the **Orders** («No sale» if there were none) and the **Order numbers**. The Excel file has the same: in «Workdays» the columns «Visits with a sale», «Visits without a sale» and «Average min per visit»; in «Period visits», «Duration source» and «Order numbers».
+
+![Workday detail with the duration, its source and the orders of each visit](frontend/img/vr-duracion-en-claro.png)
+
+### 4.7 Purchase frequency
+
+**Where:** **Analysis → Sales analysis**, tab **Purchase frequency** (`?tab=frequency`; the window in `?months=`). Permission `sales.analysis.view` (or `.manage`) and the sales orders module.
+
+For each active client with some purchase: **Purchases** in the window, **Average between purchases** («Every N days»; **Not enough data** if they bought on fewer than two different days in the window), **Last purchase** (of any date), **Days since last purchase** (with **Due** if it has gone longer without buying than its average), **Total purchased (before tax)** and **Where they come from** (Teikem or «N in Teikem · M from history»). At the top, the **Window** (3, 6 or 12 months; 6 by default) and the **Route**; the search box filters by code or name; the cards add up the clients, those with an average, those **due to buy** and the total. Those that have gone longest without buying come first. The table can be exported (CSV, PDF and Excel). Whoever does not have `sales.viewall` only sees their clients (assigned to their rep or with orders of theirs) and the screen says so.
+
+![The «Purchase frequency» tab](frontend/img/vr-frecuencia-en-claro.png)
+
+**On the client record** (Catalog → Clients) there is the **Purchase frequency** panel, for information only, with the same 3, 6 or 12 months selector. Whoever has `sales.view` or Sales analysis sees it. Endpoints: `GET api/v1/clients/{id}/purchase-frequency?months=3|6|12`, `POST api/v1/sales-analysis/purchase-frequency` (several clients: `{clientIds, months}`) and `GET api/v1/sales-analysis/purchase-frequency?months=&salesRouteId=` (the list).
+
+![The «Purchase frequency» panel on the client record](frontend/img/vr-frecuencia-ficha-en-claro.png)
+
 ## 5. Definitions: how each number is calculated
 
 ### 5.1 Kilometers
@@ -225,6 +258,17 @@ If the seller does not mark the departure, the system **estimates** it:
 - Never before the arrival nor after the next arrival or the end. If there is nothing to estimate with, the visit stays without departure or duration.
 
 In the report the **estimated** mark appears (in Excel, «Estimated departure» and «With estimated departures»).
+
+### 5.5 Duration source
+
+One single rule for the app, the report and the Excel file: **Measured** = there is a marked departure and the times were not corrected; **Adjusted by hand** = the seller corrected the times and the visit has a departure; **Estimated** = no marked departure, with the rule in 5.4 (if they corrected only the arrival and the departure is still estimated, it shows «Estimated»). The arrival is marked by the seller («I arrived at a customer») or suggested by the app when it detects a 3-minute stop within 50 meters near a client with a location (within 75 meters) and the seller says Yes. The duration is not stored: it is always calculated when queried.
+
+### 5.6 Purchase frequency: what counts
+
+- **Teikem orders:** the requested ones (Requested, Partial or Shipped; not drafts or cancelled orders), by the day they were requested. An **addition** (complementary order of a modification) adds to the total but is not another purchase. Amount: subtotal + shipping, before tax.
+- **History imported from QuickBooks** (the one in Sales analysis): each sales document (date and number; not credit memos) with a positive amount is a purchase. To avoid counting the same thing twice, the history counts **only before** the analysis cutoff date and never from the client's **first order in Teikem** (whichever comes first).
+- **Window:** the last 3, 6 or 12 months including today. **Average between purchases** = days between the first and the last purchase of the window divided by the purchases minus one, counting **different days** (two orders the same day are one day). **Days since last purchase** = from the last purchase of any date to today.
+- **Who sees what:** the frequency is a **client** figure: per client and per batch it counts all its orders, from any seller, for whoever has `sales.view` or Sales analysis (it does not show other people's orders, only the totals). The Sales analysis list respects `sales.viewall`.
 
 ## 6. Error messages and notices
 
@@ -253,6 +297,9 @@ Server messages appear in the language of the screen (in English they are transl
 | `Jornada '…' no encontrada.` | 404 | The workday does not exist or is not that person's |
 | `Visita '…' no encontrada.` | 404 | The visit does not exist in that workday |
 | `Cliente '…' no encontrado.` | 404 | The visit's client does not exist or is deactivated |
+| `Una visita puede durar a lo sumo 24 horas: revisa la fecha y las horas de llegada y salida.` | 400 | «Fix times» with more than 24 hours between arrival and departure |
+| `Indica la nueva hora de llegada o de salida de la visita.` | 400 | «Fix times» with neither of the two times |
+| `La visita indicada no es de este cliente o no es tuya.` | 400 | The app sent with the order a visit of another client or another person |
 | `No tiene permiso para esta acción.` | 403 | The `sales.fieldtrack` permission is missing |
 | `El módulo 'SALES_ORDERS' no está habilitado para esta compañía.` | 403 | The company does not have the sales orders module (`module_disabled`) |
 
@@ -264,6 +311,9 @@ The app's own notices (not from the server): «No signal. Try again when you hav
 |---|---|---|
 | `La fecha «desde» no puede ser posterior a «hasta».` | 400 | Period with the dates reversed |
 | `El período del informe puede ser de hasta 366 días.` | 400 | Period longer than 366 days |
+| `La ventana de la frecuencia de compra debe ser de 3, 6 o 12 meses.` | 400 | Purchase frequency with another window |
+| `Se pueden consultar hasta 500 clientes a la vez.` | 400 | Frequency of several clients with more than 500 |
+| `Indica al menos un cliente.` | 400 | Frequency of several clients with none |
 | `Jornada '…' no encontrada.` | 404 | The detail of a workday that does not exist or belongs to another company |
 | `No tiene permiso para esta acción.` | 403 | `sales.analysis.view` (or `sales.analysis.manage`) is missing |
 | `El módulo 'SALES_ORDERS' no está habilitado para esta compañía.` | 403 | The company does not have the module (`module_disabled`) |
@@ -280,7 +330,7 @@ The app's own notices (not from the server): «No signal. Try again when you hav
 ## 8. What it does not do
 
 - **There is no tracking outside the workday.** With no workday open, no location is saved.
-- **There is no correcting or deleting visits** from the screen (today the technical team corrects them).
+- **There is no deleting visits** from the screen (today the technical team does it). The times can be corrected (3.11).
 - **It shows nothing of this to customers or the portal:** it is staff only.
 - **iPhone in the background:** recording with the screen off on iPhone is pending; the batch configuration is the Android one.
 - **The report is an invented, detailed one:** the real report management uses will be synchronized once it is received (pending).

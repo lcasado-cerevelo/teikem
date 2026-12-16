@@ -76,7 +76,9 @@ public sealed record SyncSalesPriceDto(Guid ClientPublicId, Guid ProductPublicId
 public sealed record SalesOfflineAuthRequest(string? AuthMethod = null, string? Password = null, string? MfaCode = null);
 
 /// <summary>Una línea del pedido: producto, cantidad, precio a mano (solo con sales.price) y el precio que el teléfono mostró (para comparar, DECISIÓN D5).</summary>
-public sealed record SalesOfflineLineRequest(Guid? ProductPublicId = null, decimal? Quantity = null, decimal? UnitPrice = null, decimal? ExpectedUnitPrice = null);
+/// <remarks>2026-12-15 (requerimiento 9): PendingQuantity = cuánto de Quantity quedó «por confirmar» en el teléfono («Confirmar parcial»; vacío = la línea va completa).</remarks>
+public sealed record SalesOfflineLineRequest(Guid? ProductPublicId = null, decimal? Quantity = null, decimal? UnitPrice = null, decimal? ExpectedUnitPrice = null,
+    decimal? PendingQuantity = null);
 
 /// <summary>«Pedir autorización al sincronizar» (DECISIÓN D8): si el cliente está bloqueado por vencido, el servidor crea la solicitud con esta nota.</summary>
 public sealed record SalesOfflineAuthorizationRequest(string? Note = null);
@@ -96,7 +98,9 @@ public sealed record SalesOfflineOrderRequest(Guid? ClientOrderKey = null, int? 
     decimal? ExpectedTotal = null, bool? AllowBackorder = null, bool? OverrideCredit = null, bool? OverrideOverdue = null, bool? AcceptNewPrices = null,
     SalesOfflineAuthorizationRequest? RequestAuthorization = null, bool? Discard = null, string? LocalConfirmation = null,
     // 2026-12-15 (requerimiento 11): por qué medio se recibió el pedido (IN_PERSON, PHONE, MESSAGE, EMAIL, OTHER; vacío = sin medio)
-    string? OrderMedium = null);
+    string? OrderMedium = null,
+    // 2026-12-15 (requerimiento 12): la visita (PublicId) en que se tomó, si el teléfono la conoce; solo al crear la orden
+    Guid? FieldVisitId = null);
 
 /// <summary>POST /sync/sales/orders — Mode CHECK | SUBMIT, la confirmación (solo SUBMIT) y de 1 a 20 pedidos (se procesan en orden de captura, cada uno aislado).</summary>
 public sealed record SalesOfflinePushRequest(string? Mode = null, SalesOfflineAuthRequest? Auth = null, IReadOnlyList<SalesOfflineOrderRequest>? Orders = null);

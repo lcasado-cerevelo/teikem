@@ -1,4 +1,39 @@
 {
+  "salesPending": {
+    "title": "Pending confirmation",
+    "amount": "{amount} not charged",
+    "help": "The client still has to confirm these products. They are not reserved nor in the total; confirm or discard them when the client answers.",
+    "badge": "With lines pending confirmation",
+    "badgeHelp": "The client confirmed only part of the order: the rest stays in the order until it is confirmed or discarded.",
+    "filter": "With lines pending confirmation",
+    "col": "Pending",
+    "lineQty": "{n} pending",
+    "totalsNote": "Pending confirmation: {amount} (not in the total)",
+    "confirm": "Confirm",
+    "discard": "Discard",
+    "confirmOf": "Confirm what is pending for {sku}",
+    "discardOf": "Discard what is pending for {sku}",
+    "confirmTitle": "Confirm {sku}",
+    "discardTitle": "Discard {sku}",
+    "qtyConfirm": "Quantity the client confirmed",
+    "qtyDiscard": "Quantity the client did not want",
+    "qtyHelp": "{n} remain pending. You can confirm or discard all or part of it.",
+    "allowBackorder": "If stock is not enough, leave the missing part on backorder",
+    "reason": "Reason",
+    "confirmed": "{n} of {sku} confirmed.",
+    "discarded": "{n} of {sku} discarded.",
+    "route": {
+      "draft": "The order is a draft: the confirmed part is added to the order and reserved when it is sent.",
+      "inPlace": "The confirmed part is added to this order and reserved now.",
+      "addition": "Part of the order was already picked or invoiced: the confirmed part goes in an addition order (reserved now, at the same price)."
+    },
+    "errors": {
+      "qtyRequired": "Enter a quantity greater than zero.",
+      "qtyDecimals": "The quantity allows at most 3 decimals.",
+      "qtyAbove": "Only {n} remain pending.",
+      "reason": "Enter the reason for discarding what was pending confirmation."
+    }
+  },
   "common": {
     "loading": "Loading…",
     "cancel": "Cancel",
@@ -11464,6 +11499,19 @@
     }
   },
   "salesWizard": {
+    "partial": {
+      "toggle": "Partial confirmation",
+      "helpOff": "By default the order is confirmed in full. Turn this on only if the client needs to check part of the order.",
+      "helpOn": "Enter for each product how much is pending confirmation. The confirmed part is processed; the rest stays in the order until the client confirms it.",
+      "pendingLabel": "Pending confirmation",
+      "pendingOf": "Quantity pending confirmation for {sku}",
+      "confirmedQty": "Confirmed: {n}",
+      "pendingAmount": "Pending: {amount}",
+      "barPending": "Pending: {amount}",
+      "summaryPending": "Pending confirmation (not charged yet)",
+      "sendNote": "The confirmed part is sent. What is pending stays in the order and is confirmed or discarded later from Sales orders.",
+      "doneNote": "The order has lines pending confirmation: confirm or discard them when the client answers."
+    },
     "title": "Guided order",
     "subtitle": "Guided order in four steps: it is saved as a draft at every step.",
     "draftNumber": "Draft {number}: it is saved at every step.",
@@ -11484,6 +11532,11 @@
     "draftHelp": "The order stays as a draft in Sales orders until you send it.",
     "resumeNotDraft": "Order {number} is no longer a draft: open it in Sales orders.",
     "errors": {
+      "nothingConfirmed": "The whole order is pending confirmation: confirm at least one product to send it.",
+      "pendingKit": "The pending quantity of a kit must be in whole units.",
+      "pendingPack": "The pending quantity must also be a multiple of the pack.",
+      "pendingDecimals": "The pending quantity allows at most 3 decimals.",
+      "pendingAbove": "The pending quantity cannot be negative or exceed the product quantity.",
       "client": "Choose the client who is buying.",
       "warehouse": "Choose the warehouse the order ships from.",
       "notes": "The note cannot be longer than 500 characters.",
@@ -14116,7 +14169,9 @@
       "setup": "Setup",
       "chain": "By chain",
       "field": "Seller route",
-      "receivables": "Receivables"
+      "receivables": "Receivables",
+      "frequency": "Purchase frequency",
+      "visits": "Visit reports"
     },
     "statusBanner": {
       "title": "For the analysis to add up:",
@@ -14913,7 +14968,10 @@
         "visitTime": "Time in visits",
         "travel": "Travel time",
         "orders": "Sales orders",
-        "total": "Total sold"
+        "total": "Total sold",
+        "avgVisit": "Average per visit",
+        "withOrder": "Visits with a sale",
+        "withoutOrder": "Visits without a sale"
       },
       "sessions": "Workdays",
       "sessionsSub": "One row per workday the seller opened in the mobile app. Tap one to see the map and its visits.",
@@ -14936,7 +14994,10 @@
         "travel": "Travel",
         "orders": "Orders",
         "total": "Total sold",
-        "locationsShort": "Locations"
+        "locationsShort": "Locations",
+        "avgVisit": "Average per visit",
+        "withOrder": "With sale",
+        "withoutOrder": "No sale"
       },
       "mode": {
         "track": "Follow me",
@@ -15003,7 +15064,9 @@
         "minPrev": "Min from the previous one",
         "orders": "Orders",
         "total": "Total",
-        "note": "Note"
+        "note": "Note",
+        "durationSource": "Duration source",
+        "orderNumbers": "Order numbers"
       },
       "source": {
         "manual": "Manual",
@@ -15096,8 +15159,26 @@
         "lastVisit": "Last visit",
         "hasLocation": "Known location",
         "never": "Never",
-        "allVisited": "Every assigned client had a visit."
-      }
+        "allVisited": "Every assigned client had a visit.",
+        "withOrder": "Visits with a sale",
+        "withoutOrder": "Visits without a sale",
+        "avgVisitMin": "Average min per visit",
+        "durationSource": "Duration source",
+        "orderNumbers": "Order numbers"
+      },
+      "durationSource": {
+        "measured": "Measured",
+        "estimated": "Estimated",
+        "manual": "Adjusted by hand"
+      },
+      "durationSourceHelp": {
+        "measured": "The seller marked the arrival and the departure.",
+        "estimated": "The departure was not marked: it was estimated from the path (the last point within 150 m of the client), the arrival at the next visit or the end of the session.",
+        "manual": "The seller corrected the date or the arrival and departure times."
+      },
+      "noSale": "No sale",
+      "visitsSale": "Visits with and without a sale",
+      "visitsSaleValue": "{with} with a sale · {without} without"
     },
     "ar": {
       "noAccess": "Your user cannot see the sales analysis (permission sales.analysis.view).",
@@ -16589,6 +16670,224 @@
       "help": "From 0 to 365 (0 = today only). 7 by default. Someone with the \"Receive with a date before the limit\" permission can go further back, up to 365 days.",
       "hint": "Use it to record today what arrived yesterday or a few days ago without inventory, cost and accounting taking today's date.",
       "range": "The days back for recording receipts must be between 0 and 365."
+    }
+  },
+  "purchaseFrequency": {
+    "title": "Purchase frequency",
+    "window": "Window",
+    "monthsOption": "{n} months",
+    "windowRange": "From {from} to {to}",
+    "orders": "Purchases",
+    "avgDays": "Average between purchases",
+    "avgDaysValue": "Every {n} days",
+    "notEnough": "Not enough data",
+    "notEnoughHelp": "The client must have bought on at least two different days in the window.",
+    "lastPurchase": "Last purchase",
+    "daysSince": "Days since last purchase",
+    "today": "Today",
+    "oneDayAgo": "1 day ago",
+    "daysAgo": "{n} days ago",
+    "never": "Never",
+    "total": "Total purchased (before tax)",
+    "due": "Due",
+    "dueHelp": "It has gone longer without buying than its average between purchases.",
+    "sourcesValue": "{teikem} in Teikem · {history} from history",
+    "sourceTeikem": "Teikem",
+    "historyUntil": "The history imported from QuickBooks counts until {date} (from then on Teikem orders count).",
+    "help": "Counts the requested sales orders (not cancelled orders or drafts) and the imported history before the first order in Teikem. The total is before tax.",
+    "summary": "{orders} purchases · {avg} · {last}",
+    "filters": "Purchase frequency filters",
+    "allRoutes": "All routes",
+    "search": "Search client by code or name",
+    "kpis": "Purchase frequency totals",
+    "kpi": {
+      "clients": "Clients with purchases",
+      "enough": "With an average",
+      "due": "Due to buy",
+      "total": "Total purchased (before tax)"
+    },
+    "col": {
+      "code": "Code",
+      "client": "Client",
+      "route": "Route",
+      "source": "Where they come from"
+    },
+    "restricted": "You only see the clients assigned to you or with orders of yours.",
+    "empty": "No client has purchases",
+    "emptyBody": "When there are requested sales orders or imported history, the clients show up here.",
+    "noAccess": "You do not have permission to view Sales analysis."
+  },
+  "visitReports": {
+    "noAccess": "You don't have permission to review visit reports (Review visit reports).",
+    "title": "Visit reports",
+    "subtitle": "The daily reports the sales reps fill in and submit from the app. Open one to see the three sections of the template.",
+    "filters": "Visit report filters",
+    "period": "Period",
+    "allSellers": "All sales reps",
+    "allStatuses": "All statuses",
+    "search": "Search by sales rep, route or date",
+    "searchVisits": "Search client, town or note",
+    "open": "Open the report",
+    "close": "Close",
+    "empty": "There are no reports in this period",
+    "emptyBody": "Days with visits or with a saved report show up here. Change the period or the filters.",
+    "periodIssue": {
+      "order": "\"From\" must be before or equal to \"To\".",
+      "tooLong": "The period can span at most 93 days."
+    },
+    "status": {
+      "draft": "Draft",
+      "submitted": "Submitted"
+    },
+    "reopened": "Reopened",
+    "reopenedHelp": "The supervisor reopened it at some point so the sales rep could fix it.",
+    "reopenedBy": "{who} reopened it on {when}. Reason: {reason}",
+    "pending": "Pending",
+    "pendingHelp": "Visits with something left to answer: the sales rep cannot submit the day until they are complete.",
+    "pendingNote": "{n} visits are left to complete: the sales rep cannot submit the day until they are done.",
+    "complete": "Complete",
+    "kpis": "Visit report totals",
+    "kpi": {
+      "reports": "Reports",
+      "submitted": "Submitted",
+      "drafts": "Drafts",
+      "visits": "Visits",
+      "pending": "Pending visits"
+    },
+    "col": {
+      "date": "Date",
+      "seller": "Sales rep",
+      "route": "Route",
+      "status": "Status",
+      "submittedAt": "Submitted on",
+      "visits": "Visits",
+      "completed": "Complete",
+      "pending": "Pending",
+      "orders": "Orders",
+      "total": "Total",
+      "followUps": "Follow-ups"
+    },
+    "detail": "Visit report",
+    "detailTitle": "Report of {seller} · {date}",
+    "facts": "Report details",
+    "towns": "Towns covered",
+    "downloadPdf": "Download PDF",
+    "pdfError": "The report PDF could not be downloaded.",
+    "section": {
+      "summary": "1. Day summary",
+      "orders": "2. Orders of the day",
+      "visits": "3. Visits and follow-up",
+      "narrative": "Narrative summary"
+    },
+    "sum": {
+      "visits": "Visits",
+      "withWithout": "{with} with an order · {without} without",
+      "orders": "Orders",
+      "withoutVisit": "{n} without a visit",
+      "sales": "Sales",
+      "collections": "Collections",
+      "phoneCloses": "Phone closes",
+      "proposals": "Proposals sent",
+      "time": "Time at clients",
+      "avg": "Average per visit: {avg}",
+      "followUps": "Follow-ups"
+    },
+    "byPayment": "Sales by payment term",
+    "barriers": "Barriers (why there was no order)",
+    "opportunities": "Follow-up opportunities",
+    "ordersCount": "{n} orders",
+    "none": "None",
+    "noOrders": "There were no orders this day",
+    "noVisits": "There are no visits to show",
+    "withoutVisit": "No visit",
+    "withoutVisitHelp": "Order of the day that is not linked to a visit (by phone, message or email).",
+    "counter": "Pharmacy counter",
+    "floor": "Floor",
+    "ocol": {
+      "client": "Client",
+      "town": "Town",
+      "products": "Product / Offer",
+      "quantity": "Quantity",
+      "payment": "Payment",
+      "number": "Order",
+      "total": "Total"
+    },
+    "vcol": {
+      "seq": "#",
+      "client": "Client",
+      "town": "Town",
+      "time": "Time",
+      "duration": "Duration",
+      "frequency": "Purchase frequency",
+      "inventory": "Inventory",
+      "order": "Order or reason",
+      "contact": "Contact",
+      "actions": "Actions",
+      "competition": "Competition",
+      "followUp": "Follow-up",
+      "note": "Short note",
+      "state": "Form"
+    },
+    "missing": {
+      "FORM": "No form",
+      "ACTIONS": "What was done",
+      "CONTACT_ROLE": "Who they spoke with",
+      "NO_ORDER_REASON": "Why there was no order"
+    },
+    "reopen": {
+      "button": "Reopen",
+      "title": "Reopen the report of {seller} for {date}",
+      "reason": "Reason",
+      "help": "The sales rep will see it in the notice. The report goes back to draft so they can fix it and submit it again.",
+      "confirm": "Reopen the report",
+      "required": "Enter the reason to reopen the report.",
+      "done": "The report of {seller} was reopened."
+    },
+    "xlsx": {
+      "title": "Daily visit report · {seller} · {date}",
+      "status": "Status",
+      "route": "Route",
+      "summary": "1. Day summary",
+      "visits": "Visits",
+      "withOrder": "Visits with an order",
+      "withoutOrder": "Visits without an order",
+      "orders": "Orders",
+      "sales": "Sales",
+      "collections": "Collections",
+      "collectionAmount": "Amount collected",
+      "phoneCloses": "Phone closes",
+      "proposals": "Proposals sent",
+      "followUps": "Follow-ups",
+      "towns": "Towns covered",
+      "visitMinutes": "Minutes at clients",
+      "avgMinutes": "Average per visit (min)",
+      "byPayment": "Sales by payment term",
+      "barriers": "Barriers",
+      "count": "Count",
+      "narrative": "Narrative summary",
+      "client": "Client",
+      "town": "Town",
+      "products": "Product / Offer",
+      "quantity": "Quantity",
+      "payment": "Payment",
+      "total": "Total",
+      "number": "Order",
+      "withoutVisit": "No visit",
+      "yes": "Yes",
+      "seq": "#",
+      "time": "Time",
+      "minutes": "Minutes",
+      "inventory": "Inventory",
+      "order": "Order or reason",
+      "contact": "Contact",
+      "actions": "Actions",
+      "competition": "Competition",
+      "followUp": "Follow-up",
+      "note": "Short note",
+      "pending": "Missing",
+      "sheetSummary": "Summary",
+      "sheetOrders": "Orders of the day",
+      "sheetVisits": "Visits and follow-up"
     }
   }
 }

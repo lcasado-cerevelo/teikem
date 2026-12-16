@@ -42,6 +42,8 @@ public sealed class SalesOrderConfiguration : IEntityTypeConfiguration<SalesOrde
         b.HasIndex(o => new { o.TenantId, o.ClientOrderKey }).IsUnique().HasFilter("[ClientOrderKey] IS NOT NULL").HasDatabaseName("UX_SalesOrder_ClientOrderKey");
         // 2026-12-15 (sección «Medio del pedido» de update.sql): por qué medio se recibió el pedido (catálogo SalesOrderMedium)
         b.HasOne<Teikem.Domain.Catalogs.LookupCode>().WithMany().HasForeignKey(o => o.OrderMediumLookupId).OnDelete(DeleteBehavior.NoAction);
+        // 2026-12-15 (sección «Pedidos parciales» de update.sql): copia de lo por confirmar de las líneas
+        b.Property(o => o.PendingConfirmQty).HasColumnType("decimal(14,3)");
         b.Property(o => o.RowVersion).IsRowVersion();
         b.HasMany(o => o.Lines).WithOne().HasForeignKey(l => l.SalesOrderId);
         b.HasIndex(o => o.PublicId).IsUnique().HasDatabaseName("UQ_SalesOrder_PublicId");
@@ -58,7 +60,8 @@ public sealed class SalesOrderLineConfiguration : IEntityTypeConfiguration<Sales
         b.ToTable("SalesOrderLine");
         b.HasKey(l => l.SalesOrderLineId);
         foreach (var p in new[] { nameof(SalesOrderLine.QtyOrdered), nameof(SalesOrderLine.QtyReserved), nameof(SalesOrderLine.QtyBackordered), nameof(SalesOrderLine.QtyShipped),
-                     nameof(SalesOrderLine.QtyInvoiced), nameof(SalesOrderLine.QtyReturned), nameof(SalesOrderLine.QtyCredited) })
+                     nameof(SalesOrderLine.QtyInvoiced), nameof(SalesOrderLine.QtyReturned), nameof(SalesOrderLine.QtyCredited),
+                     nameof(SalesOrderLine.QtyPendingConfirm) })   // 2026-12-15 (pedidos parciales)
             b.Property(p).HasColumnType("decimal(14,3)");
         b.Property(l => l.UnitPrice).HasColumnType("decimal(18,4)");
         b.Property(l => l.TaxRatePct).HasColumnType("decimal(9,4)");

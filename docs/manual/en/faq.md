@@ -16011,3 +16011,205 @@ An integration sent an unknown type in `kind` when listing or withdrawing reques
 **What happens if nobody approves the term change in time?**
 <!-- kemi:staff -->
 It expires after the configured hours (48 by default) and the order goes back on its own to the client's payment method; it can then be dispatched with it.
+
+## Visit duration and purchase frequency (2026-12-15)
+
+**What do «Measured», «Estimated» or «Adjusted by hand» next to a visit duration mean?**
+<!-- kemi:staff -->
+Measured: the seller marked the arrival and the departure. Estimated: they did not mark the departure and the system calculated it from the path (the last point within 150 m of the client), the arrival at the next visit or the end of the workday. Adjusted by hand: the seller corrected the date or the times with «Fix times». See chapter 68, 3.11 and 5.5.
+
+**How do I correct the arrival or departure time of a visit?**
+<!-- kemi:staff -->
+In the app, Visit route → on the visit card, «Fix times». The sheet comes filled in; change only what is needed (date with the calendar, times with the clock) and tap «Save times». The visit becomes «Adjusted by hand».
+
+**What does «A visit can last at most 24 hours: check the date and the arrival and departure times.» (400) mean?**
+<!-- kemi:staff -->
+There are more than 24 hours between the corrected arrival and departure. It is almost always the date: check that the departure is on the same day (or the early morning of the next day if the visit crossed midnight).
+
+**What does «Enter the new arrival or departure time of the visit.» (400) mean?**
+<!-- kemi:staff -->
+A time correction was requested without sending either time. Type or pick the arrival or the departure and save again.
+
+**What does «The arrival time must fall within the field session.» (400) mean when correcting the times?**
+<!-- kemi:staff -->
+The visit belongs to a tracked workday (Follow me or Arrivals only) and the new arrival falls outside it. In those workdays the day does not change; only untracked visits can move to another day.
+
+**What does «The given visit is not for this client or is not yours.» (400) mean?**
+<!-- kemi:staff -->
+The app sent with the order a visit that belongs to another client or another person. Create the order without a visit: when it is requested it links itself to your visit to that client that day.
+
+**Why does a visit show «No sale» if I took the order?**
+<!-- kemi:staff -->
+The order is linked to the visit when it is requested, to that day's visit to the same client that had already started. If the order is from another day, for another client or stayed as a draft, the visit shows no sale. A cancelled order does not count.
+
+**What does «Not enough data» mean in the purchase frequency?**
+<!-- kemi:staff -->
+The client bought on fewer than two different days within the window (3, 6 or 12 months): there is no average between purchases. Try a longer window.
+
+**What does the purchase frequency count?**
+<!-- kemi:staff -->
+The requested sales orders (not drafts or cancelled orders) and the history imported from QuickBooks before the client's first order in Teikem (and before the analysis cutoff date). The total is before tax. See chapter 68, 5.6.
+
+**What does «The purchase frequency window must be 3, 6 or 12 months.» (400) mean?**
+<!-- kemi:staff -->
+An integration asked for the frequency with another number of months. Use 3, 6 or 12 (6 by default).
+
+**What does «Up to 500 clients can be queried at once.» (400) mean?**
+<!-- kemi:staff -->
+The frequency of more than 500 clients was requested in a single call. Split it into groups of up to 500.
+
+**What does «Enter at least one client.» (400) mean?**
+<!-- kemi:staff -->
+The frequency of several clients was requested with an empty list. Send at least one client.
+
+**Why don't I see all the clients in «Purchase frequency»?**
+<!-- kemi:staff -->
+Without the «View the sales of all sellers» permission (`sales.viewall`) only your clients show up: those assigned to your rep or with orders of yours. Also, only active clients with some purchase show up.
+
+## Partial orders: what is «pending confirmation» (2026-12-15)
+
+**How do I take an order if the client confirms only part of it?**
+<!-- kemi:staff -->
+In the order's cart (web or app) turn on **Partial confirmation** and enter for each product how much is **Pending confirmation**. The confirmed part is processed; the rest stays in the same order until the client answers. By default the order goes in full. See chapter 48, section 13.
+
+**Does the pending part reserve stock or get charged?**
+<!-- kemi:staff -->
+No. It does not reserve, is not picked, is not invoiced, does not add to the total or the tax and does not count as sold. It shows apart as «Pending confirmation: $X». It is not the backorder (the backorder is the confirmed part the warehouse is missing).
+
+**How do I later confirm or discard what was pending confirmation?**
+<!-- kemi:staff -->
+In the order sheet (web), **Pending confirmation** block, or in **My orders** (app), with **Confirm** (all or part) or **Discard** (with a reason). If something of the order was already picked or invoiced, the confirmed part goes in an addition order. See chapter 18, section 33.
+
+**What does «The whole order is pending confirmation: confirm at least one product to send it.» (400) mean?**
+<!-- kemi:staff -->
+Every line was left pending and there is nothing to process. Lower the pending part of at least one product (or turn «Partial confirmation» off) and send again; if the client confirmed nothing, leave the order as a draft.
+
+**What does «The quantity pending confirmation cannot exceed the line quantity.» (400) mean?**
+<!-- kemi:staff -->
+What was entered in «Pending» is more than the product quantity. Enter an equal or smaller quantity (equal = the whole line is pending).
+
+**What does «The quantity pending confirmation cannot be negative.» or «The quantity pending confirmation can have up to 3 decimals.» (400) mean?**
+<!-- kemi:staff -->
+Fix the pending part of that line: zero or more and with up to 3 decimals. If the product is sold by pack only, it also goes in multiples of the pack.
+
+**What does «You can only confirm or discard what is pending confirmation in the orders you took.» (403) mean?**
+<!-- kemi:staff -->
+Someone else captured the order and you do not have «Modify sales orders» (`sales.modify`). Ask the order's owner or the office.
+
+**What does «Line {N} ({SKU}) has nothing pending confirmation.» (409) mean?**
+<!-- kemi:staff -->
+Someone else already confirmed or discarded what was left. Reload the order.
+
+**What does «Only {N} of {SKU} remain pending confirmation.» (400) mean?**
+<!-- kemi:staff -->
+You asked to confirm or discard more than what is left. Enter up to {N} (empty = everything).
+
+**What does «Enter the reason for discarding what was pending confirmation.» (400) mean?**
+<!-- kemi:staff -->
+Discarding requires the reason (up to 300 characters; if longer: «The discard reason cannot be longer than 300 characters.»). Enter it and discard again.
+
+**What does «The order is cancelled: what was pending confirmation can no longer be confirmed or discarded.» (422) mean?**
+<!-- kemi:staff -->
+The order was cancelled: what was pending is no longer useful. If the client wants it, take a new order.
+
+**What does «{SKU} has {N} pending confirmation: confirm or discard it before closing the line.» (422) mean?**
+<!-- kemi:staff -->
+The **Close with shortage** action does not finish what the client still has to confirm. First confirm or discard it in the sheet's **Pending confirmation** block and then close the line.
+
+**Why is the order still «Partial» if everything confirmed already left?**
+<!-- kemi:staff -->
+Because something is still pending confirmation. When it is confirmed or discarded it becomes «Shipped» with the comment «What was pending confirmation was resolved.». The warehouse does not see it on the board (it has nothing reserved).
+
+**When confirming the pending part I get «There is not enough inventory of {SKU} to raise the quantity: …» (409). What do I do?**
+<!-- kemi:staff -->
+There is not enough stock for everything confirmed. Check **If stock is not enough, leave the missing part on backorder** and confirm again, or confirm less.
+
+## Daily visit report (2026-12-15)
+
+**What is the daily visit report and where do I review it?**
+<!-- kemi:staff -->
+It is the “Summary template – daily sales report” done in the system: the sales rep answers a few tap questions per visit in the app and submits the day. The supervisor sees it in Sales analysis › Visit reports with “Review visit reports” (`sales.visitreport.review`). See chapter 78.
+
+**What does «There are visits left to complete (n): clients.» (400) mean?**
+<!-- kemi:staff -->
+When submitting, there are visits with no form or missing what was done, who they spoke with or, without an order, why. Complete the visits of the clients in the message and submit again. A visit recorded by mistake can be deleted (if it has no order).
+
+**What does «The report for this day was already submitted: ask your supervisor to reopen it to change it.» (409) mean?**
+<!-- kemi:staff -->
+The day was already submitted and is read only for the sales rep (forms, deleting records and fixing times). The supervisor reopens it with a reason in Sales analysis › Visit reports → Reopen.
+
+**What does «The report for this day is already submitted.» (409) mean?**
+<!-- kemi:staff -->
+A day already submitted was submitted again. Nothing to do; if it must change, ask to reopen it.
+
+**What does «This day has no visits or orders: there is nothing to submit.» (400) mean?**
+<!-- kemi:staff -->
+That day the sales rep recorded no visits and took no orders: there is no report to send.
+
+**What does «You cannot submit a day that has not come yet.» (400) mean?**
+<!-- kemi:staff -->
+The report date is in the future. Check the phone's date or the one picked.
+
+**What does «The no-order reason only applies when there was no order.» (400) mean?**
+<!-- kemi:staff -->
+The visit has a linked order or “Took an order” is checked; remove the no-order reason.
+
+**What does «The collected amount only applies if you checked "Collected a check/payment".» (400) mean?**
+<!-- kemi:staff -->
+A collected amount was typed without checking the action. Check “Collected a check/payment” or clear the amount.
+
+**What does «The collected amount must be greater than or equal to 0 and less than 1,000,000.» (400) mean?**
+<!-- kemi:staff -->
+The amount is negative or too large. Fix it.
+
+**What does «The follow-up date cannot be before the day of the visit.» (400) or «The follow-up date can be at most one year after the visit.» (400) mean?**
+<!-- kemi:staff -->
+Pick the follow-up date with the calendar between the visit day and one year later.
+
+**What does «The inventory quantity must be a whole number between 0 and 99999.» (400) or «Each inventory category goes only once.» (400) mean?**
+<!-- kemi:staff -->
+An inventory quantity is not valid or a category was repeated. Fix the quantity or put the quantities in a single row.
+
+**What does «The inventory category does not exist or is inactive.» (400) or «The competitor brand does not exist or is inactive.» (400) mean?**
+<!-- kemi:staff -->
+The category or the brand was deactivated after the catalog was downloaded. Refresh the catalog in the app; a brand not on the list is typed in “Other”.
+
+**What does «Enter the competitor brand: from the list or typed in "Other".» (400) mean?**
+<!-- kemi:staff -->
+An empty competitor brand was added. Pick one from the list or type it in “Other” (up to 60 characters).
+
+**What does «The visit has linked orders: it cannot be deleted.» (409) mean?**
+<!-- kemi:staff -->
+The visit has a sale: it is not deleted. If the order is not going ahead, cancel it first.
+
+**What does «Enter the reason to reopen the report.» (400) or «Only a submitted report can be reopened.» (409) mean?**
+<!-- kemi:staff -->
+Reopening needs a reason (the sales rep will see it in the notice), and only a submitted report is reopened; a draft can already be changed.
+
+**Why don't I see the “Visit reports” tab?**
+<!-- kemi:staff -->
+You are missing the “Review visit reports” permission (`sales.visitreport.review`). The sales supervisor, the sales office and the administrator carry it.
+
+**How do I add an inventory category or a competitor brand?**
+<!-- kemi:staff -->
+With `sales.analysis.manage`, through the report catalogs API (chapter 78, section 7). By default they are Meters, Test strips, Lancets and Lancing devices, and QC, Leader, Cardinal Health, Good Neighbor, Lucky, McPrice, Qyusi and U.
+
+**Where do I fill in the visit report on the phone?**
+<!-- kemi:staff -->
+In the mobile app, **Home › Visit report** or **Visit route › Daily report**. Tap a visit in the list to answer its questions; it saves by itself. When nothing is pending, tap **Submit daily report**. See chapter 78, section 7.
+
+**What does “Offline: it will be saved when the signal returns” mean on a visit?**
+<!-- kemi:staff -->
+The phone has no signal and the last things you marked have not reached the server. Stay on the screen: it saves by itself when the signal returns. If you leave before that, the app warns you they would be lost.
+
+**What does “Not saved: check the red message” mean?**
+<!-- kemi:staff -->
+The server did not accept what was marked (400). The exact message shows in red under the question (for example, a follow-up date more than one year away); fix it and it saves by itself.
+
+**What does “Type the amount with numbers, for example 250.00 (under 1,000,000).” mean?**
+<!-- kemi:staff -->
+The amount collected cannot be understood or is too large. Type it with numbers only and up to two decimals; until it is fixed, the amount is not saved.
+
+**Why is “Add visit” not shown in the report of another day?**
+<!-- kemi:staff -->
+Visits are only added on today's date. If you forgot to record one from another day, record it today and fix the date and times with “Fix times”.

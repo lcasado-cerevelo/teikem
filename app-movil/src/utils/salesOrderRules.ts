@@ -121,6 +121,11 @@ export interface CartLine {
   /** El mínimo de la combinación producto + cliente y si se puede ajustar. Lo pone el catálogo. */
   minPrice?: number | null;
   priceAdjustable?: boolean;
+  /**
+   * 2026-12-15 (requerimiento 9): con «Confirmar parcial», cuánto de la cantidad queda POR CONFIRMAR (texto; ausente = nada). Solo existe con el modo encendido
+   * (apagarlo lo borra), así que el pedido guardado en el teléfono lleva la marca tal cual.
+   */
+  pending?: string;
 }
 
 export type DeliveryChoice = 'DELIVERY' | 'PICKUP';
@@ -156,6 +161,8 @@ export interface WizardState {
   authorizedByName: string;
   /** 2026-12-15: medio del pedido (IN_PERSON por omisión; '' = sin indicar). Opcional en el tipo: los pedidos guardados en el teléfono antes no lo traen. */
   orderMedium?: string;
+  /** 2026-12-15 (requerimiento 9): «Confirmar parcial» encendido (la excepción; ausente = la orden se confirma completa). */
+  partial?: boolean;
 }
 
 export function emptyWizard(): WizardState {
@@ -315,11 +322,68 @@ export function setCartPieces(cart: readonly CartLine[], productPublicId: string
   return cart.map((l) => (l.productPublicId === productPublicId ? { ...l, components } : l));
 }
 
-/** Importe de una línea (cantidad × precio, a 4 decimales como el servidor); sin precio o sin cantidad válida = 0. Con precio ajustado, el ajustado. */
+/** Importe de una línea (cantidad × precio, a 4 decimales como el servidor); sin precio o sin cantidad válida = 0. Con precio ajustado, el ajustado. Solo lo CONFIRMADO (requerimiento 9). */
 export function cartLineAmount(l: CartLine): number {
-  const q = parseNumber(l.quantity);
+  const q = parseNumber(l.quantity) === null ? null : lineConfirmed(l);
   const price = effectivePrice(l);
   return q === null || price === null ? 0 : Math.round(q * price * 10_000) / 10_000;
+}
+
+// ---------------------------------------------------------------- pedidos parciales (2026-12-15, requerimiento 9; copia de wizardRules.ts, espejo de SalesPendingConfirmRules)
+
+/** Lo por confirmar de una línea (0 si no hay o no es un número mayor que cero). */
+export function linePending(l: Pick<CartLine, 'pending'>): number {
+  const p = parseNumber(l.pending ?? '');
+  return p !== null && p > 0 ? p : 0;
+}
+
+/** Lo confirmado de una línea: la cantidad menos lo por confirmar (nunca negativo). */
+export function lineConfirmed(l: Pick<CartLine, 'quantity' | 'pending'>): number {
+  const q = parseNumber(l.quantity) ?? 0;
+  return Math.max(0, Math.round((q - linePending(l)) * 1000) / 1000);
+}
+
+export function setCartPending(cart: readonly CartLine[], productPublicId: string, text: string): CartLine[] {
+  return cart.map((l) => (l.productPublicId === productPublicId ? { ...l, pending: text } : l));
+}
+
+/** Encender o apagar «Confirmar parcial»: al apagarlo se borra lo por confirmar de todas las líneas (la orden vuelve a ir completa). */
+export function withPartial(s: WizardState, on: boolean): WizardState {
+  if (on) return { ...s, partial: true };
+  return { ...s, partial: false, cart: s.cart.map(({ pending: _p, ...rest }) => rest) };
+}
+
+export type PendingIssue = 'pendingAbove' | 'pendingDecimals' | 'pendingPack' | 'pendingKit';
+
+/** El problema de lo por confirmar de una línea (null = vale o no hay): ≥ 0, ≤ cantidad, 3 decimales, múltiplo del paquete, kit entero. */
+export function pendingIssue(l: CartLine): PendingIssue | null {
+  const text = (l.pending ?? '').trim();
+  if (text === '') return null;
+  const p = parseNumber(text);
+  if (p === null || p < 0) return 'pendingAbove';
+  if (p === 0) return null;
+  if (decimalsOf(p) > 3) return 'pendingDecimals';
+  const q = parseNumber(l.quantity);
+  if (q !== null && p > q) return 'pendingAbove';
+  if (l.isKit && !Number.isInteger(p)) return 'pendingKit';
+  if (!isPackMultiple(p, l.packQty)) return 'pendingPack';
+  return null;
+}
+
+/** Lo por confirmar del carrito: líneas, unidades y dinero (sin impuesto). */
+export function cartPendingSummary(cart: readonly CartLine[]): { lines: number; units: number; amount: number } {
+  let lines = 0;
+  let units = 0;
+  let amount = 0;
+  for (const l of cart) {
+    const p = Math.min(linePending(l), parseNumber(l.quantity) ?? 0);
+    if (p <= 0) continue;
+    lines++;
+    units += p;
+    const price = effectivePrice(l);
+    if (price !== null) amount += p * price;
+  }
+  return { lines, units: Math.round(units * 1000) / 1000, amount: Math.round(amount * 100) / 100 };
 }
 
 // ---------------------------------------------------------------- ajuste del vendedor y precio mínimo (2026-12-15, requerimiento 7; copia de wizardRules.ts, espejo de SalesPriceFloorRules)
@@ -383,6 +447,7 @@ export function cartToLines(cart: readonly CartLine[]) {
     quantity: parseNumber(l.quantity) ?? undefined,
     ...(hasTypedPrice(l) ? { unitPrice: effectivePrice(l) ?? undefined } : {}),
     components: l.isKit && l.components ? l.components.map((c) => ({ productPublicId: c.productPublicId, quantity: parseNumber(c.quantity) ?? 0 })) : undefined,
+    ...(linePending(l) > 0 ? { pendingQuantity: linePending(l) } : {}),   // requerimiento 9
   }));
 }
 
@@ -412,6 +477,8 @@ export type WizardErrorKey =
   | 'noPrice'
   | 'priceBelowMin'
   | 'priceAboveList'
+  | PendingIssue
+  | 'nothingConfirmed'
   | 'consignee'
   | 'authorizedByMax'
   | 'authorizedByRequired'
@@ -446,7 +513,10 @@ export function stepError(step: WizardStep, s: WizardState, ctx: StepContext = {
         if (l.price === null) return 'noPrice';
         if (priceFloorIssue(l) !== null) return 'priceBelowMin';   // requerimiento 7: bloquea avanzar y enviar
         if (hasTypedPrice(l) && priceAboveListIssue(l) !== null) return 'priceAboveList';
+        const pi = pendingIssue(l);   // requerimiento 9
+        if (pi) return pi;
       }
+      if (s.cart.every((l) => lineConfirmed(l) <= 0)) return 'nothingConfirmed';
       return null;
     case 'DELIVERY':
       if (s.deliveryMode === 'DELIVERY' && !s.consigneePublicId) return 'consignee';
@@ -511,6 +581,8 @@ export interface OrderSummaryInput {
   subtotal?: number;
   taxAmount?: number;
   total?: number;
+  /** 2026-12-15 (requerimiento 9): lo por confirmar en dinero (fuera del total). */
+  pendingConfirmAmount?: number;
   terms?: { shippingCharge?: number; shippingTaxAmount?: number; shippingReason?: string | null; shippingReasonLabel?: string | null } | null;
 }
 
@@ -524,6 +596,8 @@ export interface OrderSummary {
   /** Código del porqué del envío (COMPANY_RULE, CLIENT_FREE, CLIENT_RULE, AMOUNT, PICKUP) o null si no hay regla de envío. */
   reason: string | null;
   reasonLabel: string | null;
+  /** 2026-12-15 (requerimiento 9): «Por confirmar: $X» (fuera del total). */
+  pendingConfirm: number;
 }
 
 /** Subtotal + IVU + envío = total (el total del servidor ya incluye el envío y su IVU, Lote 222). */
@@ -538,6 +612,7 @@ export function orderSummary(dto: OrderSummaryInput | null | undefined): OrderSu
     total: dto?.total ?? 0,
     reason: dto?.terms?.shippingReason ?? null,
     reasonLabel: dto?.terms?.shippingReasonLabel ?? null,
+    pendingConfirm: dto?.pendingConfirmAmount ?? 0,
   };
 }
 
@@ -553,7 +628,7 @@ export interface DraftInput {
   consigneePublicId?: string | null;
   requiredDate?: string | null;
   notes?: string | null;
-  lines?: readonly { productPublicId?: string; sku?: string; productName?: string; qtyOrdered?: number; unitPrice?: number; isKit?: boolean; resolvedUnitPrice?: number | null }[] | null;
+  lines?: readonly { productPublicId?: string; sku?: string; productName?: string; qtyOrdered?: number; unitPrice?: number; isKit?: boolean; resolvedUnitPrice?: number | null; qtyPendingConfirm?: number }[] | null;
   terms?: {
     isUrgent?: boolean;
     deliveryMode?: string;
@@ -568,6 +643,8 @@ export interface DraftInput {
 
 /** Estado del pedido desde un borrador guardado (abrirlo desde «Mis pedidos»). Los precios son los que la orden ya tiene. */
 export function stateFromDraft(dto: DraftInput): WizardState {
+  // requerimiento 9: la cantidad es lo confirmado + lo por confirmar; con algo por confirmar, «Confirmar parcial» queda encendido
+  const partial = (dto.lines ?? []).some((l) => (l.qtyPendingConfirm ?? 0) > 0);
   return {
     ...emptyWizard(),
     orderPublicId: dto.publicId ?? null,
@@ -593,8 +670,9 @@ export function stateFromDraft(dto: DraftInput): WizardState {
       kitAdjustable: false,
       isPromotion: false,
       imagePublicId: null,
-      quantity: String(l.qtyOrdered ?? ''),
+      quantity: l.qtyOrdered == null ? '' : String(Math.round((l.qtyOrdered + (l.qtyPendingConfirm ?? 0)) * 1000) / 1000),
       components: null,
+      ...((l.qtyPendingConfirm ?? 0) > 0 ? { pending: String(l.qtyPendingConfirm) } : {}),
     })),
     deliveryMode: dto.terms?.deliveryMode === 'PICKUP' ? 'PICKUP' : 'DELIVERY',
     consigneePublicId: dto.consigneePublicId ?? null,
@@ -602,6 +680,7 @@ export function stateFromDraft(dto: DraftInput): WizardState {
     authorizedByName: dto.terms?.authorizedByName ?? '',
     // un borrador guardado conserva lo que tiene (sin medio = sin medio; el de omisión es solo para un pedido nuevo)
     orderMedium: dto.terms?.orderMedium ?? '',
+    ...(partial ? { partial: true } : {}),
   };
 }
 
@@ -819,6 +898,8 @@ export interface OrderRowLike {
   isConsignment?: boolean;
   deliveryMode?: string | null;
   hasBackorder?: boolean;
+  /** 2026-12-15 (requerimiento 9): la orden tiene líneas por confirmar. */
+  hasPendingConfirm?: boolean;
 }
 
 const norm = (v: string | null | undefined) => (v ?? '').trim().toLocaleLowerCase();
@@ -837,17 +918,55 @@ export function myOrders<T extends OrderRowLike>(rows: readonly T[], me: { fullN
   return rows.filter((r) => isMine(r, me));
 }
 
-export type OrderBadge = 'URGENT' | 'AWAITING' | 'CONSIGNMENT' | 'PICKUP' | 'BACKORDER';
+export type OrderBadge = 'URGENT' | 'AWAITING' | 'PENDING_CONFIRM' | 'CONSIGNMENT' | 'PICKUP' | 'BACKORDER';
 
 /** Los distintivos de una orden en «Mis pedidos», en este orden. */
 export function orderBadges(row: OrderRowLike): OrderBadge[] {
   const out: OrderBadge[] = [];
   if (row.isUrgent) out.push('URGENT');
   if (row.awaitingClientApproval) out.push('AWAITING');
+  if (row.hasPendingConfirm) out.push('PENDING_CONFIRM');   // requerimiento 9
   if (row.isConsignment) out.push('CONSIGNMENT');
   if ((row.deliveryMode ?? '').toUpperCase() === 'PICKUP') out.push('PICKUP');
   if (row.hasBackorder) out.push('BACKORDER');
   return out;
+}
+
+// ---------------------------------------------------------------- lo «por confirmar» en «Mis pedidos» (2026-12-15, requerimiento 9)
+
+export interface PendingLineLike {
+  id?: number;
+  qtyPendingConfirm?: number;
+  isRemoved?: boolean;
+}
+
+/** Las líneas de la orden con algo por confirmar (sin las quitadas). */
+export function pendingLines<T extends PendingLineLike>(lines: readonly T[] | null | undefined): T[] {
+  return (lines ?? []).filter((l) => (l.qtyPendingConfirm ?? 0) > 0 && !l.isRemoved);
+}
+
+export type PendingQtyIssue = 'QTY_REQUIRED' | 'QTY_DECIMALS' | 'QTY_ABOVE';
+
+/** La cantidad a confirmar o descartar: mayor que cero, 3 decimales y no más de lo que queda por confirmar. */
+export function pendingQtyIssue(text: string, pending: number): PendingQtyIssue | null {
+  const q = parseNumber(text.trim());
+  if (q === null || q <= 0) return 'QTY_REQUIRED';
+  if (decimalsOf(q) > 3) return 'QTY_DECIMALS';
+  if (q > pending) return 'QTY_ABOVE';
+  return null;
+}
+
+/** El cuerpo de confirmar: sin cantidad = todo lo que queda; con backorder solo si se pidió. */
+export function confirmPendingBody(text: string, pending: number, allowBackorder: boolean): { quantity?: number; allowBackorder?: boolean } {
+  const q = parseNumber(text.trim());
+  return { ...(q !== null && q !== pending ? { quantity: q } : {}), ...(allowBackorder ? { allowBackorder: true } : {}) };
+}
+
+/** La clave del texto de cómo se confirma (ruta del servidor: DRAFT_IN_PLACE | IN_PLACE | ADDITION). */
+export function pendingRouteKey(route: string | null | undefined): string {
+  if (route === 'DRAFT_IN_PLACE') return 'SALES_PENDING.ROUTE_DRAFT';
+  if (route === 'ADDITION') return 'SALES_PENDING.ROUTE_ADDITION';
+  return 'SALES_PENDING.ROUTE_IN_PLACE';
 }
 
 /** Un borrador se sigue en el pedido (donde se quedó); lo demás solo se mira. */

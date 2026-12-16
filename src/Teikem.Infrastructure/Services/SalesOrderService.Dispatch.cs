@@ -363,7 +363,9 @@ public sealed partial class SalesOrderService
         var code = (await StatusMapAsync(ct))[order.StatusCodeId].Code;
         if (code is not (SalesOrderStatuses.Requested or SalesOrderStatuses.Partial)) return;
         var anyShipped = order.Lines.Any(l => l.QtyShipped > 0m);
-        var allDone = order.Lines.All(l => l.QtyReserved <= 0m && l.QtyBackordered <= 0m);
+        // 2026-12-15 (requerimiento 9): lo «por confirmar» sin resolver tampoco deja la orden terminada: sigue parcial (o solicitada) con su distintivo hasta que se
+        // confirme o se descarte (el almacén no la ve en el tablero: no tiene nada reservado)
+        var allDone = order.Lines.All(l => l.QtyReserved <= 0m && l.QtyBackordered <= 0m && l.QtyPendingConfirm <= 0m);
         string? target = null;
         if (allDone) target = anyShipped ? SalesOrderStatuses.Shipped : SalesOrderStatuses.Cancelled;
         else if (anyShipped && code == SalesOrderStatuses.Requested) target = SalesOrderStatuses.Partial;

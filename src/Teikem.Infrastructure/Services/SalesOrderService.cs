@@ -32,8 +32,9 @@ public sealed partial class SalesOrderService(TeikemDbContext db, ITenantContext
     /// Lote 230: Substituted = pieza real → pieza original del kit que sustituye. Lote 247: Resolved = el precio que dio la resolución para el cliente (y su cadena
     /// ChainId) al escribir la línea; ApplyLines copia su origen en la línea (null = no se escribe el origen).
     /// </remarks>
+    /// <remarks>2026-12-15 (requerimiento 9): Quantity = lo CONFIRMADO de la línea (lo que reserva, se factura y suma); Pending = lo que queda «por confirmar».</remarks>
     internal sealed record PlannedLine(Product Product, decimal Quantity, decimal UnitPrice, int? LotId, IReadOnlyList<(int ProductId, decimal Quantity)>? Components = null, bool CustomComponents = false,
-        IReadOnlyDictionary<int, int>? Substituted = null, ResolvedPrice? Resolved = null, int? ChainId = null);
+        IReadOnlyDictionary<int, int>? Substituted = null, ResolvedPrice? Resolved = null, int? ChainId = null, decimal Pending = 0m);
 
     // ---------------------------------------------------------------- consulta
 
@@ -51,7 +52,7 @@ public sealed partial class SalesOrderService(TeikemDbContext db, ITenantContext
         int skip, int take, CancellationToken ct, bool assignedToMe = false, int? assignedUserId = null, bool urgentOnly = false,
         IReadOnlyCollection<string>? statuses = null, IReadOnlyCollection<Guid>? clientPublicIds = null, IReadOnlyCollection<Guid>? productPublicIds = null,
         string? dateField = null, int? routeId = null, int? sellerUserId = null, IReadOnlyCollection<Guid>? chainPublicIds = null,
-        IReadOnlyCollection<int>? zoneGroupIds = null, IReadOnlyCollection<int>? zoneIds = null, bool noZone = false, int? ownerUserId = null)
+        IReadOnlyCollection<int>? zoneGroupIds = null, IReadOnlyCollection<int>? zoneIds = null, bool noZone = false, int? ownerUserId = null, bool pendingConfirmOnly = false)
     {
         skip = Math.Max(0, skip);
         take = Math.Clamp(take <= 0 ? 50 : take, 1, MaxPageSize);
@@ -105,6 +106,12 @@ public sealed partial class SalesOrderService(TeikemDbContext db, ITenantContext
             if (to is DateOnly t2) query = query.Where(o => o.RequestedDate <= t2);
         }
         if (backorderOnly) query = query.Where(o => db.Set<SalesOrderLine>().Any(l => l.SalesOrderId == o.SalesOrderId && l.QtyBackordered > 0 && !l.IsClosed));
+        if (pendingConfirmOnly)
+        {
+            // 2026-12-15 (requerimiento 9): solo las que tienen algo por confirmar (las canceladas no cuentan)
+            var cancelledIds = map.Where(kv => kv.Value.Code == SalesOrderStatuses.Cancelled).Select(kv => kv.Key).ToList();
+            query = query.Where(o => o.PendingConfirmQty > 0 && !cancelledIds.Contains(o.StatusCodeId));
+        }
         if (!string.IsNullOrWhiteSpace(q))
         {
             var s = q.Trim();
@@ -148,7 +155,12 @@ public sealed partial class SalesOrderService(TeikemDbContext db, ITenantContext
     /// </summary>
     /// <remarks>Lote 260: PaymentBaseline = la orden de la que se hereda la forma de pago (la madre de la adición): si es la misma, no se revisa contra el perfil.</remarks>
     /// <remarks>Lote 266: Offline = la clave, la revisión y la fecha de captura del pedido tomado sin conexión (se guardan en el mismo INSERT: el índice único corta un duplicado).</remarks>
-    internal sealed record SalesOrderCreateOptions(int? ParentSalesOrderId = null, SalesOrder? PaymentBaseline = null, OfflineStamp? Offline = null);
+    /// <remarks>
+    /// 2026-12-15 (requerimiento 9): KeptPrices = producto → precio que ya estaba acordado (la adición que nace al confirmar lo «por confirmar» conserva el precio de la
+    /// línea de la madre: no se vuelve a pedir sales.price por él; el mínimo del cliente sí se revisa).
+    /// </remarks>
+    internal sealed record SalesOrderCreateOptions(int? ParentSalesOrderId = null, SalesOrder? PaymentBaseline = null, OfflineStamp? Offline = null,
+        IReadOnlyDictionary<int, decimal>? KeptPrices = null);
 
     /// <summary>Lote 266 — lo que el pedido sin conexión deja en la orden: su clave del teléfono, la revisión aplicada y cuándo se tomó.</summary>
     internal sealed record OfflineStamp(Guid ClientOrderKey, int Revision, DateTime CapturedAtUtc);
@@ -168,7 +180,7 @@ public sealed partial class SalesOrderService(TeikemDbContext db, ITenantContext
         if (notesError is not null) throw new ValidationException("notes", notesError);
         var step = ParseStep(req.Step);   // Lote 223: el pedido guiado guarda el borrador por pasos
         var today = clock.Today;
-        var planned = await PlanLinesAsync(req.Lines, client.ClientId, today, null, ct, SalesDraftStepRules.LinesOptional(step));   // Lote 221: el precio sale de la lista vigente del cliente
+        var planned = await PlanLinesAsync(req.Lines, client.ClientId, today, options?.KeptPrices, ct, SalesDraftStepRules.LinesOptional(step));   // Lote 221: el precio sale de la lista vigente del cliente
         var priced = await PriceAsync(planned, client.ClientId, today, ct);
         // Lote 222: urgente, entrega, forma de pago (prellenada con la del cliente), consignación. Lote 260: una forma más flexible que la del cliente exige el permiso y motivo
         var terms = await PlanTermsAsync(req, client, null, false, ct, options?.PaymentBaseline);
@@ -176,6 +188,7 @@ public sealed partial class SalesOrderService(TeikemDbContext db, ITenantContext
         // Lote 244: el vendedor escogido (si no viene, NULL = vale la propuesta)
         if (req.SellerUserId is int chosenSeller && req.ClearSeller != true) await ValidateSellerChoiceAsync(client.ClientId, chosenSeller, ct);
         var sellerUserId = req.ClearSeller == true ? null : req.SellerUserId;
+        var fieldVisitId = await ResolveFieldVisitAsync(req.FieldVisitId, client.ClientId, ct);   // 2026-12-15 (requerimiento 12): la visita en que se tomó
 
         if (db.Database.CurrentTransaction is null) await numbers.EnsureAsync(SalesCodes.NumberKind, null, ct);
         var id = await db.RunInTransactionAsync(async ct2 =>
@@ -188,7 +201,7 @@ public sealed partial class SalesOrderService(TeikemDbContext db, ITenantContext
             {
                 PublicId = Guid.NewGuid(), TenantId = tenantId, Number = number, WarehouseId = warehouse.WarehouseId,
                 ClientId = client.ClientId, ConsigneeId = consigneeId, RequestedBy = tenant.UserId, RequestedDate = today, RequiredDate = req.RequiredDate, Notes = notes,
-                StatusCodeId = initial.StatusCodeId, SellerUserId = sellerUserId,
+                StatusCodeId = initial.StatusCodeId, SellerUserId = sellerUserId, FieldVisitId = fieldVisitId,
                 ParentSalesOrderId = options?.ParentSalesOrderId,   // Lote 249: la adición cuelga de su orden raíz
                 // Lote 266: el pedido tomado sin conexión (UX_SalesOrder_ClientOrderKey corta la segunda subida con la misma clave)
                 ClientOrderKey = options?.Offline?.ClientOrderKey, ClientRevision = options?.Offline?.Revision, CapturedOfflineAtUtc = options?.Offline?.CapturedAtUtc,
@@ -312,7 +325,7 @@ public sealed partial class SalesOrderService(TeikemDbContext db, ITenantContext
                 var again = await PriceAsync(order.Lines.OrderBy(l => l.LineNo).Select(l => new PlannedLine(lineProducts.First(p => p.ProductId == l.ProductId), l.QtyOrdered,
                         kept[l.SalesOrderLineId], l.LotId,
                         l.Components.Count == 0 ? null : SnapshotOf(l.Components), Substituted: SubstitutedOf(l.Components),
-                        Resolved: newPrices[l.ProductId], ChainId: newChain)).ToList(),
+                        Resolved: newPrices[l.ProductId], ChainId: newChain, Pending: l.QtyPendingConfirm)).ToList(),   // 2026-12-15: lo por confirmar se conserva
                     clientId, order.RequestedDate, ct2);
                 db.Set<SalesOrderLineComponent>().RemoveRange(order.Lines.SelectMany(l => l.Components));
                 db.Set<SalesOrderLine>().RemoveRange(order.Lines);
@@ -427,6 +440,12 @@ public sealed partial class SalesOrderService(TeikemDbContext db, ITenantContext
             // 2026-12-15 (requerimiento 6): «Se vende solo por paquete» = múltiplos de su empaque (también el kit que la tenga; sus piezas no)
             if (SalesPackRules.ValidateMultiple(l.Quantity!.Value, product.SellByPack, product.PackQty, product.Sku) is string packError)
                 throw new ValidationException($"lines[{i}].quantity", packError);
+            // 2026-12-15 (requerimiento 9): lo que queda «por confirmar» (por omisión nada); también en múltiplos del paquete, así lo confirmado también lo es
+            var pending = l.PendingQuantity ?? 0m;
+            if (SalesPendingConfirmRules.PendingError(l.PendingQuantity, l.Quantity.Value) is string pendingError)
+                throw new ValidationException($"lines[{i}].pendingQuantity", pendingError);
+            if (pending > 0m && SalesPackRules.ValidateMultiple(pending, product.SellByPack, product.PackQty, product.Sku) is string pendingPack)
+                throw new ValidationException($"lines[{i}].pendingQuantity", pendingPack);
             var priceError = SalesRules.PriceError(l.UnitPrice);
             if (priceError is not null) throw new ValidationException($"lines[{i}].unitPrice", priceError);
 
@@ -457,10 +476,12 @@ public sealed partial class SalesOrderService(TeikemDbContext db, ITenantContext
             if (kitTypeId is not null && product.ProductTypeLookupId == kitTypeId)
             {
                 if (l.Quantity!.Value != Math.Floor(l.Quantity.Value)) throw new ValidationException($"lines[{i}].quantity", SalesRules.KitQuantityWhole(product.Sku));
+                if (pending != Math.Floor(pending)) throw new ValidationException($"lines[{i}].pendingQuantity", SalesRules.KitQuantityWhole(product.Sku));
                 (components, substituted) = await KitSnapshotAsync(product, l.Components, i, ct);
             }
             else if (l.Components is { Count: > 0 }) throw new ValidationException($"lines[{i}].components", KitRules.NotAKit(product.Sku));
-            result.Add(new PlannedLine(product, l.Quantity!.Value, price, l.LotId, components, l.Components is { Count: > 0 }, substituted, resolved[product.ProductId], chainId));
+            result.Add(new PlannedLine(product, SalesPendingConfirmRules.Confirmed(l.Quantity!.Value, pending), price, l.LotId, components, l.Components is { Count: > 0 }, substituted,
+                resolved[product.ProductId], chainId, pending));
         }
         return result;
     }
@@ -544,6 +565,7 @@ public sealed partial class SalesOrderService(TeikemDbContext db, ITenantContext
             {
                 TenantId = order.TenantId, LineNo = ++no, ProductId = p.Line.Product.ProductId, LotId = p.Line.LotId, QtyOrdered = p.Line.Quantity, UnitPrice = p.Line.UnitPrice,
                 TaxRateId = p.TaxRateId, TaxRatePct = p.TaxRatePct, TaxAmount = p.TaxAmount, IsTaxExempt = p.IsExempt, TaxReason = p.Reason,
+                QtyPendingConfirm = p.Line.Pending,   // 2026-12-15 (requerimiento 9)
             };
             // Lote 247: la copia del origen del precio (UnitPrice sigue siendo el que dio el usuario; distinto de ResolvedUnitPrice = precio manual con sales.price)
             if (p.Line.Resolved is { } resolved) SetPriceOrigin(line, PriceOriginRules.Copy(resolved, p.Line.ChainId));
@@ -554,6 +576,7 @@ public sealed partial class SalesOrderService(TeikemDbContext db, ITenantContext
         }
         order.Subtotal = lines.Sum(l => l.Subtotal);
         order.TaxAmount = lines.Sum(l => l.TaxAmount);
+        order.PendingConfirmQty = order.Lines.Sum(l => l.QtyPendingConfirm);   // 2026-12-15 (requerimiento 9)
     }
 
     /// <summary>Lote 247: escribe en la línea la copia del origen de su precio (DECISIÓN 12).</summary>
@@ -573,7 +596,8 @@ public sealed partial class SalesOrderService(TeikemDbContext db, ITenantContext
     {
         var ids = orders.Select(o => o.SalesOrderId).ToList();
         var lineStats = await db.Set<SalesOrderLine>().Where(l => ids.Contains(l.SalesOrderId)).GroupBy(l => l.SalesOrderId)
-            .Select(g => new { Id = g.Key, Count = g.Count(l => !(l.QtyOrdered == 0 && l.IsClosed)), Back = g.Any(l => l.QtyBackordered > 0 && !l.IsClosed) }).ToDictionaryAsync(x => x.Id, ct);   // Lote 249: sin las quitadas
+            .Select(g => new { Id = g.Key, Count = g.Count(l => !(l.QtyOrdered == 0 && l.IsClosed)), Back = g.Any(l => l.QtyBackordered > 0 && !l.IsClosed),
+                PendingAmount = g.Sum(l => l.QtyPendingConfirm * l.UnitPrice) }).ToDictionaryAsync(x => x.Id, ct);   // Lote 249: sin las quitadas; 2026-12-15: lo por confirmar
         var pendingIds = (await db.Set<SalesOrderChange>().AsNoTracking().Where(c => ids.Contains(c.SalesOrderId) && c.IsPending).Select(c => c.SalesOrderId).ToListAsync(ct)).ToHashSet();
         var clients = await db.Set<Client>().Where(c => orders.Select(o => o.ClientId).Contains(c.ClientId)).ToDictionaryAsync(c => c.ClientId, ct);
         var warehouses = await db.Set<Warehouse>().Where(w => orders.Select(o => o.WarehouseId).Contains(w.WarehouseId)).ToDictionaryAsync(w => w.WarehouseId, ct);
@@ -610,6 +634,9 @@ public sealed partial class SalesOrderService(TeikemDbContext db, ITenantContext
                 DispatchZoneCode = z?.Code, ZoneGroupCode = z?.ZoneGroupCode, DispatchDate = o.DispatchDate,
                 DispatchDay = IsOpenForDispatch(s.Code) ? DispatchDayRules.Classify(o.DispatchDate, today) : null,
                 AfterCutoff = DispatchDayRules.MovedPastRequestDay(o.DispatchDate, o.RequestedAtUtc, clock.Zone),
+                // 2026-12-15 (requerimiento 9): distintivo «Con líneas por confirmar» y cuánto es (fuera del total)
+                HasPendingConfirm = o.PendingConfirmQty > 0m && s.Code != SalesOrderStatuses.Cancelled,
+                PendingConfirmAmount = decimal.Round(st?.PendingAmount ?? 0m, 4, MidpointRounding.AwayFromZero),
             };
         }).ToList();
     }
@@ -682,8 +709,10 @@ public sealed partial class SalesOrderService(TeikemDbContext db, ITenantContext
                     l.PriceSource, pl?.PublicId, pl?.Name, of?.PublicId, of?.Name, ch?.PublicId, ch?.Name, l.ResolvedUnitPrice, IsManualPrice(l),   // Lote 247
                     l.QtyOrdered == 0m && l.IsClosed, l.TaxReason, l.TaxOverrideNote,   // Lote 249
                     l.TaxReason == Teikem.Domain.Tax.TaxReasons.ManualOverride ? l.TaxComputedRatePct : null,
-                    l.TaxReason == Teikem.Domain.Tax.TaxReasons.ManualOverride ? l.TaxComputedAmount : null);
+                    l.TaxReason == Teikem.Domain.Tax.TaxReasons.ManualOverride ? l.TaxComputedAmount : null,
+                    l.QtyPendingConfirm, SalesPendingConfirmRules.PendingAmount(l.QtyPendingConfirm, l.UnitPrice));   // 2026-12-15 (requerimiento 9)
             }).ToList();
+            var hasPending = s.Code != SalesOrderStatuses.Cancelled && o.Lines.Any(l => l.QtyPendingConfirm > 0m);
             return new SalesOrderDto(o.PublicId, o.Number, s.Code, s.Label, s.Color, c.PublicId, c.Name, cons?.PublicId, cons?.Name, w.PublicId, w.Name, o.RequestedDate, o.RequiredDate,
                 o.Notes, o.Subtotal, o.TaxAmount, TotalOf(o), o.Lines.Any(l => SalesRules.IsBackordered(l.QtyBackordered, l.IsClosed)),
                 o.RequestedBy is int u ? users.GetValueOrDefault(u) : null, o.RequestedAtUtc, o.CreatedAtUtc, lines, dispatchInfo.GetValueOrDefault(o.SalesOrderId) ?? new List<SalesDispatchInfoDto>(),
@@ -708,6 +737,13 @@ public sealed partial class SalesOrderService(TeikemDbContext db, ITenantContext
                 DispatchDate = o.DispatchDate,
                 DispatchDay = IsOpenForDispatch(s.Code) ? DispatchDayRules.Classify(o.DispatchDate, today) : null,
                 AfterCutoff = DispatchDayRules.MovedPastRequestDay(o.DispatchDate, o.RequestedAtUtc, clock.Zone),
+                // 2026-12-15 (requerimiento 9): lo por confirmar (fuera del total) y cómo se confirmaría hoy
+                HasPendingConfirm = hasPending,
+                PendingConfirmAmount = o.Lines.Sum(l => SalesPendingConfirmRules.PendingAmount(l.QtyPendingConfirm, l.UnitPrice)),
+                PendingConfirmRoute = o.Lines.Any(l => l.QtyPendingConfirm > 0m)
+                    ? SalesPendingConfirmRules.RouteCode(SalesPendingConfirmRules.RouteOf(s.Code, o.Lines.Any(l => l.QtyShipped > 0m),
+                        o.ShippingInvoiced || o.Lines.Any(l => l.QtyInvoiced > 0m)))
+                    : null,
             };
         }).ToList();
     }

@@ -27,20 +27,27 @@ import { useSalesCatalog, type SalesCatalogBrandDto, type SalesCatalogItemDto } 
 import {
   canAdjustPrice,
   cartLineAmount,
+  cartPendingSummary,
   cartQuantity,
   cartSummary,
+  effectivePrice,
   isAdjustedPrice,
   isManualPrice,
+  lineConfirmed,
+  linePending,
   packExamples,
   packIssue,
   packOf,
+  pendingIssue,
   priceAboveListIssue,
   priceFloorIssue,
   removeFromCart,
+  setCartPending,
   setCartPieces,
   setCartPrice,
   setCartQuantity,
   stepCartQuantity,
+  withPartial,
   type CartLine,
   type WizardState,
 } from './wizardRules'
@@ -325,12 +332,49 @@ export function ProductsStep({ state, onChange, stock, warehouseId }: ProductsSt
   )
 }
 
+/**
+ * 2026-12-15 (requerimiento 9): con «Confirmar parcial», bajo cada línea del carrito: cuánto queda POR CONFIRMAR (casilla), lo confirmado y lo por confirmar en
+ * dinero; en rojo el problema (más que la cantidad, decimales, paquete, kit entero), que bloquea avanzar y someter.
+ */
+function PendingControl({ line, onPending }: { line: CartLine; onPending: (text: string) => void }) {
+  const t = useT()
+  const f = useFormat()
+  const issue = pendingIssue(line, true)
+  const pending = linePending(line, true)
+  const price = effectivePrice(line)
+  return (
+    <div className="wz-pending-row">
+      <label className="wz-pending">
+        <span>{t('salesWizard.partial.pendingLabel')}</span>
+        <input
+          aria-label={t('salesWizard.partial.pendingOf', { sku: line.sku })}
+          inputMode="decimal"
+          className="wz-qty"
+          placeholder="0"
+          value={line.pending ?? ''}
+          aria-invalid={issue ? true : undefined}
+          onChange={(e) => onPending(e.target.value.replace(/[^\d.]/g, ''))}
+        />
+      </label>
+      <span className="help">{t('salesWizard.partial.confirmedQty', { n: f.number(lineConfirmed(line, true)) })}</span>
+      {pending > 0 && price != null && <Chip tone="warn">{t('salesWizard.partial.pendingAmount', { amount: f.money(Math.round(pending * price * 100) / 100) })}</Chip>}
+      {issue && (
+        <p className="ferr wz-pending-err" role="alert">
+          {t(`salesWizard.errors.${issue}`, { sku: line.sku })}
+        </p>
+      )}
+    </div>
+  )
+}
+
 /** El carrito fijo abajo: conteo y subtotal; abierto, las líneas para corregir la cantidad o quitar, y las piezas de los kits. */
 export function CartBar({ state, onChange, saved, stock, warehouseId }: { state: WizardState; onChange: (next: (s: WizardState) => WizardState) => void; saved: SalesOrderDto | null; stock?: StockInput | null; warehouseId?: string | null }) {
   const t = useT()
   const f = useFormat()
   const [open, setOpen] = useState(false)
-  const sum = cartSummary(state.cart)
+  const partial = state.partial === true
+  const sum = cartSummary(state.cart, partial)
+  const pendingSum = cartPendingSummary(state.cart, partial)
   const setQty = (l: CartLine, text: string) =>
     onChange((s) => ({ ...s, cart: s.cart.map((x) => (x.productPublicId === l.productPublicId ? { ...x, quantity: text } : x)) }))
   return (
@@ -338,10 +382,21 @@ export function CartBar({ state, onChange, saved, stock, warehouseId }: { state:
       <button type="button" className="btn block wz-cart-toggle" aria-expanded={open} aria-controls="wz-cart-lines" onClick={() => setOpen((v) => !v)}>
         <span>{t('salesWizard.cart.summary', { lines: sum.lines, units: f.number(sum.units) })}</span>
         <b className="mono">{f.money(sum.subtotal)}</b>
+        {pendingSum.lines > 0 && <Chip tone="warn">{t('salesWizard.partial.barPending', { amount: f.money(pendingSum.amount) })}</Chip>}
         <span className="help">{open ? t('salesWizard.cart.hide') : t('salesWizard.cart.show')}</span>
       </button>
       {open && (
         <div id="wz-cart-lines" className="wz-cart-lines" role="region" aria-label={t('salesWizard.cart.title')}>
+          {/* requerimiento 9: la excepción, apagada por omisión (la orden se confirma completa) */}
+          {state.cart.length > 0 && (
+            <div className="wz-partial">
+              <label className="wz-partial-toggle">
+                <input type="checkbox" role="switch" checked={partial} onChange={(e) => onChange((s) => withPartial(s, e.target.checked))} />
+                <span>{t('salesWizard.partial.toggle')}</span>
+              </label>
+              <span className="help">{t(partial ? 'salesWizard.partial.helpOn' : 'salesWizard.partial.helpOff')}</span>
+            </div>
+          )}
           {state.cart.length === 0 ? (
             <p className="help">{t('salesWizard.cart.empty')}</p>
           ) : (
@@ -354,12 +409,13 @@ export function CartBar({ state, onChange, saved, stock, warehouseId }: { state:
                     <PackHint pack={l.packQty ?? null} />
                   </div>
                   <input aria-label={t('salesWizard.products.qtyOf', { sku: l.sku })} inputMode="decimal" className="wz-qty" value={l.quantity} onChange={(e) => setQty(l, e.target.value)} />
-                  <span className="mono wz-amount">{l.price == null ? '—' : f.money(cartLineAmount(l))}</span>
+                  <span className="mono wz-amount">{l.price == null ? '—' : f.money(cartLineAmount(l, partial))}</span>
                   <button type="button" className="btn sm" onClick={() => onChange((s) => ({ ...s, cart: removeFromCart(s.cart, l.productPublicId) }))} aria-label={t('salesWizard.cart.removeOf', { sku: l.sku })}>
                     {t('salesWizard.cart.remove')}
                   </button>
+                  {partial && <PendingControl line={l} onPending={(text) => onChange((s) => ({ ...s, cart: setCartPending(s.cart, l.productPublicId, text) }))} />}
                   <PackError sku={l.sku} pack={l.packQty ?? null} quantity={l.quantity} />
-                  <StockInfo stock={stock} warehousePublicId={warehouseId} productPublicId={l.productPublicId} quantity={l.quantity} pieces={orderKitPieces(l.components, saved?.lines?.find((x) => x.productPublicId === l.productPublicId))} />
+                  <StockInfo stock={stock} warehousePublicId={warehouseId} productPublicId={l.productPublicId} quantity={partial ? String(lineConfirmed(l, true)) : l.quantity} pieces={orderKitPieces(l.components, saved?.lines?.find((x) => x.productPublicId === l.productPublicId))} />
                   <CartLinePriceInfo productPublicId={l.productPublicId} sku={l.sku} clientPublicId={state.clientPublicId} saved={saved} />
                   {l.isKit && (
                     <KitLineBlock

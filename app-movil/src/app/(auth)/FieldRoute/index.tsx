@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useFocusEffect } from 'expo-router';
+import { useFocusEffect, useRouter, type Href } from 'expo-router';
 import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { Text } from '@components/Text';
@@ -10,6 +10,7 @@ import CompanyChips from '@components/CompanyChips';
 import Card from '@components/Card';
 import { Badge, Button, Choice, ErrorText, Help, SectionTitle } from '@components/sales/ui';
 import { ClientPickerModal, ConfirmSheet, fmtTime, UntrackedVisitSheet, VisitCard } from '@components/fieldroute/FieldRouteParts';
+import { VisitTimesSheet } from '@components/fieldroute/VisitTimesSheet';
 import { useAccess } from '@hooks/access';
 import { useStyles, useTheme } from '@hooks/ThemeContext';
 import type { Colors } from '@constants/theme';
@@ -18,7 +19,7 @@ import { errorMessage, toApiError } from '@utils/salesOrderRules';
 import { getCurrentFix } from '@utils/location';
 import { DEFAULT_FIELD_CONFIG, FIELD_PERMISSION, type ArrivedAgo, type FieldMode, type FieldVisit } from '@/fieldroute/fieldTypes';
 import {
-  endFieldSession, fetchCurrentSession, fetchFieldConfig, fetchUntrackedToday, leaveFieldVisit, leaveVisitById, postFieldVisit, postUntrackedVisit, startFieldSession,
+  editVisitTimes, endFieldSession, fetchCurrentSession, fetchFieldConfig, fetchUntrackedToday, leaveFieldVisit, leaveVisitById, postFieldVisit, postUntrackedVisit, startFieldSession,
 } from '@/fieldroute/fieldApi';
 import { fieldStore, useFieldRouteStore } from '@/fieldroute/fieldStore';
 import { ensureFieldTask, finishLocalSession, requestFieldPermission } from '@/fieldroute/fieldControl';
@@ -35,6 +36,7 @@ export default function FieldRoute() {
   const { t, i18n } = useTranslation();
   const { colors } = useTheme();
   const styles = useStyles(createStyles);
+  const router = useRouter();
   const access = useAccess();
   const companies = useMemo(() => access.companiesWith(FIELD_PERMISSION), [access]);
   const local = useFieldRouteStore((s) => s.session);
@@ -61,6 +63,10 @@ export default function FieldRoute() {
   const [untrackedClient, setUntrackedClient] = useState<ClientHit | null>(null);
   const [untrackedError, setUntrackedError] = useState<string | null>(null);
   const [leavingId, setLeavingId] = useState<string | null>(null);
+  // 2026-12-15 (requerimiento 12): «Corregir horas» de una visita
+  const [timesFor, setTimesFor] = useState<FieldVisit | null>(null);
+  const [timesBusy, setTimesBusy] = useState(false);
+  const [timesError, setTimesError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [privacyFor, setPrivacyFor] = useState<FieldMode | null>(null);
@@ -219,6 +225,23 @@ export default function FieldRoute() {
     }
   };
 
+  const onSaveTimes = async (body: { arrivedAtUtc: string; leftAtUtc: string | null }) => {
+    if (!company || !timesFor) return;
+    setTimesError(null);
+    setTimesBusy(true);
+    try {
+      await editVisitTimes(company.tenantId, timesFor.publicId, body);
+      setTimesFor(null);
+      setNotice(t('FIELD_ROUTE.TIMES.SAVED'));
+      await Promise.all([current.refetch(), session ? Promise.resolve() : untracked.refetch()]);
+    } catch (e) {
+      setTimesError(explain(e));
+    } finally {
+      setTimesBusy(false);
+    }
+  };
+  const openTimes = (v: FieldVisit) => { setTimesError(null); setTimesFor(v); };
+
   const onEnd = async () => {
     setConfirmEnd(false);
     if (!company || !session) return;
@@ -327,6 +350,8 @@ export default function FieldRoute() {
               </View>
             ) : null}
 
+            {/* 2026-12-15 (requerimiento 1): el informe diario de visitas (las preguntas de cada visita y someter el día) */}
+            <Button kind="outline" label={t('VISIT_REPORT.OPEN')} onPress={() => router.push({ pathname: '/(auth)/VisitReport', params: { tenantId: String(tenantId) } } as unknown as Href)} testID="field-visit-report" />
             {notice ? <Text style={styles.notice} accessibilityLiveRegion="polite" testID="field-notice">{notice}</Text> : null}
             {error ? <ErrorText>{error}</ErrorText> : null}
 
@@ -337,7 +362,7 @@ export default function FieldRoute() {
                 <SectionTitle>{t('FIELD_ROUTE.VISITS_TITLE')}</SectionTitle>
                 {visits.length === 0 ? <Help>{t('FIELD_ROUTE.VISITS_NONE')}</Help> : null}
                 {visits.map((v) => (
-                  <VisitCard key={v.publicId} visit={v} lang={i18n.language} leaving={leavingId === v.publicId} onLeave={() => void onLeave(v)} />
+                  <VisitCard key={v.publicId} visit={v} lang={i18n.language} leaving={leavingId === v.publicId} onLeave={() => void onLeave(v)} onEditTimes={() => openTimes(v)} />
                 ))}
                 <View style={styles.endWrap}>
                   <Button kind="danger" label={t('FIELD_ROUTE.END')} onPress={() => setConfirmEnd(true)} busy={busy === 'end'} disabled={busy != null && busy !== 'end'} testID="field-end" />
@@ -353,13 +378,15 @@ export default function FieldRoute() {
                 <Help>{t('FIELD_ROUTE.UNTRACKED_SECTION_HELP')}</Help>
                 <Button kind="outline" label={t('FIELD_ROUTE.UNTRACKED_BUTTON')} onPress={openUntracked} disabled={busy != null} testID="field-untracked-open" />
                 {untrackedToday.map((v) => (
-                  <VisitCard key={v.publicId} visit={v} lang={i18n.language} leaving={leavingId === v.publicId} onLeave={() => void onLeave(v)} />
+                  <VisitCard key={v.publicId} visit={v} lang={i18n.language} leaving={leavingId === v.publicId} onLeave={() => void onLeave(v)} onEditTimes={() => openTimes(v)} />
                 ))}
               </View>
             )}
           </>
         )}
       </ScrollView>
+
+      <VisitTimesSheet visit={timesFor} busy={timesBusy} error={timesError} onSave={(b) => void onSaveTimes(b)} onClose={() => setTimesFor(null)} />
 
       <ConfirmSheet
         visible={privacyFor != null}

@@ -32,8 +32,9 @@ public sealed partial class SalesOrderService
     /// Crea y solicita la adición de <paramref name="parent"/> y devuelve su PublicId. Corre en la transacción que abrió el servicio de modificaciones (que ya aseguró
     /// el contador OV fuera de ella): el alta y la solicitud se unen a esa transacción; un faltante o un crédito excedido revierten todo (no quedan borradores).
     /// </summary>
+    /// <param name="keptPrices">2026-12-15 (requerimiento 9): producto → precio ya acordado en la madre (confirmar lo «por confirmar» no vuelve a pedir sales.price).</param>
     public async Task<Guid> CreateAdditionCoreAsync(SalesOrder parent, IReadOnlyList<SalesOrderLineRequest> lines, string? notes, bool allowBackorder, bool overrideCredit,
-        CancellationToken ct, string? comment = null)
+        CancellationToken ct, string? comment = null, IReadOnlyDictionary<int, decimal>? keptPrices = null)
     {
         ArgumentNullException.ThrowIfNull(parent);
         var map = await StatusMapAsync(ct);
@@ -59,7 +60,7 @@ public sealed partial class SalesOrderService
             DeliveryMode: parent.DeliveryMode ?? string.Empty, PaymentMethod: method ?? string.Empty, PaymentTerm: term ?? string.Empty, IsConsignment: parent.IsConsignment,
             OrderMedium: medium ?? string.Empty);
         // Lote 260: la forma heredada de la madre no se vuelve a revisar contra el perfil del cliente (ni pide permiso) y se copia su motivo
-        var (id, _, _, _) = await CreateCoreAsync(req, new SalesOrderCreateOptions(root.SalesOrderId, PaymentBaseline: parent), ct);
+        var (id, _, _, _) = await CreateCoreAsync(req, new SalesOrderCreateOptions(root.SalesOrderId, PaymentBaseline: parent, KeptPrices: keptPrices), ct);
         await RequestAsync(id, new SalesOrderRequestRequest(allowBackorder, overrideCredit, comment), ct);
         return id;
     }

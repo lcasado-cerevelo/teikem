@@ -58,6 +58,7 @@ public sealed class SalesFieldVisitConfiguration : IEntityTypeConfiguration<Sale
         b.Property(x => x.PrevClientLat).HasPrecision(9, 6);
         b.Property(x => x.PrevClientLng).HasPrecision(9, 6);
         b.Property(x => x.Note).HasMaxLength(500);
+        b.Property(x => x.TimeSource).HasMaxLength(10);   // 2026-12-15 (requerimiento 12): MANUAL = horas corregidas; CK_SalesFieldVisit_TimeSource en SQL
         b.HasIndex(x => x.PublicId).HasDatabaseName("UX_SalesFieldVisit_PublicId").IsUnique();
         b.HasIndex(x => new { x.SalesFieldSessionId, x.ArrivedAtUtc }).HasDatabaseName("IX_SalesFieldVisit_Session");
         b.HasIndex(x => new { x.TenantId, x.ClientId, x.ArrivedAtUtc }).HasDatabaseName("IX_SalesFieldVisit_Client");

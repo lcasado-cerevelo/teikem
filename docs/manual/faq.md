@@ -15855,3 +15855,205 @@ Una integración mandó un tipo desconocido en `kind` al listar o retirar solici
 **¿Qué pasa si nadie aprueba el cambio de término a tiempo?**
 <!-- kemi:staff -->
 Caduca a las horas configuradas (48 por omisión) y la orden vuelve sola a la forma de pago del cliente; ya se puede despachar con ella.
+
+## Duración de la visita y frecuencia de compra (2026-12-15)
+
+**¿Qué significa «Medida», «Estimada» o «Ajustada a mano» junto a la duración de una visita?**
+<!-- kemi:staff -->
+Medida: el vendedor marcó la llegada y la salida. Estimada: no marcó la salida y el sistema la calculó con el camino (el último punto a 150 m o menos del cliente), la llegada a la siguiente visita o el cierre de la jornada. Ajustada a mano: el vendedor corrigió la fecha o las horas con «Corregir horas». Ver el capítulo 68, 3.11 y 5.5.
+
+**¿Cómo corrijo la hora de llegada o de salida de una visita?**
+<!-- kemi:staff -->
+En la app, Ruta de visitas → en la tarjeta de la visita, «Corregir horas». La hoja llega llena; cambie solo lo que haga falta (fecha con el calendario, horas con el reloj) y pulse «Guardar horas». La visita queda «Ajustada a mano».
+
+**¿Qué significa «Una visita puede durar a lo sumo 24 horas: revisa la fecha y las horas de llegada y salida.» (400)?**
+<!-- kemi:staff -->
+Entre la llegada y la salida corregidas hay más de 24 horas. Casi siempre es la fecha: revise que la salida sea del mismo día (o de la madrugada siguiente si la visita cruzó la medianoche).
+
+**¿Qué significa «Indica la nueva hora de llegada o de salida de la visita.» (400)?**
+<!-- kemi:staff -->
+Se pidió corregir las horas sin mandar ninguna. Escriba o escoja la llegada o la salida y guarde otra vez.
+
+**¿Qué significa «La hora de llegada debe caer dentro de la jornada.» (400) al corregir las horas?**
+<!-- kemi:staff -->
+La visita es de una jornada con rastreo (Persígueme o Solo llegadas) y la llegada nueva cae fuera de ella. En esas jornadas no se cambia el día; solo las visitas sin rastreo pueden pasar a otro día.
+
+**¿Qué significa «La visita indicada no es de este cliente o no es tuya.» (400)?**
+<!-- kemi:staff -->
+La app mandó con el pedido una visita que es de otro cliente o de otra persona. Cree el pedido sin visita: al solicitarlo se liga solo a su visita a ese cliente de ese día.
+
+**¿Por qué una visita sale «Sin venta» si tomé el pedido?**
+<!-- kemi:staff -->
+El pedido se liga a la visita al solicitarlo, a la visita a ese mismo cliente de ese día que ya había empezado. Si el pedido es de otro día, de otro cliente o quedó en borrador, la visita sale sin venta. Un pedido cancelado no cuenta.
+
+**¿Qué significa «Sin datos suficientes» en la frecuencia de compra?**
+<!-- kemi:staff -->
+El cliente compró en menos de dos días distintos dentro de la ventana (3, 6 o 12 meses): no hay un promedio entre compras. Pruebe con una ventana más larga.
+
+**¿Qué cuenta la frecuencia de compra?**
+<!-- kemi:staff -->
+Las órdenes de venta solicitadas (no los borradores ni las canceladas) y el historial importado de QuickBooks antes del primer pedido del cliente en Teikem (y antes de la fecha de corte del análisis). El total va sin IVU. Ver el capítulo 68, 5.6.
+
+**¿Qué significa «La ventana de la frecuencia de compra debe ser de 3, 6 o 12 meses.» (400)?**
+<!-- kemi:staff -->
+Una integración pidió la frecuencia con otra cantidad de meses. Use 3, 6 o 12 (6 por omisión).
+
+**¿Qué significa «Se pueden consultar hasta 500 clientes a la vez.» (400)?**
+<!-- kemi:staff -->
+Se pidió la frecuencia de más de 500 clientes en una sola llamada. Divídala en grupos de hasta 500.
+
+**¿Qué significa «Indica al menos un cliente.» (400)?**
+<!-- kemi:staff -->
+Se pidió la frecuencia de varios clientes con la lista vacía. Mande al menos un cliente.
+
+**¿Por qué en «Frecuencia de compra» no veo todos los clientes?**
+<!-- kemi:staff -->
+Sin el permiso «Ver las ventas de todos los vendedores» (`sales.viewall`) solo salen sus clientes: los asignados a su representante o con pedidos suyos. Además solo salen los clientes activos con alguna compra.
+
+## Pedidos parciales: lo «por confirmar» (2026-12-15)
+
+**¿Cómo tomo un pedido si el cliente solo confirma una parte?**
+<!-- kemi:staff -->
+En el carrito del pedido (web o app) marque **Confirmar parcial** y escriba en cada producto cuánto queda **Por confirmar**. Se procesa lo confirmado; lo demás se queda en la misma orden hasta que el cliente responda. Por omisión el pedido va completo. Ver el capítulo 48, sección 13.
+
+**¿Lo por confirmar reserva inventario o se cobra?**
+<!-- kemi:staff -->
+No. No reserva, no se recolecta, no se factura, no suma al total ni al IVU y no cuenta como vendido. Se muestra aparte como «Por confirmar: $X». No es el backorder (el backorder es lo confirmado que falta en el almacén).
+
+**¿Cómo confirmo o descarto después lo que estaba por confirmar?**
+<!-- kemi:staff -->
+En la ficha de la orden (web), bloque **Por confirmar**, o en **Mis pedidos** (app), con **Confirmar** (todo o una parte) o **Descartar** (con motivo). Si ya se recolectó o facturó algo de la orden, lo confirmado sale en una orden de adición. Ver el capítulo 18, sección 33.
+
+**¿Qué significa «Todo el pedido está por confirmar: confirme al menos un producto para enviarlo.» (400)?**
+<!-- kemi:staff -->
+Todas las líneas quedaron por confirmar y no hay nada que procesar. Baje lo por confirmar de al menos un producto (o apague «Confirmar parcial») y envíe otra vez; si el cliente no confirmó nada, deje el pedido en borrador.
+
+**¿Qué significa «La cantidad por confirmar no puede pasar de la cantidad de la línea.» (400)?**
+<!-- kemi:staff -->
+Lo escrito en «Por confirmar» es mayor que la cantidad del producto. Escriba una cantidad igual o menor (igual = toda la línea queda por confirmar).
+
+**¿Qué significa «La cantidad por confirmar no puede ser negativa.» o «La cantidad por confirmar admite hasta 3 decimales.» (400)?**
+<!-- kemi:staff -->
+Corrija lo por confirmar de esa línea: cero o más y con hasta 3 decimales. Si el producto se vende solo por paquete, también va en múltiplos del paquete.
+
+**¿Qué significa «Solo puede confirmar o descartar lo por confirmar de los pedidos que usted tomó.» (403)?**
+<!-- kemi:staff -->
+La orden la capturó otra persona y usted no tiene «Modificar órdenes de venta» (`sales.modify`). Pídaselo al dueño del pedido o a la oficina.
+
+**¿Qué significa «La línea {N} ({SKU}) no tiene nada por confirmar.» (409)?**
+<!-- kemi:staff -->
+Otra persona ya confirmó o descartó lo que quedaba. Recargue la orden.
+
+**¿Qué significa «De {SKU} solo quedan {N} por confirmar.» (400)?**
+<!-- kemi:staff -->
+Se pidió confirmar o descartar más de lo que queda. Escriba hasta {N} (vacío = todo).
+
+**¿Qué significa «Indique el motivo para descartar lo que estaba por confirmar.» (400)?**
+<!-- kemi:staff -->
+Descartar exige el motivo (hasta 300 caracteres; si pasa: «El motivo del descarte no puede pasar de 300 caracteres.»). Escríbalo y descarte otra vez.
+
+**¿Qué significa «La orden está cancelada: lo que estaba por confirmar ya no se confirma ni se descarta.» (422)?**
+<!-- kemi:staff -->
+La orden se canceló: lo que estaba por confirmar ya no sirve. Si el cliente lo quiere, tome un pedido nuevo.
+
+**¿Qué significa «{SKU} tiene {N} por confirmar: confírmelo o descártelo antes de cerrar la línea.» (422)?**
+<!-- kemi:staff -->
+La acción **Cerrar con faltante** no da por terminado lo que el cliente todavía tiene que confirmar. Primero confírmelo o descártelo en el bloque **Por confirmar** de la ficha y después cierre la línea.
+
+**¿Por qué la orden sigue «Parcial» si ya salió todo lo confirmado?**
+<!-- kemi:staff -->
+Porque le queda algo por confirmar. Al confirmarlo o descartarlo pasa a «Despachada» con el comentario «Se resolvió lo que estaba por confirmar.». El almacén no la ve en el tablero (no tiene nada reservado).
+
+**Al confirmar lo por confirmar me sale «No alcanza el inventario de {SKU} para subir la cantidad: …» (409). ¿Qué hago?**
+<!-- kemi:staff -->
+No hay inventario para todo lo confirmado. Marque **Si no alcanza el inventario, dejar en backorder lo que falte** y confirme otra vez, o confirme menos.
+
+## Informe diario de visitas (2026-12-15)
+
+**¿Qué es el informe diario de visitas y dónde lo reviso?**
+<!-- kemi:staff -->
+Es la «Plantilla resumida – informe diario de ventas» hecha en el sistema: el vendedor contesta en la app unas preguntas de tocar por cada visita y somete el día. El supervisor lo ve en Análisis de ventas › Informes de visitas con «Revisar informes de visitas» (`sales.visitreport.review`). Ver el capítulo 78.
+
+**¿Qué significa «Quedan visitas por completar (n): clientes.» (400)?**
+<!-- kemi:staff -->
+Al someter, hay visitas sin formulario o a las que les falta qué se hizo, con quién habló o, sin orden, por qué. Complete las visitas de los clientes que dice el mensaje y vuelva a someter. Una visita registrada por error se puede borrar (si no tiene pedido).
+
+**¿Qué significa «El informe de este día ya se sometió: pide al supervisor que lo reabra para cambiarlo.» (409)?**
+<!-- kemi:staff -->
+El día ya se sometió y queda de solo lectura para el vendedor (formularios, borrar registros y corregir horas). El supervisor lo reabre con un motivo en Análisis de ventas › Informes de visitas → Reabrir.
+
+**¿Qué significa «El informe de este día ya está sometido.» (409)?**
+<!-- kemi:staff -->
+Se intentó someter otra vez un día ya sometido. No hace falta hacer nada; si hay que cambiarlo, pida que lo reabran.
+
+**¿Qué significa «Este día no tiene visitas ni pedidos: no hay nada que someter.» (400)?**
+<!-- kemi:staff -->
+Ese día el vendedor no registró visitas ni tomó pedidos: no hay informe que mandar.
+
+**¿Qué significa «No se puede someter un día que todavía no llega.» (400)?**
+<!-- kemi:staff -->
+La fecha del informe es futura. Revise la fecha del teléfono o la que escogió.
+
+**¿Qué significa «La razón de no orden solo va cuando no hubo orden.» (400)?**
+<!-- kemi:staff -->
+La visita tiene un pedido ligado o se marcó «Tomé orden»; quite la razón de no orden.
+
+**¿Qué significa «El monto cobrado solo va si marcaste «Recogí cheque/cobro».» (400)?**
+<!-- kemi:staff -->
+Se escribió un monto cobrado sin marcar la acción. Marque «Recogí cheque/cobro» o borre el monto.
+
+**¿Qué significa «El monto cobrado debe ser mayor o igual a 0 y menor de 1,000,000.» (400)?**
+<!-- kemi:staff -->
+El monto es negativo o demasiado grande. Corríjalo.
+
+**¿Qué significa «La fecha de seguimiento no puede ser anterior al día de la visita.» (400) o «La fecha de seguimiento puede ser a lo sumo un año después de la visita.» (400)?**
+<!-- kemi:staff -->
+Escoja la fecha de seguimiento con el calendario entre el día de la visita y un año después.
+
+**¿Qué significa «La cantidad del inventario debe ser un número entero entre 0 y 99999.» (400) o «Cada categoría del inventario va una sola vez.» (400)?**
+<!-- kemi:staff -->
+Una cantidad del inventario no es válida o una categoría se repitió. Corrija la cantidad o junte las cantidades en una sola fila.
+
+**¿Qué significa «La categoría del inventario no existe o está inactiva.» (400) o «La marca de la competencia no existe o está inactiva.» (400)?**
+<!-- kemi:staff -->
+La categoría o la marca se dio de baja después de bajar el catálogo. Actualice el catálogo en la app; una marca que no está en la lista se escribe en «Otra».
+
+**¿Qué significa «Indica la marca de la competencia: de la lista o escrita en «Otra».» (400)?**
+<!-- kemi:staff -->
+Se agregó una marca de la competencia vacía. Escoja una de la lista o escríbala en «Otra» (hasta 60 caracteres).
+
+**¿Qué significa «La visita tiene pedidos ligados: no se puede eliminar.» (409)?**
+<!-- kemi:staff -->
+La visita tiene una venta: no se borra. Si el pedido no va, cancélelo primero.
+
+**¿Qué significa «Escribe el motivo para reabrir el informe.» (400) o «Solo se reabre un informe sometido.» (409)?**
+<!-- kemi:staff -->
+Para reabrir hace falta un motivo (lo verá el vendedor en el aviso), y solo se reabre un informe sometido; uno en borrador ya se puede cambiar.
+
+**¿Por qué no veo la pestaña «Informes de visitas»?**
+<!-- kemi:staff -->
+Le falta el permiso «Revisar informes de visitas» (`sales.visitreport.review`). Lo traen el supervisor de ventas, la oficina de ventas y el administrador.
+
+**¿Cómo agrego una categoría al inventario o una marca de la competencia?**
+<!-- kemi:staff -->
+Con `sales.analysis.manage`, por el API de catálogos del informe (capítulo 78, sección 7). Por omisión vienen Monitores, Tirillas, Lancetas y Lanzadores, y QC, Leader, Cardinal Health, Good Neighbor, Lucky, McPrice, Qyusi y U.
+
+**¿Dónde lleno el informe de visitas en el teléfono?**
+<!-- kemi:staff -->
+En la app móvil, **Inicio › Informe de visitas** o **Ruta de visitas › Informe del día**. Toque una visita de la lista para contestar sus preguntas; se guarda sola. Cuando no queden pendientes, toque **Someter informe del día**. Ver el capítulo 78, sección 7.
+
+**¿Qué significa «Sin conexión: se guardará al volver la señal» en una visita?**
+<!-- kemi:staff -->
+El teléfono no tiene señal y lo último que marcó no ha llegado al servidor. Quédese en la pantalla: se guarda solo al volver la señal. Si sale antes, la app le avisa que se perdería.
+
+**¿Qué significa «No se guardó: revisa el aviso en rojo»?**
+<!-- kemi:staff -->
+El servidor no aceptó lo marcado (400). Bajo la pregunta sale en rojo el mensaje exacto (por ejemplo, la fecha de seguimiento a más de un año); corríjalo y se guarda solo.
+
+**¿Qué significa «Escribe el monto con números, por ejemplo 250.00 (menos de 1,000,000).»?**
+<!-- kemi:staff -->
+El monto cobrado no se entiende o es muy grande. Escríbalo solo con números y hasta dos decimales; mientras no se corrija, el monto no se guarda.
+
+**¿Por qué no sale «Agregar visita» en el informe de otro día?**
+<!-- kemi:staff -->
+Las visitas se agregan solo en el día de hoy. Si se le olvidó registrar una de otro día, regístrela hoy y corrija la fecha y las horas con «Corregir horas».

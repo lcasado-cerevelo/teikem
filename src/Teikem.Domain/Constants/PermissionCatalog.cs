@@ -529,6 +529,13 @@ public static class PermissionCatalog
     public const string SalesViewAll = "sales.viewall";
 
     /// <summary>
+    /// 2026-12-15 (requerimiento 1 del plan de ventas y rutas): revisar los informes diarios de visitas de los vendedores (lista por fecha, vendedor y estado, el
+    /// detalle con las tres secciones de la plantilla, el PDF) y reabrir uno sometido con motivo. El vendedor llena y somete el suyo con sales.fieldtrack. Lo traen el
+    /// supervisor de ventas, la oficina de ventas y el administrador; a quien lo tiene le llega el aviso «informe de visitas sometido».
+    /// </summary>
+    public const string SalesVisitReportReview = "sales.visitreport.review";
+
+    /// <summary>
     /// Lote 269: registrar un recibo con una fecha del documento ANTERIOR al límite de la compañía (Tenant.ReceiptBackdateDays, por omisión 7 días); sin él, el
     /// servidor responde 422. El tope duro de 365 días aplica aunque se tenga. Lo revisa ReceiptService (PermissionService.HasPermissionAsync, sin escribir
     /// PERMISSION_DENIED). Lo traen el administrador y quien administra almacenes (warehouse.manage).
@@ -864,6 +871,9 @@ public static class PermissionCatalog
 
         // 2026-12-15 — el vendedor solo ve sus ventas; con esto se ven las de todos
         new(SalesViewAll, "BILLING", "Ver las ventas de todos los vendedores", "View the sales of all sellers"),
+
+        // 2026-12-15 — informe diario de visitas: el supervisor revisa y reabre
+        new(SalesVisitReportReview, "BILLING", "Revisar informes de visitas", "Review visit reports"),
 
         // Lote 269 — fecha del documento en el recibo
         new(WarehouseReceiveBackdate, "WAREHOUSE", "Recibir con fecha anterior al límite", "Receive with a date before the limit"),
@@ -1369,6 +1379,7 @@ public static class PermissionCatalog
             SalesPaymentLoosen,   // Lote 260: autoriza una forma de pago más flexible que la del cliente (con motivo)
             SalesPaymentApprove,   // 2026-12-15: aprueba el cambio de término de pago que pide un vendedor
             SalesViewAll,   // 2026-12-15: ve las ventas de todos los vendedores
+            SalesVisitReportReview,   // 2026-12-15: revisa los informes diarios de visitas (y le llega el aviso al someter)
             SalesOffline },   // Lote 266: pedidos sin conexión (DECISIÓN D3; sirve junto con sales.create)
 
         ["SalesOffice"] = new[] { MobileUse, SalesView, SalesCreate, PulseSales, LocationsRead,   // Lote 273: consignatarios del cliente
@@ -1379,6 +1390,7 @@ public static class PermissionCatalog
             SalesPaymentApprove,   // 2026-12-15: aprueba el cambio de término de pago que pide un vendedor
             SalesFieldTrack,   // Lote 256: captura ventas (sales.create), así que también puede registrar su ruta de visitas
             SalesViewAll,   // 2026-12-15: ve las ventas de todos los vendedores
+            SalesVisitReportReview,   // 2026-12-15: revisa los informes diarios de visitas
             SalesOffline },   // Lote 266: toma pedidos sin conexión en la app
 
         // Lote 104: el rol «Servicio al cliente» atiende los mensajes de los clientes (si un cliente no tiene equipo designado, lo atiende quien tenga ClientMessagesReply)

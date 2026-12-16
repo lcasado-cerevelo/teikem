@@ -842,3 +842,42 @@ With the permission everything is as before and the **“Seller”** filter lets
 **Frequent cases.**
 - *“I used to see all orders and now only mine”*: your role does not have `sales.viewall`. If you should see all, the administrator adds it to the role (System → Roles).
 - *“The office entered an order for me and I don't see it”*: the seller was not chosen in the draft; the office chooses the seller on the order (or when it is requested the one proposed by the client's route is kept) and from then on you see it.
+
+## 33. Partial orders: confirming or discarding what is «pending confirmation» (2026-12-15)
+
+An order taken with **Partial confirmation** (chapter 48, section 13) is processed with the confirmed part and keeps in the same order what the client still has to confirm. The pending part does not reserve, is not picked, shipped or invoiced, does not add to the total or the tax and does not count as sold.
+
+**Where it shows.** In the list, the **With lines pending confirmation** badge and the filter of the same name (`GET /api/v1/sales-orders?pendingConfirm=true`). In the sheet: the same badge, the **Pending** column on the lines, «Pending confirmation: $X (not in the total)» next to the totals and the **Pending confirmation** block with each product, its quantity, its amount and the **Confirm** and **Discard** buttons. In the app, **My orders** shows the badge and the detail has the same block.
+
+![The list with the «With lines pending confirmation» badge](frontend/img/parcial-lista.png)
+![The «Pending confirmation» block of the sheet](frontend/img/parcial-ficha.png)
+![The block in the dark theme](frontend/img/parcial-ficha-oscuro.png)
+
+**Who can confirm or discard.** The owner of the order (who captured it; with `sales.create`) or whoever has `sales.modify`. Anyone else gets 403 «You can only confirm or discard what is pending confirmation in the orders you took.»; whoever cannot see the order (without `sales.viewall` and not theirs), 404.
+
+**Confirm** (`POST /api/v1/sales-orders/{id}/lines/{lineId}/confirm-pending`, body `{ quantity?, allowBackorder?, overrideCredit? }`; without `quantity` = everything left). The price is the one the line already had. Depending on the order:
+
+| The order is… | What confirming does |
+|---|---|
+| A draft | Moves the quantity to confirmed on the same line; it is reserved when the order is sent. |
+| Requested with nothing picked or invoiced | The same line goes up and **reserves** the confirmed part. If stock is short: 409 «There is not enough inventory of {SKU} to raise the quantity: …», unless **If stock is not enough, leave the missing part on backorder**. If credit is not enough: 422 unless authorized (`orders.credit_override`). |
+| With something already picked or invoiced (partial or shipped) | An **addition order** (Batch 249) is born requested with the confirmed part, at the same price; the parent order is not touched (nothing in the warehouse is reopened). The addition shows in the sheet's **Additions** list. |
+| Cancelled | 422 «The order is cancelled: what was pending confirmation can no longer be confirmed or discarded.» |
+
+![Confirming part of it with «leave the missing part on backorder»](frontend/img/parcial-confirmar.png)
+
+**Discard** (`POST …/lines/{lineId}/discard-pending`, body `{ quantity?, reason }`): the client did not want it. The reason is required (400 «Enter the reason for discarding what was pending confirmation.»; up to 300 characters: «The discard reason cannot be longer than 300 characters.»). It does not touch stock. A line that was all pending and is discarded entirely is left **removed** (ordered 0 and closed; in a draft, it leaves the order).
+
+![Discarding with the reason](frontend/img/parcial-descartar.png)
+
+**Status.** While something is pending, the order **is not left «Shipped»** even if everything confirmed has left: it stays **Partial** (or **Requested**) with its badge, without showing on the warehouse board (it has nothing reserved). When the last pending part is confirmed (by addition) or discarded, it becomes **Shipped** with the comment «What was pending confirmation was resolved.». **Closing with shortage** a line with something pending is refused: 422 «{SKU} has {N} pending confirmation: confirm or discard it before closing the line.». The invoice carries only the confirmed part.
+
+**Other messages.** 409 «Line {N} ({SKU}) has nothing pending confirmation.» (someone else already resolved it); 400 «Only {N} of {SKU} remain pending confirmation.», «Enter a quantity greater than zero.», «The quantity can have at most 3 decimals.», the pack multiple and «Kit {SKU} is ordered in whole pieces.».
+
+**Log.** Every confirmation and every discard is left in the order's audit log with its note: «{person} confirmed {N} of {SKU} that was pending confirmation.», «… it goes in addition OV-…» or «{person} discarded {N} of {SKU} that was pending confirmation. Reason: …».
+
+**In the app.** In **My orders**, the order detail has the **Pending confirmation** block with **Confirm** (quantity and «leave on backorder») and **Discard** (quantity and reason); the server decides the route as on the web. Without signal: «No signal».
+
+![The detail in the app's «My orders»](frontend/img/parcial-app-detalle-en-claro.png)
+
+**For support.** Columns `SalesOrderLine.QtyPendingConfirm` (the pending part; `QtyOrdered` is only the confirmed part: a line that is all pending has ordered 0 without being closed) and `SalesOrder.PendingConfirmQty` (header copy), «Pedidos parciales» section of `logistica-db-update.sql`. Rules in `SalesPendingConfirmRules`; service `SalesOrderService.PendingConfirm.cs`. The warehouse (handheld, documents), the PDF and the email do not show a line that is all pending.

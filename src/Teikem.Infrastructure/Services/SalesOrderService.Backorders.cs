@@ -143,6 +143,12 @@ public sealed partial class SalesOrderService
             var line = order.Lines.FirstOrDefault(l => l.SalesOrderLineId == lineId) ?? throw new NotFoundException("Línea", feminine: true);
             if (line.IsClosed) throw new StatusRuleException(SalesRules.LineClosed);
             if (line.QtyBackordered <= 0m) throw new ConflictException(SalesRules.NoBackorder);
+            // 2026-12-15 (requerimiento 9): lo que el cliente todavía tiene que confirmar se resuelve antes (confirmar o descartar): cerrar no lo da por terminado
+            if (line.QtyPendingConfirm > 0m)
+            {
+                var sku = await db.Set<Product>().AsNoTracking().Where(p => p.ProductId == line.ProductId).Select(p => p.Sku).FirstAsync(ct2);
+                throw new StatusRuleException(SalesPendingConfirmRules.CloseWithPending(sku, line.QtyPendingConfirm));
+            }
             (line.QtyBackordered, line.IsClosed) = (0m, true);
             await RefreshStatusAsync(order, "Línea cerrada con faltante", ct2);
             await db.SaveGuardedAsync(SalesRules.Concurrency, ct2);

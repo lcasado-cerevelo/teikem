@@ -460,7 +460,7 @@ namespace Teikem.Infrastructure.Services
                 : await db.Set<Location>().AsNoTracking().Where(l => consigneeIds.Contains(l.LocationId)).ToDictionaryAsync(l => l.LocationId, l => l.Name, ct);
             var lines = await (from l in db.Set<Teikem.Domain.Sales.SalesOrderLine>().AsNoTracking()
                                join p in db.Set<Product>().AsNoTracking() on l.ProductId equals p.ProductId
-                               where ids.Contains(l.SalesOrderId)
+                               where ids.Contains(l.SalesOrderId) && !(l.QtyOrdered == 0m && !l.IsClosed)   // 2026-12-15 (requerimiento 9): la línea toda por confirmar no se recolecta
                                orderby l.LineNo
                                select new { l.SalesOrderId, l.SalesOrderLineId, p.PublicId, p.Sku, p.Name, l.QtyOrdered, l.QtyReserved, l.QtyShipped, l.QtyBackordered })
                 .ToListAsync(ct);

@@ -9,7 +9,7 @@ import { useDebounced } from '@hooks/useDebounced';
 import { useStyles, useTheme } from '@hooks/ThemeContext';
 import type { Colors } from '@constants/theme';
 import { searchClientsForOrder, type ClientHit } from '@services/salesApi';
-import { ARRIVED_AGO_MINUTES, type ArrivedAgo, type FieldVisit } from '@/fieldroute/fieldTypes';
+import { ARRIVED_AGO_MINUTES, durationParts, type ArrivedAgo, type FieldVisit } from '@/fieldroute/fieldTypes';
 
 // Lote 256 — piezas de «Ruta de visitas»: la hoja de confirmación (aviso de privacidad y «Terminar jornada»), el buscador de clientes de «Llegué a un cliente»
 // (el mismo GET /clients del pedido) y la tarjeta de una visita. Colores del tema (claro y oscuro); botones con texto; campos con etiqueta.
@@ -96,16 +96,30 @@ export function ClientPickerModal({ visible, tenantId, busy, error, onPick, onCl
   );
 }
 
-/** Una visita de hoy: cliente, llegada y salida, distintivos y «Marcar salida» si sigue abierta. */
-export function VisitCard({ visit, lang, leaving, onLeave }: { visit: FieldVisit; lang: string; leaving: boolean; onLeave: () => void }) {
+/** 2026-12-15 (requerimiento 12) — «Duración: 25 min · Medida» (vacío si todavía no se puede calcular). */
+export function durationText(visit: FieldVisit, t: (k: string, o?: Record<string, unknown>) => string): string {
+  const p = durationParts(visit.durationMinutes);
+  if (!p) return '';
+  const length = p.h === 0 ? t('FIELD_ROUTE.DURATION_MIN', { m: p.m }) : t('FIELD_ROUTE.DURATION_HM', { h: p.h, m: String(p.m).padStart(2, '0') });
+  const source = visit.durationSource ? t(`FIELD_ROUTE.DURATION_SOURCE.${visit.durationSource}`) : '';
+  return [t('FIELD_ROUTE.DURATION', { length }), source].filter(Boolean).join(' · ');
+}
+
+/**
+ * Una visita de hoy: cliente, llegada y salida, la duración con su origen, distintivos, «Marcar salida» si sigue abierta y «Corregir horas» (fecha, llegada y
+ * salida; 2026-12-15).
+ */
+export function VisitCard({ visit, lang, leaving, onLeave, onEditTimes }: { visit: FieldVisit; lang: string; leaving: boolean; onLeave: () => void; onEditTimes?: () => void }) {
   const { t } = useTranslation();
   const styles = useStyles(createStyles);
   const times = [t('FIELD_ROUTE.ARRIVED_AT', { time: fmtTime(visit.arrivedAtUtc, lang) }), visit.leftAtUtc ? t('FIELD_ROUTE.LEFT_AT', { time: fmtTime(visit.leftAtUtc, lang) }) : ''].filter(Boolean).join(' · ');
+  const duration = durationText(visit, t);
   return (
     <View style={styles.visit} testID="field-visit">
       <Text style={styles.name}>{visit.clientName || visit.clientCode}</Text>
       {visit.clientCode ? <Text style={styles.meta}>{t('FIELD_ROUTE.CLIENT_NUMBER', { code: visit.clientCode })}</Text> : null}
       <Text style={styles.times}>{times}</Text>
+      {duration ? <Text style={styles.duration} testID="field-visit-duration">{duration}</Text> : null}
       {visit.source === 'SUGGESTED' || visit.clientLocationUpdated || visit.untracked ? (
         <View style={styles.badges}>
           {visit.untracked ? <Badge label={t('FIELD_ROUTE.UNTRACKED_BADGE')} tone="caution" testID="field-visit-untracked" /> : null}
@@ -113,7 +127,10 @@ export function VisitCard({ visit, lang, leaving, onLeave }: { visit: FieldVisit
           {visit.clientLocationUpdated ? <Badge label={t('FIELD_ROUTE.LOCATION_UPDATED_BADGE')} /> : null}
         </View>
       ) : null}
-      {!visit.leftAtUtc ? <Button kind="outline" label={t('FIELD_ROUTE.LEAVE')} onPress={onLeave} busy={leaving} testID="field-leave" /> : null}
+      <View style={styles.actions}>
+        {!visit.leftAtUtc ? <Button kind="outline" label={t('FIELD_ROUTE.LEAVE')} onPress={onLeave} busy={leaving} flex={1} testID="field-leave" /> : null}
+        {onEditTimes ? <Button kind="outline" label={t('FIELD_ROUTE.TIMES.OPEN')} onPress={onEditTimes} disabled={leaving} flex={1} testID="field-edit-times" /> : null}
+      </View>
     </View>
   );
 }
@@ -180,4 +197,6 @@ const createStyles = (colors: Colors) => StyleSheet.create({
   err: { color: colors.danger, fontWeight: '600' },
   visit: { borderWidth: 1, borderColor: colors.gray, borderRadius: 13, padding: 12, gap: 4 },
   badges: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 2 },
+  duration: { fontSize: 13, fontWeight: '600', color: colors.text },
+  actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 4 },
 });

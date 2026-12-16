@@ -36,6 +36,16 @@ public sealed class SalesFieldReportController(SalesFieldReportService report) :
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public Task<SalesFieldSessionReportDto> Session(Guid publicId, CancellationToken ct) => report.SessionAsync(publicId, ct);
 
+    /// <summary>
+    /// 2026-12-15 — las visitas de un vendedor (userId, obligatorio) en un día (date, por omisión hoy) con duración y origen, pedidos ligados y la frecuencia de compra
+    /// de cada cliente (months 3, 6 o 12; 6 por omisión). Para el informe diario de visitas. 400 ventana inválida.
+    /// </summary>
+    [HttpGet("field/day-visits"), RequirePermission(View)]
+    [ProducesResponseType(typeof(SalesFieldDayVisitsDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    public Task<SalesFieldDayVisitsDto> DayVisits([FromQuery] int userId, [FromQuery] DateOnly? date, [FromQuery] int? months, CancellationToken ct)
+        => report.DayVisitsAsync(date, userId, months, ct);
+
     /// <summary>Cobertura del período: por vendedor, clientes asignados (por su representante), visitados, los que faltan con su última visita.</summary>
     [HttpGet("field/coverage"), RequirePermission(View)]
     [ProducesResponseType(typeof(SalesFieldCoverageDto), StatusCodes.Status200OK)]

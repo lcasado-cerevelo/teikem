@@ -36,6 +36,8 @@ public class SalesFieldControllerSecurityTests
             ["Pings"] = "POST sessions/{id:guid}/pings", ["Visit"] = "POST sessions/{id:guid}/visits", ["Leave"] = "POST sessions/{id:guid}/visits/{visitId:guid}/leave",
             ["End"] = "POST sessions/{id:guid}/end", ["Nearby"] = "GET nearby",
             ["UntrackedVisit"] = "POST visits", ["UntrackedToday"] = "GET visits/untracked", ["LeaveVisit"] = "POST visits/{visitId:guid}/leave",
+            // 2026-12-15 (requerimiento 12): corregir las horas de una visita propia y las visitas propias de un día con duración y frecuencia
+            ["EditVisit"] = "PATCH visits/{visitId:guid}", ["DayVisits"] = "GET day-visits",
         };
         var actions = Actions(t);
         Assert.Equal(expected.Keys.OrderBy(x => x), actions.Select(a => a.Name).OrderBy(x => x));
@@ -56,7 +58,11 @@ public class SalesFieldControllerSecurityTests
         Assert.Equal(new[] { ModuleKeys.SalesOrders }, t.GetCustomAttributes<RequireModuleAttribute>(inherit: true).Select(a => a.ModuleKey));
         Assert.NotNull(t.GetCustomAttribute<AuthorizeAttribute>());
         Assert.Equal("api/v1/sales-analysis", t.GetCustomAttribute<RouteAttribute>()!.Template);
-        var expected = new Dictionary<string, string> { ["Days"] = "field/days", ["Session"] = "field/sessions/{publicId:guid}", ["Coverage"] = "field/coverage" };
+        var expected = new Dictionary<string, string>
+        {
+            ["Days"] = "field/days", ["Session"] = "field/sessions/{publicId:guid}", ["Coverage"] = "field/coverage",
+            ["DayVisits"] = "field/day-visits",   // 2026-12-15: las visitas de un vendedor en un día (informe diario de visitas)
+        };
         var actions = Actions(t);
         Assert.Equal(expected.Keys.OrderBy(x => x), actions.Select(a => a.Name).OrderBy(x => x));
         foreach (var a in actions)
@@ -76,7 +82,44 @@ public class SalesFieldControllerSecurityTests
         }
         var others = Routes(typeof(SalesAnalysisController)).Concat(Routes(typeof(SalesAnalysisChainController))).ToHashSet();
         var mine = Routes(t).ToList();
-        Assert.Equal(3, mine.Count);
+        Assert.Equal(4, mine.Count);
         Assert.Empty(mine.Where(others.Contains));
+    }
+}
+
+/// <summary>
+/// 2026-12-15 (requerimiento 14) — la frecuencia de compra: módulo Órdenes de venta, sesión, por cliente y por lote con ver ventas o el Análisis de ventas, el listado
+/// solo con el Análisis de ventas; ninguna acción recibe la compañía ni el usuario; sus rutas no chocan con las del Análisis de ventas.
+/// </summary>
+public class PurchaseFrequencyControllerSecurityTests
+{
+    [Fact]
+    public void Each_action_has_its_permission_and_route()
+    {
+        var t = typeof(PurchaseFrequencyController);
+        Assert.Equal(new[] { ModuleKeys.SalesOrders }, t.GetCustomAttributes<RequireModuleAttribute>(inherit: true).Select(a => a.ModuleKey));
+        Assert.NotNull(t.GetCustomAttribute<AuthorizeAttribute>());
+        Assert.Equal("api/v1", t.GetCustomAttribute<RouteAttribute>()!.Template);
+        const string seeSales = PermissionCatalog.SalesView + "|" + PermissionCatalog.SalesAnalysisView + "|" + PermissionCatalog.SalesAnalysisManage;
+        const string analysis = PermissionCatalog.SalesAnalysisView + "|" + PermissionCatalog.SalesAnalysisManage;
+        var expected = new Dictionary<string, (string Route, string Perm)>
+        {
+            ["ForClient"] = ("GET clients/{publicId:guid}/purchase-frequency", seeSales),
+            ["ForClients"] = ("POST sales-analysis/purchase-frequency", seeSales),
+            ["List"] = ("GET sales-analysis/purchase-frequency", analysis),
+        };
+        var actions = t.GetMethods(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly).ToList();
+        Assert.Equal(expected.Keys.OrderBy(x => x), actions.Select(a => a.Name).OrderBy(x => x));
+        foreach (var a in actions)
+        {
+            var http = Assert.Single(a.GetCustomAttributes<HttpMethodAttribute>());
+            Assert.Equal(expected[a.Name].Route, $"{http.HttpMethods.Single()} {http.Template}");
+            Assert.Equal(new[] { RequirePermissionAttribute.Prefix + expected[a.Name].Perm }, a.GetCustomAttributes<RequirePermissionAttribute>().Select(p => p.Policy));
+            Assert.DoesNotContain(a.GetParameters(), p => p.Name is not null && (p.Name.Equals("tenantId", StringComparison.OrdinalIgnoreCase) || p.Name.Equals("userId", StringComparison.OrdinalIgnoreCase)));
+        }
+        var others = typeof(SalesAnalysisController).GetMethods(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly)
+            .SelectMany(m => m.GetCustomAttributes<HttpMethodAttribute>()).SelectMany(h => h.HttpMethods.Select(v => $"{v} sales-analysis/{h.Template}".ToLowerInvariant())).ToHashSet();
+        Assert.Empty(actions.SelectMany(m => m.GetCustomAttributes<HttpMethodAttribute>()).SelectMany(h => h.HttpMethods.Select(v => $"{v} {h.Template}".ToLowerInvariant()))
+            .Where(others.Contains));
     }
 }

@@ -341,7 +341,8 @@ function contentOf(d: LocalOrderDraft): string {
   return JSON.stringify([
     w.clientPublicId, w.warehousePublicId, w.isUrgent, w.notes, w.paymentMethod, w.paymentTerm, w.isConsignment, w.deliveryMode,
     w.deliveryMode === 'DELIVERY' ? w.consigneePublicId : null, w.requiredDate, w.authorizedByName.trim(),
-    w.cart.map((l) => [l.productPublicId, l.quantity.trim(), l.price]), d.paymentChangeNote, d.signature, d.allowBackorder, d.requestAuthorization?.note ?? null,
+    // requerimiento 9: lo por confirmar también cuenta
+    w.cart.map((l) => [l.productPublicId, l.quantity.trim(), l.price, (l.pending ?? '').trim()]), d.paymentChangeNote, d.signature, d.allowBackorder, d.requestAuthorization?.note ?? null,
     d.overrideCredit === true, d.overrideOverdue === true, d.acceptNewPrices === true,
     w.orderMedium ?? '',   // 2026-12-15: el medio del pedido
   ]);
@@ -480,9 +481,12 @@ export function toPushOrder(o: LocalOrder) {
     // requerimiento 7: el precio AJUSTADO viaja como unitPrice (el servidor lo revisa con el mínimo); si no, el esperado es el que se mostró
     lines: w.cart.map((l) => {
       const adjusted = typedPriceOf(l);
+      // requerimiento 9: lo por confirmar viaja con la línea (el servidor reserva y cobra solo lo confirmado)
+      const pending = num(l.pending ?? '');
+      const pendingPart = pending !== null && pending > 0 ? { pendingQuantity: pending } : {};
       return adjusted !== null
-        ? { productPublicId: l.productPublicId, quantity: num(l.quantity) ?? undefined, unitPrice: adjusted }
-        : { productPublicId: l.productPublicId, quantity: num(l.quantity) ?? undefined, expectedUnitPrice: l.price ?? undefined };
+        ? { productPublicId: l.productPublicId, quantity: num(l.quantity) ?? undefined, unitPrice: adjusted, ...pendingPart }
+        : { productPublicId: l.productPublicId, quantity: num(l.quantity) ?? undefined, expectedUnitPrice: l.price ?? undefined, ...pendingPart };
     }),
     expectedTotal: o.estimatedTotal,
     allowBackorder: d.allowBackorder,
@@ -668,7 +672,10 @@ export function estimateTotals(cart: readonly CartLine[], taxRates: Readonly<Rec
   let subtotal = 0;
   let tax = 0;
   for (const l of cart) {
-    const q = num(l.quantity);
+    const total = num(l.quantity);
+    const pending = num(l.pending ?? '');
+    // requerimiento 9: solo lo confirmado suma (lo por confirmar no se cobra hasta confirmarse)
+    const q = total === null ? null : Math.max(0, total - (pending !== null && pending > 0 ? pending : 0));
     const price = typedPriceOf(l) ?? l.price;   // requerimiento 7: con el precio ajustado
     if (q === null || price === null) continue;
     const amount = Math.round(q * price * 10_000) / 10_000;

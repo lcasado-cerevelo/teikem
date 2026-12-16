@@ -118,7 +118,22 @@ A dónde va la visita:
 - **Con una jornada abierta** (Persígueme o Solo llegadas): a esa jornada, sin ubicación (no corta el camino ni cuenta en los km).
 - **Sin jornada abierta:** a la jornada **«Sin rastreo»** del día del vendedor, que el sistema crea ya cerrada (no se abre nunca ni registra nada) y que va de la primera llegada a la última salida (o llegada) de ese día. Sin jornada abierta, la pantalla lista las **visitas sin rastreo de hoy** con su **Marcar salida**.
 
-La llegada puede ser de hasta 24 horas atrás. Reintentar la misma visita (mismo cliente y misma hora) no la duplica. Endpoints: `POST api/v1/sales-field/visits` (`{clientId, arrivedAtUtc?, leftAtUtc?, note?}`), `GET api/v1/sales-field/visits/untracked` (las de hoy) y `POST api/v1/sales-field/visits/{visitId}/leave` (la salida sin decir la jornada). Más adelante, la fecha y las horas se podrán corregir en el formulario del informe diario de visitas.
+La llegada puede ser de hasta 24 horas atrás. Reintentar la misma visita (mismo cliente y misma hora) no la duplica. Endpoints: `POST api/v1/sales-field/visits` (`{clientId, arrivedAtUtc?, leftAtUtc?, note?}`), `GET api/v1/sales-field/visits/untracked` (las de hoy) y `POST api/v1/sales-field/visits/{visitId}/leave` (la salida sin decir la jornada). La fecha y las horas se corrigen con **Corregir horas** (3.11).
+
+### 3.11 Duración de la visita y «Corregir horas»
+
+Cada visita de hoy muestra su **duración** y de dónde sale: **Medida** (el vendedor marcó la llegada y la salida), **Estimada** (no marcó la salida: el sistema la estimó, ver 5.4) o **Ajustada a mano** (el vendedor corrigió las horas). Una visita sin salida y sin con qué estimarla no muestra duración.
+
+![«Corregir fecha y horas» de una visita](frontend/img/vr-app-corregir-es-claro.png)
+
+Si la fecha o las horas quedaron mal (llegó antes de abrir la app, se olvidó de marcar la salida, el teléfono tenía otra hora), en la tarjeta de la visita pulsar **Corregir horas**:
+
+1. La hoja llega **llena** con lo registrado: **Fecha de la visita** (con el ícono de calendario; tocar el campo vacío abre el calendario), **Hora de llegada** y **Hora de salida** (con el ícono de reloj; también se escriben como HH:MM). Si la visita sigue abierta, la salida llega vacía: déjela vacía si todavía está en el cliente.
+2. Cambiar solo lo que haga falta y pulsar **Guardar horas**. La app dice «Horas de la visita corregidas.» y la visita queda **Ajustada a mano** (el antes y el después quedan en la bitácora).
+
+Reglas: la salida no puede ser antes de la llegada, ninguna puede ser futura y una visita dura a lo sumo **24 horas**. En una jornada con rastreo (Persígueme o Solo llegadas) la llegada tiene que caer dentro de la jornada; en una visita **sin rastreo** se puede cambiar el día (pasa a la jornada «Sin rastreo» de ese día). Solo se corrigen las visitas **propias**. Endpoint: `PATCH api/v1/sales-field/visits/{visitId}` (`{arrivedAtUtc?, leftAtUtc?}`).
+
+**El pedido ligado a la visita:** el pedido que el vendedor toma durante una visita queda **ligado a ella**. Si la app no dice cuál, al solicitar el pedido se liga solo a la visita a **ese cliente** de ese día que ya había empezado (primero la que sigue abierta; si no, la más reciente). Un pedido por teléfono o de la oficina, sin visita, queda sin visita. Así el informe cuenta las **visitas con venta y sin venta** y la duración por pedido.
 
 ## 4. En la web: el informe «Ruta del vendedor»
 
@@ -199,6 +214,24 @@ Una fila por jornada que el vendedor abrió. Tocar una fila (o la flecha) abre s
 
 Por cada vendedor, cuántos clientes **tiene asignados** (por su representante de ventas: el cliente con ese representante) y cuántos de ellos **visitó** en el período, cuántos **faltan** y el porcentaje de **cobertura**; «Otros clientes visitados» son visitas a clientes que no son de su cartera. Abajo, **Clientes sin visita** lista los asignados que no visitó, con su **última visita** (los nunca visitados primero) y si tienen **ubicación conocida**. La cobertura **no se filtra por ruta**. Si nadie tiene clientes asignados ni visitas: «Ningún vendedor tiene clientes asignados ni visitas en el período.»
 
+### 4.6 Duración, pedidos y visitas con y sin venta
+
+En las tarjetas del período: **Promedio por visita**, **Visitas con venta** y **Visitas sin venta** (además de «Tiempo en visitas», que es el tiempo en los clientes). En la tabla «Jornadas»: **Promedio por visita**, **Con venta** y **Sin venta**. En el detalle de la jornada, cada visita trae su **Duración**, el **Origen de la duración** (Medida, Estimada o Ajustada a mano, con su explicación al pasar el cursor), las **Órdenes** («Sin venta» si no hubo) y los **Pedidos** (sus números). El Excel lleva lo mismo: en «Jornadas» las columnas «Visitas con venta», «Visitas sin venta» y «Min promedio por visita»; en «Visitas del período», «Origen de la duración» y «Pedidos».
+
+![Detalle de una jornada con la duración, su origen y los pedidos de cada visita](frontend/img/vr-duracion-es-claro.png)
+
+### 4.7 Frecuencia de compra
+
+**Dónde:** **Análisis → Análisis de ventas**, pestaña **Frecuencia de compra** (`?tab=frequency`; la ventana en `?months=`). Permiso `sales.analysis.view` (o `.manage`) y el módulo de órdenes de venta.
+
+Para cada cliente activo con alguna compra: **Compras** en la ventana, **Promedio entre compras** («Cada N días»; **Sin datos suficientes** si compró en menos de dos días distintos de la ventana), **Última compra** (de cualquier fecha), **Días desde la última compra** (con **Ya le toca** si lleva más días sin comprar que su promedio), **Total comprado (sin IVU)** y **De dónde salen** (Teikem o «N en Teikem · M del historial»). Arriba, la **Ventana** (3, 6 o 12 meses; 6 por omisión) y la **Ruta**; el buscador filtra por código o nombre; las tarjetas suman los clientes, los que tienen promedio, a los que **ya les toca comprar** y el total. Los que llevan más días sin comprar salen primero. La tabla se exporta (CSV, PDF y Excel). Quien no tiene `sales.viewall` solo ve sus clientes (asignados a su representante o con pedidos suyos) y la pantalla lo avisa.
+
+![La pestaña «Frecuencia de compra»](frontend/img/vr-frecuencia-es-claro.png)
+
+**En la ficha del cliente** (Catálogo → Clientes) sale el panel **Frecuencia de compra**, solo informativo, con el mismo selector de 3, 6 o 12 meses. Lo ve quien tiene `sales.view` o el Análisis de ventas. Endpoints: `GET api/v1/clients/{id}/purchase-frequency?months=3|6|12`, `POST api/v1/sales-analysis/purchase-frequency` (varios clientes: `{clientIds, months}`) y `GET api/v1/sales-analysis/purchase-frequency?months=&salesRouteId=` (el listado).
+
+![El panel «Frecuencia de compra» en la ficha del cliente](frontend/img/vr-frecuencia-ficha-es-claro.png)
+
 ## 5. Definiciones: cómo se calcula cada número
 
 ### 5.1 Kilómetros
@@ -225,6 +258,17 @@ Si el vendedor no marca la salida, el sistema la **estima**:
 - Nunca antes de la llegada ni después de la siguiente llegada o del cierre. Si no hay con qué estimar, la visita queda sin salida ni duración.
 
 En el informe aparece la marca **estimada** (en Excel, «Salida estimada» y «Con salidas estimadas»).
+
+### 5.5 Origen de la duración
+
+Una sola regla para la app, el informe y el Excel: **Medida** = hay salida marcada y las horas no se corrigieron; **Ajustada a mano** = el vendedor corrigió las horas y la visita tiene salida; **Estimada** = sin salida marcada, con la regla de 5.4 (si corrigió solo la llegada y la salida se sigue estimando, sale «Estimada»). La llegada la marca el vendedor («Llegué a un cliente») o la sugiere la app al detectar una parada de 3 minutos dentro de 50 metros cerca de un cliente con ubicación (a 75 metros) y el vendedor dice Sí. La duración no se guarda: se calcula siempre al consultar.
+
+### 5.6 Frecuencia de compra: qué cuenta
+
+- **Órdenes de Teikem:** las solicitadas (Solicitada, Parcial o Despachada; no los borradores ni las canceladas), por el día en que se solicitaron. Una **adición** (orden complementaria de una modificación) suma al total pero no es otra compra. Monto: subtotal + envío, sin IVU.
+- **Historial importado de QuickBooks** (el del Análisis de ventas): cada documento de venta (fecha y número; no las notas de crédito) con monto positivo es una compra. Para no contar dos veces lo mismo, el historial cuenta **solo antes** de la fecha de corte del análisis y nunca desde el **primer pedido en Teikem** de ese cliente (lo que llegue primero).
+- **Ventana:** los últimos 3, 6 o 12 meses con hoy incluido. **Promedio entre compras** = días entre la primera y la última compra de la ventana dividido entre las compras menos una, contando **días distintos** (dos pedidos el mismo día son un día). **Días desde la última compra** = de la última compra de cualquier fecha a hoy.
+- **Qué ve cada quien:** la frecuencia es un dato **del cliente**: por cliente y por lote cuenta todas sus órdenes, de cualquier vendedor, para quien tenga `sales.view` o el Análisis de ventas (no muestra las órdenes ajenas, solo los totales). El listado de Análisis de ventas respeta `sales.viewall`.
 
 ## 6. Mensajes de error y avisos
 
@@ -253,6 +297,9 @@ Los mensajes del servidor salen en el idioma de la pantalla (en inglés se tradu
 | `Jornada '…' no encontrada.` | 404 | La jornada no existe o no es de esa persona |
 | `Visita '…' no encontrada.` | 404 | La visita no existe en esa jornada |
 | `Cliente '…' no encontrado.` | 404 | El cliente de la visita no existe o está dado de baja |
+| `Una visita puede durar a lo sumo 24 horas: revisa la fecha y las horas de llegada y salida.` | 400 | «Corregir horas» con más de 24 horas entre la llegada y la salida |
+| `Indica la nueva hora de llegada o de salida de la visita.` | 400 | «Corregir horas» sin ninguna de las dos horas |
+| `La visita indicada no es de este cliente o no es tuya.` | 400 | La app mandó con el pedido una visita de otro cliente o de otra persona |
 | `No tiene permiso para esta acción.` | 403 | Falta el permiso `sales.fieldtrack` |
 | `El módulo 'SALES_ORDERS' no está habilitado para esta compañía.` | 403 | La compañía no tiene el módulo de órdenes de venta (`module_disabled`) |
 
@@ -264,6 +311,9 @@ Los avisos propios de la app (no son del servidor): «Sin señal. Intente de nue
 |---|---|---|
 | `La fecha «desde» no puede ser posterior a «hasta».` | 400 | Período con las fechas al revés |
 | `El período del informe puede ser de hasta 366 días.` | 400 | Período de más de 366 días |
+| `La ventana de la frecuencia de compra debe ser de 3, 6 o 12 meses.` | 400 | Frecuencia de compra con otra ventana |
+| `Se pueden consultar hasta 500 clientes a la vez.` | 400 | Frecuencia de varios clientes con más de 500 |
+| `Indica al menos un cliente.` | 400 | Frecuencia de varios clientes sin ninguno |
 | `Jornada '…' no encontrada.` | 404 | El detalle de una jornada que no existe o es de otra compañía |
 | `No tiene permiso para esta acción.` | 403 | Falta `sales.analysis.view` (o `sales.analysis.manage`) |
 | `El módulo 'SALES_ORDERS' no está habilitado para esta compañía.` | 403 | La compañía no tiene el módulo (`module_disabled`) |
@@ -280,7 +330,7 @@ Los avisos propios de la app (no son del servidor): «Sin señal. Intente de nue
 ## 8. Lo que no hace
 
 - **No hay seguimiento fuera de la jornada.** Sin jornada abierta no se guarda ninguna ubicación.
-- **No hay corrección ni borrado de visitas** desde la pantalla (hoy las corrige el equipo técnico).
+- **No hay borrado de visitas** desde la pantalla (hoy lo hace el equipo técnico). Las horas sí se corrigen (3.11).
 - **No muestra a los clientes ni al portal** nada de esto: es solo del personal.
 - **iPhone en segundo plano:** el registro con la pantalla apagada en iPhone está pendiente; la configuración del lote es la de Android.
 - **El informe es uno inventado y detallado:** el informe real que usa la gerencia se sincronizará cuando se reciba (pendiente).

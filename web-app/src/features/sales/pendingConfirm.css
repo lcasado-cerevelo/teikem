@@ -1,0 +1,17 @@
+/* 2026-12-15 (requerimiento 9): el bloque «Por confirmar» de la ficha de la orden de venta (prefijo spc-: no hereda estilos globales) */
+.spc { border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--panel); padding: 10px 12px; margin: 10px 0; min-width: 0; }
+.spc h4 { margin: 0 0 4px; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+.spc > .help { margin: 0 0 8px; }
+.spc-lines { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.spc-line { display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto; align-items: center; gap: 6px 12px; padding: 6px 0; border-top: 1px solid var(--line-2); }
+.spc-line:first-child { border-top: 0; }
+.spc-main { display: flex; flex-direction: column; min-width: 0; }
+.spc-main .help { margin: 0; overflow-wrap: anywhere; }
+.spc-qty, .spc-amt { text-align: right; white-space: nowrap; }
+.spc-actions { display: inline-flex; gap: 6px; flex-wrap: nowrap; }
+.spc-check { display: inline-flex; align-items: center; gap: 8px; margin: 4px 0 8px; }
+.spc-check input { width: 18px; height: 18px; accent-color: var(--action); }
+@media (max-width: 560px) {
+  .spc-line { grid-template-columns: minmax(0, 1fr) auto; }
+  .spc-actions { grid-column: 1 / -1; justify-self: start; }
+}

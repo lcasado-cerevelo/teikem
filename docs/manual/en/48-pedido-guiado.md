@@ -326,3 +326,26 @@ In the **mobile app** the row has a price field (numeric keypad) with «List: $X
 If the sales rep has **«Change payment terms»** but not **«Approve payment term changes»** and picks a term different from the client's, under the payment method it says «When you send the order, this change stays pending approval…». When they **send** it, the order is sent complete (it is **Requested** and reserves), and the final screen says «Approval was requested to change the payment term to {term}; the order moves on and will stay pending until approved.». Meanwhile it is not dispatched or invoiced. In the app, **My orders** shows the chip **«Payment term change pending approval»** and the detail explains what was requested; if rejected, the order goes back to the client's term. Full detail in chapter 70, section 13.
 
 ![The term change pending in the app's «My orders»](frontend/img/termino-pago-app-lista.png)
+
+## 13. Partial confirmation: what the client still has to check (2026-12-15)
+
+By default the order is confirmed **in full**. When the client confirms only part of it and has to check the rest, the seller opens the cart and turns on **Partial confirmation** (the exception: off by default). Each line then shows the **Pending confirmation** box: enter how much of that line is pending (all, part or nothing); the line shows **Confirmed: N** and the amount still **Pending**. The confirmed part is processed as always; the pending part stays **in the same order** until the client answers.
+
+![The cart with «Partial confirmation»: what is pending on each line, what is confirmed and the amount apart](frontend/img/parcial-carrito.png)
+![The same cart in the dark theme](frontend/img/parcial-carrito-oscuro.png)
+
+**What happens to the pending part.** It does not reserve stock, is not picked or shipped, is not invoiced, does not add to the subtotal, tax or total, and does not count as sold in the analysis. The summary shows it apart, **Pending confirmation (not charged yet)**. It is not the backorder: the backorder is the confirmed part the warehouse is missing.
+
+![The summary: the total is the confirmed part and the pending part goes apart](frontend/img/parcial-resumen.png)
+
+- **Who can:** whoever builds orders (`sales.create`, Sales orders module). There is no new permission.
+- **Validations (400, on `lines[i].pendingQuantity`):** «The quantity pending confirmation cannot be negative.», «The quantity pending confirmation cannot exceed the line quantity.», «The quantity pending confirmation can have up to 3 decimals.»; if the product is sold by pack only, the pending part also goes in multiples («The quantity of {SKU} must be a multiple of …»); in a kit, in whole units. The screen warns in red under the line and **Next** does not move on.
+- **Everything pending:** on sending, 400 «The whole order is pending confirmation: confirm at least one product to send it.» (the screen says it first).
+- **Turning «Partial confirmation» off** clears the pending part of every line: the order goes in full again.
+- **Offline:** the order saved on the phone carries the pending part and travels to the server when sent; the estimated total is the confirmed part.
+
+In the **mobile app**, the cart has the **Partial confirmation** button (and, when on, **Confirm the whole order** to turn it off) and, per line, the **Pending** box with **Confirmed: N**; at the bottom, the subtotal of the confirmed part and **Pending: $X**.
+
+![The app cart with «Partial confirmation»](frontend/img/parcial-app-carrito-en-claro.png)
+
+Confirming or discarding the pending part later is done from the order sheet (web) or from **My orders** (app): chapter 18, section 33.

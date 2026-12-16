@@ -428,7 +428,11 @@ export default function NewOrderScreen() {
             <dl className="wz-final-sum">
               <div><dt>{t('salesWizard.auth.client')}</dt><dd>{done.clientName}</dd></div>
               <div><dt>{t('salesWizard.summary.total')}</dt><dd className="mono">{f.money(sum.total)}</dd></div>
+              {sum.pendingConfirm > 0 && (
+                <div><dt>{t('salesWizard.partial.summaryPending')}</dt><dd className="mono">{f.money(sum.pendingConfirm)}</dd></div>
+              )}
             </dl>
+            {sum.pendingConfirm > 0 && <p className="note" role="status">{t('salesWizard.partial.doneNote')}</p>}
             {done.terms?.awaitingClientApproval && <p className="note" role="status">{t('salesWizard.done.awaiting')}</p>}
             {done.hasBackorder && <p className="note" role="status">{t('salesWizard.done.backorder')}</p>}
             {paymentTermSubmitNotice(done) !== null && (

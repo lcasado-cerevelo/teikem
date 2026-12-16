@@ -11,7 +11,7 @@ import type { SalesOrderDto } from '../salesApi'
 import { StockInfo } from '../StockInfo'
 import { lineStock, orderKitPieces, type StockInput } from '../stockRules'
 import { DeliveryPriceNotices } from './PriceNotices'
-import { addressLine, ORDER_MEDIUMS, orderSummary, toggleOrderMedium, type DeliveryChoice, type WizardState } from './wizardRules'
+import { addressLine, lineConfirmed, ORDER_MEDIUMS, orderSummary, toggleOrderMedium, type DeliveryChoice, type WizardState } from './wizardRules'
 
 type ClientDetailDto = components['schemas']['ClientDetailDto']
 
@@ -37,7 +37,9 @@ export function DeliveryStep({ state, onChange, onRecalc, client, saved, recalcu
   const summary = orderSummary(saved)
   // Lote 236: un kit de oferta se cuenta con sus piezas reales (las de la orden si se cambiaron)
   const piecesOf = (l: (typeof state.cart)[number]) => orderKitPieces(l.components, saved?.lines?.find((x) => x.productPublicId === l.productPublicId))
-  const short = stock && warehouseId ? state.cart.filter((l) => (lineStock(stock, l.productPublicId, warehouseId, l.quantity, piecesOf(l))?.backorder ?? 0) > 0) : []
+  // requerimiento 9: con «Confirmar parcial» solo lo confirmado se reserva (lo por confirmar no pide inventario)
+  const qtyOf = (l: (typeof state.cart)[number]) => (state.partial ? String(lineConfirmed(l, true)) : l.quantity)
+  const short = stock && warehouseId ? state.cart.filter((l) => (lineStock(stock, l.productPublicId, warehouseId, qtyOf(l), piecesOf(l))?.backorder ?? 0) > 0) : []
   const mode = (m: DeliveryChoice) => onRecalc({ deliveryMode: m, consigneePublicId: m === 'DELIVERY' ? state.consigneePublicId ?? physical?.publicId ?? null : state.consigneePublicId })
 
   return (
@@ -133,6 +135,10 @@ export function DeliveryStep({ state, onChange, onRecalc, client, saved, recalcu
             </dd>
           </div>
           <div className="wz-total"><dt>{t('salesWizard.summary.total')}</dt><dd className="mono">{f.money(summary.total)}</dd></div>
+          {/* requerimiento 9: lo por confirmar va aparte (no está en el total ni en el impuesto) */}
+          {summary.pendingConfirm > 0 && (
+            <div><dt>{t('salesWizard.partial.summaryPending')}</dt><dd className="mono">{f.money(summary.pendingConfirm)}</dd></div>
+          )}
         </dl>
         <p className="help">{t('salesWizard.summary.help')}</p>
         {/* Lote 235: lo que pasa de lo disponible queda marcado (no bloquea): el pedido se puede enviar y eso queda en backorder */}
@@ -142,7 +148,7 @@ export function DeliveryStep({ state, onChange, onRecalc, client, saved, recalcu
               {short.map((l) => (
                 <li key={l.productPublicId}>
                   <b><span className="mono">{l.sku}</span> · {l.name}</b>
-                  <StockInfo stock={stock} warehousePublicId={warehouseId} productPublicId={l.productPublicId} quantity={l.quantity} pieces={piecesOf(l)} onlyBackorder />
+                  <StockInfo stock={stock} warehousePublicId={warehouseId} productPublicId={l.productPublicId} quantity={qtyOf(l)} pieces={piecesOf(l)} onlyBackorder />
                 </li>
               ))}
             </ul>

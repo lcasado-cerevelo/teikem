@@ -10,8 +10,12 @@ namespace Teikem.Infrastructure.Contracts;
 /// Lote 230: también en un kit fijo, para SUSTITUIR piezas: se mandan todas las piezas del kit y la que cambia lleva substitutesProductPublicId = la pieza original
 /// (misma categoría exacta, mismo precio de venta, misma cantidad; la pieza no debe estar marcada «no sustituible»). El precio de la línea no cambia.
 /// </remarks>
+/// <remarks>
+/// 2026-12-15 (requerimiento 9, pedidos parciales): PendingQuantity = cuánto de Quantity queda «por confirmar» (vacío o 0 = la línea va completa, la omisión; hasta
+/// Quantity). Quantity sigue siendo el total que pidió el cliente; la línea guarda QtyOrdered = Quantity − PendingQuantity y QtyPendingConfirm = PendingQuantity.
+/// </remarks>
 public sealed record SalesOrderLineRequest(Guid? ProductPublicId = null, decimal? Quantity = null, decimal? UnitPrice = null, int? LotId = null,
-    IReadOnlyList<KitComponentRequest>? Components = null);
+    IReadOnlyList<KitComponentRequest>? Components = null, decimal? PendingQuantity = null);
 
 /// <summary>
 /// Orden de venta a crear o a reemplazar (PATCH, solo en borrador). WarehousePublicId vacío = el único almacén activo. ClearConsignee quita el consignatario.
@@ -34,7 +38,10 @@ public sealed record SalesOrderRequest(Guid? WarehousePublicId = null, Guid? Cli
     string? PaymentChangeNote = null,
     // 2026-12-15 (requerimiento 11): por qué medio se recibió el pedido (IN_PERSON, PHONE, MESSAGE, EMAIL, OTHER; null = sin cambio en el PATCH; "" = quitarlo).
     // Código desconocido: 400 en orderMedium.
-    string? OrderMedium = null);
+    string? OrderMedium = null,
+    // 2026-12-15 (requerimiento 12): la visita (PublicId de SalesFieldVisit) en que se tomó el pedido; solo al crear (el PATCH la ignora). Debe ser del mismo cliente y
+    // de una jornada de quien captura (400 en fieldVisitId). Sin ella, al solicitar se liga sola a la visita del vendedor a ese cliente ese día.
+    Guid? FieldVisitId = null);
 
 /// <remarks>
 /// Lote 247: el ORIGEN guardado del precio de la línea (DECISIÓN 12): PriceSource (CLIENT_LIST, CHAIN_LIST, OFFER, GENERAL_LIST, PRODUCT, NONE; null = línea de antes
@@ -48,7 +55,9 @@ public sealed record SalesOrderLineDto(int Id, int LineNo, Guid ProductPublicId,
     Guid? PriceChainPublicId = null, string? PriceChainName = null, decimal? ResolvedUnitPrice = null, bool IsManualPrice = false,
     // Lote 249: línea QUITADA por una modificación (pedido 0 y cerrada; nunca se borra) y el IVU: TaxReason (la razón del impuesto; MANUAL_OVERRIDE = IVU manual),
     // el motivo del IVU manual y lo que daría el cálculo de hoy (TaxComputedRatePct / TaxComputedAmount; solo con IVU manual)
-    bool IsRemoved = false, string? TaxReason = null, string? TaxOverrideNote = null, decimal? TaxComputedRatePct = null, decimal? TaxComputedAmount = null);
+    bool IsRemoved = false, string? TaxReason = null, string? TaxOverrideNote = null, decimal? TaxComputedRatePct = null, decimal? TaxComputedAmount = null,
+    // 2026-12-15 (requerimiento 9): lo que el cliente todavía tiene que confirmar (QtyOrdered es solo lo confirmado) y su importe (cantidad × precio, sin impuesto)
+    decimal QtyPendingConfirm = 0m, decimal PendingConfirmAmount = 0m);
 
 /// <summary>Lote 69: un componente de la línea de un kit. Las cantidades son de piezas del componente (cantidad por kit × kits): pedido, reservado, en backorder y despachado.</summary>
 /// <remarks>Lote 230: el producto es la pieza REAL; si sustituye a una pieza del kit, SubstitutesProductPublicId / SubstitutesSku / SubstitutesName dicen cuál (para mostrar «en lugar de»).</remarks>
@@ -90,6 +99,12 @@ public sealed record SalesOrderListItemDto(Guid PublicId, string Number, string 
 
     /// <summary>Lote 263: la orden sale un día después del que se solicitó (pasó la hora de corte de su nivel, o se solicitó en un día no hábil).</summary>
     public bool AfterCutoff { get; init; }
+
+    /// <summary>2026-12-15 (requerimiento 9): la orden (no cancelada) tiene líneas por confirmar (distintivo «Con líneas por confirmar»).</summary>
+    public bool HasPendingConfirm { get; init; }
+
+    /// <summary>2026-12-15 (requerimiento 9): lo por confirmar en dinero (Σ cantidad × precio, sin impuesto); no está en Subtotal ni en Total.</summary>
+    public decimal PendingConfirmAmount { get; init; }
 }
 
 public sealed record SalesOrderDto(Guid PublicId, string Number, string Status, string StatusLabel, string StatusColor, Guid ClientPublicId, string ClientName,
@@ -149,7 +164,31 @@ public sealed record SalesOrderDto(Guid PublicId, string Number, string Status, 
 
     /// <summary>Lote 263: la orden sale un día después del que se solicitó (pasó la hora de corte de su nivel, o se solicitó en un día no hábil).</summary>
     public bool AfterCutoff { get; init; }
+
+    /// <summary>
+    /// 2026-12-15 (requerimiento 9): la orden (no cancelada) tiene líneas por confirmar. Subtotal, TaxAmount y Total son SOLO de lo confirmado; lo por confirmar va
+    /// aparte en <see cref="PendingConfirmAmount"/> (Σ cantidad × precio, sin impuesto).
+    /// </summary>
+    public bool HasPendingConfirm { get; init; }
+
+    /// <summary>2026-12-15 (requerimiento 9): «Por confirmar: $X» (Σ cantidad por confirmar × precio de la línea, sin impuesto).</summary>
+    public decimal PendingConfirmAmount { get; init; }
+
+    /// <summary>
+    /// 2026-12-15 (requerimiento 9): cómo se confirmaría hoy lo por confirmar: DRAFT_IN_PLACE (borrador), IN_PLACE (solicitada sin recolectar: la misma línea reserva),
+    /// ADDITION (ya se recolectó o facturó algo: viaja en una orden interna de adición) o BLOCKED (cancelada). null = no hay nada por confirmar.
+    /// </summary>
+    public string? PendingConfirmRoute { get; init; }
 }
+
+/// <summary>
+/// 2026-12-15 (requerimiento 9) — confirmar lo «por confirmar» de una línea: Quantity vacía = todo lo que queda; AllowBackorder = reservar lo que haya y dejar el resto en
+/// backorder (sin él, un faltante responde 409); OverrideCredit = autorizar un crédito excedido (orders.credit_override).
+/// </summary>
+public sealed record SalesPendingConfirmRequest(decimal? Quantity = null, bool? AllowBackorder = null, bool? OverrideCredit = null);
+
+/// <summary>2026-12-15 (requerimiento 9) — descartar lo «por confirmar» de una línea (el cliente no lo quiso): Quantity vacía = todo; Reason obligatorio (≤ 300).</summary>
+public sealed record SalesPendingDiscardRequest(decimal? Quantity = null, string? Reason = null);
 
 /// <summary>Lote 249 — una orden interna de adición de la orden: su número, su estatus (con etiqueta) y su total con el envío.</summary>
 public sealed record SalesOrderAdditionRefDto(Guid PublicId, string Number, string Status, string StatusLabel, decimal Total);

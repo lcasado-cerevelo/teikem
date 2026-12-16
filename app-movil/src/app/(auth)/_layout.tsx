@@ -75,6 +75,8 @@ export default function AuthLayout() {
       <Stack.Screen name="NewSalesOrder/index" />
       <Stack.Screen name="SalesPending/index" />
       <Stack.Screen name="FieldRoute/index" />
+      <Stack.Screen name="VisitReport/index" />
+      <Stack.Screen name="VisitReport/Visit" />
       <Stack.Screen name="AcceptManifest/index" />
       <Stack.Screen name="ShipmentDetails/index" options={{ presentation: 'modal' }} />
       <Stack.Screen name="Chat/index" />

@@ -52,7 +52,8 @@ public sealed partial class SalesOrderService
     public async Task<SalesOwnOrderOptionsDto> OwnOptionsAsync(Guid publicId, CancellationToken ct)
     {
         var (order, facts, d) = await OwnDecisionAsync(publicId, ct);
-        var live = order.Lines.Where(l => !(l.QtyOrdered == 0m && l.IsClosed)).OrderBy(l => l.LineNo).ToList();
+        // sin las quitadas (pedido 0, cerradas) ni, 2026-12-15 (requerimiento 9), las que están TODAS por confirmar: esas se confirman o descartan aparte
+        var live = order.Lines.Where(l => l.QtyOrdered > 0m).OrderBy(l => l.LineNo).ToList();
         var productIds = live.Select(l => l.ProductId).Distinct().ToList();
         var products = await db.Set<Product>().AsNoTracking().Where(p => productIds.Contains(p.ProductId))
             .Select(p => new { p.ProductId, p.Sku, p.Name, p.SellByPack, p.PackQty }).ToDictionaryAsync(p => p.ProductId, ct);

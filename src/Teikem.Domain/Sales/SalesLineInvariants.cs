@@ -12,10 +12,13 @@ public sealed record InvariantLine(
     decimal QtyReturned,
     bool IsClosed,
     decimal UnitPrice = 0m,
-    decimal TaxAmount = 0m)
+    decimal TaxAmount = 0m,
+    // 2026-12-15 (requerimiento 9): lo por confirmar; una línea entera por confirmar tiene pedido 0 sin estar cerrada
+    decimal QtyPendingConfirm = 0m)
 {
     public static InvariantLine From(SalesOrderLine l)
-        => new(l.SalesOrderLineId, l.LineNo, l.QtyOrdered, l.QtyReserved, l.QtyBackordered, l.QtyShipped, l.QtyInvoiced, l.QtyReturned, l.IsClosed, l.UnitPrice, l.TaxAmount);
+        => new(l.SalesOrderLineId, l.LineNo, l.QtyOrdered, l.QtyReserved, l.QtyBackordered, l.QtyShipped, l.QtyInvoiced, l.QtyReturned, l.IsClosed, l.UnitPrice, l.TaxAmount,
+            l.QtyPendingConfirm);
 }
 
 /// <summary>La cabecera (subtotal e IVU de producto) y sus líneas.</summary>
@@ -64,10 +67,10 @@ public static class SalesLineInvariants
     public static IReadOnlyList<SalesLineViolation> Violations(InvariantLine l, bool shippedCoversInvoiced = true)
     {
         var v = new List<SalesLineViolation>();
-        if (l.QtyOrdered < 0m || l.QtyReserved < 0m || l.QtyBackordered < 0m || l.QtyShipped < 0m || l.QtyInvoiced < 0m || l.QtyReturned < 0m)
+        if (l.QtyOrdered < 0m || l.QtyReserved < 0m || l.QtyBackordered < 0m || l.QtyShipped < 0m || l.QtyInvoiced < 0m || l.QtyReturned < 0m || l.QtyPendingConfirm < 0m)
             v.Add(new(l.LineId, l.LineNo, SalesLineInvariantRules.NonNegative,
                 $"pedido {T(l.QtyOrdered)}, reservado {T(l.QtyReserved)}, backorder {T(l.QtyBackordered)}, despachado {T(l.QtyShipped)}, facturado {T(l.QtyInvoiced)}, devuelto {T(l.QtyReturned)}"));
-        if (l.QtyOrdered == 0m && !l.IsClosed)
+        if (l.QtyOrdered == 0m && !l.IsClosed && l.QtyPendingConfirm <= 0m)
             v.Add(new(l.LineId, l.LineNo, SalesLineInvariantRules.ZeroOpen, "pedido 0 sin cerrar"));
         var sum = l.QtyReserved + l.QtyBackordered + l.QtyShipped;
         var balanced = l.IsClosed ? l.QtyBackordered == 0m && sum <= l.QtyOrdered : sum == l.QtyOrdered;

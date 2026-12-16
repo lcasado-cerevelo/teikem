@@ -276,7 +276,7 @@ describe('cuerpo de cada paso', () => {
 describe('resumen del servidor (envío con su porqué)', () => {
   it('subtotal + IVU (con el del envío) + envío = total del servidor', () => {
     const sum = orderSummary({ subtotal: 100, taxAmount: 11.5, total: 125.88, terms: { shippingCharge: 12, shippingTaxAmount: 1.38, shippingReason: 'COMPANY_RULE', shippingReasonLabel: 'Regla de la compañía' } })
-    expect(sum).toEqual({ subtotal: 100, tax: 12.88, shipping: 12, shippingTax: 1.38, total: 125.88, reason: 'COMPANY_RULE', reasonLabel: 'Regla de la compañía' })
+    expect(sum).toEqual({ subtotal: 100, tax: 12.88, shipping: 12, shippingTax: 1.38, total: 125.88, reason: 'COMPANY_RULE', reasonLabel: 'Regla de la compañía', pendingConfirm: 0 })
   })
 
   it('sin orden guardada todo en cero; recogido sin cargo con su porqué', () => {

@@ -132,6 +132,20 @@ public class SalesOrder : ITenantScoped, IHasStatus, IAuditStamped
     /// <summary>Por qué medio se recibió el pedido (catálogo SalesOrderMedium: IN_PERSON, PHONE, MESSAGE, EMAIL, OTHER). NULL = no se dijo.</summary>
     public int? OrderMediumLookupId { get; set; }
 
+    // --- 2026-12-15 (requerimiento 12 del plan de ventas y rutas) ---
+    /// <summary>
+    /// La visita del vendedor (SalesFieldVisit) en que se tomó el pedido: la que manda la app al crearlo o, si no, la del mismo cliente y vendedor ese día que había
+    /// empezado al solicitar (<see cref="SalesFieldOrderLinkRules"/>). NULL = sin visita (pedido por teléfono, de la oficina o de antes del cambio).
+    /// </summary>
+    public int? FieldVisitId { get; set; }
+
+    // --- 2026-12-15 (requerimiento 9: pedidos parciales) ---
+    /// <summary>
+    /// Copia de la suma de lo «por confirmar» de las líneas (SalesOrderLine.QtyPendingConfirm), puesta al guardar. &gt; 0 = la orden tiene líneas por confirmar
+    /// (distintivo en la lista y en «Mis pedidos»). Al ser de la cabecera, cada confirmación o descarte queda en la bitácora de la orden con su nota.
+    /// </summary>
+    public decimal PendingConfirmQty { get; set; }
+
     public List<SalesOrderLine> Lines { get; set; } = new();
 }
 
@@ -180,6 +194,13 @@ public class SalesOrderLine : ITenantScoped
     public decimal? TaxComputedAmount { get; set; }
     public int? TaxOverrideBy { get; set; }
     public DateTime? TaxOverrideAtUtc { get; set; }
+
+    /// <summary>
+    /// 2026-12-15 (requerimiento 9: pedidos parciales): lo que el cliente todavía tiene que confirmar (≥ 0). QtyOrdered es SOLO lo confirmado: lo por confirmar no
+    /// reserva, no se recolecta, no se factura, no suma al total y no cuenta como vendido (SalesPendingConfirmRules). Una línea entera por confirmar tiene pedido 0.
+    /// No es el backorder (QtyBackordered = lo confirmado que falta en el inventario).
+    /// </summary>
+    public decimal QtyPendingConfirm { get; set; }
 
     /// <summary>Lote 69: si la línea es de un kit, la FOTO de sus componentes al guardar el borrador (cantidad por kit). Vacío = producto normal.</summary>
     public List<SalesOrderLineComponent> Components { get; set; } = new();

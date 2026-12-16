@@ -147,6 +147,16 @@ vi.mock('../../kernel/api/client', async (importOriginal) => {
       const id = p.slice('§/field/sessions/'.length)
       if (mock.sessionError) return problem(404, 'No se encontró la jornada.')
       if (id === 's3') return json({ ...SESSION, visits: [...SESSION.visits, UNTRACKED_VISIT] })
+      // 2026-12-15 (requerimiento 12): duración con su origen y los pedidos de la visita
+      if (id === 's5')
+        return json({
+          ...SESSION,
+          header: { ...ROW_TRACK, visitsWithOrder: 1, visitsWithoutOrder: 1, avgVisitMinutes: 33 },
+          visits: [
+            { ...SESSION.visits[0], durationSource: 'MANUAL', timesEdited: true, orderNumbers: ['OV-00012'] },
+            { ...SESSION.visits[1], durationSource: 'MEASURED', orderNumbers: [] },
+          ],
+        })
       if (id === 's4') return json({ header: ROW_NOTRACK, visits: [{ ...UNTRACKED_VISIT, seq: 1 }], path: [], pathPointCount: 0, pathReduced: false })
       return json(id === 's2' ? { ...SESSION, header: ROW_CHECKIN, visits: [], path: [], pathPointCount: 0 } : SESSION)
     }
@@ -382,5 +392,22 @@ describe('Análisis de ventas › Ruta del vendedor', () => {
   it('con sales.analysis.manage (sin .view) también lo ve', async () => {
     wrap(['sales.analysis.manage'])
     expect(await screen.findByRole('table', { name: 'Jornadas' })).toBeInTheDocument()
+  })
+
+  it('la duración de cada visita lleva su origen (medida, estimada o ajustada a mano), los pedidos ligados, y las tarjetas y la jornada dicen las visitas con y sin venta', async () => {
+    mock.days = { ...DAYS, totals: { ...DAYS.totals, visitsWithOrder: 1, visitsWithoutOrder: 2, avgVisitMinutes: 25 } }
+    wrap(VIEW, '/analytics/sales?tab=field&session=s5')
+    const kpis = await screen.findByRole('group', { name: 'Totales del período' })
+    expect(within(kpis).getByRole('group', { name: 'Promedio por visita' })).toHaveTextContent('25 min')
+    expect(within(kpis).getByRole('group', { name: 'Visitas con venta' })).toHaveTextContent('1')
+    expect(within(kpis).getByRole('group', { name: 'Visitas sin venta' })).toHaveTextContent('2')
+    const visits = await screen.findByRole('table', { name: 'Visitas de la jornada' })
+    const v1 = within(visits).getByText('Farmacia Alfa').closest('tr')!
+    expect(within(v1).getAllByText('Ajustada a mano').length).toBeGreaterThanOrEqual(1)
+    expect(within(v1).getByText('OV-00012')).toBeInTheDocument()
+    const v2 = within(visits).getByText('Colmado Beta').closest('tr')!
+    expect(within(v2).getAllByText('Medida').length).toBeGreaterThanOrEqual(1)
+    expect(within(v2).getAllByText('Sin venta').length).toBeGreaterThanOrEqual(1)
+    expect(screen.getByText('1 con venta · 1 sin venta')).toBeInTheDocument()
   })
 })

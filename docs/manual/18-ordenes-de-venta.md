@@ -840,3 +840,42 @@ Con el permiso todo es como antes y el filtro **«Vendedor»** deja escoger a cu
 **Casos frecuentes.**
 - *«Antes veía todas las órdenes y ahora solo las mías»*: su rol no tiene `sales.viewall`. Si debe ver todas, el administrador se lo agrega al rol (Sistema → Roles).
 - *«La oficina me capturó un pedido y no lo veo»*: en el borrador no se escogió el vendedor; la oficina escoge el vendedor en la orden (o al solicitarla queda el propuesto por la ruta del cliente) y desde ahí lo ve.
+
+## 33. Pedidos parciales: confirmar o descartar lo «por confirmar» (2026-12-15)
+
+Una orden tomada con **Confirmar parcial** (capítulo 48, sección 13) se procesa con lo confirmado y guarda en la misma orden lo que el cliente todavía tiene que confirmar. Lo por confirmar no reserva, no se recolecta, no se despacha, no se factura, no suma al total ni al IVU y no cuenta como vendido.
+
+**Dónde se ve.** En la lista, el distintivo **Con líneas por confirmar** y el filtro del mismo nombre (`GET /api/v1/sales-orders?pendingConfirm=true`). En la ficha: el mismo distintivo, la columna **Por confirmar** en las líneas, «Por confirmar: $X (no está en el total)» junto a los totales y el bloque **Por confirmar** con cada producto, su cantidad, su importe y los botones **Confirmar** y **Descartar**. En la app, **Mis pedidos** muestra el distintivo y el detalle trae el mismo bloque.
+
+![La lista con el distintivo «Con líneas por confirmar»](frontend/img/parcial-lista.png)
+![El bloque «Por confirmar» de la ficha](frontend/img/parcial-ficha.png)
+![El bloque en el tema oscuro](frontend/img/parcial-ficha-oscuro.png)
+
+**Quién puede confirmar o descartar.** El dueño del pedido (quien lo capturó; con `sales.create`) o quien tenga `sales.modify`. Otra persona recibe 403 «Solo puede confirmar o descartar lo por confirmar de los pedidos que usted tomó.»; quien no ve la orden (sin `sales.viewall` y no es suya), 404.
+
+**Confirmar** (`POST /api/v1/sales-orders/{id}/lines/{lineId}/confirm-pending`, cuerpo `{ quantity?, allowBackorder?, overrideCredit? }`; sin `quantity` = todo lo que queda). El precio es el que ya tenía la línea. Según la orden:
+
+| La orden está… | Qué hace confirmar |
+|---|---|
+| En borrador | Pasa la cantidad a confirmada en la misma línea; se reserva al enviar el pedido. |
+| Solicitada y sin nada recolectado ni facturado | La misma línea sube y **reserva** lo confirmado. Si falta inventario: 409 «No alcanza el inventario de {SKU} para subir la cantidad: …», salvo **Si no alcanza el inventario, dejar en backorder lo que falte**. Si el crédito no alcanza: 422 salvo autorizarlo (`orders.credit_override`). |
+| Con algo ya recolectado o facturado (parcial o despachada) | Nace una **orden de adición** (Lote 249) solicitada con lo confirmado, con el mismo precio; la orden madre no se toca (nada del almacén se reabre). La adición sale en la lista **Adiciones** de la ficha. |
+| Cancelada | 422 «La orden está cancelada: lo que estaba por confirmar ya no se confirma ni se descarta.» |
+
+![Confirmar una parte con «dejar en backorder lo que falte»](frontend/img/parcial-confirmar.png)
+
+**Descartar** (`POST …/lines/{lineId}/discard-pending`, cuerpo `{ quantity?, reason }`): el cliente no lo quiso. El motivo es obligatorio (400 «Indique el motivo para descartar lo que estaba por confirmar.»; hasta 300 caracteres: «El motivo del descarte no puede pasar de 300 caracteres.»). No toca inventario. Una línea que era toda por confirmar y se descarta entera queda **quitada** (pedido 0 y cerrada; en un borrador, se va del pedido).
+
+![Descartar con el motivo](frontend/img/parcial-descartar.png)
+
+**Estatus.** Mientras quede algo por confirmar, la orden **no queda «Despachada»** aunque todo lo confirmado haya salido: sigue **Parcial** (o **Solicitada**) con su distintivo, sin aparecer en el tablero del almacén (no tiene nada reservado). Al confirmar (por adición) o descartar lo último, pasa a **Despachada** con el comentario «Se resolvió lo que estaba por confirmar.». **Cerrar con faltante** una línea con algo por confirmar se niega: 422 «{SKU} tiene {N} por confirmar: confírmelo o descártelo antes de cerrar la línea.». La factura lleva solo lo confirmado.
+
+**Otros mensajes.** 409 «La línea {N} ({SKU}) no tiene nada por confirmar.» (otra persona ya lo resolvió); 400 «De {SKU} solo quedan {N} por confirmar.», «Indique una cantidad mayor que cero.», «La cantidad admite como máximo 3 decimales.», el múltiplo por paquete y «El kit {SKU} se pide en piezas enteras.».
+
+**Bitácora.** Cada confirmación y cada descarte quedan en la bitácora de la orden con su nota: «{persona} confirmó {N} de {SKU} que estaba por confirmar.», «… va en la adición OV-…» o «{persona} descartó {N} de {SKU} que estaba por confirmar. Motivo: …».
+
+**En la app.** En **Mis pedidos**, el detalle de la orden trae el bloque **Por confirmar** con **Confirmar** (cantidad y «dejar en backorder») y **Descartar** (cantidad y motivo); el servidor decide la ruta igual que en la web. Sin señal: «Sin señal».
+
+![El detalle en «Mis pedidos» de la app](frontend/img/parcial-app-detalle-es-claro.png)
+
+**Para soporte.** Columnas `SalesOrderLine.QtyPendingConfirm` (lo por confirmar; `QtyOrdered` es solo lo confirmado: una línea toda por confirmar tiene pedido 0 sin cerrar) y `SalesOrder.PendingConfirmQty` (copia de la cabecera), sección «Pedidos parciales» de `logistica-db-update.sql`. Reglas en `SalesPendingConfirmRules`; servicio `SalesOrderService.PendingConfirm.cs`. El almacén (pistola, documentos), el PDF y el correo no muestran la línea toda por confirmar.

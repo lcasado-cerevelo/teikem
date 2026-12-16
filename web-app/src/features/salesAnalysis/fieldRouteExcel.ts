@@ -4,7 +4,7 @@
 // hora de la compañía; se prueban sin descargar nada.
 import type { WorkBook } from 'xlsx'
 import { FMT, buildWorkbook, col, fx, num, type SheetSpec, type XRow } from './salesAnalysisExcel'
-import { endReasonKey, isUntracked, modeKey, notVisitedRows, sourceKey, type FieldCoverage, type FieldDays, type FieldSessionReport, type TFn } from './fieldRouteRules'
+import { durationSourceKey, endReasonKey, isUntracked, modeKey, notVisitedRows, sourceKey, type FieldCoverage, type FieldDays, type FieldSessionReport, type TFn } from './fieldRouteRules'
 
 type XlsxModule = typeof import('xlsx')
 
@@ -46,6 +46,8 @@ export function fieldSheets({ days, sessions, coverage, t, fmt }: FieldWorkbookI
   j.push([
     k('date'), k('seller'), k('route'), k('mode'), k('state'), k('start'), k('end'), k('visits'), k('clients'), k('locations'), k('km'), k('kmEstimated'),
     k('fieldMin'), k('visitMin'), k('visitEstimated'), k('travelMin'), k('orders'), k('orderTotal'),
+    // 2026-12-15 (requerimiento 12): al final, para no mover las columnas de las fórmulas
+    k('withOrder'), k('withoutOrder'), k('avgVisitMin'),
   ])
   const first = j.length + 1
   for (const r of rows) {
@@ -68,6 +70,9 @@ export function fieldSheets({ days, sessions, coverage, t, fmt }: FieldWorkbookI
       num(r.travelMinutes ?? 0, FMT.units),
       num(r.orderCount ?? 0, FMT.units),
       num(r.orderTotal ?? 0, FMT.moneyPlain),
+      num(r.visitsWithOrder ?? 0, FMT.units),
+      num(r.visitsWithoutOrder ?? 0, FMT.units),
+      num(r.avgVisitMinutes, FMT.units),
     ])
   }
   const last = j.length
@@ -86,6 +91,9 @@ export function fieldSheets({ days, sessions, coverage, t, fmt }: FieldWorkbookI
     sum(15, tot.travelMinutes, FMT.units),
     sum(16, tot.orderCount, FMT.units),
     sum(17, tot.orderTotal, FMT.moneyPlain),
+    sum(18, tot.visitsWithOrder, FMT.units),
+    sum(19, tot.visitsWithoutOrder, FMT.units),
+    num(tot.avgVisitMinutes, FMT.units),
   ])
   j.push([], [k('clientsNote')])
 
@@ -94,7 +102,8 @@ export function fieldSheets({ days, sessions, coverage, t, fmt }: FieldWorkbookI
   const v: XRow[] = [[k('visitsTitle')], [period], []]
   v.push([
     k('date'), k('seller'), k('mode'), k('seq'), k('code'), k('client'), k('chain'), k('route'), k('arrived'), k('left'), k('leftEstimated'), k('duration'),
-    k('distance'), k('source'), k('locationUpdated'), k('kmPrev'), k('minPrev'), k('orders'), k('orderTotal'), k('note'), k('lat'), k('lng'),
+    k('durationSource'), k('distance'), k('source'), k('locationUpdated'), k('kmPrev'), k('minPrev'), k('orders'), k('orderTotal'), k('orderNumbers'), k('note'),
+    k('lat'), k('lng'),
   ])
   const vFirst = v.length + 1
   for (const r of rows) {
@@ -114,6 +123,7 @@ export function fieldSheets({ days, sessions, coverage, t, fmt }: FieldWorkbookI
         x.leftAtUtc ? fmt.time(x.leftAtUtc) : '',
         x.leftAtUtc ? yesNo(x.leftEstimated, t) : '',
         num(x.durationMinutes, FMT.units),
+        durationSourceKey(x.durationSource) ? t(`salesAnalysis.field.durationSource.${durationSourceKey(x.durationSource)}`) : '',
         num(x.distanceToClientM, FMT.units),
         isUntracked(x) ? t('salesAnalysis.field.untracked') : src ? t(`salesAnalysis.field.source.${src}`) : (x.source ?? ''),
         yesNo(x.clientLocationUpdated, t),
@@ -121,6 +131,7 @@ export function fieldSheets({ days, sessions, coverage, t, fmt }: FieldWorkbookI
         num(x.minutesFromPrevious, FMT.units),
         num(x.orderCount ?? 0, FMT.units),
         num(x.orderTotal ?? 0, FMT.moneyPlain),
+        (x.orderNumbers ?? []).join(', '),
         x.note ?? '',
         num(x.latitude, '0.000000'),
         num(x.longitude, '0.000000'),
@@ -165,8 +176,8 @@ export function fieldSheets({ days, sessions, coverage, t, fmt }: FieldWorkbookI
   if (nv.length === 0) c.push([k('allVisited')])
 
   return [
-    { name: k('sheetDays'), rows: j, widths: [12, 26, 18, 16, 16, 11, 11, 9, 9, 13, 9, 9, 11, 11, 11, 11, 9, 14], headerRow: 4, filterLastRow: last },
-    { name: k('sheetVisits'), rows: v, widths: [12, 24, 16, 5, 12, 30, 18, 16, 11, 11, 10, 10, 12, 12, 12, 10, 10, 9, 13, 30, 11, 11], headerRow: 4, filterLastRow: vLast },
+    { name: k('sheetDays'), rows: j, widths: [12, 26, 18, 16, 16, 11, 11, 9, 9, 13, 9, 9, 11, 11, 11, 11, 9, 14, 11, 11, 12], headerRow: 4, filterLastRow: last },
+    { name: k('sheetVisits'), rows: v, widths: [12, 24, 16, 5, 12, 30, 18, 16, 11, 11, 10, 10, 14, 12, 12, 12, 10, 10, 9, 13, 18, 30, 11, 11], headerRow: 4, filterLastRow: vLast },
     { name: k('sheetCoverage'), rows: c, widths: [26, 12, 30, 22, 14, 14], headerRow: 4, filterLastRow: cLast },
   ]
 }

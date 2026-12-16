@@ -104,6 +104,18 @@ export function sourceKey(source: string | null | undefined): 'manual' | 'sugges
   return s === 'MANUAL' ? 'manual' : s === 'SUGGESTED' ? 'suggested' : null
 }
 
+/**
+ * 2026-12-15 (requerimiento 12) — clave i18n del origen de la duración de una visita: MEASURED = «Medida» (llegada y salida marcadas), ESTIMATED = «Estimada»
+ * (salida estimada con el camino, la siguiente llegada o el cierre), MANUAL = «Ajustada a mano» (el vendedor corrigió las horas); otro valor → null.
+ */
+export function durationSourceKey(source: string | null | undefined): 'measured' | 'estimated' | 'manual' | null {
+  const s = (source ?? '').toUpperCase()
+  return s === 'MEASURED' ? 'measured' : s === 'ESTIMATED' ? 'estimated' : s === 'MANUAL' ? 'manual' : null
+}
+
+/** Tono de chip del kit para cada origen de la duración. */
+export const DURATION_SOURCE_TONE: Record<'measured' | 'estimated' | 'manual', 'deliv' | 'neutral' | 'warn'> = { measured: 'deliv', estimated: 'neutral', manual: 'warn' }
+
 /** Clave i18n del motivo de cierre (USER = la cerró el vendedor, AUTO_CLOSED = se cerró sola al abrir otra); otro valor o abierta → null. */
 export function endReasonKey(reason: string | null | undefined): 'user' | 'autoClosed' | null {
   const r = (reason ?? '').toUpperCase()

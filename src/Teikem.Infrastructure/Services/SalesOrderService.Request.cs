@@ -71,6 +71,8 @@ public sealed partial class SalesOrderService
         var peek = await db.Set<SalesOrder>().AsNoTracking().Include(o => o.Lines).FirstOrDefaultAsync(o => o.PublicId == publicId, ct) ?? throw NotFound();
         if ((await StatusMapAsync(ct))[peek.StatusCodeId].Code != SalesOrderStatuses.Draft) throw new StatusRuleException(SalesRules.OnlyDraftRequestable);
         if (peek.Lines.Count == 0) throw new Exceptions.ValidationException("lines", SalesRules.LinesRequired);   // Lote 223: un borrador del pedido guiado puede no tener productos aún
+        // 2026-12-15 (requerimiento 9): se procesa lo confirmado; si todo está por confirmar no hay nada que enviar
+        if (peek.Lines.All(l => l.QtyOrdered <= 0m)) throw new Exceptions.ValidationException("lines", SalesPendingConfirmRules.NothingConfirmed);
         var client = await db.Set<Client>().AsNoTracking().FirstAsync(c => c.ClientId == peek.ClientId, ct);
         if (!client.IsActive) throw new StatusRuleException(SalesRules.ClientInactive);
         var warehouse = await db.Set<Warehouse>().AsNoTracking().FirstAsync(w => w.WarehouseId == peek.WarehouseId, ct);
@@ -221,6 +223,7 @@ public sealed partial class SalesOrderService
                     var to = await statuses.TransitionAsync(SalesCodes.StatusDomain, SalesCodes.EntityType, order.SalesOrderId, order.StatusCodeId, SalesOrderStatuses.Requested, comment, ct2);
                     order.StatusCodeId = to.StatusCodeId;
                     order.RequestedAtUtc = requestedAt;
+                    await LinkFieldVisitOnRequestAsync(order, requestedAt, ct2);   // 2026-12-15 (requerimiento 12): la visita del vendedor a ese cliente
                     await NotifyRequestedAsync(order, ct2);
                     await NotifyToDispatchAsync(order, ct2);   // Lote 264: el almacén se entera (campana; correo al grupo si lo encienden), una vez por orden
                     if (order.IsUrgent) await NotifyUrgentAsync(order, ct2);   // Lote 222: el almacén se entera del pedido urgente
@@ -485,6 +488,7 @@ public sealed partial class SalesOrderService
         }
         order.Subtotal = priced.Sum(p => p.Subtotal);
         order.TaxAmount = tax;
+        order.PendingConfirmQty = order.Lines.Sum(l => l.QtyPendingConfirm);   // 2026-12-15 (requerimiento 9): la copia de la cabecera
     }
 
     // ---------------------------------------------------------------- disponibilidad

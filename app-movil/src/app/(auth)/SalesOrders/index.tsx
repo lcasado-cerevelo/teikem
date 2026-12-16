@@ -24,6 +24,7 @@ import { loosenedChip } from '@utils/paymentOptionsRules';
 import { submittedWith } from '@utils/submitAuthRules';
 import OfflineBar from '@components/sales/OfflineBar';
 import OrderPdfActions from '@components/sales/OrderPdfActions';
+import PendingConfirmBlock from '@components/sales/PendingConfirmBlock';   // 2026-12-15 (requerimiento 9)
 import { UnsentBanner } from '@components/sales/OfflineNotices';
 import { useIsOnline } from '@hooks/useIsOnline';
 import { useLocalOrders } from '@hooks/useSalesOffline';
@@ -207,7 +208,7 @@ export default function SalesOrders() {
             <Text style={styles.sub}>{[item.requestedDate ?? '', t('SALES_ORDER.LINES', { n: item.lineCount ?? 0 }), money(item.total)].filter(Boolean).join(' · ')}</Text>
             {badges.length > 0 || loosened ? (
               <View style={styles.badges}>
-                {badges.map((b) => <Badge key={b} tone={b === 'URGENT' || b === 'AWAITING' ? 'warn' : 'info'} label={t(`SALES_ORDER.BADGE.${b}`)} />)}
+                {badges.map((b) => <Badge key={b} tone={b === 'URGENT' || b === 'AWAITING' ? 'warn' : b === 'PENDING_CONFIRM' ? 'caution' : 'info'} label={t(`SALES_ORDER.BADGE.${b}`)} testID={b === 'PENDING_CONFIRM' ? `pending-chip-${item.number}` : undefined} />)}
                 {loosened ? <Badge tone="caution" label={t('SALES_ORDER.BADGE.LOOSENED')} testID={`loosened-chip-${item.number}`} /> : null}
               </View>
             ) : null}
@@ -319,6 +320,7 @@ function OrderSheet({ tenantId, publicId, authReq, termReq, onClose, onEdit }: {
                 {o.terms?.isConsignment ? <Badge label={t('SALES_ORDER.BADGE.CONSIGNMENT')} /> : null}
                 {(o.terms?.deliveryMode ?? '').toUpperCase() === 'PICKUP' ? <Badge label={t('SALES_ORDER.BADGE.PICKUP')} /> : null}
                 {loosened ? <Badge tone="caution" label={t('SALES_ORDER.BADGE.LOOSENED')} testID="loosened-chip-detail" /> : null}
+                {o.hasPendingConfirm ? <Badge tone="caution" label={t('SALES_ORDER.BADGE.PENDING_CONFIRM')} /> : null}
               </View>
               {o.terms?.paymentMethodLabel ? <SumRow label={t('SALES_ORDER.CLIENT.PAYMENT')} value={[o.terms.paymentMethodLabel, o.terms.paymentTermLabel].filter(Boolean).join(' · ')} /> : null}
               {loosened?.note ? (
@@ -334,7 +336,7 @@ function OrderSheet({ tenantId, publicId, authReq, termReq, onClose, onEdit }: {
                   value={(ORDER_MEDIUMS as readonly string[]).includes(o.terms.orderMedium) ? t(`SALES_ORDER.ORDER_MEDIUM.${o.terms.orderMedium}`) : o.terms.orderMediumLabel ?? o.terms.orderMedium}
                 />
               ) : null}
-              {(o.lines ?? []).map((l) => (
+              {(o.lines ?? []).filter((l) => !l.isRemoved && (l.qtyOrdered ?? 0) > 0).map((l) => (
                 <View key={l.id ?? l.lineNo} style={styles.line}>
                   <View style={styles.flex}>
                     <Text style={styles.number}>{l.sku}</Text>
@@ -349,7 +351,18 @@ function OrderSheet({ tenantId, publicId, authReq, termReq, onClose, onEdit }: {
                 <SumRow label={t('SALES_ORDER.SUMMARY.TAX')} value={money(sum.tax)} />
                 <SumRow label={t('SALES_ORDER.SUMMARY.SHIPPING')} value={sum.shipping > 0 ? money(sum.shipping) : t('SALES_ORDER.SUMMARY.NO_SHIPPING')} note={sum.reasonLabel ? t('SALES_ORDER.SUMMARY.WHY', { reason: sum.reasonLabel }) : null} />
                 <SumRow label={t('SALES_ORDER.SUMMARY.TOTAL')} value={money(sum.total)} strong />
+                {sum.pendingConfirm > 0 ? <SumRow label={t('SALES_PENDING.SUMMARY')} value={money(sum.pendingConfirm)} /> : null}
               </View>
+              {/* requerimiento 9: lo que el cliente todavía tiene que confirmar, con «Confirmar» y «Descartar» (esta pantalla ya exige sales.create) */}
+              <PendingConfirmBlock
+                tenantId={tenantId}
+                order={o}
+                canAct
+                onChanged={() => {
+                  void qc.invalidateQueries({ queryKey: ['my-sales-orders'] });
+                  void order.refetch();
+                }}
+              />
             </>
           )}
         </ScrollView>

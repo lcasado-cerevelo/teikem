@@ -21,6 +21,7 @@ import { useEditOptions } from './changes/changesApi'
 import { PackModal } from '../warehouse/PackModal'
 import { ProductPicker, WarehousePicker } from '../warehouse/pickers'
 import { OrderBadges } from './OrderBadges'
+import { PendingConfirmSection } from './PendingConfirmSection'
 import { DispatchZoneBadges } from './DispatchZoneBadges'
 import { OverdueBlockedNotice, OverdueClientNotice, OverdueWarnNotice } from './overdue/OverdueNotice'
 import { OrderAuthorizationBanner, PaymentTermBanner } from './authorizations/OrderAuthorizationBanner'
@@ -67,7 +68,10 @@ function draftOf(order: SalesOrderDto | null): OrderDraft {
     isConsignment: order.terms?.isConsignment === true,
     authorizedByName: order.terms?.authorizedByName ?? '',
     // el precio de una línea ya guardada viaja siempre (no se sabe si era el de lista)
-    lines: (order.lines ?? []).map((l) => ({ key: nextKey++, productPublicId: l.productPublicId ?? null, sku: l.sku ?? '', name: l.productName ?? '', listPrice: null, quantity: String(l.qtyOrdered ?? ''), price: String(l.unitPrice ?? ''), isKit: l.isKit === true, components: null })),
+    // requerimiento 9: la cantidad es el total (confirmado + por confirmar) y lo por confirmar se conserva al guardar
+    lines: (order.lines ?? []).map((l) => ({ key: nextKey++, productPublicId: l.productPublicId ?? null, sku: l.sku ?? '', name: l.productName ?? '', listPrice: null,
+      quantity: String(Math.round(((l.qtyOrdered ?? 0) + (l.qtyPendingConfirm ?? 0)) * 1000) / 1000), price: String(l.unitPrice ?? ''), isKit: l.isKit === true, components: null,
+      ...((l.qtyPendingConfirm ?? 0) > 0 ? { pending: String(l.qtyPendingConfirm) } : {}) })),
   }
 }
 
@@ -763,8 +767,19 @@ function OrderView({ order, onClose, onReturn, onOpenOrder }: { order: SalesOrde
         align: 'end',
       },
       { id: 'amount', header: t('sales.col.amount'), cell: (l) => f.money(l.lineSubtotal ?? 0), sortValue: (l) => l.lineSubtotal ?? 0, align: 'end' },
+      // requerimiento 9: lo que el cliente todavía tiene que confirmar (fuera del pedido, la reserva y el importe); la columna sale solo si la orden lo tiene
+      ...(order.hasPendingConfirm
+        ? [{
+            id: 'pending',
+            header: t('salesPending.col'),
+            cell: (l: SalesOrderLineDto) => ((l.qtyPendingConfirm ?? 0) > 0 ? <Chip tone="warn">{f.number(l.qtyPendingConfirm ?? 0)}</Chip> : '—'),
+            exportValue: (l: SalesOrderLineDto) => l.qtyPendingConfirm ?? 0,
+            sortValue: (l: SalesOrderLineDto) => l.qtyPendingConfirm ?? 0,
+            align: 'end' as const,
+          }]
+        : []),
     ],
-    [t, f],
+    [t, f, order.hasPendingConfirm],
   )
 
   const dispatchColumns = useMemo<DataColumn<SalesDispatchInfoDto>[]>(
@@ -828,6 +843,7 @@ function OrderView({ order, onClose, onReturn, onOpenOrder }: { order: SalesOrde
         <p>
           <Chip color={order.statusColor ?? undefined}>{order.statusLabel}</Chip>{' '}
           {order.hasBackorder && <Chip tone="warn">{t('sales.withBackorder')}</Chip>}
+          {order.hasPendingConfirm && <> <Chip tone="warn" title={t('salesPending.badgeHelp')}>{t('salesPending.badge')}</Chip></>}
           {terms?.clientIsProspect && <> <Chip tone="warn">{t('sales.badge.newClient')}</Chip></>}
           {terms && (
             <OrderBadges
@@ -903,7 +919,9 @@ function OrderView({ order, onClose, onReturn, onOpenOrder }: { order: SalesOrde
         <KitComponentsSection lines={order.lines ?? []} />
         <p className="sales-totals" role="status">
           {t('sales.totals', { subtotal: f.money(order.subtotal ?? 0), tax: f.money(order.taxAmount ?? 0), total: f.money(order.total ?? 0) })}
+          {order.hasPendingConfirm && <span className="help"> · {t('salesPending.totalsNote', { amount: f.money(order.pendingConfirmAmount ?? 0) })}</span>}
         </p>
+        <PendingConfirmSection order={order} />
         <ShippingLine terms={terms} />
         {(order.dispatches ?? []).length > 0 && (
           <DataTable

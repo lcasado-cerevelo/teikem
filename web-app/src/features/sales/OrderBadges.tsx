@@ -19,16 +19,19 @@ export interface OrderBadgeInfo {
   /** Lote 260: la forma de pago se aflojó (más flexible que la del cliente, con el permiso y un motivo) y el motivo, si se conoce (la ficha lo trae; la lista no). */
   paymentLoosened?: boolean
   paymentChangeNote?: string | null
+  /** 2026-12-15 (requerimiento 9): la orden tiene líneas por confirmar (el cliente todavía tiene que confirmar parte del pedido). */
+  hasPendingConfirm?: boolean
 }
 
 /** `showDelivery`: la lista solo pinta Entrega/Recogido cuando el servidor lo fijó (deliveryMode no nulo). */
 export function OrderBadges({ info }: { info: OrderBadgeInfo }) {
   const t = useT()
   const mode = info.deliveryMode === 'PICKUP' || info.deliveryMode === 'DELIVERY' ? info.deliveryMode : null
-  if (!info.isUrgent && !mode && !info.paymentChanged && !info.paymentLoosened && !info.isConsignment && !info.awaitingClientApproval && !info.isAddition && !info.hasPendingChange && !info.awaitingAuthorization && !info.awaitingPaymentTermAuthorization) return null
+  if (!info.isUrgent && !mode && !info.paymentChanged && !info.paymentLoosened && !info.isConsignment && !info.awaitingClientApproval && !info.isAddition && !info.hasPendingChange && !info.awaitingAuthorization && !info.awaitingPaymentTermAuthorization && !info.hasPendingConfirm) return null
   return (
     <span className="sales-badges">
       {info.isUrgent && <Chip tone="fail">{t('sales.badge.urgent')}</Chip>}
+      {info.hasPendingConfirm && <Chip tone="warn" title={t('salesPending.badgeHelp')}>{t('salesPending.badge')}</Chip>}
       {info.awaitingAuthorization && <Chip tone="warn" title={t('salesAuth.badgeHelp')}>{t('salesAuth.badge')}</Chip>}
       {info.awaitingPaymentTermAuthorization && <Chip tone="warn" title={t('salesAuth.term.badgeHelp')}>{t('salesAuth.term.badge')}</Chip>}
       {info.isAddition && <Chip tone="cap" title={t('salesChanges.badge.additionHelp')}>{t('salesChanges.badge.addition')}</Chip>}

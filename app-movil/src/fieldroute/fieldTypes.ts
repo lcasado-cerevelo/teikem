@@ -38,7 +38,15 @@ export interface FieldVisit {
   note: string | null;
   /** «Sin rastreo»: registrada con «Registrar visita», sin ubicación (2026-12-15). */
   untracked: boolean;
+  /** 2026-12-15 (requerimiento 12): la duración en minutos (null = no se puede calcular todavía) y de dónde sale. */
+  durationMinutes: number | null;
+  durationSource: DurationSource | null;
+  /** El vendedor corrigió la fecha o las horas (PATCH). */
+  timesEdited: boolean;
 }
+
+/** MEASURED = llegada y salida marcadas; ESTIMATED = salida estimada con el camino; MANUAL = horas corregidas a mano. */
+export type DurationSource = 'MEASURED' | 'ESTIMATED' | 'MANUAL';
 
 export interface FieldSession {
   publicId: string;
@@ -90,6 +98,8 @@ export const FIELD_API = {
   untrackedToday: 'sales-field/visits/untracked',
   /** Salida de una visita propia sin decir la jornada. */
   leaveVisit: (visitId: string) => `sales-field/visits/${enc(visitId)}/leave`,
+  /** 2026-12-15 (requerimiento 12): corregir la fecha y las horas de una visita propia (PATCH). */
+  editVisit: (visitId: string) => `sales-field/visits/${enc(visitId)}`,
 } as const;
 
 /** Máximo de puntos por envío (lo exige el servidor). */
@@ -153,7 +163,15 @@ export function toVisit(raw: unknown): FieldVisit {
     clientLocationUpdated: r.clientLocationUpdated === true,
     note: str(r.note),
     untracked: r.untracked === true || (r.untracked === undefined && 'latitude' in r && num(r.latitude) == null),
+    durationMinutes: num(r.durationMinutes),
+    durationSource: toDurationSource(r.durationSource),
+    timesEdited: r.timesEdited === true,
   };
+}
+
+export function toDurationSource(v: unknown): DurationSource | null {
+  const s = String(v ?? '').toUpperCase();
+  return s === 'MEASURED' || s === 'ESTIMATED' || s === 'MANUAL' ? s : null;
 }
 
 /** Lista de visitas (las sin rastreo de hoy): lista sola o `{ items }`; descarta las que no traen id. */
@@ -231,3 +249,73 @@ export const untrackedVisitBody = (clientPublicId: string, arrivedAgoMinutes: nu
   note: note?.trim() ? note.trim() : null,
 });
 export const nearbyParams = (lat: number, lng: number) => ({ lat, lng });
+
+// ---------------------------------------------------------------- corregir las horas de una visita (2026-12-15, requerimiento 12)
+
+const pad2 = (n: number) => String(n).padStart(2, '0');
+
+/** Un instante UTC del servidor → día «AAAA-MM-DD» y hora «HH:MM» en la hora LOCAL del teléfono (lo que ve y corrige el vendedor). Vacío si no es válido. */
+export function localParts(iso: string | null | undefined): { date: string; time: string } {
+  const d = iso ? new Date(iso) : null;
+  if (!d || Number.isNaN(d.getTime())) return { date: '', time: '' };
+  return { date: `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`, time: `${pad2(d.getHours())}:${pad2(d.getMinutes())}` };
+}
+
+/** Lo escrito a mano como «HH:MM»: solo números, los dos puntos se ponen solos («930» → «9:30», «0930» → «09:30»); máximo 4 dígitos. */
+export function formatTypedTime(text: string): string {
+  const digits = (text ?? '').replace(/\D/g, '').slice(0, 4);
+  if (digits.length <= 2) return digits;
+  return `${digits.slice(0, digits.length - 2)}:${digits.slice(-2)}`;
+}
+
+/** «H:MM» o «HH:MM» de una hora que existe (0–23, 0–59) → minutos desde la medianoche; cualquier otra cosa → null. */
+export function timeMinutes(text: string | null | undefined): number | null {
+  const m = /^(\d{1,2}):(\d{2})$/.exec((text ?? '').trim());
+  if (!m) return null;
+  const [h, mi] = [Number(m[1]), Number(m[2])];
+  return h <= 23 && mi <= 59 ? h * 60 + mi : null;
+}
+
+/** Día «AAAA-MM-DD» + hora «HH:MM» locales → instante ISO (UTC). null si alguno no es válido. */
+export function localToIso(date: string, time: string): string | null {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec((date ?? '').trim());
+  const mins = timeMinutes(time);
+  if (!m || mins == null) return null;
+  const d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]), Math.floor(mins / 60), mins % 60, 0, 0);
+  return d.getMonth() === Number(m[2]) - 1 && d.getDate() === Number(m[3]) ? d.toISOString() : null;
+}
+
+/** Qué impide guardar las horas corregidas (la misma regla que el servidor); null = se puede. */
+export type VisitTimesIssue = 'DATE' | 'ARRIVED' | 'LEFT' | 'FUTURE' | 'LEFT_BEFORE' | 'TOO_LONG';
+
+/**
+ * Valida y arma el cuerpo de PATCH /sales-field/visits/{id}: la fecha (calendario), la hora de llegada y la de salida (vacía = sin salida; si la visita ya
+ * tenía salida no se puede quitar: se manda la de antes). Una salida que en el reloj queda ANTES de la llegada se toma del día siguiente solo si la visita
+ * cruzó la medianoche (salida 00:10 de una llegada 23:50); el servidor revisa igual (no futura, salida ≥ llegada, a lo sumo 24 horas).
+ */
+export function visitTimesBody(date: string, arrived: string, left: string, nowMs: number): { body: { arrivedAtUtc: string; leftAtUtc: string | null } | null; issue: VisitTimesIssue | null } {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test((date ?? '').trim())) return { body: null, issue: 'DATE' };
+  const arrivedIso = localToIso(date, arrived);
+  if (!arrivedIso) return { body: null, issue: 'ARRIVED' };
+  let leftIso: string | null = null;
+  if ((left ?? '').trim() !== '') {
+    leftIso = localToIso(date, left);
+    if (!leftIso) return { body: null, issue: 'LEFT' };
+    if (Date.parse(leftIso) < Date.parse(arrivedIso)) {
+      const nextDay = new Date(Date.parse(leftIso) + 24 * 3_600_000).toISOString();
+      if ((timeMinutes(arrived) ?? 0) >= 20 * 60 && (timeMinutes(left) ?? 0) < 4 * 60) leftIso = nextDay;
+      else return { body: null, issue: 'LEFT_BEFORE' };
+    }
+  }
+  const tolerance = 5 * 60_000;
+  if (Date.parse(arrivedIso) > nowMs + tolerance || (leftIso && Date.parse(leftIso) > nowMs + tolerance)) return { body: null, issue: 'FUTURE' };
+  if (leftIso && Date.parse(leftIso) - Date.parse(arrivedIso) > 24 * 3_600_000) return { body: null, issue: 'TOO_LONG' };
+  return { body: { arrivedAtUtc: arrivedIso, leftAtUtc: leftIso }, issue: null };
+}
+
+/** Minutos como «45 min» o «1 h 05 min» (con las claves de la app); null → ''. */
+export function durationParts(minutes: number | null | undefined): { h: number; m: number } | null {
+  if (minutes == null || !Number.isFinite(minutes)) return null;
+  const total = Math.max(0, Math.round(minutes));
+  return { h: Math.floor(total / 60), m: total % 60 };
+}

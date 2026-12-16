@@ -1,0 +1,6 @@
+{
+  "$comment": "2026-12-15 (requerimiento 14 del plan de ventas y rutas) — frecuencia de compra del cliente (PurchaseFrequencyRules). Llave = español exacto del código.",
+  "La ventana de la frecuencia de compra debe ser de 3, 6 o 12 meses.": "The purchase frequency window must be 3, 6 or 12 months.",
+  "Se pueden consultar hasta 500 clientes a la vez.": "Up to 500 clients can be queried at once.",
+  "Indica al menos un cliente.": "Enter at least one client."
+}

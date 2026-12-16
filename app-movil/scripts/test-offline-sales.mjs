@@ -389,4 +389,14 @@ test('2026-12-15 (requerimiento 7): ajuste del vendedor sin conexión — el mí
   assert.deepEqual(estimateTotals([adjusted], { 'p-a': 11.5 }, 'NONE'), { subtotal: 16, tax: 1.84, total: 17.84, taxPartial: false, taxExempt: false }, 'el total estimado usa el precio ajustado');
 });
 
+test('2026-12-15 (requerimiento 9): el pedido sin conexión lleva lo por confirmar — viaja, cuenta para la revisión y no suma al total estimado', () => {
+  const partial = { ...line('p-a', 'MED-1', 10, '10'), pending: '4' };
+  const o = newLocalOrder({ key: 'k-par', tenantId: 1, userId: 7, now: T0, catalogGeneratedAtUtc: null, estimatedTotal: 60, draft: draft({}, { partial: true, cart: [partial, line(P2, '61000', 4.5, '1')] }) });
+  assert.deepEqual(toPushOrder(o).lines, [{ productPublicId: 'p-a', quantity: 10, expectedUnitPrice: 10, pendingQuantity: 4 }, { productPublicId: P2, quantity: 1, expectedUnitPrice: 4.5 }]);
+  assert.equal(o.draft.wizard.partial, true, 'el borrador local lleva la marca');
+  assert.deepEqual(estimateTotals([partial], { 'p-a': 11.5 }, 'NONE'), { subtotal: 60, tax: 6.9, total: 66.9, taxPartial: false, taxExempt: false }, 'solo lo confirmado');
+  const other = draft({}, { partial: true, cart: [{ ...partial, pending: '3' }, line(P2, '61000', 4.5, '1')] });
+  assert.equal(sameContent(o.draft, other), false, 'cambiar lo por confirmar es un cambio del pedido');
+});
+
 console.log(`offline-sales: ${count} grupos de pruebas OK`);

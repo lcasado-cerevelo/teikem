@@ -1,0 +1,50 @@
+/* 2026-12-15 — «Análisis de ventas › Informes de visitas» (prefijo vrp-). Colores SOLO del tema (claro/oscuro); nada provoca scroll horizontal de página:
+   las tablas pasan a tarjetas bajo 720 px (DataTable) y los bloques del resumen se acomodan en una columna en el celular. */
+.vrp{min-width:0}
+.vrp .sa-kpis{grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr));gap:10px}
+.vrp .sa-kpi{padding:10px 12px}
+.vrp .sa-kpi-value{font-size:20px}
+@media (max-width:480px){.vrp .sa-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.vrp .sa-kpi-value{font-size:17px}}
+.vrp-noaccess{margin:0}
+.vrp-chips{display:inline-flex;flex-wrap:wrap;gap:4px;min-width:0;vertical-align:middle}
+.vrp-nw{white-space:nowrap}
+.vrp-wrap{display:inline-block;min-width:90px;overflow-wrap:break-word;white-space:normal}
+.vrp-note{min-width:160px;max-width:340px;overflow-wrap:break-word;white-space:normal}
+.vrp-client{display:inline-flex;flex-wrap:wrap;align-items:center;gap:4px 6px;overflow-wrap:break-word;min-width:0}
+.vrp-code{display:block;width:100%;font-size:11px;color:var(--muted)}
+.vrp-seq{display:inline-flex;align-items:center;justify-content:center;min-width:22px;height:22px;padding:0 5px;border-radius:11px;background:var(--flow);color:var(--on-flow);font-family:var(--mono);font-size:11.5px;font-weight:700}
+.vrp-dur{display:inline-flex;flex-wrap:wrap;align-items:center;gap:4px}
+.vrp-freq{display:inline-flex;flex-direction:column;gap:2px;min-width:110px}
+.vrp-sub{display:inline-flex;align-items:center;gap:4px;font-size:11.5px;color:var(--muted)}
+.vrp-qrow{padding:10px 14px 4px}
+.vrp tr.vrp-sel > td{background:var(--flow-bg)}
+.vrp .dt-card.vrp-sel{background:var(--flow-bg);border-color:var(--flow-2)}
+.vrp tr.vrp-pend > td:first-child{box-shadow:inset 3px 0 0 var(--warn)}
+.vrp .dt-card.vrp-pend{border-left:3px solid var(--warn)}
+
+/* detalle */
+.vrp-detail{scroll-margin-top:12px;min-width:0;margin-top:14px}
+.vrp-acts{display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-end}
+.vrp-facts{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,150px),1fr));gap:10px 16px;margin:0 0 12px}
+.vrp-facts > div{min-width:0}
+.vrp-facts .vrp-wide{grid-column:1 / -1}
+.vrp-facts dt{font-size:11.5px;color:var(--muted);margin-bottom:2px}
+.vrp-facts dd{margin:0;font-size:13px;color:var(--text);overflow-wrap:anywhere}
+.vrp-pending{margin:0 0 12px}
+.vrp-h{margin:18px 0 8px;font-size:14px;font-weight:700;color:var(--text)}
+.vrp-visits-head{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:8px}
+.vrp-visits-head .pf-months{margin:12px 0 6px}
+.vrp-lists{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:12px;margin-top:12px}
+.vrp-lists section{min-width:0;border:1px solid var(--line);border-radius:var(--radius-sm);padding:10px 12px;background:var(--panel-2)}
+.vrp-lists h4{margin:0 0 6px;font-size:12.5px;font-weight:700;color:var(--muted)}
+.vrp-lists ul{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:4px}
+.vrp-lists li{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 8px;font-size:13px;color:var(--text);min-width:0}
+.vrp-lists li > span:first-child{flex:1 1 auto;min-width:0;overflow-wrap:anywhere}
+.vrp-lists p{margin:0;font-size:13px}
+.vrp-narr{border:1px solid var(--line);border-radius:var(--radius-sm);padding:12px 14px;background:var(--panel-2);font-size:13.5px;line-height:1.5;color:var(--text)}
+.vrp-narr p{margin:0 0 8px;overflow-wrap:break-word}
+.vrp-narr p:last-child{margin-bottom:0}
+.vrp-form{min-width:0}
+.vrp-cell{display:inline-flex;flex-direction:column;gap:2px;min-width:0}
+.vrp-strong{font-weight:600;overflow-wrap:break-word}
+.vrp-cell .vrp-sub{display:block}

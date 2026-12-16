@@ -1,4 +1,39 @@
 {
+  "salesPending": {
+    "title": "Por confirmar",
+    "amount": "{amount} sin cobrar",
+    "help": "El cliente todavía tiene que confirmar estos productos. No están reservados ni en el total; confírmelos o descártelos cuando el cliente responda.",
+    "badge": "Con líneas por confirmar",
+    "badgeHelp": "El cliente confirmó solo una parte: lo demás se queda en la orden hasta que se confirme o se descarte.",
+    "filter": "Con líneas por confirmar",
+    "col": "Por confirmar",
+    "lineQty": "{n} por confirmar",
+    "totalsNote": "Por confirmar: {amount} (no está en el total)",
+    "confirm": "Confirmar",
+    "discard": "Descartar",
+    "confirmOf": "Confirmar lo por confirmar de {sku}",
+    "discardOf": "Descartar lo por confirmar de {sku}",
+    "confirmTitle": "Confirmar {sku}",
+    "discardTitle": "Descartar {sku}",
+    "qtyConfirm": "Cantidad que confirmó el cliente",
+    "qtyDiscard": "Cantidad que no quiso el cliente",
+    "qtyHelp": "Quedan {n} por confirmar. Puede confirmar o descartar todo o una parte.",
+    "allowBackorder": "Si no alcanza el inventario, dejar en backorder lo que falte",
+    "reason": "Motivo",
+    "confirmed": "Se confirmaron {n} de {sku}.",
+    "discarded": "Se descartaron {n} de {sku}.",
+    "route": {
+      "draft": "El pedido está en borrador: lo confirmado se suma al pedido y se reserva al enviarlo.",
+      "inPlace": "Lo confirmado se suma a esta orden y se reserva ahora.",
+      "addition": "Ya se recolectó o facturó parte de la orden: lo confirmado sale en una orden de adición (se reserva ahora, con el mismo precio)."
+    },
+    "errors": {
+      "qtyRequired": "Indique una cantidad mayor que cero.",
+      "qtyDecimals": "La cantidad admite como máximo 3 decimales.",
+      "qtyAbove": "Solo quedan {n} por confirmar.",
+      "reason": "Indique el motivo para descartar lo que estaba por confirmar."
+    }
+  },
   "common": {
     "loading": "Cargando…",
     "cancel": "Cancelar",
@@ -11464,6 +11499,19 @@
     }
   },
   "salesWizard": {
+    "partial": {
+      "toggle": "Confirmar parcial",
+      "helpOff": "Por omisión el pedido se confirma completo. Márquelo solo si el cliente tiene que consultar parte del pedido.",
+      "helpOn": "Escriba en cada producto cuánto queda por confirmar. Se procesa lo confirmado; lo demás se queda en la orden hasta que el cliente lo confirme.",
+      "pendingLabel": "Por confirmar",
+      "pendingOf": "Cantidad por confirmar de {sku}",
+      "confirmedQty": "Confirmado: {n}",
+      "pendingAmount": "Por confirmar: {amount}",
+      "barPending": "Por confirmar: {amount}",
+      "summaryPending": "Por confirmar (no se cobra todavía)",
+      "sendNote": "Se envía lo confirmado. Lo por confirmar se queda en la orden y se confirma o descarta después desde Órdenes de venta.",
+      "doneNote": "La orden quedó con líneas por confirmar: confírmelas o descártelas cuando el cliente responda."
+    },
     "title": "Nuevo pedido",
     "subtitle": "Pedido guiado en cuatro pasos: se guarda como borrador en cada paso.",
     "draftNumber": "Borrador {number}: se guarda en cada paso.",
@@ -11484,6 +11532,11 @@
     "draftHelp": "El pedido queda como borrador en Órdenes de venta hasta que lo envíe.",
     "resumeNotDraft": "La orden {number} ya no es un borrador: ábrala en Órdenes de venta.",
     "errors": {
+      "nothingConfirmed": "Todo el pedido está por confirmar: confirme al menos un producto para enviarlo.",
+      "pendingKit": "Lo por confirmar de un kit va en piezas enteras.",
+      "pendingPack": "Lo por confirmar también va en múltiplos del paquete.",
+      "pendingDecimals": "Lo por confirmar admite como máximo 3 decimales.",
+      "pendingAbove": "Lo por confirmar no puede ser negativo ni pasar de la cantidad del producto.",
       "client": "Escoja el cliente que compra.",
       "warehouse": "Escoja de qué almacén sale el pedido.",
       "notes": "La nota no puede pasar de 500 caracteres.",
@@ -14116,7 +14169,9 @@
       "setup": "Configuración",
       "chain": "Por cadena",
       "field": "Ruta del vendedor",
-      "receivables": "Morosidad"
+      "receivables": "Morosidad",
+      "frequency": "Frecuencia de compra",
+      "visits": "Informes de visitas"
     },
     "statusBanner": {
       "title": "Para que el análisis cuadre falta:",
@@ -14913,7 +14968,10 @@
         "visitTime": "Tiempo en visitas",
         "travel": "Tiempo de traslado",
         "orders": "Órdenes de venta",
-        "total": "Total vendido"
+        "total": "Total vendido",
+        "avgVisit": "Promedio por visita",
+        "withOrder": "Visitas con venta",
+        "withoutOrder": "Visitas sin venta"
       },
       "sessions": "Jornadas",
       "sessionsSub": "Una fila por jornada que el vendedor abrió en la app móvil. Toque una para ver el mapa y sus visitas.",
@@ -14936,7 +14994,10 @@
         "travel": "Traslado",
         "orders": "Órdenes",
         "total": "Total vendido",
-        "locationsShort": "Ubicaciones"
+        "locationsShort": "Ubicaciones",
+        "avgVisit": "Promedio por visita",
+        "withOrder": "Con venta",
+        "withoutOrder": "Sin venta"
       },
       "mode": {
         "track": "Persígueme",
@@ -15003,7 +15064,9 @@
         "minPrev": "Min desde la anterior",
         "orders": "Órdenes",
         "total": "Total",
-        "note": "Nota"
+        "note": "Nota",
+        "durationSource": "Origen de la duración",
+        "orderNumbers": "Pedidos"
       },
       "source": {
         "manual": "Manual",
@@ -15096,8 +15159,26 @@
         "lastVisit": "Última visita",
         "hasLocation": "Ubicación conocida",
         "never": "Nunca",
-        "allVisited": "Todos los clientes asignados tuvieron visita."
-      }
+        "allVisited": "Todos los clientes asignados tuvieron visita.",
+        "withOrder": "Visitas con venta",
+        "withoutOrder": "Visitas sin venta",
+        "avgVisitMin": "Min promedio por visita",
+        "durationSource": "Origen de la duración",
+        "orderNumbers": "Pedidos"
+      },
+      "durationSource": {
+        "measured": "Medida",
+        "estimated": "Estimada",
+        "manual": "Ajustada a mano"
+      },
+      "durationSourceHelp": {
+        "measured": "El vendedor marcó la llegada y la salida.",
+        "estimated": "No se marcó la salida: se estimó con el camino (el último punto a 150 m o menos del cliente), la llegada a la siguiente visita o el cierre de la jornada.",
+        "manual": "El vendedor corrigió la fecha o las horas de llegada y salida."
+      },
+      "noSale": "Sin venta",
+      "visitsSale": "Visitas con y sin venta",
+      "visitsSaleValue": "{with} con venta · {without} sin venta"
     },
     "ar": {
       "noAccess": "Su usuario no puede ver el análisis de ventas (permiso sales.analysis.view).",
@@ -16589,6 +16670,224 @@
       "help": "De 0 a 365 (0 = solo hoy). Por omisión, 7. Quien tenga el permiso «Recibir con fecha anterior al límite» puede ir más atrás, hasta 365 días.",
       "hint": "Sirve para registrar hoy lo que llegó ayer o hace unos días sin que el inventario, el costo y la contabilidad queden con la fecha de hoy.",
       "range": "Los días hacia atrás para registrar recibos deben estar entre 0 y 365."
+    }
+  },
+  "purchaseFrequency": {
+    "title": "Frecuencia de compra",
+    "window": "Ventana",
+    "monthsOption": "{n} meses",
+    "windowRange": "Del {from} al {to}",
+    "orders": "Compras",
+    "avgDays": "Promedio entre compras",
+    "avgDaysValue": "Cada {n} días",
+    "notEnough": "Sin datos suficientes",
+    "notEnoughHelp": "Hace falta que haya comprado en al menos dos días distintos de la ventana.",
+    "lastPurchase": "Última compra",
+    "daysSince": "Días desde la última compra",
+    "today": "Hoy",
+    "oneDayAgo": "Hace 1 día",
+    "daysAgo": "Hace {n} días",
+    "never": "Nunca",
+    "total": "Total comprado (sin IVU)",
+    "due": "Ya le toca",
+    "dueHelp": "Lleva más días sin comprar que su promedio entre compras.",
+    "sourcesValue": "{teikem} en Teikem · {history} del historial",
+    "sourceTeikem": "Teikem",
+    "historyUntil": "El historial importado de QuickBooks cuenta hasta el {date} (desde ahí cuentan los pedidos de Teikem).",
+    "help": "Cuenta las órdenes de venta solicitadas (no las canceladas ni los borradores) y el historial importado antes del primer pedido en Teikem. El total va sin IVU.",
+    "summary": "{orders} compras · {avg} · {last}",
+    "filters": "Filtros de la frecuencia de compra",
+    "allRoutes": "Todas las rutas",
+    "search": "Buscar cliente por código o nombre",
+    "kpis": "Totales de la frecuencia de compra",
+    "kpi": {
+      "clients": "Clientes con compras",
+      "enough": "Con promedio",
+      "due": "Ya les toca comprar",
+      "total": "Total comprado (sin IVU)"
+    },
+    "col": {
+      "code": "Código",
+      "client": "Cliente",
+      "route": "Ruta",
+      "source": "De dónde salen"
+    },
+    "restricted": "Solo ves los clientes que tienes asignados o con pedidos tuyos.",
+    "empty": "Ningún cliente tiene compras",
+    "emptyBody": "Cuando haya órdenes de venta solicitadas o historial importado, los clientes aparecen aquí.",
+    "noAccess": "No tienes permiso para ver el Análisis de ventas."
+  },
+  "visitReports": {
+    "noAccess": "No tienes permiso para revisar los informes de visitas (Revisar informes de visitas).",
+    "title": "Informes de visitas",
+    "subtitle": "Los informes diarios que los vendedores llenan y someten desde la app. Abre uno para ver las tres secciones de la plantilla.",
+    "filters": "Filtros de los informes de visitas",
+    "period": "Período",
+    "allSellers": "Todos los vendedores",
+    "allStatuses": "Todos los estados",
+    "search": "Buscar por vendedor, ruta o fecha",
+    "searchVisits": "Buscar cliente, pueblo o nota",
+    "open": "Abrir el informe",
+    "close": "Cerrar",
+    "empty": "No hay informes en este período",
+    "emptyBody": "Aquí salen los días con visitas o con un informe guardado. Cambia el período o los filtros.",
+    "periodIssue": {
+      "order": "«Desde» debe ser anterior o igual a «Hasta».",
+      "tooLong": "El período puede abarcar a lo sumo 93 días."
+    },
+    "status": {
+      "draft": "Borrador",
+      "submitted": "Sometido"
+    },
+    "reopened": "Reabierto",
+    "reopenedHelp": "El supervisor lo reabrió alguna vez para que el vendedor lo corrigiera.",
+    "reopenedBy": "{who} lo reabrió el {when}. Motivo: {reason}",
+    "pending": "Pendiente",
+    "pendingHelp": "Visitas a las que les falta contestar algo: el vendedor no puede someter el día hasta completarlas.",
+    "pendingNote": "Quedan {n} visitas por completar: el vendedor no puede someter el día hasta terminarlas.",
+    "complete": "Completa",
+    "kpis": "Totales de los informes de visitas",
+    "kpi": {
+      "reports": "Informes",
+      "submitted": "Sometidos",
+      "drafts": "En borrador",
+      "visits": "Visitas",
+      "pending": "Visitas pendientes"
+    },
+    "col": {
+      "date": "Fecha",
+      "seller": "Vendedor",
+      "route": "Ruta",
+      "status": "Estado",
+      "submittedAt": "Sometido el",
+      "visits": "Visitas",
+      "completed": "Completas",
+      "pending": "Pendientes",
+      "orders": "Pedidos",
+      "total": "Total",
+      "followUps": "Seguimientos"
+    },
+    "detail": "Informe de visitas",
+    "detailTitle": "Informe de {seller} · {date}",
+    "facts": "Datos del informe",
+    "towns": "Pueblos recorridos",
+    "downloadPdf": "Descargar PDF",
+    "pdfError": "No se pudo descargar el PDF del informe.",
+    "section": {
+      "summary": "1. Resumen del día",
+      "orders": "2. Órdenes del día",
+      "visits": "3. Visitas y seguimiento",
+      "narrative": "Resumen narrativo"
+    },
+    "sum": {
+      "visits": "Visitas",
+      "withWithout": "{with} con orden · {without} sin orden",
+      "orders": "Órdenes",
+      "withoutVisit": "{n} sin visita",
+      "sales": "Ventas",
+      "collections": "Cobros",
+      "phoneCloses": "Cierres telefónicos",
+      "proposals": "Propuestas enviadas",
+      "time": "Tiempo en clientes",
+      "avg": "Promedio por visita: {avg}",
+      "followUps": "Seguimientos"
+    },
+    "byPayment": "Ventas por término de pago",
+    "barriers": "Barreras (por qué no hubo orden)",
+    "opportunities": "Oportunidades de seguimiento",
+    "ordersCount": "{n} pedidos",
+    "none": "Ninguna",
+    "noOrders": "No hubo órdenes este día",
+    "noVisits": "No hay visitas que mostrar",
+    "withoutVisit": "Sin visita",
+    "withoutVisitHelp": "Pedido del día que no va ligado a una visita (por teléfono, mensaje o correo).",
+    "counter": "Recetario",
+    "floor": "Piso",
+    "ocol": {
+      "client": "Cliente",
+      "town": "Pueblo",
+      "products": "Producto / Oferta",
+      "quantity": "Cantidad",
+      "payment": "Pago",
+      "number": "Orden",
+      "total": "Total"
+    },
+    "vcol": {
+      "seq": "#",
+      "client": "Cliente",
+      "town": "Pueblo",
+      "time": "Horario",
+      "duration": "Duración",
+      "frequency": "Frecuencia de compra",
+      "inventory": "Inventario",
+      "order": "Orden o razón",
+      "contact": "Encargado",
+      "actions": "Gestiones",
+      "competition": "Competencia",
+      "followUp": "Seguimiento",
+      "note": "Nota breve",
+      "state": "Formulario"
+    },
+    "missing": {
+      "FORM": "Sin formulario",
+      "ACTIONS": "Qué se hizo",
+      "CONTACT_ROLE": "Con quién habló",
+      "NO_ORDER_REASON": "Por qué no hubo orden"
+    },
+    "reopen": {
+      "button": "Reabrir",
+      "title": "Reabrir el informe de {seller} del {date}",
+      "reason": "Motivo",
+      "help": "El vendedor lo verá en el aviso. El informe vuelve a borrador y él lo puede corregir y volver a someter.",
+      "confirm": "Reabrir el informe",
+      "required": "Escribe el motivo para reabrir el informe.",
+      "done": "Se reabrió el informe de {seller}."
+    },
+    "xlsx": {
+      "title": "Informe diario de visitas · {seller} · {date}",
+      "status": "Estado",
+      "route": "Ruta",
+      "summary": "1. Resumen del día",
+      "visits": "Visitas",
+      "withOrder": "Visitas con orden",
+      "withoutOrder": "Visitas sin orden",
+      "orders": "Órdenes",
+      "sales": "Ventas",
+      "collections": "Cobros",
+      "collectionAmount": "Monto cobrado",
+      "phoneCloses": "Cierres telefónicos",
+      "proposals": "Propuestas enviadas",
+      "followUps": "Seguimientos",
+      "towns": "Pueblos recorridos",
+      "visitMinutes": "Minutos en clientes",
+      "avgMinutes": "Promedio por visita (min)",
+      "byPayment": "Ventas por término de pago",
+      "barriers": "Barreras",
+      "count": "Cantidad",
+      "narrative": "Resumen narrativo",
+      "client": "Cliente",
+      "town": "Pueblo",
+      "products": "Producto / Oferta",
+      "quantity": "Cantidad",
+      "payment": "Pago",
+      "total": "Total",
+      "number": "Orden",
+      "withoutVisit": "Sin visita",
+      "yes": "Sí",
+      "seq": "#",
+      "time": "Horario",
+      "minutes": "Minutos",
+      "inventory": "Inventario",
+      "order": "Orden o razón",
+      "contact": "Encargado",
+      "actions": "Gestiones",
+      "competition": "Competencia",
+      "followUp": "Seguimiento",
+      "note": "Nota breve",
+      "pending": "Falta",
+      "sheetSummary": "Resumen",
+      "sheetOrders": "Órdenes del día",
+      "sheetVisits": "Visitas y seguimiento"
     }
   }
 }

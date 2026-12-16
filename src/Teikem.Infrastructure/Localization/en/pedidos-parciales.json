@@ -1,0 +1,20 @@
+{
+  "$comment": "2026-12-15 (requerimiento 9 del plan de ventas y rutas) — pedidos parciales: «Confirmar parcial» y lo «por confirmar» de las líneas de una orden de venta (SalesPendingConfirmRules). Llave = español exacto del código.",
+  "La cantidad por confirmar no puede ser negativa.": "The quantity pending confirmation cannot be negative.",
+  "La cantidad por confirmar no puede pasar de la cantidad de la línea.": "The quantity pending confirmation cannot exceed the line quantity.",
+  "La cantidad por confirmar admite hasta 3 decimales.": "The quantity pending confirmation can have up to 3 decimals.",
+  "Todo el pedido está por confirmar: confirme al menos un producto para enviarlo.": "The whole order is pending confirmation: confirm at least one product to send it.",
+  "La orden está cancelada: lo que estaba por confirmar ya no se confirma ni se descarta.": "The order is cancelled: what was pending confirmation can no longer be confirmed or discarded.",
+  "Indique una cantidad mayor que cero.": "Enter a quantity greater than zero.",
+  "Indique el motivo para descartar lo que estaba por confirmar.": "Enter the reason for discarding what was pending confirmation.",
+  "El motivo del descarte no puede pasar de {0} caracteres.": "The discard reason cannot be longer than {0} characters.",
+  "Confirmación de lo por confirmar (línea {0}, {1})": "Confirmation of what was pending confirmation (line {0}, {1})",
+  "Solo puede confirmar o descartar lo por confirmar de los pedidos que usted tomó.": "You can only confirm or discard what is pending confirmation in the orders you took.",
+  "La línea {0} ({1}) no tiene nada por confirmar.": "Line {0} ({1}) has nothing pending confirmation.",
+  "De {0} solo quedan {1} por confirmar.": "Only {1} of {0} remain pending confirmation.",
+  "{0} tiene {1} por confirmar: confírmelo o descártelo antes de cerrar la línea.": "{0} has {1} pending confirmation: confirm or discard it before closing the line.",
+  "Se resolvió lo que estaba por confirmar.": "What was pending confirmation was resolved.",
+  "{0} confirmó {1} de {2} que estaba por confirmar.": "{0} confirmed {1} of {2} that was pending confirmation.",
+  "{0} confirmó {1} de {2} que estaba por confirmar: va en la adición {3}.": "{0} confirmed {1} of {2} that was pending confirmation: it goes in addition {3}.",
+  "{0} descartó {1} de {2} que estaba por confirmar. Motivo: {3}": "{0} discarded {1} of {2} that was pending confirmation. Reason: {3}"
+}

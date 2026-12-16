@@ -35,13 +35,15 @@ public sealed class SalesOrdersController(SalesOrderService sales, SalesOrderCha
         [FromQuery] DateOnly? from, [FromQuery] DateOnly? to, [FromQuery] int skip, [FromQuery] int take, CancellationToken ct,
         [FromQuery] bool assignedToMe = false, [FromQuery] int? assignedUserId = null, [FromQuery] bool urgent = false,
         [FromQuery] Guid[]? productPublicId = null, [FromQuery] string? dateField = null, [FromQuery] int? routeId = null, [FromQuery] int? sellerUserId = null,
-        [FromQuery] Guid[]? chainPublicId = null, [FromQuery] int[]? zoneGroupIds = null, [FromQuery] int[]? zoneIds = null, [FromQuery] bool noZone = false)
+        [FromQuery] Guid[]? chainPublicId = null, [FromQuery] int[]? zoneGroupIds = null, [FromQuery] int[]? zoneIds = null, [FromQuery] bool noZone = false,
+        [FromQuery] bool pendingConfirm = false)
         => await sales.ListAsync(null, null, q, backorderOnly, from, to, skip, take, ct, assignedToMe, assignedUserId, urgent,   // Lote 222: urgent = solo urgentes
             statuses: status, clientPublicIds: clientPublicId, productPublicIds: productPublicId, dateField: dateField,
             routeId: routeId, sellerUserId: sellerUserId,   // Lote 244: por la ruta de venta y el vendedor guardados en la orden
             chainPublicIds: chainPublicId,   // Lote 245: por la cadena ACTUAL del cliente (repetible: cualquiera de ellas)
             zoneGroupIds: zoneGroupIds, zoneIds: zoneIds, noZone: noZone,   // Lote 263: por nivel, zona o «Sin zona» (repetibles; los tres juntos = cualquiera de ellos)
-            ownerUserId: await sales.VisibleOwnerAsync(ct));   // 2026-12-15: el vendedor solo ve las suyas
+            ownerUserId: await sales.VisibleOwnerAsync(ct),   // 2026-12-15: el vendedor solo ve las suyas
+            pendingConfirmOnly: pendingConfirm);   // 2026-12-15 (requerimiento 9): solo las que tienen líneas por confirmar
 
     /// <summary>
     /// Lote 244 — para el campo «Vendedor» del borrador: la ruta de venta efectiva del cliente, el vendedor propuesto y las opciones que se pueden escoger
@@ -129,6 +131,26 @@ public sealed class SalesOrdersController(SalesOrderService sales, SalesOrderCha
     /// </summary>
     [HttpPatch("{publicId:guid}/lines/{lineId:int}"), RequirePermission(PermissionCatalog.SalesModify)]
     public Task<SalesOrderDto> ModifyLine(Guid publicId, int lineId, [FromBody] SalesOrderLineModifyRequest req, CancellationToken ct) => changes.ModifyLineAsync(publicId, lineId, req, ct);
+
+    /// <summary>
+    /// 2026-12-15 (requerimiento 9, pedidos parciales) — confirma lo «por confirmar» de la línea (quantity vacía = todo). El dueño del pedido (sales.create) o quien tenga
+    /// sales.modify (otra persona: 403). Borrador: pasa a confirmado sin reservar; solicitada sin recolectar: la línea reserva lo confirmado (faltante 409 salvo
+    /// allowBackorder; crédito excedido 422 salvo overrideCredit con orders.credit_override); con algo ya recolectado o facturado: nace una orden interna de adición.
+    /// 409 si la línea ya no tiene nada por confirmar; 422 si la orden está cancelada.
+    /// </summary>
+    [HttpPost("{publicId:guid}/lines/{lineId:int}/confirm-pending"), RequirePermission(PermissionCatalog.SalesCreate + "|" + PermissionCatalog.SalesModify)]
+    [ProducesResponseType(typeof(SalesOrderDto), StatusCodes.Status200OK), ProducesResponseType(StatusCodes.Status403Forbidden), ProducesResponseType(StatusCodes.Status409Conflict)]
+    public Task<SalesOrderDto> ConfirmPending(Guid publicId, int lineId, [FromBody] SalesPendingConfirmRequest? req, CancellationToken ct)
+        => sales.ConfirmPendingAsync(publicId, lineId, req, ct);
+
+    /// <summary>
+    /// 2026-12-15 (requerimiento 9) — descarta lo «por confirmar» de la línea (el cliente no lo quiso): quantity vacía = todo; reason obligatorio (≤ 300). No toca inventario.
+    /// Mismos permisos que confirmar. 409 si no queda nada por confirmar; 422 si la orden está cancelada.
+    /// </summary>
+    [HttpPost("{publicId:guid}/lines/{lineId:int}/discard-pending"), RequirePermission(PermissionCatalog.SalesCreate + "|" + PermissionCatalog.SalesModify)]
+    [ProducesResponseType(typeof(SalesOrderDto), StatusCodes.Status200OK), ProducesResponseType(StatusCodes.Status403Forbidden), ProducesResponseType(StatusCodes.Status409Conflict)]
+    public Task<SalesOrderDto> DiscardPending(Guid publicId, int lineId, [FromBody] SalesPendingDiscardRequest? req, CancellationToken ct)
+        => sales.DiscardPendingAsync(publicId, lineId, req, ct);
 
     /// <summary>Líneas con backorder de las órdenes solicitadas, la más antigua primero, con lo disponible hoy y lo que se podría surtir ahora.</summary>
     [HttpGet("backorders"), RequirePermission(PermissionCatalog.SalesView)]

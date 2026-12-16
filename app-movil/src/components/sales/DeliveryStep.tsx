@@ -6,7 +6,7 @@ import type { Colors } from '@constants/theme';
 import type { ClientForOrder, SalesOrder } from '@services/salesApi';
 import { LIVE_SOURCE, type SalesSource } from '@services/salesSource';
 import type { EstimatedTotals } from '@utils/offlineSalesRules';
-import { addressLine, money, ORDER_MEDIUMS, orderSummary, requiredDateValid, toggleOrderMedium, type DeliveryChoice, type WizardState } from '@utils/salesOrderRules';
+import { addressLine, cartPendingSummary, money, ORDER_MEDIUMS, orderSummary, requiredDateValid, toggleOrderMedium, type DeliveryChoice, type WizardState } from '@utils/salesOrderRules';
 import { lineStock, type StockInput } from '@utils/salesStockRules';
 import { Text } from '@components/Text';
 import DateField from '@components/DateField';
@@ -134,6 +134,7 @@ export default function DeliveryStep({ tenantId, state, onChange, onRecalc, clie
               note={summary.reasonLabel ? t('SALES_ORDER.SUMMARY.WHY', { reason: summary.reasonLabel }) : null}
             />
             <SumRow label={t('SALES_ORDER.SUMMARY.TOTAL')} value={money(summary.total)} strong />
+            {cartPendingSummary(state.cart).lines > 0 ? <SumRow label={t('SALES_PENDING.SUMMARY')} value={money(cartPendingSummary(state.cart).amount)} /> : null}
             <Help>{t('SALES_ORDER.SUMMARY.HELP')}</Help>
           </>
         )}

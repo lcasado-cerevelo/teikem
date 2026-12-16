@@ -169,7 +169,7 @@ const series = (fromMs, minutes, stepS, jitterM = 0, lat = LAT) =>
   assert.deepEqual(full, { pingEverySeconds: 240, minDistanceMeters: 80, uploadEverySeconds: 120, nearbyRadiusMeters: 60, stopMinutes: 4, stopRadiusMeters: 40, suggestCooldownMinutes: 90, maxPointsPerBatch: 200, retentionDays: 30 }, 'el lote nunca pasa de 200');
   assert.equal(C.suggestCooldownMinutes, 120);
 
-  const visitDto = { publicId: 'v1', clientPublicId: 'c1', clientCode: '100', clientName: 'Farmacia', arrivedAtUtc: iso(t0), leftAtUtc: null, source: 'SUGGESTED', distanceToClientM: 12, clientLocationUpdated: false, note: null, untracked: false };
+  const visitDto = { publicId: 'v1', clientPublicId: 'c1', clientCode: '100', clientName: 'Farmacia', arrivedAtUtc: iso(t0), leftAtUtc: null, source: 'SUGGESTED', distanceToClientM: 12, clientLocationUpdated: false, note: null, untracked: false, durationMinutes: null, durationSource: null, timesEdited: false };
   assert.deepEqual(toVisit(visitDto), visitDto);
   const nested = toVisit({ id: 'v2', client: { publicId: 'c2', code: '7', name: 'Colmado' }, arrivedAtUtc: iso(t0), source: 'manual', clientLocationUpdated: true });
   assert.deepEqual([nested.publicId, nested.clientPublicId, nested.clientCode, nested.clientName, nested.source, nested.clientLocationUpdated, nested.leftAtUtc, nested.distanceToClientM], ['v2', 'c2', '7', 'Colmado', 'MANUAL', true, null, null], 'cliente anidado e id');
@@ -217,3 +217,41 @@ const series = (fromMs, minutes, stepS, jitterM = 0, lat = LAT) =>
 }
 
 console.log('test-fieldroute: ok');
+
+// ---------------------------------------------------------------- 2026-12-15 (requerimiento 12): duración y corregir horas de una visita
+{
+  const { toVisit: tv, localParts, formatTypedTime, timeMinutes, localToIso, visitTimesBody, durationParts, toDurationSource, FIELD_API: API } = await import('../src/fieldroute/fieldTypes.ts');
+  const v = tv({ publicId: 'v9', clientPublicId: 'c', arrivedAtUtc: '2026-12-15T13:00:00Z', leftAtUtc: '2026-12-15T13:25:00Z', durationMinutes: 25, durationSource: 'manual', timesEdited: true });
+  assert.deepEqual([v.durationMinutes, v.durationSource, v.timesEdited], [25, 'MANUAL', true], 'la duración y su origen llegan normalizados');
+  assert.deepEqual([tv({}).durationMinutes, tv({}).durationSource, tv({}).timesEdited], [null, null, false], 'sin duración: null');
+  assert.equal(toDurationSource('GPS'), null);
+  assert.equal(API.editVisit('a/b'), 'sales-field/visits/a%2Fb');
+  assert.deepEqual(durationParts(65), { h: 1, m: 5 });
+  assert.equal(durationParts(null), null);
+  // horas escritas y su validación
+  assert.equal(formatTypedTime('930'), '9:30');
+  assert.equal(formatTypedTime('0930'), '09:30');
+  assert.equal(timeMinutes('9:30'), 570);
+  assert.equal(timeMinutes('24:00'), null);
+  assert.equal(timeMinutes('12:60'), null);
+  // ida y vuelta en la hora local del teléfono
+  const iso2 = localToIso('2026-12-15', '09:05');
+  assert.deepEqual(localParts(iso2), { date: '2026-12-15', time: '09:05' });
+  assert.equal(localToIso('2026-02-30', '09:00'), null, 'día que no existe');
+  assert.deepEqual(localParts(null), { date: '', time: '' });
+  const now = new Date(2026, 11, 15, 18, 0).getTime();
+  const ok = visitTimesBody('2026-12-15', '09:00', '09:40', now);
+  assert.equal(ok.issue, null);
+  assert.equal(Date.parse(ok.body.leftAtUtc) - Date.parse(ok.body.arrivedAtUtc), 40 * MIN);
+  assert.equal(visitTimesBody('2026-12-15', '09:00', '', now).body.leftAtUtc, null, 'sin salida');
+  assert.equal(visitTimesBody('', '09:00', '', now).issue, 'DATE');
+  assert.equal(visitTimesBody('2026-12-15', '9', '', now).issue, 'ARRIVED');
+  assert.equal(visitTimesBody('2026-12-15', '09:00', '99:00', now).issue, 'LEFT');
+  assert.equal(visitTimesBody('2026-12-15', '10:00', '09:00', now).issue, 'LEFT_BEFORE');
+  assert.equal(visitTimesBody('2026-12-15', '19:00', '', now).issue, 'FUTURE');
+  // cruzó la medianoche: la salida es del día siguiente
+  const night = visitTimesBody('2026-12-14', '23:50', '00:10', now);
+  assert.equal(night.issue, null);
+  assert.equal(Date.parse(night.body.leftAtUtc) - Date.parse(night.body.arrivedAtUtc), 20 * MIN);
+}
+console.log('test-fieldroute: duración y corregir horas OK');

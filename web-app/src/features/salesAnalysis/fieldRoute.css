@@ -66,3 +66,5 @@
   .frt .dt-card dl{grid-template-columns:minmax(0,44%) minmax(0,1fr);gap:4px 10px}
   .frt .dt-card dt{padding-top:2px}
 }
+/* 2026-12-15 (requerimiento 12): los números de los pedidos de la visita */
+.frt-nums{font-size:12px;white-space:nowrap}

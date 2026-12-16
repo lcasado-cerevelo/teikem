@@ -55,6 +55,8 @@ export interface CartLine {
   /** 2026-12-15 (requerimiento 7): el mínimo de la combinación producto + cliente y si el vendedor puede ajustar (bajar) el precio sin `sales.price`. Lo pone el catálogo. */
   minPrice?: number | null
   priceAdjustable?: boolean
+  /** 2026-12-15 (requerimiento 9): con «Confirmar parcial», cuánto de la cantidad queda POR CONFIRMAR (texto tal cual; '' o ausente = nada). */
+  pending?: string
 }
 
 export type DeliveryChoice = 'DELIVERY' | 'PICKUP'
@@ -91,6 +93,11 @@ export interface WizardState {
   authorizedByName: string
   /** 2026-12-15: medio del pedido (IN_PERSON, PHONE, MESSAGE, EMAIL, OTHER; '' = sin indicar). */
   orderMedium: string
+  /**
+   * 2026-12-15 (requerimiento 9): «Confirmar parcial» encendido. Es la EXCEPCIÓN: por omisión (apagado o ausente) la orden se confirma completa y no viaja nada por
+   * confirmar.
+   */
+  partial?: boolean
 }
 
 export function emptyWizard(): WizardState {
@@ -257,11 +264,74 @@ export function setCartPieces(cart: readonly CartLine[], productPublicId: string
   return cart.map((l) => (l.productPublicId === productPublicId ? { ...l, components } : l))
 }
 
-/** Importe de una línea (cantidad × precio, a 4 decimales como el servidor); sin precio o sin cantidad válida = 0. */
-export function cartLineAmount(l: CartLine): number {
-  const q = parseNumber(l.quantity)
+/**
+ * Importe de una línea (cantidad × precio, a 4 decimales como el servidor); sin precio o sin cantidad válida = 0. Con «Confirmar parcial» (requerimiento 9), solo
+ * de lo CONFIRMADO (lo por confirmar no suma al total).
+ */
+export function cartLineAmount(l: CartLine, partial = false): number {
+  const q = partial ? lineConfirmed(l, true) : parseNumber(l.quantity)
   const price = effectivePrice(l)
   return q === null || price === null ? 0 : Math.round(q * price * 10_000) / 10_000
+}
+
+// ---------------------------------------------------------------- pedidos parciales (2026-12-15, requerimiento 9; espejo de SalesPendingConfirmRules)
+
+/** Lo por confirmar de una línea: 0 sin «Confirmar parcial» o sin un número válido mayor que cero. */
+export function linePending(l: Pick<CartLine, 'pending'>, partial: boolean): number {
+  if (!partial) return 0
+  const p = parseNumber(l.pending ?? '')
+  return p !== null && p > 0 ? p : 0
+}
+
+/** Lo confirmado de una línea: la cantidad menos lo por confirmar (nunca negativo; sin cantidad válida = 0). */
+export function lineConfirmed(l: Pick<CartLine, 'quantity' | 'pending'>, partial: boolean): number {
+  const q = parseNumber(l.quantity) ?? 0
+  return Math.max(0, Math.round((q - linePending(l, partial)) * 1000) / 1000)
+}
+
+/** Escribe (o borra) lo por confirmar de una línea del carrito. */
+export function setCartPending(cart: readonly CartLine[], productPublicId: string, text: string): CartLine[] {
+  return cart.map((l) => (l.productPublicId === productPublicId ? { ...l, pending: text } : l))
+}
+
+/** Encender o apagar «Confirmar parcial»: al apagarlo se borra lo por confirmar de todas las líneas (la orden vuelve a ir completa). */
+export function withPartial(s: WizardState, on: boolean): WizardState {
+  if (on) return { ...s, partial: true }
+  return { ...s, partial: false, cart: s.cart.map(({ pending: _p, ...rest }) => rest) }
+}
+
+export type PendingIssue = 'pendingAbove' | 'pendingDecimals' | 'pendingPack' | 'pendingKit'
+
+/** El problema de lo por confirmar de una línea (null = vale o no hay). Se revisa como el servidor: ≥ 0, ≤ cantidad, 3 decimales, múltiplo del paquete, kit entero. */
+export function pendingIssue(l: CartLine, partial: boolean): PendingIssue | null {
+  if (!partial) return null
+  const text = (l.pending ?? '').trim()
+  if (text === '') return null
+  const p = parseNumber(text)
+  if (p === null || p < 0) return 'pendingAbove'
+  if (p === 0) return null
+  if (decimalsOf(p) > 3) return 'pendingDecimals'
+  const q = parseNumber(l.quantity)
+  if (q !== null && p > q) return 'pendingAbove'
+  if (l.isKit && !Number.isInteger(p)) return 'pendingKit'
+  if (!isPackMultiple(p, l.packQty)) return 'pendingPack'
+  return null
+}
+
+/** Lo por confirmar del carrito: cuántas líneas llevan algo, cuántas unidades y cuánto dinero (sin impuesto). */
+export function cartPendingSummary(cart: readonly CartLine[], partial: boolean): { lines: number; units: number; amount: number } {
+  let lines = 0
+  let units = 0
+  let amount = 0
+  for (const l of cart) {
+    const p = Math.min(linePending(l, partial), parseNumber(l.quantity) ?? 0)
+    if (p <= 0) continue
+    lines++
+    units += p
+    const price = effectivePrice(l)
+    if (price !== null) amount += p * price
+  }
+  return { lines, units: Math.round(units * 1000) / 1000, amount: Math.round(amount * 100) / 100 }
 }
 
 /**
@@ -317,16 +387,18 @@ export function isAdjustedPrice(l: Pick<CartLine, 'typedPrice' | 'price' | 'minP
   return l.minPrice != null && typed !== null && typed >= 0 && typed !== l.price
 }
 
-/** Lo que dice la barra del carrito: líneas, unidades y subtotal (sin IVU ni envío: esos los calcula el servidor). */
-export function cartSummary(cart: readonly CartLine[]): { lines: number; units: number; subtotal: number } {
+/** Lo que dice la barra del carrito: líneas, unidades y subtotal (sin IVU ni envío: esos los calcula el servidor). Con «Confirmar parcial», el subtotal es de lo confirmado. */
+export function cartSummary(cart: readonly CartLine[], partial = false): { lines: number; units: number; subtotal: number } {
   const units = cart.reduce((acc, l) => acc + (parseNumber(l.quantity) ?? 0), 0)
-  const subtotal = Math.round(cart.reduce((acc, l) => acc + cartLineAmount(l), 0) * 100) / 100
+  const subtotal = Math.round(cart.reduce((acc, l) => acc + cartLineAmount(l, partial), 0) * 100) / 100
   return { lines: cart.length, units: Math.round(units * 1000) / 1000, subtotal }
 }
 
 /** Las líneas para el servidor: producto, cantidad y (solo kits ajustados) sus piezas. El precio solo viaja si NO sale de una lista o si quien tiene `sales.price` lo escribió (Lote 249, E-01). */
-export function cartToLines(cart: readonly CartLine[]) {
+export function cartToLines(cart: readonly CartLine[], partial = false) {
   return cart.map((l) => {
+    // requerimiento 9: lo por confirmar solo viaja con «Confirmar parcial» y si es mayor que cero (por omisión la línea va completa)
+    const pending = linePending(l, partial)
     // unitPrice solo si el precio NO sale de una lista: producto sin precio (escrito por quien tiene sales.price) o línea ya guardada en la orden
     // (tras guardar, el precio queda en la línea y hay que seguir mandándolo, si no el servidor lo vuelve a resolver y no lo encuentra); si no, el servidor lo resuelve
     const typed = l.priceSource === 'NONE' || l.priceSource === 'ORDER' || hasTypedPrice(l) ? effectivePrice(l) : null
@@ -336,6 +408,7 @@ export function cartToLines(cart: readonly CartLine[]) {
       ...(typed !== null ? { unitPrice: typed } : {}),
       // Lote 230: piezas ajustadas o sustituidas: todas, la sustituta con la original en substitutesProductPublicId
       components: l.isKit && l.components ? piecesToRequest(l.components) : undefined,
+      ...(pending > 0 ? { pendingQuantity: pending } : {}),
     }
   })
 }
@@ -366,6 +439,8 @@ export type WizardErrorKey =
   | 'noPrice'
   | 'priceBelowMin'
   | 'priceAboveList'
+  | PendingIssue
+  | 'nothingConfirmed'
   | 'consignee'
   | 'authorizedByMax'
   | 'authorizedByRequired'
@@ -404,7 +479,11 @@ export function stepError(step: WizardStep, s: WizardState, ctx: StepContext = {
         if (effectivePrice(l) === null) return 'noPrice'
         if (priceFloorIssue(l) !== null) return 'priceBelowMin'   // requerimiento 7: bloquea avanzar y someter
         if (ctx.canPrice === false && l.minPrice != null && priceAboveListIssue(l) !== null) return 'priceAboveList'
+        const pi = pendingIssue(l, s.partial === true)   // requerimiento 9
+        if (pi) return pi
       }
+      // requerimiento 9: con todo por confirmar no hay nada que procesar (el servidor responde lo mismo al enviar)
+      if (s.partial === true && s.cart.every((l) => lineConfirmed(l, true) <= 0)) return 'nothingConfirmed'
       return null
     case 'DELIVERY':
       if (s.deliveryMode === 'DELIVERY' && !s.consigneePublicId) return 'consignee'
@@ -453,7 +532,7 @@ export function stepRequest(step: WizardStep, s: WizardState) {
     isConsignment: s.isConsignment,
     // Lote 260: el motivo solo viaja si hay uno (se limpia cuando la forma deja de ser más flexible); el servidor lo ignora si la forma no afloja
     paymentChangeNote: s.paymentChangeNote.trim() || undefined,
-    lines: fromProducts ? cartToLines(s.cart) : update ? undefined : [],
+    lines: fromProducts ? cartToLines(s.cart, s.partial === true) : update ? undefined : [],
     deliveryMode: fromProducts ? s.deliveryMode : undefined,
     consigneePublicId: fromProducts && s.deliveryMode === 'DELIVERY' ? s.consigneePublicId ?? undefined : undefined,
     clearConsignee: fromProducts && s.deliveryMode === 'PICKUP' && update ? true : undefined,
@@ -471,6 +550,8 @@ export interface OrderSummaryInput {
   subtotal?: number
   taxAmount?: number
   total?: number
+  /** 2026-12-15 (requerimiento 9): lo por confirmar en dinero (fuera del total). */
+  pendingConfirmAmount?: number
   terms?: { shippingCharge?: number; shippingTaxAmount?: number; shippingReason?: string | null; shippingReasonLabel?: string | null } | null
 }
 
@@ -484,6 +565,8 @@ export interface OrderSummary {
   /** Código del porqué del envío (COMPANY_RULE, CLIENT_FREE, CLIENT_RULE, AMOUNT, PICKUP) o null si no hay regla de envío. */
   reason: string | null
   reasonLabel: string | null
+  /** 2026-12-15 (requerimiento 9): «Por confirmar: $X» (no está en el total; 0 = nada por confirmar). */
+  pendingConfirm: number
 }
 
 /** Subtotal + IVU + envío = total (el total del servidor ya incluye el envío y su IVU, Lote 222). */
@@ -498,6 +581,7 @@ export function orderSummary(dto: OrderSummaryInput | null | undefined): OrderSu
     total: dto?.total ?? 0,
     reason: dto?.terms?.shippingReason ?? null,
     reasonLabel: dto?.terms?.shippingReasonLabel ?? null,
+    pendingConfirm: dto?.pendingConfirmAmount ?? 0,
   }
 }
 
@@ -513,7 +597,7 @@ export interface DraftInput {
   consigneePublicId?: string | null
   requiredDate?: string | null
   notes?: string | null
-  lines?: readonly { productPublicId?: string; sku?: string; productName?: string; qtyOrdered?: number; unitPrice?: number; isKit?: boolean }[] | null
+  lines?: readonly { productPublicId?: string; sku?: string; productName?: string; qtyOrdered?: number; unitPrice?: number; isKit?: boolean; qtyPendingConfirm?: number }[] | null
   terms?: {
     isUrgent?: boolean
     deliveryMode?: string
@@ -526,8 +610,12 @@ export interface DraftInput {
   } | null
 }
 
-/** Estado del asistente desde un borrador guardado (`?order=`). Los precios son los que la orden ya tiene. */
+/**
+ * Estado del asistente desde un borrador guardado (`?order=`). Los precios son los que la orden ya tiene. Requerimiento 9: la cantidad de cada línea es lo confirmado
+ * más lo por confirmar, y si alguna línea tiene algo por confirmar, «Confirmar parcial» queda encendido.
+ */
 export function stateFromDraft(dto: DraftInput): WizardState {
+  const partial = (dto.lines ?? []).some((l) => (l.qtyPendingConfirm ?? 0) > 0)
   return {
     ...emptyWizard(),
     orderPublicId: dto.publicId ?? null,
@@ -550,14 +638,16 @@ export function stateFromDraft(dto: DraftInput): WizardState {
       kitAdjustable: false,
       isPromotion: false,
       imagePublicId: null,
-      quantity: String(l.qtyOrdered ?? ''),
+      quantity: l.qtyOrdered == null ? '' : String(Math.round((l.qtyOrdered + (l.qtyPendingConfirm ?? 0)) * 1000) / 1000),
       components: null,
+      ...((l.qtyPendingConfirm ?? 0) > 0 ? { pending: String(l.qtyPendingConfirm) } : {}),
     })),
     deliveryMode: dto.terms?.deliveryMode === 'PICKUP' ? 'PICKUP' : 'DELIVERY',
     consigneePublicId: dto.consigneePublicId ?? null,
     requiredDate: dto.requiredDate ?? '',
     authorizedByName: dto.terms?.authorizedByName ?? '',
     orderMedium: dto.terms?.orderMedium ?? '',
+    ...(partial ? { partial: true } : {}),
   }
 }
 

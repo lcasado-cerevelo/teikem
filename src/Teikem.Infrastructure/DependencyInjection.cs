@@ -415,6 +415,8 @@ public static class DependencyInjection
         services.AddSingleton<INotificationEventProvider, SalesAuthEventProvider>();   // Lote 258: orden por autorizar (vencido) y su resolución
         services.AddScoped<INotificationContentProvider, SalesAuthNoticeContent>();   // Lote 258: autorizadores + ruta sin repetir; el vendedor que pidió
         services.AddScoped<INotificationContentProvider, SalesDispatchNoticeContent>();   // Lote 264: aviso al almacén «Orden de venta por despachar» (personal con warehouse.pick)
+        services.AddSingleton<INotificationEventProvider, SalesVisitReportEventProvider>();   // 2026-12-15: informe de visitas sometido (al supervisor) y reabierto (al vendedor)
+        services.AddScoped<INotificationContentProvider, SalesVisitReportNoticeContent>();   // 2026-12-15: quienes revisan (sin el vendedor) y el vendedor
         services.AddSingleton<NotificationEventCatalog>();
         services.AddScoped<INotificationPublisher, NotificationPublisher>();
         services.AddScoped<INotificationChannelSender, EmailChannelSender>();
@@ -662,6 +664,8 @@ public static class DependencyInjection
         services.Configure<SalesFieldOptions>(config.GetSection("SalesField"));   // Lote 256: valores globales de la ruta del vendedor en campo
         services.AddScoped<SalesFieldService>();   // Lote 256: la app del vendedor (jornada, puntos, visitas, clientes cercanos)
         services.AddScoped<SalesFieldReportService>();   // Lote 256: informe «Ruta del vendedor» de Análisis de ventas
+        services.AddScoped<PurchaseFrequencyService>();   // 2026-12-15 (requerimiento 14): frecuencia de compra del cliente (3, 6 o 12 meses)
+        services.AddScoped<SalesVisitReportService>();   // 2026-12-15 (requerimiento 1): informe diario de visitas (formulario por visita, someter, supervisor, PDF)
         services.AddScoped<ReceivableImportService>();   // Lote 257: importar el reporte «Facturas abiertas» de QuickBooks (simulación y confirmación)
         services.AddScoped<ReceivableReportService>();   // Lote 257: informe de morosidad y cuentas por cobrar del cliente
         services.AddScoped<SalesAuthorizationService>();   // Lote 258: autorización de ventas a clientes con vencido (solicitud, cola, promesas y topes)

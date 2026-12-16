@@ -31934,6 +31934,158 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/clients/{publicId}/purchase-frequency": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: {
+                    months?: number;
+                };
+                header?: never;
+                path: {
+                    publicId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ClientPurchaseFrequencyDto"];
+                        "application/json": components["schemas"]["ClientPurchaseFrequencyDto"];
+                        "text/json": components["schemas"]["ClientPurchaseFrequencyDto"];
+                    };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sales-analysis/purchase-frequency": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: {
+                    months?: number;
+                    salesRouteId?: number;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["PurchaseFrequencyBatchDto"];
+                        "application/json": components["schemas"]["PurchaseFrequencyBatchDto"];
+                        "text/json": components["schemas"]["PurchaseFrequencyBatchDto"];
+                    };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["PurchaseFrequencyBatchRequest"];
+                    "text/json": components["schemas"]["PurchaseFrequencyBatchRequest"];
+                    "application/*+json": components["schemas"]["PurchaseFrequencyBatchRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["PurchaseFrequencyBatchDto"];
+                        "application/json": components["schemas"]["PurchaseFrequencyBatchDto"];
+                        "text/json": components["schemas"]["PurchaseFrequencyBatchDto"];
+                    };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/purchase-orders/import": {
         parameters: {
             query?: never;
@@ -38394,6 +38546,124 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/sales-field/visits/{visitId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    visitId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["SalesFieldVisitEditRequest"];
+                    "text/json": components["schemas"]["SalesFieldVisitEditRequest"];
+                    "application/*+json": components["schemas"]["SalesFieldVisitEditRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["SalesFieldVisitDto"];
+                        "application/json": components["schemas"]["SalesFieldVisitDto"];
+                        "text/json": components["schemas"]["SalesFieldVisitDto"];
+                    };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+            };
+        };
+        trace?: never;
+    };
+    "/api/v1/sales-field/day-visits": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: {
+                    date?: string;
+                    months?: number;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["SalesFieldDayVisitsDto"];
+                        "application/json": components["schemas"]["SalesFieldDayVisitsDto"];
+                        "text/json": components["schemas"]["SalesFieldDayVisitsDto"];
+                    };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/sales-field/sessions/{id}/end": {
         parameters: {
             query?: never;
@@ -38596,6 +38866,58 @@ export interface paths {
                 };
                 /** @description Not Found */
                 404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sales-analysis/field/day-visits": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: {
+                    userId?: number;
+                    date?: string;
+                    months?: number;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["SalesFieldDayVisitsDto"];
+                        "application/json": components["schemas"]["SalesFieldDayVisitsDto"];
+                        "text/json": components["schemas"]["SalesFieldDayVisitsDto"];
+                    };
+                };
+                /** @description Bad Request */
+                400: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -39532,6 +39854,7 @@ export interface paths {
                     zoneGroupIds?: number[];
                     zoneIds?: number[];
                     noZone?: boolean;
+                    pendingConfirm?: boolean;
                 };
                 header?: never;
                 path?: never;
@@ -40082,6 +40405,142 @@ export interface paths {
                 };
             };
         };
+        trace?: never;
+    };
+    "/api/v1/sales-orders/{publicId}/lines/{lineId}/confirm-pending": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    publicId: string;
+                    lineId: number;
+                };
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["SalesPendingConfirmRequest"];
+                    "text/json": components["schemas"]["SalesPendingConfirmRequest"];
+                    "application/*+json": components["schemas"]["SalesPendingConfirmRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["SalesOrderDto"];
+                        "application/json": components["schemas"]["SalesOrderDto"];
+                        "text/json": components["schemas"]["SalesOrderDto"];
+                    };
+                };
+                /** @description Forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sales-orders/{publicId}/lines/{lineId}/discard-pending": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    publicId: string;
+                    lineId: number;
+                };
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["SalesPendingDiscardRequest"];
+                    "text/json": components["schemas"]["SalesPendingDiscardRequest"];
+                    "application/*+json": components["schemas"]["SalesPendingDiscardRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["SalesOrderDto"];
+                        "application/json": components["schemas"]["SalesOrderDto"];
+                        "text/json": components["schemas"]["SalesOrderDto"];
+                    };
+                };
+                /** @description Forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/v1/sales-orders/backorders": {
@@ -41822,6 +42281,1015 @@ export interface paths {
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sales-field/visit-report/catalog": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["SalesVisitReportCatalogDto"];
+                        "application/json": components["schemas"]["SalesVisitReportCatalogDto"];
+                        "text/json": components["schemas"]["SalesVisitReportCatalogDto"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sales-field/visit-report": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: {
+                    date?: string;
+                    months?: number;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["SalesDailyVisitReportDto"];
+                        "application/json": components["schemas"]["SalesDailyVisitReportDto"];
+                        "text/json": components["schemas"]["SalesDailyVisitReportDto"];
+                    };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sales-field/visit-report/day": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["SalesDailyVisitReportHeaderRequest"];
+                    "text/json": components["schemas"]["SalesDailyVisitReportHeaderRequest"];
+                    "application/*+json": components["schemas"]["SalesDailyVisitReportHeaderRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["SalesDailyVisitReportDto"];
+                        "application/json": components["schemas"]["SalesDailyVisitReportDto"];
+                        "text/json": components["schemas"]["SalesDailyVisitReportDto"];
+                    };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sales-field/visit-report/submit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["SalesDailyVisitReportSubmitRequest"];
+                    "text/json": components["schemas"]["SalesDailyVisitReportSubmitRequest"];
+                    "application/*+json": components["schemas"]["SalesDailyVisitReportSubmitRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["SalesDailyVisitReportDto"];
+                        "application/json": components["schemas"]["SalesDailyVisitReportDto"];
+                        "text/json": components["schemas"]["SalesDailyVisitReportDto"];
+                    };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sales-field/visit-report/pdf": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: {
+                    date?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/pdf": string;
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sales-field/visit-report/visits/{visitId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: {
+                    months?: number;
+                };
+                header?: never;
+                path: {
+                    visitId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["SalesVisitFormContextDto"];
+                        "application/json": components["schemas"]["SalesVisitFormContextDto"];
+                        "text/json": components["schemas"]["SalesVisitFormContextDto"];
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+            };
+        };
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    visitId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["SalesVisitFormRequest"];
+                    "text/json": components["schemas"]["SalesVisitFormRequest"];
+                    "application/*+json": components["schemas"]["SalesVisitFormRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["SalesVisitFormContextDto"];
+                        "application/json": components["schemas"]["SalesVisitFormContextDto"];
+                        "text/json": components["schemas"]["SalesVisitFormContextDto"];
+                    };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    visitId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description No Content */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sales-field/visit-report/clients/{clientId}/last": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    clientId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["SalesVisitLastDto"];
+                        "application/json": components["schemas"]["SalesVisitLastDto"];
+                        "text/json": components["schemas"]["SalesVisitLastDto"];
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sales-analysis/visit-reports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: {
+                    from?: string;
+                    to?: string;
+                    userId?: number;
+                    status?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["SalesVisitReportListDto"];
+                        "application/json": components["schemas"]["SalesVisitReportListDto"];
+                        "text/json": components["schemas"]["SalesVisitReportListDto"];
+                    };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sales-analysis/visit-reports/day": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: {
+                    userId?: number;
+                    date?: string;
+                    months?: number;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["SalesDailyVisitReportDto"];
+                        "application/json": components["schemas"]["SalesDailyVisitReportDto"];
+                        "text/json": components["schemas"]["SalesDailyVisitReportDto"];
+                    };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sales-analysis/visit-reports/pdf": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: {
+                    userId?: number;
+                    date?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/pdf": string;
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sales-analysis/visit-reports/reopen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["SalesDailyVisitReportReopenRequest"];
+                    "text/json": components["schemas"]["SalesDailyVisitReportReopenRequest"];
+                    "application/*+json": components["schemas"]["SalesDailyVisitReportReopenRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["SalesDailyVisitReportDto"];
+                        "application/json": components["schemas"]["SalesDailyVisitReportDto"];
+                        "text/json": components["schemas"]["SalesDailyVisitReportDto"];
+                    };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sales-analysis/visit-report-catalog": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["SalesVisitReportCatalogDto"];
+                        "application/json": components["schemas"]["SalesVisitReportCatalogDto"];
+                        "text/json": components["schemas"]["SalesVisitReportCatalogDto"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sales-analysis/visit-report-catalog/inventory-categories": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["VisitInventoryCategoryCreateRequest"];
+                    "text/json": components["schemas"]["VisitInventoryCategoryCreateRequest"];
+                    "application/*+json": components["schemas"]["VisitInventoryCategoryCreateRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["SalesVisitInventoryCategoryDto"];
+                        "application/json": components["schemas"]["SalesVisitInventoryCategoryDto"];
+                        "text/json": components["schemas"]["SalesVisitInventoryCategoryDto"];
+                    };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sales-analysis/visit-report-catalog/inventory-categories/{publicId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    publicId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["VisitInventoryCategoryUpdateRequest"];
+                    "text/json": components["schemas"]["VisitInventoryCategoryUpdateRequest"];
+                    "application/*+json": components["schemas"]["VisitInventoryCategoryUpdateRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["SalesVisitInventoryCategoryDto"];
+                        "application/json": components["schemas"]["SalesVisitInventoryCategoryDto"];
+                        "text/json": components["schemas"]["SalesVisitInventoryCategoryDto"];
+                    };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+            };
+        };
+        trace?: never;
+    };
+    "/api/v1/sales-analysis/visit-report-catalog/competitor-brands": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["CompetitorBrandCreateRequest"];
+                    "text/json": components["schemas"]["CompetitorBrandCreateRequest"];
+                    "application/*+json": components["schemas"]["CompetitorBrandCreateRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["SalesCompetitorBrandDto"];
+                        "application/json": components["schemas"]["SalesCompetitorBrandDto"];
+                        "text/json": components["schemas"]["SalesCompetitorBrandDto"];
+                    };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sales-analysis/visit-report-catalog/competitor-brands/{publicId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    publicId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["CompetitorBrandUpdateRequest"];
+                    "text/json": components["schemas"]["CompetitorBrandUpdateRequest"];
+                    "application/*+json": components["schemas"]["CompetitorBrandUpdateRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["SalesCompetitorBrandDto"];
+                        "application/json": components["schemas"]["SalesCompetitorBrandDto"];
+                        "text/json": components["schemas"]["SalesCompetitorBrandDto"];
+                    };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+            };
+        };
         trace?: never;
     };
     "/api/v1/scan/options": {
@@ -52230,6 +53698,41 @@ export interface components {
             forcedDispatchZoneCode?: string | null;
             clearForcedDispatchZone?: boolean | null;
         };
+        ClientPurchaseFrequencyDto: {
+            /** Format: uuid */
+            clientPublicId?: string;
+            /** Format: int32 */
+            clientId?: number;
+            clientCode?: string | null;
+            clientName?: string | null;
+            /** Format: int32 */
+            months?: number;
+            /** Format: date */
+            from?: string;
+            /** Format: date */
+            to?: string;
+            /** Format: int32 */
+            orderCount?: number;
+            /** Format: int32 */
+            purchaseDays?: number;
+            /** Format: double */
+            avgDaysBetween?: number | null;
+            enoughData?: boolean;
+            /** Format: date */
+            firstPurchaseDate?: string | null;
+            /** Format: date */
+            lastPurchaseDate?: string | null;
+            /** Format: int32 */
+            daysSinceLast?: number | null;
+            /** Format: double */
+            totalAmount?: number;
+            /** Format: int32 */
+            teikemOrders?: number;
+            /** Format: int32 */
+            historyOrders?: number;
+            /** Format: date */
+            historyUntil?: string | null;
+        };
         ClientReceivableDto: {
             /** Format: uuid */
             clientPublicId?: string;
@@ -52609,6 +54112,17 @@ export interface components {
             /** Format: date-time */
             expiresAtUtc?: string;
             isCurrent?: boolean;
+        };
+        CompetitorBrandCreateRequest: {
+            name?: string | null;
+            /** Format: int32 */
+            sortOrder?: number | null;
+        };
+        CompetitorBrandUpdateRequest: {
+            name?: string | null;
+            /** Format: int32 */
+            sortOrder?: number | null;
+            isActive?: boolean | null;
         };
         ConfirmBrowserRequest: {
             token?: string | null;
@@ -60201,6 +61715,21 @@ export interface components {
             /** Format: double */
             monthQuota?: number | null;
         };
+        PurchaseFrequencyBatchDto: {
+            /** Format: int32 */
+            months?: number;
+            /** Format: date */
+            from?: string;
+            /** Format: date */
+            to?: string;
+            items?: components["schemas"]["ClientPurchaseFrequencyDto"][] | null;
+            restricted?: boolean;
+        };
+        PurchaseFrequencyBatchRequest: {
+            clientIds?: string[] | null;
+            /** Format: int32 */
+            months?: number | null;
+        };
         PurchaseOrderCreateRequest: {
             /** Format: int32 */
             supplierId?: number | null;
@@ -62619,6 +64148,14 @@ export interface components {
             clearPreferred?: boolean;
             rowVersion?: string | null;
         };
+        SalesCompetitorBrandDto: {
+            /** Format: uuid */
+            publicId?: string;
+            name?: string | null;
+            /** Format: int32 */
+            sortOrder?: number;
+            isActive?: boolean;
+        };
         SalesCoveragePointDto: {
             /** Format: int32 */
             productId?: number | null;
@@ -62643,6 +64180,91 @@ export interface components {
             available?: number | null;
             exceeded?: boolean;
             message?: string | null;
+        };
+        SalesDailyVisitReportDto: {
+            /** Format: uuid */
+            reportPublicId?: string | null;
+            /** Format: date */
+            date?: string;
+            /** Format: int32 */
+            userId?: number;
+            userName?: string | null;
+            routeName?: string | null;
+            status?: string | null;
+            statusLabel?: string | null;
+            canEdit?: boolean;
+            /** Format: date-time */
+            submittedAtUtc?: string | null;
+            submittedByName?: string | null;
+            /** Format: date-time */
+            reopenedAtUtc?: string | null;
+            reopenedByName?: string | null;
+            reopenReason?: string | null;
+            routeNote?: string | null;
+            conclusion?: string | null;
+            /** Format: int32 */
+            months?: number;
+            summary?: components["schemas"]["SalesVisitDaySummary"];
+            visits?: components["schemas"]["SalesDailyVisitReportVisitDto"][] | null;
+            orders?: components["schemas"]["SalesDailyVisitReportOrderDto"][] | null;
+            pendingVisitIds?: string[] | null;
+            narrative?: string[] | null;
+        };
+        SalesDailyVisitReportHeaderRequest: {
+            /** Format: date */
+            date?: string | null;
+            routeNote?: string | null;
+            conclusion?: string | null;
+        };
+        SalesDailyVisitReportOrderDto: {
+            /** Format: uuid */
+            orderPublicId?: string;
+            number?: string | null;
+            /** Format: uuid */
+            clientPublicId?: string;
+            clientName?: string | null;
+            town?: string | null;
+            lines?: components["schemas"]["SalesDailyVisitReportOrderLineDto"][] | null;
+            productsText?: string | null;
+            quantityText?: string | null;
+            paymentLabel?: string | null;
+            mediumCode?: string | null;
+            mediumLabel?: string | null;
+            /** Format: double */
+            total?: number;
+            /** Format: uuid */
+            visitPublicId?: string | null;
+        };
+        SalesDailyVisitReportOrderLineDto: {
+            sku?: string | null;
+            name?: string | null;
+            /** Format: double */
+            quantity?: number;
+        };
+        SalesDailyVisitReportReopenRequest: {
+            /** Format: int32 */
+            userId?: number;
+            /** Format: date */
+            date?: string;
+            reason?: string | null;
+        };
+        SalesDailyVisitReportSubmitRequest: {
+            /** Format: date */
+            date?: string | null;
+            routeNote?: string | null;
+            conclusion?: string | null;
+        };
+        SalesDailyVisitReportVisitDto: {
+            day?: components["schemas"]["SalesFieldDayVisitDto"];
+            town?: string | null;
+            form?: components["schemas"]["SalesVisitFormDto"];
+            actionLabels?: string[] | null;
+            contactRoleLabel?: string | null;
+            noOrderReasonLabel?: string | null;
+            inventoryText?: string | null;
+            competitorsCounter?: string[] | null;
+            competitorsFloor?: string[] | null;
+            hasLinkedOrder?: boolean;
         };
         SalesDeliveryRequest: {
             /** Format: uuid */
@@ -62939,6 +64561,48 @@ export interface components {
             orderTotal?: number;
             /** Format: int32 */
             untrackedVisits?: number;
+            /** Format: int32 */
+            visitsWithOrder?: number;
+            /** Format: int32 */
+            visitsWithoutOrder?: number;
+            /** Format: int32 */
+            avgVisitMinutes?: number | null;
+            /** Format: int32 */
+            manualVisits?: number;
+        };
+        SalesFieldDayVisitDto: {
+            /** Format: uuid */
+            sessionPublicId?: string;
+            sessionMode?: string | null;
+            visit?: components["schemas"]["SalesFieldReportVisitDto"];
+            frequency?: components["schemas"]["ClientPurchaseFrequencyDto"];
+        };
+        SalesFieldDayVisitTotalsDto: {
+            /** Format: int32 */
+            visitCount?: number;
+            /** Format: int32 */
+            visitMinutes?: number;
+            /** Format: int32 */
+            avgVisitMinutes?: number | null;
+            /** Format: int32 */
+            visitsWithOrder?: number;
+            /** Format: int32 */
+            visitsWithoutOrder?: number;
+            /** Format: int32 */
+            orderCount?: number;
+            /** Format: double */
+            orderTotal?: number;
+        };
+        SalesFieldDayVisitsDto: {
+            /** Format: date */
+            date?: string;
+            /** Format: int32 */
+            userId?: number;
+            userName?: string | null;
+            /** Format: int32 */
+            months?: number;
+            visits?: components["schemas"]["SalesFieldDayVisitDto"][] | null;
+            totals?: components["schemas"]["SalesFieldDayVisitTotalsDto"];
         };
         SalesFieldDaysDto: {
             /** Format: date */
@@ -62972,6 +64636,12 @@ export interface components {
             orderCount?: number;
             /** Format: double */
             orderTotal?: number;
+            /** Format: int32 */
+            visitsWithOrder?: number;
+            /** Format: int32 */
+            visitsWithoutOrder?: number;
+            /** Format: int32 */
+            avgVisitMinutes?: number | null;
         };
         SalesFieldEndRequest: {
             /** Format: double */
@@ -63071,6 +64741,9 @@ export interface components {
             orderTotal?: number;
             note?: string | null;
             untracked?: boolean;
+            durationSource?: string | null;
+            timesEdited?: boolean;
+            orderNumbers?: string[] | null;
         };
         SalesFieldSellerDto: {
             /** Format: int32 */
@@ -63161,6 +64834,18 @@ export interface components {
             clientLocationUpdated?: boolean;
             note?: string | null;
             untracked?: boolean;
+            /** Format: int32 */
+            durationMinutes?: number | null;
+            durationSource?: string | null;
+            /** Format: date-time */
+            estimatedLeftAtUtc?: string | null;
+            timesEdited?: boolean;
+        };
+        SalesFieldVisitEditRequest: {
+            /** Format: date-time */
+            arrivedAtUtc?: string | null;
+            /** Format: date-time */
+            leftAtUtc?: string | null;
         };
         SalesFieldVisitRequest: {
             /** Format: uuid */
@@ -63343,6 +65028,8 @@ export interface components {
             unitPrice?: number | null;
             /** Format: double */
             expectedUnitPrice?: number | null;
+            /** Format: double */
+            pendingQuantity?: number | null;
         };
         SalesOfflineMetaDto: {
             /** Format: date-time */
@@ -63410,6 +65097,8 @@ export interface components {
             discard?: boolean | null;
             localConfirmation?: string | null;
             orderMedium?: string | null;
+            /** Format: uuid */
+            fieldVisitId?: string | null;
         };
         SalesOfflineOrderResultDto: {
             /** Format: uuid */
@@ -63736,6 +65425,10 @@ export interface components {
             dispatchDate?: string | null;
             dispatchDay?: string | null;
             afterCutoff?: boolean;
+            hasPendingConfirm?: boolean;
+            /** Format: double */
+            pendingConfirmAmount?: number;
+            pendingConfirmRoute?: string | null;
         };
         SalesOrderEditOptionsDto: {
             /** Format: uuid */
@@ -63846,6 +65539,10 @@ export interface components {
             taxComputedRatePct?: number | null;
             /** Format: double */
             taxComputedAmount?: number | null;
+            /** Format: double */
+            qtyPendingConfirm?: number;
+            /** Format: double */
+            pendingConfirmAmount?: number;
         };
         SalesOrderLineModifyRequest: {
             /** Format: double */
@@ -63870,6 +65567,8 @@ export interface components {
             /** Format: int32 */
             lotId?: number | null;
             components?: components["schemas"]["KitComponentRequest"][] | null;
+            /** Format: double */
+            pendingQuantity?: number | null;
         };
         SalesOrderListItemDto: {
             /** Format: uuid */
@@ -63926,6 +65625,9 @@ export interface components {
             dispatchDate?: string | null;
             dispatchDay?: string | null;
             afterCutoff?: boolean;
+            hasPendingConfirm?: boolean;
+            /** Format: double */
+            pendingConfirmAmount?: number;
         };
         SalesOrderListItemDtoPagedResult: {
             items?: components["schemas"]["SalesOrderListItemDto"][] | null;
@@ -63961,6 +65663,8 @@ export interface components {
             clearSeller?: boolean | null;
             paymentChangeNote?: string | null;
             orderMedium?: string | null;
+            /** Format: uuid */
+            fieldVisitId?: string | null;
         };
         SalesOrderRequestRequest: {
             allowBackorder?: boolean | null;
@@ -64063,6 +65767,17 @@ export interface components {
             termLabel?: string | null;
             isPrefill?: boolean;
             isLooser?: boolean;
+        };
+        SalesPendingConfirmRequest: {
+            /** Format: double */
+            quantity?: number | null;
+            allowBackorder?: boolean | null;
+            overrideCredit?: boolean | null;
+        };
+        SalesPendingDiscardRequest: {
+            /** Format: double */
+            quantity?: number | null;
+            reason?: string | null;
         };
         SalesPersonRowDto: {
             personKey?: string | null;
@@ -64767,6 +66482,222 @@ export interface components {
             firstDate?: string;
             /** Format: date */
             lastDate?: string;
+        };
+        SalesVisitBarrier: {
+            code?: string | null;
+            label?: string | null;
+            /** Format: int32 */
+            count?: number;
+        };
+        SalesVisitCodeLabelDto: {
+            code?: string | null;
+            label?: string | null;
+        };
+        SalesVisitCompetitorDto: {
+            place?: string | null;
+            /** Format: uuid */
+            brandPublicId?: string | null;
+            name?: string | null;
+            isOther?: boolean;
+        };
+        SalesVisitCompetitorRequest: {
+            place?: string | null;
+            /** Format: uuid */
+            brandId?: string | null;
+            otherName?: string | null;
+        };
+        SalesVisitContactOptionDto: {
+            name?: string | null;
+            role?: string | null;
+        };
+        SalesVisitDaySummary: {
+            /** Format: int32 */
+            visitCount?: number;
+            /** Format: int32 */
+            visitsWithOrder?: number;
+            /** Format: int32 */
+            visitsWithoutOrder?: number;
+            /** Format: int32 */
+            orderCount?: number;
+            /** Format: double */
+            orderTotal?: number;
+            /** Format: int32 */
+            ordersWithoutVisit?: number;
+            /** Format: double */
+            ordersWithoutVisitTotal?: number;
+            salesByPayment?: components["schemas"]["SalesVisitPaymentTotal"][] | null;
+            /** Format: int32 */
+            collections?: number;
+            /** Format: double */
+            collectionAmount?: number;
+            /** Format: int32 */
+            phoneCloses?: number;
+            /** Format: int32 */
+            proposalsSent?: number;
+            /** Format: int32 */
+            offersPresented?: number;
+            /** Format: int32 */
+            infoSent?: number;
+            /** Format: int32 */
+            followUps?: number;
+            towns?: string[] | null;
+            /** Format: int32 */
+            visitMinutes?: number;
+            /** Format: int32 */
+            avgVisitMinutes?: number | null;
+            barriers?: components["schemas"]["SalesVisitBarrier"][] | null;
+            /** Format: int32 */
+            pendingVisits?: number;
+        };
+        SalesVisitFormContextDto: {
+            visit?: components["schemas"]["SalesFieldDayVisitDto"];
+            /** Format: date */
+            date?: string;
+            reportStatus?: string | null;
+            readOnly?: boolean;
+            form?: components["schemas"]["SalesVisitFormDto"];
+            previous?: components["schemas"]["SalesVisitPreviousDto"];
+            contacts?: components["schemas"]["SalesVisitContactOptionDto"][] | null;
+            town?: string | null;
+            hasLinkedOrder?: boolean;
+        };
+        SalesVisitFormDto: {
+            /** Format: uuid */
+            visitPublicId?: string;
+            saved?: boolean;
+            actions?: string[] | null;
+            contactRole?: string | null;
+            contactName?: string | null;
+            noOrderReason?: string | null;
+            /** Format: date */
+            followUpDate?: string | null;
+            /** Format: double */
+            collectionAmount?: number | null;
+            note?: string | null;
+            inventory?: components["schemas"]["SalesVisitInventoryItemDto"][] | null;
+            competitors?: components["schemas"]["SalesVisitCompetitorDto"][] | null;
+            missing?: string[] | null;
+            pending?: boolean;
+            /** Format: date-time */
+            updatedAtUtc?: string | null;
+        };
+        SalesVisitFormRequest: {
+            actions?: string[] | null;
+            contactRole?: string | null;
+            contactName?: string | null;
+            noOrderReason?: string | null;
+            /** Format: date */
+            followUpDate?: string | null;
+            inventory?: components["schemas"]["SalesVisitInventoryRequest"][] | null;
+            competitors?: components["schemas"]["SalesVisitCompetitorRequest"][] | null;
+            /** Format: double */
+            collectionAmount?: number | null;
+            note?: string | null;
+        };
+        SalesVisitInventoryCategoryDto: {
+            /** Format: uuid */
+            publicId?: string;
+            code?: string | null;
+            label?: string | null;
+            labels?: {
+                [key: string]: string;
+            } | null;
+            /** Format: int32 */
+            sortOrder?: number;
+            isActive?: boolean;
+        };
+        SalesVisitInventoryItemDto: {
+            /** Format: uuid */
+            categoryPublicId?: string;
+            code?: string | null;
+            label?: string | null;
+            /** Format: int32 */
+            quantity?: number;
+        };
+        SalesVisitInventoryRequest: {
+            /** Format: uuid */
+            categoryId?: string;
+            /** Format: int32 */
+            quantity?: number;
+        };
+        SalesVisitLastDto: {
+            found?: boolean;
+            previous?: components["schemas"]["SalesVisitPreviousDto"];
+        };
+        SalesVisitPaymentTotal: {
+            key?: string | null;
+            label?: string | null;
+            /** Format: int32 */
+            orderCount?: number;
+            /** Format: double */
+            total?: number;
+        };
+        SalesVisitPreviousDto: {
+            /** Format: uuid */
+            visitPublicId?: string;
+            /** Format: date */
+            date?: string;
+            sellerName?: string | null;
+            contactRole?: string | null;
+            contactName?: string | null;
+            inventory?: components["schemas"]["SalesVisitInventoryItemDto"][] | null;
+            competitors?: components["schemas"]["SalesVisitCompetitorDto"][] | null;
+        };
+        SalesVisitReportCatalogDto: {
+            actions?: components["schemas"]["SalesVisitCodeLabelDto"][] | null;
+            contactRoles?: components["schemas"]["SalesVisitCodeLabelDto"][] | null;
+            noOrderReasons?: components["schemas"]["SalesVisitCodeLabelDto"][] | null;
+            competitorPlaces?: components["schemas"]["SalesVisitCodeLabelDto"][] | null;
+            inventoryCategories?: components["schemas"]["SalesVisitInventoryCategoryDto"][] | null;
+            competitorBrands?: components["schemas"]["SalesCompetitorBrandDto"][] | null;
+        };
+        SalesVisitReportListDto: {
+            /** Format: date */
+            from?: string;
+            /** Format: date */
+            to?: string;
+            rows?: components["schemas"]["SalesVisitReportListRowDto"][] | null;
+            totals?: components["schemas"]["SalesVisitReportListTotalsDto"];
+            sellers?: components["schemas"]["SalesFieldSellerDto"][] | null;
+        };
+        SalesVisitReportListRowDto: {
+            /** Format: uuid */
+            reportPublicId?: string | null;
+            /** Format: date */
+            date?: string;
+            /** Format: int32 */
+            userId?: number;
+            userName?: string | null;
+            routeName?: string | null;
+            status?: string | null;
+            statusLabel?: string | null;
+            /** Format: date-time */
+            submittedAtUtc?: string | null;
+            /** Format: int32 */
+            visitCount?: number;
+            /** Format: int32 */
+            completedCount?: number;
+            /** Format: int32 */
+            pendingCount?: number;
+            /** Format: int32 */
+            orderCount?: number;
+            /** Format: double */
+            orderTotal?: number;
+            /** Format: int32 */
+            followUps?: number;
+            reopened?: boolean;
+        };
+        SalesVisitReportListTotalsDto: {
+            /** Format: int32 */
+            reports?: number;
+            /** Format: int32 */
+            submitted?: number;
+            /** Format: int32 */
+            drafts?: number;
+            /** Format: int32 */
+            visits?: number;
+            /** Format: int32 */
+            pendingVisits?: number;
         };
         SampleReadDto: {
             text?: string | null;
@@ -67523,6 +69454,21 @@ export interface components {
         VisibilityRequest: {
             visibility?: string | null;
             shares?: components["schemas"]["ShareDto"][] | null;
+        };
+        VisitInventoryCategoryCreateRequest: {
+            code?: string | null;
+            labelEs?: string | null;
+            labelEn?: string | null;
+            /** Format: int32 */
+            sortOrder?: number | null;
+        };
+        VisitInventoryCategoryUpdateRequest: {
+            code?: string | null;
+            labelEs?: string | null;
+            labelEn?: string | null;
+            /** Format: int32 */
+            sortOrder?: number | null;
+            isActive?: boolean | null;
         };
         WarehouseBinCapacityRequest: {
             zoneIds?: number[] | null;

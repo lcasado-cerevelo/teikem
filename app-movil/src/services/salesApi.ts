@@ -88,6 +88,10 @@ export interface SalesOrderLine {
   unitPrice?: number;
   lineSubtotal?: number;
   isKit?: boolean;
+  /** 2026-12-15 (requerimiento 9): lo que el cliente todavía tiene que confirmar (qtyOrdered es solo lo confirmado) y su importe. */
+  qtyPendingConfirm?: number;
+  pendingConfirmAmount?: number;
+  isRemoved?: boolean;
 }
 
 export interface SalesOrder {
@@ -119,6 +123,10 @@ export interface SalesOrder {
   awaitingPaymentTermAuthorization?: boolean;
   /** 2026-12-15: la solicitud del cambio de término de pago más reciente (cualquier estado). */
   paymentTermAuthorization?: SalesOrderAuthState | null;
+  /** 2026-12-15 (requerimiento 9): líneas por confirmar, su importe (fuera del total) y cómo se confirmarían (DRAFT_IN_PLACE | IN_PLACE | ADDITION | BLOCKED). */
+  hasPendingConfirm?: boolean;
+  pendingConfirmAmount?: number;
+  pendingConfirmRoute?: string | null;
 }
 
 /** Lote 258 — SalesOrderAuthStateDto: la solicitud de autorización más reciente de la orden (con REJECTED, el motivo en decisionNote). */
@@ -225,6 +233,8 @@ export interface SalesOrderRow {
   awaitingAuthorization?: boolean;
   /** 2026-12-15: chip «Pendiente de autorización del cambio de término». */
   awaitingPaymentTermAuthorization?: boolean;
+  /** 2026-12-15 (requerimiento 9): chip «Con líneas por confirmar». */
+  hasPendingConfirm?: boolean;
 }
 
 export interface SalesAvailability {
@@ -445,6 +455,18 @@ export async function requestAuthorization(tenantId: number, orderPublicId: stri
 }
 
 /** «Retirar solicitud»: la orden vuelve a ser editable (409 si ya no estaba pendiente). */
+/** 2026-12-15 (requerimiento 9): confirma lo por confirmar de una línea (sin quantity = todo). El dueño del pedido o quien tenga sales.modify. */
+export async function confirmPending(tenantId: number, orderPublicId: string, lineId: number, body: { quantity?: number; allowBackorder?: boolean }): Promise<SalesOrder> {
+  const { data } = await api.post<SalesOrder>(`sales-orders/${orderPublicId}/lines/${lineId}/confirm-pending`, body, opts(tenantId));
+  return data;
+}
+
+/** 2026-12-15 (requerimiento 9): descarta lo por confirmar de una línea con su motivo (sin quantity = todo). */
+export async function discardPending(tenantId: number, orderPublicId: string, lineId: number, body: { quantity?: number; reason: string }): Promise<SalesOrder> {
+  const { data } = await api.post<SalesOrder>(`sales-orders/${orderPublicId}/lines/${lineId}/discard-pending`, body, opts(tenantId));
+  return data;
+}
+
 export async function withdrawAuthorization(tenantId: number, orderPublicId: string): Promise<SalesAuthRequestItem> {
   const { data } = await api.post<SalesAuthRequestItem>(`sales-orders/${orderPublicId}/request-authorization/withdraw`, {}, opts(tenantId));
   return data;

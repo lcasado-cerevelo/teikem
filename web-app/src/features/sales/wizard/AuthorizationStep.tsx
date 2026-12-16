@@ -56,7 +56,11 @@ export function AuthorizationStep({ state, onChange, strokes, onStrokes, require
         <div><dt>{t('salesWizard.auth.client')}</dt><dd>{saved?.clientName ?? state.clientLabel}</dd></div>
         <div><dt>{t('salesWizard.auth.lines')}</dt><dd>{state.cart.length}</dd></div>
         <div><dt>{t('salesWizard.summary.total')}</dt><dd className="mono">{f.money(summary.total)}</dd></div>
+        {summary.pendingConfirm > 0 && (
+          <div><dt>{t('salesWizard.partial.summaryPending')}</dt><dd className="mono">{f.money(summary.pendingConfirm)}</dd></div>
+        )}
       </dl>
+      {summary.pendingConfirm > 0 && <p className="note" role="status">{t('salesWizard.partial.sendNote')}</p>}
       <TaxNoticeBanner clientPublicId={state.clientPublicId} />
       {submitPlan?.kind === 'session' && (
         <p className="wz-verified" role="status">

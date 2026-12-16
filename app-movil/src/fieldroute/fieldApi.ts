@@ -1,6 +1,6 @@
 import { api } from '@config/axios';
 import {
-  endBody, FIELD_API, leaveBody, nearbyParams, pingsBody, startBody, toConfig, toCurrent, toNearby, toSession, toVisit, toVisits, untrackedVisitBody, visitBody,
+  endBody, FIELD_API, leaveBody, visitTimesBody, nearbyParams, pingsBody, startBody, toConfig, toCurrent, toNearby, toSession, toVisit, toVisits, untrackedVisitBody, visitBody,
   type FieldConfig, type FieldCurrent, type FieldMode, type FieldSession, type FieldVisit, type Fix, type NearbyClient, type PingDto, type VisitSource,
 } from './fieldTypes';
 
@@ -63,4 +63,10 @@ export async function leaveVisitById(tenantId: number, visitId: string): Promise
 export async function fetchNearbyClients(tenantId: number, lat: number, lng: number): Promise<NearbyClient[]> {
   const { data } = await api.get<unknown>(FIELD_API.nearby, { ...opts(tenantId), params: nearbyParams(lat, lng) });
   return toNearby(data);
+}
+
+/** 2026-12-15 (requerimiento 12): corrige la fecha y las horas de una visita propia; la visita queda «Ajustada a mano». */
+export async function editVisitTimes(tenantId: number, visitId: string, body: NonNullable<ReturnType<typeof visitTimesBody>['body']>): Promise<FieldVisit> {
+  const { data } = await api.patch<unknown>(FIELD_API.editVisit(visitId), body, opts(tenantId));
+  return toVisit(data);
 }

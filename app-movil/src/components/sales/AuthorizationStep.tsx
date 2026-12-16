@@ -7,7 +7,7 @@ import { getAccessToken } from '@config/axios';
 import { useStyles } from '@hooks/ThemeContext';
 import type { Colors } from '@constants/theme';
 import { fileSource, type SalesOrder } from '@services/salesApi';
-import { AUTHORIZED_BY_MAX, money, orderSummary, type WizardState } from '@utils/salesOrderRules';
+import { AUTHORIZED_BY_MAX, cartPendingSummary, money, orderSummary, type WizardState } from '@utils/salesOrderRules';
 import type { EstimatedTotals } from '@utils/offlineSalesRules';
 import { Button, Field, Help, SectionTitle, SumRow } from './ui';
 
@@ -50,7 +50,10 @@ export function AuthorizationStep({ state, onChange, requiresSignature, saved, s
         ) : (
           <SumRow label={t('SALES_ORDER.SUMMARY.TOTAL')} value={money(summary.total)} strong />
         )}
+        {/* requerimiento 9: lo por confirmar va aparte (no está en el total) */}
+        {cartPendingSummary(state.cart).lines > 0 ? <SumRow label={t('SALES_PENDING.SUMMARY')} value={money(cartPendingSummary(state.cart).amount)} /> : null}
       </View>
+      {cartPendingSummary(state.cart).lines > 0 ? <Help>{t('SALES_ORDER.PARTIAL.SEND_NOTE')}</Help> : null}
       {extra ?? null}
       {sendNote ?? <Help>{t('SALES_ORDER.AUTH.SEND_HELP')}</Help>}
     </View>

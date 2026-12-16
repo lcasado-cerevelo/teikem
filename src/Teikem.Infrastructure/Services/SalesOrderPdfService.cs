@@ -91,8 +91,9 @@ public sealed class SalesOrderPdfService(SalesOrderService sales, TeikemDbContex
             ConsigneeName = dto.ConsigneeName, ConsigneeAddress = ClientContactQueries.AddressLines(consignee), WarehouseName = dto.WarehouseName,
             OrderMedium = terms?.OrderMediumLabel, PaymentMethod = terms?.PaymentMethodLabel, PaymentTerm = terms?.PaymentTermLabel,
             IsConsignment = terms?.IsConsignment ?? false, Notes = dto.Notes,
-            // las líneas quitadas por una modificación (pedido 0, cerradas) no van en el documento del cliente
-            Lines = dto.Lines.Where(l => !l.IsRemoved).OrderBy(l => l.LineNo).Select(l => new SalesOrderPdfLine(l.LineNo, l.Sku, l.ProductName, l.QtyOrdered, l.UnitPrice,
+            // las líneas quitadas por una modificación (pedido 0, cerradas) no van en el documento del cliente; 2026-12-15 (requerimiento 9): tampoco la línea que está
+            // TODA por confirmar (pedido 0): el documento lleva lo confirmado, que es lo que suman el subtotal y el total
+            Lines = dto.Lines.Where(l => !l.IsRemoved && l.QtyOrdered > 0m).OrderBy(l => l.LineNo).Select(l => new SalesOrderPdfLine(l.LineNo, l.Sku, l.ProductName, l.QtyOrdered, l.UnitPrice,
                 l.LineSubtotal, l.PriceSource, l.IsTaxExempt,
                 (l.Components ?? new List<SalesOrderLineComponentDto>()).Select(c => new SalesOrderPdfComponent(c.Sku, c.Name, c.QtyPerKit, c.Needed, c.SubstitutesSku)).ToList())).ToList(),
             Subtotal = dto.Subtotal, ShippingCharge = terms?.ShippingCharge ?? 0m, ShippingReason = terms?.ShippingReasonLabel,

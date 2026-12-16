@@ -324,3 +324,26 @@ En la **app móvil** la fila trae un campo de precio (teclado numérico) con «L
 Si el vendedor tiene **«Cambiar términos de pago»** pero no **«Aprobar cambios de término de pago»** y escoge un término distinto del cliente, debajo de la forma de pago sale «Al enviar la orden, este cambio queda pendiente de aprobación…». Al **enviar**, el pedido se envía completo (queda **Solicitado** y reserva), y la pantalla final dice «Se pidió autorización para cambiar el término de pago a {término}; la orden sigue su curso y quedará pendiente hasta que se apruebe.». Mientras tanto no se despacha ni se factura. En la app, **Mis pedidos** muestra el chip **«Pendiente de autorización del cambio de término»** y el detalle explica qué se pidió; rechazado, el pedido vuelve al término del cliente. Detalle completo en el capítulo 70, sección 13.
 
 ![El cambio de término pendiente en «Mis pedidos» de la app](frontend/img/termino-pago-app-lista.png)
+
+## 13. Confirmar parcial: lo que el cliente todavía tiene que consultar (2026-12-15)
+
+Por omisión el pedido se confirma **completo**. Cuando el cliente confirma solo una parte y lo demás lo tiene que consultar, el vendedor abre el carrito y marca **Confirmar parcial** (es la excepción: apagado por omisión). Entonces cada línea trae la casilla **Por confirmar**: ahí se escribe cuánto de esa línea queda pendiente (todo, una parte o nada); la línea dice **Confirmado: N** y el importe que queda **Por confirmar**. Lo confirmado se procesa como siempre; lo por confirmar se queda **en la misma orden** hasta que el cliente responda.
+
+![El carrito con «Confirmar parcial»: lo por confirmar de cada línea, lo confirmado y el importe aparte](frontend/img/parcial-carrito.png)
+![El mismo carrito en el tema oscuro](frontend/img/parcial-carrito-oscuro.png)
+
+**Qué pasa con lo por confirmar.** No reserva inventario, no se recolecta ni se despacha, no se factura, no suma al subtotal, al IVU ni al total, y no cuenta como vendido en el análisis. El resumen lo muestra aparte, **Por confirmar (no se cobra todavía)**. No es el backorder: el backorder es lo confirmado que falta en el almacén.
+
+![El resumen: el total es de lo confirmado y lo por confirmar va aparte](frontend/img/parcial-resumen.png)
+
+- **Quién puede:** quien arma pedidos (`sales.create`, módulo Órdenes de venta). No hay permiso nuevo.
+- **Validaciones (400, en `lines[i].pendingQuantity`):** «La cantidad por confirmar no puede ser negativa.», «La cantidad por confirmar no puede pasar de la cantidad de la línea.», «La cantidad por confirmar admite hasta 3 decimales.»; si el producto se vende solo por paquete, lo por confirmar también va en múltiplos («La cantidad de {SKU} debe ser múltiplo de …»); en un kit, en piezas enteras. La pantalla avisa en rojo bajo la línea y **Siguiente** no avanza.
+- **Todo por confirmar:** al enviar, 400 «Todo el pedido está por confirmar: confirme al menos un producto para enviarlo.» (la pantalla lo dice antes).
+- **Apagar «Confirmar parcial»** borra lo por confirmar de todas las líneas: el pedido vuelve a ir completo.
+- **Sin conexión:** el pedido guardado en el teléfono lleva lo por confirmar y viaja al servidor al enviarlo; el total estimado es de lo confirmado.
+
+En la **app móvil**, el carrito trae el botón **Confirmar parcial** (y, encendido, **Confirmar todo el pedido** para apagarlo) y, por línea, la casilla **Por confirmar** con **Confirmado: N**; abajo, el subtotal de lo confirmado y **Por confirmar: $X**.
+
+![El carrito de la app con «Confirmar parcial»](frontend/img/parcial-app-carrito-es-claro.png)
+
+Confirmar o descartar después lo por confirmar se hace desde la ficha de la orden (web) o desde **Mis pedidos** (app): capítulo 18, sección 33.

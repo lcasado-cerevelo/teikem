@@ -28,6 +28,11 @@ export interface LineDraft {
   isKit: boolean
   /** Lote 69: piezas ajustadas al pedir (solo kits ajustables); null = las del catálogo / las ya guardadas en la orden. */
   components: KitPiece[] | null
+  /**
+   * 2026-12-15 (requerimiento 9): lo que la línea guardada tiene POR CONFIRMAR (se marcó con «Confirmar parcial» en el pedido guiado o en la app). Este formulario no
+   * lo cambia: lo conserva al guardar (quantity es el total: confirmado + por confirmar). Ausente = nada.
+   */
+  pending?: string
 }
 
 export interface KitPiece {
@@ -191,6 +196,8 @@ export function toRequest(d: OrderDraft) {
         components: l.isKit && l.components
           ? l.components.map((c) => ({ productPublicId: c.productPublicId, quantity: parseNumber(c.quantity) ?? 0, ...(c.substitutesProductPublicId ? { substitutesProductPublicId: c.substitutesProductPublicId } : {}) }))
           : undefined,
+        // requerimiento 9: lo por confirmar de la línea guardada se conserva (si no viaja, el servidor la daría por confirmada completa)
+        ...((parseNumber(l.pending ?? '') ?? 0) > 0 ? { pendingQuantity: parseNumber(l.pending ?? '') ?? undefined } : {}),
       }
     }),
   }

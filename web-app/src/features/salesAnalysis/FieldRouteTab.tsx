@@ -24,8 +24,10 @@ import { buildFieldWorkbook } from './fieldRouteExcel'
 import {
   COVERAGE_LEVEL_TONE,
   FIELD_PRESETS,
+  DURATION_SOURCE_TONE,
   coverageLevel,
   defaultFieldPeriod,
+  durationSourceKey,
   endReasonKey,
   endSortValue,
   formatKm,
@@ -190,10 +192,26 @@ function FieldKpis({ data, loading }: { data: FieldDays; loading: boolean }) {
         { key: 'field', label: t(`${K}.kpi.field`), value: formatMinutes(tot.fieldMinutes ?? 0, t) },
         { key: 'visitTime', label: t(`${K}.kpi.visitTime`), value: formatMinutes(tot.visitMinutes ?? 0, t) },
         { key: 'travel', label: t(`${K}.kpi.travel`), value: formatMinutes(tot.travelMinutes ?? 0, t) },
+        // 2026-12-15 (requerimiento 12): promedio por visita y visitas con y sin venta
+        { key: 'avgVisit', label: t(`${K}.kpi.avgVisit`), value: formatMinutes(tot.avgVisitMinutes, t) },
+        { key: 'withOrder', label: t(`${K}.kpi.withOrder`), value: f.number(tot.visitsWithOrder ?? 0) },
+        { key: 'withoutOrder', label: t(`${K}.kpi.withoutOrder`), value: f.number(tot.visitsWithoutOrder ?? 0) },
         { key: 'orders', label: t(`${K}.kpi.orders`), value: f.number(tot.orderCount ?? 0) },
         { key: 'total', label: t(`${K}.kpi.total`), value: fm.money(tot.orderTotal ?? 0) },
       ]}
     />
+  )
+}
+
+/** 2026-12-15 (requerimiento 12) — la etiqueta del origen de la duración de una visita (Medida, Estimada, Ajustada a mano); sin duración, «—». */
+function DurationSourceChip({ minutes, source }: { minutes: number | null | undefined; source: string | null | undefined }) {
+  const t = useT()
+  const key = durationSourceKey(source)
+  if (!key || minutes == null) return <span className="sa-muted">—</span>
+  return (
+    <Chip tone={DURATION_SOURCE_TONE[key]} title={t(`${K}.durationSourceHelp.${key}`)}>
+      {t(`${K}.durationSource.${key}`)}
+    </Chip>
   )
 }
 
@@ -263,6 +281,9 @@ function SessionsPanel({ rows, selected, onSelect }: { rows: readonly FieldDayRo
         exportValue: (r) => r.visitMinutes ?? 0,
       },
       { id: 'travel', header: t(`${K}.col.travel`), cell: (r) => formatMinutes(r.travelMinutes, t), sortValue: (r) => r.travelMinutes ?? 0, align: 'end', exportValue: (r) => r.travelMinutes ?? 0 },
+      { id: 'avgVisit', header: t(`${K}.col.avgVisit`), cell: (r) => formatMinutes(r.avgVisitMinutes, t), sortValue: (r) => r.avgVisitMinutes ?? null, align: 'end', exportValue: (r) => r.avgVisitMinutes ?? null },
+      { id: 'withOrder', header: t(`${K}.col.withOrder`), cell: (r) => f.number(r.visitsWithOrder ?? 0), sortValue: (r) => r.visitsWithOrder ?? 0, align: 'end', exportValue: (r) => r.visitsWithOrder ?? 0 },
+      { id: 'withoutOrder', header: t(`${K}.col.withoutOrder`), cell: (r) => f.number(r.visitsWithoutOrder ?? 0), sortValue: (r) => r.visitsWithoutOrder ?? 0, align: 'end', exportValue: (r) => r.visitsWithoutOrder ?? 0 },
       { id: 'orders', header: t(`${K}.col.orders`), cell: (r) => f.number(r.orderCount ?? 0), sortValue: (r) => r.orderCount ?? 0, align: 'end', exportValue: (r) => r.orderCount ?? 0 },
       { id: 'total', header: t(`${K}.col.total`), cell: (r) => fm.money(r.orderTotal ?? 0), sortValue: (r) => r.orderTotal ?? 0, align: 'end', exportValue: (r) => r.orderTotal ?? 0 },
     ],
@@ -344,7 +365,22 @@ function SessionDetail({ publicId, onClose }: { publicId: string; onClose: () =>
         sortValue: leftSortValue,
         exportValue: (v) => (v.leftAtUtc ? `${f.time(v.leftAtUtc)}${v.leftEstimated ? ` (${t(`${K}.estimated`)})` : ''}` : ''),
       },
-      { id: 'duration', header: t(`${K}.vcol.duration`), cell: (v) => formatMinutes(v.durationMinutes, t), sortValue: (v) => v.durationMinutes ?? null, align: 'end', exportValue: (v) => v.durationMinutes ?? null },
+      {
+        id: 'duration',
+        header: t(`${K}.vcol.duration`),
+        cell: (v) => <span className="frt-nw">{formatMinutes(v.durationMinutes, t)}</span>,
+        sortValue: (v) => v.durationMinutes ?? null,
+        align: 'end',
+        exportValue: (v) => v.durationMinutes ?? null,
+      },
+      {
+        id: 'durationSource',
+        header: t(`${K}.vcol.durationSource`),
+        // 2026-12-15 (requerimiento 12): la etiqueta del origen de la duración (medida, estimada o ajustada a mano)
+        cell: (v) => <DurationSourceChip minutes={v.durationMinutes} source={v.durationSource} />,
+        sortValue: (v) => v.durationSource ?? '',
+        exportValue: (v) => (durationSourceKey(v.durationSource) ? t(`${K}.durationSource.${durationSourceKey(v.durationSource)}`) : ''),
+      },
       {
         id: 'distance',
         header: t(`${K}.vcol.distance`),
@@ -374,7 +410,20 @@ function SessionDetail({ publicId, onClose }: { publicId: string; onClose: () =>
       },
       { id: 'kmPrev', header: t(`${K}.vcol.kmPrev`), cell: (v) => formatKm(v.kmFromPrevious, f.number, t), sortValue: (v) => v.kmFromPrevious ?? null, align: 'end', exportValue: (v) => v.kmFromPrevious ?? null },
       { id: 'minPrev', header: t(`${K}.vcol.minPrev`), cell: (v) => formatMinutes(v.minutesFromPrevious, t), sortValue: (v) => v.minutesFromPrevious ?? null, align: 'end', exportValue: (v) => v.minutesFromPrevious ?? null },
-      { id: 'orders', header: t(`${K}.vcol.orders`), cell: (v) => f.number(v.orderCount ?? 0), sortValue: (v) => v.orderCount ?? 0, align: 'end', exportValue: (v) => v.orderCount ?? 0 },
+      {
+        id: 'orders',
+        header: t(`${K}.vcol.orders`),
+        cell: (v) =>
+          (v.orderCount ?? 0) > 0 ? (
+            <span title={(v.orderNumbers ?? []).join(', ')}>{f.number(v.orderCount ?? 0)}</span>
+          ) : (
+            <span className="sa-muted">{t(`${K}.noSale`)}</span>
+          ),
+        sortValue: (v) => v.orderCount ?? 0,
+        align: 'end',
+        exportValue: (v) => v.orderCount ?? 0,
+      },
+      { id: 'orderNumbers', header: t(`${K}.vcol.orderNumbers`), cell: (v) => ((v.orderNumbers ?? []).length > 0 ? <span className="mono frt-nums">{(v.orderNumbers ?? []).join(', ')}</span> : '—'), sortValue: (v) => (v.orderNumbers ?? []).join(',') },
       { id: 'total', header: t(`${K}.vcol.total`), cell: (v) => fm.money(v.orderTotal ?? 0), sortValue: (v) => v.orderTotal ?? 0, align: 'end', exportValue: (v) => v.orderTotal ?? 0 },
       { id: 'note', header: t(`${K}.vcol.note`), cell: (v) => (v.note ? <span className="frt-note">{v.note}</span> : '—'), sortValue: (v) => v.note ?? '' },
     ],
@@ -457,6 +506,14 @@ function SessionDetail({ publicId, onClose }: { publicId: string; onClose: () =>
               <div>
                 <dt>{t(`${K}.col.travel`)}</dt>
                 <dd>{formatMinutes(h.travelMinutes, t)}</dd>
+              </div>
+              <div>
+                <dt>{t(`${K}.col.avgVisit`)}</dt>
+                <dd>{formatMinutes(h.avgVisitMinutes, t)}</dd>
+              </div>
+              <div>
+                <dt>{t(`${K}.visitsSale`)}</dt>
+                <dd>{t(`${K}.visitsSaleValue`, { with: h.visitsWithOrder ?? 0, without: h.visitsWithoutOrder ?? 0 })}</dd>
               </div>
               <div>
                 <dt>{t(`${K}.col.orders`)}</dt>

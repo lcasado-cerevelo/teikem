@@ -10442,3 +10442,308 @@ IF OBJECT_ID(N'dbo.CK_PriceListItem_MinPrice', N'C') IS NULL
     ALTER TABLE dbo.PriceListItem ADD CONSTRAINT CK_PriceListItem_MinPrice CHECK ((AllowSellerAdjust = 0 AND MinPrice IS NULL)
         OR (AllowSellerAdjust = 1 AND MinPrice IS NOT NULL AND MinPrice > 0 AND MinPrice <= Price));
 GO
+
+/* ----------------------------------------------------------------------------
+   2026-12-15 — Pedidos parciales (requerimiento 9 de docs/ventas-y-rutas-plan-2026-12-15.md, «Confirmar parcial»).
+   - dbo.SalesOrderLine.QtyPendingConfirm (DECIMAL(14,3) NOT NULL, DEFAULT 0): lo que el cliente todavía tiene que confirmar. QtyOrdered pasa a ser SOLO lo
+     confirmado (lo de antes queda igual: por confirmar 0 = la línea va completa, que es la omisión). La parte por confirmar no reserva, no se recolecta, no se
+     factura, no suma al total ni al impuesto y no cuenta como vendida (SalesPendingConfirmRules). NO es el backorder.
+   - dbo.SalesOrder.PendingConfirmQty (DECIMAL(14,3) NOT NULL, DEFAULT 0): copia de la suma de lo por confirmar de sus líneas (distintivo «Con líneas por
+     confirmar» y bitácora de cada confirmación o descarte).
+   - CK_SalesOrderLine_Qty se RELAJA otra vez: pedido 0 también si la línea está entera por confirmar (QtyPendingConfirm > 0), sin reservado, backorder ni
+     despachado. CK_SalesOrderLine_PendingConfirm y CK_SalesOrder_PendingConfirm: nada negativo.
+   - Sin permisos nuevos (confirmar y descartar: el dueño del pedido con sales.create o quien tenga sales.modify). Solo agrega. Idempotente.
+   ---------------------------------------------------------------------------- */
+IF COL_LENGTH(N'dbo.SalesOrderLine', N'QtyPendingConfirm') IS NULL
+    ALTER TABLE dbo.SalesOrderLine ADD QtyPendingConfirm DECIMAL(14,3) NOT NULL CONSTRAINT DF_SalesOrderLine_QtyPendingConfirm DEFAULT 0;
+GO
+IF COL_LENGTH(N'dbo.SalesOrder', N'PendingConfirmQty') IS NULL
+    ALTER TABLE dbo.SalesOrder ADD PendingConfirmQty DECIMAL(14,3) NOT NULL CONSTRAINT DF_SalesOrder_PendingConfirmQty DEFAULT 0;
+GO
+IF OBJECT_ID(N'dbo.CK_SalesOrderLine_PendingConfirm', N'C') IS NULL
+    EXEC(N'ALTER TABLE dbo.SalesOrderLine ADD CONSTRAINT CK_SalesOrderLine_PendingConfirm CHECK (QtyPendingConfirm >= 0);');
+GO
+IF OBJECT_ID(N'dbo.CK_SalesOrder_PendingConfirm', N'C') IS NULL
+    EXEC(N'ALTER TABLE dbo.SalesOrder ADD CONSTRAINT CK_SalesOrder_PendingConfirm CHECK (PendingConfirmQty >= 0);');
+GO
+-- la línea entera por confirmar queda con pedido 0 SIN cerrar (el CHECK del Lote 249 solo admitía el 0 de la línea quitada, cerrada)
+IF EXISTS (SELECT 1 FROM sys.check_constraints WHERE name = 'CK_SalesOrderLine_Qty' AND parent_object_id = OBJECT_ID('dbo.SalesOrderLine')
+           AND definition NOT LIKE '%QtyPendingConfirm%')
+    ALTER TABLE dbo.SalesOrderLine DROP CONSTRAINT CK_SalesOrderLine_Qty;
+GO
+IF OBJECT_ID(N'dbo.SalesOrderLine', N'U') IS NOT NULL
+   AND NOT EXISTS (SELECT 1 FROM sys.check_constraints WHERE name = 'CK_SalesOrderLine_Qty' AND parent_object_id = OBJECT_ID('dbo.SalesOrderLine'))
+    EXEC(N'ALTER TABLE dbo.SalesOrderLine ADD CONSTRAINT CK_SalesOrderLine_Qty
+        CHECK ((QtyOrdered > 0 OR (QtyOrdered = 0 AND (IsClosed = 1 OR QtyPendingConfirm > 0) AND QtyReserved = 0 AND QtyBackordered = 0 AND QtyShipped = 0))
+               AND QtyReserved >= 0 AND QtyBackordered >= 0 AND QtyShipped >= 0);');
+GO
+
+/* ----------------------------------------------------------------------------
+   2026-12-15 — Duración de la visita y pedido ligado a la visita (requerimiento 12 de docs/ventas-y-rutas-plan-2026-12-15.md).
+   - dbo.SalesFieldVisit.TimeSource (NVARCHAR(10) NULL; CK: NULL o 'MANUAL'): MANUAL = el vendedor corrigió la fecha o las horas de llegada y salida (PATCH
+     api/v1/sales-field/visits/{id}); NULL = las horas registradas. TimesEditedAtUtc / TimesEditedBy = cuándo y quién las corrigió (el antes y el después van a la
+     bitácora SALES_FIELD). La duración NO se guarda: se calcula siempre igual (MEASURED, ESTIMATED o MANUAL, SalesVisitDurationRules).
+   - dbo.SalesOrder.FieldVisitId (INT NULL, FK a dbo.SalesFieldVisit): la visita en que se tomó el pedido (la manda la app al crearlo o se liga sola al solicitar
+     con la visita del mismo cliente y vendedor ese día). Índice filtrado IX_SalesOrder_FieldVisit. Las órdenes de antes quedan sin visita (no se rellenan).
+   Solo AGREGA. Idempotente. Sin permisos nuevos.
+   ---------------------------------------------------------------------------- */
+IF COL_LENGTH(N'dbo.SalesFieldVisit', N'TimeSource') IS NULL
+    ALTER TABLE dbo.SalesFieldVisit ADD TimeSource NVARCHAR(10) NULL;
+GO
+IF COL_LENGTH(N'dbo.SalesFieldVisit', N'TimesEditedAtUtc') IS NULL
+    ALTER TABLE dbo.SalesFieldVisit ADD TimesEditedAtUtc DATETIME2 NULL;
+GO
+IF COL_LENGTH(N'dbo.SalesFieldVisit', N'TimesEditedBy') IS NULL
+    ALTER TABLE dbo.SalesFieldVisit ADD TimesEditedBy INT NULL CONSTRAINT FK_SalesFieldVisit_TimesEditedBy REFERENCES dbo.AspNetUsers(Id);
+GO
+IF OBJECT_ID(N'dbo.CK_SalesFieldVisit_TimeSource', N'C') IS NULL
+    ALTER TABLE dbo.SalesFieldVisit ADD CONSTRAINT CK_SalesFieldVisit_TimeSource CHECK (TimeSource IS NULL OR TimeSource = N'MANUAL');
+GO
+IF COL_LENGTH(N'dbo.SalesOrder', N'FieldVisitId') IS NULL
+    ALTER TABLE dbo.SalesOrder ADD FieldVisitId INT NULL CONSTRAINT FK_SalesOrder_FieldVisit REFERENCES dbo.SalesFieldVisit(SalesFieldVisitId);
+GO
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'IX_SalesOrder_FieldVisit' AND object_id = OBJECT_ID('dbo.SalesOrder'))
+    CREATE INDEX IX_SalesOrder_FieldVisit ON dbo.SalesOrder(FieldVisitId) WHERE FieldVisitId IS NOT NULL;
+GO
+
+/* ----------------------------------------------------------------------------
+   2026-12-15 — Informe diario de visitas (requerimientos 1, 12 y 14 de docs/ventas-y-rutas-plan-2026-12-15.md: «PLANTILLA RESUMIDA – INFORME DIARIO DE VENTAS»
+   del cliente; el informe de visitas y la plantilla son el mismo informe). El vendedor toca, no escribe: por cada visita contesta qué hizo, con quién habló, por
+   qué no hubo orden, el inventario del cliente y la competencia, el cobro y una nota; el día se SOMETE (avisa al supervisor) cuando no quedan pendientes.
+   - Catálogos LookupCode: SalesVisitAction (ORDER, OFFER, FOLLOWUP, COLLECTION, INFO_SENT, PHONE_CLOSE, PROPOSAL_SENT), SalesVisitContactRole (BUYER,
+     PHARMACY_COUNTER, FLOOR, OWNER, MANAGER, NOBODY), SalesVisitNoOrderReason (HAS_STOCK, NO_SPACE, OTHER_SUPPLIER, INVENTORY_CLOSE, NO_AUTHORIZED, EVALUATING,
+     COME_BACK) y SalesVisitCompetitorPlace (PHARMACY_COUNTER = recetario, FLOOR = piso).
+   - Estatus SalesDailyVisitReportStatus: DRAFT (inicial) y SUBMITTED (StatusService; reabrir = un paso atrás con motivo). EntityType SALES_VISIT_REPORT.
+   - Tablas: dbo.SalesDailyVisitReport (uno por vendedor, día y compañía), dbo.SalesVisitReport (el formulario de una visita, 1:1 con SalesFieldVisit mientras esté
+     activo) con sus listas dbo.SalesVisitReportAction / SalesVisitReportInventory / SalesVisitReportCompetitor, y los catálogos de cada compañía
+     dbo.VisitInventoryCategory (Monitores, Tirillas, Lancetas, Lanzadores por omisión) y dbo.CompetitorBrand (QC, Leader, Cardinal Health, Good Neighbor,
+     Lucky, McPrice, Qyusi, U por omisión), sembrados aquí para las compañías que ya existen (las nuevas los reciben solos al abrir el catálogo).
+   - Permiso sales.visitreport.review (BILLING) «Revisar informes de visitas»: lista, detalle, PDF y reabrir. A las plantillas TenantAdmin, SalesSupervisor y
+     SalesOffice (TenantId NULL) y a los roles YA clonados de cada compañía con esos nombres o que ya tengan sales.analysis.manage (activos), UNA sola vez (marca
+     D20261215_VISITREPORT_REVIEW). Quien vende usa sales.fieldtrack (sin cambios). Solo agrega, nunca quita. Idempotente.
+   ---------------------------------------------------------------------------- */
+MERGE dbo.CatalogDomain AS t
+USING (VALUES
+    (N'SalesVisitAction',          N'{"es":"Acciones de la visita","en":"Visit actions"}'),
+    (N'SalesVisitContactRole',     N'{"es":"Con quién habló en la visita","en":"Who the rep spoke with"}'),
+    (N'SalesVisitNoOrderReason',   N'{"es":"Razones de no orden","en":"No-order reasons"}'),
+    (N'SalesVisitCompetitorPlace', N'{"es":"Lugar de la competencia","en":"Competition placement"}')
+) AS s (DomainKey, LabelJson) ON t.DomainKey = s.DomainKey
+WHEN NOT MATCHED THEN
+    INSERT (DomainKey, Scope, LabelJson, IsSystem, IsActive)
+    VALUES (s.DomainKey, 1, s.LabelJson, 1, 1);
+GO
+MERGE dbo.LookupCode AS t
+USING (VALUES
+    (N'SalesVisitAction', N'ORDER',            N'{"es":"Tomé orden","en":"Took an order"}',                         10),
+    (N'SalesVisitAction', N'OFFER',            N'{"es":"Presenté la oferta","en":"Presented the offer"}',          20),
+    (N'SalesVisitAction', N'FOLLOWUP',         N'{"es":"Seguimiento","en":"Follow-up"}',                            30),
+    (N'SalesVisitAction', N'COLLECTION',       N'{"es":"Recogí cheque/cobro","en":"Collected a check/payment"}',   40),
+    (N'SalesVisitAction', N'INFO_SENT',        N'{"es":"Envié información","en":"Sent information"}',              50),
+    (N'SalesVisitAction', N'PHONE_CLOSE',      N'{"es":"Cierre telefónico","en":"Phone close"}',                    60),
+    (N'SalesVisitAction', N'PROPOSAL_SENT',    N'{"es":"Propuesta enviada","en":"Proposal sent"}',                  70),
+    (N'SalesVisitContactRole', N'BUYER',            N'{"es":"Compradora","en":"Buyer"}',                         10),
+    (N'SalesVisitContactRole', N'PHARMACY_COUNTER', N'{"es":"Recetario","en":"Pharmacy counter"}',               20),
+    (N'SalesVisitContactRole', N'FLOOR',            N'{"es":"Piso","en":"Store floor"}',                         30),
+    (N'SalesVisitContactRole', N'OWNER',            N'{"es":"Dueño","en":"Owner"}',                              40),
+    (N'SalesVisitContactRole', N'MANAGER',          N'{"es":"Encargado","en":"Manager"}',                        50),
+    (N'SalesVisitContactRole', N'NOBODY',           N'{"es":"Nadie disponible","en":"Nobody available"}',        90),
+    (N'SalesVisitNoOrderReason', N'HAS_STOCK',       N'{"es":"Tiene inventario","en":"Has stock"}',                           10),
+    (N'SalesVisitNoOrderReason', N'NO_SPACE',        N'{"es":"No hay espacio","en":"No shelf space"}',                        20),
+    (N'SalesVisitNoOrderReason', N'OTHER_SUPPLIER',  N'{"es":"Compra a otro suplidor","en":"Buys from another supplier"}',    30),
+    (N'SalesVisitNoOrderReason', N'INVENTORY_CLOSE', N'{"es":"Cierre de inventario","en":"Inventory close"}',                 40),
+    (N'SalesVisitNoOrderReason', N'NO_AUTHORIZED',   N'{"es":"Sin persona autorizada","en":"Nobody authorized"}',             50),
+    (N'SalesVisitNoOrderReason', N'EVALUATING',      N'{"es":"Evalúa la oferta","en":"Evaluating the offer"}',                60),
+    (N'SalesVisitNoOrderReason', N'COME_BACK',       N'{"es":"Volver otro día","en":"Come back another day"}',                70),
+    (N'SalesVisitCompetitorPlace', N'PHARMACY_COUNTER', N'{"es":"En recetario","en":"At the pharmacy counter"}', 10),
+    (N'SalesVisitCompetitorPlace', N'FLOOR',            N'{"es":"En piso","en":"On the floor"}',                  20),
+    (N'EntityType', N'SALES_VISIT_REPORT', N'{"es":"Informe diario de visitas","en":"Daily visit report"}', 204)
+) AS s (Entity, Code, LabelJson, Srt)
+ON t.Entity = s.Entity AND t.InternalCode = s.Code
+WHEN NOT MATCHED THEN
+    INSERT (Entity, InternalCode, LabelJson, SortOrder, IsSystem, IsActive)
+    VALUES (s.Entity, s.Code, s.LabelJson, s.Srt, 1, 1);
+GO
+MERGE dbo.CatalogDomain AS t
+USING (SELECT N'SalesDailyVisitReportStatus' AS DomainKey) AS s ON t.DomainKey = s.DomainKey
+WHEN NOT MATCHED THEN
+    INSERT (DomainKey, Scope, LabelJson, IsSystem, IsActive)
+    VALUES (N'SalesDailyVisitReportStatus', 2, N'{"es":"Estatus del informe diario de visitas","en":"Daily visit report status"}', 1, 1);
+GO
+MERGE dbo.StatusCode AS t
+USING (
+    SELECT v.Code, v.LabelJson, v.Color, v.Srt, v.Init, k.LookupCodeId AS StageKindLookupId
+    FROM (VALUES
+        (N'DRAFT',     N'{"es":"Borrador","en":"Draft"}',      '#F59E0B', 1, 1, 'PIPELINE'),
+        (N'SUBMITTED', N'{"es":"Sometido","en":"Submitted"}',  '#10B981', 2, 0, 'PIPELINE')
+    ) AS v (Code, LabelJson, Color, Srt, Init, Kind)
+    JOIN dbo.LookupCode k ON k.Entity = N'StageKind' AND k.InternalCode = v.Kind
+) AS s
+ON t.Entity = N'SalesDailyVisitReportStatus' AND t.InternalCode = s.Code
+WHEN NOT MATCHED THEN
+    INSERT (Entity, InternalCode, LabelJson, ColorHex, SortOrder, StageKindLookupId, IsInitial, IsActive)
+    VALUES (N'SalesDailyVisitReportStatus', s.Code, s.LabelJson, s.Color, s.Srt, s.StageKindLookupId, s.Init, 1);
+GO
+IF OBJECT_ID(N'dbo.VisitInventoryCategory', N'U') IS NULL CREATE TABLE dbo.VisitInventoryCategory (
+    VisitInventoryCategoryId INT IDENTITY(1,1) CONSTRAINT PK_VisitInventoryCategory PRIMARY KEY,
+    PublicId                 UNIQUEIDENTIFIER NOT NULL CONSTRAINT DF_VisitInventoryCategory_PublicId DEFAULT NEWID(),
+    TenantId                 INT NOT NULL CONSTRAINT FK_VisitInventoryCategory_Tenant REFERENCES dbo.Tenant(TenantId),
+    Code                     NVARCHAR(6) NOT NULL,
+    LabelJson                NVARCHAR(400) NOT NULL,
+    SortOrder                INT NOT NULL CONSTRAINT DF_VisitInventoryCategory_SortOrder DEFAULT 100,
+    IsActive                 BIT NOT NULL CONSTRAINT DF_VisitInventoryCategory_IsActive DEFAULT 1,
+    CreatedAtUtc             DATETIME2 NOT NULL CONSTRAINT DF_VisitInventoryCategory_CreatedAtUtc DEFAULT SYSUTCDATETIME(),
+    CONSTRAINT CK_VisitInventoryCategory_Sort CHECK (SortOrder BETWEEN 0 AND 9999)
+);
+GO
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'UX_VisitInventoryCategory_PublicId' AND object_id = OBJECT_ID('dbo.VisitInventoryCategory'))
+    CREATE UNIQUE INDEX UX_VisitInventoryCategory_PublicId ON dbo.VisitInventoryCategory(PublicId);
+GO
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'UX_VisitInventoryCategory_Code' AND object_id = OBJECT_ID('dbo.VisitInventoryCategory'))
+    CREATE UNIQUE INDEX UX_VisitInventoryCategory_Code ON dbo.VisitInventoryCategory(TenantId, Code);
+GO
+IF OBJECT_ID(N'dbo.CompetitorBrand', N'U') IS NULL CREATE TABLE dbo.CompetitorBrand (
+    CompetitorBrandId INT IDENTITY(1,1) CONSTRAINT PK_CompetitorBrand PRIMARY KEY,
+    PublicId          UNIQUEIDENTIFIER NOT NULL CONSTRAINT DF_CompetitorBrand_PublicId DEFAULT NEWID(),
+    TenantId          INT NOT NULL CONSTRAINT FK_CompetitorBrand_Tenant REFERENCES dbo.Tenant(TenantId),
+    Name              NVARCHAR(60) NOT NULL,
+    SortOrder         INT NOT NULL CONSTRAINT DF_CompetitorBrand_SortOrder DEFAULT 100,
+    IsActive          BIT NOT NULL CONSTRAINT DF_CompetitorBrand_IsActive DEFAULT 1,
+    CreatedAtUtc      DATETIME2 NOT NULL CONSTRAINT DF_CompetitorBrand_CreatedAtUtc DEFAULT SYSUTCDATETIME(),
+    CONSTRAINT CK_CompetitorBrand_Sort CHECK (SortOrder BETWEEN 0 AND 9999)
+);
+GO
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'UX_CompetitorBrand_PublicId' AND object_id = OBJECT_ID('dbo.CompetitorBrand'))
+    CREATE UNIQUE INDEX UX_CompetitorBrand_PublicId ON dbo.CompetitorBrand(PublicId);
+GO
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'UX_CompetitorBrand_Name' AND object_id = OBJECT_ID('dbo.CompetitorBrand'))
+    CREATE UNIQUE INDEX UX_CompetitorBrand_Name ON dbo.CompetitorBrand(TenantId, Name);
+GO
+IF OBJECT_ID(N'dbo.SalesDailyVisitReport', N'U') IS NULL CREATE TABLE dbo.SalesDailyVisitReport (
+    SalesDailyVisitReportId INT IDENTITY(1,1) CONSTRAINT PK_SalesDailyVisitReport PRIMARY KEY,
+    PublicId                UNIQUEIDENTIFIER NOT NULL CONSTRAINT DF_SalesDailyVisitReport_PublicId DEFAULT NEWID(),
+    TenantId                INT NOT NULL CONSTRAINT FK_SalesDailyVisitReport_Tenant REFERENCES dbo.Tenant(TenantId),
+    UserId                  INT NOT NULL CONSTRAINT FK_SalesDailyVisitReport_User REFERENCES dbo.AspNetUsers(Id),
+    ReportDate              DATE NOT NULL,
+    StatusCodeId            INT NOT NULL CONSTRAINT FK_SalesDailyVisitReport_Status REFERENCES dbo.StatusCode(StatusCodeId),
+    RouteNote               NVARCHAR(300) NULL,
+    Conclusion              NVARCHAR(1000) NULL,
+    SubmittedAtUtc          DATETIME2 NULL,
+    SubmittedBy             INT NULL CONSTRAINT FK_SalesDailyVisitReport_SubmittedBy REFERENCES dbo.AspNetUsers(Id),
+    ReopenedAtUtc           DATETIME2 NULL,
+    ReopenedBy              INT NULL CONSTRAINT FK_SalesDailyVisitReport_ReopenedBy REFERENCES dbo.AspNetUsers(Id),
+    ReopenReason            NVARCHAR(500) NULL,
+    CreatedAtUtc            DATETIME2 NOT NULL CONSTRAINT DF_SalesDailyVisitReport_CreatedAtUtc DEFAULT SYSUTCDATETIME(),
+    CreatedBy               INT NULL,
+    UpdatedAtUtc            DATETIME2 NULL,
+    UpdatedBy               INT NULL,
+    RowVersion              ROWVERSION NOT NULL
+);
+GO
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'UX_SalesDailyVisitReport_PublicId' AND object_id = OBJECT_ID('dbo.SalesDailyVisitReport'))
+    CREATE UNIQUE INDEX UX_SalesDailyVisitReport_PublicId ON dbo.SalesDailyVisitReport(PublicId);
+GO
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'UX_SalesDailyVisitReport_Day' AND object_id = OBJECT_ID('dbo.SalesDailyVisitReport'))
+    CREATE UNIQUE INDEX UX_SalesDailyVisitReport_Day ON dbo.SalesDailyVisitReport(TenantId, UserId, ReportDate);
+GO
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'IX_SalesDailyVisitReport_Date' AND object_id = OBJECT_ID('dbo.SalesDailyVisitReport'))
+    CREATE INDEX IX_SalesDailyVisitReport_Date ON dbo.SalesDailyVisitReport(TenantId, ReportDate) INCLUDE (UserId, StatusCodeId);
+GO
+IF OBJECT_ID(N'dbo.SalesVisitReport', N'U') IS NULL CREATE TABLE dbo.SalesVisitReport (
+    SalesVisitReportId    INT IDENTITY(1,1) CONSTRAINT PK_SalesVisitReport PRIMARY KEY,
+    PublicId              UNIQUEIDENTIFIER NOT NULL CONSTRAINT DF_SalesVisitReport_PublicId DEFAULT NEWID(),
+    TenantId              INT NOT NULL CONSTRAINT FK_SalesVisitReport_Tenant REFERENCES dbo.Tenant(TenantId),
+    SalesFieldVisitId     INT NOT NULL CONSTRAINT FK_SalesVisitReport_Visit REFERENCES dbo.SalesFieldVisit(SalesFieldVisitId),
+    ContactRoleLookupId   INT NULL CONSTRAINT FK_SalesVisitReport_ContactRole REFERENCES dbo.LookupCode(LookupCodeId),
+    ContactName           NVARCHAR(100) NULL,
+    NoOrderReasonLookupId INT NULL CONSTRAINT FK_SalesVisitReport_NoOrderReason REFERENCES dbo.LookupCode(LookupCodeId),
+    FollowUpDate          DATE NULL,
+    CollectionAmount      DECIMAL(18,2) NULL,
+    Note                  NVARCHAR(1000) NULL,
+    IsActive              BIT NOT NULL CONSTRAINT DF_SalesVisitReport_IsActive DEFAULT 1,
+    CreatedAtUtc          DATETIME2 NOT NULL CONSTRAINT DF_SalesVisitReport_CreatedAtUtc DEFAULT SYSUTCDATETIME(),
+    CreatedBy             INT NULL,
+    UpdatedAtUtc          DATETIME2 NULL,
+    UpdatedBy             INT NULL,
+    CONSTRAINT CK_SalesVisitReport_Collection CHECK (CollectionAmount IS NULL OR (CollectionAmount >= 0 AND CollectionAmount < 1000000))
+);
+GO
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'UX_SalesVisitReport_PublicId' AND object_id = OBJECT_ID('dbo.SalesVisitReport'))
+    CREATE UNIQUE INDEX UX_SalesVisitReport_PublicId ON dbo.SalesVisitReport(PublicId);
+GO
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'UX_SalesVisitReport_Visit' AND object_id = OBJECT_ID('dbo.SalesVisitReport'))
+    CREATE UNIQUE INDEX UX_SalesVisitReport_Visit ON dbo.SalesVisitReport(SalesFieldVisitId) WHERE IsActive = 1;
+GO
+IF OBJECT_ID(N'dbo.SalesVisitReportAction', N'U') IS NULL CREATE TABLE dbo.SalesVisitReportAction (
+    SalesVisitReportActionId INT IDENTITY(1,1) CONSTRAINT PK_SalesVisitReportAction PRIMARY KEY,
+    TenantId                 INT NOT NULL CONSTRAINT FK_SalesVisitReportAction_Tenant REFERENCES dbo.Tenant(TenantId),
+    SalesVisitReportId       INT NOT NULL CONSTRAINT FK_SalesVisitReportAction_Report REFERENCES dbo.SalesVisitReport(SalesVisitReportId),
+    ActionLookupId           INT NOT NULL CONSTRAINT FK_SalesVisitReportAction_Action REFERENCES dbo.LookupCode(LookupCodeId)
+);
+GO
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'UX_SalesVisitReportAction' AND object_id = OBJECT_ID('dbo.SalesVisitReportAction'))
+    CREATE UNIQUE INDEX UX_SalesVisitReportAction ON dbo.SalesVisitReportAction(SalesVisitReportId, ActionLookupId);
+GO
+IF OBJECT_ID(N'dbo.SalesVisitReportInventory', N'U') IS NULL CREATE TABLE dbo.SalesVisitReportInventory (
+    SalesVisitReportInventoryId INT IDENTITY(1,1) CONSTRAINT PK_SalesVisitReportInventory PRIMARY KEY,
+    TenantId                    INT NOT NULL CONSTRAINT FK_SalesVisitReportInventory_Tenant REFERENCES dbo.Tenant(TenantId),
+    SalesVisitReportId          INT NOT NULL CONSTRAINT FK_SalesVisitReportInventory_Report REFERENCES dbo.SalesVisitReport(SalesVisitReportId),
+    VisitInventoryCategoryId    INT NOT NULL CONSTRAINT FK_SalesVisitReportInventory_Category REFERENCES dbo.VisitInventoryCategory(VisitInventoryCategoryId),
+    Quantity                    INT NOT NULL,
+    CONSTRAINT CK_SalesVisitReportInventory_Qty CHECK (Quantity BETWEEN 0 AND 99999)
+);
+GO
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'UX_SalesVisitReportInventory' AND object_id = OBJECT_ID('dbo.SalesVisitReportInventory'))
+    CREATE UNIQUE INDEX UX_SalesVisitReportInventory ON dbo.SalesVisitReportInventory(SalesVisitReportId, VisitInventoryCategoryId);
+GO
+IF OBJECT_ID(N'dbo.SalesVisitReportCompetitor', N'U') IS NULL CREATE TABLE dbo.SalesVisitReportCompetitor (
+    SalesVisitReportCompetitorId INT IDENTITY(1,1) CONSTRAINT PK_SalesVisitReportCompetitor PRIMARY KEY,
+    TenantId                     INT NOT NULL CONSTRAINT FK_SalesVisitReportCompetitor_Tenant REFERENCES dbo.Tenant(TenantId),
+    SalesVisitReportId           INT NOT NULL CONSTRAINT FK_SalesVisitReportCompetitor_Report REFERENCES dbo.SalesVisitReport(SalesVisitReportId),
+    PlaceLookupId                INT NOT NULL CONSTRAINT FK_SalesVisitReportCompetitor_Place REFERENCES dbo.LookupCode(LookupCodeId),
+    CompetitorBrandId            INT NULL CONSTRAINT FK_SalesVisitReportCompetitor_Brand REFERENCES dbo.CompetitorBrand(CompetitorBrandId),
+    OtherName                    NVARCHAR(60) NULL,
+    CONSTRAINT CK_SalesVisitReportCompetitor_Brand CHECK ((CompetitorBrandId IS NOT NULL AND OtherName IS NULL) OR (CompetitorBrandId IS NULL AND OtherName IS NOT NULL))
+);
+GO
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'IX_SalesVisitReportCompetitor_Report' AND object_id = OBJECT_ID('dbo.SalesVisitReportCompetitor'))
+    CREATE INDEX IX_SalesVisitReportCompetitor_Report ON dbo.SalesVisitReportCompetitor(SalesVisitReportId);
+GO
+-- catálogos por omisión de las compañías que ya existen (solo a las que no tienen ninguno; una compañía nueva los recibe al abrir el catálogo)
+INSERT INTO dbo.VisitInventoryCategory (TenantId, Code, LabelJson, SortOrder)
+SELECT t.TenantId, d.Code, d.LabelJson, d.Srt
+FROM dbo.Tenant t
+CROSS JOIN (VALUES
+    (N'M',  N'{"es":"Monitores","en":"Meters"}',          10),
+    (N'T',  N'{"es":"Tirillas","en":"Test strips"}',      20),
+    (N'L',  N'{"es":"Lancetas","en":"Lancets"}',          30),
+    (N'LD', N'{"es":"Lanzadores","en":"Lancing devices"}', 40)
+) AS d (Code, LabelJson, Srt)
+WHERE NOT EXISTS (SELECT 1 FROM dbo.VisitInventoryCategory x WHERE x.TenantId = t.TenantId);
+GO
+INSERT INTO dbo.CompetitorBrand (TenantId, Name, SortOrder)
+SELECT t.TenantId, d.Name, d.Srt
+FROM dbo.Tenant t
+CROSS JOIN (VALUES
+    (N'QC', 10), (N'Leader', 20), (N'Cardinal Health', 30), (N'Good Neighbor', 40), (N'Lucky', 50), (N'McPrice', 60), (N'Qyusi', 70), (N'U', 80)
+) AS d (Name, Srt)
+WHERE NOT EXISTS (SELECT 1 FROM dbo.CompetitorBrand x WHERE x.TenantId = t.TenantId);
+GO
+IF NOT EXISTS (SELECT 1 FROM dbo.Permission WHERE Code = 'sales.visitreport.review')
+    INSERT INTO dbo.Permission (Code, CategoryLookupId, LabelJson, IsSystem)
+    VALUES ('sales.visitreport.review', (SELECT LookupCodeId FROM dbo.LookupCode WHERE Entity = 'PermissionCategory' AND InternalCode = 'BILLING'),
+            N'{"es":"Revisar informes de visitas","en":"Review visit reports"}', 1);
+GO
+IF NOT EXISTS (SELECT 1 FROM dbo.AppliedMigration WHERE Code = 'D20261215_VISITREPORT_REVIEW')
+BEGIN
+    INSERT INTO dbo.RolePermission (RoleId, PermissionId)
+    SELECT DISTINCT r.RoleId, pm.PermissionId
+    FROM dbo.Role r
+    JOIN dbo.Permission pm ON pm.Code = 'sales.visitreport.review'
+    WHERE r.IsActive = 1
+      AND (r.Name IN (N'TenantAdmin', N'SalesSupervisor', N'SalesOffice')
+           OR EXISTS (SELECT 1 FROM dbo.RolePermission sm JOIN dbo.Permission pc ON pc.PermissionId = sm.PermissionId WHERE sm.RoleId = r.RoleId AND pc.Code = 'sales.analysis.manage'))
+      AND NOT EXISTS (SELECT 1 FROM dbo.RolePermission x WHERE x.RoleId = r.RoleId AND x.PermissionId = pm.PermissionId);
+    INSERT INTO dbo.AppliedMigration (Code) VALUES ('D20261215_VISITREPORT_REVIEW');
+END
+GO

@@ -22,13 +22,15 @@ export interface OrdersFilterState {
   /** Lote 263: niveles de zona (id) y zonas de despacho (id, o 'none' = sin zona); vacío = todas. */
   levels: string[]
   zones: string[]
+  /** 2026-12-15 (requerimiento 9): solo las órdenes con líneas por confirmar (ausente = todas). */
+  pendingConfirm?: boolean
 }
 
 export const EMPTY_ORDERS_FILTERS: OrdersFilterState = { q: '', dateField: 'REQUESTED', range: EMPTY_RANGE, clients: [], products: [], statuses: [], mine: false, route: '', seller: '', chains: [], levels: [], zones: [] }
 
 /** ¿Hay algún filtro puesto? (para el texto de «sin resultados»). */
 export function hasOrdersFilters(f: OrdersFilterState): boolean {
-  return Boolean(f.q.trim() || f.range.from || f.range.to || f.clients.length || f.products.length || f.statuses.length || f.mine || f.route || f.seller || f.chains.length || f.levels.length || f.zones.length)
+  return Boolean(f.q.trim() || f.range.from || f.range.to || f.clients.length || f.products.length || f.statuses.length || f.mine || f.route || f.seller || f.chains.length || f.levels.length || f.zones.length || f.pendingConfirm)
 }
 
 /** Lo que va al API (el texto libre ya con su pausa entre teclas). */
@@ -46,6 +48,7 @@ export function ordersApiFilters(f: OrdersFilterState, search: string): SalesOrd
     sellerUserId: f.seller === '' ? undefined : Number(f.seller),
     chainPublicIds: f.chains,
     ...zoneFilterQuery(f.levels, f.zones),
+    ...(f.pendingConfirm ? { pendingConfirm: true } : {}),
   }
 }
 
