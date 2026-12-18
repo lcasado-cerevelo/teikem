@@ -29,6 +29,7 @@ const placeholders = (s: string) => [...new Set([...s.matchAll(/\{(\w+)\}/g)].ma
 const SAME_IN_BOTH: Record<string, string> = {
   // Solo marcadores y signos: no hay palabras que traducir.
   'shell.legal.rights': 'solo marcadores',
+  'platform.emailUsage.account.placeholder': 'nombre de una variable de entorno (Brevo__ApiKey): es un identificador, no se traduce (2026-12-17)',
   'salesAnalysis.ar.detailTitle': 'solo marcadores (Lote 257: código · nombre del cliente)',
   'salesAnalysis.ar.imp.conflictWho': 'solo marcadores (Lote 257: total · quién · cuándo)',
   'salesAnalysis.ar.dueDiffHelp': 'nombres propios (Teikem, QuickBooks) y marcadores de fecha (Lote 257)',

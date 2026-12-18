@@ -230,7 +230,10 @@ public sealed class Lote243WiringTests
     public void The_email_sender_is_the_local_smtp_only_in_development_with_a_host(string? environment, string? host, string? brevoKey, bool local)
     {
         using var provider = Container(environment, host, brevoKey);
-        var sender = provider.GetRequiredService<ITransactionalEmailSender>();
+        var outer = provider.GetRequiredService<ITransactionalEmailSender>();
+        // 2026-12-17: todo correo pasa por el contador central, que envuelve al emisor de siempre y es transparente
+        var sender = Assert.IsType<Teikem.Infrastructure.EmailUsage.CountingEmailSender>(outer).Inner;
+        Assert.Equal((sender.IsLocalSink, sender.IsConfigured), (outer.IsLocalSink, outer.IsConfigured));
         if (local)
         {
             Assert.IsType<SmtpEmailSender>(sender);

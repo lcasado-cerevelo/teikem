@@ -4,7 +4,7 @@
 // (Seguridad y auditoría) y el modo de recibo, que es de cada almacén (aquí solo se resume). Sin `admin.tenant` todo es de
 // solo lectura (la ruta ya lo exige; la pantalla se defiende igual).
 import { useContext, useState, type JSX, type ReactNode } from 'react'
-import { useSearchParams } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { SessionContext } from '../../app/session'
 import { useCan } from '../../kernel/access'
 import { applyProblemDetails } from '../../kernel/api/problem'
@@ -69,6 +69,11 @@ export default function TenantSettingsPage() {
           <p>{t('nav.settings.subtitle')}</p>
         </div>
         <div className="act">
+          {isPlatformAdmin && (
+            <Link className="btn" to="/platform/email-usage" data-testid="email-usage-link">
+              <IconDoc /> {t('platform.emailUsage.open')}
+            </Link>
+          )}
           {isPlatformAdmin && (
             <button type="button" className="btn flow" data-testid="new-company" onClick={() => setCreating(true)}>
               <IconPlus /> {t('system.settings.company.newButton')}

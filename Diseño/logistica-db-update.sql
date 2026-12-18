@@ -10747,3 +10747,115 @@ BEGIN
     INSERT INTO dbo.AppliedMigration (Code) VALUES ('D20261215_VISITREPORT_REVIEW');
 END
 GO
+/* ----------------------------------------------------------------------------
+   2026-12-17 — Correos enviados (pedido de Luis): se cuentan los correos que salen, el administrador de la plataforma pone límites con aviso al 80 % y al
+   100 %, y escoge el NOMBRE de la variable de entorno que tiene la llave de Brevo (global y, si quiere, por compañía). Tablas de PLATAFORMA (no son de
+   ninguna compañía; solo el administrador de la plataforma las ve):
+   - dbo.EmailUsageDay: totales por día UTC, compañía que manda (NULL = sin compañía, p. ej. el primer ingreso), cuenta de Brevo (AccountKey = nombre de la
+     variable con que salió, 'Brevo:ApiKey' si cayó a la configuración, 'SMTP' el buzón local), tipo de correo y canal (PROVIDER = Brevo, el único que cuenta
+     contra los límites; LOCAL = Mailpit; NONE = sin llave, solo log). Destinatarios, correos y fallidos. Ni contenido, ni direcciones, ni llaves.
+   - dbo.EmailUsageLimit: nombre, ámbito (PLATFORM toda la plataforma, TENANT una compañía, BREVO_ACCOUNT una cuenta de Brevo), período (DAY, WEEK de lunes a
+     domingo, MONTH; calendario UTC), tope en destinatarios y activo. Eliminar = DeletedAtUtc (nunca DELETE).
+   - dbo.EmailUsageAlert: un aviso por límite, período y umbral (80/100); el índice único impide repetirlo aunque dos envíos crucen a la vez.
+   - dbo.BrevoAccountSetting: el nombre de la variable de entorno (TenantId NULL = global; con compañía = la pisa). La llave NUNCA se guarda aquí.
+   - EntityType BREVO_ACCOUNT_SETTING para la bitácora del nombre de la variable. Idempotente.
+   ---------------------------------------------------------------------------- */
+IF OBJECT_ID(N'dbo.EmailUsageDay', N'U') IS NULL CREATE TABLE dbo.EmailUsageDay (
+    EmailUsageDayId  BIGINT IDENTITY(1,1) CONSTRAINT PK_EmailUsageDay PRIMARY KEY,
+    UsageDate        DATE NOT NULL,
+    SenderTenantId   INT NULL CONSTRAINT FK_EmailUsageDay_Tenant REFERENCES dbo.Tenant(TenantId),
+    AccountKey       VARCHAR(80) NOT NULL CONSTRAINT DF_EmailUsageDay_AccountKey DEFAULT '',
+    Kind             VARCHAR(30) NOT NULL,
+    Channel          VARCHAR(10) NOT NULL,
+    Recipients       INT NOT NULL CONSTRAINT DF_EmailUsageDay_Recipients DEFAULT 0,
+    Messages         INT NOT NULL CONSTRAINT DF_EmailUsageDay_Messages DEFAULT 0,
+    FailedRecipients INT NOT NULL CONSTRAINT DF_EmailUsageDay_FailedRecipients DEFAULT 0,
+    FailedMessages   INT NOT NULL CONSTRAINT DF_EmailUsageDay_FailedMessages DEFAULT 0,
+    UpdatedAtUtc     DATETIME2 NOT NULL CONSTRAINT DF_EmailUsageDay_UpdatedAtUtc DEFAULT SYSUTCDATETIME(),
+    CONSTRAINT CK_EmailUsageDay_Channel CHECK (Channel IN ('PROVIDER', 'LOCAL', 'NONE')),
+    CONSTRAINT CK_EmailUsageDay_Counts CHECK (Recipients >= 0 AND Messages >= 0 AND FailedRecipients >= 0 AND FailedMessages >= 0)
+);
+GO
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'UX_EmailUsageDay_Key' AND object_id = OBJECT_ID('dbo.EmailUsageDay'))
+    CREATE UNIQUE INDEX UX_EmailUsageDay_Key ON dbo.EmailUsageDay(UsageDate, SenderTenantId, AccountKey, Kind, Channel);
+GO
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'IX_EmailUsageDay_Tenant' AND object_id = OBJECT_ID('dbo.EmailUsageDay'))
+    CREATE INDEX IX_EmailUsageDay_Tenant ON dbo.EmailUsageDay(SenderTenantId, UsageDate);
+GO
+IF OBJECT_ID(N'dbo.EmailUsageLimit', N'U') IS NULL CREATE TABLE dbo.EmailUsageLimit (
+    EmailUsageLimitId INT IDENTITY(1,1) CONSTRAINT PK_EmailUsageLimit PRIMARY KEY,
+    PublicId          UNIQUEIDENTIFIER NOT NULL CONSTRAINT DF_EmailUsageLimit_PublicId DEFAULT NEWID(),
+    Name              NVARCHAR(100) NOT NULL,
+    Scope             VARCHAR(15) NOT NULL,
+    ScopeTenantId     INT NULL CONSTRAINT FK_EmailUsageLimit_Tenant REFERENCES dbo.Tenant(TenantId),
+    ScopeAccountKey   VARCHAR(80) NULL,
+    Period            VARCHAR(10) NOT NULL,
+    Cap               INT NOT NULL,
+    IsActive          BIT NOT NULL CONSTRAINT DF_EmailUsageLimit_IsActive DEFAULT 1,
+    CreatedAtUtc      DATETIME2 NOT NULL CONSTRAINT DF_EmailUsageLimit_CreatedAtUtc DEFAULT SYSUTCDATETIME(),
+    CreatedBy         INT NULL,
+    UpdatedAtUtc      DATETIME2 NULL,
+    UpdatedBy         INT NULL,
+    DeletedAtUtc      DATETIME2 NULL,
+    DeletedBy         INT NULL,
+    CONSTRAINT CK_EmailUsageLimit_Scope CHECK (Scope IN ('PLATFORM', 'TENANT', 'BREVO_ACCOUNT')),
+    CONSTRAINT CK_EmailUsageLimit_Period CHECK (Period IN ('DAY', 'WEEK', 'MONTH')),
+    CONSTRAINT CK_EmailUsageLimit_Cap CHECK (Cap BETWEEN 1 AND 10000000),
+    CONSTRAINT CK_EmailUsageLimit_Target CHECK (
+        (Scope = 'PLATFORM' AND ScopeTenantId IS NULL AND ScopeAccountKey IS NULL)
+        OR (Scope = 'TENANT' AND ScopeTenantId IS NOT NULL AND ScopeAccountKey IS NULL)
+        OR (Scope = 'BREVO_ACCOUNT' AND ScopeTenantId IS NULL AND ScopeAccountKey IS NOT NULL))
+);
+GO
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'UX_EmailUsageLimit_PublicId' AND object_id = OBJECT_ID('dbo.EmailUsageLimit'))
+    CREATE UNIQUE INDEX UX_EmailUsageLimit_PublicId ON dbo.EmailUsageLimit(PublicId);
+GO
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'UX_EmailUsageLimit_Name' AND object_id = OBJECT_ID('dbo.EmailUsageLimit'))
+    CREATE UNIQUE INDEX UX_EmailUsageLimit_Name ON dbo.EmailUsageLimit(Name) WHERE DeletedAtUtc IS NULL;
+GO
+IF OBJECT_ID(N'dbo.EmailUsageAlert', N'U') IS NULL CREATE TABLE dbo.EmailUsageAlert (
+    EmailUsageAlertId BIGINT IDENTITY(1,1) CONSTRAINT PK_EmailUsageAlert PRIMARY KEY,
+    EmailUsageLimitId INT NOT NULL CONSTRAINT FK_EmailUsageAlert_Limit REFERENCES dbo.EmailUsageLimit(EmailUsageLimitId),
+    Period            VARCHAR(10) NOT NULL,
+    PeriodStart       DATE NOT NULL,
+    Threshold         INT NOT NULL,
+    Consumed          INT NOT NULL,
+    Cap               INT NOT NULL,
+    CreatedAtUtc      DATETIME2 NOT NULL CONSTRAINT DF_EmailUsageAlert_CreatedAtUtc DEFAULT SYSUTCDATETIME(),
+    BellCount         INT NOT NULL CONSTRAINT DF_EmailUsageAlert_BellCount DEFAULT 0,
+    EmailsSent        INT NOT NULL CONSTRAINT DF_EmailUsageAlert_EmailsSent DEFAULT 0,
+    EmailsFailed      INT NOT NULL CONSTRAINT DF_EmailUsageAlert_EmailsFailed DEFAULT 0,
+    EmailStatus       VARCHAR(12) NOT NULL,
+    EmailError        NVARCHAR(400) NULL,
+    CONSTRAINT CK_EmailUsageAlert_Threshold CHECK (Threshold IN (80, 100)),
+    CONSTRAINT CK_EmailUsageAlert_EmailStatus CHECK (EmailStatus IN ('SENT', 'FAILED', 'SKIPPED', 'SUPERSEDED'))
+);
+GO
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'UX_EmailUsageAlert_Once' AND object_id = OBJECT_ID('dbo.EmailUsageAlert'))
+    CREATE UNIQUE INDEX UX_EmailUsageAlert_Once ON dbo.EmailUsageAlert(EmailUsageLimitId, Period, PeriodStart, Threshold);
+GO
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'IX_EmailUsageAlert_Created' AND object_id = OBJECT_ID('dbo.EmailUsageAlert'))
+    CREATE INDEX IX_EmailUsageAlert_Created ON dbo.EmailUsageAlert(CreatedAtUtc);
+GO
+IF OBJECT_ID(N'dbo.BrevoAccountSetting', N'U') IS NULL CREATE TABLE dbo.BrevoAccountSetting (
+    BrevoAccountSettingId INT IDENTITY(1,1) CONSTRAINT PK_BrevoAccountSetting PRIMARY KEY,
+    TenantId              INT NULL CONSTRAINT FK_BrevoAccountSetting_Tenant REFERENCES dbo.Tenant(TenantId),
+    ApiKeyVariable        VARCHAR(67) NULL,
+    UpdatedAtUtc          DATETIME2 NOT NULL CONSTRAINT DF_BrevoAccountSetting_UpdatedAtUtc DEFAULT SYSUTCDATETIME(),
+    UpdatedBy             INT NULL,
+    CONSTRAINT CK_BrevoAccountSetting_Variable CHECK (ApiKeyVariable IS NULL
+        OR (ApiKeyVariable LIKE 'Brevo[_][_]%' AND LEN(ApiKeyVariable) BETWEEN 8 AND 67 AND ApiKeyVariable NOT LIKE '%[^A-Za-z0-9_]%'))
+);
+GO
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'UX_BrevoAccountSetting_Tenant' AND object_id = OBJECT_ID('dbo.BrevoAccountSetting'))
+    CREATE UNIQUE INDEX UX_BrevoAccountSetting_Tenant ON dbo.BrevoAccountSetting(TenantId);
+GO
+MERGE dbo.LookupCode AS t
+USING (VALUES
+    (N'EntityType', N'BREVO_ACCOUNT_SETTING', N'{"es":"Cuenta de Brevo (nombre de la variable)","en":"Brevo account (variable name)"}', 205)
+) AS s (Entity, Code, LabelJson, Srt)
+ON t.Entity = s.Entity AND t.InternalCode = s.Code
+WHEN NOT MATCHED THEN
+    INSERT (Entity, InternalCode, LabelJson, SortOrder, IsSystem, IsActive)
+    VALUES (s.Entity, s.Code, s.LabelJson, s.Srt, 1, 1);
+GO

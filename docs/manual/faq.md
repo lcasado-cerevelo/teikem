@@ -16057,3 +16057,77 @@ El monto cobrado no se entiende o es muy grande. Escríbalo solo con números y 
 **¿Por qué no sale «Agregar visita» en el informe de otro día?**
 <!-- kemi:staff -->
 Las visitas se agregan solo en el día de hoy. Si se le olvidó registrar una de otro día, regístrela hoy y corrija la fecha y las horas con «Corregir horas».
+
+## Correos enviados (2026-12-17)
+
+**¿Dónde veo cuántos correos salen?**
+<!-- kemi:staff -->
+En **Correos enviados** (`/platform/email-usage`), solo el administrador de la plataforma: desde **Sistema › Ajustes de la compañía**, botón **Correos enviados**. La pestaña **Consumo** da los destinatarios por día o por mes, compañía, cuenta y tipo. Ver el capítulo 79.
+
+**¿Cómo cuenta los correos: por correo o por persona?**
+<!-- kemi:staff -->
+Por **destinatario**: un correo a 5 personas cuenta 5 (y 1 en «Correos»). Solo cuenta contra los límites lo que salió por Brevo; el buzón local y lo que no salió por falta de llave van en «No cuentan».
+
+**¿Cómo creo un límite que me avise al llegar a los 300 correos del día?**
+<!-- kemi:staff -->
+En **Correos enviados › Límites**, **Nuevo límite**: nombre, ámbito **Toda la plataforma**, período **Día**, tope **300**. Le avisa una vez al 80 % (240) y una vez al 100 % (300), por la campana y por correo.
+
+**¿Quién recibe el aviso del límite?**
+<!-- kemi:staff -->
+Todos los administradores de la plataforma activos, por la campana (se ve en cualquier compañía) y por correo, en su idioma. El aviso dice qué límite, qué compañía (o toda la plataforma, o la cuenta de Brevo), el porcentaje, cuánto lleva del tope y cuándo se reinicia.
+
+**¿Por qué el aviso dice «Sin correo» o «Falló»?**
+<!-- kemi:staff -->
+«Sin correo»: el servidor no tiene llave de Brevo (por ejemplo, el API de pruebas) y solo salió la campana. «Falló»: Brevo rechazó el correo, a menudo porque ya no tiene cupo; la campana sí salió.
+
+**¿Qué significa «Cubierto» en el historial de avisos?**
+<!-- kemi:staff -->
+Que el mismo envío cruzó el 80 % y el 100 % a la vez: salió un solo aviso, el del 100 %, y el del 80 % quedó cubierto por él.
+
+**Subí el tope del límite: ¿se repite el aviso del 80 %?**
+<!-- kemi:staff -->
+No. Cada umbral avisa una sola vez por período. Si baja el tope por debajo de lo ya consumido, el aviso que falta sale al guardar.
+
+**¿Qué significa «Ya hay un límite con ese nombre.»?**
+<!-- kemi:staff -->
+Error 409: otro límite (no eliminado) usa ese nombre. Escoja otro nombre o cambie el límite que ya existe.
+
+**¿Qué significa «El tope debe ser un número entero mayor que 0.»?**
+<!-- kemi:staff -->
+Error 400: el tope está vacío, no es entero o es 0. Escriba un número entero de 1 a 10,000,000 (si pasa de ahí sale «El tope admite como máximo 10,000,000 destinatarios.»).
+
+**¿Qué significa «Escoja la compañía del límite.»?**
+<!-- kemi:staff -->
+Error 400: el ámbito es «Una compañía» y no escogió cuál. Escójala en **Compañía**.
+
+**¿Qué significa «Escriba la cuenta de Brevo del límite (el nombre de la variable, o Brevo:ApiKey).»?**
+<!-- kemi:staff -->
+Error 400: el ámbito es «Una cuenta de Brevo» y falta la cuenta. Escoja el nombre de la variable (o `Brevo:ApiKey`).
+
+**¿Qué significa «El nombre del límite es obligatorio.»?**
+<!-- kemi:staff -->
+Error 400: escriba un nombre (hasta 100 caracteres; si pasa sale «El nombre del límite admite como máximo 100 caracteres.»).
+
+**¿Qué significa «El ámbito no es válido…», «El período no es válido…» o «La agrupación no es válida…»?**
+<!-- kemi:staff -->
+Error 400 del API: use PLATFORM, TENANT o BREVO_ACCOUNT en el ámbito; DAY, WEEK o MONTH en el período; DAY o MONTH en la agrupación. «Solo un límite de una compañía lleva compañía.» y «Solo un límite de una cuenta de Brevo lleva cuenta.» salen si se manda la compañía o la cuenta con otro ámbito.
+
+**¿Qué significa «El rango de fechas admite como máximo 400 días.»?**
+<!-- kemi:staff -->
+Error 400 del Consumo: use un rango más corto (por ejemplo «Este año»).
+
+**¿Dónde pongo la llave de Brevo?**
+<!-- kemi:staff -->
+La llave va en una **variable de entorno del servidor**, nunca en la pantalla. En **Correos enviados › Cuenta de Brevo** solo se escribe el **nombre** de esa variable (global y, si se quiere, por compañía). La llave no se ve nunca, ni una parte.
+
+**¿Qué significa «El nombre de la variable no es válido: debe empezar con Brevo__…»?**
+<!-- kemi:staff -->
+Error 400: solo se aceptan nombres que empiezan con `Brevo__` y siguen con 1 a 60 letras, números o guiones bajos (por ejemplo `Brevo__ApiKey_Compania2`). Así no se puede apuntar a otras variables del servidor.
+
+**Cambié el nombre de la variable y los correos siguen saliendo con la cuenta de antes**
+<!-- kemi:staff -->
+Si la variable es nueva en el servidor, hay que reiniciar el sitio (IIS) para que la aplicación la vea. Mientras tanto los correos salen con `Brevo:ApiKey` de la configuración (lo dice la columna **Cuenta** del Consumo).
+
+**¿Por qué no veo el botón «Correos enviados»?**
+<!-- kemi:staff -->
+Solo lo ve el administrador de la plataforma. El administrador de una compañía no tiene acceso (403).

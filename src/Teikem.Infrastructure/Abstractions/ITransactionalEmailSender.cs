@@ -112,14 +112,26 @@ public static class EmailSenderNames
     }
 }
 
-/// <summary>Brevo, API de correo transaccional (POST https://api.brevo.com/v3/smtp/email con el encabezado api-key).</summary>
+/// <summary>
+/// Brevo, API de correo transaccional (POST https://api.brevo.com/v3/smtp/email con el encabezado api-key).
+/// 2026-12-17: la llave sale de la variable de entorno cuyo NOMBRE escogió el administrador de la plataforma (global o de la compañía que manda; el contador
+/// la pone en <see cref="EmailSendContext"/>) y se lee del proceso en el momento de enviar; sin nombre, o si esa variable viene vacía, de Brevo:ApiKey como
+/// siempre. La llave nunca se anota ni se devuelve.
+/// </summary>
 public sealed class BrevoEmailSender(HttpClient http, IConfiguration config, ILogger<BrevoEmailSender> logger) : ITransactionalEmailSender
 {
-    private string? ApiKey => config["Brevo:ApiKey"];
+    private string? ApiKey => ResolveKey(EmailSendContext.Current?.ApiKeyVariable).Key;
     private string? FromEmail => config["Brevo:FromEmail"];
     private string FromName => config["Brevo:FromName"] ?? "Teikem";
 
-    public bool IsConfigured => !string.IsNullOrWhiteSpace(ApiKey) && !string.IsNullOrWhiteSpace(FromEmail);
+    public bool IsConfigured => IsConfiguredWith(EmailSendContext.Current?.ApiKeyVariable);
+
+    /// <summary>La llave y la cuenta (nombre de la variable o «Brevo:ApiKey») con la variable <paramref name="variable"/> (null = la configuración).</summary>
+    public (string? Key, string AccountKey) ResolveKey(string? variable)
+        => Teikem.Domain.Platform.BrevoAccountRules.Resolve(variable, Environment.GetEnvironmentVariable, config["Brevo:ApiKey"]);
+
+    /// <summary>true si con esa variable hay llave y remitente.</summary>
+    public bool IsConfiguredWith(string? variable) => !string.IsNullOrWhiteSpace(ResolveKey(variable).Key) && !string.IsNullOrWhiteSpace(FromEmail);
 
     /// <summary>Email:RedirectTo (2026-10-19): en test todo el correo va al buzón de Cerevelo; la etiqueta del asunto sale de Hosting:EnvironmentLabel.</summary>
     private EmailRedirectOptions Redirect()

@@ -433,6 +433,8 @@ export const appRoutes: readonly AppRoute[] = [
     module: ModuleKeys.System,
     nav: { group: 'system', key: 'settings', order: 100 },
   },
+  // 2026-12-17: Correos enviados (solo el administrador de la plataforma; la pantalla y el API lo exigen). Sin ítem de menú: se abre desde Ajustes y desde la campana.
+  { path: '/platform/email-usage', element: lazy(() => import('../features/platform/EmailUsageScreen')) },
 
   // Mensajes de clientes (Lote 104): la bandeja del personal para atender los mensajes del portal. SIN ítem de menú (2026-10-20, Luis): el portal del cliente tiene su propia aplicación
   // (app-cliente) y no va en el menú del personal; la pantalla sigue en su dirección.

@@ -29,6 +29,9 @@ $cadena = [regex]::Replace($cadena, '(?i)(Database|Initial Catalog)=[^;]*', "`$1
 
 $env:ConnectionStrings__Teikem = $cadena
 $env:ASPNETCORE_ENVIRONMENT = 'Development'
+# 2026-12-17: el emisor de Brevo puede leer la llave de OTRA variable Brevo__* (la que se escoge en «Correos enviados → Cuenta de Brevo»): se quitan
+# todas las Brevo__* heredadas de Windows en este proceso, no solo Brevo__ApiKey.
+Get-ChildItem Env: | Where-Object { $_.Name -like 'Brevo__*' } | ForEach-Object { Remove-Item -LiteralPath "Env:$($_.Name)" -ErrorAction SilentlyContinue }
 $env:Brevo__ApiKey = ''                                  # sin correo real: lo importante de este script
 $env:Auth__Onboarding__Enabled = 'false'
 $env:Portal__ReturnInviteTokenInResponse = 'true'

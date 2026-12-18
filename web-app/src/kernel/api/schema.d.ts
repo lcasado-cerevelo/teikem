@@ -25933,6 +25933,410 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/platform/email-accounts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["BrevoAccountsDto"];
+                        "application/json": components["schemas"]["BrevoAccountsDto"];
+                        "text/json": components["schemas"]["BrevoAccountsDto"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/platform/email-accounts/global": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["BrevoAccountVariableRequest"];
+                    "text/json": components["schemas"]["BrevoAccountVariableRequest"];
+                    "application/*+json": components["schemas"]["BrevoAccountVariableRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["BrevoAccountsDto"];
+                        "application/json": components["schemas"]["BrevoAccountsDto"];
+                        "text/json": components["schemas"]["BrevoAccountsDto"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/platform/email-accounts/tenants/{publicId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    publicId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["BrevoAccountVariableRequest"];
+                    "text/json": components["schemas"]["BrevoAccountVariableRequest"];
+                    "application/*+json": components["schemas"]["BrevoAccountVariableRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["BrevoAccountsDto"];
+                        "application/json": components["schemas"]["BrevoAccountsDto"];
+                        "text/json": components["schemas"]["BrevoAccountsDto"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    publicId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["BrevoAccountsDto"];
+                        "application/json": components["schemas"]["BrevoAccountsDto"];
+                        "text/json": components["schemas"]["BrevoAccountsDto"];
+                    };
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/platform/email-usage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: {
+                    from?: string;
+                    to?: string;
+                    groupBy?: string;
+                    tenant?: string;
+                    kind?: string;
+                    account?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["EmailUsageReportDto"];
+                        "application/json": components["schemas"]["EmailUsageReportDto"];
+                        "text/json": components["schemas"]["EmailUsageReportDto"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/platform/email-usage/limits": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["EmailUsageLimitDto"][];
+                        "application/json": components["schemas"]["EmailUsageLimitDto"][];
+                        "text/json": components["schemas"]["EmailUsageLimitDto"][];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["EmailUsageLimitRequest"];
+                    "text/json": components["schemas"]["EmailUsageLimitRequest"];
+                    "application/*+json": components["schemas"]["EmailUsageLimitRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["EmailUsageLimitDto"];
+                        "application/json": components["schemas"]["EmailUsageLimitDto"];
+                        "text/json": components["schemas"]["EmailUsageLimitDto"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/platform/email-usage/limits/{publicId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    publicId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["EmailUsageLimitRequest"];
+                    "text/json": components["schemas"]["EmailUsageLimitRequest"];
+                    "application/*+json": components["schemas"]["EmailUsageLimitRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["EmailUsageLimitDto"];
+                        "application/json": components["schemas"]["EmailUsageLimitDto"];
+                        "text/json": components["schemas"]["EmailUsageLimitDto"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    publicId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/platform/email-usage/limits/{publicId}/active": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    publicId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["EmailUsageLimitActiveRequest"];
+                    "text/json": components["schemas"]["EmailUsageLimitActiveRequest"];
+                    "application/*+json": components["schemas"]["EmailUsageLimitActiveRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["EmailUsageLimitDto"];
+                        "application/json": components["schemas"]["EmailUsageLimitDto"];
+                        "text/json": components["schemas"]["EmailUsageLimitDto"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/platform/email-usage/alerts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: {
+                    take?: number;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["EmailUsageAlertDto"][];
+                        "application/json": components["schemas"]["EmailUsageAlertDto"][];
+                        "text/json": components["schemas"]["EmailUsageAlertDto"][];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/portal/auth/login": {
         parameters: {
             query?: never;
@@ -52822,6 +53226,22 @@ export interface components {
             /** Format: date-time */
             updatedAtUtc?: string;
         };
+        BrevoAccountVariableRequest: {
+            variable?: string | null;
+        };
+        BrevoAccountsDto: {
+            globalVariable?: string | null;
+            fallbackAccount?: string | null;
+            tenants?: components["schemas"]["BrevoTenantAccountDto"][] | null;
+        };
+        BrevoTenantAccountDto: {
+            /** Format: uuid */
+            tenantPublicId?: string;
+            tenantName?: string | null;
+            tenantIsActive?: boolean;
+            variable?: string | null;
+            effectiveAccount?: string | null;
+        };
         BrowserConfirmationDto: {
             email?: string | null;
             sent?: boolean;
@@ -56502,6 +56922,109 @@ export interface components {
         EmailTextMatch: {
             operator?: string | null;
             value?: string | null;
+        };
+        EmailUsageAlertDto: {
+            /** Format: int64 */
+            id?: number;
+            /** Format: uuid */
+            limitPublicId?: string;
+            limitName?: string | null;
+            scope?: string | null;
+            tenantName?: string | null;
+            accountKey?: string | null;
+            period?: string | null;
+            /** Format: date */
+            periodStart?: string;
+            /** Format: int32 */
+            threshold?: number;
+            /** Format: int32 */
+            consumed?: number;
+            /** Format: int32 */
+            cap?: number;
+            /** Format: date-time */
+            createdAtUtc?: string;
+            /** Format: int32 */
+            bellCount?: number;
+            /** Format: int32 */
+            emailsSent?: number;
+            /** Format: int32 */
+            emailsFailed?: number;
+            emailStatus?: string | null;
+        };
+        EmailUsageLimitActiveRequest: {
+            isActive?: boolean;
+        };
+        EmailUsageLimitDto: {
+            /** Format: uuid */
+            publicId?: string;
+            name?: string | null;
+            scope?: string | null;
+            /** Format: uuid */
+            tenantPublicId?: string | null;
+            tenantName?: string | null;
+            accountKey?: string | null;
+            period?: string | null;
+            /** Format: int32 */
+            cap?: number;
+            isActive?: boolean;
+            /** Format: int64 */
+            consumed?: number;
+            /** Format: double */
+            percent?: number;
+            /** Format: date */
+            periodStart?: string;
+            /** Format: date */
+            resetsOn?: string;
+            /** Format: date-time */
+            alerted80AtUtc?: string | null;
+            /** Format: date-time */
+            alerted100AtUtc?: string | null;
+        };
+        EmailUsageLimitRequest: {
+            name?: string | null;
+            scope?: string | null;
+            /** Format: uuid */
+            tenantPublicId?: string | null;
+            accountKey?: string | null;
+            period?: string | null;
+            /** Format: int32 */
+            cap?: number | null;
+            isActive?: boolean | null;
+        };
+        EmailUsageReportDto: {
+            /** Format: date */
+            from?: string;
+            /** Format: date */
+            to?: string;
+            groupBy?: string | null;
+            rows?: components["schemas"]["EmailUsageRowDto"][] | null;
+            totals?: components["schemas"]["EmailUsageTotalsDto"];
+        };
+        EmailUsageRowDto: {
+            period?: string | null;
+            /** Format: uuid */
+            tenantPublicId?: string | null;
+            tenantName?: string | null;
+            accountKey?: string | null;
+            kind?: string | null;
+            /** Format: int32 */
+            recipients?: number;
+            /** Format: int32 */
+            messages?: number;
+            /** Format: int32 */
+            failed?: number;
+            /** Format: int32 */
+            uncounted?: number;
+        };
+        EmailUsageTotalsDto: {
+            /** Format: int64 */
+            recipients?: number;
+            /** Format: int64 */
+            messages?: number;
+            /** Format: int64 */
+            failed?: number;
+            /** Format: int64 */
+            uncounted?: number;
         };
         EntityImportResultDto: {
             committed?: boolean;

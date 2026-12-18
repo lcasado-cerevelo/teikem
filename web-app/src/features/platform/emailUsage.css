@@ -1,0 +1,23 @@
+/* «Correos enviados» (2026-12-17). Clases con prefijo propio eu- (nunca empty/card/row): barra de consumo, cifras y la cuenta de Brevo. */
+.eu-screen { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.eu-tabs { margin-bottom: 4px; }
+.eu-meter { display: flex; align-items: center; gap: 8px; min-width: 120px; }
+.eu-bar { flex: 1 1 auto; height: 8px; border-radius: 999px; background: var(--neutral-bg); overflow: hidden; min-width: 60px; }
+.eu-fill { display: block; height: 100%; border-radius: 999px; }
+.eu-fill.eu-deliv { background: var(--ok); }
+.eu-fill.eu-warn { background: var(--warn); }
+.eu-fill.eu-fail { background: var(--danger); }
+.eu-fill.eu-neutral { background: var(--neutral-fg); }
+.eu-pct { font-family: var(--mono); font-size: 12px; white-space: nowrap; }
+.eu-sub { color: var(--muted); font-size: 12px; line-height: 1.35; }
+.eu-alerts { display: flex; flex-wrap: wrap; gap: 4px; }
+.eu-var { font-family: var(--mono); font-size: 13px; overflow-wrap: anywhere; }
+.eu-global { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 10px; }
+.eu-global .f { flex: 1 1 260px; margin: 0; }
+.eu-global .eu-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 21px; }   /* a la altura del campo, no de su ayuda */
+.eu-help { color: var(--muted); font-size: 13px; line-height: 1.45; margin: 8px 0 0; }
+.eu-pad { padding: 14px 16px; }
+@media (max-width: 480px) {
+  .eu-global .eu-actions { width: 100%; margin-top: 0; }
+  .eu-global .eu-actions .btn { flex: 1 1 auto; }
+}

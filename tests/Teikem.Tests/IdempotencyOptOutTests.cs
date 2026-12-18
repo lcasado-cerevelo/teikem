@@ -34,7 +34,9 @@ public class IdempotencyOptOutTests
         var classes = Controllers().Where(t => t.GetCustomAttribute<SkipIdempotencyAttribute>() is not null).Select(t => t.Name).OrderBy(x => x, StringComparer.Ordinal).ToArray();
         Assert.Equal(new[]
         {
-            "AuthController", "DeviceEnrollmentController", "DevicesController", "MeController", "PlatformController", "UserOverdueAuthLimitController",   // Lote 258: tope de autorización (bajo /api/v1/users)
+            "AuthController", "DeviceEnrollmentController", "DevicesController", "MeController", "PlatformController",
+            "PlatformEmailAccountsController", "PlatformEmailUsageController",   // 2026-12-17: «Correos enviados» bajo /api/v1/platform (el prefijo de plataforma va excluido entero)
+            "UserOverdueAuthLimitController",   // Lote 258: tope de autorización (bajo /api/v1/users)
             "UserPinsController", "UsersController",
         }, classes);
 

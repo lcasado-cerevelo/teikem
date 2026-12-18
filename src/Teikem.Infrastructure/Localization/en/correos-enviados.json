@@ -1,0 +1,18 @@
+{
+  "$comment": "2026-12-17 — «Correos enviados» del administrador de la plataforma: conteo, límites con aviso y cuenta de Brevo (EmailUsageRules, BrevoAccountRules, EmailUsageService, BrevoAccountService). Llave = español exacto del código.",
+  "El nombre del límite es obligatorio.": "The limit name is required.",
+  "El nombre del límite admite como máximo 100 caracteres.": "The limit name can have at most 100 characters.",
+  "El ámbito no es válido: use PLATFORM (toda la plataforma), TENANT (una compañía) o BREVO_ACCOUNT (una cuenta de Brevo).": "The scope is not valid: use PLATFORM (the whole platform), TENANT (one company) or BREVO_ACCOUNT (one Brevo account).",
+  "Escoja la compañía del límite.": "Choose the company of the limit.",
+  "Solo un límite de una compañía lleva compañía.": "Only a company limit takes a company.",
+  "Solo un límite de una cuenta de Brevo lleva cuenta.": "Only a Brevo account limit takes an account.",
+  "El período no es válido: use DAY (día), WEEK (semana) o MONTH (mes).": "The period is not valid: use DAY, WEEK or MONTH.",
+  "El tope debe ser un número entero mayor que 0.": "The cap must be a whole number greater than 0.",
+  "El tope admite como máximo 10,000,000 destinatarios.": "The cap can be at most 10,000,000 recipients.",
+  "Ya hay un límite con ese nombre.": "There is already a limit with that name.",
+  "El rango de fechas admite como máximo 400 días.": "The date range can be at most 400 days.",
+  "La agrupación no es válida: use DAY (por día) o MONTH (por mes).": "The grouping is not valid: use DAY (by day) or MONTH (by month).",
+  "El nombre de la variable no es válido: debe empezar con Brevo__ y seguir con 1 a 60 letras, números o guiones bajos (por ejemplo Brevo__ApiKey_Compania2).": "The variable name is not valid: it must start with Brevo__ followed by 1 to 60 letters, digits or underscores (for example Brevo__ApiKey_Compania2).",
+  "Escriba la cuenta de Brevo del límite (el nombre de la variable, o Brevo:ApiKey).": "Enter the Brevo account of the limit (the variable name, or Brevo:ApiKey).",
+  "Límite de correos": "Email limit"
+}

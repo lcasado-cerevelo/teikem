@@ -16213,3 +16213,77 @@ The amount collected cannot be understood or is too large. Type it with numbers 
 **Why is “Add visit” not shown in the report of another day?**
 <!-- kemi:staff -->
 Visits are only added on today's date. If you forgot to record one from another day, record it today and fix the date and times with “Fix times”.
+
+## Emails sent (2026-12-17)
+
+**Where do I see how many emails go out?**
+<!-- kemi:staff -->
+In **Emails sent** (`/platform/email-usage`), platform administrator only: from **System › Company settings**, the **Emails sent** button. The **Usage** tab gives recipients by day or by month, company, account and type. See chapter 79.
+
+**How are emails counted: per email or per person?**
+<!-- kemi:staff -->
+Per **recipient**: an email to 5 people counts 5 (and 1 under “Emails”). Only what went out through Brevo counts against the limits; the local mailbox and what did not go out for lack of a key go under “Not counted”.
+
+**How do I create a limit that alerts me on reaching the 300 emails of the day?**
+<!-- kemi:staff -->
+In **Emails sent › Limits**, **New limit**: name, scope **Whole platform**, period **Day**, cap **300**. It alerts once at 80% (240) and once at 100% (300), in the bell and by email.
+
+**Who gets the limit alert?**
+<!-- kemi:staff -->
+Every active platform administrator, in the bell (it shows in any company) and by email, in their language. The alert says which limit, which company (or the whole platform, or the Brevo account), the percentage, how much of the cap is used and when it resets.
+
+**Why does the alert say “No email” or “Failed”?**
+<!-- kemi:staff -->
+“No email”: the server has no Brevo key (for example, the test API) and only the bell went out. “Failed”: Brevo rejected the email, often because it has no quota left; the bell did go out.
+
+**What does “Covered” mean in the alert history?**
+<!-- kemi:staff -->
+That the same send crossed 80% and 100% at once: a single alert went out, the 100% one, and the 80% one was covered by it.
+
+**I raised the limit cap: does the 80% alert repeat?**
+<!-- kemi:staff -->
+No. Each threshold alerts only once per period. If you lower the cap below what is already used, the missing alert goes out when you save.
+
+**What does “There is already a limit with that name.” mean?**
+<!-- kemi:staff -->
+Error 409: another limit (not deleted) uses that name. Choose another name or change the existing limit.
+
+**What does “The cap must be a whole number greater than 0.” mean?**
+<!-- kemi:staff -->
+Error 400: the cap is empty, not a whole number or 0. Type a whole number from 1 to 10,000,000 (above that you get “The cap can be at most 10,000,000 recipients.”).
+
+**What does “Choose the company of the limit.” mean?**
+<!-- kemi:staff -->
+Error 400: the scope is “One company” and you did not choose which. Choose it in **Company**.
+
+**What does “Enter the Brevo account of the limit (the variable name, or Brevo:ApiKey).” mean?**
+<!-- kemi:staff -->
+Error 400: the scope is “One Brevo account” and the account is missing. Choose the variable name (or `Brevo:ApiKey`).
+
+**What does “The limit name is required.” mean?**
+<!-- kemi:staff -->
+Error 400: type a name (up to 100 characters; above that you get “The limit name can have at most 100 characters.”).
+
+**What do “The scope is not valid…”, “The period is not valid…” or “The grouping is not valid…” mean?**
+<!-- kemi:staff -->
+API error 400: use PLATFORM, TENANT or BREVO_ACCOUNT for the scope; DAY, WEEK or MONTH for the period; DAY or MONTH for the grouping. “Only a company limit takes a company.” and “Only a Brevo account limit takes an account.” show if the company or the account is sent with another scope.
+
+**What does “The date range can be at most 400 days.” mean?**
+<!-- kemi:staff -->
+Usage error 400: use a shorter range (for example “This year”).
+
+**Where do I put the Brevo key?**
+<!-- kemi:staff -->
+The key goes in a **server environment variable**, never on the screen. In **Emails sent › Brevo account** only the **name** of that variable is typed (global and, optionally, per company). The key is never shown, not even a part of it.
+
+**What does “The variable name is not valid: it must start with Brevo__…” mean?**
+<!-- kemi:staff -->
+Error 400: only names that start with `Brevo__` followed by 1 to 60 letters, digits or underscores are accepted (for example `Brevo__ApiKey_Compania2`). That way it cannot point at other server variables.
+
+**I changed the variable name and emails still go out with the old account**
+<!-- kemi:staff -->
+If the variable is new on the server, the site (IIS) must be restarted for the application to see it. Meanwhile emails go out with `Brevo:ApiKey` from the configuration (the **Account** column in Usage shows it).
+
+**Why do I not see the “Emails sent” button?**
+<!-- kemi:staff -->
+Only the platform administrator sees it. A company administrator has no access (403).

@@ -11,17 +11,28 @@ namespace Teikem.Infrastructure.Services;
 /// <summary>
 /// Lote 51 — la bandeja de avisos de la persona que inició sesión (la campanita): solo ve y toca los suyos, de la compañía activa.
 /// No pide permiso (cada quien su bandeja). Silenciar solo aplica a los eventos opcionales.
+/// 2026-12-17: el administrador de la plataforma ve además, desde CUALQUIER compañía, sus avisos de plataforma (límites de correo,
+/// <see cref="Teikem.Domain.Platform.EmailUsageRules.BellEventCode"/>), que se guardan en su compañía predeterminada.
 /// </summary>
 public sealed class NotificationInboxService(TeikemDbContext db, ITenantContext tenant, NotificationEventCatalog catalog)
 {
     private int UserId => ((TenantContext)tenant).RequireUserId();
+
+    /// <summary>Los avisos de la persona en la compañía activa; al administrador de la plataforma, también los de plataforma de cualquier compañía.</summary>
+    private IQueryable<UserNotification> Mine(int uid)
+    {
+        if (!tenant.IsPlatformAdmin) return db.UserNotifications.Where(n => n.UserId == uid);
+        var current = tenant.TenantId ?? -1;
+        const string platform = Teikem.Domain.Platform.EmailUsageRules.BellEventCode;
+        return db.UserNotifications.IgnoreQueryFilters().Where(n => n.UserId == uid && (n.TenantId == current || n.EventCode == platform));
+    }
 
     public async Task<PagedResult<UserNotificationDto>> ListAsync(bool unreadOnly, int skip, int take, CancellationToken ct)
     {
         skip = Math.Max(0, skip);
         take = Math.Clamp(take <= 0 ? 20 : take, 1, 100);
         var uid = UserId;
-        var q = db.UserNotifications.AsNoTracking().Where(n => n.UserId == uid);
+        var q = Mine(uid).AsNoTracking();
         if (unreadOnly) q = q.Where(n => !n.IsRead);
         var total = await q.CountAsync(ct);
         var rows = await q.OrderByDescending(n => n.UserNotificationId).Skip(skip).Take(take).ToListAsync(ct);
@@ -32,13 +43,13 @@ public sealed class NotificationInboxService(TeikemDbContext db, ITenantContext 
     public async Task<UnreadCountDto> UnreadCountAsync(CancellationToken ct)
     {
         var uid = UserId;
-        return new UnreadCountDto(await db.UserNotifications.AsNoTracking().CountAsync(n => n.UserId == uid && !n.IsRead, ct));
+        return new UnreadCountDto(await Mine(uid).AsNoTracking().CountAsync(n => !n.IsRead, ct));
     }
 
     public async Task<UserNotificationDto> MarkReadAsync(long id, CancellationToken ct)
     {
         var uid = UserId;
-        var n = await db.UserNotifications.FirstOrDefaultAsync(x => x.UserNotificationId == id && x.UserId == uid, ct) ?? throw new NotFoundException("Aviso");
+        var n = await Mine(uid).FirstOrDefaultAsync(x => x.UserNotificationId == id, ct) ?? throw new NotFoundException("Aviso");
         if (!n.IsRead)
         {
             n.IsRead = true;
@@ -52,7 +63,7 @@ public sealed class NotificationInboxService(TeikemDbContext db, ITenantContext 
     {
         var uid = UserId;
         var now = DateTime.UtcNow;
-        var marked = await db.UserNotifications.Where(n => n.UserId == uid && !n.IsRead)
+        var marked = await Mine(uid).Where(n => !n.IsRead)
             .ExecuteUpdateAsync(s => s.SetProperty(n => n.IsRead, true).SetProperty(n => n.ReadAtUtc, now), ct);
         return new MarkedReadDto(marked);
     }

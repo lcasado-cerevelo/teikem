@@ -158,10 +158,22 @@ public static class DependencyInjection
         services.AddHttpClient<BrevoEmailSender>(c => c.Timeout = TimeSpan.FromSeconds(15));
         // Lote 243: buzón local (Mailpit) por SMTP SOLO en Development con Email:Smtp:Host; gana sobre Brevo, así nunca sale correo real.
         services.AddTransient<SmtpEmailSender>();
-        services.AddTransient<ITransactionalEmailSender>(sp =>
+        // 2026-12-17: TODO correo pasa por el contador central (CountingEmailSender: destinatarios por día, compañía, cuenta de Brevo y tipo; límites con
+        // aviso al administrador de la plataforma) y la llave de Brevo sale de la variable de entorno cuyo nombre se escoge en «Correos enviados».
+        services.AddSingleton<Teikem.Infrastructure.EmailUsage.IEmailUsageRecorder, Teikem.Infrastructure.EmailUsage.EmailUsageRecorder>();
+        services.AddSingleton<Teikem.Infrastructure.EmailUsage.IBrevoAccountDirectory, Teikem.Infrastructure.EmailUsage.BrevoAccountDirectory>();
+        services.AddHostedService<Teikem.Infrastructure.EmailUsage.BrevoAccountWarmup>();
+        services.AddScoped<Teikem.Infrastructure.EmailUsage.EmailUsageAlertService>();
+        services.AddScoped<Teikem.Infrastructure.EmailUsage.EmailUsageService>();
+        services.AddScoped<Teikem.Infrastructure.EmailUsage.BrevoAccountService>();
+        services.AddTransient<ITransactionalEmailSender>(sp => new Teikem.Infrastructure.EmailUsage.CountingEmailSender(
             EmailSenderSelection.UseLocalSmtp(sp.GetService<IHostEnvironment>()?.EnvironmentName, config["Email:Smtp:Host"])
                 ? sp.GetRequiredService<SmtpEmailSender>()
-                : sp.GetRequiredService<BrevoEmailSender>());
+                : sp.GetRequiredService<BrevoEmailSender>(),
+            sp.GetRequiredService<Teikem.Infrastructure.EmailUsage.IEmailUsageRecorder>(),
+            sp.GetRequiredService<Teikem.Infrastructure.EmailUsage.IBrevoAccountDirectory>(),
+            () => sp.GetService<ITenantContext>()?.TenantId,
+            sp.GetRequiredService<Microsoft.Extensions.Logging.ILogger<Teikem.Infrastructure.EmailUsage.CountingEmailSender>>()));
         // La invitación al portal reutiliza el token DataProtector de Identity: su vida es Portal:InviteHours (48 h por defecto).
         // Nota: afecta a todos los tokens DataProtector de Identity (incluido el futuro reset de contraseña).
         services.Configure<DataProtectionTokenProviderOptions>(o => o.TokenLifespan = TimeSpan.FromHours(Math.Max(1, config.GetValue("Portal:InviteHours", 48))));
