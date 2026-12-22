@@ -192,7 +192,7 @@ public sealed class PickBatchService(
     public async Task<PickBatchDto> CollectAsync(PickBatchCreateRequest req, CancellationToken ct)
     {
         if (req?.Pack is not null) throw new ValidationException("pack", PickBatchRules.PackUseCollectAndPack);
-        await EnsureFreeCollectAllowedAsync(ct);   // Lote 263 (D-11)
+        await EnsureFreeCollectAllowedAsync(req?.Lines?.Select(l => l.ProductPublicId), ct);   // Lote 263 (D-11)
         return await GetAsync(await CollectCoreAsync(req!, ct), ct);
     }
 
@@ -200,10 +200,24 @@ public sealed class PickBatchService(
     /// Lote 263 (D-11): con «el despacho exige documento» distinto de FREE, la recolección LIBRE (sin documento: recolectar y recolectar-y-empacar) tampoco se permite:
     /// 409 con el mensaje de DispatchRequirementRules.CollectBlocked. Se despacha desde el aviso de salida o la orden de venta.
     /// </summary>
-    private async Task EnsureFreeCollectAllowedAsync(CancellationToken ct)
+    private async Task EnsureFreeCollectAllowedAsync(IEnumerable<Guid?>? productPublicIds, CancellationToken ct)
     {
         var requirement = await db.Tenants.AsNoTracking().Where(t => t.TenantId == db.CurrentTenantId).Select(t => t.DispatchRequirement).FirstOrDefaultAsync(ct);
-        if (DispatchRequirementRules.Requires(requirement)) throw new ConflictException(DispatchRequirementRules.CollectBlocked(requirement));
+        if (!DispatchRequirementRules.Requires(requirement)) return;
+        if (await AllOwnProductsAsync(productPublicIds, ct)) return;   // producto propio de la compañía: sin cliente no hay aviso ni orden posible
+        throw new ConflictException(DispatchRequirementRules.CollectBlocked(requirement));
+    }
+
+    /// <summary>
+    /// ¿Todas las líneas son de productos propios de la compañía (sin cliente dueño)? Un producto propio no cabe en un aviso de salida (que exige un cliente),
+    /// así que «el despacho exige documento» no se le aplica. Sin líneas o con un producto que no existe: false (rige la exigencia).
+    /// </summary>
+    private async Task<bool> AllOwnProductsAsync(IEnumerable<Guid?>? productPublicIds, CancellationToken ct)
+    {
+        var ids = productPublicIds?.Where(i => i is not null).Select(i => i!.Value).Distinct().ToList();
+        if (ids is null || ids.Count == 0) return false;
+        var owners = await db.Set<Product>().AsNoTracking().Where(p => ids.Contains(p.PublicId)).Select(p => p.ClientId).ToListAsync(ct);
+        return owners.Count == ids.Count && owners.All(c => c is null);
     }
 
     /// <summary>
@@ -215,7 +229,7 @@ public sealed class PickBatchService(
     {
         if (req is null) throw new ValidationException("body", "El cuerpo de la solicitud es obligatorio.");
         if (req.Pack is null) throw new ValidationException("pack", PickBatchRules.OrderRequired);
-        await EnsureFreeCollectAllowedAsync(ct);   // Lote 263 (D-11)
+        await EnsureFreeCollectAllowedAsync(req.Lines?.Select(l => l.ProductPublicId), ct);   // Lote 263 (D-11)
         var pack = req.Pack with { RowVersion = null };
         // Permiso y forma del empaque ANTES de sacar inventario (mismo orden de mensajes que empacar por separado).
         await ValidatePackRequestAsync(pack, ct);
@@ -251,7 +265,8 @@ public sealed class PickBatchService(
 
         // Lote 145: la compañía puede exigir que todo despacho sea contra un documento; el despacho manual no lo es.
         var requirement = await db.Tenants.AsNoTracking().Where(t => t.TenantId == db.CurrentTenantId).Select(t => t.DispatchRequirement).FirstOrDefaultAsync(ct);
-        if (DispatchRequirementRules.Requires(requirement)) throw new ConflictException(DispatchRequirementRules.ManualBlocked(requirement));
+        if (DispatchRequirementRules.Requires(requirement) && !await AllOwnProductsAsync(req.Lines?.Select(l => l.ProductPublicId), ct))
+            throw new ConflictException(DispatchRequirementRules.ManualBlocked(requirement));
 
         var reason = await ResolveManualReasonAsync(reasonCode!, ct)
                      ?? throw new ValidationException("reasonCode", PickBatchRules.ManualReasonUnknown(reasonCode!));

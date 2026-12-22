@@ -20,7 +20,7 @@ test.use({ locale: 'es-PR' })
 test.setTimeout(420_000)
 
 const PLATFORM = { email: process.env.TEIKEM_PLATFORM_EMAIL ?? 'teikem+support@cerevelo.com', password: process.env.TEIKEM_PLATFORM_PASSWORD ?? ADMIN.password }
-const COLLECT_MSG = 'La compañía exige despachar contra una orden de venta. Despache desde la orden; no se puede recolectar sin documento.'
+const COLLECT_MSG = 'La compañía exige despachar contra una orden de venta. Despache desde la orden; no se puede recolectar sin documento. Los productos propios de la compañía (sin cliente) no necesitan documento.'
 
 interface Seed {
   sfx: string

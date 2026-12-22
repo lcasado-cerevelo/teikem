@@ -162,11 +162,11 @@ Con «El despacho exige documento» (Ajustes → Operación, capítulo 06) en cu
 
 | Exigencia | Mensaje (409) |
 |---|---|
-| `SALES_ORDER` (orden de venta) | «La compañía exige despachar contra una orden de venta. Despache desde la orden; no se puede recolectar sin documento.» |
-| `EXIT_NOTICE` (aviso de salida) | «La compañía exige despachar contra un aviso de salida. Despache desde el aviso; no se puede recolectar sin documento.» |
-| `ANY_DOCUMENT` (cualquier documento) | «La compañía exige despachar contra un documento (aviso de salida u orden de venta). Despache desde él; no se puede recolectar sin documento.» |
+| `SALES_ORDER` (orden de venta) | «La compañía exige despachar contra una orden de venta. Despache desde la orden; no se puede recolectar sin documento. Los productos propios de la compañía (sin cliente) no necesitan documento.» |
+| `EXIT_NOTICE` (aviso de salida) | «La compañía exige despachar contra un aviso de salida. Despache desde el aviso; no se puede recolectar sin documento. Los productos propios de la compañía (sin cliente) no necesitan documento.» |
+| `ANY_DOCUMENT` (cualquier documento) | «La compañía exige despachar contra un documento (aviso de salida u orden de venta). Despache desde él; no se puede recolectar sin documento. Los productos propios de la compañía (sin cliente) no necesitan documento.» |
 
-No se saca inventario ni se consume número. El despacho desde la orden de venta o el aviso de salida (y la recolección maestra de esos documentos) sigue igual.
+No se saca inventario ni se consume número.  **Excepción:** si todas las líneas son de productos propios de la compañía (sin cliente dueño), no se exige documento, porque un producto sin cliente no cabe en un aviso de salida ni en una orden de venta; en cuanto una línea es de un cliente, rige la exigencia.El despacho desde la orden de venta o el aviso de salida (y la recolección maestra de esos documentos) sigue igual.
 
 ## 10. Fuente de datos
 
@@ -179,9 +179,9 @@ La fuente **Órdenes de venta** (`SALES_ORDER`) de Vistas, Indicadores y Gráfic
 | «El modo de despacho debe ser BATCH (por lotes) u ORDER (por orden).» | 400 | `PUT /tenant/settings`, `errors.salesDispatchMode` | Mande `BATCH` u `ORDER` |
 | «La hora de corte debe tener el formato HH:mm (de 00:00 a 23:59).» | 400 | Niveles de zona, `errors.cutoffTime` | Escriba la hora como 11:00 (sin segundos); para quitarla use `clearCutoff` |
 | «La zona de despacho «{código}» no existe o está inactiva.» | 400 | Perfil del cliente, `errors.forcedDispatchZoneCode` | Revise el código en Zonas de despacho o reactive la zona |
-| «La compañía exige despachar contra una orden de venta. Despache desde la orden; no se puede recolectar sin documento.» | 409 | Recolectar / recolectar y empacar | Despache desde la orden de venta |
-| «La compañía exige despachar contra un aviso de salida. Despache desde el aviso; no se puede recolectar sin documento.» | 409 | Recolectar / recolectar y empacar | Despache desde el aviso de salida |
-| «La compañía exige despachar contra un documento (aviso de salida u orden de venta). Despache desde él; no se puede recolectar sin documento.» | 409 | Recolectar / recolectar y empacar | Cree el documento y despache desde él |
+| «La compañía exige despachar contra una orden de venta. Despache desde la orden; no se puede recolectar sin documento. Los productos propios de la compañía (sin cliente) no necesitan documento.» | 409 | Recolectar / recolectar y empacar | Despache desde la orden de venta |
+| «La compañía exige despachar contra un aviso de salida. Despache desde el aviso; no se puede recolectar sin documento. Los productos propios de la compañía (sin cliente) no necesitan documento.» | 409 | Recolectar / recolectar y empacar | Despache desde el aviso de salida |
+| «La compañía exige despachar contra un documento (aviso de salida u orden de venta). Despache desde él; no se puede recolectar sin documento. Los productos propios de la compañía (sin cliente) no necesitan documento.» | 409 | Recolectar / recolectar y empacar | Cree el documento y despache desde él |
 
 ## 12. Casos frecuentes
 

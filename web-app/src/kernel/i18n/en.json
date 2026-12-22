@@ -7631,9 +7631,9 @@
         "deleted": "Manual issue {number} deleted."
       },
       "requiresDocument": {
-        "ANY_DOCUMENT": "The company requires dispatching against a document (exit notice or sales order). Create one and dispatch from it.",
-        "EXIT_NOTICE": "The company requires dispatching against an exit notice. Create the notice and dispatch from it.",
-        "SALES_ORDER": "The company requires dispatching against a sales order. Create the order and dispatch from it."
+        "ANY_DOCUMENT": "The company requires dispatching against a document (exit notice or sales order). Create one and dispatch from it. Company-owned products (with no client) do not need a document.",
+        "EXIT_NOTICE": "The company requires dispatching against an exit notice. Create the notice and dispatch from it. Company-owned products (with no client) do not need a document.",
+        "SALES_ORDER": "The company requires dispatching against a sales order. Create the order and dispatch from it. Company-owned products (with no client) do not need a document."
       },
       "goToExitNotices": "Go to Exit notices",
       "mode": "Manual issue (no delivery)",
@@ -16538,9 +16538,9 @@
       "inactiveNote": "The forced zone “{zone}” is inactive: it is not used and their orders take the consignee’s zone. Pick another one or reactivate the zone."
     },
     "collectBlocked": {
-      "SALES_ORDER": "The company requires dispatching against a sales order. Dispatch from the order; you cannot pick without a document.",
-      "EXIT_NOTICE": "The company requires dispatching against an exit notice. Dispatch from the notice; you cannot pick without a document.",
-      "ANY_DOCUMENT": "The company requires dispatching against a document (exit notice or sales order). Dispatch from it; you cannot pick without a document.",
+      "SALES_ORDER": "The company requires dispatching against a sales order. Dispatch from the order; you cannot pick without a document. Company-owned products (with no client) do not need a document.",
+      "EXIT_NOTICE": "The company requires dispatching against an exit notice. Dispatch from the notice; you cannot pick without a document. Company-owned products (with no client) do not need a document.",
+      "ANY_DOCUMENT": "The company requires dispatching against a document (exit notice or sales order). Dispatch from it; you cannot pick without a document. Company-owned products (with no client) do not need a document.",
       "goToSalesOrders": "Go to Sales orders"
     }
   },

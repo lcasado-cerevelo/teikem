@@ -482,7 +482,7 @@ public sealed class Lote263DispatchZonesSqlTests(RealOrdersFixture fx)
         PickBatchCreateRequest Collect() => new(w.WarehousePublicId, new[] { new PickBatchLineRequest(w.Products[0].PublicId, 1m) });
         foreach (var (value, message) in new[]
                  {
-                     (DispatchRequirements.SalesOrder, "La compañía exige despachar contra una orden de venta. Despache desde la orden; no se puede recolectar sin documento."),
+                     (DispatchRequirements.SalesOrder, "La compañía exige despachar contra una orden de venta. Despache desde la orden; no se puede recolectar sin documento. Los productos propios de la compañía (sin cliente) no necesitan documento."),
                      (DispatchRequirements.ExitNotice, DispatchRequirementRules.CollectBlocked(DispatchRequirements.ExitNotice)),
                      (DispatchRequirements.AnyDocument, DispatchRequirementRules.CollectBlocked(DispatchRequirements.AnyDocument)),
                  })

@@ -248,9 +248,12 @@ export default function AdjustScreen() {
     else {
       // desde el menú: se queda en Ajustar, listo para la siguiente posición
       restart()
-      setNotice(t('adjust.done', { dir: t(`adjust.${dir}`), qty: f.qty(q), sku, bin: binCode }))
+      // no se dice «Listo» hasta que el servidor lo confirme
+      setNotice(t('adjust.pending', { dir: t(`adjust.${dir}`), qty: f.qty(q), sku, bin: binCode }))
     }
     const result = await flushNow(outboxId)
+    if (result.status === 'sent' && !fromLookup) setNotice(t('adjust.done', { dir: t(`adjust.${dir}`), qty: f.qty(q), sku, bin: binCode }))
+    if (result.status === 'rejected') setNotice(null)
     if (result.status === 'rejected') Alert.alert(t('common.rejectedTitle'), t('common.rejectedBody', { error: result.error }))
   }
 

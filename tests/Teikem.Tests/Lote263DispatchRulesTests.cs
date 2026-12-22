@@ -192,11 +192,11 @@ public sealed class Lote263DispatchRulesTests
     {
         Assert.Equal("El modo de despacho debe ser BATCH (por lotes) u ORDER (por orden).", SalesDispatchModeRules.Invalid);
         Assert.Equal("La zona de despacho «ISLA-SUR» no existe o está inactiva.", SalesDispatchZoneRules.ForcedZoneNotFound("ISLA-SUR"));
-        Assert.Equal("La compañía exige despachar contra una orden de venta. Despache desde la orden; no se puede recolectar sin documento.",
+        Assert.Equal("La compañía exige despachar contra una orden de venta. Despache desde la orden; no se puede recolectar sin documento. Los productos propios de la compañía (sin cliente) no necesitan documento.",
             DispatchRequirementRules.CollectBlocked(DispatchRequirements.SalesOrder));
-        Assert.Equal("La compañía exige despachar contra un aviso de salida. Despache desde el aviso; no se puede recolectar sin documento.",
+        Assert.Equal("La compañía exige despachar contra un aviso de salida. Despache desde el aviso; no se puede recolectar sin documento. Los productos propios de la compañía (sin cliente) no necesitan documento.",
             DispatchRequirementRules.CollectBlocked(DispatchRequirements.ExitNotice));
-        Assert.Equal("La compañía exige despachar contra un documento (aviso de salida u orden de venta). Despache desde él; no se puede recolectar sin documento.",
+        Assert.Equal("La compañía exige despachar contra un documento (aviso de salida u orden de venta). Despache desde él; no se puede recolectar sin documento. Los productos propios de la compañía (sin cliente) no necesitan documento.",
             DispatchRequirementRules.CollectBlocked(DispatchRequirements.AnyDocument));
         var en = new MessageLocalizer();
         Assert.Equal("The dispatch zone «ISLA-SUR» does not exist or is inactive.", en.Localize(SalesDispatchZoneRules.ForcedZoneNotFound("ISLA-SUR"), "en"));

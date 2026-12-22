@@ -7631,9 +7631,9 @@
         "deleted": "Despacho manual {number} eliminado."
       },
       "requiresDocument": {
-        "ANY_DOCUMENT": "La compañía exige despachar contra un documento (aviso de salida u orden de venta). Cree uno y despache desde él.",
-        "EXIT_NOTICE": "La compañía exige despachar contra un aviso de salida. Cree el aviso y despache desde él.",
-        "SALES_ORDER": "La compañía exige despachar contra una orden de venta. Cree la orden y despache desde ella."
+        "ANY_DOCUMENT": "La compañía exige despachar contra un documento (aviso de salida u orden de venta). Cree uno y despache desde él. Los productos propios de la compañía (sin cliente) no necesitan documento.",
+        "EXIT_NOTICE": "La compañía exige despachar contra un aviso de salida. Cree el aviso y despache desde él. Los productos propios de la compañía (sin cliente) no necesitan documento.",
+        "SALES_ORDER": "La compañía exige despachar contra una orden de venta. Cree la orden y despache desde ella. Los productos propios de la compañía (sin cliente) no necesitan documento."
       },
       "goToExitNotices": "Ir a Avisos de salida",
       "mode": "Despacho manual (sin entrega)",
@@ -16538,9 +16538,9 @@
       "inactiveNote": "La zona forzada «{zone}» está inactiva: no se usa y sus órdenes toman la zona del consignatario. Escoja otra o reactive la zona."
     },
     "collectBlocked": {
-      "SALES_ORDER": "La compañía exige despachar contra una orden de venta. Despache desde la orden; no se puede recolectar sin documento.",
-      "EXIT_NOTICE": "La compañía exige despachar contra un aviso de salida. Despache desde el aviso; no se puede recolectar sin documento.",
-      "ANY_DOCUMENT": "La compañía exige despachar contra un documento (aviso de salida u orden de venta). Despache desde él; no se puede recolectar sin documento.",
+      "SALES_ORDER": "La compañía exige despachar contra una orden de venta. Despache desde la orden; no se puede recolectar sin documento. Los productos propios de la compañía (sin cliente) no necesitan documento.",
+      "EXIT_NOTICE": "La compañía exige despachar contra un aviso de salida. Despache desde el aviso; no se puede recolectar sin documento. Los productos propios de la compañía (sin cliente) no necesitan documento.",
+      "ANY_DOCUMENT": "La compañía exige despachar contra un documento (aviso de salida u orden de venta). Despache desde él; no se puede recolectar sin documento. Los productos propios de la compañía (sin cliente) no necesitan documento.",
       "goToSalesOrders": "Ir a Órdenes de venta"
     }
   },

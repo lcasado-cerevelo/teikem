@@ -15128,15 +15128,15 @@ La hora de corte del nivel no se entendió (`errors.cutoffTime`): debe ser hora 
 <!-- kemi:staff -->
 La zona forzada que escribió no es una zona de despacho activa de la compañía (`errors.forcedDispatchZoneCode`). Revise el código en Flota → Zonas de despacho; si la zona está inactiva, reactívela o escoja otra. Para quitar la zona forzada, deje el campo vacío.
 
-**¿Qué significa «La compañía exige despachar contra una orden de venta. Despache desde la orden; no se puede recolectar sin documento.» (409)?**
+**¿Qué significa «La compañía exige despachar contra una orden de venta. Despache desde la orden; no se puede recolectar sin documento. Los productos propios de la compañía (sin cliente) no necesitan documento.» (409)?**
 <!-- kemi:staff -->
 La compañía tiene «El despacho exige documento» en Orden de venta y por eso ya no se puede recolectar libre (ni recolectar y empacar). Despache desde la orden de venta (Almacén → Despachar, o la pistola). Si de verdad necesita recolectar sin documento, quien administra la compañía debe poner la exigencia en Libre.
 
-**¿Qué significa «La compañía exige despachar contra un aviso de salida. Despache desde el aviso; no se puede recolectar sin documento.» (409)?**
+**¿Qué significa «La compañía exige despachar contra un aviso de salida. Despache desde el aviso; no se puede recolectar sin documento. Los productos propios de la compañía (sin cliente) no necesitan documento.» (409)?**
 <!-- kemi:staff -->
 Igual que la anterior, con la exigencia en Aviso de salida: cree el aviso de salida (o use el que ya existe) y despache desde él.
 
-**¿Qué significa «La compañía exige despachar contra un documento (aviso de salida u orden de venta). Despache desde él; no se puede recolectar sin documento.» (409)?**
+**¿Qué significa «La compañía exige despachar contra un documento (aviso de salida u orden de venta). Despache desde él; no se puede recolectar sin documento. Los productos propios de la compañía (sin cliente) no necesitan documento.» (409)?**
 <!-- kemi:staff -->
 La exigencia está en Cualquier documento: la recolección libre no es un documento. Despache desde un aviso de salida o desde una orden de venta.
 

@@ -964,6 +964,7 @@
     "confirmBody": "{dir} {qty} de {sku} en {bin}.",
     "confirmBodyQty": "{dir} {qty} de {sku} en {bin}: de {from} pasa a {to}.",
     "done": "Listo: {dir} {qty} de {sku} en {bin}.",
+    "pending": "Guardado en el aparato, pero el servidor todavía no lo confirma: {dir} {qty} de {sku} en {bin}. Si lo rechaza, verás el aviso en Inicio.",
     "chooseLot": "Elige el lote a ajustar",
     "useLot": "Ajustar el lote {lot}",
     "needSignal": "Ajustar necesita señal: cambia el inventario en el servidor. Inténtalo con señal.",

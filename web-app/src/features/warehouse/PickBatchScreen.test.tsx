@@ -352,7 +352,7 @@ describe('Pestaña Reabasto (sin cambios)', () => {
 
 // Lote 263 (D-11): con «el despacho exige documento» la recolección libre también se bloquea (el servidor responde 409 con su mensaje)
 describe('Panel "Recolección" · la compañía exige documento (Lote 263)', () => {
-  const SALES_MSG = 'La compañía exige despachar contra una orden de venta. Despache desde la orden; no se puede recolectar sin documento.'
+  const SALES_MSG = 'La compañía exige despachar contra una orden de venta. Despache desde la orden; no se puede recolectar sin documento. Los productos propios de la compañía (sin cliente) no necesitan documento.'
 
   it('con la exigencia encendida avisa con el mismo mensaje del servidor, enlaza a Órdenes de venta y no deja recolectar', async () => {
     mock.requirement = 'SALES_ORDER'

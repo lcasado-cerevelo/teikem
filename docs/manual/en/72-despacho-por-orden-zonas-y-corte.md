@@ -162,11 +162,11 @@ With “Dispatch requires a document” (Settings → Operations, chapter 06) at
 
 | Requirement | Message (409) |
 |---|---|
-| `SALES_ORDER` (sales order) | «The company requires dispatching against a sales order. Dispatch from the order; you cannot pick without a document.» |
-| `EXIT_NOTICE` (exit notice) | «The company requires dispatching against an exit notice. Dispatch from the notice; you cannot pick without a document.» |
-| `ANY_DOCUMENT` (any document) | «The company requires dispatching against a document (exit notice or sales order). Dispatch from it; you cannot pick without a document.» |
+| `SALES_ORDER` (sales order) | «The company requires dispatching against a sales order. Dispatch from the order; you cannot pick without a document. Company-owned products (with no client) do not need a document.» |
+| `EXIT_NOTICE` (exit notice) | «The company requires dispatching against an exit notice. Dispatch from the notice; you cannot pick without a document. Company-owned products (with no client) do not need a document.» |
+| `ANY_DOCUMENT` (any document) | «The company requires dispatching against a document (exit notice or sales order). Dispatch from it; you cannot pick without a document. Company-owned products (with no client) do not need a document.» |
 
-No inventory is taken out and no number is consumed. Dispatching from the sales order or the exit notice (and the master picking of those documents) stays the same.
+No inventory is taken out and no number is consumed.  **Exception:** if every line is a company-owned product (no owning client), no document is required, because a product with no client cannot go into an exit notice or a sales order; as soon as one line belongs to a client, the requirement applies.Dispatching from the sales order or the exit notice (and the master picking of those documents) stays the same.
 
 ## 10. Data source
 
@@ -179,9 +179,9 @@ The **Sales orders** source (`SALES_ORDER`) of Views, Indicators and Charts adds
 | «The dispatch mode must be BATCH (in batches) or ORDER (by order).» | 400 | `PUT /tenant/settings`, `errors.salesDispatchMode` | Send `BATCH` or `ORDER` |
 | «The cutoff time must use the HH:mm format (from 00:00 to 23:59).» | 400 | Zone levels, `errors.cutoffTime` | Type the time as 11:00 (without seconds); to remove it use `clearCutoff` |
 | «The dispatch zone «{code}» does not exist or is inactive.» | 400 | Client profile, `errors.forcedDispatchZoneCode` | Check the code in Dispatch zones or reactivate the zone |
-| «The company requires dispatching against a sales order. Dispatch from the order; you cannot pick without a document.» | 409 | Pick / pick and pack | Dispatch from the sales order |
-| «The company requires dispatching against an exit notice. Dispatch from the notice; you cannot pick without a document.» | 409 | Pick / pick and pack | Dispatch from the exit notice |
-| «The company requires dispatching against a document (exit notice or sales order). Dispatch from it; you cannot pick without a document.» | 409 | Pick / pick and pack | Create the document and dispatch from it |
+| «The company requires dispatching against a sales order. Dispatch from the order; you cannot pick without a document. Company-owned products (with no client) do not need a document.» | 409 | Pick / pick and pack | Dispatch from the sales order |
+| «The company requires dispatching against an exit notice. Dispatch from the notice; you cannot pick without a document. Company-owned products (with no client) do not need a document.» | 409 | Pick / pick and pack | Dispatch from the exit notice |
+| «The company requires dispatching against a document (exit notice or sales order). Dispatch from it; you cannot pick without a document. Company-owned products (with no client) do not need a document.» | 409 | Pick / pick and pack | Create the document and dispatch from it |
 
 ## 12. Frequent cases
 

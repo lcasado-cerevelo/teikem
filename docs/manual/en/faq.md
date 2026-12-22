@@ -15284,15 +15284,15 @@ The level's cutoff time was not understood (`errors.cutoffTime`): it must be hou
 <!-- kemi:staff -->
 The forced zone you typed is not an active dispatch zone of the company (`errors.forcedDispatchZoneCode`). Check the code in Fleet → Dispatch zones; if the zone is inactive, reactivate it or choose another one. To remove the forced zone, leave the field empty.
 
-**What does «La compañía exige despachar contra una orden de venta. Despache desde la orden; no se puede recolectar sin documento.» («The company requires dispatching against a sales order. Dispatch from the order; you cannot pick without a document.», 409) mean?**
+**What does «La compañía exige despachar contra una orden de venta. Despache desde la orden; no se puede recolectar sin documento. Los productos propios de la compañía (sin cliente) no necesitan documento.» («The company requires dispatching against a sales order. Dispatch from the order; you cannot pick without a document. Company-owned products (with no client) do not need a document.», 409) mean?**
 <!-- kemi:staff -->
 The company has “Dispatch requires a document” set to Sales order, so free picking (and pick and pack) is no longer allowed. Dispatch from the sales order (Warehouse → Dispatch, or the scanner). If you really need to pick without a document, whoever administers the company must set the requirement to Free.
 
-**What does «La compañía exige despachar contra un aviso de salida. Despache desde el aviso; no se puede recolectar sin documento.» («The company requires dispatching against an exit notice. Dispatch from the notice; you cannot pick without a document.», 409) mean?**
+**What does «La compañía exige despachar contra un aviso de salida. Despache desde el aviso; no se puede recolectar sin documento. Los productos propios de la compañía (sin cliente) no necesitan documento.» («The company requires dispatching against an exit notice. Dispatch from the notice; you cannot pick without a document. Company-owned products (with no client) do not need a document.», 409) mean?**
 <!-- kemi:staff -->
 The same as the previous one, with the requirement set to Exit notice: create the exit notice (or use the existing one) and dispatch from it.
 
-**What does «La compañía exige despachar contra un documento (aviso de salida u orden de venta). Despache desde él; no se puede recolectar sin documento.» («The company requires dispatching against a document (exit notice or sales order). Dispatch from it; you cannot pick without a document.», 409) mean?**
+**What does «La compañía exige despachar contra un documento (aviso de salida u orden de venta). Despache desde él; no se puede recolectar sin documento. Los productos propios de la compañía (sin cliente) no necesitan documento.» («The company requires dispatching against a document (exit notice or sales order). Dispatch from it; you cannot pick without a document. Company-owned products (with no client) do not need a document.», 409) mean?**
 <!-- kemi:staff -->
 The requirement is set to Any document: free picking is not a document. Dispatch from an exit notice or from a sales order.
 

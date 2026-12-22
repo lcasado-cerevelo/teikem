@@ -964,6 +964,7 @@
     "confirmBody": "{dir} {qty} of {sku} in {bin}.",
     "confirmBodyQty": "{dir} {qty} of {sku} in {bin}: from {from} to {to}.",
     "done": "Done: {dir} {qty} of {sku} in {bin}.",
+    "pending": "Saved on the device, but the server has not confirmed it yet: {dir} {qty} of {sku} in {bin}. If it rejects it, you will see the warning on Home.",
     "chooseLot": "Choose the lot to adjust",
     "useLot": "Adjust lot {lot}",
     "needSignal": "Adjusting needs a signal: it changes stock on the server. Try again with signal.",

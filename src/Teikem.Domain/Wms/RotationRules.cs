@@ -55,9 +55,9 @@ public static class DispatchRequirementRules
     /// <summary>Mensaje 409 del despacho manual sin documento cuando la compañía exige uno.</summary>
     public static string ManualBlocked(string? value) => Parse(value) switch
     {
-        DispatchRequirements.ExitNotice => "La compañía exige despachar contra un aviso de salida. Cree el aviso y despache desde él.",
-        DispatchRequirements.SalesOrder => "La compañía exige despachar contra una orden de venta. Cree la orden y despache desde ella.",
-        _ => "La compañía exige despachar contra un documento (aviso de salida u orden de venta). Cree uno y despache desde él.",
+        DispatchRequirements.ExitNotice => "La compañía exige despachar contra un aviso de salida. Cree el aviso y despache desde él. Los productos propios de la compañía (sin cliente) no necesitan documento.",
+        DispatchRequirements.SalesOrder => "La compañía exige despachar contra una orden de venta. Cree la orden y despache desde ella. Los productos propios de la compañía (sin cliente) no necesitan documento.",
+        _ => "La compañía exige despachar contra un documento (aviso de salida u orden de venta). Cree uno y despache desde él. Los productos propios de la compañía (sin cliente) no necesitan documento.",
     };
 
     /// <summary>
@@ -66,9 +66,9 @@ public static class DispatchRequirementRules
     /// </summary>
     public static string CollectBlocked(string? value) => Parse(value) switch
     {
-        DispatchRequirements.ExitNotice => "La compañía exige despachar contra un aviso de salida. Despache desde el aviso; no se puede recolectar sin documento.",
-        DispatchRequirements.SalesOrder => "La compañía exige despachar contra una orden de venta. Despache desde la orden; no se puede recolectar sin documento.",
-        _ => "La compañía exige despachar contra un documento (aviso de salida u orden de venta). Despache desde él; no se puede recolectar sin documento.",
+        DispatchRequirements.ExitNotice => "La compañía exige despachar contra un aviso de salida. Despache desde el aviso; no se puede recolectar sin documento. Los productos propios de la compañía (sin cliente) no necesitan documento.",
+        DispatchRequirements.SalesOrder => "La compañía exige despachar contra una orden de venta. Despache desde la orden; no se puede recolectar sin documento. Los productos propios de la compañía (sin cliente) no necesitan documento.",
+        _ => "La compañía exige despachar contra un documento (aviso de salida u orden de venta). Despache desde él; no se puede recolectar sin documento. Los productos propios de la compañía (sin cliente) no necesitan documento.",
     };
 }
 

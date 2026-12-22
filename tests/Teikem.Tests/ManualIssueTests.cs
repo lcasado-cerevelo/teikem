@@ -241,11 +241,20 @@ public sealed class ManualIssueTests
         tenant.DispatchRequirement = DispatchRequirements.ExitNotice;
         await x.F.Db.SaveChangesAsync();
         x.F.Db.ChangeTracker.Clear();
+        var client = await x.F.AddClientAsync("C1");
+        var owned = await x.F.AddProductAsync("P-OWNED", ownerClientId: client.ClientId);
+        await x.F.PostAsync(new InventoryPosting(InventoryTxnTypes.Receipt, owned.ProductId, 5m, ToWarehouseId: x.W.WarehouseId, ToBinId: x.Bin.WarehouseBinId));
         var before = (await x.F.TransactionsAsync()).Count;
 
-        var ex = await Assert.ThrowsAsync<ConflictException>(() => svc.ManualIssueAsync(Req(x, 1m, ManualIssueReasons.InternalUse), default));
+        // producto de un cliente: sí se exige el documento
+        var ex = await Assert.ThrowsAsync<ConflictException>(() => svc.ManualIssueAsync(new ManualIssueCreateRequest(x.W.PublicId,
+            new[] { new PickBatchLineRequest(owned.PublicId, 1m) }, ManualIssueReasons.InternalUse), default));
         Assert.Equal(DispatchRequirementRules.ManualBlocked(DispatchRequirements.ExitNotice), ex.Message);
         Assert.Equal(before, (await x.F.TransactionsAsync()).Count);
+
+        // producto propio de la compañía (sin cliente): no cabe en un aviso de salida, así que se despacha sin documento
+        var own = await svc.ManualIssueAsync(Req(x, 1m, ManualIssueReasons.InternalUse), default);
+        Assert.NotNull(own);
     }
 
     [Fact]
