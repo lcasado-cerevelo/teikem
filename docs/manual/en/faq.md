@@ -16287,3 +16287,123 @@ If the variable is new on the server, the site (IIS) must be restarted for the a
 **Why do I not see the “Emails sent” button?**
 <!-- kemi:staff -->
 Only the platform administrator sees it. A company administrator has no access (403).
+
+## An offer's shopper (2026-12-23)
+
+**How do I get an offer's shopper (flyer)?**
+<!-- kemi:staff -->
+Open the offer in **Accounting → Prices and offers**, click **Shopper**, choose the layout, language and departments, look at the preview and click **Download PDF**, **Download Excel** or **Download CSV**. Details in chapter [81](81-shopper-de-la-oferta.md).
+
+**How do I put “3 x $6” on the shopper?**
+<!-- kemi:staff -->
+On the line, open **Shopper texts** and write “3 x $6” in **Price text**. It prints next to the offer price. It does not change what is charged: the order charges the offer price per unit.
+
+**Where do I write “Limit 6 per customer”?**
+<!-- kemi:staff -->
+In **Product fine print** (it prints below the price and allows several lines) or, if you want it to stand out, in **Highlight**, which prints as a label.
+
+**Can I get the shopper for a single department?**
+<!-- kemi:staff -->
+Yes: in the **Shopper** window leave only that department checked under **Departments to include**. The department is the product's top-level category; products without a category appear under “Other”.
+
+**What does “The offer has no products in the chosen departments.” mean?**
+<!-- kemi:staff -->
+Error 400: none of the offer's products belong to those departments. Choose another one.
+
+**What does “The price text cannot be longer than 60 characters.” mean?**
+<!-- kemi:staff -->
+Error 400: shorten it or move it to the fine print. The other texts work the same way: “The line's fine print cannot be longer than 300 characters.”, “The highlight cannot be longer than 40 characters.”, “The fine print cannot be longer than 1000 characters.” and “The shopper headline cannot be longer than 120 characters.”.
+
+**What does “The shopper format must be pdf, xlsx or csv.” mean?**
+<!-- kemi:staff -->
+API error 400: fix `format`. “The shopper layout must be grid3 (three columns), grid2 (two columns) or list (list).” is the same for `layout`.
+
+## Offer suggestions (2026-12-23)
+
+**How do I know which products are worth putting on offer?**
+<!-- kemi:staff -->
+In **Accounting → Prices and offers** click **Offer suggestions**. Each product says why it is suggested and at what price. Details in chapter [80](80-sugerencias-de-ofertas.md).
+
+**Does the system publish the suggested offers on its own?**
+<!-- kemi:staff -->
+No. You choose the products and a draft offer is created; nobody sees it and no price changes until you publish it.
+
+**Can I see the suggestions of a single department?**
+<!-- kemi:staff -->
+Yes: choose it in **Department or category**; it includes its subcategories. **No category** brings the products without one.
+
+**Why can I not check a suggested product?**
+<!-- kemi:staff -->
+Because no price can be calculated: the row says “No cost: enter it on the product”, “No price: enter it on the product” or “No room for a discount” (today's price is already at the minimum).
+
+**I dismissed a suggestion and it came back, why?**
+<!-- kemi:staff -->
+Because the period passed or the product fell under a different reason from the one you dismissed.
+
+**Why are the sales in the suggestions different from those in Sales analysis?**
+<!-- kemi:staff -->
+Suggestions count what was **ordered** (minus returns), plus the imported history; not what was invoiced.
+
+**What does “This criterion must be a whole number between {min} and {max}.” mean?**
+<!-- kemi:staff -->
+Error 400: enter a whole number within the limits in section 7.
+
+**What does “Discounts go from lowest to highest: the medium one cannot be lower than the low one, nor the high one lower than the medium one.” mean?**
+<!-- kemi:staff -->
+Error 400: correct the three discounts.
+
+**What does “Choose at least one suggestion.” mean?**
+<!-- kemi:staff -->
+Error 400: check a product before creating or dismissing.
+
+**What does “At most 500 products are allowed at a time.” mean?**
+<!-- kemi:staff -->
+Error 400: make two offers, or dismiss in two rounds.
+
+**What does “The days to postpone must be a whole number between 1 and 365.” mean?**
+<!-- kemi:staff -->
+Error 400: enter 1 to 365.
+
+**What does “The reason cannot be longer than 300 characters.” mean?**
+<!-- kemi:staff -->
+Error 400: shorten it.
+
+**What does “Choose at least one dismissed suggestion to restore it.” mean?**
+<!-- kemi:staff -->
+Error 400: aPI only: send `ids`.
+
+**What does “That suggestion type does not exist.” mean?**
+<!-- kemi:staff -->
+Error 400: aPI only: use one of the 12 codes in section 3.
+
+**What does “The offer price of {SKU} cannot be lower than {minimum} (cost plus the minimum margin, or the minimum price).” mean?**
+<!-- kemi:staff -->
+Error 400: raise the price. If the minimum is wrong, correct the cost, the minimum price or the **Minimum margin** criterion.
+
+**What does “The offer price of {SKU} must be lower than today's price ({price}).” mean?**
+<!-- kemi:staff -->
+Error 400: lower the price or remove the product.
+
+**What does “Product {SKU} has no price in the general list and no sale price: give it one before creating the offer.” mean?**
+<!-- kemi:staff -->
+Error 422: give it a price in the general list or on the product.
+
+**What does “Product {SKU} has no cost: enter it before creating the offer, so as not to sell below it.” mean?**
+<!-- kemi:staff -->
+Error 422: enter the cost on the product.
+
+**What does “Product {SKU} has no room for a discount: today's price is already at the minimum allowed.” mean?**
+<!-- kemi:staff -->
+Error 422: leave it out of the offer.
+
+**What does “Product {SKU} is already in the offer in effect “{offer}”.” mean?**
+<!-- kemi:staff -->
+Error 422: someone put it in an offer while you were choosing: remove it.
+
+**What does “Kits are not suggested: add them in the offer's detail.” mean?**
+<!-- kemi:staff -->
+Error 422: aPI only: add the kit afterwards, in the detail.
+
+**What does “Dismissed suggestion not found.” mean?**
+<!-- kemi:staff -->
+Error 404: it was already restored or it ran out: reload.

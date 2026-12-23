@@ -16131,3 +16131,123 @@ Si la variable es nueva en el servidor, hay que reiniciar el sitio (IIS) para qu
 **¿Por qué no veo el botón «Correos enviados»?**
 <!-- kemi:staff -->
 Solo lo ve el administrador de la plataforma. El administrador de una compañía no tiene acceso (403).
+
+## Shopper de una oferta (2026-12-23)
+
+**¿Cómo saco el shopper (la circular) de una oferta?**
+<!-- kemi:staff -->
+Abra la oferta en **Contabilidad → Precios y ofertas**, toque **Shopper**, escoja diseño, idioma y departamentos, mire la vista previa y toque **Bajar PDF**, **Bajar Excel** o **Bajar CSV**. Detalle en el capítulo [81](81-shopper-de-la-oferta.md).
+
+**¿Cómo pongo «3 x $6» en el shopper?**
+<!-- kemi:staff -->
+En el renglón, abra **Textos del shopper** y escriba «3 x $6» en **Texto de precio**. Sale junto al precio de oferta. No cambia lo que se cobra: la orden cobra el precio de oferta por unidad.
+
+**¿Dónde escribo «Límite 6 por cliente»?**
+<!-- kemi:staff -->
+En **Letras pequeñas del producto** (sale debajo del precio y admite varias líneas) o, si quiere que resalte, en **Dato especial**, que sale como etiqueta.
+
+**¿Puedo sacar el shopper de un solo departamento?**
+<!-- kemi:staff -->
+Sí: en la ventana **Shopper** deje marcado solo ese departamento en **Departamentos que salen**. El departamento es la categoría de más arriba del producto; los productos sin categoría salen en «Otros».
+
+**¿Qué significa «La oferta no tiene productos en los departamentos escogidos.»?**
+<!-- kemi:staff -->
+Error 400: ningún producto de la oferta es de esos departamentos. Escoja otro.
+
+**¿Qué significa «El texto de precio no puede pasar de 60 caracteres.»?**
+<!-- kemi:staff -->
+Error 400: acórtelo o páselo a las letras pequeñas. Con los demás textos es igual: «Las letras pequeñas del renglón no pueden pasar de 300 caracteres.», «El dato especial no puede pasar de 40 caracteres.», «Las letras pequeñas no pueden pasar de 1000 caracteres.» y «El titular del shopper no puede pasar de 120 caracteres.».
+
+**¿Qué significa «El formato del shopper debe ser pdf, xlsx o csv.»?**
+<!-- kemi:staff -->
+Error 400 del API: corrija `format`. «El diseño del shopper debe ser grid3 (tres columnas), grid2 (dos columnas) o list (lista).» es lo mismo con `layout`.
+
+## Sugerencias de ofertas (2026-12-23)
+
+**¿Cómo sé qué productos conviene ofertar?**
+<!-- kemi:staff -->
+En **Contabilidad → Precios y ofertas** toque **Sugerencias de ofertas**. Cada producto dice por qué se sugiere y a qué precio. Detalle en el capítulo [80](80-sugerencias-de-ofertas.md).
+
+**¿El sistema publica las ofertas sugeridas solo?**
+<!-- kemi:staff -->
+No. Usted escoge los productos y se crea una oferta en borrador; nadie la ve ni cambia ningún precio hasta que la publique.
+
+**¿Puedo ver solo las sugerencias de un departamento?**
+<!-- kemi:staff -->
+Sí: escójalo en **Departamento o categoría**; trae también sus subcategorías. **Sin categoría** trae los productos que no la tienen.
+
+**¿Por qué no puedo marcar un producto sugerido?**
+<!-- kemi:staff -->
+Porque no se puede calcular un precio: la fila dice «Sin costo: póngaselo al producto», «Sin precio: póngaselo al producto» o «Sin espacio para descontar» (el precio de hoy ya está en el mínimo).
+
+**Descarté una sugerencia y volvió a salir, ¿por qué?**
+<!-- kemi:staff -->
+Porque pasó el plazo o el producto cayó en un motivo distinto del que descartó.
+
+**¿Por qué las ventas de las sugerencias no son iguales a las de Análisis de ventas?**
+<!-- kemi:staff -->
+Las sugerencias cuentan lo **pedido** (menos lo devuelto), más el historial importado; no lo facturado.
+
+**¿Qué significa «Este criterio debe ser un número entero entre {mín} y {máx}.»?**
+<!-- kemi:staff -->
+Error 400: escriba un entero dentro de los límites de la sección 7.
+
+**¿Qué significa «Los descuentos van de menor a mayor: el mediano no puede ser menor que el bajo ni el alto menor que el mediano.»?**
+<!-- kemi:staff -->
+Error 400: corrija los tres descuentos.
+
+**¿Qué significa «Escoja al menos una sugerencia.»?**
+<!-- kemi:staff -->
+Error 400: marque un producto antes de crear o descartar.
+
+**¿Qué significa «Se admiten como máximo 500 productos a la vez.»?**
+<!-- kemi:staff -->
+Error 400: haga dos ofertas, o descarte en dos veces.
+
+**¿Qué significa «Los días para posponer deben ser un número entero entre 1 y 365.»?**
+<!-- kemi:staff -->
+Error 400: escriba de 1 a 365.
+
+**¿Qué significa «El motivo no puede pasar de 300 caracteres.»?**
+<!-- kemi:staff -->
+Error 400: acórtelo.
+
+**¿Qué significa «Escoja al menos una sugerencia descartada para restaurarla.»?**
+<!-- kemi:staff -->
+Error 400: solo por el API: mande `ids`.
+
+**¿Qué significa «Ese tipo de sugerencia no existe.»?**
+<!-- kemi:staff -->
+Error 400: solo por el API: use uno de los 12 códigos de la sección 3.
+
+**¿Qué significa «El precio de oferta de {SKU} no puede ser menor que {mínimo} (el costo más el margen mínimo, o el precio mínimo).»?**
+<!-- kemi:staff -->
+Error 400: suba el precio. Si el mínimo está mal, corrija el costo, el precio mínimo o el criterio **Margen mínimo**.
+
+**¿Qué significa «El precio de oferta de {SKU} tiene que ser menor que el precio de hoy ({precio}).»?**
+<!-- kemi:staff -->
+Error 400: baje el precio o quite el producto.
+
+**¿Qué significa «El producto {SKU} no tiene precio en la lista general ni precio de venta: póngale uno antes de crear la oferta.»?**
+<!-- kemi:staff -->
+Error 422: póngale precio en la lista general o en su ficha.
+
+**¿Qué significa «El producto {SKU} no tiene costo: póngaselo antes de crear la oferta, para no vender por debajo de él.»?**
+<!-- kemi:staff -->
+Error 422: ponga el costo en la ficha del producto.
+
+**¿Qué significa «El producto {SKU} no tiene espacio para descontar: su precio de hoy ya está en el mínimo permitido.»?**
+<!-- kemi:staff -->
+Error 422: déjelo fuera de la oferta.
+
+**¿Qué significa «El producto {SKU} ya está en la oferta vigente «{oferta}».»?**
+<!-- kemi:staff -->
+Error 422: alguien lo puso en una oferta mientras usted escogía: quítelo.
+
+**¿Qué significa «Los kits no se sugieren: agréguelos en la ficha de la oferta.»?**
+<!-- kemi:staff -->
+Error 422: solo por el API: agregue el kit después, en la ficha.
+
+**¿Qué significa «Sugerencia descartada no encontrada.»?**
+<!-- kemi:staff -->
+Error 404: ya la restauraron o venció: recargue.

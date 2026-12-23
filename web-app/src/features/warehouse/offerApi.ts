@@ -7,6 +7,8 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api, unwrap } from '../../kernel/api/client'
 import type { components } from '../../kernel/api/schema'
+import { fileNameFromDisposition } from '../integrations/integrationsApi'
+import type { FlyerFormat, FlyerLayout } from './offerFlyerRules'
 
 type S = components['schemas']
 export type OfferListItemDto = S['OfferListItemDto']
@@ -24,6 +26,37 @@ export const offerKeys = {
   list: ['/api/v1/offers'] as const,
   detail: (publicId: string | null | undefined) => ['/api/v1/offers', 'detail', publicId ?? ''] as const,
   library: ['/api/v1/offers/kits'] as const,
+  flyerSettings: ['/api/v1/offers/flyer-settings'] as const,
+}
+
+// ---- Shopper de la oferta (2026-12-23) ----
+/** Las letras pequeñas que la compañía propone al crear una oferta. */
+export function useOfferFlyerSettings(enabled = true) {
+  return useQuery({ queryKey: offerKeys.flyerSettings, queryFn: () => unwrap(api.GET('/api/v1/offers/flyer-settings')), enabled, meta: { handleAccessDenied: false } })
+}
+
+export interface OfferFlyerFile {
+  blob: Blob
+  /** El que pone el servidor («shopper-…-20261223.pdf»); null si no vino. */
+  fileName: string | null
+}
+
+/** El shopper en PDF, Excel o CSV. `departments` = solo esos (0 = sin categoría); sin él, todos. */
+export async function fetchOfferFlyer(publicId: string, query: { format: FlyerFormat; lang?: 'es' | 'en'; layout?: FlyerLayout; grouped?: boolean; departments?: number[] }): Promise<OfferFlyerFile> {
+  const res = await api.GET('/api/v1/offers/{publicId}/flyer', { params: { path: { publicId }, query }, parseAs: 'blob' })
+  // con parseAs blob el error también llega ya leído (ProblemDetails): unwrap lo lanza como en las demás llamadas
+  const blob = (await unwrap(Promise.resolve(res))) as unknown as Blob
+  return { blob, fileName: fileNameFromDisposition(res.response.headers.get('Content-Disposition')) }
+}
+
+/** Lo baja al equipo. */
+export function saveOfferFlyer(file: OfferFlyerFile, format: FlyerFormat): void {
+  const url = URL.createObjectURL(file.blob)
+  const a = document.createElement('a')
+  a.href = url
+  a.download = file.fileName ?? `shopper.${format}`
+  a.click()
+  URL.revokeObjectURL(url)
 }
 
 /** Biblioteca de kits de oferta por SKU o nombre (`q`: el SKU o el nombre contiene; hasta 500). `enabled` = pedirla solo con la pantalla abierta. */
@@ -108,6 +141,16 @@ export function useOfferActions() {
       mutationFn: ({ publicId, itemId, price }: { publicId: string; itemId: number; price: number }) =>
         unwrap(api.PATCH('/api/v1/offers/{publicId}/items/{itemId}', { ...item(publicId, itemId), body: { price } })),
       ...opts,
+    }),
+    /** Los textos libres del renglón en el shopper ('' = quitarlo). */
+    setItemTexts: useMutation({
+      mutationFn: ({ publicId, itemId, ...body }: { publicId: string; itemId: number; priceText: string; finePrint: string; highlight: string }) =>
+        unwrap(api.PATCH('/api/v1/offers/{publicId}/items/{itemId}', { ...item(publicId, itemId), body })),
+      ...opts,
+    }),
+    saveFlyerSettings: useMutation({
+      mutationFn: (finePrintDefault: string) => unwrap(api.PUT('/api/v1/offers/flyer-settings', { body: { finePrintDefault } })),
+      onSuccess: (dto) => qc.setQueryData(offerKeys.flyerSettings, dto),
     }),
     removeItem: useMutation({
       mutationFn: ({ publicId, itemId }: { publicId: string; itemId: number }) => unwrap(api.DELETE('/api/v1/offers/{publicId}/items/{itemId}', item(publicId, itemId))),

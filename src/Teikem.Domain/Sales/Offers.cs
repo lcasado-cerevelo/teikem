@@ -99,6 +99,10 @@ public class Offer : ITenantScoped, ISoftDeletable, IAuditStamped
     /// <summary>La foto de la oferta (StoredFile con dueño OFFER).</summary>
     public int? ImageFileId { get; set; }
     public string? Notes { get; set; }
+    /// <summary>2026-12-23: las letras pequeñas del shopper («Válido hasta agotar existencias…»). NULL = sin ellas. Al crear se propone Tenant.OfferFinePrintDefault.</summary>
+    public string? FinePrint { get; set; }
+    /// <summary>2026-12-23: el titular del shopper. NULL = el nombre de la oferta.</summary>
+    public string? FlyerTitle { get; set; }
     public bool IsActive { get; set; } = true;
     [NotAudited] public DateTime CreatedAtUtc { get; set; }
     public int? CreatedBy { get; set; }
@@ -120,6 +124,13 @@ public class OfferItem : ITenantScoped, ISoftDeletable
     public int OfferId { get; set; }
     public int ProductId { get; set; }
     public decimal Price { get; set; }
+    // 2026-12-23 — los tres textos libres del renglón en el shopper (opcionales): se imprimen tal cual, sin cálculos ni propuestas del sistema
+    /// <summary>Texto adicional de precio, junto al precio («3 x $6», «c/u»). No cambia lo que cobra la orden (<see cref="Price"/> por unidad).</summary>
+    public string? PriceText { get; set; }
+    /// <summary>Las letras pequeñas del producto, de varias líneas («Límite 6 por cliente»…).</summary>
+    public string? FinePrint { get; set; }
+    /// <summary>Un dato especial que sale como etiqueta destacada («Nuevo», «Solo esta semana»).</summary>
+    public string? Highlight { get; set; }
     public int? ImageFileId { get; set; }
     public bool IsActive { get; set; } = true;
     [NotAudited] public DateTime CreatedAtUtc { get; set; }

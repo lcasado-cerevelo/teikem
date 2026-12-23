@@ -18,9 +18,13 @@ export interface OfferDraft {
   /** Lote 247: a quién aplica (ALL = todos; INCLUDE = solo los escogidos; EXCLUDE = todos menos los escogidos). */
   audienceMode: OfferAudience
   notes: string
+  /** Titular del shopper; '' = el nombre de la oferta. */
+  flyerTitle: string
+  /** Letras pequeñas del pie del shopper ('' = ninguna); null = sin tocar: al crear, el servidor pone las de la compañía. */
+  finePrint: string | null
 }
 
-export const EMPTY_OFFER_DRAFT = (today: string): OfferDraft => ({ name: '', validFrom: today, validTo: '', audienceMode: 'ALL', notes: '' })
+export const EMPTY_OFFER_DRAFT = (today: string): OfferDraft => ({ name: '', validFrom: today, validTo: '', audienceMode: 'ALL', notes: '', flyerTitle: '', finePrint: null })
 
 export type OfferDraftProblem = 'nameRequired' | 'nameLong' | 'fromRequired' | 'range' | 'notesLong'
 
@@ -70,6 +74,8 @@ export function toOfferRequest(d: OfferDraft): OfferRequest {
     clearValidTo: !d.validTo,
     audienceMode: d.audienceMode,
     notes: d.notes.trim() || null,
+    flyerTitle: d.flyerTitle.trim(),
+    ...(d.finePrint === null ? {} : { finePrint: d.finePrint.trim() }),
   }
 }
 

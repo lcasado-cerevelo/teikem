@@ -31180,6 +31180,184 @@
         }
       }
     },
+    "/api/v1/offers/{publicId}/flyer": {
+      "get": {
+        "tags": [
+          "Offers"
+        ],
+        "parameters": [
+          {
+            "name": "publicId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "format",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "lang",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "layout",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "departments",
+            "in": "query",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "integer",
+                "format": "int32"
+              }
+            }
+          },
+          {
+            "name": "grouped",
+            "in": "query",
+            "schema": {
+              "type": "boolean",
+              "default": true
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/pdf": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "text/csv": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/offers/flyer-settings": {
+      "get": {
+        "tags": [
+          "Offers"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/OfferFlyerSettingsDto"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OfferFlyerSettingsDto"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OfferFlyerSettingsDto"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Offers"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OfferFlyerSettingsRequest"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OfferFlyerSettingsRequest"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/OfferFlyerSettingsRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/OfferFlyerSettingsDto"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OfferFlyerSettingsDto"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OfferFlyerSettingsDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/offers/kits": {
       "get": {
         "tags": [
@@ -32261,6 +32439,521 @@
               "text/json": {
                 "schema": {
                   "$ref": "#/components/schemas/OfferDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/offer-suggestions": {
+      "get": {
+        "tags": [
+          "OfferSuggestions"
+        ],
+        "parameters": [
+          {
+            "name": "type",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "brand",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "categoryId",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/OfferSuggestionListDto"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OfferSuggestionListDto"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OfferSuggestionListDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/offer-suggestions/settings": {
+      "get": {
+        "tags": [
+          "OfferSuggestions"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/OfferSuggestionSettingsDto"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OfferSuggestionSettingsDto"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OfferSuggestionSettingsDto"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "OfferSuggestions"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OfferSuggestionSettingsRequest"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OfferSuggestionSettingsRequest"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/OfferSuggestionSettingsRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/OfferSuggestionSettingsDto"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OfferSuggestionSettingsDto"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OfferSuggestionSettingsDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/offer-suggestions/dismissed": {
+      "get": {
+        "tags": [
+          "OfferSuggestions"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/OfferSuggestionDismissedDto"
+                  }
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/OfferSuggestionDismissedDto"
+                  }
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/OfferSuggestionDismissedDto"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/offer-suggestions/dismiss": {
+      "post": {
+        "tags": [
+          "OfferSuggestions"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OfferSuggestionDismissRequest"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OfferSuggestionDismissRequest"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/OfferSuggestionDismissRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/OfferSuggestionDismissedDto"
+                  }
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/OfferSuggestionDismissedDto"
+                  }
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/OfferSuggestionDismissedDto"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/offer-suggestions/restore": {
+      "post": {
+        "tags": [
+          "OfferSuggestions"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OfferSuggestionRestoreRequest"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OfferSuggestionRestoreRequest"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/OfferSuggestionRestoreRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/OfferSuggestionDismissedDto"
+                  }
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/OfferSuggestionDismissedDto"
+                  }
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/OfferSuggestionDismissedDto"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/offer-suggestions/create-offer": {
+      "post": {
+        "tags": [
+          "OfferSuggestions"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OfferSuggestionCreateOfferRequest"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OfferSuggestionCreateOfferRequest"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/OfferSuggestionCreateOfferRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/OfferDto"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OfferDto"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OfferDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -92251,6 +92944,34 @@
               "$ref": "#/components/schemas/OfferChainDto"
             },
             "nullable": true
+          },
+          "finePrint": {
+            "type": "string",
+            "nullable": true
+          },
+          "flyerTitle": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "OfferFlyerSettingsDto": {
+        "type": "object",
+        "properties": {
+          "finePrintDefault": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "OfferFlyerSettingsRequest": {
+        "type": "object",
+        "properties": {
+          "finePrintDefault": {
+            "type": "string",
+            "nullable": true
           }
         },
         "additionalProperties": false
@@ -92316,6 +93037,31 @@
           },
           "kit": {
             "$ref": "#/components/schemas/KitDto"
+          },
+          "priceText": {
+            "type": "string",
+            "nullable": true
+          },
+          "finePrint": {
+            "type": "string",
+            "nullable": true
+          },
+          "highlight": {
+            "type": "string",
+            "nullable": true
+          },
+          "departmentId": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          },
+          "departmentName": {
+            "type": "string",
+            "nullable": true
+          },
+          "categoryPath": {
+            "type": "string",
+            "nullable": true
           }
         },
         "additionalProperties": false
@@ -92326,6 +93072,18 @@
           "price": {
             "type": "number",
             "format": "double",
+            "nullable": true
+          },
+          "priceText": {
+            "type": "string",
+            "nullable": true
+          },
+          "finePrint": {
+            "type": "string",
+            "nullable": true
+          },
+          "highlight": {
+            "type": "string",
             "nullable": true
           }
         },
@@ -92342,6 +93100,18 @@
           "price": {
             "type": "number",
             "format": "double",
+            "nullable": true
+          },
+          "priceText": {
+            "type": "string",
+            "nullable": true
+          },
+          "finePrint": {
+            "type": "string",
+            "nullable": true
+          },
+          "highlight": {
+            "type": "string",
             "nullable": true
           }
         },
@@ -92659,6 +93429,797 @@
           },
           "audienceMode": {
             "type": "string",
+            "nullable": true
+          },
+          "finePrint": {
+            "type": "string",
+            "nullable": true
+          },
+          "flyerTitle": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "OfferSuggestionCategoryDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "parentId": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          },
+          "name": {
+            "type": "string",
+            "nullable": true
+          },
+          "path": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "OfferSuggestionCreateOfferRequest": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "nullable": true
+          },
+          "validFrom": {
+            "type": "string",
+            "format": "date",
+            "nullable": true
+          },
+          "validTo": {
+            "type": "string",
+            "format": "date",
+            "nullable": true
+          },
+          "audienceMode": {
+            "type": "string",
+            "nullable": true
+          },
+          "clientPublicIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "nullable": true
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OfferSuggestionOfferItem"
+            },
+            "nullable": true
+          },
+          "notes": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "OfferSuggestionCriterionDto": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string",
+            "nullable": true
+          },
+          "min": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "max": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "default": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "additionalProperties": false
+      },
+      "OfferSuggestionDismissItem": {
+        "type": "object",
+        "properties": {
+          "productPublicId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "types": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "OfferSuggestionDismissRequest": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OfferSuggestionDismissItem"
+            },
+            "nullable": true
+          },
+          "days": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          },
+          "reason": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "OfferSuggestionDismissedDto": {
+        "type": "object",
+        "properties": {
+          "ids": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int32"
+            },
+            "nullable": true
+          },
+          "productPublicId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "sku": {
+            "type": "string",
+            "nullable": true
+          },
+          "name": {
+            "type": "string",
+            "nullable": true
+          },
+          "types": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "nullable": true
+          },
+          "reason": {
+            "type": "string",
+            "nullable": true
+          },
+          "dismissedUntil": {
+            "type": "string",
+            "format": "date"
+          },
+          "dismissedAtUtc": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "dismissedByName": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "OfferSuggestionDto": {
+        "type": "object",
+        "properties": {
+          "productPublicId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "sku": {
+            "type": "string",
+            "nullable": true
+          },
+          "name": {
+            "type": "string",
+            "nullable": true
+          },
+          "brand": {
+            "type": "string",
+            "nullable": true
+          },
+          "departmentId": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          },
+          "department": {
+            "type": "string",
+            "nullable": true
+          },
+          "categoryId": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          },
+          "categoryPath": {
+            "type": "string",
+            "nullable": true
+          },
+          "severity": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "reasons": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OfferSuggestionReasonDto"
+            },
+            "nullable": true
+          },
+          "stock": {
+            "type": "number",
+            "format": "double"
+          },
+          "nearestExpiry": {
+            "type": "string",
+            "format": "date",
+            "nullable": true
+          },
+          "units30": {
+            "type": "number",
+            "format": "double"
+          },
+          "units90": {
+            "type": "number",
+            "format": "double"
+          },
+          "lastSale": {
+            "type": "string",
+            "format": "date",
+            "nullable": true
+          },
+          "currentPrice": {
+            "type": "number",
+            "format": "double",
+            "nullable": true
+          },
+          "cost": {
+            "type": "number",
+            "format": "double",
+            "nullable": true
+          },
+          "currentMarginPercent": {
+            "type": "number",
+            "format": "double",
+            "nullable": true
+          },
+          "suggestedPrice": {
+            "type": "number",
+            "format": "double",
+            "nullable": true
+          },
+          "discountPercent": {
+            "type": "number",
+            "format": "double",
+            "nullable": true
+          },
+          "suggestedMarginPercent": {
+            "type": "number",
+            "format": "double",
+            "nullable": true
+          },
+          "floorPrice": {
+            "type": "number",
+            "format": "double",
+            "nullable": true
+          },
+          "limitedByFloor": {
+            "type": "boolean"
+          },
+          "blocker": {
+            "type": "string",
+            "nullable": true
+          },
+          "targeted": {
+            "type": "boolean"
+          },
+          "clientPublicIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "nullable": true
+          },
+          "otherOffers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OfferSuggestionOtherOfferDto"
+            },
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "OfferSuggestionFlopDto": {
+        "type": "object",
+        "properties": {
+          "offerPublicId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string",
+            "nullable": true
+          },
+          "validFrom": {
+            "type": "string",
+            "format": "date"
+          },
+          "validTo": {
+            "type": "string",
+            "format": "date"
+          },
+          "units": {
+            "type": "number",
+            "format": "double"
+          },
+          "previousUnits": {
+            "type": "number",
+            "format": "double"
+          }
+        },
+        "additionalProperties": false
+      },
+      "OfferSuggestionListDto": {
+        "type": "object",
+        "properties": {
+          "today": {
+            "type": "string",
+            "format": "date"
+          },
+          "windowFrom": {
+            "type": "string",
+            "format": "date"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OfferSuggestionDto"
+            },
+            "nullable": true
+          },
+          "clients": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OfferClientDto"
+            },
+            "nullable": true
+          },
+          "categories": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OfferSuggestionCategoryDto"
+            },
+            "nullable": true
+          },
+          "notWorthRepeating": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OfferSuggestionFlopDto"
+            },
+            "nullable": true
+          },
+          "inOfferCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "dismissedCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "truncatedTypes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "nullable": true
+          },
+          "maxPerType": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "additionalProperties": false
+      },
+      "OfferSuggestionOfferItem": {
+        "type": "object",
+        "properties": {
+          "productPublicId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "price": {
+            "type": "number",
+            "format": "double",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "OfferSuggestionOtherOfferDto": {
+        "type": "object",
+        "properties": {
+          "publicId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string",
+            "nullable": true
+          },
+          "state": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "OfferSuggestionReasonDto": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "nullable": true
+          },
+          "severity": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "quantity": {
+            "type": "number",
+            "format": "double",
+            "nullable": true
+          },
+          "date": {
+            "type": "string",
+            "format": "date",
+            "nullable": true
+          },
+          "dateTo": {
+            "type": "string",
+            "format": "date",
+            "nullable": true
+          },
+          "days": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          },
+          "months": {
+            "type": "number",
+            "format": "double",
+            "nullable": true
+          },
+          "units": {
+            "type": "number",
+            "format": "double",
+            "nullable": true
+          },
+          "previousUnits": {
+            "type": "number",
+            "format": "double",
+            "nullable": true
+          },
+          "percent": {
+            "type": "number",
+            "format": "double",
+            "nullable": true
+          },
+          "clientCount": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          },
+          "orders": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          },
+          "totalOrders": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          },
+          "partnerProductPublicId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "partnerSku": {
+            "type": "string",
+            "nullable": true
+          },
+          "partnerName": {
+            "type": "string",
+            "nullable": true
+          },
+          "groupKind": {
+            "type": "string",
+            "nullable": true
+          },
+          "groupName": {
+            "type": "string",
+            "nullable": true
+          },
+          "offerPublicId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "offerName": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "OfferSuggestionRestoreRequest": {
+        "type": "object",
+        "properties": {
+          "ids": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int32"
+            },
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "OfferSuggestionSettingsDto": {
+        "type": "object",
+        "properties": {
+          "expiringDays": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "noMovementDays": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "overstockMonths": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "salesDropPercent": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "minVolumeUnits": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "highMarginPercent": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "slowMonthlyUnits": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "newProductDays": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "newProductMaxClients": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "lapsedPercent": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "inactiveClientDays": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "pairMinOrders": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "pairConfidencePercent": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "penetrationPercent": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "seasonWeeks": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "seasonLiftPercent": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "repeatLiftPercent": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "discountLow": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "discountMedium": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "discountHigh": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "minMarginPercent": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "dismissDays": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "offerDays": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "updatedAtUtc": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "updatedByName": {
+            "type": "string",
+            "nullable": true
+          },
+          "criteria": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OfferSuggestionCriterionDto"
+            },
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "OfferSuggestionSettingsRequest": {
+        "type": "object",
+        "properties": {
+          "expiringDays": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          },
+          "noMovementDays": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          },
+          "overstockMonths": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          },
+          "salesDropPercent": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          },
+          "minVolumeUnits": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          },
+          "highMarginPercent": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          },
+          "slowMonthlyUnits": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          },
+          "newProductDays": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          },
+          "newProductMaxClients": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          },
+          "lapsedPercent": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          },
+          "inactiveClientDays": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          },
+          "pairMinOrders": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          },
+          "pairConfidencePercent": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          },
+          "penetrationPercent": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          },
+          "seasonWeeks": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          },
+          "seasonLiftPercent": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          },
+          "repeatLiftPercent": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          },
+          "discountLow": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          },
+          "discountMedium": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          },
+          "discountHigh": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          },
+          "minMarginPercent": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          },
+          "dismissDays": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          },
+          "offerDays": {
+            "type": "integer",
+            "format": "int32",
             "nullable": true
           }
         },

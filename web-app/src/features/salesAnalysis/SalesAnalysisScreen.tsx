@@ -6,7 +6,7 @@
 // aviso del ESTADO del análisis (clientes sin representante, marcas sin línea, historial sin emparejar, sin fecha de corte o
 // traslape, sin historial) con enlaces a la sección donde se arregla.
 import { Link, useSearchParams } from 'react-router-dom'
-import { useCan } from '../../kernel/access'
+import { Can, useCan } from '../../kernel/access'
 import { useT } from '../../kernel/i18n/useT'
 import { Tabs } from '../../kernel/ui/Tabs'
 import { ByRepTab } from './ByRepTab'
@@ -57,6 +57,13 @@ export default function SalesAnalysisScreen() {
         <div>
           <h1>{t('salesAnalysis.title')}</h1>
           <p>{t('salesAnalysis.subtitle')}</p>
+        </div>
+        <div className="act">
+          <Can perm="sales.pricelist">
+            <Link className="btn" to="/money/offer-suggestions">
+              {t('offerSuggestions.open')}
+            </Link>
+          </Can>
         </div>
       </div>
       <StatusBanner />

@@ -215,6 +215,7 @@ GET /api/v1/offers?chainPublicId={chainPublicId}
 
 Rules:
 - `audienceMode` is `ALL`, `INCLUDE` or `EXCLUDE` (lowercase is accepted). If only `appliesToAll` comes: `true` is `ALL`, `false` is `INCLUDE`; with `false` on an `EXCLUDE` offer it stays `EXCLUDE`. If both come and disagree: 400.
+- The offer's shopper texts (`flyerTitle`, `finePrint` and each line's) are in [chapter 81](81-shopper-de-la-oferta.md); they do not change the price or who it applies to.
 - **Switching to `ALL` with chosen clients or chains** gives 422; **switching between `INCLUDE` and `EXCLUDE` with chosen ones** gives 422: remove them first.
 - **Publishing:** an `INCLUDE` with nobody chosen is not published (422). An `EXCLUDE` with nobody chosen **is**: it applies to everybody.
 - Adding clients or chains to an `ALL` offer gives 422. Up to **500 chains** and 2000 clients per offer. Repeated ones are ignored.

@@ -6,21 +6,35 @@ namespace Teikem.Infrastructure.Contracts;
 /// <remarks>
 /// Lote 247: AudienceMode = ALL (todos), INCLUDE (solo los clientes y cadenas escogidos) o EXCLUDE (todos menos los escogidos). Con solo AppliesToAll se mapea como
 /// antes (true = ALL, false = INCLUDE); si llegan los dos y no coinciden, 400 en «audienceMode».
+/// 2026-12-23 (shopper): FinePrint = las letras pequeñas (al crear, sin dato = las de la compañía; "" = sin ellas) y FlyerTitle = el titular (sin él, el nombre de la
+/// oferta). Al editar, "" los quita.
 /// </remarks>
 public sealed record OfferRequest(string? Name = null, DateOnly? ValidFrom = null, DateOnly? ValidTo = null, bool? ClearValidTo = null, bool? AppliesToAll = null,
-    string? Notes = null, string? AudienceMode = null);
+    string? Notes = null, string? AudienceMode = null, string? FinePrint = null, string? FlyerTitle = null);
 
 /// <summary>
 /// Un renglón a agregar o cambiar: el producto o kit y su precio de oferta. Lote 231: con un kit de oferta de la biblioteca el precio puede omitirse si el kit ya se usó
 /// en otra oferta: se pone el último precio con que se usó (OfferKitLibraryItemDto.LastPrice); si nunca se usó, el precio es obligatorio.
 /// </summary>
-public sealed record OfferItemRequest(Guid? ProductPublicId = null, decimal? Price = null);
+/// <remarks>
+/// 2026-12-23 (shopper): tres textos libres del renglón, que se imprimen tal cual: PriceText (junto al precio, «3 x $6» o «c/u»), FinePrint (letras pequeñas, con sus
+/// saltos de línea) y Highlight (dato especial, como etiqueta).
+/// En un renglón que ya estaba, lo que no viene se queda como está.
+/// </remarks>
+public sealed record OfferItemRequest(Guid? ProductPublicId = null, decimal? Price = null, string? PriceText = null, string? FinePrint = null, string? Highlight = null);
 
 /// <summary>Renglones a agregar o cambiar (si el producto ya está en la oferta, se le cambia el precio). Los que no vienen no se tocan.</summary>
 public sealed record OfferItemsRequest(IReadOnlyList<OfferItemRequest>? Items = null);
 
-/// <summary>Cambiar el precio de oferta de un renglón.</summary>
-public sealed record OfferItemPriceRequest(decimal? Price = null);
+/// <summary>Cambiar un renglón: el precio de oferta y (2026-12-23) lo que sale en el shopper. Lo que no viene no cambia; hay que mandar al menos un dato.</summary>
+/// <remarks>PriceText, FinePrint (varias líneas) y Highlight son textos libres; "" quita el que se mande así.</remarks>
+public sealed record OfferItemPriceRequest(decimal? Price = null, string? PriceText = null, string? FinePrint = null, string? Highlight = null);
+
+/// <summary>2026-12-23 — las letras pequeñas que la compañía propone al crear una oferta (null = ninguna).</summary>
+public sealed record OfferFlyerSettingsDto(string? FinePrintDefault);
+
+/// <summary>Cambiar las letras pequeñas por omisión (vacío = quitarlas). Las ofertas que ya existen no cambian.</summary>
+public sealed record OfferFlyerSettingsRequest(string? FinePrintDefault = null);
 
 /// <summary>Clientes a agregar a una oferta que no es para todos (los que ya están se ignoran).</summary>
 public sealed record OfferClientsRequest(IReadOnlyList<Guid>? ClientPublicIds = null);
@@ -81,8 +95,11 @@ public sealed record OfferListItemDto(Guid PublicId, string Name, DateOnly Valid
 /// puede estar en varias ofertas. ImagePublicId = la foto propia del renglón (null = no tiene);
 /// EffectiveImagePublicId = la que se muestra (renglón → producto → primera pieza con foto si es kit). GeneralListPrice = el de la lista general vigente (para comparar).
 /// </summary>
+/// <remarks>2026-12-23 (shopper): PriceText, FinePrint y Highlight = los textos libres del renglón. DepartmentId / DepartmentName = la categoría raíz del producto
+/// (Carnicería, Dairy…; null = sin categoría) y CategoryPath = la ruta («Carnicería › Res»).</remarks>
 public sealed record OfferItemDto(int Id, Guid ProductPublicId, string Sku, string ProductName, string? Brand, bool IsKit, bool IsOfferKit, bool KitAdjustable, decimal Price,
-    decimal? ProductSalePrice, decimal? GeneralListPrice, Guid? ImagePublicId, Guid? EffectiveImagePublicId, bool ProductIsActive, KitDto? Kit);
+    decimal? ProductSalePrice, decimal? GeneralListPrice, Guid? ImagePublicId, Guid? EffectiveImagePublicId, bool ProductIsActive, KitDto? Kit,
+    string? PriceText = null, string? FinePrint = null, string? Highlight = null, int? DepartmentId = null, string? DepartmentName = null, string? CategoryPath = null);
 
 public sealed record OfferClientDto(Guid ClientPublicId, string Code, string Name);
 
@@ -91,7 +108,7 @@ public sealed record OfferClientDto(Guid ClientPublicId, string Code, string Nam
 public sealed record OfferDto(Guid PublicId, string Name, DateOnly ValidFrom, DateOnly? ValidTo, bool HasEndDate, string ValidityText, bool IsPublished, string State,
     bool InEffect, bool AppliesToAll, string? Notes, Guid? ImagePublicId, bool IsActive, IReadOnlyList<OfferItemDto> Items, IReadOnlyList<OfferClientDto> Clients,
     IReadOnlyList<OfferWarningDto> Warnings, DateTime CreatedAtUtc, string? CreatedByName, DateTime? UpdatedAtUtc, string? UpdatedByName,
-    string? AudienceMode = null, IReadOnlyList<OfferChainDto>? Chains = null);
+    string? AudienceMode = null, IReadOnlyList<OfferChainDto>? Chains = null, string? FinePrint = null, string? FlyerTitle = null);
 
 /// <summary>Respuesta de crear un kit para la oferta: el producto nuevo (ya en la biblioteca de kits de oferta) y la oferta como queda.</summary>
 public sealed record OfferKitCreatedDto(Guid ProductPublicId, string Sku, OfferDto Offer);

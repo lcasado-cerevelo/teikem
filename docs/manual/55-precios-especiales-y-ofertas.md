@@ -213,6 +213,7 @@ GET /api/v1/offers?chainPublicId={chainPublicId}
 
 Reglas:
 - `audienceMode` es `ALL`, `INCLUDE` o `EXCLUDE` (se acepta en minúsculas). Si solo viene `appliesToAll`: `true` es `ALL`, `false` es `INCLUDE`; con `false` sobre una oferta `EXCLUDE`, se queda en `EXCLUDE`. Si vienen los dos y no coinciden: 400.
+- Los textos del shopper de la oferta (`flyerTitle`, `finePrint` y los de cada renglón) están en el [capítulo 81](81-shopper-de-la-oferta.md); no cambian el precio ni a quién aplica.
 - **Pasar a `ALL` con clientes o cadenas escogidos** da 422; **pasar entre `INCLUDE` y `EXCLUDE` con escogidos** da 422: quítelos primero.
 - **Publicar:** una `INCLUDE` sin escogidos no se publica (422). Una `EXCLUDE` sin escogidos **sí**: vale para todos.
 - Agregar clientes o cadenas a una oferta `ALL` da 422. Hasta **500 cadenas** y 2000 clientes por oferta. Las repetidas se ignoran.

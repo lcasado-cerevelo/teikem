@@ -655,6 +655,8 @@ export interface ProductPickerProps {
   ownOnly?: boolean
   /** Solo productos del dueño indicado. */
   ownerClientPublicId?: string | null
+  /** 2026-12-23: solo productos de esta categoría y de todas las que cuelgan de ella (null = todas). */
+  categoryId?: number | null
   /** Limita a productos con existencia en este almacén (junto con `onlyAvailable`). */
   warehousePublicId?: string | null
   onlyAvailable?: boolean
@@ -686,6 +688,7 @@ export function ProductPicker({
   onChange,
   ownOnly,
   ownerClientPublicId,
+  categoryId,
   warehousePublicId,
   onlyAvailable,
   onlyOnHand,
@@ -726,6 +729,7 @@ export function ProductPicker({
     activeOnly: !includeInactive,
     ownOnly: ownOnly || undefined,
     ownerClientPublicId: ownerClientPublicId || undefined,
+    categoryIds: categoryId ? [categoryId] : undefined,
     warehousePublicId: warehousePublicId || undefined,
     onlyAvailable: onlyAvailable || undefined,
     onlyOnHand: onlyOnHand || undefined,

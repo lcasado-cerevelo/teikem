@@ -28,6 +28,7 @@ public sealed class TenantConfiguration : IEntityTypeConfiguration<Tenant>
         b.Property(t => t.CodDefaultCommissionPct).HasColumnType("decimal(5,2)");   // Lote 86
         b.Property(t => t.SalesShippingCharge).HasColumnType("decimal(18,2)");   // Lote 222
         b.Property(t => t.SalesShippingFreeFrom).HasColumnType("decimal(18,2)");
+        b.Property(t => t.OfferFinePrintDefault).HasMaxLength(Teikem.Domain.Sales.OfferFlyerCodes.MaxFinePrintLength);   // 2026-12-23: shopper
         b.Property(t => t.QuickBooksReceivableAccount).HasMaxLength(159);   // Lote 225
         b.Property(t => t.QuickBooksSalesAccount).HasMaxLength(159);
         b.Property(t => t.QuickBooksCostAccount).HasMaxLength(159);

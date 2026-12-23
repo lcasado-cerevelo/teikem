@@ -23538,6 +23538,126 @@ export interface paths {
         };
         trace?: never;
     };
+    "/api/v1/offers/{publicId}/flyer": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: {
+                    format?: string;
+                    lang?: string;
+                    layout?: string;
+                    departments?: number[];
+                    grouped?: boolean;
+                };
+                header?: never;
+                path: {
+                    publicId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/pdf": string;
+                        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": string;
+                        "text/csv": string;
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/offers/flyer-settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["OfferFlyerSettingsDto"];
+                        "application/json": components["schemas"]["OfferFlyerSettingsDto"];
+                        "text/json": components["schemas"]["OfferFlyerSettingsDto"];
+                    };
+                };
+            };
+        };
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["OfferFlyerSettingsRequest"];
+                    "text/json": components["schemas"]["OfferFlyerSettingsRequest"];
+                    "application/*+json": components["schemas"]["OfferFlyerSettingsRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["OfferFlyerSettingsDto"];
+                        "application/json": components["schemas"]["OfferFlyerSettingsDto"];
+                        "text/json": components["schemas"]["OfferFlyerSettingsDto"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/offers/kits": {
         parameters: {
             query?: never;
@@ -24339,6 +24459,377 @@ export interface paths {
             };
         };
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/offer-suggestions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: {
+                    type?: string;
+                    q?: string;
+                    brand?: string;
+                    categoryId?: number;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["OfferSuggestionListDto"];
+                        "application/json": components["schemas"]["OfferSuggestionListDto"];
+                        "text/json": components["schemas"]["OfferSuggestionListDto"];
+                    };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/offer-suggestions/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["OfferSuggestionSettingsDto"];
+                        "application/json": components["schemas"]["OfferSuggestionSettingsDto"];
+                        "text/json": components["schemas"]["OfferSuggestionSettingsDto"];
+                    };
+                };
+            };
+        };
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["OfferSuggestionSettingsRequest"];
+                    "text/json": components["schemas"]["OfferSuggestionSettingsRequest"];
+                    "application/*+json": components["schemas"]["OfferSuggestionSettingsRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["OfferSuggestionSettingsDto"];
+                        "application/json": components["schemas"]["OfferSuggestionSettingsDto"];
+                        "text/json": components["schemas"]["OfferSuggestionSettingsDto"];
+                    };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/offer-suggestions/dismissed": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["OfferSuggestionDismissedDto"][];
+                        "application/json": components["schemas"]["OfferSuggestionDismissedDto"][];
+                        "text/json": components["schemas"]["OfferSuggestionDismissedDto"][];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/offer-suggestions/dismiss": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["OfferSuggestionDismissRequest"];
+                    "text/json": components["schemas"]["OfferSuggestionDismissRequest"];
+                    "application/*+json": components["schemas"]["OfferSuggestionDismissRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["OfferSuggestionDismissedDto"][];
+                        "application/json": components["schemas"]["OfferSuggestionDismissedDto"][];
+                        "text/json": components["schemas"]["OfferSuggestionDismissedDto"][];
+                    };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/offer-suggestions/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["OfferSuggestionRestoreRequest"];
+                    "text/json": components["schemas"]["OfferSuggestionRestoreRequest"];
+                    "application/*+json": components["schemas"]["OfferSuggestionRestoreRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["OfferSuggestionDismissedDto"][];
+                        "application/json": components["schemas"]["OfferSuggestionDismissedDto"][];
+                        "text/json": components["schemas"]["OfferSuggestionDismissedDto"][];
+                    };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/offer-suggestions/create-offer": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["OfferSuggestionCreateOfferRequest"];
+                    "text/json": components["schemas"]["OfferSuggestionCreateOfferRequest"];
+                    "application/*+json": components["schemas"]["OfferSuggestionCreateOfferRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["OfferDto"];
+                        "application/json": components["schemas"]["OfferDto"];
+                        "text/json": components["schemas"]["OfferDto"];
+                    };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Unprocessable Content */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+            };
+        };
         delete?: never;
         options?: never;
         head?: never;
@@ -59572,6 +60063,14 @@ export interface components {
             updatedByName?: string | null;
             audienceMode?: string | null;
             chains?: components["schemas"]["OfferChainDto"][] | null;
+            finePrint?: string | null;
+            flyerTitle?: string | null;
+        };
+        OfferFlyerSettingsDto: {
+            finePrintDefault?: string | null;
+        };
+        OfferFlyerSettingsRequest: {
+            finePrintDefault?: string | null;
         };
         OfferItemDto: {
             /** Format: int32 */
@@ -59596,16 +60095,29 @@ export interface components {
             effectiveImagePublicId?: string | null;
             productIsActive?: boolean;
             kit?: components["schemas"]["KitDto"];
+            priceText?: string | null;
+            finePrint?: string | null;
+            highlight?: string | null;
+            /** Format: int32 */
+            departmentId?: number | null;
+            departmentName?: string | null;
+            categoryPath?: string | null;
         };
         OfferItemPriceRequest: {
             /** Format: double */
             price?: number | null;
+            priceText?: string | null;
+            finePrint?: string | null;
+            highlight?: string | null;
         };
         OfferItemRequest: {
             /** Format: uuid */
             productPublicId?: string | null;
             /** Format: double */
             price?: number | null;
+            priceText?: string | null;
+            finePrint?: string | null;
+            highlight?: string | null;
         };
         OfferItemsRequest: {
             items?: components["schemas"]["OfferItemRequest"][] | null;
@@ -59708,6 +60220,287 @@ export interface components {
             appliesToAll?: boolean | null;
             notes?: string | null;
             audienceMode?: string | null;
+            finePrint?: string | null;
+            flyerTitle?: string | null;
+        };
+        OfferSuggestionCategoryDto: {
+            /** Format: int32 */
+            id?: number;
+            /** Format: int32 */
+            parentId?: number | null;
+            name?: string | null;
+            path?: string | null;
+        };
+        OfferSuggestionCreateOfferRequest: {
+            name?: string | null;
+            /** Format: date */
+            validFrom?: string | null;
+            /** Format: date */
+            validTo?: string | null;
+            audienceMode?: string | null;
+            clientPublicIds?: string[] | null;
+            items?: components["schemas"]["OfferSuggestionOfferItem"][] | null;
+            notes?: string | null;
+        };
+        OfferSuggestionCriterionDto: {
+            key?: string | null;
+            /** Format: int32 */
+            min?: number;
+            /** Format: int32 */
+            max?: number;
+            /** Format: int32 */
+            default?: number;
+        };
+        OfferSuggestionDismissItem: {
+            /** Format: uuid */
+            productPublicId?: string | null;
+            types?: string[] | null;
+        };
+        OfferSuggestionDismissRequest: {
+            items?: components["schemas"]["OfferSuggestionDismissItem"][] | null;
+            /** Format: int32 */
+            days?: number | null;
+            reason?: string | null;
+        };
+        OfferSuggestionDismissedDto: {
+            ids?: number[] | null;
+            /** Format: uuid */
+            productPublicId?: string;
+            sku?: string | null;
+            name?: string | null;
+            types?: string[] | null;
+            reason?: string | null;
+            /** Format: date */
+            dismissedUntil?: string;
+            /** Format: date-time */
+            dismissedAtUtc?: string;
+            dismissedByName?: string | null;
+        };
+        OfferSuggestionDto: {
+            /** Format: uuid */
+            productPublicId?: string;
+            sku?: string | null;
+            name?: string | null;
+            brand?: string | null;
+            /** Format: int32 */
+            departmentId?: number | null;
+            department?: string | null;
+            /** Format: int32 */
+            categoryId?: number | null;
+            categoryPath?: string | null;
+            /** Format: int32 */
+            severity?: number;
+            reasons?: components["schemas"]["OfferSuggestionReasonDto"][] | null;
+            /** Format: double */
+            stock?: number;
+            /** Format: date */
+            nearestExpiry?: string | null;
+            /** Format: double */
+            units30?: number;
+            /** Format: double */
+            units90?: number;
+            /** Format: date */
+            lastSale?: string | null;
+            /** Format: double */
+            currentPrice?: number | null;
+            /** Format: double */
+            cost?: number | null;
+            /** Format: double */
+            currentMarginPercent?: number | null;
+            /** Format: double */
+            suggestedPrice?: number | null;
+            /** Format: double */
+            discountPercent?: number | null;
+            /** Format: double */
+            suggestedMarginPercent?: number | null;
+            /** Format: double */
+            floorPrice?: number | null;
+            limitedByFloor?: boolean;
+            blocker?: string | null;
+            targeted?: boolean;
+            clientPublicIds?: string[] | null;
+            otherOffers?: components["schemas"]["OfferSuggestionOtherOfferDto"][] | null;
+        };
+        OfferSuggestionFlopDto: {
+            /** Format: uuid */
+            offerPublicId?: string;
+            name?: string | null;
+            /** Format: date */
+            validFrom?: string;
+            /** Format: date */
+            validTo?: string;
+            /** Format: double */
+            units?: number;
+            /** Format: double */
+            previousUnits?: number;
+        };
+        OfferSuggestionListDto: {
+            /** Format: date */
+            today?: string;
+            /** Format: date */
+            windowFrom?: string;
+            items?: components["schemas"]["OfferSuggestionDto"][] | null;
+            clients?: components["schemas"]["OfferClientDto"][] | null;
+            categories?: components["schemas"]["OfferSuggestionCategoryDto"][] | null;
+            notWorthRepeating?: components["schemas"]["OfferSuggestionFlopDto"][] | null;
+            /** Format: int32 */
+            inOfferCount?: number;
+            /** Format: int32 */
+            dismissedCount?: number;
+            truncatedTypes?: string[] | null;
+            /** Format: int32 */
+            maxPerType?: number;
+        };
+        OfferSuggestionOfferItem: {
+            /** Format: uuid */
+            productPublicId?: string | null;
+            /** Format: double */
+            price?: number | null;
+        };
+        OfferSuggestionOtherOfferDto: {
+            /** Format: uuid */
+            publicId?: string;
+            name?: string | null;
+            state?: string | null;
+        };
+        OfferSuggestionReasonDto: {
+            type?: string | null;
+            /** Format: int32 */
+            severity?: number;
+            /** Format: double */
+            quantity?: number | null;
+            /** Format: date */
+            date?: string | null;
+            /** Format: date */
+            dateTo?: string | null;
+            /** Format: int32 */
+            days?: number | null;
+            /** Format: double */
+            months?: number | null;
+            /** Format: double */
+            units?: number | null;
+            /** Format: double */
+            previousUnits?: number | null;
+            /** Format: double */
+            percent?: number | null;
+            /** Format: int32 */
+            clientCount?: number | null;
+            /** Format: int32 */
+            orders?: number | null;
+            /** Format: int32 */
+            totalOrders?: number | null;
+            /** Format: uuid */
+            partnerProductPublicId?: string | null;
+            partnerSku?: string | null;
+            partnerName?: string | null;
+            groupKind?: string | null;
+            groupName?: string | null;
+            /** Format: uuid */
+            offerPublicId?: string | null;
+            offerName?: string | null;
+        };
+        OfferSuggestionRestoreRequest: {
+            ids?: number[] | null;
+        };
+        OfferSuggestionSettingsDto: {
+            /** Format: int32 */
+            expiringDays?: number;
+            /** Format: int32 */
+            noMovementDays?: number;
+            /** Format: int32 */
+            overstockMonths?: number;
+            /** Format: int32 */
+            salesDropPercent?: number;
+            /** Format: int32 */
+            minVolumeUnits?: number;
+            /** Format: int32 */
+            highMarginPercent?: number;
+            /** Format: int32 */
+            slowMonthlyUnits?: number;
+            /** Format: int32 */
+            newProductDays?: number;
+            /** Format: int32 */
+            newProductMaxClients?: number;
+            /** Format: int32 */
+            lapsedPercent?: number;
+            /** Format: int32 */
+            inactiveClientDays?: number;
+            /** Format: int32 */
+            pairMinOrders?: number;
+            /** Format: int32 */
+            pairConfidencePercent?: number;
+            /** Format: int32 */
+            penetrationPercent?: number;
+            /** Format: int32 */
+            seasonWeeks?: number;
+            /** Format: int32 */
+            seasonLiftPercent?: number;
+            /** Format: int32 */
+            repeatLiftPercent?: number;
+            /** Format: int32 */
+            discountLow?: number;
+            /** Format: int32 */
+            discountMedium?: number;
+            /** Format: int32 */
+            discountHigh?: number;
+            /** Format: int32 */
+            minMarginPercent?: number;
+            /** Format: int32 */
+            dismissDays?: number;
+            /** Format: int32 */
+            offerDays?: number;
+            /** Format: date-time */
+            updatedAtUtc?: string | null;
+            updatedByName?: string | null;
+            criteria?: components["schemas"]["OfferSuggestionCriterionDto"][] | null;
+        };
+        OfferSuggestionSettingsRequest: {
+            /** Format: int32 */
+            expiringDays?: number | null;
+            /** Format: int32 */
+            noMovementDays?: number | null;
+            /** Format: int32 */
+            overstockMonths?: number | null;
+            /** Format: int32 */
+            salesDropPercent?: number | null;
+            /** Format: int32 */
+            minVolumeUnits?: number | null;
+            /** Format: int32 */
+            highMarginPercent?: number | null;
+            /** Format: int32 */
+            slowMonthlyUnits?: number | null;
+            /** Format: int32 */
+            newProductDays?: number | null;
+            /** Format: int32 */
+            newProductMaxClients?: number | null;
+            /** Format: int32 */
+            lapsedPercent?: number | null;
+            /** Format: int32 */
+            inactiveClientDays?: number | null;
+            /** Format: int32 */
+            pairMinOrders?: number | null;
+            /** Format: int32 */
+            pairConfidencePercent?: number | null;
+            /** Format: int32 */
+            penetrationPercent?: number | null;
+            /** Format: int32 */
+            seasonWeeks?: number | null;
+            /** Format: int32 */
+            seasonLiftPercent?: number | null;
+            /** Format: int32 */
+            repeatLiftPercent?: number | null;
+            /** Format: int32 */
+            discountLow?: number | null;
+            /** Format: int32 */
+            discountMedium?: number | null;
+            /** Format: int32 */
+            discountHigh?: number | null;
+            /** Format: int32 */
+            minMarginPercent?: number | null;
+            /** Format: int32 */
+            dismissDays?: number | null;
+            /** Format: int32 */
+            offerDays?: number | null;
         };
         OfferWarningDto: {
             code?: string | null;

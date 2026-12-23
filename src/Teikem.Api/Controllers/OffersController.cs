@@ -34,6 +34,34 @@ public sealed class OffersController(OfferService offers, StoredFileService file
     [HttpGet("{publicId:guid}"), RequirePermission(PermissionCatalog.SalesView)]
     public Task<OfferDto> Get(Guid publicId, CancellationToken ct) => offers.GetAsync(publicId, ct);
 
+    // ---------------------------------------------------------------- 2026-12-23 — el shopper (la circular) de la oferta
+
+    /// <summary>
+    /// El shopper de la oferta: format = pdf (por omisión), xlsx o csv; lang = es o en (por omisión, el de la petición); layout (solo PDF) = grid3 (tres columnas, por
+    /// omisión), grid2 (dos columnas grandes) o list (lista compacta); departments = solo los productos de esos departamentos (id de la categoría raíz, se repite; 0 = sin
+    /// categoría; vacío = todos); grouped = false para no separar por departamento. El mismo acceso que la ficha (404 «Oferta no encontrada.»); 400 con otro formato o
+    /// diseño, o si la oferta no tiene productos en esos departamentos.
+    /// </summary>
+    [HttpGet("{publicId:guid}/flyer"), RequirePermission(PermissionCatalog.SalesView)]
+    [ProducesResponseType(typeof(FileContentResult), StatusCodes.Status200OK, "application/pdf", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "text/csv"),
+     ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> Flyer(Guid publicId, [FromServices] OfferFlyerService flyer, [FromQuery] string? format, [FromQuery] string? lang, [FromQuery] string? layout,
+        [FromQuery] int[]? departments, [FromQuery] bool grouped = true, CancellationToken ct = default)
+    {
+        var file = await flyer.BuildAsync(publicId, new OfferFlyerQuery(format, lang, layout, departments, grouped), ct);
+        Response.Headers.CacheControl = "private, no-store";
+        return File(file.Content, file.ContentType, file.FileName);
+    }
+
+    /// <summary>Las letras pequeñas que la compañía propone al crear una oferta (null = ninguna).</summary>
+    [HttpGet("flyer-settings"), RequirePermission(PermissionCatalog.SalesView)]
+    public Task<OfferFlyerSettingsDto> FlyerSettings([FromServices] OfferFlyerService flyer, CancellationToken ct) => flyer.SettingsAsync(ct);
+
+    /// <summary>Cambia las letras pequeñas por omisión (vacío = ninguna; hasta 1000). Las ofertas que ya existen no cambian.</summary>
+    [HttpPut("flyer-settings"), RequirePermission(PermissionCatalog.SalesPricelist)]
+    public Task<OfferFlyerSettingsDto> UpdateFlyerSettings([FromBody] OfferFlyerSettingsRequest req, [FromServices] OfferFlyerService flyer, CancellationToken ct)
+        => flyer.UpdateSettingsAsync(req, ct);
+
     // ---------------------------------------------------------------- Lote 231 — biblioteca de kits de oferta
 
     /// <summary>
@@ -110,6 +138,10 @@ public sealed class OffersController(OfferService offers, StoredFileService file
     [HttpPost("{publicId:guid}/items"), RequirePermission(PermissionCatalog.SalesPricelist)]
     public Task<OfferDto> UpsertItems(Guid publicId, [FromBody] OfferItemsRequest req, CancellationToken ct) => offers.UpsertItemsAsync(publicId, req, ct);
 
+    /// <summary>
+    /// Cambia un renglón: el precio de oferta y (2026-12-23) sus textos libres del shopper: priceText (una línea, junto al precio), finePrint (varias líneas) y highlight
+    /// (etiqueta). Lo que no viene no cambia; "" quita el texto. 400 si pasan de 60, 300 o 40 caracteres.
+    /// </summary>
     [HttpPatch("{publicId:guid}/items/{itemId:int}"), RequirePermission(PermissionCatalog.SalesPricelist)]
     public Task<OfferDto> SetItemPrice(Guid publicId, int itemId, [FromBody] OfferItemPriceRequest req, CancellationToken ct) => offers.SetItemPriceAsync(publicId, itemId, req, ct);
 

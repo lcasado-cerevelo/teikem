@@ -3,7 +3,7 @@
 // kits de oferta: lote 231), o un kit de oferta (`OfferKitModal`) por uno de sus dos caminos: (b) «Usar un kit anterior» de la biblioteca (composición fija,
 // precio editable con el último sugerido) o (c) «Crear un kit nuevo» (queda en la biblioteca). Cada renglón con su foto (por omisión la del producto; se puede cambiar o quitar para volver a la del
 // producto). Lote 234: la oferta nace publicada (sin borrador): solo desactivar / reactivar («Publicar» únicamente si quedó en borrador de antes). Los `warnings` del servidor (otra oferta más barata, oferta más cara que la lista general)
-// se muestran como avisos, no como errores. Editar exige sales.pricelist; con solo sales.view todo queda de lectura.
+// se muestran como avisos, no como errores. 2026-12-23: datos y textos del shopper, botón «Shopper» (`OfferFlyer.tsx`) y categoría al buscar el producto. Editar exige sales.pricelist; con solo sales.view todo queda de lectura.
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useCan } from '../../kernel/access'
 import { applyProblemDetails } from '../../kernel/api/problem'
@@ -32,6 +32,8 @@ import {
   type OfferDraft,
 } from './offerRules'
 import { parsePrice } from './priceListRules'
+import { useProductCategories } from './api'
+import { ItemTextsCell, ItemTextsModal, OfferFlyerFields, OfferFlyerModal } from './OfferFlyer'
 import { ProductPicker } from './pickers'
 import { StoredImage, useProductPhotosEnabled } from './StoredImage'
 import './offers.css'
@@ -68,9 +70,11 @@ export function OfferEditorModal({ publicId: initialId, onClose }: { publicId: s
   const [draft, setDraft] = useState<OfferDraft>(() => EMPTY_OFFER_DRAFT(f.today()))
   const [error, setError] = useState<string | null>(null)
   const [deactivating, setDeactivating] = useState(false)
+  const [flyerOpen, setFlyerOpen] = useState(false)
+  const [textsItem, setTextsItem] = useState<OfferItemDto | null>(null)
 
   useEffect(() => {
-    if (offer) setDraft({ name: offer.name ?? '', validFrom: offer.validFrom ?? '', validTo: offer.validTo ?? '', audienceMode: offerAudienceKey(offer), notes: offer.notes ?? '' })
+    if (offer) setDraft({ name: offer.name ?? '', validFrom: offer.validFrom ?? '', validTo: offer.validTo ?? '', audienceMode: offerAudienceKey(offer), notes: offer.notes ?? '', flyerTitle: offer.flyerTitle ?? '', finePrint: offer.finePrint ?? '' })
   }, [offer])
 
   const busy = Object.values(actions).some((m) => m.isPending)
@@ -103,9 +107,14 @@ export function OfferEditorModal({ publicId: initialId, onClose }: { publicId: s
     )
   }
 
+  // el shopper sale de lo GUARDADO: si hay datos sin guardar, su ventana lo dice
+  const unsaved =
+    !!offer &&
+    (draft.name !== (offer.name ?? '') || draft.validFrom !== (offer.validFrom ?? '') || draft.validTo !== (offer.validTo ?? '') || draft.flyerTitle !== (offer.flyerTitle ?? '') || (draft.finePrint ?? '') !== (offer.finePrint ?? ''))
+
   const title = offer?.name || t(`${O}.newTitle`)
   return (
-    <Modal open size="xl" title={title} onClose={onClose} dismissible={!busy} footer={<button type="button" className="btn" onClick={onClose}>{t('common.close')}</button>}>
+    <Modal open size="xl" title={title} onClose={onClose} dismissible={!busy && !flyerOpen && !textsItem} footer={<button type="button" className="btn" onClick={onClose}>{t('common.close')}</button>}>
       <div className="pb">
         {publicId && isLoading ? (
           <Spinner block />
@@ -117,6 +126,9 @@ export function OfferEditorModal({ publicId: initialId, onClose }: { publicId: s
                 {offer.inEffect && <Chip tone="deliv">{t(`${O}.inEffect`)}</Chip>}
                 <AudienceChip offer={offer} />
                 {offer.isActive === false && <Chip tone="fail">{t(`${O}.inactive`)}</Chip>}
+                <button type="button" className="btn" disabled={busy} title={t('offerFlyer.buttonHint')} onClick={() => setFlyerOpen(true)}>
+                  {t('offerFlyer.button')}
+                </button>
               </div>
             )}
             {offer && <OfferWarnings warnings={offer.warnings} />}
@@ -147,6 +159,7 @@ export function OfferEditorModal({ publicId: initialId, onClose }: { publicId: s
               </p>
             )}
             {offer && validity && <p className="help">{validity}</p>}
+            <OfferFlyerFields draft={draft} isNew={!publicId} readOnly={readOnly} onChange={setDraft} />
             {canEdit && !readOnly && (
               <p>
                 <button type="button" className="btn flow" disabled={busy} onClick={() => void saveData()}>
@@ -163,7 +176,9 @@ export function OfferEditorModal({ publicId: initialId, onClose }: { publicId: s
               <>
                 <OfferPhotoSection offer={offer} editable={editable} onRun={run} />
                 <AudienceSection offer={offer} editable={editable} onRun={run} />
-                <ItemsSection offer={offer} editable={editable} onRun={run} onFail={setError} />
+                <ItemsSection offer={offer} editable={editable} onRun={run} onFail={setError} onTexts={setTextsItem} />
+                {textsItem && <ItemTextsModal offerId={publicId} item={textsItem} onClose={() => setTextsItem(null)} />}
+                {flyerOpen && <OfferFlyerModal offer={offer} unsaved={unsaved} onClose={() => setFlyerOpen(false)} />}
                 {canEdit && (
                   <div className="pl-bar">
                     {/* Lote 234: las ofertas no tienen borrador (nacen publicadas). Solo una oferta que quedó en borrador de antes muestra «Publicar» para salir de ahí. */}
@@ -454,7 +469,7 @@ function ItemPhotoCell({ item, offerId, editable, onRun }: { item: OfferItemDto;
   )
 }
 
-function ItemsSection({ offer, editable, onRun, onFail }: { offer: OfferDto; editable: boolean; onRun: Run; onFail: (message: string) => void }) {
+function ItemsSection({ offer, editable, onRun, onFail, onTexts }: { offer: OfferDto; editable: boolean; onRun: Run; onFail: (message: string) => void; onTexts: (item: OfferItemDto) => void }) {
   const t = useT()
   const f = useFormat()
   const actions = useOfferActions()
@@ -463,6 +478,8 @@ function ItemsSection({ offer, editable, onRun, onFail }: { offer: OfferDto; edi
   const [product, setProduct] = useState<string | null>(null)
   const [price, setPrice] = useState('')
   const [pickerKey, setPickerKey] = useState(0)
+  const [categoryId, setCategoryId] = useState<number | null>(null)
+  const { data: categories = [] } = useProductCategories({}, { enabled: editable, handleAccessDenied: false })
   const [kit, setKit] = useState<{ mode: OfferKitMode; item?: OfferItemDto } | null>(null) // null = cerrado
   const photos = useProductPhotosEnabled() // Lote 240: sin fotos no hay columna de foto
 
@@ -481,9 +498,25 @@ function ItemsSection({ offer, editable, onRun, onFail }: { offer: OfferDto; edi
         ),
         sortValue: (i) => i.productName ?? '',
       },
+      {
+        // el departamento = la categoría raíz del producto; debajo, la ruta completa si el producto está más adentro
+        id: 'department',
+        header: t('offerFlyer.department'),
+        cell: (i) =>
+          i.departmentName ? (
+            <>
+              {i.departmentName}
+              {i.categoryPath !== i.departmentName && <span className="ofl-path">{i.categoryPath}</span>}
+            </>
+          ) : (
+            '—'
+          ),
+        sortValue: (i) => i.categoryPath ?? '',
+      },
       { id: 'base', header: t(`${P}.salePrice`), cell: (i) => (i.productSalePrice == null ? '—' : f.money(i.productSalePrice)), sortValue: (i) => i.productSalePrice ?? -1, align: 'end' },
       { id: 'general', header: t(`${O}.generalPrice`), cell: (i) => (i.generalListPrice == null ? '—' : f.money(i.generalListPrice)), sortValue: (i) => i.generalListPrice ?? -1, align: 'end' },
       { id: 'price', header: t(`${O}.offerPrice`), cell: (i) => <PriceCell item={i} offerId={offerId} editable={editable} onRun={onRun} />, sortValue: (i) => i.price ?? 0, align: 'end' },
+      { id: 'texts', header: t('offerFlyer.texts'), cell: (i) => <ItemTextsCell item={i} editable={editable} onEdit={onTexts} /> },
       ...(editable
         ? [
             {
@@ -507,7 +540,7 @@ function ItemsSection({ offer, editable, onRun, onFail }: { offer: OfferDto; edi
         : []),
     ],
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [t, f, offerId, editable, onRun],
+    [t, f, offerId, editable, onRun, onTexts],
   )
 
   const add = async () => {
@@ -528,10 +561,21 @@ function ItemsSection({ offer, editable, onRun, onFail }: { offer: OfferDto; edi
       {editable && (
         <>
           <p className="help">{t(`${O}.waysHelp`)}</p>
-          <div className="pl-add">
+          <div className="pl-add ofl-add">
+            <div className="f">
+              <label htmlFor="of-add-cat">{t('offerFlyer.category')}</label>
+              <select id="of-add-cat" value={categoryId ?? ''} onChange={(e) => setCategoryId(e.target.value ? Number(e.target.value) : null)}>
+                <option value="">{t('offerFlyer.allCategories')}</option>
+                {categories.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.path || c.name}
+                  </option>
+                ))}
+              </select>
+            </div>
             <div className="f">
               <label htmlFor="of-add-p">{t(`${O}.addExisting`)}</label>
-              <ProductPicker key={pickerKey} id="of-add-p" ownOnly value={product} onChange={(id) => setProduct(id)} />
+              <ProductPicker key={pickerKey} id="of-add-p" ownOnly categoryId={categoryId} value={product} onChange={(id) => setProduct(id)} />
             </div>
             <div className="f">
               <label htmlFor="of-add-price">{t(`${O}.offerPrice`)}</label>

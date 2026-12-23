@@ -241,6 +241,9 @@ public static class SalesOrderPdfRenderer
         return SKTypeface.FromData(SKData.CreateCopy(copy.ToArray())) ?? throw new InvalidOperationException($"No se pudo leer la fuente {name}.");
     }
 
+    /// <summary>La fuente de los documentos (la usa también el shopper de la oferta: OfferFlyerPdfRenderer).</summary>
+    internal static SKTypeface Face(bool bold) => bold ? BoldFace.Value : RegularFace.Value;
+
     /// <summary>¿La fuente del documento tiene la letra? (para <see cref="SalesOrderPdfRules.Writable"/>).</summary>
     public static bool HasGlyph(int codepoint) => RegularFace.Value.ContainsGlyph(codepoint);
 

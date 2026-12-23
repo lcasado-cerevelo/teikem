@@ -111,11 +111,15 @@ public sealed class OfferService(TeikemDbContext db, ITenantContext tenant, ITen
         if (dateError is not null) throw new ValidationException("validTo", dateError);
         var (notes, notesError) = OfferRules.NormalizeNotes(req.Notes);
         if (notesError is not null) throw new ValidationException("notes", notesError);
+        var (finePrint, flyerTitle) = FlyerTexts(req);
+        // 2026-12-23: sin letras pequeñas en el pedido, las que propone la compañía; "" = la oferta va sin ellas
+        if (req.FinePrint is null)
+            finePrint = await db.Tenants.AsNoTracking().Where(t => t.TenantId == db.CurrentTenantId).Select(t => t.OfferFinePrintDefault).FirstOrDefaultAsync(ct);
 
         var offer = new Offer
         {
             PublicId = Guid.NewGuid(), TenantId = T.RequireTenantId(), Name = name!, ValidFrom = from, ValidTo = to,
-            Notes = notes, IsPublished = true, IsActive = true, CreatedAtUtc = DateTime.UtcNow, CreatedBy = tenant.UserId,
+            Notes = notes, FinePrint = finePrint, FlyerTitle = flyerTitle, IsPublished = true, IsActive = true, CreatedAtUtc = DateTime.UtcNow, CreatedBy = tenant.UserId,
         };
         offer.SetAudienceMode(audience);   // Lote 247: deja AppliesToAll sincronizado
         db.Set<Offer>().Add(offer);
@@ -142,6 +146,7 @@ public sealed class OfferService(TeikemDbContext db, ITenantContext tenant, ITen
         }
         var (notes, notesError) = OfferRules.NormalizeNotes(req.Notes);
         if (notesError is not null) throw new ValidationException("notes", notesError);
+        var (finePrint, flyerTitle) = FlyerTexts(req);
         return MutateAsync(publicId, offer =>
         {
             if (name is not null) offer.Name = name;
@@ -151,6 +156,8 @@ public sealed class OfferService(TeikemDbContext db, ITenantContext tenant, ITen
             var dateError = OfferRules.DateRangeError(offer.ValidFrom, offer.ValidTo);
             if (dateError is not null) throw new ValidationException("validTo", dateError);
             if (req.Notes is not null) offer.Notes = notes;
+            if (req.FinePrint is not null) offer.FinePrint = finePrint;       // 2026-12-23: "" las quita
+            if (req.FlyerTitle is not null) offer.FlyerTitle = flyerTitle;
             // Lote 247: con solo appliesToAll = false, una EXCLUDE ya «no es para todos»: se queda como está (igual que el «aplica a todos» de antes)
             var target = explicitMode is null && requested == OfferAudienceModes.Include && offer.AudienceMode != OfferAudienceModes.All ? offer.AudienceMode : requested;
             if (target is not null && target != offer.AudienceMode)
@@ -231,6 +238,7 @@ public sealed class OfferService(TeikemDbContext db, ITenantContext tenant, ITen
         }
         var withoutPrice = items.Where(i => i.Price is null).Select(i => found[i.ProductPublicId!.Value]).Where(p => p.IsOfferKit).Select(p => p.ProductId).Distinct().ToList();
         var usage = withoutPrice.Count == 0 ? new Dictionary<int, KitUsage>() : await UsageAsync(withoutPrice, ct);
+        var texts = items.Select((x, i) => ItemTexts(x.PriceText, x.FinePrint, x.Highlight, $"items[{i}].")).ToList();
         var prices = new decimal[items.Count];
         for (var i = 0; i < items.Count; i++)
         {
@@ -245,24 +253,65 @@ public sealed class OfferService(TeikemDbContext db, ITenantContext tenant, ITen
             for (var i = 0; i < items.Count; i++)
             {
                 var product = found[items[i].ProductPublicId!.Value];
-                if (active.TryGetValue(product.ProductId, out var existing)) existing.Price = prices[i];
+                if (active.TryGetValue(product.ProductId, out var row)) row.Price = prices[i];
                 else
                 {
-                    var row = new OfferItem { TenantId = offer.TenantId, ProductId = product.ProductId, Price = prices[i], IsActive = true, CreatedAtUtc = DateTime.UtcNow };
+                    row = new OfferItem { TenantId = offer.TenantId, ProductId = product.ProductId, Price = prices[i], IsActive = true, CreatedAtUtc = DateTime.UtcNow };
                     offer.Items.Add(row);
                     active[product.ProductId] = row;
                 }
+                ApplyTexts(row, items[i].PriceText, items[i].FinePrint, items[i].Highlight, texts[i]);   // 2026-12-23: el shopper
             }
             if (active.Count > OfferCodes.MaxItems) throw new ValidationException("items", OfferRules.TooManyItems);
         }, ct);
     }
 
+    /// <summary>
+    /// Cambia el precio del renglón y, desde 2026-12-23, sus textos del shopper (texto de precio, letras pequeñas y dato especial; "" quita el que se mande así). Lo que no
+    /// viene no cambia; sin ningún dato, 400 como antes.
+    /// </summary>
     public Task<OfferDto> SetItemPriceAsync(Guid publicId, int itemId, OfferItemPriceRequest? req, CancellationToken ct)
     {
-        if (req?.Price is null) throw new ValidationException("price", OfferRules.ItemPriceRequired);
+        if (req is null || (req.Price is null && req.PriceText is null && req.FinePrint is null && req.Highlight is null)) throw new ValidationException("price", OfferRules.ItemPriceRequired);
         var pe = SalesRules.PriceError(req.Price);
         if (pe is not null) throw new ValidationException("price", pe);
-        return MutateAsync(publicId, offer => RequireItem(offer, itemId).Price = req.Price.Value, ct);
+        var texts = ItemTexts(req.PriceText, req.FinePrint, req.Highlight, string.Empty);
+        return MutateAsync(publicId, offer =>
+        {
+            var row = RequireItem(offer, itemId);
+            if (req.Price is decimal price) row.Price = price;
+            ApplyTexts(row, req.PriceText, req.FinePrint, req.Highlight, texts);
+        }, ct);
+    }
+
+    /// <summary>Los tres textos del renglón recortados (vacío = null); 400 si pasan de su tope (<paramref name="prefix"/> = dónde está el campo en el cuerpo).</summary>
+    private static (string? PriceText, string? FinePrint, string? Highlight) ItemTexts(string? priceText, string? finePrint, string? highlight, string prefix)
+    {
+        var (price, priceError) = OfferFlyerRules.NormalizePriceText(priceText);
+        if (priceError is not null) throw new ValidationException(prefix + "priceText", priceError);
+        var (fine, fineError) = OfferFlyerRules.NormalizeItemFinePrint(finePrint);
+        if (fineError is not null) throw new ValidationException(prefix + "finePrint", fineError);
+        var (special, specialError) = OfferFlyerRules.NormalizeHighlight(highlight);
+        if (specialError is not null) throw new ValidationException(prefix + "highlight", specialError);
+        return (price, fine, special);
+    }
+
+    /// <summary>Pone los textos que vinieron en el pedido (los que no vinieron se quedan como están).</summary>
+    private static void ApplyTexts(OfferItem row, string? priceText, string? finePrint, string? highlight, (string? PriceText, string? FinePrint, string? Highlight) clean)
+    {
+        if (priceText is not null) row.PriceText = clean.PriceText;
+        if (finePrint is not null) row.FinePrint = clean.FinePrint;
+        if (highlight is not null) row.Highlight = clean.Highlight;
+    }
+
+    /// <summary>Las letras pequeñas y el titular del cuerpo, recortados (vacío = null); 400 si pasan de su tope.</summary>
+    private static (string? FinePrint, string? Title) FlyerTexts(OfferRequest req)
+    {
+        var (finePrint, finePrintError) = OfferFlyerRules.NormalizeFinePrint(req.FinePrint);
+        if (finePrintError is not null) throw new ValidationException("finePrint", finePrintError);
+        var (title, titleError) = OfferFlyerRules.NormalizeTitle(req.FlyerTitle);
+        if (titleError is not null) throw new ValidationException("flyerTitle", titleError);
+        return (finePrint, title);
     }
 
     /// <summary>Quita el renglón (en lógico). Lote 231: si era un kit de oferta, sigue en la biblioteca; sin otra oferta vigente que lo traiga, deja de venderse.</summary>
@@ -669,13 +718,21 @@ public sealed class OfferService(TeikemDbContext db, ITenantContext tenant, ITen
         foreach (var p in prods.Values.Where(p => p.IsOfferKit))   // Lote 231: kits de oferta (de la biblioteca)
             kitDtos[p.ProductId] = await kits.GetAsync(p.PublicId, ct);
 
+        // 2026-12-23: el departamento (categoría raíz) y la ruta de cada producto, para agrupar el shopper
+        var categories = items.Count == 0 ? new List<ProductCategory>() : await db.Set<ProductCategory>().AsNoTracking().ToListAsync(ct);
+        var parents = categories.ToDictionary(c => c.ProductCategoryId, c => c.ParentId);
+        var categoryNames = categories.ToDictionary(c => c.ProductCategoryId, c => c.Name);
+
         var itemDtos = items.Where(i => prods.ContainsKey(i.ProductId)).Select(i =>
         {
             var p = prods[i.ProductId];
             var isKit = kitTypeId is not null && p.ProductTypeLookupId == kitTypeId;
+            var chain = OfferFlyerRules.CategoryChain(p.ProductCategoryId, parents);
             return new OfferItemDto(i.OfferItemId, p.PublicId, p.Sku, p.Name, p.Brand, isKit, p.IsOfferKit, isKit && p.KitAdjustable, i.Price, p.SalePrice,
                 general.GetValueOrDefault(i.ProductId), i.ImageFileId is int fid && filePublic.TryGetValue(fid, out var g) ? g : null,
-                effective[i.OfferItemId] is int eid && filePublic.TryGetValue(eid, out var ge) ? ge : null, p.IsActive, kitDtos.GetValueOrDefault(p.ProductId));
+                effective[i.OfferItemId] is int eid && filePublic.TryGetValue(eid, out var ge) ? ge : null, p.IsActive, kitDtos.GetValueOrDefault(p.ProductId),
+                i.PriceText, i.FinePrint, i.Highlight, chain.Count > 0 ? chain[0] : null, chain.Count > 0 ? categoryNames[chain[0]] : null,
+                chain.Count > 0 ? string.Join(OfferFlyerCodes.PathSeparator, chain.Select(c => categoryNames[c])) : null);
         }).OrderBy(i => i.IsOfferKit ? 0 : 1).ThenBy(i => i.Brand ?? "￿", StringComparer.OrdinalIgnoreCase).ThenBy(i => i.Sku, StringComparer.OrdinalIgnoreCase).ToList();
 
         var warnings = await WarningsAsync(offer, prods, general, ct);
@@ -700,7 +757,7 @@ public sealed class OfferService(TeikemDbContext db, ITenantContext tenant, ITen
             offer.IsPublished, PriceListRules.StateOf(offer.IsPublished, offer.ValidFrom, offer.ValidTo, today), InEffect(offer, today), offer.AppliesToAll, offer.Notes,
             offer.ImageFileId is int img && filePublic.TryGetValue(img, out var gi) ? gi : null, offer.IsActive, itemDtos, clientDtos, warnings,
             offer.CreatedAtUtc, offer.CreatedBy is int cb ? users.GetValueOrDefault(cb) : null, offer.UpdatedAtUtc, offer.UpdatedBy is int ub ? users.GetValueOrDefault(ub) : null,
-            offer.AudienceMode, chainDtos);
+            offer.AudienceMode, chainDtos, offer.FinePrint, offer.FlyerTitle);
     }
 
     /// <summary>

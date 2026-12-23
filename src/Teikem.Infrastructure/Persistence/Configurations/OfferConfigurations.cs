@@ -17,6 +17,8 @@ public sealed class OfferConfiguration : IEntityTypeConfiguration<Offer>
         b.Property(o => o.ValidFrom).HasColumnType("date");
         b.Property(o => o.ValidTo).HasColumnType("date");
         b.Property(o => o.Notes).HasMaxLength(OfferCodes.MaxNotesLength);
+        b.Property(o => o.FinePrint).HasMaxLength(OfferFlyerCodes.MaxFinePrintLength);   // 2026-12-23: shopper de la oferta
+        b.Property(o => o.FlyerTitle).HasMaxLength(OfferFlyerCodes.MaxTitleLength);
         b.Property(o => o.RowVersion).IsRowVersion();
         b.HasOne<Teikem.Domain.Files.StoredFile>().WithMany().HasForeignKey(o => o.ImageFileId).OnDelete(DeleteBehavior.NoAction);
         b.HasMany(o => o.Items).WithOne().HasForeignKey(i => i.OfferId).OnDelete(DeleteBehavior.NoAction);
@@ -36,6 +38,9 @@ public sealed class OfferItemConfiguration : IEntityTypeConfiguration<OfferItem>
         b.ToTable("OfferItem");
         b.HasKey(i => i.OfferItemId);
         b.Property(i => i.Price).HasColumnType("decimal(18,4)");
+        b.Property(i => i.PriceText).HasMaxLength(OfferFlyerCodes.MaxPriceTextLength);   // 2026-12-23: textos libres del renglón en el shopper
+        b.Property(i => i.FinePrint).HasMaxLength(OfferFlyerCodes.MaxItemFinePrintLength);
+        b.Property(i => i.Highlight).HasMaxLength(OfferFlyerCodes.MaxHighlightLength);
         b.HasOne<Teikem.Domain.Wms.Product>().WithMany().HasForeignKey(i => i.ProductId).OnDelete(DeleteBehavior.NoAction);
         b.HasOne<Teikem.Domain.Files.StoredFile>().WithMany().HasForeignKey(i => i.ImageFileId).OnDelete(DeleteBehavior.NoAction);
         b.HasIndex(i => new { i.OfferId, i.ProductId }).IsUnique().HasFilter("[IsActive] = 1").HasDatabaseName("UX_OfferItem_Product");

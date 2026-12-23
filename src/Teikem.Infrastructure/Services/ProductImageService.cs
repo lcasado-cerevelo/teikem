@@ -120,6 +120,37 @@ public sealed class ProductImageService(TeikemDbContext db, ILookupCache lookups
         }
     }
 
+    /// <summary>
+    /// 2026-12-23 — la foto lista para un PDF (el shopper de la oferta): derecha (orientación de la cámara), con el lado mayor de hasta <paramref name="maxSide"/> px, sobre
+    /// fondo blanco y en JPG, para que el documento no pese. null si no se puede leer.
+    /// </summary>
+    internal static byte[]? ForPrint(byte[] image, int maxSide)
+    {
+        if (!SkiaAvailable.Value) return null;
+        try
+        {
+            using var codec = SKCodec.Create(new SKMemoryStream(image));
+            if (codec is null) return null;
+            using var decoded = SKBitmap.Decode(codec);
+            if (decoded is null || decoded.Width <= 0 || decoded.Height <= 0) return null;
+            using var oriented = Orient(decoded, codec.EncodedOrigin);
+            var scale = Math.Min(1d, (double)maxSide / Math.Max(oriented.Width, oriented.Height));
+            var (w, h) = (Math.Max(1, (int)Math.Round(oriented.Width * scale)), Math.Max(1, (int)Math.Round(oriented.Height * scale)));
+            using var surface = SKSurface.Create(new SKImageInfo(w, h, SKColorType.Rgba8888, SKAlphaType.Premul));
+            if (surface is null) return null;
+            surface.Canvas.Clear(SKColors.White);
+            using var source = SKImage.FromBitmap(oriented);
+            surface.Canvas.DrawImage(source, new SKRect(0, 0, w, h), new SKSamplingOptions(SKFilterMode.Linear, SKMipmapMode.Linear));
+            using var snapshot = surface.Snapshot();
+            using var data = snapshot.Encode(SKEncodedImageFormat.Jpeg, 85);
+            return data?.ToArray();
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
     /// <summary>Aplica la orientación EXIF (la foto reducida se guarda sin metadatos). Devuelve una copia siempre (quien llama la libera).</summary>
     private static SKBitmap Orient(SKBitmap src, SKEncodedOrigin origin)
     {

@@ -1,0 +1,21 @@
+{
+  "$comment": "2026-12-23 — shopper (circular) de una oferta: mensajes de OfferFlyerRules y etiquetas del PDF (OfferFlyerPdfTexts, GET /offers/{id}/flyer). Llave = español exacto del código. «Página {0} de {1}» ya está en orden-de-venta-pdf.json.",
+  "Las letras pequeñas no pueden pasar de {0} caracteres.": "The fine print cannot be longer than {0} characters.",
+  "El titular del shopper no puede pasar de {0} caracteres.": "The shopper headline cannot be longer than {0} characters.",
+  "Las letras pequeñas del renglón no pueden pasar de {0} caracteres.": "The line's fine print cannot be longer than {0} characters.",
+  "El texto de precio no puede pasar de {0} caracteres.": "The price text cannot be longer than {0} characters.",
+  "El dato especial no puede pasar de {0} caracteres.": "The highlight cannot be longer than {0} characters.",
+  "El formato del shopper debe ser pdf, xlsx o csv.": "The shopper format must be pdf, xlsx or csv.",
+  "La oferta no tiene productos en los departamentos escogidos.": "The offer has no products in the chosen departments.",
+  "El diseño del shopper debe ser grid3 (tres columnas), grid2 (dos columnas) o list (lista).": "The shopper layout must be grid3 (three columns), grid2 (two columns) or list (list).",
+  "Válido del {0} al {1}": "Valid from {0} to {1}",
+  "Válido solo el {0}": "Valid only on {0}",
+  "Válido desde el {0}": "Valid from {0}",
+  "Reg. {0}": "Reg. {0}",
+  "Ahorre {0}": "Save {0}",
+  "Otros": "Other",
+  "{0} (cont.)": "{0} (cont.)",
+  "{0} de {1} unidades": "{0} of {1} units",
+  "Se vende por {0} de {1} unidades": "Sold by the {0} of {1} units",
+  "La oferta no tiene productos.": "The offer has no products."
+}

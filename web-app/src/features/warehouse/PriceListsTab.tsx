@@ -4,6 +4,7 @@
 // - Listas de precios: nombre, vigencia, estado calculado (borrador / programada / vigente / vencida), a quién aplica y cuántos renglones; la fila abre su editor.
 // La lista no es paginada por el servidor (viene completa): no lleva `exportRows`.
 import { useEffect, useMemo, useState } from 'react'
+import { Link } from 'react-router-dom'
 import { Can } from '../../kernel/access'
 import { useFormat } from '../../kernel/format'
 import { useT } from '../../kernel/i18n'
@@ -112,6 +113,9 @@ export function PriceListsTab() {
             <button type="button" className="btn" onClick={() => setOfferId(null)}>
               {t('warehouse.products.prices.newOffer')}
             </button>
+            <Link className="btn" to="/money/offer-suggestions">
+              {t('offerSuggestions.open')}
+            </Link>
           </Can>
         </div>
       </div>

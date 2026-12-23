@@ -10859,3 +10859,103 @@ WHEN NOT MATCHED THEN
     INSERT (Entity, InternalCode, LabelJson, SortOrder, IsSystem, IsActive)
     VALUES (s.Entity, s.Code, s.LabelJson, s.Srt, 1, 1);
 GO
+/* ----------------------------------------------------------------------------
+   2026-12-23 — Shopper (circular) de la oferta (pedido de Luis; docs/manual/81-shopper-de-la-oferta.md):
+   - dbo.Offer.FinePrint (letras pequeñas, hasta 1000) y dbo.Offer.FlyerTitle (titular; NULL = el nombre de la oferta).
+   - dbo.OfferItem.PriceText (texto adicional de precio, «3 x $6» o «c/u», hasta 60), FinePrint (letras pequeñas del renglón, de varias líneas, hasta 300) y Highlight
+     (dato especial, hasta 40): textos libres; se imprimen tal cual y no cambian lo que cobra la orden (OfferItem.Price por unidad).
+   - dbo.Tenant.OfferFinePrintDefault: las letras pequeñas que se proponen al crear una oferta.
+   Todo opcional (NULL). Solo AGREGA. Idempotente.
+   ---------------------------------------------------------------------------- */
+IF COL_LENGTH(N'dbo.Offer', N'FinePrint') IS NULL
+    ALTER TABLE dbo.Offer ADD FinePrint NVARCHAR(1000) NULL;
+GO
+IF COL_LENGTH(N'dbo.Offer', N'FlyerTitle') IS NULL
+    ALTER TABLE dbo.Offer ADD FlyerTitle NVARCHAR(120) NULL;
+GO
+IF COL_LENGTH(N'dbo.OfferItem', N'PriceText') IS NULL
+    ALTER TABLE dbo.OfferItem ADD PriceText NVARCHAR(60) NULL;
+GO
+IF COL_LENGTH(N'dbo.OfferItem', N'FinePrint') IS NULL
+    ALTER TABLE dbo.OfferItem ADD FinePrint NVARCHAR(300) NULL;
+GO
+IF COL_LENGTH(N'dbo.OfferItem', N'Highlight') IS NULL
+    ALTER TABLE dbo.OfferItem ADD Highlight NVARCHAR(40) NULL;
+GO
+IF COL_LENGTH(N'dbo.Tenant', N'OfferFinePrintDefault') IS NULL
+    ALTER TABLE dbo.Tenant ADD OfferFinePrintDefault NVARCHAR(1000) NULL;
+GO
+/* ----------------------------------------------------------------------------
+   2026-12-23 — Sugerencias de ofertas (pedido de Luis): el sistema sugiere ofertas con reglas sobre los datos de la compañía (lotes por vencer, sin movimiento,
+   sobreinventario, ventas en caída, margen alto, producto nuevo, clientes que dejaron de comprar, clientes inactivos, se compran juntos, baja penetración,
+   temporada y ofertas que funcionaron) y una persona decide. Se calcula al pedirlo: aquí solo se guardan los criterios y lo que se descarta.
+   - dbo.OfferSuggestionSetting (nueva): los criterios de cada compañía (una fila; sin fila valen los valores por omisión, los mismos DEFAULT de aquí).
+   - dbo.OfferSuggestionDismissal (nueva): un tipo de sugerencia descartado para un producto hasta una fecha (quién, cuándo y por qué). Uno activo por compañía,
+     producto y tipo. Restaurar = IsActive 0. Nunca DELETE.
+   - EntityType OFFER_SUGGESTION para la bitácora. Sin permisos nuevos: ver, descartar, cambiar criterios y crear la oferta = sales.pricelist. Idempotente.
+   ---------------------------------------------------------------------------- */
+IF OBJECT_ID(N'dbo.OfferSuggestionSetting', N'U') IS NULL CREATE TABLE dbo.OfferSuggestionSetting (
+    TenantId              INT NOT NULL CONSTRAINT PK_OfferSuggestionSetting PRIMARY KEY CONSTRAINT FK_OfferSuggestionSetting_Tenant REFERENCES dbo.Tenant(TenantId),
+    ExpiringDays          INT NOT NULL CONSTRAINT DF_OfferSuggestionSetting_ExpiringDays DEFAULT 60,
+    NoMovementDays        INT NOT NULL CONSTRAINT DF_OfferSuggestionSetting_NoMovementDays DEFAULT 60,
+    OverstockMonths       INT NOT NULL CONSTRAINT DF_OfferSuggestionSetting_OverstockMonths DEFAULT 6,
+    SalesDropPercent      INT NOT NULL CONSTRAINT DF_OfferSuggestionSetting_SalesDropPercent DEFAULT 40,
+    MinVolumeUnits        INT NOT NULL CONSTRAINT DF_OfferSuggestionSetting_MinVolumeUnits DEFAULT 10,
+    HighMarginPercent     INT NOT NULL CONSTRAINT DF_OfferSuggestionSetting_HighMarginPercent DEFAULT 50,
+    SlowMonthlyUnits      INT NOT NULL CONSTRAINT DF_OfferSuggestionSetting_SlowMonthlyUnits DEFAULT 10,
+    NewProductDays        INT NOT NULL CONSTRAINT DF_OfferSuggestionSetting_NewProductDays DEFAULT 90,
+    NewProductMaxClients  INT NOT NULL CONSTRAINT DF_OfferSuggestionSetting_NewProductMaxClients DEFAULT 3,
+    LapsedPercent         INT NOT NULL CONSTRAINT DF_OfferSuggestionSetting_LapsedPercent DEFAULT 150,
+    InactiveClientDays    INT NOT NULL CONSTRAINT DF_OfferSuggestionSetting_InactiveClientDays DEFAULT 60,
+    PairMinOrders         INT NOT NULL CONSTRAINT DF_OfferSuggestionSetting_PairMinOrders DEFAULT 5,
+    PairConfidencePercent INT NOT NULL CONSTRAINT DF_OfferSuggestionSetting_PairConfidencePercent DEFAULT 50,
+    PenetrationPercent    INT NOT NULL CONSTRAINT DF_OfferSuggestionSetting_PenetrationPercent DEFAULT 60,
+    SeasonWeeks           INT NOT NULL CONSTRAINT DF_OfferSuggestionSetting_SeasonWeeks DEFAULT 6,
+    SeasonLiftPercent     INT NOT NULL CONSTRAINT DF_OfferSuggestionSetting_SeasonLiftPercent DEFAULT 50,
+    RepeatLiftPercent     INT NOT NULL CONSTRAINT DF_OfferSuggestionSetting_RepeatLiftPercent DEFAULT 30,
+    DiscountLow           INT NOT NULL CONSTRAINT DF_OfferSuggestionSetting_DiscountLow DEFAULT 10,
+    DiscountMedium        INT NOT NULL CONSTRAINT DF_OfferSuggestionSetting_DiscountMedium DEFAULT 15,
+    DiscountHigh          INT NOT NULL CONSTRAINT DF_OfferSuggestionSetting_DiscountHigh DEFAULT 25,
+    MinMarginPercent      INT NOT NULL CONSTRAINT DF_OfferSuggestionSetting_MinMarginPercent DEFAULT 5,
+    DismissDays           INT NOT NULL CONSTRAINT DF_OfferSuggestionSetting_DismissDays DEFAULT 30,
+    OfferDays             INT NOT NULL CONSTRAINT DF_OfferSuggestionSetting_OfferDays DEFAULT 14,
+    UpdatedAtUtc          DATETIME2 NOT NULL CONSTRAINT DF_OfferSuggestionSetting_UpdatedAtUtc DEFAULT SYSUTCDATETIME(),
+    UpdatedBy             INT NULL,
+    CONSTRAINT CK_OfferSuggestionSetting_Ranges CHECK (
+        ExpiringDays BETWEEN 1 AND 365 AND NoMovementDays BETWEEN 7 AND 365 AND OverstockMonths BETWEEN 1 AND 60 AND SalesDropPercent BETWEEN 5 AND 100
+        AND MinVolumeUnits BETWEEN 1 AND 1000000 AND HighMarginPercent BETWEEN 1 AND 1000 AND SlowMonthlyUnits BETWEEN 1 AND 1000000
+        AND NewProductDays BETWEEN 15 AND 365 AND NewProductMaxClients BETWEEN 0 AND 1000 AND LapsedPercent BETWEEN 100 AND 1000
+        AND InactiveClientDays BETWEEN 7 AND 365 AND PairMinOrders BETWEEN 2 AND 10000 AND PairConfidencePercent BETWEEN 1 AND 100
+        AND PenetrationPercent BETWEEN 1 AND 99 AND SeasonWeeks BETWEEN 1 AND 12 AND SeasonLiftPercent BETWEEN 5 AND 1000 AND RepeatLiftPercent BETWEEN 5 AND 1000
+        AND MinMarginPercent BETWEEN 0 AND 500 AND DismissDays BETWEEN 1 AND 365 AND OfferDays BETWEEN 1 AND 365),
+    CONSTRAINT CK_OfferSuggestionSetting_Discounts CHECK (DiscountLow >= 1 AND DiscountMedium >= DiscountLow AND DiscountHigh >= DiscountMedium AND DiscountHigh <= 90)
+);
+GO
+IF OBJECT_ID(N'dbo.OfferSuggestionDismissal', N'U') IS NULL CREATE TABLE dbo.OfferSuggestionDismissal (
+    OfferSuggestionDismissalId INT IDENTITY(1,1) CONSTRAINT PK_OfferSuggestionDismissal PRIMARY KEY,
+    TenantId        INT NOT NULL CONSTRAINT FK_OfferSuggestionDismissal_Tenant REFERENCES dbo.Tenant(TenantId),
+    ProductId       INT NOT NULL CONSTRAINT FK_OfferSuggestionDismissal_Product REFERENCES dbo.Product(ProductId),
+    SuggestionType  VARCHAR(20) NOT NULL,
+    Reason          NVARCHAR(300) NULL,
+    DismissedUntil  DATE NOT NULL,
+    DismissedAtUtc  DATETIME2 NOT NULL CONSTRAINT DF_OfferSuggestionDismissal_DismissedAtUtc DEFAULT SYSUTCDATETIME(),
+    DismissedBy     INT NULL,
+    IsActive        BIT NOT NULL CONSTRAINT DF_OfferSuggestionDismissal_IsActive DEFAULT 1,
+    RestoredAtUtc   DATETIME2 NULL,
+    RestoredBy      INT NULL,
+    CONSTRAINT CK_OfferSuggestionDismissal_Type CHECK (SuggestionType IN ('EXPIRING', 'NO_MOVEMENT', 'OVERSTOCK', 'SALES_DROP', 'HIGH_MARGIN_SLOW', 'NEW_NO_TRACTION',
+        'LAPSED_BUYERS', 'INACTIVE_CLIENTS', 'BOUGHT_TOGETHER', 'LOW_PENETRATION', 'SEASONAL', 'REPEAT_OFFER'))
+);
+GO
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'UX_OfferSuggestionDismissal_Active' AND object_id = OBJECT_ID('dbo.OfferSuggestionDismissal'))
+    CREATE UNIQUE INDEX UX_OfferSuggestionDismissal_Active ON dbo.OfferSuggestionDismissal(TenantId, ProductId, SuggestionType) WHERE IsActive = 1;
+GO
+MERGE dbo.LookupCode AS t
+USING (VALUES
+    (N'EntityType', N'OFFER_SUGGESTION', N'{"es":"Sugerencias de ofertas","en":"Offer suggestions"}', 206)
+) AS s (Entity, Code, LabelJson, Srt)
+ON t.Entity = s.Entity AND t.InternalCode = s.Code
+WHEN NOT MATCHED THEN
+    INSERT (Entity, InternalCode, LabelJson, SortOrder, IsSystem, IsActive)
+    VALUES (s.Entity, s.Code, s.LabelJson, s.Srt, 1, 1);
+GO

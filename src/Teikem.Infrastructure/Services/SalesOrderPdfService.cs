@@ -83,7 +83,7 @@ public sealed class SalesOrderPdfService(SalesOrderService sales, TeikemDbContex
             Lang = lang, Format = format, GeneratedAtUtc = DateTime.UtcNow,
             CompanyName = company?.Name ?? string.Empty, CompanyAddress = companyAddress,
             CompanyPhone = string.IsNullOrWhiteSpace(company?.PhoneNumber) ? null : TenantFormatText.Phone(company!.PhoneNumber, format),
-            Logo = await LogoAsync(ct),
+            Logo = await LogoAsync(db, ct),
             OrderNumber = dto.Number, Status = dto.Status, OrderDate = dto.RequestedDate, RequiredDate = dto.RequiredDate,
             SellerName = sellerName,
             ClientName = dto.ClientName, ClientCode = client?.Code, ClientAddress = card.Address, ClientPhone = card.Phone,
@@ -103,7 +103,7 @@ public sealed class SalesOrderPdfService(SalesOrderService sales, TeikemDbContex
     }
 
     /// <summary>El logo de la compañía para papel (lockup y, si no, la marca), en PNG, JPG o WebP (el SVG no se dibuja); null si no hay.</summary>
-    private async Task<SalesOrderPdfLogo?> LogoAsync(CancellationToken ct)
+    internal static async Task<SalesOrderPdfLogo?> LogoAsync(TeikemDbContext db, CancellationToken ct)   // también el shopper de la oferta
     {
         var rows = await db.TenantBrandLogos.AsNoTracking().Where(l => l.IsActive && LogoSlots.Contains(l.Slot)
                 && (l.ContentType == "image/png" || l.ContentType == "image/jpeg" || l.ContentType == "image/webp"))

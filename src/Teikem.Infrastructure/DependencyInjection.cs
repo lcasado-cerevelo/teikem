@@ -599,6 +599,8 @@ public static class DependencyInjection
         services.AddScoped<SalesCatalogService>();   // Lote 221: ofertas y catálogo del pedido
         services.AddScoped<SalesStockService>();   // Lote 235: lo disponible al escoger productos en una venta
         services.AddScoped<OfferService>();   // Lote 229: ofertas (entidad aparte) y kits de oferta
+        services.AddScoped<OfferFlyerService>();   // 2026-12-23: el shopper (circular) de una oferta en PDF, Excel y CSV
+        services.AddScoped<OfferSuggestionService>();   // 2026-12-23: sugerencias de ofertas (reglas; nada se publica solo)
         services.AddScoped<ProductImageService>();   // Lote 229: foto del producto
         services.AddScoped<IOwnedEntityResolver, OfferOwnedEntityResolver>();   // Lote 229: la oferta como dueña de sus fotos
         services.AddScoped<SalesDraftService>();   // Lote 223: firma de quien autoriza y «Enviar pedido» con reautenticación

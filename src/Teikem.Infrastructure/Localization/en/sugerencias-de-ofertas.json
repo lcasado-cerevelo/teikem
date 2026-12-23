@@ -1,0 +1,21 @@
+{
+  "$comment": "2026-12-23 — sugerencias de ofertas: mensajes de OfferSuggestionRules y OfferSuggestionService (/offer-suggestions). Llave = español exacto del código.",
+  "Este criterio debe ser un número entero entre {0} y {1}.": "This criterion must be a whole number between {0} and {1}.",
+  "Los descuentos van de menor a mayor: el mediano no puede ser menor que el bajo ni el alto menor que el mediano.": "Discounts go from lowest to highest: the medium one cannot be lower than the low one, nor the high one lower than the medium one.",
+  "Ese tipo de sugerencia no existe.": "That suggestion type does not exist.",
+  "Escoja al menos una sugerencia.": "Choose at least one suggestion.",
+  "Se admiten como máximo {0} productos a la vez.": "At most {0} products are allowed at a time.",
+  "Los días para posponer deben ser un número entero entre 1 y {0}.": "The days to postpone must be a whole number between 1 and {0}.",
+  "Escoja al menos una sugerencia descartada para restaurarla.": "Choose at least one dismissed suggestion to restore it.",
+  "El producto {0} no tiene precio en la lista general ni precio de venta: póngale uno antes de crear la oferta.": "Product {0} has no price in the general list and no sale price: give it one before creating the offer.",
+  "El producto {0} no tiene costo: póngaselo antes de crear la oferta, para no vender por debajo de él.": "Product {0} has no cost: enter it before creating the offer, so as not to sell below it.",
+  "El producto {0} no tiene espacio para descontar: su precio de hoy ya está en el mínimo permitido.": "Product {0} has no room for a discount: today's price is already at the minimum allowed.",
+  "El precio de oferta de {0} no puede ser menor que {1} (el costo más el margen mínimo, o el precio mínimo).": "The offer price of {0} cannot be lower than {1} (cost plus the minimum margin, or the minimum price).",
+  "El precio de oferta de {0} tiene que ser menor que el precio de hoy ({1}).": "The offer price of {0} must be lower than today's price ({1}).",
+  "El producto {0} ya está en la oferta vigente «{1}».": "Product {0} is already in the offer in effect “{1}”.",
+  "Los kits no se sugieren: agréguelos en la ficha de la oferta.": "Kits are not suggested: add them in the offer's detail.",
+  "El motivo no puede pasar de {0} caracteres.": "The reason cannot be longer than {0} characters.",
+  "Creada desde Sugerencias de ofertas.": "Created from Offer suggestions.",
+  "Sugerencia descartada": "Dismissed suggestion",
+  "Sugerencia descartada no encontrada.": "Dismissed suggestion not found."
+}

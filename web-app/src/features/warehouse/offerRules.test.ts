@@ -41,10 +41,10 @@ describe('offerRules', () => {
   })
 
   it('cuerpo: sin «hasta» se manda clearValidTo (sin fecha de fin)', () => {
-    expect(toOfferRequest({ name: ' Navidad ', validFrom: '2026-11-09', validTo: '', audienceMode: 'ALL', notes: ' ' })).toEqual({
-      name: 'Navidad', validFrom: '2026-11-09', validTo: null, clearValidTo: true, audienceMode: 'ALL', notes: null,
+    expect(toOfferRequest({ name: ' Navidad ', validFrom: '2026-11-09', validTo: '', audienceMode: 'ALL', notes: ' ', flyerTitle: ' ', finePrint: null })).toEqual({
+      name: 'Navidad', validFrom: '2026-11-09', validTo: null, clearValidTo: true, audienceMode: 'ALL', notes: null, flyerTitle: '',
     })
-    expect(toOfferRequest({ name: 'N', validFrom: '2026-11-09', validTo: '2026-12-31', audienceMode: 'EXCLUDE', notes: 'a' })).toMatchObject({ validTo: '2026-12-31', clearValidTo: false, audienceMode: 'EXCLUDE' })
+    expect(toOfferRequest({ name: 'N', validFrom: '2026-11-09', validTo: '2026-12-31', audienceMode: 'EXCLUDE', notes: 'a', flyerTitle: ' Gran especial ', finePrint: ' Uno\nDos ' })).toMatchObject({ validTo: '2026-12-31', clearValidTo: false, audienceMode: 'EXCLUDE', flyerTitle: 'Gran especial', finePrint: 'Uno\nDos' })
   })
 
   it('publicar exige renglones y clientes (o todos); estado y «sin fecha de fin»', () => {
