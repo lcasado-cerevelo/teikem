@@ -118,6 +118,13 @@ export function SearchMultiSelect({
   }, [onBlur])
   useDismiss(ref, open, close)
   useEffect(() => onOpenChange?.(open), [open, onOpenChange])
+  // si el desplegable se sale por abajo de la ventana, la página baja sola hasta verlo completo (también cuando llegan los resultados)
+  const popRef = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (!open) return
+    const frame = requestAnimationFrame(() => popRef.current?.scrollIntoView?.({ block: 'nearest' }))
+    return () => cancelAnimationFrame(frame)
+  }, [open, options.length])
 
   const selected = useMemo(() => new Set(value), [value])
   const remote = onSearch !== undefined
@@ -156,7 +163,7 @@ export function SearchMultiSelect({
         {value.length > 0 && <span className="cnt">{value.length}</span>}
       </button>
       {open && !disabled && (
-        <div className="mp">
+        <div className="mp" ref={popRef}>
           <div className="msearch">
             <IconSearch />
             <input
