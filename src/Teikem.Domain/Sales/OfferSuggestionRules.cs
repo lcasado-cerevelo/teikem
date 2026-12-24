@@ -9,7 +9,10 @@ public readonly record struct SuggestionSale(DateOnly Day, int? ClientId, int Pr
 /// <summary>Existencia disponible para vender de un producto en un lote (Expiry null = sin lote o sin fecha).</summary>
 public readonly record struct SuggestionStock(int ProductId, decimal Quantity, DateOnly? Expiry);
 
-/// <summary>Un producto que se puede sugerir. CreatedOn = el día en que se creó (solo se conoce para los recientes; null = no es nuevo).</summary>
+/// <summary>
+/// Un producto que se puede sugerir. CreatedOn = desde cuándo existe: el día en que se creó o, si es anterior, el de su primera venta conocida (la más vieja de las dos).
+/// Solo se conoce para los creados hace poco; null = no es nuevo.
+/// </summary>
 public sealed record SuggestionProduct(int ProductId, decimal? Price, decimal? Cost, DateOnly? CreatedOn = null);
 
 /// <summary>Un cliente activo con su cadena activa y su ruta de venta efectiva.</summary>
@@ -278,7 +281,9 @@ public static class OfferSuggestionRules
         foreach (var (id, p) in by)
         {
             var product = products[id];
-            var ageDays = product.CreatedOn is DateOnly created ? today.DayNumber - created.DayNumber : (int?)null;
+            // desde cuándo existe el producto: la fecha MÁS VIEJA entre el alta y su primera venta (un producto migrado se vendía antes de crearse aquí) — Luis, 2026-12-23
+            var knownSince = product.CreatedOn is DateOnly created ? (p.FirstSale is DateOnly sold && sold < created ? sold : created) : (DateOnly?)null;
+            var ageDays = knownSince is DateOnly known ? today.DayNumber - known.DayNumber : (int?)null;
             var settled = ageDays is null || ageDays >= MinProductAgeDays;
             var dataDays = dataSince is DateOnly since ? today.DayNumber - since.DayNumber + 1 : 0;
             // venta mensual de los últimos 3 meses; con menos historia (compañía o producto recientes), sobre los días que hay (mínimo 30)
@@ -323,11 +328,11 @@ public static class OfferSuggestionRules
             if (p.Stock > 0m && settled && dataDays >= 30 && MarginPercent(product.Price, product.Cost) is decimal margin && margin > s.HighMarginPercent && monthly <= s.SlowMonthlyUnits)
                 reasons.Add(new SuggestionReason(OfferSuggestionTypes.HighMarginSlow, id, Step(margin, s.HighMarginPercent * 2, s.HighMarginPercent * 3), margin)
                     { Percent = margin, Units = Math.Round(monthly, 1) });
-            // nuevo: creado en los últimos N días y sin ventas anteriores a esa fecha; la compañía tiene que venir vendiendo de antes (si no, todo sería «nuevo»)
+            // nuevo: existe (alta o primera venta, la más vieja) desde hace N días o menos; la compañía tiene que venir vendiendo de antes (si no, todo sería «nuevo»)
             if (p.Stock > 0m && ageDays is int age && age >= MinProductAgeDays && age <= s.NewProductDays && dataDays > s.NewProductDays
-                && (p.FirstSale is null || p.FirstSale >= product.CreatedOn) && p.Buyers.Count <= s.NewProductMaxClients)
+                && p.Buyers.Count <= s.NewProductMaxClients)
                 reasons.Add(new SuggestionReason(OfferSuggestionTypes.NewNoTraction, id, p.Buyers.Count == 0 ? 2 : 1, p.Stock * (product.Price ?? 1m))
-                    { Date = product.CreatedOn, Days = age, Clients = p.Buyers.Count });
+                    { Date = knownSince, Days = age, Clients = p.Buyers.Count });
             // temporada: el mismo pedazo del calendario, el año pasado, contra lo normal del resto del año
             if (p.UnitsSeason >= s.MinVolumeUnits && dataSince is DateOnly ds && ds <= from.AddDays(7))
             {

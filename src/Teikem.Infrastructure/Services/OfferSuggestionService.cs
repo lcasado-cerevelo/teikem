@@ -472,7 +472,17 @@ public sealed class OfferSuggestionService(TeikemDbContext db, ITenantContext te
         var rows = await db.AuditLogs.AsNoTracking()
             .Where(a => a.EntityTypeLookupId == entity && a.ActionLookupId == action && a.CreatedAtUtc >= since && a.ChangesJson != null && a.ChangesJson.Contains("\"Sku\":"))
             .Select(a => new { a.EntityId, a.CreatedAtUtc }).ToListAsync(ct);
-        return rows.GroupBy(r => r.EntityId).ToDictionary(g => g.Key, g => clock.DayOf(g.Min(x => x.CreatedAtUtc)));
+        var created = rows.GroupBy(r => r.EntityId).ToDictionary(g => g.Key, g => clock.DayOf(g.Min(x => x.CreatedAtUtc)));
+        if (created.Count == 0) return created;
+        // «desde cuándo existe» = la fecha más vieja entre el alta y la primera venta: un producto migrado ya se vendía antes de crearse aquí, aunque esa venta
+        // quede fuera de la ventana de 12 meses (historial importado completo, sin límite de fecha) — Luis, 2026-12-23
+        var ids = created.Keys.Select(id => (int)id).ToList();
+        var sold = await db.Set<SalesHistoryLine>().AsNoTracking()
+            .Where(l => l.ProductId != null && ids.Contains(l.ProductId.Value) && l.LineClass == SalesAnalysisCodes.ClassProduct && l.Quantity > 0m)
+            .GroupBy(l => l.ProductId!.Value).Select(g => new { ProductId = g.Key, First = g.Min(l => l.TxnDate) }).ToListAsync(ct);
+        foreach (var s in sold)
+            if (s.First < created[s.ProductId]) created[s.ProductId] = s.First;
+        return created;
     }
 
     private sealed record ClientRow(int ClientId, Guid PublicId, string Code, string Name, int? ChainId, int? RouteId);

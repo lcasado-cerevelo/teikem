@@ -34,7 +34,7 @@ Los números son los de por omisión; se cambian en **Criterios** (sección 7).
 | **Sobreinventario** | La existencia alcanza para más de 6 meses, al ritmo de venta de los últimos 90 días. | Todos | `OVERSTOCK` |
 | **Venta en caída** | Los últimos 30 días bajaron más de 40 % contra el promedio mensual de los 90 días anteriores (que tiene que ser de 10 unidades o más). | Todos | `SALES_DROP` |
 | **Margen alto, poca venta** | Deja más de 50 % sobre el costo y vende 10 unidades al mes o menos. | Todos | `HIGH_MARGIN_SLOW` |
-| **Nuevo sin arrancar** | Se creó hace entre 14 y 90 días y lo han comprado 3 clientes o menos. | Todos | `NEW_NO_TRACTION` |
+| **Nuevo sin arrancar** | Existe desde hace entre 14 y 90 días —se cuenta la fecha más vieja entre su alta y su primera venta, incluido el historial importado— y lo han comprado 3 clientes o menos. | Todos | `NEW_NO_TRACTION` |
 | **Dejaron de comprarlo** | Clientes activos que lo compraron 3 días distintos o más y ya pasaron vez y media (150 %) de su tiempo normal, y al menos 7 días. | Solo esos clientes | `LAPSED_BUYERS` |
 | **Clientes inactivos** | Está entre los 5 productos que más compraba un cliente que lleva 60 días o más sin pedir nada. | Solo esos clientes | `INACTIVE_CLIENTS` |
 | **Se compran juntos** | Va con otro producto en 5 pedidos o más, en la mitad o más de los pedidos de uno de los dos, y más de lo que saldría por casualidad. | Todos | `BOUGHT_TOGETHER` |
@@ -54,7 +54,7 @@ Todos menos **De temporada** y **Oferta que funcionó** piden que haya existenci
 | Existencia | Lo disponible para vender. Lo **vencido no cuenta**. |
 | Precio de hoy | La lista de precios general vigente o, si no hay, el precio de venta del producto. |
 | Margen | La ganancia **sobre el costo**: a $5.00 con costo de $4.00, 25 %. |
-| Producto nuevo | Por su fecha de creación en Teikem. Los productos migrados no la tienen y nunca salen como nuevos. |
+| Producto nuevo | Por la fecha **más vieja** entre su creación en Teikem y su primera venta (cuenta todo el historial importado, sin límite de fecha). Un producto migrado que ya se vendía no sale como nuevo; los migrados sin fecha de creación tampoco. |
 | Lo que no sale | Lo que ya está en una oferta publicada y vigente (aunque sea para pocos clientes), lo inactivo, lo que es de un cliente y los kits. |
 
 **El precio sugerido** baja el de hoy 10 %, 15 % o 25 %, según lo que apure el motivo más fuerte. Nunca baja del mayor de estos dos: el costo más el margen mínimo (5 %) y el precio mínimo del producto. Si eso recorta el descuento, la fila dice **Descuento recortado por el mínimo**.
@@ -96,7 +96,7 @@ En la pestaña **Criterios**. Valen para toda la compañía al guardar, y cada c
 | Venta mínima para comparar | 10 | 1 a 1,000,000 | Con menos unidades que estas no se compara: una caída de 2 a 1 no dice nada. Vale también para temporada y ofertas anteriores. |
 | Margen alto: % sobre el costo | 50 | 1 a 1,000 | Se sugiere lo que deja más de este por ciento sobre el costo y se vende poco. |
 | Poca venta: unidades al mes | 10 | 1 a 1,000,000 | Poca venta es vender estas unidades al mes o menos. |
-| Producto nuevo: días | 90 | 15 a 365 | Un producto es nuevo si se creó en Teikem hace estos días o menos. |
+| Producto nuevo: días | 90 | 15 a 365 | Un producto es nuevo si existe desde hace estos días o menos. Cuenta la fecha más vieja entre su alta y su primera venta (también la del historial importado). |
 | Producto nuevo: clientes | 3 | 0 a 1,000 | Un producto nuevo no ha arrancado si lo han comprado estos clientes o menos. |
 | Dejaron de comprarlo: % de su tiempo | 150 | 100 a 1,000 | 150 quiere decir vez y media: si lo compraba cada 10 días, se sugiere al pasar de 15. |
 | Cliente inactivo: días sin pedir | 60 | 7 a 365 | Un cliente está inactivo si no pide nada hace estos días o más. |

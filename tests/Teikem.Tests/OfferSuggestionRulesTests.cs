@@ -106,7 +106,9 @@ public sealed class OfferSuggestionRulesTests
         Assert.Null(Reason(Compute(new[] { Since() }), T.NewNoTraction));                          // sin fecha de alta no es nuevo
         Assert.Null(Reason(Compute(new[] { Since() }, product: Created(13)), T.NewNoTraction));    // muy pronto para saberlo
         Assert.Null(Reason(Compute(new[] { Since() }, product: Created(91)), T.NewNoTraction));
-        Assert.Null(Reason(Compute(new[] { Since(), Sale(80, 1m) }, product: Created(40)), T.NewNoTraction));   // se vendía de antes: no es nuevo
+        // la fecha más vieja entre el alta y la primera venta: vendido 80 días atrás → existe hace 80 días (aún nuevo); 120 días atrás → ya no es nuevo
+        Assert.Equal(80, Reason(Compute(new[] { Since(), Sale(80, 1m) }, product: Created(40)), T.NewNoTraction)!.Days);
+        Assert.Null(Reason(Compute(new[] { Since(), Sale(120, 1m) }, product: Created(40)), T.NewNoTraction));
         var many = Enumerable.Range(1, new OfferSuggestionSetting().NewProductMaxClients + 1).Select(c => Sale(5, 1m, c));
         Assert.Null(Reason(Compute(many.Append(Since()), product: Created(40)), T.NewNoTraction));
     }

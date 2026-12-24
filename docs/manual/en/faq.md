@@ -16407,3 +16407,21 @@ Error 422: aPI only: add the kit afterwards, in the detail.
 **What does “Dismissed suggestion not found.” mean?**
 <!-- kemi:staff -->
 Error 404: it was already restored or it ran out: reload.
+
+## Adding several products to an offer (2026-12-24)
+
+**How do I add many products to an offer at once?**
+
+Open the offer in **Accounting → Prices and offers** and, under **Lines**, click **Add several products**. Filter by category (its subcategories are included) or search by SKU or name, check the products, type the offer price of each one and click **Add (N)**. Details in chapter [47](47-precios-y-ofertas.md).
+
+**“Check at least one product.”**
+
+You clicked **Add** with nothing checked in the **Add several products** window. Check one or more products (or type their price, which checks them) and click **Add** again.
+
+**“Type a valid offer price for: …”**
+
+One of the checked products has no offer price, or what was typed is not a number. The notice names the SKUs: type their price (for example 3.50) or uncheck them, and click **Add** again.
+
+**When does the system say a product is “new” in the offer suggestions?**
+
+When it has existed for 90 days or less (the number is changed in **Criteria**). The **older** date counts: its creation in Teikem or its first sale, all the imported history included: a migrated product that was already selling does not come out as new.

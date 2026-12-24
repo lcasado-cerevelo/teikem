@@ -34,6 +34,7 @@ import {
 import { parsePrice } from './priceListRules'
 import { useProductCategories } from './api'
 import { ItemTextsCell, ItemTextsModal, OfferFlyerFields, OfferFlyerModal } from './OfferFlyer'
+import { OfferAddProductsModal } from './OfferAddProductsModal'
 import { ProductPicker } from './pickers'
 import { StoredImage, useProductPhotosEnabled } from './StoredImage'
 import './offers.css'
@@ -481,6 +482,7 @@ function ItemsSection({ offer, editable, onRun, onFail, onTexts }: { offer: Offe
   const [categoryId, setCategoryId] = useState<number | null>(null)
   const { data: categories = [] } = useProductCategories({}, { enabled: editable, handleAccessDenied: false })
   const [kit, setKit] = useState<{ mode: OfferKitMode; item?: OfferItemDto } | null>(null) // null = cerrado
+  const [bulk, setBulk] = useState(false) // «Agregar varios productos» (2026-12-23)
   const photos = useProductPhotosEnabled() // Lote 240: sin fotos no hay columna de foto
 
   const columns = useMemo<DataColumn<OfferItemDto>[]>(
@@ -585,6 +587,11 @@ function ItemsSection({ offer, editable, onRun, onFail, onTexts }: { offer: Offe
               {t(`${P}.addItem`)}
             </button>
           </div>
+          <div className="of-ways">
+            <button type="button" className="btn" onClick={() => setBulk(true)}>
+              {t(`${O}.bulk.open`)}
+            </button>
+          </div>
           <div className="of-ways" role="group" aria-label={t(`${O}.kitWays`)}>
             <button type="button" className="btn" onClick={() => setKit({ mode: 'pick' })}>
               {t(`${O}.usePreviousKit`)}
@@ -605,6 +612,7 @@ function ItemsSection({ offer, editable, onRun, onFail, onTexts }: { offer: Offe
         rowClassName={(i) => (i.productIsActive === false ? 'dim' : undefined)}
         empty={<EmptyState title={t(`${O}.noItems`)} />}
       />
+      {bulk && <OfferAddProductsModal offerId={offerId} offerItems={items} onClose={() => setBulk(false)} />}
       {kit && <OfferKitModal offerId={offerId} offerName={offer.name ?? ''} mode={kit.mode} item={kit.item} offerItems={items} onClose={() => setKit(null)} />}
     </section>
   )

@@ -16251,3 +16251,21 @@ Error 422: solo por el API: agregue el kit después, en la ficha.
 **¿Qué significa «Sugerencia descartada no encontrada.»?**
 <!-- kemi:staff -->
 Error 404: ya la restauraron o venció: recargue.
+
+## Agregar varios productos a una oferta (2026-12-24)
+
+**¿Cómo agrego muchos productos a una oferta de una sola vez?**
+
+Abra la oferta en **Contabilidad → Precios y ofertas** y, en **Renglones**, toque **Agregar varios productos**. Filtre por categoría (incluye sus subcategorías) o busque por SKU o nombre, marque los productos, escriba el precio de oferta de cada uno y toque **Agregar (N)**. Detalle en el capítulo [47](47-precios-y-ofertas.md).
+
+**«Marque al menos un producto.»**
+
+Tocó **Agregar** sin nada marcado en la ventana **Agregar varios productos**. Marque uno o más productos (o escriba su precio, que lo marca) y vuelva a tocar **Agregar**.
+
+**«Escriba un precio de oferta válido para: …»**
+
+Alguno de los productos marcados no tiene precio de oferta o lo escrito no es un número. El aviso nombra los SKU: escriba su precio (por ejemplo 3.50) o desmárquelos, y vuelva a tocar **Agregar**.
+
+**¿Cuándo dice el sistema que un producto es «nuevo» en las sugerencias de ofertas?**
+
+Cuando existe desde hace 90 días o menos (el número se cambia en **Criterios**). Se cuenta la fecha **más vieja** entre su creación en Teikem y su primera venta, incluido todo el historial importado: un producto migrado que ya se vendía antes no sale como nuevo.

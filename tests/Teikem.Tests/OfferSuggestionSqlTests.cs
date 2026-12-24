@@ -172,6 +172,9 @@ public sealed class OfferSuggestionSqlTests(RealOrdersFixture fx)
         await w.ExecAsync($"UPDATE dbo.SalesHistoryLine SET ProductId = {w.Products[2].Id} WHERE ProductId = {w.Products[3].Id}");
         var med4 = (await ListAsync(w)).Items.Single(i => i.Sku == "MED-4").Reasons.Single(r => r.Type == T.NewNoTraction);
         Assert.Equal((30, 0), (med4.Days, med4.ClientCount));
+        // la fecha más vieja entre el alta y la primera venta: con una venta del historial de hace dos años (fuera de la ventana de 12 meses) ya no es nuevo
+        await HistoryAsync(w, 730, 3, 5);
+        Assert.DoesNotContain((await ListAsync(w)).Items.SingleOrDefault(i => i.Sku == "MED-4")?.Reasons ?? Array.Empty<OfferSuggestionReasonDto>(), r => r.Type == T.NewNoTraction);
 
         var other = await fx.NewWorldAsync("Ajena");
         Assert.Empty((await ListAsync(other)).Items);

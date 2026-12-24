@@ -34,7 +34,7 @@ The numbers are the defaults; they are changed under **Criteria** (section 7).
 | **Overstock** | The stock is enough for more than 6 months at the sales pace of the last 90 days. | Everyone | `OVERSTOCK` |
 | **Falling sales** | The last 30 days fell more than 40% against the monthly average of the 90 days before (which must be 10 units or more). | Everyone | `SALES_DROP` |
 | **High margin, slow sales** | It leaves more than 50% over cost and sells 10 units per month or fewer. | Everyone | `HIGH_MARGIN_SLOW` |
-| **New, not taking off** | It was created between 14 and 90 days ago and 3 clients or fewer have bought it. | Everyone | `NEW_NO_TRACTION` |
+| **New, not taking off** | It has existed for between 14 and 90 days —the older date counts: its creation or its first sale, imported history included— and 3 clients or fewer have bought it. | Everyone | `NEW_NO_TRACTION` |
 | **Stopped buying it** | Active clients who bought it on 3 different days or more and are past one and a half times (150%) their usual time, and at least 7 days. | Only those clients | `LAPSED_BUYERS` |
 | **Inactive clients** | It is among the 5 products bought most by a client who has ordered nothing for 60 days or more. | Only those clients | `INACTIVE_CLIENTS` |
 | **Bought together** | It goes with another product in 5 orders or more, in half or more of the orders of one of the two, and more than chance would give. | Everyone | `BOUGHT_TOGETHER` |
@@ -54,7 +54,7 @@ All of them except **Seasonal** and **Offer that worked** require stock. A produ
 | Stock | What is available to sell. What has **expired is not counted**. |
 | Today's price | The general price list in effect or, without one, the product's sale price. |
 | Margin | The gain **over cost**: at $5.00 with a cost of $4.00, 25%. |
-| New product | By its creation date in Teikem. Migrated products have no such date and never come out as new. |
+| New product | By the **older** date between its creation in Teikem and its first sale (all the imported history counts, with no date limit). A migrated product that was already selling does not come out as new; neither do migrated products with no creation date. |
 | What does not appear | Products already in a published offer in effect (even for a few clients), inactive ones, those owned by a client and kits. |
 
 **The suggested price** takes 10%, 15% or 25% off today's price depending on how pressing the strongest reason is. It never goes below the highest of these two: the cost plus the minimum margin (5%) and the product's minimum price. If that cuts the discount, the row says **Discount limited by the minimum**.
@@ -96,7 +96,7 @@ In the **Criteria** tab. They apply to the whole company as soon as they are sav
 | Minimum sales to compare | 10 | 1 to 1,000,000 | Below these units nothing is compared: a drop from 2 to 1 means nothing. It also applies to season and earlier offers. |
 | High margin: % over cost | 50 | 1 to 1,000 | Suggests what leaves more than this percentage over cost and sells slowly. |
 | Slow sales: units per month | 10 | 1 to 1,000,000 | Slow means selling these units per month or fewer. |
-| New product: days | 90 | 15 to 365 | A product is new if it was created in Teikem these days ago or less. |
+| New product: days | 90 | 15 to 365 | A product is new if it has existed for these days or less. The older date counts: its creation or its first sale (imported history included). |
 | New product: clients | 3 | 0 to 1,000 | A new product has not taken off if this many clients or fewer have bought it. |
 | Stopped buying it: % of their time | 150 | 100 to 1,000 | 150 means one and a half times: if they bought it every 10 days, it is suggested after 15. |
 | Inactive client: days without ordering | 60 | 7 to 365 | A client is inactive if they have ordered nothing for these days or more. |
