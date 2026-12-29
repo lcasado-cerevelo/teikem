@@ -1,10 +1,11 @@
 # Empaques del producto, venta por paquete y precio por paquete en ofertas — diseño
 
-**Fecha:** 2026-12-29 · **Estado:** diseño acordado con Luis en conversación; **nada construido**. Lo construye otra sesión.
+**Fecha:** 2026-12-29 · **Estado:** diseño **cerrado** con Luis en conversación (dijo que no quedan dudas); **nada construido**. Lo construye otra sesión.
 
 Este documento recoge lo que Luis decidió y lo que hay que resolver antes de construir. Lo marcado **DECIDIDO** viene de Luis y no se
 reabre. Lo marcado **PROPUESTA** es de quien escribió el diseño (nombres de columnas, forma de las pantallas) y se puede ajustar al
-construir. Lo marcado **PENDIENTE** hay que preguntárselo a Luis antes de construir esa parte.
+construir. **No quedan preguntas pendientes para Luis**: las que había se cerraron el mismo día y están en 4.3, 4.5 y 5.5. La única
+revisión técnica que falta antes de la parte 3 es el formato del descuento hacia QuickBooks (5.3).
 
 ## 1. Qué problema resuelve
 
@@ -145,20 +146,47 @@ renglones arrancan con el valor que tenía el renglón único. La casilla «Se v
 - `SalesPackRules` se queda igual (múltiplos, paso del + / −, mensaje); cambia de dónde recibe `sellByPack` y la cantidad del paquete.
 - El catálogo del pedido (web, app del vendedor con y sin conexión, portal) entrega la regla **ya resuelta por cliente** junto al precio.
 
-### 4.3 Pendiente de preguntarle a Luis
+### 4.3 Dónde vive la regla (cerrado con Luis)
 
-1. **Producto que no está en ninguna lista.** Su precio sale de `Product.SalePrice` (origen `PRODUCT`) y entonces no hay renglón de lista donde
-   poner la regla. Propuesta: conservar una **regla base en el producto**, junto a su precio de venta (`SellByPack` + una `SalePackQty` nueva,
-   ya sin relación con el empaque), y que la lista la pueda cambiar. Sin eso, los productos que hoy tienen la casilla y no están en una lista
-   la perderían.
-2. **Lista de la cadena.** Existe un tercer nivel (precio de la cadena) del que no se habló. Propuesta: se comporta igual que la del cliente.
-3. **«Gana el precio más bajo».** Si la lista general exige paquete de 6 y la del cliente no, pero la general tiene el precio más bajo, el
-   renglón toma precio **y regla** de la general. ¿Eso es lo que se quiere, o la regla del cliente debe mandar aunque su precio no gane?
+- **DECIDIDO** — Un producto que se vende **siempre tiene un precio**: el de su ficha (`Product.SalePrice`) o el de una lista. **La regla de
+  venta por paquete va con el precio, esté donde esté.** Por eso el precio de la ficha del producto lleva también su regla
+  (`Product.SellByPack` se queda, ahora junto al precio de venta, con una `SalePackQty` propia que ya no depende del empaque), y cada renglón
+  de lista lleva la suya.
+- **DECIDIDO** — La **lista de la cadena** se comporta igual que la del cliente.
+- **DECIDIDO** — **La regla sale de donde sale el precio.** Si gana el precio de la lista general y esa lista exige paquete de 6, el renglón
+  se pide de 6 en 6 aunque la lista del cliente no lo exija. Sin excepciones.
 
 ### 4.4 Paso de los datos de hoy
 
 Todo producto con `SellByPack = 1` conserva la regla con `SalePackQty = PackQty` (donde quede según el punto 1 de arriba): nadie nota el cambio.
 `web-app/e2e/venta-por-paquete.spec.ts` y las pruebas de `SalesPack*` se adaptan, no se borran.
+
+### 4.5 ¿El precio más bajo o el precio propio? (ajuste por cliente y por cadena)
+
+**DECIDIDO** — Para no complicar la resolución del precio, la regla general sigue siendo **«gana el precio más bajo»** (por unidad), y se
+agrega **un ajuste en el cliente y otro en la cadena** que dice cuál precio se le da:
+
+| Ajuste | Qué hace |
+|---|---|
+| **Precio más bajo** (*Lowest price*) — por omisión | como hoy: entre su lista, la de la cadena, la oferta vigente y la lista general, gana el más bajo |
+| **Precio del cliente** / **Precio de la cadena** (*Client price* / *Chain price*) | si el producto está en **su** lista, se usa ese precio (y su regla de paquete) **aunque haya otro más bajo o una oferta vigente** |
+
+Orden en que se resuelve un producto para un cliente (PROPUESTA, sigue el orden de preferencia que ya usa el código):
+
+1. Si el **cliente** está en «Precio del cliente» y el producto está en su lista vigente → ese precio. Fin.
+2. Si no, y su **cadena** está en «Precio de la cadena» y el producto está en la lista vigente de la cadena → ese precio. Fin.
+3. Si no → el más bajo entre todos los que apliquen (lista del cliente, de la cadena, mejor oferta, lista general); en empate, en ese orden.
+4. Si no está en ninguna → el precio de la ficha del producto.
+
+- El ajuste solo cambia algo para los productos que **están** en la lista propia; los demás siguen por el más bajo.
+- Los avisos que hoy da la pantalla («precio especial por encima del general», «dos ofertas») se quedan; con «Precio del cliente» conviene
+  que la ficha de la oferta avise que a ese cliente la oferta no le aplica en los productos de su lista.
+- El origen del precio (`PriceSource`) se sigue copiando al renglón, así se ve por qué salió ese precio.
+
+**Datos (PROPUESTA)**: `Client.PricePolicy` y `ClientChain.PricePolicy`, `'LOWEST'` (por omisión) u `'OWN'`. La resolución está en
+`OfferRules` (`Offers.cs`) y `PriceListRules.Resolve` (`PriceLists.cs`); las dos deben aplicar el mismo orden. Pantallas: ficha del cliente y
+ficha de la cadena, junto a su precio especial. El catálogo del pedido de la web, la app del vendedor (también sin conexión) y el portal ya
+reciben el precio resuelto, así que no cambian de forma.
 
 ## 5. Parte 3 — Precio por paquete en la oferta
 
@@ -228,17 +256,21 @@ Para que esto funcione aunque la oferta cambie o venza después, el renglón del
 - **Shopper de la oferta**: los textos del renglón son libres y el sistema no propone nada (decisión de Luis del 2026-12-23): el «3 x $5»
   se sigue escribiendo a mano en `PriceText`. No se toca salvo que Luis lo pida.
 
-### 5.5 Pendiente de preguntarle a Luis
+### 5.5 Casos de borde (cerrados)
 
-1. **Comparación «el precio más bajo gana».** Hoy se compara el precio por unidad. Una oferta con unidad a $2.00 y 3 por $5.00 pierde contra
-   una lista del cliente a $1.90 la unidad, aunque por paquete sea más barata. Propuesta: seguir comparando el precio por unidad (simple y
-   predecible) y avisarlo en la ficha de la oferta.
-2. **Precio escrito a mano.** Si el vendedor cambia el precio del renglón (permiso `sales.price` o el ajuste con `MinPrice`), ¿sigue el
-   descuento por paquete? Propuesta: no; el precio manual es el precio.
-3. **Kits de oferta.** ¿Un kit puede tener precio por paquete? Propuesta: no en esta entrega (en QuickBooks un kit sale por sus piezas).
-4. **Regla de la lista frente a la oferta.** Si la lista del cliente exige paquete de 6 y la oferta que gana lo vende suelto o de 3 en 3,
-   manda la oferta (la regla sale de donde sale el precio). Confirmar.
-5. **Dos ofertas vigentes para el mismo producto.** Hoy gana la de menor precio por unidad y se avisa; confirmar que sigue igual.
+Luis cerró el diseño con una regla simple: **gana el precio más bajo, punto** (salvo el ajuste de 4.5), y **la regla sale de donde sale el
+precio**. De ahí salen los cuatro primeros; el quinto y el sexto son la propuesta de quien diseñó, que Luis no objetó: si al construir
+estorban, se le consultan.
+
+1. **Qué se compara.** El **precio por unidad**. Una oferta con unidad a $2.00 y 3 por $5.00 pierde contra una lista a $1.90 la unidad,
+   aunque por paquete saliera más barata. La ficha de la oferta lo avisa.
+2. **Lista contra oferta.** Si gana la oferta, manda su forma de venta (suelto, con paquete o solo paquete) aunque la lista exija otra cosa;
+   si gana la lista, manda la regla de la lista y la oferta no interviene.
+3. **Dos ofertas vigentes del mismo producto.** Como hoy: gana la de menor precio por unidad y se avisa.
+4. **Cliente o cadena en «precio propio».** El producto que está en su lista no toma la oferta ni su precio por paquete (4.5).
+5. **Precio escrito a mano** (permiso `sales.price` o ajuste del vendedor con `MinPrice`): el precio manual es el precio; **sin** descuento
+   por paquete en ese renglón.
+6. **Kits de oferta**: sin precio por paquete en esta entrega (en QuickBooks un kit sale por sus piezas).
 
 ## 6. Reglas del proyecto que aplican (recordatorio)
 
@@ -257,8 +289,8 @@ Para que esto funcione aunque la oferta cambie o venza después, el renglón del
 ## 7. Orden de entrega sugerido
 
 1. **Parte 1** completa (producto, recibo, conteo, despacho, aparato, importación). No depende de las otras.
-2. **Parte 2** después de resolver los pendientes 4.3.
-3. **Parte 3** después de resolver los pendientes 5.5 y de revisar QuickBooks. Es la más grande: toca pedido, factura, nota de crédito,
+2. **Parte 2**, con el ajuste de precio por cliente y por cadena (4.5).
+3. **Parte 3** después de revisar QuickBooks. Es la más grande: toca pedido, factura, nota de crédito,
    devoluciones, documentos, tres aplicaciones y QuickBooks.
 
 ## 8. Qué hay que hacer (lista de trabajo)
@@ -281,18 +313,20 @@ Para que esto funcione aunque la oferta cambie o venza después, el renglón del
 
 ### 8.2 Parte 2 — Venta por paquete en los precios
 
-1. Resolver con Luis los pendientes 4.3.
-2. **Base**: columnas en `PriceListItem` (y en el producto si se decide la regla base), y el paso de los productos que hoy tienen la casilla.
+1. **Base**: `SellByPack` + `SalePackQty` en `PriceListItem`; `SalePackQty` en `Product`; `PricePolicy` en `Client` y `ClientChain`; y el paso
+   de los productos que hoy tienen la casilla (`SalePackQty = PackQty`).
+2. **Resolución del precio** (`OfferRules`, `PriceListRules.Resolve`): el orden de 4.5, igual en las dos.
 3. **Dominio y servicios**: la regla viaja con el precio resuelto (`ResolvedPrice`); `SalesOrderService*`, `SalesCatalogService` y
    `SalesOfflineSyncService` la leen de ahí y ya no del empaque del producto.
 4. **Web**: la casilla y su cantidad en la pantalla de listas de precios (general, del cliente, de la cadena) y en su importación/exportación;
-   sale de la ficha del producto. En el pedido guiado, las casillas **Packs** / **Units** amarradas.
+   en la ficha del producto sale de **Packaging** y queda junto al precio de venta. El ajuste **Lowest price** / **Client price** en la ficha
+   del cliente y **Lowest price** / **Chain price** en la de la cadena. En el pedido guiado, las casillas **Packs** / **Units** amarradas.
 5. **App del vendedor** (con y sin conexión) y **portal del cliente** si deja pedir: lo mismo.
 6. **Textos**, **manual** (capítulos 06, 18, 45, 47, 48; inglés; FAQ) e índices.
 
 ### 8.3 Parte 3 — Precio por paquete en la oferta
 
-1. Resolver con Luis los pendientes 5.5 y revisar el formato IIF de QuickBooks para el renglón de descuento.
+1. Revisar el formato IIF de QuickBooks para el renglón de descuento.
 2. **Base**: columnas en `OfferItem`, `SalesOrderLine`, `InvoiceLine` y `CreditNoteLine`.
 3. **Dominio**: reglas puras nuevas (PROPUESTA: `PackPriceRules`) con `costo(q)`, el descuento del renglón, el amarre precio ↔ % y las
    validaciones; la resolución del precio entrega también el paquete y su precio.
@@ -361,13 +395,23 @@ desechable vía `TEIKEM_TEST_SQLSERVER`) y **pantalla** (Playwright en `web-app/
 | V2 | Igual; pedir 2 o 7 | 400 con el mensaje de múltiplos (el de hoy) |
 | V3 | Producto sin empaque de recibo, regla de paquete de 6 en la lista | la regla funciona (no depende del empaque) |
 | V4 | Empaque de despacho Paleta de 480 y regla de venta de 6 | se pide de 6 en 6; cambiar el empaque no cambia la regla |
-| V5 | Lista del cliente sin regla, general con regla | según lo que Luis decida en 4.3 punto 3 |
-| V6 | Producto en ninguna lista | según lo que Luis decida en 4.3 punto 1 |
+| V5 | Lista del cliente sin regla a $2.00, general con paquete de 6 a $1.80 | gana la general: $1.80 y se pide de 6 en 6 |
+| V5b | Lo mismo con la del cliente a $1.70 | gana la del cliente: $1.70 y se pide suelto |
+| V6 | Producto en ninguna lista, con regla de paquete de 6 en su ficha | precio de la ficha y se pide de 6 en 6 |
+| V6b | Lista de la cadena con regla | se comporta igual que la del cliente |
 | V7 | Casilla encendida sin cantidad, o cantidad ≤ 0 | 400 con mensaje y campo |
 | V8 | Producto con `SellByPack` antes de la actualización | sigue pidiéndose en los mismos múltiplos |
 | V9 | Modificar la cantidad de un pedido ya hecho, y pedido sin conexión que sincroniza | la regla se revisa igual que en el alta |
 | V10 | **Aviso de salida** de un producto con regla de venta | no se revisa: sale cualquier cantidad |
 | V11 | Renglón que ya existía y no se toca en una modificación | no se revisa (como hoy) |
+| P1 | Cliente en **Lowest price**: su lista $2.00, general $1.80, oferta $1.60 | $1.60, origen oferta |
+| P2 | Cliente en **Client price**, mismos precios | $2.00, origen lista del cliente; la oferta no aplica |
+| P3 | Cliente en **Client price**, producto que **no** está en su lista | el más bajo de los demás ($1.60) |
+| P4 | Cliente en **Lowest price**, cadena en **Chain price**, producto en la lista de la cadena | el precio de la cadena |
+| P5 | Cliente en **Client price** y cadena en **Chain price**, producto en las dos listas | el del cliente |
+| P6 | Cliente en **Client price**, su lista vencida o sin publicar | no cuenta: se resuelve por el más bajo |
+| P7 | Clientes y cadenas anteriores a la actualización | quedan en **Lowest price**; ningún precio cambia |
+| P8 | La misma resolución en el pedido de la web, la app sin conexión y el portal | mismo precio y mismo origen en los tres |
 
 **Pantalla**
 
@@ -378,6 +422,8 @@ desechable vía `TEIKEM_TEST_SQLSERVER`) y **pantalla** (Playwright en `web-app/
 | V14 | Pedido, producto con regla | **Packs** = 1 y **Units** = 6 al agregarlo; escribir 2 en Packs pone 12; escribir 18 en Units pone 3; escribir 7 en Units muestra el error; el + / − va de 6 en 6 |
 | V15 | Pedido, producto sin regla | una sola casilla de cantidad, como hoy |
 | V16 | App del vendedor, con y sin conexión | lo mismo que V14 y V15 |
+| P9 | Ficha del cliente y ficha de la cadena | el ajuste se ve, se guarda y se recuerda; el pedido siguiente ya usa el precio que corresponde |
+| P10 | Ficha de una oferta que incluye un producto de un cliente en **Client price** | avisa que a ese cliente no le aplica |
 
 ### 9.3 Parte 3 — casos
 
@@ -402,7 +448,11 @@ Base del ejemplo: unidad $2.00, paquete de 3 por $5.00.
 | O13 | Cerrar con faltante: pedido de 7, se cierra en 5 | neto $9.00 |
 | O14 | Modificar la cantidad de 7 a 9 | neto $15.00, descuento $3.00 |
 | O15 | La oferta cambia su precio de paquete o vence después del pedido | el pedido, su factura y su devolución usan la copia guardada en el renglón |
-| O16 | Precio a mano, kit de oferta, dos ofertas, lista contra oferta | según lo que Luis decida en 5.5 |
+| O16 | Precio escrito a mano en un renglón con oferta de paquete | sin descuento por paquete |
+| O16b | Oferta $2.00 con 3 por $5.00 contra lista del cliente a $1.90 | gana la lista: $1.90, sin descuento por paquete |
+| O16c | Lista exige paquete de 6; gana una oferta que vende suelto | se pide suelto, al precio de la oferta |
+| O16d | Kit de oferta | la ficha no ofrece precio por paquete |
+| O16e | Cliente en **Client price** con el producto en su lista y una oferta de paquete más barata | precio de su lista, sin descuento |
 
 **Base y documentos**
 
