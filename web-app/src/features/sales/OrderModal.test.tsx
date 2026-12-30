@@ -475,4 +475,43 @@ describe('OrderModal — Lote 260: la forma de pago no puede ser más flexible q
     const dialog = await screen.findByRole('dialog', { name: /Orden OV-00004/ })
     expect(within(dialog).queryByText('Medio del pedido')).not.toBeInTheDocument()
   })
+
+  it('2026-12-30: la ficha de una orden con precio por paquete muestra importe, descuento, neto y el total de descuentos', async () => {
+    REQUESTED_ORDER = { ...BASE, publicId: REQ, status: 'REQUESTED', statusLabel: 'Solicitada', subtotal: 12, discountAmount: 2, taxAmount: 0, total: 12, lines: [{ ...LINE, qtyOrdered: 7, unitPrice: 2, lineAmount: 14, discountAmount: 2, lineSubtotal: 12, packQty: 3, packPrice: 5, taxAmount: 0 }] }
+    wrap(REQ)
+    const dialog = await screen.findByRole('dialog', { name: /Orden OV-00001/ })
+    expect(await within(dialog).findByText('−$2.00')).toBeInTheDocument()
+    expect(within(dialog).getByText('2 paquetes')).toBeInTheDocument()
+    expect(within(dialog).getByRole('columnheader', { name: /Descuento/ })).toBeInTheDocument()
+    expect(within(dialog).getByRole('columnheader', { name: /Neto/ })).toBeInTheDocument()
+    expect(within(dialog).getByText('$14.00')).toBeInTheDocument()
+    expect(within(dialog).getByText('Importe $14.00 · Descuento por paquete −$2.00')).toBeInTheDocument()
+  })
+
+  it('sin descuento la ficha queda como siempre', async () => {
+    REQUESTED_ORDER = { ...BASE, publicId: REQ, status: 'REQUESTED', statusLabel: 'Solicitada' }
+    wrap(REQ)
+    const dialog = await screen.findByRole('dialog', { name: /Orden OV-00001/ })
+    expect(within(dialog).queryByRole('columnheader', { name: /Descuento/ })).toBeNull()
+    expect(within(dialog).queryByText(/Descuento por paquete/)).toBeNull()
+  })
+
+  it('2026-12-30: el borrador en línea calcula igual que el servidor con el precio y el paquete de la oferta de hoy', async () => {
+    mock.catalog = { clientPublicId: CLIENT, date: '2026-12-30', brands: [{ brand: 'X', offers: [], products: [{ productPublicId: PROD, sku: 'MED', name: 'Medidor', price: 2, priceSource: 'OFFER', packQty: 3, packPrice: 5, packOnly: false, sellByPack: false }] }] }
+    DRAFT_ORDER = { ...BASE, lines: [{ ...LINE, qtyOrdered: 7, unitPrice: 2, lineAmount: 14, discountAmount: 2, lineSubtotal: 12, packQty: 3, packPrice: 5 }] }
+    const user = userEvent.setup()
+    wrap(DRAFT)
+    const dialog = await screen.findByRole('dialog', { name: /Orden OV-00001/ })
+    expect(await within(dialog).findByTestId('pack-math')).toHaveTextContent('Neto $12.00')
+    expect(within(dialog).getByText('Ahorro por paquete: $2.00')).toBeInTheDocument()
+    // un precio a mano quita el descuento
+    const price = within(dialog).getByLabelText('Precio de la línea 1')
+    await user.clear(price)
+    await user.type(price, '1.9')
+    expect(within(dialog).queryByTestId('pack-math')).toBeNull()
+    expect(within(dialog).getByText('Subtotal: $13.30')).toBeInTheDocument()
+    // vacío = el precio de hoy para el cliente
+    await user.clear(price)
+    expect(await within(dialog).findByTestId('pack-math')).toHaveTextContent('Neto $12.00')
+  })
 })

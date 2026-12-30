@@ -1,4 +1,5 @@
 // Reglas puras de la pantalla de órdenes de venta (Lote 60): cantidades y precios escritos a mano, totales del borrador y su validación.
+import { lineMath, type LineMath, type OfferPack } from './packDiscountRules'
 
 /** «2,5» o «2.5» → 2.5. Vacío o no numérico → null. */
 export function parseNumber(text: string): number | null {
@@ -159,15 +160,44 @@ export function effectivePrice(l: LineDraft): number | null {
   return l.listPrice
 }
 
-export function lineAmount(l: LineDraft): number {
-  const q = parseNumber(l.quantity)
-  const p = effectivePrice(l)
-  return q === null || p === null ? 0 : Math.round(q * p * 10_000) / 10_000
+/**
+ * 2026-12-30: el precio de hoy del producto para el cliente de la orden (catálogo del pedido) en vez del de la ficha: así la casilla, la vista previa y lo que se manda
+ * hablan del precio que va a cobrar el servidor. Una línea ya guardada (sin `listPrice` y con su precio escrito) no cambia.
+ */
+export function withTodayPrices(d: OrderDraft, priceOf: (productPublicId: string) => number | null | undefined): OrderDraft {
+  let changed = false
+  const lines = d.lines.map((l) => {
+    if (!l.productPublicId || (l.listPrice === null && l.price.trim() !== '')) return l
+    const today = priceOf(l.productPublicId)
+    if (today == null || today === l.listPrice) return l
+    changed = true
+    return { ...l, listPrice: today }
+  })
+  return changed ? { ...d, lines } : d
 }
 
-/** Subtotal del borrador (sin impuesto: lo calcula el servidor al guardar). */
-export function draftSubtotal(d: OrderDraft): number {
-  return Math.round(d.lines.reduce((acc, l) => acc + lineAmount(l), 0) * 10_000) / 10_000
+/** El paquete con precio de una línea del borrador (null = ninguno). */
+export type PackOfLine = (l: LineDraft) => OfferPack | null
+const NO_PACK: PackOfLine = () => null
+
+/** La cuenta de la línea del borrador: importe, descuento por paquete y neto. */
+export function draftLineMath(l: LineDraft, pack: OfferPack | null): LineMath {
+  return lineMath(parseNumber(l.quantity), effectivePrice(l), pack)
+}
+
+/** Lo que se cobra por la línea (neto del descuento por paquete, si lleva). */
+export function lineAmount(l: LineDraft, pack: OfferPack | null = null): number {
+  return draftLineMath(l, pack).net
+}
+
+/** Subtotal del borrador, neto de los descuentos por paquete (sin impuesto: lo calcula el servidor al guardar). */
+export function draftSubtotal(d: OrderDraft, packOf: PackOfLine = NO_PACK): number {
+  return Math.round(d.lines.reduce((acc, l) => acc + draftLineMath(l, packOf(l)).net, 0) * 10_000) / 10_000
+}
+
+/** El ahorro por paquete de todo el borrador. */
+export function draftSavings(d: OrderDraft, packOf: PackOfLine = NO_PACK): number {
+  return Math.round(d.lines.reduce((acc, l) => acc + draftLineMath(l, packOf(l)).discount, 0) * 100) / 100
 }
 
 /** Cuerpo para crear o reemplazar: el precio solo viaja si se escribió uno distinto del de lista. */

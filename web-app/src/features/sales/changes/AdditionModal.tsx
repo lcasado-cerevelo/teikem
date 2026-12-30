@@ -14,7 +14,7 @@ import { catalogItemOf } from '../wizard/priceSource'
 import { useSalesCatalog } from '../wizard/wizardApi'
 import { packOf } from '../wizard/wizardRules'
 import { ChangeAuthorizationStep } from './ChangeAuthorizationStep'
-import { AddedQty } from './ChangeLinesEditor'
+import { AddedPackMath, AddedQty } from './ChangeLinesEditor'
 import { authError, buildAdditionRequest, EMPTY_AUTH, serverText, type AddedLine, type AuthDraft } from './changeRules'
 import { useChangeMutations, useEditOptions } from './changesApi'
 import './changes.css'
@@ -42,7 +42,8 @@ export function AdditionModal({ order, onClose }: { order: SalesOrderDto; onClos
   // 2026-12-30: el paquete de venta sale del precio de hoy para el cliente de la orden (catálogo del pedido)
   const catalog = useSalesCatalog(order.clientPublicId ?? null)
   const packError = usePackErrorText()
-  const salePackOf = (productPublicId: string) => packOf(catalogItemOf(catalog.isPlaceholderData ? undefined : catalog.data, productPublicId))
+  const itemOf = (productPublicId: string) => catalogItemOf(catalog.isPlaceholderData ? undefined : catalog.data, productPublicId)
+  const salePackOf = (productPublicId: string) => packOf(itemOf(productPublicId))
   const badQty = lines.some((l) => !(Number(l.quantity.replace(',', '.')) > 0))
 
   const save = async () => {
@@ -83,7 +84,10 @@ export function AdditionModal({ order, onClose }: { order: SalesOrderDto; onClos
           <>
             {lines.length > 0 && (
               <ul className="soc-lines" aria-label={t('salesChanges.lines.added')}>
-                {lines.map((a) => (
+                {lines.map((line) => {
+                  // 2026-12-30: el precio de hoy para el cliente (catálogo), no el de la ficha
+                  const a = { ...line, listPrice: itemOf(line.productPublicId)?.price ?? line.listPrice }
+                  return (
                   <li key={a.key} className="soc-line">
                     <div className="soc-line-head">
                       <span className="soc-line-name"><b className="mono">{a.sku}</b> {a.name}</span>
@@ -102,8 +106,10 @@ export function AdditionModal({ order, onClose }: { order: SalesOrderDto; onClos
                       )}
                     </div>
                     <PackError sku={a.sku} pack={salePackOf(a.productPublicId)} quantity={a.quantity} />
+                    <AddedPackMath line={a} item={itemOf(a.productPublicId)} packOnly={salePackOf(a.productPublicId) !== null} />
                   </li>
-                ))}
+                  )
+                })}
               </ul>
             )}
             <div className="f">

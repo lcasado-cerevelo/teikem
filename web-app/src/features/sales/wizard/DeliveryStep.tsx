@@ -125,6 +125,13 @@ export function DeliveryStep({ state, onChange, onRecalc, client, saved, recalcu
           {t('salesWizard.summary.title')} {recalculating && <Spinner label={t('salesWizard.summary.calculating')} />}
         </h3>
         <dl>
+          {/* 2026-12-30: con precio por paquete, el importe y el ahorro; el subtotal ya es el neto */}
+          {summary.savings > 0 && (
+            <>
+              <div><dt>{t('packDiscount.amount')}</dt><dd className="mono">{f.money(summary.subtotal + summary.savings)}</dd></div>
+              <div><dt>{t('packDiscount.label')}</dt><dd className="mono pkd-minus">−{f.money(summary.savings)}</dd></div>
+            </>
+          )}
           <div><dt>{t('salesWizard.summary.subtotal')}</dt><dd className="mono">{f.money(summary.subtotal)}</dd></div>
           <div><dt>{t('salesWizard.summary.tax')}</dt><dd className="mono">{f.money(summary.tax)}</dd></div>
           <div>

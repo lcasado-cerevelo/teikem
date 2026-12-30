@@ -28,6 +28,8 @@ import { PaymentsSection, ReceivablesTab, StatementModal } from './CollectionsPa
 import { CreditEditor, CreditNoteModal, CreditNotesTab } from './CreditParts'
 import { ConsignmentTab } from './ConsignmentTab'
 import { ExportSection } from './ExportParts'
+import { PackDiscountValue } from '../sales/PackDiscountParts'
+import { anyDiscount, grossOf } from '../sales/packDiscountRules'
 import './billing.css'
 import { TaxAmount } from '../tax/TaxLineParts'
 import '../tax/tax.css'
@@ -319,6 +321,7 @@ function InvoicesTab({ onOpen }: { onOpen: (publicId: string) => void }) {
 
 function AdjustDialog({ invoiceId, line, onClose }: { invoiceId: string; line: InvoiceLineDto; onClose: () => void }) {
   const t = useT()
+  const f = useFormat()
   const { adjust } = useInvoiceMutations()
   const [amount, setAmount] = useState(String(line.unitAmount ?? ''))
   const [note, setNote] = useState(line.adjustmentNote ?? '')
@@ -353,6 +356,7 @@ function AdjustDialog({ invoiceId, line, onClose }: { invoiceId: string; line: I
     >
       <div className="pb">
         <p className="help">{line.description}</p>
+        {(line.discountAmount ?? 0) > 0 && <p className="help">{t('packDiscount.adjustNote', { amount: f.money(line.discountAmount ?? 0) })}</p>}
         {line.originalUnitAmount != null && <p className="help">{t('billing.adjust.original', { amount: String(line.originalUnitAmount) })}</p>}
         <div className="f">
           <label htmlFor="adj-amount">{t('billing.adjust.amount')}</label>
@@ -381,15 +385,24 @@ function InvoiceModal({ publicId, onClose, onCredit }: { publicId: string; onClo
   const data = invoice.data
   const editable = runIsOpen(run.data?.status)
 
+  // 2026-12-30: con precio por paquete salen el importe, el descuento y el neto; sin descuento, la columna «Subtotal» de siempre
+  const discounted = anyDiscount(data?.lines)
+
   const columns = useMemo<DataColumn<InvoiceLineDto>[]>(
     () => [
       { id: 'desc', header: t('billing.col.description'), cell: (l) => (<>{l.description}{l.isAdjusted && <> <Chip tone="warn">{t('billing.adjustedChip')}</Chip></>}</>), exportValue: (l) => l.description ?? '', sortValue: (l) => l.description ?? '', card: 'title' },
       { id: 'qty', header: t('billing.col.qty'), cell: (l) => f.number(l.quantity ?? 0), sortValue: (l) => l.quantity ?? 0, align: 'end' },
       { id: 'unit', header: t('billing.col.unit'), cell: (l) => f.money(l.unitAmount ?? 0), sortValue: (l) => l.unitAmount ?? 0, align: 'end' },
-      { id: 'sub', header: t('billing.col.subtotal'), cell: (l) => f.money(l.lineSubtotal ?? 0), sortValue: (l) => l.lineSubtotal ?? 0, align: 'end' },
+      ...(discounted
+        ? [
+            { id: 'amount', header: t('packDiscount.amount'), cell: (l: InvoiceLineDto) => f.money(grossOf(l)), exportValue: (l: InvoiceLineDto) => grossOf(l), sortValue: (l: InvoiceLineDto) => grossOf(l), align: 'end' as const },
+            { id: 'discount', header: t('packDiscount.column'), cell: (l: InvoiceLineDto) => <PackDiscountValue amount={l.discountAmount} />, exportValue: (l: InvoiceLineDto) => 0 - (l.discountAmount ?? 0), sortValue: (l: InvoiceLineDto) => l.discountAmount ?? 0, align: 'end' as const },
+          ]
+        : []),
+      { id: 'sub', header: t(discounted ? 'packDiscount.net' : 'billing.col.subtotal'), cell: (l) => f.money(l.lineSubtotal ?? 0), sortValue: (l) => l.lineSubtotal ?? 0, align: 'end' },
       { id: 'tax', header: t('billing.col.tax'), cell: (l) => (l.isTaxExempt ? t('billing.exempt') : <TaxAmount amount={l.taxAmount} pct={l.taxRatePct} />), exportValue: (l) => l.taxAmount ?? 0, sortValue: (l) => l.taxAmount ?? 0, align: 'end' },
     ],
-    [t, f],
+    [t, f, discounted],
   )
 
   return (
@@ -437,6 +450,7 @@ function InvoiceModal({ publicId, onClose, onCredit }: { publicId: string; onClo
               rowActions={[{ key: 'adjust', label: t('billing.adjust.action'), onClick: (l) => setAdjusting(l), perm: 'billing.generate', visible: () => canAdjust && editable }]}
             />
             <p className="sales-totals" role="status">
+              {(data.discountAmount ?? 0) > 0 && <span className="pkd-totals">{t('packDiscount.totals', { amount: f.money((data.subtotal ?? 0) + (data.discountAmount ?? 0)), discount: f.money((data.discountAmount ?? 0)) })}</span>}
               {t('billing.invoice.totals', { subtotal: f.money(data.subtotal ?? 0), tax: f.money(data.taxAmount ?? 0), total: f.money(data.total ?? 0) })}
               {(data.paid ?? 0) > 0 && ` · ${t('billing.invoice.paid', { paid: f.money(data.paid ?? 0), balance: f.money(data.balance ?? 0) })}`}
               {(data.credited ?? 0) > 0 && ` · ${t('billing.invoice.credited', { credited: f.money(data.credited ?? 0), balance: f.money(data.balance ?? 0) })}`}

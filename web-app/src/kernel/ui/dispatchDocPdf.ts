@@ -4,7 +4,7 @@
 // - carta vertical; banda de la marca de la compañía (logo o «TEIKEM», compañía y el título del documento);
 // - número DSP-##### en grande, la orden, «URGENTE» y dos códigos Code 128 (el número de la ORDEN y el del DOCUMENTO) para que la pistola escanee la hoja (Lote 265);
 // - recuadros Cliente / Entregar en (o «Recoge») / Despacho (zona, nivel, día de salida, almacén) y las fechas y notas;
-// - tabla de líneas (SKU, producto con sus lotes y vencimiento, cantidad, precio, importe, IVU) con encabezado que se repite;
+// - tabla de líneas (SKU, producto con sus lotes y vencimiento, cantidad, precio, importe —con precio por paquete, también descuento y neto—, IVU) con encabezado que se repite;
 // - totales en dinero de la compañía (dólares y centavos): subtotal, IVU por componente, IVU total, envío y total;
 // - pie de cada página: «DSP-… · OV-… — Página X de Y» (contada por documento), cuándo se imprimió y cuántas veces.
 // «Imprimir todas» arma UN solo PDF con un documento tras otro (cada uno empieza en hoja nueva). Todo lo que decide el contenido es puro (se prueba sin DOM).
@@ -120,8 +120,17 @@ export interface DispatchDocRow {
   /** 2026-12-30: debajo de la cantidad, su equivalente en el empaque de despacho («= 3 × Paquete de 6», «+ 2 sueltas»); vacío si no llega a un empaque completo. */
   pack: string[]
   price: string
+  /** Importe bruto (cantidad × precio). */
   amount: string
+  /** 2026-12-30: descuento por paquete del renglón («-$2.00», «—» si no lleva) y neto; la tabla solo saca estas columnas si algún renglón lleva descuento. */
+  discount: string
+  net: string
   tax: string
+}
+
+/** El descuento por paquete de todo el documento (0 = ninguno: el documento queda como siempre). */
+export function dispatchDocDiscount(doc: Pick<DispatchDocData, 'lines'>): number {
+  return Math.round((doc.lines ?? []).reduce((sum, l) => sum + (l.discountAmount ?? 0), 0) * 10_000) / 10_000
 }
 
 /**
@@ -149,7 +158,9 @@ export function dispatchDocRows(doc: DispatchDocData, locale: string, t: Transla
     qty: formatNumber(l.quantity ?? 0),
     pack: dispatchDocPackLines(l.quantity, l.dispatchPackUomName, l.dispatchPackQty, t),
     price: formatMoney(l.unitPrice ?? 0, locale, { unitPrice: true }),
-    amount: formatMoney(l.amount ?? 0, locale),
+    amount: formatMoney(l.lineAmount ?? (l.amount ?? 0) + (l.discountAmount ?? 0), locale),
+    discount: (l.discountAmount ?? 0) > 0 ? formatMoney(-(l.discountAmount ?? 0), locale) : '—',
+    net: formatMoney(l.amount ?? 0, locale),
     tax: l.isTaxExempt ? t('ui.dispatchDoc.exempt') : formatMoney(l.taxAmount ?? 0, locale),
   }))
 }
@@ -161,10 +172,16 @@ export interface DispatchDocTotal {
   kind: 'plain' | 'tax' | 'total'
 }
 
-/** Totales: Subtotal, cada componente del IVU (con su %), IVU total, Envío (si hay) y Total, todo en dinero de la compañía. */
+/** Totales: (con descuento por paquete, el importe y el descuento antes de) Subtotal, cada componente del IVU (con su %), IVU total, Envío (si hay) y Total, todo en dinero de la compañía. */
 export function dispatchDocTotals(doc: DispatchDocData, locale: string, t: Translate = translate): DispatchDocTotal[] {
   const money = (n: number | null | undefined) => formatMoney(n ?? 0, locale)
-  const rows: DispatchDocTotal[] = [{ label: t('ui.dispatchDoc.subtotal'), value: money(doc.subtotal), kind: 'plain' }]
+  const discount = dispatchDocDiscount(doc)
+  const rows: DispatchDocTotal[] = []
+  if (discount > 0) {
+    rows.push({ label: t('packDiscount.amount'), value: money((doc.subtotal ?? 0) + discount), kind: 'plain' })
+    rows.push({ label: t('packDiscount.label'), value: money(-discount), kind: 'plain' })
+  }
+  rows.push({ label: t('ui.dispatchDoc.subtotal'), value: money(doc.subtotal), kind: 'plain' })
   for (const tax of doc.taxes ?? []) {
     const name = clean(tax.label) || clean(tax.kind) || t('ui.dispatchDoc.tax')
     const pct = tax.percent != null && !tax.isExempt ? ` (${formatNumber(tax.percent, { maximumFractionDigits: 3 })}%)` : ''
@@ -524,6 +541,7 @@ export async function renderDispatchDocsPdf(spec: DispatchDocSpec, options: Rend
       doc.setFontSize(PACK_FONT)
       return (rows[index]?.pack ?? []).flatMap((x) => doc.splitTextToSize(safe(x), PACK_MAX_W) as string[])
     }
+    const discounted = dispatchDocDiscount(d) > 0
     const numeric = { halign: 'right' as const, cellWidth: 'wrap' as const }
     autoTable(doc, {
       head: [
@@ -534,6 +552,12 @@ export async function renderDispatchDocsPdf(spec: DispatchDocSpec, options: Rend
           { content: safe(translate('ui.dispatchDoc.colQty')), styles: { halign: 'right' as const } },
           { content: safe(translate('ui.dispatchDoc.colPrice')), styles: { halign: 'right' as const } },
           { content: safe(translate('ui.dispatchDoc.colAmount')), styles: { halign: 'right' as const } },
+          ...(discounted
+            ? [
+                { content: safe(translate('packDiscount.column')), styles: { halign: 'right' as const } },
+                { content: safe(translate('packDiscount.net')), styles: { halign: 'right' as const } },
+              ]
+            : []),
           { content: safe(translate('ui.dispatchDoc.colTax')), styles: { halign: 'right' as const } },
         ],
       ],
@@ -549,16 +573,17 @@ export async function renderDispatchDocsPdf(spec: DispatchDocSpec, options: Rend
                 cell(r.qty, { halign: 'right', fontStyle: 'bold', ...packRoom(doc, r.qty, packText(i)) }),
                 cell(r.price, { halign: 'right' }),
                 cell(r.amount, { halign: 'right' }),
+                ...(discounted ? [cell(r.discount, { halign: 'right' }), cell(r.net, { halign: 'right', fontStyle: 'bold' })] : []),
                 cell(r.tax, { halign: 'right' }),
               ]
             })
-          : [[{ content: safe(translate('ui.dispatchDoc.noLines')), colSpan: 7, styles: { halign: 'center' as const, textColor: MUTED, fontStyle: 'italic' as const } }]],
+          : [[{ content: safe(translate('ui.dispatchDoc.noLines')), colSpan: discounted ? 9 : 7, styles: { halign: 'center' as const, textColor: MUTED, fontStyle: 'italic' as const } }]],
       startY: y,
       theme: 'plain',
       margin: { left: M, right: M, top: THIN_BAND_H + 18, bottom: FOOTER_H + 12 },
       styles: { font: 'helvetica', fontSize: 8.5, cellPadding: { top: 4, bottom: 4, left: 5, right: 5 }, textColor: INK, overflow: 'linebreak', valign: 'top', lineWidth: { top: 0, bottom: 0.5, left: 0, right: 0 }, lineColor: LINE },
       headStyles: { fillColor: B.navy, textColor: B.onNavy, fontStyle: 'bold', fontSize: 8 },
-      columnStyles: { 0: { halign: 'right', cellWidth: 22 }, 1: { cellWidth: 78 }, 3: numeric, 4: numeric, 5: numeric, 6: numeric },
+      columnStyles: { 0: { halign: 'right', cellWidth: 22 }, 1: { cellWidth: 78 }, 3: numeric, 4: numeric, 5: numeric, 6: numeric, ...(discounted ? { 7: numeric, 8: numeric } : {}) },
       rowPageBreak: 'avoid',
       showHead: 'everyPage',
       didDrawCell: (c) => {

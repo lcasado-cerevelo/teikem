@@ -3,6 +3,7 @@
 // manda en cada paso (POST/PATCH con `step`) y el alta mínima del cliente nuevo. Sin React ni navegador: la app móvil (P4) puede copiarlas tal cual.
 // El servidor repite todas estas reglas (SalesDraftStepRules, SalesPaymentRules, ClientProspectRules): aquí solo se evita mandar lo que sabemos que va a fallar.
 import { piecesToRequest } from '../kitSubstitution'
+import { agreedPack, lineMath, pricedPackOf, type LineMath, type OfferPack } from '../packDiscountRules'
 import { keepPaymentNote, paymentNoteIssue, type PaymentNoteIssue } from '../paymentChoice'
 import { decimalsOf, paymentChanged, paymentError, parseNumber, prefillPayment, type KitPiece, type PaymentErrorKey } from '../salesRules'
 
@@ -32,6 +33,9 @@ export interface CatalogItem {
   packQty?: number | null
   sellByPack?: boolean
   salePackQty?: number | null
+  /** 2026-12-30 (parte 3): el precio TOTAL del paquete de la oferta que ganó (de `packQty` unidades); null = la oferta no tiene precio por paquete. `packOnly` = de N en N. */
+  packPrice?: number | null
+  packOnly?: boolean
   /** 2026-12-15 (requerimiento 7): el vendedor puede bajar el precio de la línea hasta `minPrice` (combinación producto + cliente con ajuste permitido). */
   priceAdjustable?: boolean
   minPrice?: number | null
@@ -61,6 +65,9 @@ export interface CartLine {
   priceAdjustable?: boolean
   /** 2026-12-15 (requerimiento 9): con «Confirmar parcial», cuánto de la cantidad queda POR CONFIRMAR (texto tal cual; '' o ausente = nada). */
   pending?: string
+  /** 2026-12-30 (parte 3): el paquete con precio de la oferta de HOY (catálogo o `linePrices`) y la copia que la línea ya tenía guardada (`cartLinePack` escoge). */
+  offerPack?: OfferPack
+  keptPack?: OfferPack
 }
 
 export type DeliveryChoice = 'DELIVERY' | 'PICKUP'
@@ -225,7 +232,35 @@ function lineOf(item: CatalogItem, quantity: string): CartLine {
     // solo si se vende por paquete (las líneas de siempre no cambian de forma)
     ...(packOf(item) !== null ? { packQty: packOf(item) } : {}),
     ...floorOf(item),
+    ...offerPackPart(item),
   }
+}
+
+/** Parte 3: el paquete con precio del catálogo, solo si lo trae (las líneas de siempre no cambian de forma). */
+function offerPackPart(item: CatalogItem): Pick<CartLine, 'offerPack'> {
+  const pack = pricedPackOf(item.price, item)
+  return pack ? { offerPack: pack } : {}
+}
+
+const samePack = (a: OfferPack | null | undefined, b: OfferPack | null | undefined) => a === b || (!!a && !!b && a.unitPrice === b.unitPrice && a.qty === b.qty && a.price === b.price)
+
+/** La línea con el paquete con precio de hoy; la copia guardada deja de valer si hoy ese mismo precio lleva otra regla (como `PackPriceRules.OfferPackFor`). */
+function withOfferPack(l: CartLine, item: CatalogItem): CartLine {
+  const { offerPack } = offerPackPart(item)
+  const stale = l.keptPack !== undefined && item.price === l.keptPack.unitPrice && !samePack(l.keptPack, offerPack)
+  if (samePack(l.offerPack, offerPack) && !stale) return l
+  const { offerPack: _o, keptPack, ...rest } = l
+  return { ...rest, ...(offerPack ? { offerPack } : {}), ...(keptPack && !stale ? { keptPack } : {}) }
+}
+
+/** El paquete con precio que lleva la línea al precio que se le cobra (null = ninguno: también con un precio escrito a mano). */
+export function cartLinePack(l: CartLine): OfferPack | null {
+  return agreedPack(effectivePrice(l), l.offerPack ? { price: l.offerPack.unitPrice, pack: l.offerPack } : null, l.keptPack ?? null)
+}
+
+/** La cuenta del renglón del carrito: importe, descuento por paquete, paquetes completos y neto. Con «Confirmar parcial», solo de lo confirmado. */
+export function cartLineMath(l: CartLine, partial = false): LineMath {
+  return lineMath(partial ? lineConfirmed(l, true) : parseNumber(l.quantity), effectivePrice(l), cartLinePack(l))
 }
 
 /** Requerimiento 7: el mínimo y el ajuste del catálogo, solo si el producto los trae (las líneas de siempre no cambian de forma). */
@@ -245,7 +280,7 @@ function withFloor(l: CartLine, item: CatalogItem): CartLine {
 function withQuantity(l: CartLine, item: CatalogItem, text: string): CartLine {
   const pack = packOf(item)
   const next = pack !== null || l.packQty != null ? { ...l, quantity: text, packQty: pack } : { ...l, quantity: text }
-  return withFloor(next, item)
+  return withOfferPack(withFloor(next, item), item)
 }
 
 /**
@@ -258,7 +293,7 @@ export function syncCart(cart: CartLine[], itemOf: (productPublicId: string) => 
   const next = cart.map((l) => {
     const item = itemOf(l.productPublicId)
     if (!item) return l
-    let line = withPack(l, packOf(item))
+    let line = withOfferPack(withPack(l, packOf(item)), item)
     if (l.priceSource !== 'ORDER') {
       const price = item.price ?? null
       const priceSource = item.priceSource ?? 'NONE'
@@ -311,13 +346,29 @@ export function setCartPieces(cart: readonly CartLine[], productPublicId: string
 }
 
 /**
- * Importe de una línea (cantidad × precio, a 4 decimales como el servidor); sin precio o sin cantidad válida = 0. Con «Confirmar parcial» (requerimiento 9), solo
- * de lo CONFIRMADO (lo por confirmar no suma al total).
+ * Lo que se cobra por una línea, ya con su descuento por paquete (el NETO: cantidad × precio a 4 decimales, como el servidor, menos el descuento); sin precio o sin
+ * cantidad válida = 0. Con «Confirmar parcial» (requerimiento 9), solo de lo CONFIRMADO (lo por confirmar no suma al total).
  */
 export function cartLineAmount(l: CartLine, partial = false): number {
-  const q = partial ? lineConfirmed(l, true) : parseNumber(l.quantity)
+  return cartLineMath(l, partial).net
+}
+
+/**
+ * Lo por confirmar de una línea en dinero: lo que subiría su neto al confirmarlo (espejo de `SalesPendingConfirmRules.PendingAmount`: 5 confirmadas y 1 pendiente completan
+ * un paquete). Sin precio por paquete, cantidad × precio.
+ */
+export function cartPendingAmount(l: CartLine, partial: boolean): number {
+  const pending = Math.min(linePending(l, partial), parseNumber(l.quantity) ?? 0)
   const price = effectivePrice(l)
-  return q === null || price === null ? 0 : Math.round(q * price * 10_000) / 10_000
+  if (pending <= 0 || price === null) return 0
+  const confirmed = lineConfirmed(l, true)
+  const pack = cartLinePack(l)
+  return Math.max(0, Math.round((lineMath(Math.round((confirmed + pending) * 1000) / 1000, price, pack).net - lineMath(confirmed, price, pack).net) * 10_000) / 10_000)
+}
+
+/** El ahorro por paquete de todo el carrito (ya restado del subtotal de `cartSummary`). */
+export function cartSavings(cart: readonly CartLine[], partial = false): number {
+  return Math.round(cart.reduce((acc, l) => acc + cartLineMath(l, partial).discount, 0) * 100) / 100
 }
 
 // ---------------------------------------------------------------- pedidos parciales (2026-12-15, requerimiento 9; espejo de SalesPendingConfirmRules)
@@ -374,8 +425,7 @@ export function cartPendingSummary(cart: readonly CartLine[], partial: boolean):
     if (p <= 0) continue
     lines++
     units += p
-    const price = effectivePrice(l)
-    if (price !== null) amount += p * price
+    amount += cartPendingAmount(l, partial)
   }
   return { lines, units: Math.round(units * 1000) / 1000, amount: Math.round(amount * 100) / 100 }
 }
@@ -433,7 +483,7 @@ export function isAdjustedPrice(l: Pick<CartLine, 'typedPrice' | 'price' | 'minP
   return l.minPrice != null && typed !== null && typed >= 0 && typed !== l.price
 }
 
-/** Lo que dice la barra del carrito: líneas, unidades y subtotal (sin IVU ni envío: esos los calcula el servidor). Con «Confirmar parcial», el subtotal es de lo confirmado. */
+/** Lo que dice la barra del carrito: líneas, unidades y subtotal (neto de los descuentos por paquete, sin IVU ni envío: esos los calcula el servidor). Con «Confirmar parcial», el subtotal es de lo confirmado. */
 export function cartSummary(cart: readonly CartLine[], partial = false): { lines: number; units: number; subtotal: number } {
   const units = cart.reduce((acc, l) => acc + (parseNumber(l.quantity) ?? 0), 0)
   const subtotal = Math.round(cart.reduce((acc, l) => acc + cartLineAmount(l, partial), 0) * 100) / 100
@@ -464,14 +514,22 @@ export function cartToLines(cart: readonly CartLine[], partial = false) {
  */
 export function withServerPrices(
   cart: readonly CartLine[],
-  lines: readonly { productPublicId?: string; unitPrice?: number }[] | null | undefined,
-  linePrices?: readonly { productPublicId?: string; sellByPack?: boolean; salePackQty?: number | null }[] | null,
+  lines: readonly { productPublicId?: string; unitPrice?: number; packQty?: number | null; packPrice?: number | null }[] | null | undefined,
+  linePrices?: readonly { productPublicId?: string; resolvedPrice?: number | null; sellByPack?: boolean; salePackQty?: number | null; packQty?: number | null; packPrice?: number | null }[] | null,
 ): CartLine[] {
   if (!lines) return [...cart]
   return cart.map((l) => {
     const saved = lines.find((x) => x.productPublicId === l.productPublicId)
     const rule = linePrices?.find((x) => x.productPublicId === l.productPublicId)
-    const line = typeof rule?.sellByPack === 'boolean' ? withPack(l, packOf(rule)) : l
+    let line = typeof rule?.sellByPack === 'boolean' ? withPack(l, packOf(rule)) : l
+    // parte 3: el paquete con precio de hoy (`linePrices`) y la copia que quedó en la línea
+    if (rule?.resolvedPrice != null) line = withOfferPack(line, { price: rule.resolvedPrice, packQty: rule.packQty, packPrice: rule.packPrice })
+    const copy = pricedPackOf(saved?.unitPrice, saved)
+    if (copy) line = { ...line, keptPack: copy }
+    else if (saved && line.keptPack) {
+      const { keptPack: _k, ...rest } = line
+      line = rest
+    }
     return saved && typeof saved.unitPrice === 'number' ? { ...line, price: saved.unitPrice } : line
   })
 }
@@ -604,13 +662,18 @@ export interface OrderSummaryInput {
   subtotal?: number
   taxAmount?: number
   total?: number
+  /** 2026-12-30: el ahorro por paquete de toda la orden (ya restado del subtotal). */
+  discountAmount?: number
   /** 2026-12-15 (requerimiento 9): lo por confirmar en dinero (fuera del total). */
   pendingConfirmAmount?: number
   terms?: { shippingCharge?: number; shippingTaxAmount?: number; shippingReason?: string | null; shippingReasonLabel?: string | null } | null
 }
 
 export interface OrderSummary {
+  /** Neto: ya con los descuentos por paquete. */
   subtotal: number
+  /** 2026-12-30: el ahorro por paquete (0 = ninguno). */
+  savings: number
   /** IVU de los productos más el del envío (si el envío lleva IVU). */
   tax: number
   shipping: number
@@ -629,6 +692,7 @@ export function orderSummary(dto: OrderSummaryInput | null | undefined): OrderSu
   const shippingTax = dto?.terms?.shippingTaxAmount ?? 0
   return {
     subtotal: dto?.subtotal ?? 0,
+    savings: dto?.discountAmount ?? 0,
     tax: Math.round(((dto?.taxAmount ?? 0) + shippingTax) * 100) / 100,
     shipping,
     shippingTax,
@@ -651,7 +715,7 @@ export interface DraftInput {
   consigneePublicId?: string | null
   requiredDate?: string | null
   notes?: string | null
-  lines?: readonly { productPublicId?: string; sku?: string; productName?: string; qtyOrdered?: number; unitPrice?: number; isKit?: boolean; qtyPendingConfirm?: number }[] | null
+  lines?: readonly { productPublicId?: string; sku?: string; productName?: string; qtyOrdered?: number; unitPrice?: number; isKit?: boolean; qtyPendingConfirm?: number; packQty?: number | null; packPrice?: number | null }[] | null
   terms?: {
     isUrgent?: boolean
     deliveryMode?: string
@@ -695,6 +759,8 @@ export function stateFromDraft(dto: DraftInput): WizardState {
       quantity: l.qtyOrdered == null ? '' : String(Math.round((l.qtyOrdered + (l.qtyPendingConfirm ?? 0)) * 1000) / 1000),
       components: null,
       ...((l.qtyPendingConfirm ?? 0) > 0 ? { pending: String(l.qtyPendingConfirm) } : {}),
+      // parte 3: la copia del paquete con que se calculó (la oferta puede haber cambiado o vencido)
+      ...(pricedPackOf(l.unitPrice, l) ? { keptPack: pricedPackOf(l.unitPrice, l)! } : {}),
     })),
     deliveryMode: dto.terms?.deliveryMode === 'PICKUP' ? 'PICKUP' : 'DELIVERY',
     consigneePublicId: dto.consigneePublicId ?? null,

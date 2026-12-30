@@ -14,6 +14,7 @@ const mock = vi.hoisted(() => ({
   noteStatus: 'DRAFT',
   applied: 0,
   failApprove: false,
+  pack: false,
 }))
 
 vi.mock('../../kernel/api/client', async (importOriginal) => {
@@ -74,7 +75,14 @@ const NOTE_ITEM = () => ({
   publicId: NOTE, number: 'NC-00001', status: mock.noteStatus, statusLabel: LABEL[mock.noteStatus], statusColor: '#3B82F6', clientPublicId: CLIENT, clientName: 'Farmacia Central', invoiceNumber: 'FAC-00001',
   reason: 'PRICE_ADJUSTMENT', reasonLabel: 'Ajuste de precio', total: 44, applied: mock.applied, balance: mock.noteStatus === 'APPROVED' ? 44 - mock.applied : 0, createdAtUtc: '2026-10-16T12:00:00Z',
 })
-const NOTE_DTO = () => ({
+const NOTE_DTO = () => (mock.pack ? PACK_NOTE() : FLAT_NOTE())
+/** Tres unidades a $2.00: en borrador pierde $2.00 de descuento; al aprobarla el servidor la recalcula y pierde $1.00. */
+const PACK_NOTE = () => {
+  const discount = mock.noteStatus === 'DRAFT' ? 2 : 1
+  const net = 6 - discount
+  return { ...FLAT_NOTE(), subtotal: net, taxAmount: 0, total: net, lines: [{ id: 5, invoiceLineId: 90, description: 'OV-1 · Guantes', chargeType: 'PRODUCT_SALE', sku: 'GUA', quantity: 3, unitAmount: 2, lineAmount: 6, discountAmount: discount, lineSubtotal: net, taxRatePct: 0, taxAmount: 0, isTaxExempt: true }] }
+}
+const FLAT_NOTE = () => ({
   ...NOTE_ITEM(), invoicePublicId: INV, externalInvoiceRef: null, currency: 'USD', subtotal: 40, taxAmount: 4, note: 'Descuento pactado', approvedAtUtc: mock.noteStatus === 'APPROVED' ? '2026-10-16T13:00:00Z' : null,
   lines: [{ id: 5, invoiceLineId: 90, description: 'T-1 · Flete', chargeType: 'FREIGHT', sku: null, quantity: 1, unitAmount: 40, lineSubtotal: 40, taxRatePct: 10, taxAmount: 4, isTaxExempt: false }],
   applications: mock.applied > 0 ? [{ id: 1, invoicePublicId: INV, invoiceNumber: 'FAC-00001', amount: mock.applied, appliedDate: '2026-10-16' }] : [],
@@ -119,6 +127,7 @@ describe('Notas de crédito', () => {
     mock.noteStatus = 'DRAFT'
     mock.applied = 0
     mock.failApprove = false
+    mock.pack = false
   })
 
   it('la pestaña lista las notas con su estatus y el saldo, y filtra por estatus', async () => {
@@ -144,6 +153,20 @@ describe('Notas de crédito', () => {
     expect(within(dialog).queryByRole('button', { name: 'Aprobar' })).toBeNull()
     expect(within(dialog).queryByRole('button', { name: 'Cambiar' })).toBeNull()
     expect(within(dialog).getByRole('button', { name: 'Anular la nota' })).toBeInTheDocument()
+  })
+
+  it('2026-12-30: una nota con descuento por paquete muestra importe, descuento y neto; al aprobarla queda el total que devolvió el servidor', async () => {
+    const user = userEvent.setup()
+    mock.pack = true
+    wrap()
+    const dialog = await openNote(user)
+    expect(await within(dialog).findByText('−$2.00')).toBeInTheDocument()
+    expect(within(dialog).getByRole('columnheader', { name: /Neto/ })).toBeInTheDocument()
+    expect(within(dialog).getByText('Importe $6.00 · Descuento por paquete −$2.00')).toBeInTheDocument()
+    expect(within(dialog).getByText(/= \$4\.00/)).toBeInTheDocument()
+    await user.click(within(dialog).getByRole('button', { name: 'Aprobar' }))
+    expect(await within(dialog).findByText(/= \$5\.00/)).toBeInTheDocument()
+    expect(within(dialog).getByText('Importe $6.00 · Descuento por paquete −$1.00')).toBeInTheDocument()
   })
 
   it('muestra el mensaje del servidor si no deja aprobar', async () => {

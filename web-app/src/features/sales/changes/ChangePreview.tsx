@@ -47,7 +47,8 @@ function reasonLabel(t: ReturnType<typeof useT>, reason: string): string {
 }
 
 function fieldLabel(t: ReturnType<typeof useT>, field: string | null | undefined): string {
-  const key = `salesChanges.fields.${field ?? ''}`
+  // 2026-12-30: el descuento por paquete (parte 3)
+  const key = field === 'discountAmount' ? 'packDiscount.label' : `salesChanges.fields.${field ?? ''}`
   const text = t(key)
   return text === key ? field ?? '' : text
 }

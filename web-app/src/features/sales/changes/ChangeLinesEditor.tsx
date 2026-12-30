@@ -5,13 +5,49 @@ import { useFormat } from '../../../kernel/format'
 import { useLang, useT } from '../../../kernel/i18n'
 import { Chip } from '../../../kernel/ui'
 import { ProductPicker } from '../../warehouse/pickers'
+import { LinePackMath, PackOfferHint } from '../PackDiscountParts'
+import { agreedPack, pricedPackOf, type OfferPack } from '../packDiscountRules'
 import { PackError, PackQtyFields } from '../PackQtyFields'
+import { parseNumber } from '../salesRules'
 import type { SalesOrderDto } from '../salesApi'
 import { isLineLocked, lineError, minQuantity, serverText, type AddedLine, type ChangeDraft, type LineEdit } from './changeRules'
 import type { EditOptionsDto } from './changesApi'
 import './changes.css'
 
 let nextAddedKey = 1
+
+/** Lo que hace falta del catálogo del pedido para la cuenta de una línea. */
+export interface PricedItem {
+  price?: number | null
+  packQty?: number | null
+  packPrice?: number | null
+}
+
+/** El precio que se va a cobrar por un producto que se agrega: el escrito o el de hoy para el cliente (el del catálogo; si no está, el de la ficha). */
+function addedPrice(line: AddedLine, item: PricedItem | null): number | null {
+  return line.price.trim() === '' ? item?.price ?? line.listPrice : parseNumber(line.price)
+}
+
+/** 2026-12-30 (parte 3): bajo un producto que se agrega (también en la orden de adición), el paquete con precio de su oferta y la cuenta. */
+export function AddedPackMath({ line, item, packOnly }: { line: AddedLine; item: PricedItem | null; packOnly: boolean }) {
+  const price = addedPrice(line, item)
+  const pack = agreedPack(price, item ? { price: item.price ?? null, pack: pricedPackOf(item.price, item) } : null, null)
+  return (
+    <>
+      <PackOfferHint pack={pack} packOnly={packOnly} />
+      <LinePackMath quantity={parseNumber(line.quantity)} unitPrice={price} pack={pack} />
+    </>
+  )
+}
+
+/**
+ * El paquete con precio de una línea de la orden con lo que se está escribiendo (espejo del servidor): si el precio no cambia, la copia que ya lleva (aunque la oferta haya
+ * terminado); si cambia al precio de hoy, el de hoy; con cualquier otro precio, ninguno.
+ */
+function editedPack(pos: { unitPrice?: number; packQty?: number | null; packPrice?: number | null }, price: number | null, item: PricedItem | null): OfferPack | null {
+  if (price === null || price === pos.unitPrice) return pricedPackOf(pos.unitPrice, pos)
+  return agreedPack(price, item ? { price: item.price ?? null, pack: pricedPackOf(item.price, item) } : null, null)
+}
 
 /** La cantidad de un producto que se agrega (también en la orden de adición): «Paquetes» y «Unidades» si se vende solo por paquete; si no, una casilla. */
 export function AddedQty({ id, line, pack, onQuantity }: { id: string; line: AddedLine; pack: number | null; onQuantity: (quantity: string) => void }) {
@@ -25,7 +61,7 @@ export function AddedQty({ id, line, pack, onQuantity }: { id: string; line: Add
   )
 }
 
-export function ChangeLinesEditor({ order, opts, draft, onDraft, reopen, salePackOf, allowBackorder, onAllowBackorder }: {
+export function ChangeLinesEditor({ order, opts, draft, onDraft, reopen, salePackOf, itemOf = () => null, allowBackorder, onAllowBackorder }: {
   order: SalesOrderDto
   opts: EditOptionsDto
   draft: ChangeDraft
@@ -34,6 +70,8 @@ export function ChangeLinesEditor({ order, opts, draft, onDraft, reopen, salePac
   reopen: boolean
   /** 2026-12-30: el paquete de venta del producto para el cliente de la orden (null = se vende suelto): «Paquetes» y «Unidades» amarradas. */
   salePackOf: (productPublicId: string | null | undefined) => number | null
+  /** 2026-12-30 (parte 3): el renglón del catálogo del cliente: el precio de hoy y el paquete con precio de su oferta (null = no está). */
+  itemOf?: (productPublicId: string | null | undefined) => PricedItem | null
   allowBackorder: boolean
   onAllowBackorder: (v: boolean) => void
 }) {
@@ -60,6 +98,9 @@ export function ChangeLinesEditor({ order, opts, draft, onDraft, reopen, salePac
           const pack = salePackOf(pos.productPublicId)
           const err = lineError(pos, e, reopen, pack)
           const listPrice = orderLine?.resolvedUnitPrice ?? null
+          const typedPrice = (e?.price ?? '').trim() === '' ? null : parseNumber(e?.price ?? '')
+          const priceNow = typedPrice ?? pos.unitPrice ?? null
+          const offerPack = editedPack(pos, typedPrice, itemOf(pos.productPublicId))
           const hasTax = pos.hasTaxOverride === true && !e?.clearTax
           const taxOpen = e?.taxPct !== undefined
           return (
@@ -145,6 +186,12 @@ export function ChangeLinesEditor({ order, opts, draft, onDraft, reopen, salePac
                     )}
                   </div>
                   {err === 'packMultiple' && <PackError sku={pos.sku ?? ''} pack={pack} quantity={e?.quantity ?? ''} />}
+                  {!removed && (
+                    <>
+                      <PackOfferHint pack={offerPack} packOnly={pack !== null} />
+                      <LinePackMath quantity={parseNumber(e?.quantity ?? String(pos.qtyOrdered ?? ''))} unitPrice={priceNow} pack={offerPack} />
+                    </>
+                  )}
                   {priceLocked && canPrice && <p className="help">{serverText(t, lang, pos.priceLockedReason)}</p>}
                   <div className="soc-line-acts">
                     {canTax && !priceLocked && !removed && (
@@ -176,7 +223,10 @@ export function ChangeLinesEditor({ order, opts, draft, onDraft, reopen, salePac
 
       {draft.added.length > 0 && (
         <ul className="soc-lines" aria-label={t('salesChanges.lines.added')}>
-          {draft.added.map((a) => (
+          {draft.added.map((added) => {
+            // 2026-12-30: el precio de hoy para el cliente (catálogo), no el de la ficha
+            const a = { ...added, listPrice: itemOf(added.productPublicId)?.price ?? added.listPrice }
+            return (
             <li key={a.key} className="soc-line">
               <div className="soc-line-head">
                 <span className="soc-line-name"><Chip tone="deliv">{t('salesChanges.diff.ADDED')}</Chip> <b className="mono">{a.sku}</b> {a.name}</span>
@@ -195,8 +245,10 @@ export function ChangeLinesEditor({ order, opts, draft, onDraft, reopen, salePac
                 )}
               </div>
               <PackError sku={a.sku} pack={salePackOf(a.productPublicId)} quantity={a.quantity} />
+              <AddedPackMath line={a} item={itemOf(a.productPublicId)} packOnly={salePackOf(a.productPublicId) !== null} />
             </li>
-          ))}
+            )
+          })}
         </ul>
       )}
 

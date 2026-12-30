@@ -267,6 +267,7 @@ export function ReturnModal({ id, onClose }: { id: string; onClose: () => void }
         message={<p>{t('salesReturns.creditBody')}</p>}
         confirmLabel={t('salesReturns.credit')}
         onConfirm={async () => {
+          setError(null)   // un rechazo anterior (p. ej. la factura en borrador) no se queda en la ficha después de acreditar
           try {
             const r = await credit.mutateAsync(id)
             toast.success(t('salesReturns.credited', { count: (r.creditNotes ?? []).length }))

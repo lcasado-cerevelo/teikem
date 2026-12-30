@@ -83,7 +83,7 @@ export function LinePriceOrigin({
           {line.resolvedUnitPrice != null && <span className="wz-list-price">{t('salesWizard.cart.listPrice', { price: money(line.resolvedUnitPrice) })}</span>}
         </>
       ) : (
-        label && <Chip tone={line.priceSource === 'OFFER' ? 'cod' : 'deliv'}>{label}</Chip>
+        label && <Chip tone={line.priceSource === 'OFFER' ? 'cod' : 'deliv'} title={label}>{label}</Chip>
       )}
     </span>
   )

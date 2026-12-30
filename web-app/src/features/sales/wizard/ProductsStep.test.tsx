@@ -319,4 +319,29 @@ describe('ProductsStep — paso 2 del pedido guiado', () => {
       { productPublicId: 'p-3', quantity: 1 },
     ])
   })
+
+  it('2026-12-30 (O24): con precio por paquete anuncia el paquete, enseña la cuenta del renglón y el carrito dice el ahorro', async () => {
+    const offer = item('p-9', 'GUA-3', 'Guantes de vinilo', 2, { priceSource: 'OFFER', offerName: 'Oferta de enero', packQty: 3, packPrice: 5, packOnly: false, sellByPack: false, salePackQty: null })
+    const only = item('p-8', 'GAS-3', 'Gasas', 2, { priceSource: 'OFFER', packQty: 3, packPrice: 5, packOnly: true, sellByPack: true, salePackQty: 3 })
+    mock.route = (r) => (r.method === 'GET' && r.path === '/api/v1/sales-orders/catalog' ? { ...CATALOG, brands: [{ brand: 'Ammex', offers: [], products: [offer, only] }] } : undefined)
+    const user = userEvent.setup()
+    render(<WizardProviders><Step /></WizardProviders>)
+    const qty = await screen.findByRole('textbox', { name: 'Cantidad de GUA-3' })   // suelto o por paquete: una sola casilla
+    const row = qty.closest('li')!
+    expect(within(row).getByText('Paquete de 3 por $5.00')).toBeInTheDocument()
+    await user.type(qty, '2')
+    expect(within(row).getByText('Con 3 unidades se completa un paquete y baja el precio.')).toBeInTheDocument()
+    await user.clear(qty)
+    await user.type(qty, '7')
+    expect(within(row).getByTestId('pack-math')).toHaveTextContent('7 × $2.00 = $14.00Descuento por paquete −$2.00 (2 paquetes)Neto $12.00')
+    const cart = screen.getByRole('button', { name: /^Carrito/ })
+    expect(cart).toHaveTextContent('$12.00')
+    expect(cart).toHaveTextContent('Ahorra $2.00')
+    // solo por paquete: las dos casillas, de 3 en 3
+    const packs = screen.getByRole('textbox', { name: 'Paquetes de GAS-3' })
+    expect(within(packs.closest('li')!).getByText('Solo por paquete: 3 por $5.00')).toBeInTheDocument()
+    await user.type(packs, '1')
+    expect(within(packs.closest('li')!).getByTestId('pack-math')).toHaveTextContent('−$1.00 (1 paquete)Neto $5.00')
+    expect(cart).toHaveTextContent('Ahorra $3.00')
+  })
 })

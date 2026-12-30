@@ -439,6 +439,7 @@ export default function NewOrderScreen() {
             <p className="wz-done-number mono">{done.number}</p>
             <dl className="wz-final-sum">
               <div><dt>{t('salesWizard.auth.client')}</dt><dd>{done.clientName}</dd></div>
+              {sum.savings > 0 && <div><dt>{t('packDiscount.savings')}</dt><dd className="mono">{f.money(sum.savings)}</dd></div>}
               <div><dt>{t('salesWizard.summary.total')}</dt><dd className="mono">{f.money(sum.total)}</dd></div>
               {sum.pendingConfirm > 0 && (
                 <div><dt>{t('salesWizard.partial.summaryPending')}</dt><dd className="mono">{f.money(sum.pendingConfirm)}</dd></div>

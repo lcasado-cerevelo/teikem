@@ -290,7 +290,7 @@ function ModifyBody({ order, opts, onClose, onAddition }: { order: SalesOrderDto
                   <button type="button" className="btn sm" onClick={onAddition}>{t('salesChanges.addition.button')}</button>
                 </p>
               ))}
-            <ChangeLinesEditor order={order} opts={opts} draft={draft} onDraft={setDraft} reopen={reopen && canReopen} salePackOf={salePackOf} allowBackorder={allowBackorder} onAllowBackorder={setAllowBackorder} />
+            <ChangeLinesEditor order={order} opts={opts} draft={draft} onDraft={setDraft} reopen={reopen && canReopen} salePackOf={salePackOf} itemOf={(id) => catalogItemOf(catalog.isPlaceholderData ? undefined : catalog.data, id)} allowBackorder={allowBackorder} onAllowBackorder={setAllowBackorder} />
           </>
         )}
         {step === 'terms' && (

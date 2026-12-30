@@ -24,6 +24,9 @@ import {
 } from '../../sales/quickBooksRules'
 import '../../sales/quickbooks.css'
 
+/** 2026-12-30: el descuento por paquete (su ítem y su cuenta van juntos, al lado del ítem del envío). */
+const LABELS: Partial<Record<QbTextField, string>> = { discountItem: 'packDiscount.quickbooks.item', discountAccount: 'packDiscount.quickbooks.account' }
+
 export function SettingsQuickBooksSection({ canEdit }: { canEdit: boolean }) {
   const t = useT()
   const f = useFormat()
@@ -69,7 +72,7 @@ export function SettingsQuickBooksSection({ canEdit }: { canEdit: boolean }) {
 
   const field = (k: QbTextField) => (
     <div className="f" key={k}>
-      <label htmlFor={`set-qb-${k}`}>{t(`system.settings.quickbooks.fields.${k}`)}</label>
+      <label htmlFor={`set-qb-${k}`}>{t(LABELS[k] ?? `system.settings.quickbooks.fields.${k}`)}</label>
       <input id={`set-qb-${k}`} value={draft.fields[k]} maxLength={maxLengthOf(k)} onChange={(e) => setField(k, e.target.value)} autoComplete="off" />
     </div>
   )
@@ -86,11 +89,12 @@ export function SettingsQuickBooksSection({ canEdit }: { canEdit: boolean }) {
         <>
           <fieldset className="set-fs" disabled={!canEdit}>
             <h3 className="qb-sub">{t('system.settings.quickbooks.accounts')}</h3>
-            <div className="r2">{QB_ACCOUNT_FIELDS.map(field)}</div>
+            <div className="r2">{QB_ACCOUNT_FIELDS.filter((k) => k !== 'discountAccount').map(field)}</div>
             <p className="help">{t('system.settings.quickbooks.accountsHelp')}</p>
             <h3 className="qb-sub">{t('system.settings.quickbooks.items')}</h3>
-            <div className="r2">{QB_ITEM_FIELDS.map(field)}</div>
+            <div className="r2">{[...QB_ITEM_FIELDS, 'discountAccount' as const].map(field)}</div>
             <p className="help">{t('system.settings.quickbooks.itemsHelp')}</p>
+            <p className="help">{t('packDiscount.quickbooks.help')}</p>
             <h3 className="qb-sub">{t('system.settings.quickbooks.terms')}</h3>
             {terms.length === 0 ? (
               <p className="help">{t('system.settings.quickbooks.noTerms')}</p>

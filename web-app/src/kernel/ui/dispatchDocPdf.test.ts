@@ -10,6 +10,7 @@ import {
   dispatchDocAddress,
   dispatchDocBarcodes,
   dispatchDocDay,
+  dispatchDocDiscount,
   dispatchDocFileName,
   dispatchDocModuleMm,
   dispatchDocPackLines,
@@ -144,6 +145,15 @@ describe('dispatchDocPdf · contenido', () => {
     expect(dispatchDocTotals({ ...DOC, shippingCharge: 0, taxes: [] }, 'es').map((r) => r.label)).toEqual(['Subtotal', 'IVU total', 'Total'])
   })
 
+  it('O19: con precio por paquete, importe, descuento y neto por renglón y en los totales; sin descuento, lo de siempre', () => {
+    const line = { lineNo: 1, sku: 'GUA', productName: 'Guantes', quantity: 7, unitPrice: 2, lineAmount: 14, discountAmount: 2, amount: 12, taxAmount: 0, isTaxExempt: true }
+    const doc: DispatchDocData = { ...DOC, lines: [line, { ...line, lineNo: 2, quantity: 1, lineAmount: 2, discountAmount: 0, amount: 2 }], subtotal: 14, taxes: [], taxAmount: 0, shippingCharge: 0, total: 14 }
+    expect(dispatchDocRows(doc, 'es').map((r) => [r.price, r.amount, r.discount, r.net])).toEqual([['$2.00', '$14.00', '-$2.00', '$12.00'], ['$2.00', '$2.00', '—', '$2.00']])
+    expect(dispatchDocTotals(doc, 'es').map((r) => [r.label, r.value])).toEqual([['Importe', '$16.00'], ['Descuento por paquete', '-$2.00'], ['Subtotal', '$14.00'], ['IVU total', '$0.00'], ['Total', '$14.00']])
+    expect(dispatchDocDiscount(DOC)).toBe(0)
+    expect(dispatchDocTotals(DOC, 'es')[0].label).toBe('Subtotal')
+  })
+
   it('códigos: el número de la orden y el del documento, decodificables y con módulo entre 0.25 y 0.5 mm', () => {
     const codes = dispatchDocBarcodes(DOC)
     expect(codes.map((c) => c.value)).toEqual(['OV-00012', 'DSP-00007'])
@@ -194,6 +204,14 @@ describe('dispatchDocPdf · documento en memoria', () => {
       setLang('es')
     }
     expect((await renderDispatchDocsPdf({ docs: [DOC], locale: 'es' }, { compress: false })).output()).not.toContain(inPdf('×'))
+  })
+
+  it('O19: las columnas «Descuento» y «Neto» salen impresas solo si hay descuento', async () => {
+    const discounted: DispatchDocData = { ...DOC, lines: [{ lineNo: 1, sku: 'GUA', productName: 'Guantes', quantity: 7, unitPrice: 2, lineAmount: 14, discountAmount: 2, amount: 12, taxAmount: 0 }], subtotal: 12, taxes: [], taxAmount: 0, total: 12 }
+    const raw = async (d: DispatchDocData) => (await renderDispatchDocsPdf({ docs: [d], locale: 'es', company: 'Advance' }, { compress: false })).output()
+    const out = await raw(discounted)
+    for (const text of ['(Descuento)', '(Neto)', '(-$2.00)', '($12.00)', '($14.00)', '(Descuento por paquete)']) expect(out).toContain(text)
+    expect(await raw(DOC)).not.toContain('(Descuento)')
   })
 
   it('recogida: «Recoge» en lugar de la dirección', async () => {

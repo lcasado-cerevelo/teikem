@@ -9,6 +9,8 @@ import { applyProblemDetails } from '../../kernel/api/problem'
 import { useFormat } from '../../kernel/format'
 import { useT } from '../../kernel/i18n'
 import { Chip, Modal, toast } from '../../kernel/ui'
+import { PackOfferHint } from './PackDiscountParts'
+import { pricedPackOf } from './packDiscountRules'
 import { PackQtyFields, usePackErrorText } from './PackQtyFields'
 import { parseNumber } from './salesRules'
 import { useSalesMutations, type SalesOrderDto, type SalesOrderLineDto } from './salesApi'
@@ -78,6 +80,7 @@ function PendingDialog({ order, action, onClose }: { order: SalesOrderDto; actio
     >
       <div className="pb sales-form">
         <p className="help">{action.line.productName}</p>
+        <PackOfferHint pack={pricedPackOf(action.line.unitPrice, action.line)} packOnly={pack !== null} />
         {confirming && <p className="note" role="status">{t(routeHelpKey(order.pendingConfirmRoute))}</p>}
         <div className="f">
           {pack ? (
@@ -128,6 +131,7 @@ export function PendingConfirmSection({ order }: { order: SalesOrderDto }) {
             <div className="spc-main">
               <b className="mono">{l.sku}</b>
               <span className="help">{l.productName}</span>
+              <PackOfferHint pack={pricedPackOf(l.unitPrice, l)} />
             </div>
             <span className="mono spc-qty">{t('salesPending.lineQty', { n: f.number(l.qtyPendingConfirm ?? 0) })}</span>
             <span className="mono spc-amt">{f.money(l.pendingConfirmAmount ?? 0)}</span>

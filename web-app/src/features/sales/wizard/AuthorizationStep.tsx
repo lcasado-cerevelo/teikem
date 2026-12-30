@@ -55,6 +55,7 @@ export function AuthorizationStep({ state, onChange, strokes, onStrokes, require
       <dl className="wz-final-sum">
         <div><dt>{t('salesWizard.auth.client')}</dt><dd>{saved?.clientName ?? state.clientLabel}</dd></div>
         <div><dt>{t('salesWizard.auth.lines')}</dt><dd>{state.cart.length}</dd></div>
+        {summary.savings > 0 && <div><dt>{t('packDiscount.savings')}</dt><dd className="mono">{f.money(summary.savings)}</dd></div>}
         <div><dt>{t('salesWizard.summary.total')}</dt><dd className="mono">{f.money(summary.total)}</dd></div>
         {summary.pendingConfirm > 0 && (
           <div><dt>{t('salesWizard.partial.summaryPending')}</dt><dd className="mono">{f.money(summary.pendingConfirm)}</dd></div>

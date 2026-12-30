@@ -320,6 +320,15 @@ export function lineValue(l: Pick<CreditLineForm, 'quantity' | 'unitAmount'>): n
   return q === null || u === null ? 0 : Math.round(q * u * 10000) / 10000
 }
 
+/**
+ * 2026-12-30: estimado de una línea de la nota sobre su línea de factura. Con descuento por paquete, el crédito nunca pasa de lo que se cobró (el neto); lo exacto depende de
+ * los paquetes con que se queda el cliente y lo calcula el servidor al guardar y al aprobar.
+ */
+export function creditLineEstimate(l: Pick<CreditLineForm, 'quantity' | 'unitAmount'>, invoiceLine?: { discountAmount?: number; lineSubtotal?: number }): number {
+  const value = lineValue(l)
+  return (invoiceLine?.discountAmount ?? 0) > 0 ? Math.min(value, invoiceLine?.lineSubtotal ?? value) : value
+}
+
 export function blankCreditLine(): CreditLineForm {
   return { invoiceLineId: null, description: '', quantity: '1', unitAmount: '', chargeType: 'FREIGHT', included: true }
 }

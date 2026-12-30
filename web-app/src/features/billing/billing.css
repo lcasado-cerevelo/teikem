@@ -24,6 +24,12 @@
 .credit-lines li{display:grid;grid-template-columns:minmax(140px,2fr) minmax(70px,.6fr) minmax(90px,.8fr) minmax(110px,.8fr) auto;gap:6px;align-items:center}
 .credit-apps{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:4px}
 .credit-apps li{display:flex;gap:12px;align-items:center}
-@media (max-width:600px){.credit-lines li{grid-template-columns:1fr 1fr}.credit-lines li > :first-child{grid-column:1 / -1}}
+@media (max-width:600px){.credit-lines li{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.credit-lines li > :first-child{grid-column:1 / -1}}
 .credit-lines-head{display:grid;grid-template-columns:minmax(140px,2fr) minmax(70px,.6fr) minmax(90px,.8fr) minmax(110px,.8fr) auto;gap:6px;font-size:11px;color:var(--faint);text-transform:uppercase;margin-bottom:2px}
 @media (max-width:600px){.credit-lines-head{display:none}}
+/* 2026-12-30: la línea envuelve (a 360 px la descripción y su descuento se salían de la ventana) y las casillas llevan los colores del tema, también en oscuro */
+.credit-lines .credit-incl{white-space:normal;min-width:0}
+.credit-lines .credit-incl > span{min-width:0;overflow-wrap:anywhere}
+.credit-lines li > input,.credit-lines li > select{width:100%;min-width:0;box-sizing:border-box;background:var(--bg-2);border:1px solid var(--line);border-radius:8px;padding:7px 9px;color:var(--text);font:inherit;outline:none}
+.credit-lines li > input:focus,.credit-lines li > select:focus{border-color:var(--action);box-shadow:0 0 0 3px var(--action-bg)}
+.credit-lines li > input:disabled{opacity:.6}

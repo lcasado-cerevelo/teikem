@@ -25,6 +25,8 @@ import { ProductPicker, WarehousePicker } from '../warehouse/pickers'
 import { useProductPacks } from '../warehouse/useProductPacks'
 import { OrderBadges } from './OrderBadges'
 import { PackError, PackQtyFields, usePackErrorText } from './PackQtyFields'
+import { LinePackMath, PackDiscountValue, PackOfferHint } from './PackDiscountParts'
+import { agreedPack, anyDiscount, grossOf, pricedPackOf, savedPacks } from './packDiscountRules'
 import { PendingConfirmSection } from './PendingConfirmSection'
 import { DispatchZoneBadges } from './DispatchZoneBadges'
 import { OverdueBlockedNotice, OverdueClientNotice, OverdueWarnNotice } from './overdue/OverdueNotice'
@@ -42,7 +44,7 @@ import { submittedWithAuthOf } from './wizard/submitAuthRules'
 import { ORDER_MEDIUMS, packOf } from './wizard/wizardRules'
 import { keepPaymentNote, needsPaymentNote, paymentNoteIssue, paymentPolicy, paymentServerErrors, type PaymentServerErrors, type StoredPayment } from './paymentChoice'
 import { PaymentFields } from './PaymentFields'
-import { AUTHORIZED_BY_MAX, authorizerMissing, DELIVERY_MODES, draftError, draftSubtotal, effectivePrice, EXTRA_DEFAULTS, lineAmount, parseNumber, paymentChanged, prefillPayment, toRequest, withMethod, type DeliveryMode, type LineDraft, type OrderDraft } from './salesRules'
+import { AUTHORIZED_BY_MAX, authorizerMissing, DELIVERY_MODES, draftError, draftSavings, draftSubtotal, effectivePrice, EXTRA_DEFAULTS, lineAmount, parseNumber, paymentChanged, prefillPayment, toRequest, withMethod, withTodayPrices, type DeliveryMode, type LineDraft, type OrderDraft } from './salesRules'
 import { KitLineBlock, KitComponentsSection } from './KitLineBlock'
 import { useSalesMutations, useSalesOrder, useSalesStock, useSellerOptions, type SalesAvailabilityDto, type SalesDispatchInfoDto, type SalesDispatchResultDto, type SalesOrderDto, type SalesOrderLineDto } from './salesApi'
 import { LinkedDeliveryInfo } from '../integrations/LinkedDeliveryInfo'
@@ -289,6 +291,14 @@ function DraftEditor({ order, onClose, onOpenOrder }: { order: SalesOrderDto | n
   // 2026-12-30: el paquete de venta sale de donde sale el precio de ESE cliente (catálogo del pedido); null = se vende suelto
   const packError = usePackErrorText()
   const salePackOf = (productPublicId: string | null) => packOf(catalogItemOf(clientCatalog, productPublicId))
+  // 2026-12-30 (parte 3): el precio de hoy para el cliente (no el de la ficha) y, con una oferta de paquete, su descuento: la vista previa da lo mismo que el servidor al guardar
+  const priced = withTodayPrices(draft, (id) => catalogItemOf(clientCatalog, id)?.price)
+  const offerPackFor = (l: LineDraft) => {
+    const item = catalogItemOf(clientCatalog, l.productPublicId)
+    const savedLine = current?.lines?.find((x) => x.productPublicId === l.productPublicId)
+    return agreedPack(effectivePrice(l), item ? { price: item.price ?? null, pack: pricedPackOf(item.price, item) } : null, pricedPackOf(savedLine?.unitPrice, savedLine))
+  }
+  const savings = draftSavings(priced, offerPackFor)
   // Lote 247: los avisos de precio de la línea (p. ej. SPECIAL_ABOVE_GENERAL, «precio especial más caro que la lista general»), los mismos del pedido guiado:
   // lo que devolvió el servidor al guardar (linePrices) y lo que dice el catálogo del cliente. Solo informan: se cobra el más bajo.
   const noticeText = usePriceNoticeText()
@@ -325,7 +335,7 @@ function DraftEditor({ order, onClose, onOpenOrder }: { order: SalesOrderDto | n
 
   const save = async (): Promise<SalesOrderDto | null> => {
     setError(null)
-    const problem = draftError(draft) ?? paymentNoteIssue(draft.paymentChangeNote, payNoteNeeded)
+    const problem = draftError(priced) ?? paymentNoteIssue(draft.paymentChangeNote, payNoteNeeded)
     if (problem) {
       setError(t(`sales.errors.${problem}`))
       return null
@@ -337,7 +347,7 @@ function DraftEditor({ order, onClose, onOpenOrder }: { order: SalesOrderDto | n
     }
     try {
       // con varios almacenes viaja el que se ve escogido (el principal por omisión)
-      const base = toRequest(showWarehouseField(stock.data) && !draft.warehousePublicId ? { ...draft, warehousePublicId: warehouseId } : draft)
+      const base = toRequest(showWarehouseField(stock.data) && !draft.warehousePublicId ? { ...priced, warehousePublicId: warehouseId } : priced)
       const body = { ...base, ...(seller ? { sellerUserId: Number(seller) } : { clearSeller: true }) }
       const dto = current ? await update.mutateAsync({ id: current.publicId!, body }) : await create.mutateAsync(body)
       setSaved(dto)
@@ -362,7 +372,7 @@ function DraftEditor({ order, onClose, onOpenOrder }: { order: SalesOrderDto | n
   // (o abre uno nuevo) y ahí se termina paso a paso.
   const switchToWizard = async () => {
     let publicId = current?.publicId ?? null
-    if (!draftError(draft)) {
+    if (!draftError(priced)) {
       const dto = await save()
       if (!dto) return
       publicId = dto.publicId ?? publicId
@@ -527,7 +537,7 @@ function DraftEditor({ order, onClose, onOpenOrder }: { order: SalesOrderDto | n
         </fieldset>
         <fieldset className="tax-comps">
           <legend>{t('sales.lines')}</legend>
-          {draft.lines.map((l, i) => (
+          {priced.lines.map((l, i) => (
             <div key={l.key} className="sales-line">
               <div className="f">
                 <label htmlFor={`so-p-${l.key}`}>{t('sales.line.product', { n: i + 1 })}</label>
@@ -562,10 +572,12 @@ function DraftEditor({ order, onClose, onOpenOrder }: { order: SalesOrderDto | n
                 />
               </div>
               <div className="f sales-amount" aria-label={t('sales.line.amount', { n: i + 1 })}>
-                <span>{effectivePrice(l) === null || parseNumber(l.quantity) === null ? '—' : f.money(lineAmount(l))}</span>
+                <span>{effectivePrice(l) === null || parseNumber(l.quantity) === null ? '—' : f.money(lineAmount(l, offerPackFor(l)))}</span>
               </div>
               <button type="button" className="btn ghost" aria-label={t('sales.line.remove', { n: i + 1 })} onClick={() => set({ lines: draft.lines.filter((x) => x.key !== l.key) })}>✕</button>
               <PackError className="so-pack-err" sku={l.sku} pack={salePackOf(l.productPublicId)} quantity={l.quantity} />
+              <PackOfferHint pack={offerPackFor(l)} packOnly={salePackOf(l.productPublicId) !== null} />
+              <LinePackMath quantity={parseNumber(l.quantity)} unitPrice={effectivePrice(l)} pack={offerPackFor(l)} />
               {savedLineOrigin(current, l.productPublicId) && <LinePriceOrigin line={savedLineOrigin(current, l.productPublicId) ?? {}} money={f.money} />}
               {lineNotices(l.productPublicId).length > 0 && (
                 <div className="so-line-notices">
@@ -578,7 +590,10 @@ function DraftEditor({ order, onClose, onOpenOrder }: { order: SalesOrderDto | n
           ))}
           <div className="tax-comps-foot">
             <button type="button" className="btn" onClick={() => set({ lines: [...draft.lines, { key: nextKey++, productPublicId: null, sku: '', name: '', listPrice: null, quantity: '', price: '', isKit: false, components: null }] })}>{t('sales.addLine')}</button>
-            <b role="status">{t('sales.subtotal', { n: f.money(draftSubtotal(draft)) })}</b>
+            <b role="status">
+              {savings > 0 && <span className="pkd-totals">{t('packDiscount.savingsOf', { amount: f.money(savings) })}</span>}
+              {t('sales.subtotal', { n: f.money(draftSubtotal(priced, offerPackFor)) })}
+            </b>
           </div>
         </fieldset>
         <ShippingLine terms={current?.terms} />
@@ -779,6 +794,8 @@ function OrderView({ order, onClose, onReturn, onOpenOrder }: { order: SalesOrde
     }
   }
 
+  // 2026-12-30: con precio por paquete salen el importe, el descuento y el neto (lo que se cobra); sin descuento, la columna «Importe» de siempre
+  const discounted = anyDiscount(order.lines)
   const columns = useMemo<DataColumn<SalesOrderLineDto>[]>(
     () => [
       { id: 'product', header: t('sales.col.product'), cell: (l) => (<><b className={l.isRemoved ? 'soc-struck' : undefined}>{l.sku}</b>{l.isRemoved && <> <Chip tone="neutral">{t('salesChanges.line.removed')}</Chip></>}{l.taxReason === 'MANUAL_OVERRIDE' && <> <Chip tone="cod" title={l.taxOverrideNote ?? undefined}>{t('salesChanges.taxManual')}</Chip></>} <TaxReasonChip reason={l.taxReason} /><div className="help">{l.productName}</div></>), exportValue: (l) => l.sku ?? '', sortValue: (l) => l.sku ?? '', card: 'title' },
@@ -802,7 +819,13 @@ function OrderView({ order, onClose, onReturn, onOpenOrder }: { order: SalesOrde
         sortValue: (l) => l.taxAmount ?? 0,
         align: 'end',
       },
-      { id: 'amount', header: t('sales.col.amount'), cell: (l) => f.money(l.lineSubtotal ?? 0), sortValue: (l) => l.lineSubtotal ?? 0, align: 'end' },
+      { id: 'amount', header: t('sales.col.amount'), cell: (l) => f.money(grossOf(l)), exportValue: (l) => grossOf(l), sortValue: (l) => grossOf(l), align: 'end' },
+      ...(discounted
+        ? [
+            { id: 'discount', header: t('packDiscount.column'), cell: (l: SalesOrderLineDto) => <PackDiscountValue amount={l.discountAmount} packs={savedPacks(l)} />, exportValue: (l: SalesOrderLineDto) => 0 - (l.discountAmount ?? 0), sortValue: (l: SalesOrderLineDto) => l.discountAmount ?? 0, align: 'end' as const },
+            { id: 'net', header: t('packDiscount.net'), cell: (l: SalesOrderLineDto) => <b>{f.money(l.lineSubtotal ?? 0)}</b>, exportValue: (l: SalesOrderLineDto) => l.lineSubtotal ?? 0, sortValue: (l: SalesOrderLineDto) => l.lineSubtotal ?? 0, align: 'end' as const },
+          ]
+        : []),
       // requerimiento 9: lo que el cliente todavía tiene que confirmar (fuera del pedido, la reserva y el importe); la columna sale solo si la orden lo tiene
       ...(order.hasPendingConfirm
         ? [{
@@ -815,7 +838,7 @@ function OrderView({ order, onClose, onReturn, onOpenOrder }: { order: SalesOrde
           }]
         : []),
     ],
-    [t, f, order.hasPendingConfirm],
+    [t, f, order.hasPendingConfirm, discounted],
   )
 
   const dispatchColumns = useMemo<DataColumn<SalesDispatchInfoDto>[]>(
@@ -846,7 +869,7 @@ function OrderView({ order, onClose, onReturn, onOpenOrder }: { order: SalesOrde
   return (
     <Modal
       open
-      size="lg"
+      size={discounted ? 'xl' : 'lg'}   // con descuento la tabla lleva dos columnas más
       title={t('sales.view.title', { number: order.number ?? '' })}
       onClose={onClose}
       footer={
@@ -930,6 +953,7 @@ function OrderView({ order, onClose, onReturn, onOpenOrder }: { order: SalesOrde
         </dl>
         <DataTable
           label={t('sales.lines')}
+          dense={discounted}
           columns={columns}
           rows={order.lines ?? []}
           rowKey={(l) => String(l.id)}
@@ -954,6 +978,9 @@ function OrderView({ order, onClose, onReturn, onOpenOrder }: { order: SalesOrde
         />
         <KitComponentsSection lines={order.lines ?? []} />
         <p className="sales-totals" role="status">
+          {(order.discountAmount ?? 0) > 0 && (
+            <span className="pkd-totals">{t('packDiscount.totals', { amount: f.money((order.subtotal ?? 0) + (order.discountAmount ?? 0)), discount: f.money(order.discountAmount ?? 0) })}</span>
+          )}
           {t('sales.totals', { subtotal: f.money(order.subtotal ?? 0), tax: f.money(order.taxAmount ?? 0), total: f.money(order.total ?? 0) })}
           {order.hasPendingConfirm && <span className="help"> · {t('salesPending.totalsNote', { amount: f.money(order.pendingConfirmAmount ?? 0) })}</span>}
         </p>

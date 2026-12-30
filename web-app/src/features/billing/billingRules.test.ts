@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   adjustError, invoiceCanPay, invoiceCanVoid, monthStartIso, parseAmount, paymentCanVoid, paymentFormError, runFormError, runIsOpen, statementFrom, todayIso, toPaymentRequest, toRunRequest, voidPaymentError,
-  applyCreditError, availableFields, blankCreditLine, creditFormError, defaultApplyAmount, invoiceCanCredit, lineValue, moveColumn, noteCanApply, noteCanApprove, noteCanEdit, noteCanVoid, runCanExport,
+  applyCreditError, availableFields, blankCreditLine, creditFormError, creditLineEstimate, defaultApplyAmount, invoiceCanCredit, lineValue, moveColumn, noteCanApply, noteCanApprove, noteCanEdit, noteCanVoid, runCanExport,
   templateFormError, toCreditRequest, toTemplateRequest,
   type RunForm,
 } from './billingRules'
@@ -190,5 +190,15 @@ describe('notas de crédito (Lote 80)', () => {
   it('estima el valor de una línea', () => {
     expect(lineValue({ quantity: '2', unitAmount: '12,5' })).toBe(25)
     expect(lineValue({ quantity: 'x', unitAmount: '5' })).toBe(0)
+  })
+})
+
+describe('estimado de una nota sobre una línea con descuento por paquete (parte 3)', () => {
+  it('nunca pasa del neto cobrado; sin descuento, cantidad × monto', () => {
+    const line = { discountAmount: 2, lineSubtotal: 12 }
+    expect(creditLineEstimate({ quantity: '7', unitAmount: '2' }, line)).toBe(12)
+    expect(creditLineEstimate({ quantity: '1', unitAmount: '2' }, line)).toBe(2)
+    expect(creditLineEstimate({ quantity: '7', unitAmount: '2' }, { discountAmount: 0, lineSubtotal: 14 })).toBe(14)
+    expect(creditLineEstimate({ quantity: '7', unitAmount: '2' })).toBe(14)
   })
 })

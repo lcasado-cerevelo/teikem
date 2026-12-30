@@ -18,6 +18,8 @@ const DEFAULTS = {
   purchaseOrderAccount: 'Purchase Orders',
   taxItem: 'IVU',
   shippingItem: 'Shipping',
+  discountItem: 'Discount',
+  discountAccount: 'Sales',
   terms: [
     { code: 'NET30', label: 'Neto 30', quickBooksName: 'Net 30' },
     { code: 'COD', label: 'Contra entrega', quickBooksName: null },
@@ -73,6 +75,10 @@ describe('Ajustes → Operación → QuickBooks', () => {
     expect(screen.getByLabelText('Cuenta de órdenes de compra')).toHaveValue('Purchase Orders')   // Lote 246
     expect(screen.getByLabelText('Ítem del IVU')).toHaveValue('IVU')
     expect(screen.getByLabelText('Ítem del envío')).toHaveValue('Shipping')
+    expect(screen.getByLabelText('Ítem de descuento')).toHaveValue('Discount')
+    expect(screen.getByLabelText('Ítem de descuento')).toHaveAttribute('maxlength', '31')
+    expect(screen.getByLabelText('Cuenta de descuentos')).toHaveValue('Sales')
+    expect(screen.getByLabelText('Cuenta de descuentos')).toHaveAttribute('maxlength', '159')
     expect(screen.getByLabelText('Nombre en QuickBooks de Neto 30')).toHaveValue('Net 30')
     expect(screen.getByLabelText('Nombre en QuickBooks de Contra entrega')).toHaveValue('')
     expect(screen.getByRole('button', { name: 'Guardar cambios' })).toBeDisabled()
@@ -80,11 +86,12 @@ describe('Ajustes → Operación → QuickBooks', () => {
     await user.clear(sales)
     await user.type(sales, 'Sales:Monitors')
     await user.clear(screen.getByLabelText('Ítem del envío'))
+    await user.clear(screen.getByLabelText('Cuenta de descuentos'))
     await user.type(screen.getByLabelText('Nombre en QuickBooks de Contra entrega'), 'COD')
     await user.clear(screen.getByLabelText('Nombre en QuickBooks de Neto 30'))
     await user.click(screen.getByRole('button', { name: 'Guardar cambios' }))
     await waitFor(() => expect(patches()).toHaveLength(1))
-    expect(patches()[0].body).toEqual({ salesAccount: 'Sales:Monitors', shippingItem: '', terms: { COD: 'COD', NET30: '' } })
+    expect(patches()[0].body).toEqual({ salesAccount: 'Sales:Monitors', shippingItem: '', discountAccount: '', terms: { COD: 'COD', NET30: '' } })
   })
 
   it('un nombre demasiado largo no se envía y dice por qué; el error del servidor se muestra', async () => {

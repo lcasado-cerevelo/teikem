@@ -326,12 +326,12 @@ export function approvalRuleKey(rule: string | null | undefined): 'always' | 'ab
 }
 
 /** El nombre del campo de una diferencia (qtyOrdered, unitPrice…); un campo desconocido se muestra tal cual. */
-export const KNOWN_FIELDS = ['qtyOrdered', 'unitPrice', 'taxRatePct', 'taxAmount', 'taxReason', 'paymentMethod', 'paymentTerm', 'deliveryMode', 'consignee', 'isConsignment', 'notes'] as const
+export const KNOWN_FIELDS = ['qtyOrdered', 'unitPrice', 'discountAmount', 'taxRatePct', 'taxAmount', 'taxReason', 'paymentMethod', 'paymentTerm', 'deliveryMode', 'consignee', 'isConsignment', 'notes'] as const
 
 export type FieldKind = 'money' | 'number' | 'percent' | 'text'
 
 export function fieldKind(field: string): FieldKind {
-  if (field === 'unitPrice' || field === 'taxAmount') return 'money'
+  if (field === 'unitPrice' || field === 'taxAmount' || field === 'discountAmount') return 'money'
   if (field === 'qtyOrdered') return 'number'
   if (field === 'taxRatePct') return 'percent'
   return 'text'

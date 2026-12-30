@@ -10,6 +10,8 @@ import { useFormat } from '../../kernel/format'
 import { useT } from '../../kernel/i18n'
 import { Chip, ClientPicker, ConfirmDialog, DataTable, Modal, Panel, QBox, Spinner, toast, type DataColumn } from '../../kernel/ui'
 import { IconCash } from '../../kernel/ui/screenIcons'
+import { PackDiscountValue } from '../sales/PackDiscountParts'
+import { anyDiscount, grossOf } from '../sales/packDiscountRules'
 import {
   creditNotePageReader,
   useCreditMutations,
@@ -32,7 +34,7 @@ import {
   creditFormError,
   defaultApplyAmount,
   invoiceCanCredit,
-  lineValue,
+  creditLineEstimate,
   noteCanApply,
   noteCanApprove,
   noteCanEdit,
@@ -136,22 +138,36 @@ export function CreditNoteModal({ id, onClose, onEdit, onOpenInvoice }: { id: st
   const [error, setError] = useState<string | null>(null)
   const data = note.data
 
+  // 2026-12-30: el descuento por paquete que se le resta al crédito (el cliente ya lo había recibido); la nota no trae el total en la cabecera
+  const discounted = anyDiscount(data?.lines)
+  const noteDiscount = (data?.lines ?? []).reduce((sum, l) => sum + (l.discountAmount ?? 0), 0)
+
   const lineColumns = useMemo<DataColumn<CreditNoteLineDto>[]>(
     () => [
       { id: 'desc', header: t('billing.col.description'), cell: (l) => l.description, exportValue: (l) => l.description ?? '', sortValue: (l) => l.description ?? '', card: 'title' },
       { id: 'qty', header: t('billing.col.qty'), cell: (l) => f.number(l.quantity ?? 0), sortValue: (l) => l.quantity ?? 0, align: 'end' },
       { id: 'unit', header: t('billing.col.unit'), cell: (l) => f.money(l.unitAmount ?? 0), sortValue: (l) => l.unitAmount ?? 0, align: 'end' },
-      { id: 'sub', header: t('billing.col.subtotal'), cell: (l) => f.money(l.lineSubtotal ?? 0), sortValue: (l) => l.lineSubtotal ?? 0, align: 'end' },
+      ...(discounted
+        ? [
+            { id: 'amount', header: t('packDiscount.amount'), cell: (l: CreditNoteLineDto) => f.money(grossOf(l)), exportValue: (l: CreditNoteLineDto) => grossOf(l), sortValue: (l: CreditNoteLineDto) => grossOf(l), align: 'end' as const },
+            { id: 'discount', header: t('packDiscount.column'), cell: (l: CreditNoteLineDto) => <PackDiscountValue amount={l.discountAmount} />, exportValue: (l: CreditNoteLineDto) => 0 - (l.discountAmount ?? 0), sortValue: (l: CreditNoteLineDto) => l.discountAmount ?? 0, align: 'end' as const },
+          ]
+        : []),
+      { id: 'sub', header: t(discounted ? 'packDiscount.net' : 'billing.col.subtotal'), cell: (l) => f.money(l.lineSubtotal ?? 0), sortValue: (l) => l.lineSubtotal ?? 0, align: 'end' },
       { id: 'tax', header: t('billing.col.tax'), cell: (l) => (l.isTaxExempt ? t('billing.exempt') : f.money(l.taxAmount ?? 0)), sortValue: (l) => l.taxAmount ?? 0, align: 'end' },
     ],
-    [t, f],
+    [t, f, discounted],
   )
 
   const doApprove = async () => {
     setError(null)
     try {
-      await approve.mutateAsync(id)
+      // la nota en borrador se vuelve a calcular al aprobarla: el total que vale es el que devuelve el servidor
+      const before = data?.total ?? 0
+      const saved = await approve.mutateAsync(id)
+      const total = saved.total ?? 0
       toast.success(t('billing.credit.approved', { number: data?.number ?? '' }))
+      if (Math.abs(total - before) >= 0.005) toast.info(t('packDiscount.approvedRecalc', { before: f.money(before), total: f.money(total) }))
     } catch (e) {
       setError(applyProblemDetails(e).title)
     }
@@ -217,6 +233,7 @@ export function CreditNoteModal({ id, onClose, onEdit, onOpenInvoice }: { id: st
             <p className="help">{t(`billing.credit.hint.${data.status}`)}</p>
             <DataTable label={t('billing.credit.lines')} columns={lineColumns} rows={data.lines ?? []} rowKey={(l) => String(l.id)} empty={t('billing.invoice.noLines')} />
             <p className="sales-totals" role="status">
+              {noteDiscount > 0 && <span className="pkd-totals">{t('packDiscount.totals', { amount: f.money((data.subtotal ?? 0) + noteDiscount), discount: f.money(noteDiscount) })}</span>}
               {t('billing.invoice.totals', { subtotal: f.money(data.subtotal ?? 0), tax: f.money(data.taxAmount ?? 0), total: f.money(data.total ?? 0) })}
               {(data.applied ?? 0) > 0 && ` · ${t('billing.credit.appliedBalance', { applied: f.money(data.applied ?? 0), balance: f.money(data.balance ?? 0) })}`}
             </p>
@@ -412,7 +429,11 @@ export function CreditEditor({ seed, onClose, onSaved }: { seed: EditorSeed; onC
     }
   }
   const effective: CreditForm = { ...form, lines }
-  const total = lines.filter((l) => !onInvoice || l.included).reduce((sum, l) => sum + lineValue(l), 0)
+  // 2026-12-30: una línea de factura con descuento por paquete nunca acredita más que su neto; lo exacto lo calcula el servidor al guardar
+  const invoiceLineOf = (l: CreditLineForm) => (onInvoice ? inv?.lines?.find((x) => x.id === l.invoiceLineId) : undefined)
+  const included = lines.filter((l) => !onInvoice || l.included)
+  const total = included.reduce((sum, l) => sum + creditLineEstimate(l, invoiceLineOf(l)), 0)
+  const withDiscount = included.some((l) => (invoiceLineOf(l)?.discountAmount ?? 0) > 0)
   const candidates = (found.data?.items ?? []).filter((i) => invoiceCanCredit(i.status))
 
   const save = async () => {
@@ -515,7 +536,12 @@ export function CreditEditor({ seed, onClose, onSaved }: { seed: EditorSeed; onC
                   {onInvoice ? (
                     <label className="credit-incl">
                       <input type="checkbox" checked={l.included} aria-label={t('billing.credit.include', { n: i + 1 })} onChange={(e) => setLine(i, { included: e.target.checked })} />
-                      <span>{l.description}</span>
+                      <span>
+                        {l.description}
+                        {(invoiceLineOf(l)?.discountAmount ?? 0) > 0 && (
+                          <span className="pkd-totals">{t('packDiscount.lineHas', { discount: f.money(invoiceLineOf(l)?.discountAmount ?? 0), net: f.money(invoiceLineOf(l)?.lineSubtotal ?? 0) })}</span>
+                        )}
+                      </span>
                     </label>
                   ) : (
                     <input aria-label={t('billing.credit.descriptionOf', { n: i + 1 })} placeholder={t('billing.col.description')} value={l.description} maxLength={250} autoComplete="off" onChange={(e) => setLine(i, { description: e.target.value })} />
@@ -537,6 +563,7 @@ export function CreditEditor({ seed, onClose, onSaved }: { seed: EditorSeed; onC
             </ol>
             {!onInvoice && <button type="button" className="btn" onClick={() => set({ lines: [...form.lines, blankCreditLine()] })}>{t('billing.credit.addLine')}</button>}
             <p className="sales-totals" role="status">{t('billing.credit.estimate', { total: f.money(total) })}</p>
+            {withDiscount && <p className="help">{t('packDiscount.creditHelp')}</p>}
           </>
         )}
         <div className="f">

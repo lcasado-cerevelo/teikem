@@ -68,9 +68,10 @@ export function hasNewData(invoice: PendingInvoice): boolean {
 
 // ---------- Ajustes → Operación → QuickBooks ----------
 
+// 2026-12-30: discountItem y discountAccount = el renglón del descuento por paquete de las facturas (vacíos = «Discount» y la cuenta de ventas)
 // Lote 246: purchaseOrderAccount = la cuenta no contable «Purchase Orders» del archivo de órdenes de compra
-export const QB_ACCOUNT_FIELDS = ['receivableAccount', 'salesAccount', 'costAccount', 'inventoryAccount', 'taxAccount', 'purchaseOrderAccount'] as const
-export const QB_ITEM_FIELDS = ['taxItem', 'shippingItem'] as const
+export const QB_ACCOUNT_FIELDS = ['receivableAccount', 'salesAccount', 'costAccount', 'inventoryAccount', 'taxAccount', 'purchaseOrderAccount', 'discountAccount'] as const
+export const QB_ITEM_FIELDS = ['taxItem', 'shippingItem', 'discountItem'] as const
 export type QbTextField = (typeof QB_ACCOUNT_FIELDS)[number] | (typeof QB_ITEM_FIELDS)[number]
 
 export interface QuickBooksSettingsDraft {

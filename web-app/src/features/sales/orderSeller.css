@@ -8,3 +8,5 @@
 .so-price-cell{display:inline-flex;flex-direction:column;align-items:flex-end;gap:2px;min-width:0}
 /* Lote 247 — avisos de precio de la línea en la ventana de la orden (SPECIAL_ABOVE_GENERAL y demás, los del pedido guiado). Prefijo propio `so-line-notices`. */
 .sales-line>.so-line-notices{grid-column:1/-1;min-width:0}
+/* 2026-12-30: el nombre largo de una oferta no ensancha la tabla fuera de su ventana: se corta con «…» (completo al pasar el mouse) */
+@media(min-width:721px){.lst .so-price-cell .chip{display:inline-block;max-width:9rem;overflow:hidden;text-overflow:ellipsis;vertical-align:bottom}.lst .so-price-cell .chip::before{display:inline-block;margin-right:5px;vertical-align:middle}}

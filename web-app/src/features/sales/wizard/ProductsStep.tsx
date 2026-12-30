@@ -18,8 +18,11 @@ import { Chip, EmptyState, matchesQ, QBox, Spinner, Tabs, ZoomPhoto } from '../.
 import { useStoredFileUrl } from '../../orders/api'
 import { StoredImage, useProductPhotosEnabled } from '../../warehouse/StoredImage'
 import { KitLineBlock } from '../KitLineBlock'
+import { LinePackMath, PackOfferHint } from '../PackDiscountParts'
+import { packSaves, pricedPackOf } from '../packDiscountRules'
 import { PackError, PackQtyFields } from '../PackQtyFields'
 import type { SalesOrderDto } from '../salesApi'
+import { parseNumber } from '../salesRules'
 import { StockInfo } from '../StockInfo'
 import { orderKitPieces, type KitPieceInput, type StockInput } from '../stockRules'
 import { CartLinePriceInfo, PriceNoticeList } from './PriceNotices'
@@ -29,8 +32,11 @@ import { useSalesCatalog, type SalesCatalogBrandDto, type SalesCatalogItemDto } 
 import {
   canAdjustPrice,
   cartLineAmount,
+  cartLinePack,
+  cartPendingAmount,
   cartPendingSummary,
   cartQuantity,
+  cartSavings,
   cartSummary,
   effectivePrice,
   isAdjustedPrice,
@@ -95,6 +101,18 @@ function PackHint({ pack }: { pack: number | null }) {
   return <span className="help wz-pack">{t('salesWizard.products.packOf', { n: f.number(pack) })}</span>
 }
 
+/** 2026-12-30 (parte 3): cómo se vende el producto: «Paquete de 3 por $5.00» si la oferta que ganó tiene precio por paquete; si no, «Paquete de N» cuando es solo por paquete. */
+function SaleHint({ item }: { item: SalesCatalogItemDto }) {
+  const priced = pricedPackOf(item.price, item)
+  return packSaves(priced) ? <PackOfferHint pack={priced} packOnly={item.packOnly} /> : <PackHint pack={packOf(item)} />
+}
+
+/** La cuenta del renglón que ya está en el carrito (solo con precio por paquete). */
+function CartPackMath({ line, partial = false }: { line: CartLine | undefined; partial?: boolean }) {
+  if (!line) return null
+  return <LinePackMath quantity={partial ? lineConfirmed(line, true) : parseNumber(line.quantity)} unitPrice={effectivePrice(line)} pack={cartLinePack(line)} />
+}
+
 /**
  * 2026-12-15 (requerimiento 7): bajo el precio editable de una combinación producto + cliente con mínimo, «Mínimo: $X» y, en rojo, el error si el precio escrito
  * baja del mínimo (o, sin `sales.price`, si sube del de lista: el ajuste solo baja). Ambos bloquean avanzar y someter.
@@ -120,7 +138,7 @@ function decimalText(text: string): string {
   return rest.length === 0 ? int : `${int}.${rest.join('').slice(0, 4)}`
 }
 
-function OfferCard({ item, quantity, onStep, onSet, stock, warehouseId, pieces }: { item: SalesCatalogItemDto; quantity: string; onStep: (delta: number) => void; onSet: (text: string) => void; stock?: StockInput | null; warehouseId?: string | null; pieces?: readonly KitPieceInput[] | null }) {
+function OfferCard({ item, line, quantity, onStep, onSet, stock, warehouseId, pieces }: { item: SalesCatalogItemDto; line: CartLine | undefined; quantity: string; onStep: (delta: number) => void; onSet: (text: string) => void; stock?: StockInput | null; warehouseId?: string | null; pieces?: readonly KitPieceInput[] | null }) {
   const t = useT()
   const noticeText = usePriceNoticeText()
   const f = useFormat()
@@ -134,7 +152,7 @@ function OfferCard({ item, quantity, onStep, onSet, stock, warehouseId, pieces }
         <Chip tone="cod">{t('salesWizard.products.offer')}</Chip>
         <b>{name}</b>
         <span className="help">{item.sku}</span>
-        <PackHint pack={pack} />
+        <SaleHint item={item} />
         {/* Lote 229: la oferta de donde sale (nombre y «válida hasta …» o «sin fecha de fin») */}
         {item.offerName && <span className="wz-offer-when">{item.offerName}</span>}
         {item.offerPublicId && (
@@ -151,6 +169,7 @@ function OfferCard({ item, quantity, onStep, onSet, stock, warehouseId, pieces }
         </span>
         <StockInfo stock={stock} warehousePublicId={warehouseId} productPublicId={item.productPublicId} quantity={quantity} pieces={pieces} />
         <PackError className="wz-pack-err" sku={item.sku ?? ''} pack={pack} quantity={quantity} />
+        <CartPackMath line={line} />
       </div>
       {pack ? (
         <PackQtyFields sku={item.sku ?? ''} name={name} pack={pack} quantity={quantity} disabled={!canSell} onSet={onSet} />
@@ -220,7 +239,7 @@ export function ProductsStep({ state, onChange, stock, warehouseId }: ProductsSt
               <h3 className="wz-sub">{t('salesWizard.products.offers')}</h3>
               <ul className="wz-offers" aria-label={t('salesWizard.products.offersOf', { brand: searching ? t('salesWizard.products.allBrands') : current?.brand ?? t('salesWizard.products.noBrand') })}>
                 {offers.map((o) => (
-                  <OfferCard key={o.productPublicId} item={o} quantity={cartQuantity(state.cart, o.productPublicId)} onStep={(d) => step(o, d)} onSet={(text) => set(o, text)} stock={stock} warehouseId={warehouseId} pieces={state.cart.find((l) => l.productPublicId === o.productPublicId)?.components} />
+                  <OfferCard key={o.productPublicId} item={o} line={state.cart.find((l) => l.productPublicId === o.productPublicId)} quantity={cartQuantity(state.cart, o.productPublicId)} onStep={(d) => step(o, d)} onSet={(text) => set(o, text)} stock={stock} warehouseId={warehouseId} pieces={state.cart.find((l) => l.productPublicId === o.productPublicId)?.components} />
                 ))}
               </ul>
             </>
@@ -245,7 +264,7 @@ export function ProductsStep({ state, onChange, stock, warehouseId }: ProductsSt
                     <div className="wz-prod-main">
                       <b className="mono">{p.sku}</b>
                       <span>{p.name}</span>
-                      <PackHint pack={pack} />
+                      <SaleHint item={p} />
                       {p.isKit && <Chip tone="neutral">{t('sales.kit.badge')}</Chip>}
                       <PriceNoticeList notices={itemNotices(p, noticeText)} label={t('salesWizard.products.notices', { sku: p.sku ?? '' })} />
                       <StockInfo stock={stock} warehousePublicId={warehouseId} productPublicId={p.productPublicId} quantity={qty} />
@@ -315,6 +334,7 @@ export function ProductsStep({ state, onChange, stock, warehouseId }: ProductsSt
                       </span>
                     )}
                     <PackError className="wz-pack-err" sku={p.sku ?? ''} pack={pack} quantity={qty} />
+                    <CartPackMath line={cartLine} />
                     {editablePrice && <PriceFloorError sku={p.sku ?? ''} line={cartLine} canPrice={canPrice} />}
                   </li>
                 )
@@ -336,7 +356,7 @@ function PendingControl({ line, onPending }: { line: CartLine; onPending: (text:
   const f = useFormat()
   const issue = pendingIssue(line, true)
   const pending = linePending(line, true)
-  const price = effectivePrice(line)
+  const amount = cartPendingAmount(line, true)
   return (
     <div className="wz-pending-row">
       <label className="wz-pending">
@@ -352,7 +372,7 @@ function PendingControl({ line, onPending }: { line: CartLine; onPending: (text:
         />
       </label>
       <span className="help">{t('salesWizard.partial.confirmedQty', { n: f.number(lineConfirmed(line, true)) })}</span>
-      {pending > 0 && price != null && <Chip tone="warn">{t('salesWizard.partial.pendingAmount', { amount: f.money(Math.round(pending * price * 100) / 100) })}</Chip>}
+      {pending > 0 && effectivePrice(line) != null && <Chip tone="warn">{t('salesWizard.partial.pendingAmount', { amount: f.money(amount) })}</Chip>}
       {issue && (
         <p className="ferr wz-pending-err" role="alert">
           {t(`salesWizard.errors.${issue}`, { sku: line.sku })}
@@ -370,13 +390,17 @@ export function CartBar({ state, onChange, saved, stock, warehouseId }: { state:
   const partial = state.partial === true
   const sum = cartSummary(state.cart, partial)
   const pendingSum = cartPendingSummary(state.cart, partial)
+  const savings = cartSavings(state.cart, partial)
   const setQty = (l: CartLine, text: string) =>
     onChange((s) => ({ ...s, cart: s.cart.map((x) => (x.productPublicId === l.productPublicId ? { ...x, quantity: text } : x)) }))
   return (
     <div className="wz-cart">
       <button type="button" className="btn block wz-cart-toggle" aria-expanded={open} aria-controls="wz-cart-lines" onClick={() => setOpen((v) => !v)}>
         <span>{t('salesWizard.cart.summary', { lines: sum.lines, units: f.number(sum.units) })}</span>
-        <b className="mono">{f.money(sum.subtotal)}</b>
+        <span className="pkd-cartsum">
+          {savings > 0 && <span>{t('packDiscount.savesChip', { amount: f.money(savings) })}</span>}
+          <b className="mono">{f.money(sum.subtotal)}</b>
+        </span>
         {pendingSum.lines > 0 && <Chip tone="warn">{t('salesWizard.partial.barPending', { amount: f.money(pendingSum.amount) })}</Chip>}
         <span className="help">{open ? t('salesWizard.cart.hide') : t('salesWizard.cart.show')}</span>
       </button>
@@ -401,7 +425,7 @@ export function CartBar({ state, onChange, saved, stock, warehouseId }: { state:
                   <div className="wz-prod-main">
                     <b className="mono">{l.sku}</b>
                     <span>{l.name}</span>
-                    <PackHint pack={l.packQty ?? null} />
+                    {packSaves(cartLinePack(l)) ? <PackOfferHint pack={cartLinePack(l)} packOnly={!!l.packQty} /> : <PackHint pack={l.packQty ?? null} />}
                   </div>
                   {l.packQty ? (
                     <PackQtyFields sku={l.sku} name={l.name || l.sku} pack={l.packQty} quantity={l.quantity} keepOne onSet={(text) => setQty(l, text)} />
@@ -412,6 +436,7 @@ export function CartBar({ state, onChange, saved, stock, warehouseId }: { state:
                   <button type="button" className="btn sm" onClick={() => onChange((s) => ({ ...s, cart: removeFromCart(s.cart, l.productPublicId) }))} aria-label={t('salesWizard.cart.removeOf', { sku: l.sku })}>
                     {t('salesWizard.cart.remove')}
                   </button>
+                  <CartPackMath line={l} partial={partial} />
                   {partial && <PendingControl line={l} onPending={(text) => onChange((s) => ({ ...s, cart: setCartPending(s.cart, l.productPublicId, text) }))} />}
                   <PackError className="wz-pack-err" sku={l.sku} pack={l.packQty ?? null} quantity={l.quantity} />
                   <StockInfo stock={stock} warehousePublicId={warehouseId} productPublicId={l.productPublicId} quantity={partial ? String(lineConfirmed(l, true)) : l.quantity} pieces={orderKitPieces(l.components, saved?.lines?.find((x) => x.productPublicId === l.productPublicId))} />

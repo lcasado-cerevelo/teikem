@@ -1,0 +1,19 @@
+/* 2026-12-30 (parte 3): precio por paquete de la oferta en el pedido, la factura y la nota de crédito. Prefijo pkd-; colores solo de la paleta del tema. */
+.pkd-hint { font-size: 12.5px; font-weight: 600; color: var(--text); overflow-wrap: anywhere; }
+.pkd-math { margin: 0; display: flex; flex-wrap: wrap; gap: 2px 12px; min-width: 0; font-size: 12.5px; line-height: 1.45; color: var(--muted); font-variant-numeric: tabular-nums; }
+.pkd-math > span { min-width: 0; }
+.pkd-math b { color: var(--text); font-weight: 600; }
+.pkd-minus { white-space: nowrap; font-variant-numeric: tabular-nums; }
+/* dónde cae la cuenta en cada renglón: debajo, a todo el ancho */
+.wz-prod > .pkd-math { grid-column: 2 / -1; }
+.sales-line > .pkd-math, .sales-line > .pkd-hint { grid-column: 1 / -1; }
+/* totales de la orden, la factura y la nota: el desglose arriba y lo de siempre debajo */
+.pkd-totals { display: block; font-weight: 400; color: var(--muted); font-variant-numeric: tabular-nums; }
+/* la barra del carrito: el ahorro junto al subtotal, con el color del botón */
+.pkd-cartsum { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 0 12px; font-variant-numeric: tabular-nums; }
+.pkd-cartsum > span { font-size: 12.5px; font-weight: 600; }
+/* celda del descuento: el monto y debajo cuántos paquetes */
+.pkd-cell { display: inline-flex; flex-direction: column; align-items: flex-end; gap: 1px; }
+.pkd-packs { font-family: inherit; font-size: 11.5px; color: var(--muted); white-space: nowrap; }
+.tax-comps-foot > b:has(.pkd-totals) { text-align: right; }
+.dt-card .pkd-cell { align-items: flex-start; }
