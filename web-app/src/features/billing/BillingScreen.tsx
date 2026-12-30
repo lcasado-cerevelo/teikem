@@ -30,6 +30,7 @@ import { ConsignmentTab } from './ConsignmentTab'
 import { ExportSection } from './ExportParts'
 import { PackDiscountValue } from '../sales/PackDiscountParts'
 import { anyDiscount, grossOf } from '../sales/packDiscountRules'
+import '../sales/sales.css' // .sales-meta y .sales-totals: sin esto, entrando directo a Facturación las fichas salían sin estilo
 import './billing.css'
 import { TaxAmount } from '../tax/TaxLineParts'
 import '../tax/tax.css'
