@@ -183,6 +183,21 @@ public sealed class SalesOrderPdfTests
         Assert.Contains("Farmacia Peña ?? ?", text[0]);
     }
 
+    /// <summary>2026-12-30: en Linux cada letra se colocaba en un punto entero y las palabras salían con huecos; cada letra empieza donde termina la anterior.</summary>
+    [Fact]
+    public void Every_letter_starts_where_the_previous_one_ends()
+    {
+        using var doc = PdfDocument.Open(SalesOrderPdfRenderer.Render(Sample(), Localizer));
+        var letters = doc.GetPage(1).Letters;
+        foreach (var word in new[] { "VENDEDOR", "Importe", "Acetaminofén" })
+        {
+            var at = string.Concat(letters.Select(l => l.Value)).IndexOf(word, StringComparison.Ordinal);
+            Assert.True(at >= 0, $"Falta «{word}».");
+            for (var i = at + 1; i < at + word.Length; i++)
+                Assert.InRange(letters[i].StartBaseLine.X - letters[i - 1].EndBaseLine.X, -0.05, 0.05);
+        }
+    }
+
     [Fact]
     public void Nothing_internal_reaches_the_document()
     {

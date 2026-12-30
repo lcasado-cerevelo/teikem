@@ -267,7 +267,7 @@ public static class OfferFlyerPdfRenderer
         {
             var key = ((float)size, bold);
             if (!_fonts.TryGetValue(key, out var f))
-                _fonts[key] = f = new SKFont(SalesOrderPdfRenderer.Face(bold), (float)size) { Subpixel = true, Edging = SKFontEdging.SubpixelAntialias };
+                _fonts[key] = f = SalesOrderPdfRenderer.DocumentFont(SalesOrderPdfRenderer.Face(bold), size);
             return f;
         }
 

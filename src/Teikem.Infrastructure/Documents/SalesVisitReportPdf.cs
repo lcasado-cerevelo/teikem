@@ -194,7 +194,7 @@ public static class SalesVisitReportPdfRenderer
         {
             var key = ((float)size, bold);
             if (!_fonts.TryGetValue(key, out var f))
-                _fonts[key] = f = new SKFont(bold ? BoldFace.Value : RegularFace.Value, (float)size) { Subpixel = true, Edging = SKFontEdging.SubpixelAntialias };
+                _fonts[key] = f = SalesOrderPdfRenderer.DocumentFont(bold ? BoldFace.Value : RegularFace.Value, size);
             return f;
         }
 

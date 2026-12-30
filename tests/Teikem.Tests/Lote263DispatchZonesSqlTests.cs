@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text.RegularExpressions;
 using Microsoft.Data.SqlClient;
+using Microsoft.EntityFrameworkCore;
 using Teikem.Domain.Clients;
 using Teikem.Domain.Common;
 using Teikem.Domain.Constants;
@@ -478,8 +479,22 @@ public sealed class Lote263DispatchZonesSqlTests(RealOrdersFixture fx)
     [SqlServerFact]
     public async Task With_a_dispatch_requirement_free_collect_and_collect_and_pack_answer_409()
     {
+        // Products[0] es propio de la compañía; el otro es de un cliente. Desde el 2026-12-21 la exigencia no aplica cuando TODAS las líneas son de productos propios.
         var w = await fx.NewWorldAsync("L263 exigencia", products: 1);
-        PickBatchCreateRequest Collect() => new(w.WarehousePublicId, new[] { new PickBatchLineRequest(w.Products[0].PublicId, 1m) });
+        var clients = new Product { PublicId = Guid.NewGuid(), TenantId = w.TenantId, ClientId = w.ClientId, Sku = "CLI-1", Name = "Producto del cliente", IsActive = true, PurchaseCost = 1m };
+        await using (var s = w.Scope())
+        {
+            var like = await s.Db.Products.AsNoTracking().SingleAsync(p => p.ProductId == w.Products[0].Id);
+            (clients.BaseUomLookupId, clients.TrackingTypeLookupId) = (like.BaseUomLookupId, like.TrackingTypeLookupId);
+            s.Db.Products.Add(clients);
+            await s.Db.SaveChangesAsync();
+            s.Db.StockBalances.Add(new StockBalance { TenantId = w.TenantId, ProductId = clients.ProductId, WarehouseId = w.WarehouseId, WarehouseBinId = w.BinId, QtyOnHand = 50m, UpdatedAtUtc = DateTime.UtcNow });
+            await s.Db.SaveChangesAsync();
+        }
+        PickBatchCreateRequest Collect(params Guid[] products) => new(w.WarehousePublicId, products.Select(p => new PickBatchLineRequest(p, 1m)).ToArray());
+        Task<decimal> OnHandAsync(int productId) => w.ScalarAsync<decimal>($"SELECT SUM(QtyOnHand) FROM dbo.StockBalance WHERE TenantId = {w.TenantId} AND ProductId = {productId}");
+        var (own, ownId) = (w.Products[0].PublicId, w.Products[0].Id);
+        var collected = 0;
         foreach (var (value, message) in new[]
                  {
                      (DispatchRequirements.SalesOrder, "La compañía exige despachar contra una orden de venta. Despache desde la orden; no se puede recolectar sin documento. Los productos propios de la compañía (sin cliente) no necesitan documento."),
@@ -490,17 +505,24 @@ public sealed class Lote263DispatchZonesSqlTests(RealOrdersFixture fx)
             await w.ExecAsync($"UPDATE dbo.Tenant SET DispatchRequirement = '{value}' WHERE TenantId = {w.TenantId}");
             await using var s = w.Scope();
             var batches = s.Get<PickBatchService>();
-            var collect = await Assert.ThrowsAsync<ConflictException>(() => batches.CollectAsync(Collect(), default));
-            Assert.Equal((409, message), (collect.StatusCode, collect.Message));
-            var pack = await Assert.ThrowsAsync<ConflictException>(() => batches.CollectAndPackAsync(Collect() with { Pack = new PickBatchPackRequest(RealOrdersKit.EmptyShipment()) }, default));
-            Assert.Equal((409, message), (pack.StatusCode, pack.Message));
+            // del cliente, solo o mezclado con uno propio: 409 en las dos rutas y no sale nada
+            foreach (var products in new[] { new[] { clients.PublicId }, new[] { own, clients.PublicId } })
+            {
+                var collect = await Assert.ThrowsAsync<ConflictException>(() => batches.CollectAsync(Collect(products), default));
+                Assert.Equal((409, message), (collect.StatusCode, collect.Message));
+                var pack = await Assert.ThrowsAsync<ConflictException>(() => batches.CollectAndPackAsync(Collect(products) with { Pack = new PickBatchPackRequest(RealOrdersKit.EmptyShipment()) }, default));
+                Assert.Equal((409, message), (pack.StatusCode, pack.Message));
+            }
+            Assert.Equal((collected, 50m, 50m - collected), (await w.CountAsync("PickBatch"), await OnHandAsync(clients.ProductId), await OnHandAsync(ownId)));
+            // solo productos propios: se recolecta sin documento
+            await batches.CollectAsync(Collect(own), default);
+            collected++;
+            Assert.Equal((collected, 50m - collected), (await w.CountAsync("PickBatch"), await OnHandAsync(ownId)));
         }
-        Assert.Equal(0, await w.CountAsync("PickBatch"));
-        Assert.Equal(50m, await w.ScalarAsync<decimal>($"SELECT QtyOnHand FROM dbo.StockBalance WHERE TenantId = {w.TenantId}"));
         // libre: recolecta como siempre
         await w.ExecAsync($"UPDATE dbo.Tenant SET DispatchRequirement = 'FREE' WHERE TenantId = {w.TenantId}");
-        await using (var s = w.Scope()) await s.Get<PickBatchService>().CollectAsync(Collect(), default);
-        Assert.Equal(1, await w.CountAsync("PickBatch"));
+        await using (var s = w.Scope()) await s.Get<PickBatchService>().CollectAsync(Collect(clients.PublicId), default);
+        Assert.Equal((collected + 1, 49m), (await w.CountAsync("PickBatch"), await OnHandAsync(clients.ProductId)));
     }
 
     // ---------------------------------------------------------------- aislamiento por compañía

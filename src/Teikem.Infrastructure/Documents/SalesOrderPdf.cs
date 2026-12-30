@@ -248,6 +248,14 @@ public static class SalesOrderPdfRenderer
     /// <summary>La fuente de los documentos (la usa también el shopper de la oferta: OfferFlyerPdfRenderer).</summary>
     internal static SKTypeface Face(bool bold) => bold ? BoldFace.Value : RegularFace.Value;
 
+    /// <summary>
+    /// La fuente lista para medir y escribir en un PDF (la usan todos los documentos dibujados con Skia). Sin «hinting» y con medidas lineales: con el valor por
+    /// omisión, en Linux (FreeType) el avance de cada letra se redondeaba al píxel entero y el PDF salía con huecos dentro de las palabras («Pre c io»). Así el
+    /// avance es el de la fuente, igual en cualquier sistema.
+    /// </summary>
+    internal static SKFont DocumentFont(SKTypeface face, double size)
+        => new(face, (float)size) { Subpixel = true, LinearMetrics = true, Hinting = SKFontHinting.None, Edging = SKFontEdging.SubpixelAntialias };
+
     /// <summary>¿La fuente del documento tiene la letra? (para <see cref="SalesOrderPdfRules.Writable"/>).</summary>
     public static bool HasGlyph(int codepoint) => RegularFace.Value.ContainsGlyph(codepoint);
 
@@ -334,7 +342,7 @@ public static class SalesOrderPdfRenderer
         {
             var key = ((float)size, bold);
             if (!_fonts.TryGetValue(key, out var f))
-                _fonts[key] = f = new SKFont(bold ? BoldFace.Value : RegularFace.Value, (float)size) { Subpixel = true, Edging = SKFontEdging.SubpixelAntialias };
+                _fonts[key] = f = DocumentFont(Face(bold), size);
             return f;
         }
 
