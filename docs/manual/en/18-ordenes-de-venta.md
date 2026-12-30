@@ -362,6 +362,7 @@ offer in effect ([47 §2](47-precios-y-ofertas.md#2-where-the-price-of-a-line-co
 - An **offer kit** can only be ordered while it is in some published, active offer in effect for the client; otherwise, `El kit de oferta {SKU} no está en ninguna oferta publicada y vigente para este cliente: no se puede vender.` (The offer kit {SKU} is in no published offer in effect for this client: it cannot be sold.) (422; [47 §4.4](47-precios-y-ofertas.md#44-offer-kits-and-the-library-batch-231)). Its price comes from the offer line; if it is in two offers in effect, the cheapest is charged and the `TWO_OFFERS` warning appears. Orders already placed do not change (the line keeps its copy); **modifying** an already requested line or changing a draft's client does **not** re-check the kit's validity (it is checked when creating or editing the draft's lines).
 - **Price warnings** (they are not errors): when creating or editing the draft with lines, the response carries `linePrices[]` with, per product, where the price came from (offer or list) and the `TWO_OFFERS` and `OFFER_ABOVE_GENERAL` warnings. They are not stored: when the draft is reopened only the catalog's are seen. In the guided order they show next to the product, on the cart line and in «Price warnings» of the delivery step ([48 §2](48-pedido-guiado.md)). The lowest price is always charged.
 - A price different from the resolved one requires `sales.price` (unchanged).
+- **Batch 276:** with the price goes its “Sold by pack only” rule, and a client or a chain on “own price” pays the one on its list even if there is an offer: [section 34](#34-sale-by-pack-where-the-rule-comes-from-batch-276-2026-12-30).
 
 ## Seeing the dispatch from the sale and the sale from the dispatch (2026-10-21)
 
@@ -881,3 +882,44 @@ An order taken with **Partial confirmation** (chapter 48, section 13) is process
 ![The detail in the app's «My orders»](frontend/img/parcial-app-detalle-en-claro.png)
 
 **For support.** Columns `SalesOrderLine.QtyPendingConfirm` (the pending part; `QtyOrdered` is only the confirmed part: a line that is all pending has ordered 0 without being closed) and `SalesOrder.PendingConfirmQty` (header copy), «Pedidos parciales» section of `logistica-db-update.sql`. Rules in `SalesPendingConfirmRules`; service `SalesOrderService.PendingConfirm.cs`. The warehouse (handheld, documents), the PDF and the email do not show a line that is all pending.
+
+## 34. Sale by pack: where the rule comes from (Batch 276, 2026-12-30)
+
+**What changed.** “Sold by pack only” is no longer read from the product's pack. Now **the rule comes from where the price** of the line comes from, and it carries its own quantity (“units per sale pack”).
+
+| The line price comes from (`priceSource`) | Pack rule |
+|---|---|
+| `GENERAL_LIST`, `CLIENT_LIST` or `CHAIN_LIST` | The one on that list's line (“By pack” column) |
+| `OFFER` | None: it is ordered loose |
+| `PRODUCT` or `NONE` | The one on the product record (Prices block) |
+
+Which price wins, including “Client price” and “Chain price”: [47 §11](47-precios-y-ofertas.md#11-sale-by-pack-on-prices-and-own-price-batch-276-2026-12-30).
+
+**Where it is checked.** On every path that sets the quantity of a line, as before:
+
+| Where | What is checked |
+|---|---|
+| Creating and editing the draft (guided order on web and app, form) | The quantity of each line |
+| Order taken offline, on sync | Same as on creation |
+| **Modifying** a requested order and **addition order** | The quantity that is changed and the products that are added (also in the preview, as a blocker) |
+| **Confirming** what is “pending confirmation” ([section 33](#33-partial-orders-confirming-or-discarding-what-is-pending-confirmation-2026-12-15)) | The quantity being confirmed, with the rule of **today's** price |
+
+- **A line that was already there and is not touched is not checked.** Modifying something else on an old order is not blocked by a loose line of a product that now goes by pack.
+- **A price typed by hand** (`sales.price`) does not change the rule: the rule of the price that would have been charged applies.
+- **Changing the client of a draft** requotes the lines and with the price its rule changes; the quantity is not touched.
+- In a **kit** the kit is checked, never its pieces.
+- An **exit notice** does not check this rule.
+
+**On screen.** A line with the rule is entered with **Packs** and **Units** tied together, in the guided order, the order form, “Modify order”, the addition and “Confirm”: [48 §14](48-pedido-guiado.md#14-packs-and-units-products-sold-by-pack-only-batch-276-2026-12-30). The order always stores **units**.
+
+**API.** The response of creating or editing the draft carries in `linePrices[]`, per product, `sellByPack` and `salePackQty` (the rule of that price; `salePackQty` empty = loose). They are not stored on the line.
+
+**Message.**
+
+| Case | Message | HTTP |
+|---|---|---|
+| The quantity is not a multiple of the sale pack | `The quantity of {SKU} must be a multiple of {N} (pack of {N} units). For example: {N}, {2N}, {3N}.` | 400 (`lines[i].quantity` or `quantity`) |
+
+**Dispatch.** The rule belongs to the **sale**: the warehouse dispatches the order quantity in units. The order's dispatch window shows, as a help, the equivalent in the product's **dispatch pack**; that help still reads the pack from the product and requires `inventory.view` (in receiving, counting, exit notices and picking it is no longer needed). The printed dispatch document does carry the equivalent without that permission ([73 §4.2](73-tablero-y-documento-de-despacho.md#42-what-it-carries)).
+
+![“Modify order”: Packs and Units on the line that was already there and on the one being added](frontend/img/venta-paquete-pedido-modificar-es-escritorio.png)

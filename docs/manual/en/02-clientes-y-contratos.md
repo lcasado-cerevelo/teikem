@@ -215,6 +215,7 @@ What it does, all in one transaction: creates the client (automatic code and num
 | **SURI (merchant registration)** `merchantRegistration` | Merchant registration number | Up to 50 characters; `""` removes it |
 | **Shipping on its orders** `shippingMode` | «The company's» (`COMPANY` or empty, default), «No shipping charge» (`FREE`) or «Own rule» (`OWN`) | With `OWN`, `shippingCharge` is required and greater than zero; `shippingFreeFrom` optional (empty or 0 = no minimum, compared with the total after IVU). Leaving the own rule clears its charge and minimum |
 | **Authorizer's signature** `requireOrderSignature` | «Requires the signature of whoever authorizes the order»: without name and signature, its order cannot be requested | True or false |
+| **Price given to the client** `pricePolicy` (Batch 276; it is changed in the «Special prices» panel, not in «Sales») | «Lowest price» (`LOWEST`, default) or «Client price» (`OWN`): what is on its list is charged at that price even if there is a lower one or an offer ([55 §14](55-precios-especiales-y-ofertas.md#14-own-price-and-sale-by-pack-on-special-prices-batch-276-2026-12-30)) | `LOWEST` or `OWN`; any other value: 400 «The price given to the client must be LOWEST (lowest price) or OWN (client price).» |
 
 How shipping is calculated: [18 §20](18-ordenes-de-venta.md#20-shipping-charge-batch-222).
 

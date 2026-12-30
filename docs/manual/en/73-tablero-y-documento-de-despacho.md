@@ -91,13 +91,14 @@ Number, status, client (name and number), warehouse, delivery or pickup (`delive
 | Client | Name and number |
 | Where it goes | Consignee address (name, line 1 and 2, town, state, postal code) or **“Pickup”** if it is a pickup (`deliveryMode` = `PICKUP`, no address) |
 | Zone and day | Zone, level, dispatch day and “Ships today” / “Ships later” (open ones only) |
-| Lines | SKU, name, **lot(s)** with expiration date and quantity, quantity, price, amount and line sales tax |
+| Lines | SKU, name, **lot(s)** with expiration date and quantity, quantity and, below it, its **equivalent in the dispatch pack** (Batch 276), price, amount and line sales tax |
 | Sales tax | Rows per component (state, municipal…) with the same breakdown as the order email; “Sales tax (not itemized)” or “Shipping tax” when it applies (also when a partial exemption period covers products of the order: shipping pays its full tax, on its own row; Batch 275) |
 | Totals | Subtotal, sales tax (lines plus shipping), shipping and total, in dollars and cents (the decimals of the company's currency) |
 
 - **Line quantity** = what was already dispatched plus what is still reserved. What is on **backorder is not included** in the document (it does not ship with this order until it is fulfilled); that is why, with backorder, the subtotal is lower than the order's. The line sales tax is proportional.
 - **Lots**: before picking, the ones of the **reservation** appear; what was already picked appears with the lots of the **pick lines**. In a kit, each lot says which piece it belongs to (SKU). A product without a lot carries no lots.
 - The document carries the **order number** and the DSP-##### so they can be printed as barcodes: the scanner reads them (Batch 265).
+- **Equivalent in packs (Batch 276, 2026-12-30).** If the product has a **dispatch pack** ([06 — Product packaging](06-inventario-y-almacen.md#product-packaging-2026-10-09)), under the line quantity the printed document says how many packs that is: “= 3 × Pack of 6” and, if units are left over, on another row “+ 2 loose”. Nothing is shown if the product goes per unit or if the quantity does not reach a full pack. The quantity stays in units. Each line of the content carries `dispatchPackUomName` and `dispatchPackQty`, so whoever prints **does not need `inventory.view`**.
 
 ## 5. The warehouse notice
 
@@ -169,7 +170,7 @@ There are no new statuses. Printing the document **does not change** the order s
 - There is no manual “move day”.
 - The PDF is built by the browser (web part of the batch); the server only provides the content.
 - In by-order mode dispatching does not create a delivery or a transport order (decision D-9 of Batch 263, to be confirmed with Luis).
-- The printed dispatch document (PDF) does **not** show the equivalent in the product's dispatch pack (Batch 274): quantities are in units only. On screen, the sales order dispatch window does show it ([06 — Product packaging](06-inventario-y-almacen.md#product-packaging-2026-10-09)).
+- (Solved in Batch 276.) The printed dispatch document (PDF) **now shows** the equivalent in the product's dispatch pack under the quantity: see [section 4.2](#42-what-it-carries). Batch 274 had left it pending.
 
 ## 12. On screen (web)
 

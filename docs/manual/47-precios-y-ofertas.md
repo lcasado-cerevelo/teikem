@@ -34,6 +34,8 @@ La pantalla está en **Contabilidad → Precios y ofertas** (`/money/prices`), j
 
 > **Regla vigente desde el Lote 247 (2026-11-26): gana siempre el precio más bajo.** El detalle, los precios especiales por cliente y por cadena, las dos cajas «Incluir» / «Excluir» de la oferta y los mensajes nuevos están en el [capítulo 55](55-precios-especiales-y-ofertas.md). Esta sección resume la regla; si algo no coincide, manda el 55.
 
+> **Desde el Lote 276 (2026-12-30) hay una excepción: el «precio propio».** Un cliente en **«Precio del cliente»**, o de una cadena en **«Precio de la cadena»**, paga el precio de **su** lista en los productos que están en ella, aunque haya otro más bajo o una oferta. Y con el precio va su regla **«Se vende solo por paquete»**. Todo en la [sección 11](#11-venta-por-paquete-en-los-precios-y-precio-propio-lote-276-2026-12-30). Por omisión todos están en **«Precio más bajo»** y esta sección vale tal cual.
+
 Al crear o editar una línea de una orden de venta (y en el pedido guiado, y en el catálogo), el servidor compara hasta **cuatro candidatos** y se queda con el **más bajo**:
 
 | # | Candidato | Aplica si… |
@@ -86,7 +88,7 @@ Notas sobre los avisos:
 
 **Cómo se usa (pantalla).** **Contabilidad → Precios y ofertas** → sección **Listas de precios**.
 1. **Nueva lista de precios**: nombre, «Vigente desde», «Hasta (opcional)», notas y la casilla «Aplica a todos los clientes». **Crear lista** la deja en **borrador**.
-2. En la ventana de la lista: **Guardar datos**; **Renglones** (escoger **producto o kit**, escribir el precio, **Agregar**; cada renglón se puede cambiar de precio, quitar o ponerle foto); **Clientes** y **Cadenas** de la lista (**Agregar cliente**, **Agregar una cadena**; solo si no es general).
+2. En la ventana de la lista: **Guardar datos**; **Renglones** (escoger **producto o kit**, escribir el precio, **Agregar**; cada renglón se puede cambiar de precio, quitar o ponerle foto; desde el Lote 276 cada renglón lleva además su regla **«Por paquete»**, [sección 11.2](#112-la-columna-por-paquete-de-la-lista-de-precios)); **Clientes** y **Cadenas** de la lista (**Agregar cliente**, **Agregar una cadena**; solo si no es general).
 3. **Publicar**: desde ese momento la lista da precios en sus fechas. **Volver a borrador** la saca de uso. **Desactivar** / **Reactivar** la retiran o la devuelven (nunca se borra).
 4. La lista de listas muestra nombre, vigencia, estado (Borrador / Programada / Vigente / Vencida), «Aplica a» y número de renglones; filtra por estado, busca por nombre y puede **Mostrar desactivadas** (el filtro vale para ofertas y listas). Las **listas dedicadas** («Precio especial de …», que crea la pantalla «Precios especiales» de la ficha del cliente o de la cadena) **se ocultan por omisión**: el interruptor **«Ver también los precios especiales»** las muestra.
 
@@ -99,8 +101,8 @@ Notas sobre los avisos:
 | Editar (lo que no viene no cambia; `clearValidTo: true` quita la fecha final) | `PATCH /price-lists/{publicId}` | `sales.pricelist` |
 | Publicar / volver a borrador | `POST …/publish` · `POST …/unpublish` | `sales.pricelist` |
 | Desactivar / reactivar | `POST …/deactivate` · `POST …/reactivate` | `sales.pricelist` |
-| Agregar o cambiar renglones | `POST …/items` `{ "items": [ { "productPublicId": "…", "price": 12.5 } ] }` | `sales.pricelist` |
-| Cambiar el precio / quitar un renglón | `PATCH …/items/{itemId}` `{ "price": 11 }` · `DELETE …/items/{itemId}` | `sales.pricelist` |
+| Agregar o cambiar renglones (`sellByPack` y `salePackQty` opcionales, Lote 276) | `POST …/items` `{ "items": [ { "productPublicId": "…", "price": 12.5, "sellByPack": true, "salePackQty": 6 } ] }` | `sales.pricelist` |
+| Cambiar el precio o la regla de paquete (al menos un dato) / quitar un renglón | `PATCH …/items/{itemId}` `{ "price": 11 }` o `{ "sellByPack": true, "salePackQty": 6 }` · `DELETE …/items/{itemId}` | `sales.pricelist` |
 | Foto del renglón (JPG, PNG, WEBP o GIF) | `POST …/items/{itemId}/image` (multipart `file`) · `DELETE …/items/{itemId}/image` | `sales.pricelist` |
 | Agregar / quitar clientes | `POST …/clients` `{ "clientPublicIds": ["…"] }` · `DELETE …/clients/{clientPublicId}` | `sales.pricelist` |
 | Agregar / quitar cadenas | `POST …/chains` `{ "chainPublicIds": ["…"] }` · `DELETE …/chains/{chainPublicId}` | `sales.pricelist` |
@@ -434,3 +436,139 @@ Todos los mensajes anteriores están en la [FAQ del Lote 221](faq.md#lote-221--l
 - La reducción a 1200 px usa SkiaSharp; en un servidor Linux sin su librería nativa la foto se guarda tal cual (sin reducir).
 - Un kit de oferta «fuera de venta» es **calculado** (el producto sigue con `IsActive = 1`): se vende mientras esté en alguna oferta publicada, activa y vigente para el cliente, y vuelve solo al extender o reactivar la oferta. La biblioteca (`GET /offers/kits`) lista los kits por SKU; `offerCount` dice en cuántas ofertas activas está hoy.
 - Scripts de Solutions: `02-kit-oferta1.sql` crea el kit de la biblioteca «OFERTA1» y la oferta «OFERTA1» (publicada, para todos, desde hoy en hora de Puerto Rico y sin fecha de fin, a $41.94); `06-lista-precios-inicial.sql` ya no pone OFERTA1 en la lista general. Detalle en `docs/lote229-decisiones.md`.
+
+## 11. Venta por paquete en los precios y precio propio (Lote 276, 2026-12-30)
+
+Dos cosas nuevas, que van juntas porque las dos dependen de **cuál precio gana**:
+
+1. **«Se vende solo por paquete» es una regla del precio.** Cada precio lleva la suya: el de la ficha del producto y el de cada renglón de lista o de precio especial.
+2. **El cliente y la cadena escogen qué precio se les da:** «Precio más bajo» (por omisión) o el de su propia lista.
+
+No hay permisos nuevos. Módulo `SALES_ORDERS`.
+
+### 11.1 La regla sale de donde sale el precio
+
+- La regla dice: «este producto, a este precio, se pide en múltiplos de N unidades». N es **«Unidades del paquete de venta»** y no depende de ningún empaque del producto.
+- **El precio sigue siendo por unidad.** Paquete de 6 a $2.00 la unidad = $12.00 el paquete.
+- Al pedir, **manda la regla del precio que ganó**:
+
+| El precio sale de… | Regla que se aplica |
+|---|---|
+| Un renglón de la lista general | La de ese renglón |
+| Un renglón de una lista del cliente o de su precio especial | La de ese renglón |
+| Un renglón de una lista de la cadena o de su precio especial | La de ese renglón |
+| Una oferta | Ninguna: se pide suelto (la oferta todavía no lleva regla de paquete) |
+| La ficha del producto (no está en ninguna lista) | La de la ficha ([06 — Se vende solo por paquete](06-inventario-y-almacen.md#empaque-del-producto-2026-10-09)) |
+
+- Sin excepciones: si gana la lista general y ese renglón exige paquete de 6, se pide de 6 en 6 aunque la lista del cliente no lo exija. Si gana la del cliente y su renglón no tiene regla, se pide suelto.
+- **Un precio escrito a mano** (con `sales.price`) no cambia la regla: vale la del precio que habría ganado.
+- Solo aplica a la **venta**. Un **aviso de salida** de ese producto sale en cualquier cantidad.
+- **Datos que ya existían.** Los productos que ya se vendían «solo por paquete» conservaron la regla con las unidades de su empaque, y **sus renglones de lista la heredaron** con el mismo múltiplo. Nadie nota el cambio.
+
+### 11.2 La columna «Por paquete» de la lista de precios
+
+**Qué hace.** Dice, renglón por renglón, si ese precio se vende solo por paquete y de cuántas unidades.
+
+**Quién puede.** Ver: `sales.view`. Cambiar: `sales.pricelist`.
+
+**Cómo se usa (pantalla).** Contabilidad → Precios y ofertas → una lista → **Renglones**.
+- **Al agregar un renglón**: debajo de *Producto o kit* y *Precio* están la casilla **«Se vende solo por paquete»** y el campo **«Unidades del paquete de venta»**. El campo se habilita con la casilla. Al escoger el producto **se propone la regla de su ficha** y debajo dice «En los pedidos se pide de 6 en 6. Es la regla de la ficha del producto; puede cambiarla.». Se puede cambiar o apagar antes de **Agregar**.
+- **En cada renglón**: la columna **«Por paquete»** tiene la casilla y su cantidad. Marcar la casilla habilita la cantidad; se guarda al salir del campo o con Enter. Desmarcarla guarda en seguida y borra la cantidad.
+- En una lista que no se puede editar (desactivada), la columna dice «Paquete de 6» o «—».
+- **Exportar** saca la cantidad del paquete en su columna (vacía si el renglón se vende suelto).
+
+**Cómo se usa (API).** `sellByPack` y `salePackQty` en `POST /price-lists/{publicId}/items` y en `PATCH …/items/{itemId}`.
+- Lo que no viene no cambia. Un renglón **nuevo** sin `sellByPack` se vende **suelto**: por el API no hereda la regla de la ficha (eso lo propone la pantalla).
+- `sellByPack: false` borra la cantidad.
+- El `PATCH` acepta solo la regla, sin precio.
+- La lectura de la lista trae `sellByPack` y `salePackQty` en cada renglón.
+- **Importar y exportar listas de precios no existe en el API.**
+
+| Campo | Regla | Mensaje | HTTP |
+|---|---|---|---|
+| `items[i].salePackQty` (alta) o `salePackQty` (cambio) | Con la casilla, la cantidad es obligatoria | `Indique cuántas unidades trae el paquete de venta.` | 400 |
+| `items[i].salePackQty` o `salePackQty` | Mayor que 0, hasta 3 decimales | `Las unidades del paquete de venta deben ser un número mayor que 0 (hasta 3 decimales).` | 400 |
+| `items[i].sellByPack` o `sellByPack` | Llega la cantidad sin la casilla, en un renglón que se vende suelto (solo por el API) | `Marque «Se vende solo por paquete» para indicar las unidades del paquete de venta.` | 400 |
+| `price` | El `PATCH` no trae ni precio ni regla | `Indique el precio de cada renglón.` | 400 |
+
+La pantalla avisa de los dos primeros antes de enviar, con el mismo texto, bajo la cantidad.
+
+![Lista de precios: la columna «Por paquete» con la casilla y la cantidad de cada renglón](frontend/img/venta-paquete-precios-lista-es-escritorio.png)
+
+### 11.3 «Precio más bajo» o precio propio
+
+**Qué hace.** Es un ajuste del **cliente** y otro de la **cadena**. Dice cuál precio se le da:
+
+| Ajuste | Qué hace |
+|---|---|
+| **Precio más bajo** (por omisión) | Como siempre: entre su lista, la de la cadena, la oferta vigente y la lista general, gana el más bajo (sección 2) |
+| **Precio del cliente** (en el cliente) / **Precio de la cadena** (en la cadena) | Si el producto está en **su** lista vigente, se cobra ese precio, con su regla de paquete, **aunque haya otro más bajo o una oferta** |
+
+«Su lista» es cualquier lista publicada y vigente hoy que lo incluye: su precio especial o una lista de clientes (o de cadenas) escogidos.
+
+**Orden en que se resuelve el precio de un producto para un cliente:**
+
+1. El **cliente** está en «Precio del cliente» y el producto está en su lista vigente → ese precio. Fin.
+2. Si no, su **cadena** (activa) está en «Precio de la cadena» y el producto está en la lista vigente de la cadena → ese precio. Fin.
+3. Si no → el **más bajo** entre los que apliquen: lista del cliente, de la cadena, mejor oferta y lista general. A igual precio, en ese orden.
+4. Si no está en ninguna → el precio de la ficha del producto.
+
+- El ajuste solo cambia algo en los productos que **están** en la lista propia. Los demás siguen por el más bajo.
+- Una lista vencida, en borrador o desactivada **no cuenta**: ese producto se resuelve por el más bajo.
+- El origen del precio (`priceSource`) se sigue guardando en la línea: `CLIENT_LIST` o `CHAIN_LIST` cuando sale del precio propio.
+- Los clientes y cadenas que ya existían quedaron en «Precio más bajo»: ningún precio cambió.
+
+**Ejemplos.** El mismo producto, con estos precios por unidad:
+
+| Caso | Situación | Se cobra | Cómo se pide |
+|---|---|---|---|
+| V5 | Precio más bajo. Lista del cliente $2.00 sin regla; lista general $1.80 con paquete de 6 | $1.80, de la lista general | De 6 en 6 |
+| V5b | Lo mismo, con la lista del cliente a $1.70 | $1.70, de la lista del cliente | Suelto |
+| P1 | Precio más bajo. Su lista $2.00, general $1.80, oferta $1.60 | $1.60, de la oferta | Suelto |
+| P2 | Precio del cliente, con los mismos precios | $2.00, de la lista del cliente. La oferta no le aplica | Como diga su renglón |
+| P3 | Precio del cliente, pero el producto **no** está en su lista | $1.60, el más bajo de los demás | Como diga el precio que ganó |
+| P4 | Cliente en Precio más bajo, su cadena en Precio de la cadena, producto en la lista de la cadena | El de la cadena | Como diga el renglón de la cadena |
+| P5 | Cliente en Precio del cliente y cadena en Precio de la cadena, producto en las dos listas | El del cliente | Como diga el renglón del cliente |
+| P6 | Precio del cliente, con su lista vencida o sin publicar | El más bajo de los que apliquen | Como diga el precio que ganó |
+
+**Dónde se cambia.** En la ficha del cliente y en la ficha de la cadena, arriba del panel **«Precios especiales»**: [55 §14](55-precios-especiales-y-ofertas.md#14-precio-propio-y-venta-por-paquete-en-los-precios-especiales-lote-276-2026-12-30) (cliente) y [53 §12](53-cadenas.md#12-precio-de-la-cadena-lote-276-2026-12-30) (cadena). El del cliente pide `clients.update`; el de la cadena, `sales.chain`. **No** se cambia con `sales.pricelist`.
+
+### 11.4 Avisos nuevos (no son errores)
+
+Llegan con código 200 y no impiden guardar, publicar ni enviar.
+
+| Aviso (código) | Cuándo | Dónde se ve | Texto |
+|---|---|---|---|
+| Precio propio más caro que la lista general, en la lista (`OWN_ABOVE_GENERAL`) | El cliente o la cadena dueños de un precio especial están en precio propio y un renglón cuesta más que la lista general vigente. Reemplaza a `SPECIAL_ABOVE_GENERAL`, porque aquí **sí se cobra** el más caro | Panel «Precios especiales» y ficha de su lista dedicada «Precio especial de …» («Avisos de la lista»). Una lista normal de clientes o cadenas escogidos sigue avisando con `SPECIAL_ABOVE_GENERAL` | `Precio propio más caro que la lista general: {SKU} a {precio} y en la lista general a {general}. Se cobra el precio propio, como dice la ficha.` |
+| Precio propio más caro que la lista general, en el pedido (`OWN_ABOVE_GENERAL`) | Al cotizar un producto que se cobra por precio propio y sale más caro que la lista general | Catálogo, pedido guiado y borrador | `El precio propio «{lista}» pone {SKU} a {precio}, más caro que la lista general ({general}): se cobra el precio propio porque la ficha del cliente o de su cadena así lo dice.` |
+| La oferta no les aplica (`OWN_PRICE_POLICY`) | Al abrir o cambiar una oferta: hay clientes o cadenas en precio propio, alcanzados por la oferta, con ese producto en una lista suya publicada y con fechas que se cruzan con lo que le queda a la oferta. Uno por producto | Ventana de la oferta, recuadro «Avisos (no impiden guardar)» | En pantalla: `La oferta no les aplica en {SKU} a estos clientes o cadenas: se les cobra el precio de su lista, como dice su ficha.` y debajo cada uno: «Cliente {nombre} · {precio}» o «Cadena {nombre} · {precio}». Por el API: `La oferta no aplica en {SKU} a: {nombres}. Se les cobra su precio propio (el de su lista), como dice su ficha.` (nombra hasta 5 y «y N más») |
+
+- `OWN_PRICE_POLICY` trae en `ownPriceOwners[]` a todos: `ownerKind` (`CLIENT` o `CHAIN`), `ownerPublicId`, `ownerName` y `price` (el de su lista; con varias, el más bajo).
+- Una oferta ya vencida no genera este aviso.
+- Con precio propio, el pedido **no** muestra los avisos `TWO_OFFERS`, `OFFER_ABOVE_GENERAL` ni `SPECIAL_ABOVE_GENERAL` para ese producto: el único posible es `OWN_ABOVE_GENERAL`.
+
+![Ventana de la oferta: el aviso con el cliente y la cadena a los que no les aplica y el precio que se les cobra](frontend/img/venta-paquete-precios-oferta-es-escritorio.png)
+
+### 11.5 El catálogo del pedido
+
+`GET /api/v1/sales-orders/catalog?clientPublicId=…` entrega la regla **ya resuelta para ese cliente**, junto al precio:
+
+- `sellByPack` y `salePackQty`: la regla del precio que ganó (`salePackQty` vacío = se vende suelto).
+- `packQty`: con la regla, las unidades del paquete de venta; sin ella, las del empaque de **despacho** del producto, solo como ayuda.
+- A un cliente que paga su precio propio **no se le anuncia la oferta** de ese producto: no sale la tarjeta ni «en oferta», porque no le aplica.
+- La respuesta de crear o editar el borrador trae la regla también en `linePrices[]`.
+
+Cómo se ve al pedir: [48 §14](48-pedido-guiado.md#14-paquetes-y-unidades-productos-que-se-venden-solo-por-paquete-lote-276-2026-12-30).
+
+### 11.6 Preguntas frecuentes
+
+- **¿Por qué a este cliente le pide de 6 en 6 y a otro no?** Porque a cada uno le gana un precio distinto, y la regla va con el precio. Mire el origen del precio en la línea y la columna «Por paquete» de ese renglón.
+- **Puse la regla en la ficha del producto y el pedido lo deja pedir suelto.** El precio está saliendo de una lista cuyo renglón no tiene la regla, o de una oferta. Marque «Por paquete» en ese renglón.
+- **¿Por qué no le aplica la oferta?** El cliente (o su cadena) está en precio propio y tiene el producto en su lista. La ficha de la oferta lo avisa. Para que le aplique: cámbielo a «Precio más bajo» o quite el producto de su lista.
+- **El cliente está en «Precio del cliente» y aun así se le cobró la lista general.** El producto no está en su lista vigente (o la lista venció o está en borrador). El ajuste solo vale para lo que está en su lista.
+
+### 11.7 Para soporte
+
+- Columnas `PriceListItem.SellByPack` / `SalePackQty` (`CK_PriceListItem_SalePack`), `Product.SalePackQty` (`CK_Product_SellByPack`), `Client.PricePolicy` y `ClientChain.PricePolicy` (`LOWEST` u `OWN`); sección «2026-12-30 — Venta por paquete en los precios y «precio propio»» de `Diseño/logistica-db-update.sql`.
+- Reglas en `PriceListRules.Resolve`, `OfferRules.Resolve` (mismo orden en las dos), `PricePolicyCodes` y `SalesPackRules`. El precio resuelto (`ResolvedPrice`) lleva `SalePackQty` y `ByOwnPolicy`.
+- Mensajes en inglés: `Localization/en/venta-por-paquete.json`.

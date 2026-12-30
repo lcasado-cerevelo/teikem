@@ -144,7 +144,7 @@ Si el producto tiene **empaque de despacho** (Editar producto → bloque **Empaq
 
 - **Por empaque** abre «Cantidad por empaque: Paquete de 6»: se escribe cuántos empaques y las unidades sueltas, y **Usar el total** pone la cantidad en unidades.
 - Un producto **sin** empaque de despacho va por unidad y no muestra nada de esto, aunque tenga empaque de recibo o de almacenaje.
-- La web lee el empaque del producto con `inventory.view`; sin ese permiso se captura en unidades, como siempre.
+- Desde el Lote 276 cada línea del aviso trae su empaque de despacho: **no hace falta `inventory.view`** para ver **Por empaque** y el equivalente en la ficha, en «Cambiar la cantidad» y en «Despachar». Solo en **Nuevo aviso de salida**, mientras la línea no se ha guardado, el empaque se lee del producto con `inventory.view`; sin ese permiso se captura en unidades, como siempre. La regla «Se vende solo por paquete» **no** se revisa en un aviso de salida: sale cualquier cantidad.
 - A 480 px o menos la tabla de «Despachar» se apila (una tarjeta por línea) para que no haya desplazamiento de lado.
 
 ![Ficha del aviso de salida: el equivalente en paquetes bajo Pedido y Reservado](frontend/img/empaques-almacen-e22-aviso-de-salida.png)

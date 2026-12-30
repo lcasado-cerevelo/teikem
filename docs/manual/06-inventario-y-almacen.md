@@ -485,13 +485,16 @@ siempre se puede.**
   cantidad no llega a un empaque completo.
 - **Lista de productos.** La columna **Empaque** («Caja de 12») y el equivalente del *Disponible* al pasar el cursor («= 3 Caja + 4») usan el
   empaque de **almacenaje**: un producto que se recibe por tarima pero se guarda suelto deja la columna vacía.
-- **Ayuda de empaque y permiso.** En recibo, recolección, avisos de salida y despacho la web lee el empaque del producto
-  (`GET /api/v1/products?productPublicIds=…`), que exige `inventory.view`. Quien recibe o despacha **sin** ese permiso no ve **Por empaque** ni el
-  equivalente y captura en unidades, como siempre.
-- **No muestran empaque (todavía):** en la web, Transferencias y ajustes; en el aparato, las devoluciones de venta y Acomodar; y el **documento de
-  despacho impreso (PDF)**, que sigue solo en unidades.
-- **Pedidos y shopper.** El shopper de la oferta toma la *Presentación* del empaque de **despacho**. La regla «Se vende solo por paquete» sigue
-  usando el empaque de **recibo**; en el pedido, un producto sin esa regla muestra como ayuda las unidades del empaque de despacho.
+- **Ayuda de empaque y permiso (cambió con el Lote 276).** En el recibo, el conteo, la recolección y los avisos de salida, cada línea ya trae su
+  empaque en la respuesta del API: **no hace falta `inventory.view`** para ver **Por empaque** y el equivalente. Sigue leyéndose del producto
+  (`GET /api/v1/products?productPublicIds=…`, que exige `inventory.view`) solo en dos casos: una línea que se acaba de escoger y todavía no se
+  guardó, y el **despacho desde la orden de venta**. En esos dos, quien no tiene el permiso captura en unidades, como siempre.
+- **No muestran empaque (todavía):** en la web, Transferencias y ajustes; en el aparato, las devoluciones de venta y Acomodar. El **documento de
+  despacho impreso (PDF)** sí imprime el equivalente desde el Lote 276
+  ([73 §4.2](73-tablero-y-documento-de-despacho.md#42-qué-lleva)).
+- **Pedidos y shopper.** La regla «Se vende solo por paquete» **ya no usa ningún empaque** (Lote 276): tiene su propia cantidad y va con el
+  precio (ver abajo). En el pedido, un producto sin esa regla muestra como ayuda las unidades del empaque de despacho. El shopper de la oferta
+  anuncia la cantidad de la regla de venta de la ficha si el producto la tiene; si no, la *Presentación* del empaque de **despacho**.
 
 **API.** `POST/PATCH /api/v1/products`:
 - `packUom` / `packQty` (y `clearPack = true` en el PATCH para quitarlo) son el empaque de **recibo**.
@@ -532,24 +535,39 @@ valida lo mismo antes de guardar y pone cada mensaje en su renglón.
   el conteo, Transferir y Ajustar, hasta que se instale la versión nueva. Detalle en
   [09 — Empaques del producto en el aparato](09-app-almacen.md#empaques-del-producto-en-el-aparato-lote-274-2026-12-30).
 
-**Se vende solo por paquete (2026-12-15).** Casilla **«Se vende solo por paquete»**, al final del bloque **Empaque** (API: `sellByPack` en `POST/PATCH
-/api/v1/products`; `null` en el PATCH = sin cambio). Se refiere al empaque de **recibo** (Lote 274; la regla de venta pasa a su propio lugar en una
-entrega posterior). Encendida, en las **órdenes de venta** la cantidad del producto tiene que ser **múltiplo de las
-unidades por empaque** (paquete de 6: 6, 12, 18… pero no 2); la cantidad sigue en unidad base. Por omisión está apagada: el empaque de los demás
-productos sigue siendo solo informativo. Solo se puede marcar con empaque completo (unidad y unidades mayores que 0): sin empaque la casilla está
-deshabilitada («Indique primero el empaque y sus unidades.»; con los tres renglones a la vista, «Indique primero el empaque de recibo y sus
-unidades.») y **quitar el empaque la desmarca sola**. La lista y la ficha (`sellByPack`), la importación y la exportación de productos (campo
-`sellByPack`: SÍ/NO, 1/0, true/false; vacío = sin cambio) la llevan. Cómo se pide un producto así: capítulo [48 — Pedido guiado](48-pedido-guiado.md).
+**Se vende solo por paquete (2026-12-15; cambió con el Lote 276, 2026-12-30).** Es una regla **del precio**, no del empaque. La casilla
+**«Se vende solo por paquete»** ya **no está en el bloque Empaque**: está en el bloque **Precios**, junto a **Precio de venta**, con su campo
+**«Unidades del paquete de venta»**.
+- **Qué hace.** Encendida, cuando el precio de una orden de venta sale de **la ficha del producto**, la cantidad tiene que ser **múltiplo de esas
+  unidades** (paquete de 6: 6, 12, 18… pero no 2). La cantidad sigue en unidad base y el precio sigue siendo por unidad. Si el precio sale de una
+  **lista de precios** o de un **precio especial**, manda la regla de ese renglón, no la de la ficha
+  ([47 §11](47-precios-y-ofertas.md#11-venta-por-paquete-en-los-precios-y-precio-propio-lote-276-2026-12-30)).
+- **No depende del empaque.** Un producto sin empaque de recibo puede venderse de 6 en 6, y cambiar o quitar un empaque no toca la regla.
+- **Cómo se usa.** Productos e inventario → *Nuevo/Editar producto* → bloque **Precios**: marque la casilla y escriba las unidades. El campo de
+  las unidades se habilita con la casilla; desmarcarla lo vacía. Con una cantidad válida, debajo dice «En los pedidos se pide de 6 en 6.».
+  Permiso `inventory.manage`.
+- **API.** `sellByPack` y `salePackQty` en `POST/PATCH /api/v1/products` (`null` en el PATCH = sin cambio; `sellByPack: false` borra la
+  cantidad). La lista y la ficha traen los dos. Un programa anterior que manda `sellByPack: true` sin `salePackQty` usa la cantidad que el
+  producto ya tenía o, si no, las unidades del empaque de recibo.
+- **Importación y exportación de productos.** Campos `sellByPack` (SÍ/NO, 1/0, true/false; vacío = sin cambio) y `salePackQty` (nuevo). Una
+  plantilla anterior, sin `salePackQty`, sigue funcionando: usa las unidades del empaque de recibo.
+- **Productos que ya la tenían.** Al actualizar conservaron la regla con las unidades de su empaque: se piden en los mismos múltiplos.
+- Cómo se pide un producto así: capítulo [48 — Pedido guiado](48-pedido-guiado.md).
 
 | Caso | Mensaje | HTTP |
 |---|---|---|
-| Marcarla sin empaque (o sin sus unidades) | `Para venderse solo por paquete, el producto debe tener un empaque con sus unidades (mayor que 0).` | 400 (`sellByPack`) |
+| Casilla marcada sin las unidades | `Indique cuántas unidades trae el paquete de venta.` | 400 (`salePackQty`) |
+| Unidades ≤ 0 o con más de 3 decimales | `Las unidades del paquete de venta deben ser un número mayor que 0 (hasta 3 decimales).` | 400 (`salePackQty`) |
+| Llegan las unidades sin la casilla, en un producto que se vende suelto (solo por el API) | `Marque «Se vende solo por paquete» para indicar las unidades del paquete de venta.` | 400 (`sellByPack`) |
 | Importación: el valor no es sí ni no | `Indique si se vende solo por paquete con SÍ o NO (también 1 o 0).` | fila con error (`sellByPack`) |
 
-![La casilla «Se vende solo por paquete» junto al empaque, con «En los pedidos se pide de 6 en 6.»](frontend/img/paquete-producto.png)
+La pantalla avisa de los dos primeros antes de guardar, con el mismo texto. El mensaje «Para venderse solo por paquete, el producto debe tener un
+empaque con sus unidades (mayor que 0).» **ya no existe**.
+
+![Bloque Precios: «Se vende solo por paquete» marcada junto al precio de venta, «Unidades del paquete de venta» 6 y «En los pedidos se pide de 6 en 6.»](frontend/img/venta-paquete-precios-producto-es-escritorio.png)
 
 **Calculadora con empaque.** Si el producto tiene empaque de **almacenaje**, en el conteo cada bloque (filas × columnas × fondo) se cuenta en
-**Unidades** o en **Caja (de 12)** (campo **Contar en**), y aparece el campo **Caja sueltas** además de **Sueltas**. Ejemplo: 3 × 4 × 2 cajas = 24
+**Unidades** o en **Caja (de 12)** (campo **Contar en**), y aparece el campo **Sueltas (Caja)** además de **Sueltas**. Ejemplo: 3 × 4 × 2 cajas = 24
 cajas × 12 = 288 unidades, + 2 cajas sueltas (24) + 5 sueltas = **317**. Debajo dice «Empaque: Caja de 12. El inventario sigue en unidades.». Lo que
 se guarda es la cantidad total en unidades; la cuenta no se guarda. Sin empaque de almacenaje la calculadora solo cuenta unidades, aunque el
 producto se reciba o se despache por caja.

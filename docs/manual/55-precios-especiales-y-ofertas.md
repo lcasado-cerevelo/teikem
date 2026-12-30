@@ -40,6 +40,8 @@ Capturas: [L247](frontend/l247-precios-especiales.md). Cada mensaje de error est
 
 ## 2. De dónde sale el precio: gana el más bajo
 
+> **Desde el Lote 276 (2026-12-30):** un cliente en **«Precio del cliente»** o una cadena en **«Precio de la cadena»** paga el precio de su lista en los productos que están en ella, aunque haya otro más bajo o una oferta; y cada precio especial lleva su regla **«Se vende solo por paquete»**. Ver la [sección 14](#14-precio-propio-y-venta-por-paquete-en-los-precios-especiales-lote-276-2026-12-30). Por omisión todos están en «Precio más bajo» y esta sección vale tal cual.
+
 Al crear o editar una línea (orden de venta, pedido guiado, catálogo), el servidor compara hasta **cuatro candidatos** y se queda con el **más bajo**:
 
 | # | Candidato | Aplica si… |
@@ -85,7 +87,7 @@ Los avisos de ofertas del capítulo 47 (`TWO_OFFERS`, `OFFER_ABOVE_GENERAL`, `CH
 - **Del cliente:** Listas → Clientes y contratos → el cliente → panel **«Precios especiales»**. La ficha arranca con los paneles plegados: ábralo con su título.
 - **De la cadena:** Listas → Cadenas → la cadena → panel **«Precios especiales»**. Lo reciben **todos sus clientes que no tengan un precio propio más bajo**.
 - Arriba del panel hay una fila para agregar: **Producto o kit** (buscador por SKU o nombre), **Precio**, **Desde** (hoy por omisión) y **Hasta** (opcional) y el botón **«Agregar precio especial»**. Debajo, la ayuda: «El precio es antes del IVU. Las exenciones del cliente se aplican después, sobre el precio que se cobra.»
-- La lista de precios del panel tiene: **Producto**, **Precio**, **Desde**, **Hasta**, **Estado**, **Lista general** y **Se cobra hoy**. En una ficha angosta o en el celular, cada fila pasa a tarjeta. Se ordena por marca, SKU y «desde», y el botón **«Ordenar por»** cambia el orden.
+- La lista de precios del panel tiene: **Producto**, **Precio**, **Por paquete** (Lote 276), **Desde**, **Hasta**, **Estado**, **Lista general** y **Se cobra hoy**. En una ficha angosta o en el celular, cada fila pasa a tarjeta. Se ordena por marca, SKU y «desde», y el botón **«Ordenar por»** cambia el orden.
 - **Estado:** Vigente, Programada (todavía no empieza), Vencida o Borrador (ver sección 8). Las vencidas **no salen** hasta que se enciende **«Ver también los vencidos»**. Cuando faltan 14 días o menos, la fecha «hasta» sale en ámbar con «Vence en N d».
 - **Lista general** es el precio de la lista general vigente para ese producto (o el que valdrá cuando empiece el precio especial). Si el especial es más caro, junto al precio sale un chip de aviso (triángulo ámbar) y el recuadro «Avisos de precios especiales».
 - **Se cobra hoy** es lo que de verdad se cobra hoy por ese producto y **de dónde sale**: chip «Precio especial» (el del cliente), «Cadena {nombre}», «Oferta {nombre}», «Lista general», «Precio del producto» o «Sin precio». En la ficha de la cadena es lo que pagaría **un cliente de la cadena sin precio propio**.
@@ -450,3 +452,63 @@ La línea guarda el precio ajustado (`unitPrice`) y conserva el de lista en `res
 
 - Reglas puras en `SalesPriceFloorRules` y `SpecialPriceRules.AdjustError`; mínimo por cliente en `PriceListQueries.FloorsAsync`. Columnas `PriceListItem.AllowSellerAdjust` y `PriceListItem.MinPrice` (sección 2026-12-15 de `logistica-db-update.sql`). Sin permisos nuevos.
 - Si se cambia el cliente de un borrador, un ajuste que el cliente nuevo no permite (o que queda por debajo de su mínimo) toma el precio del cliente nuevo.
+
+## 14. Precio propio y venta por paquete en los precios especiales (Lote 276, 2026-12-30)
+
+La regla completa (de dónde sale el precio, el orden y los ejemplos) está en [47 §11](47-precios-y-ofertas.md#11-venta-por-paquete-en-los-precios-y-precio-propio-lote-276-2026-12-30). Aquí, lo que cambia en la ficha del cliente y de la cadena.
+
+### «Precio que se le da al cliente»
+
+**Qué hace.** Decide si al cliente se le cobra el precio más bajo o el de su lista.
+
+**Dónde.** Listas → Clientes y contratos → el cliente → panel **«Precios especiales»**, arriba del todo. En la cadena es igual, con el nombre **«Precio que se les da a los clientes de la cadena»** ([53 §12](53-cadenas.md#12-precio-de-la-cadena-lote-276-2026-12-30)).
+
+**Quién puede.** Verlo: quien ve el panel (`sales.view` o `sales.pricelist`). Cambiarlo: **`clients.update`** en el cliente y **`sales.chain`** en la cadena. Con `sales.pricelist` solo, se ve en solo lectura («Precio que se le da al cliente: **Precio más bajo**»). Un cliente inactivo o una cadena desactivada tampoco lo dejan cambiar.
+
+**Cómo se usa.** Escoja una de las dos opciones y pulse **Guardar** (apagado mientras no haya cambio). Sale «Precio que se le da guardado.».
+
+| Opción | Texto de ayuda bajo el campo |
+|---|---|
+| **Precio más bajo** | «Se cobra el más bajo entre su precio especial, el de su cadena, la oferta vigente y la lista general.» |
+| **Precio del cliente** | «Si el producto está en su lista, se cobra ese precio aunque haya otro más bajo o una oferta. En los demás productos se cobra el más bajo.» |
+
+Con «Precio del cliente», el subtítulo del panel cambia a «Precios propios de este cliente, antes del IVU. Se cobran aunque haya otro más bajo o una oferta.» y el resumen del panel plegado agrega «· Precio del cliente».
+
+**API.** `PATCH /api/v1/clients/{publicId}/profile` con `{ "pricePolicy": "OWN" }` o `"LOWEST"` (`clients.update`). La ficha del cliente trae `pricePolicy`. Sin el campo, no cambia.
+
+| Campo | Regla | Mensaje | HTTP |
+|---|---|---|---|
+| `pricePolicy` (cliente) | `LOWEST` u `OWN` | `El precio que se le da al cliente debe ser LOWEST (precio más bajo) u OWN (precio del cliente).` | 400 |
+
+### «Se vende solo por paquete» en cada precio especial
+
+- **Al agregar**: en la fila de alta están la casilla **«Se vende solo por paquete»** y **«Unidades del paquete de venta»**. Al escoger el producto se propone la regla de su ficha («En los pedidos se pide de 6 en 6. Es la regla de la ficha del producto; puede cambiarla.»).
+- **En la lista**: la columna **«Por paquete»** dice «Paquete de 6» o «—».
+- **Al cambiar** (lápiz): la ventana «Cambiar el precio especial de {SKU}» trae los mismos dos campos.
+- Si se cambian las fechas de un precio especial, pasa a la lista de las fechas nuevas **con su regla**.
+- API: `sellByPack` y `salePackQty` en `POST` y `PATCH` de `/api/v1/special-prices/…`; cada fila los trae. Lo que no viene no cambia; `sellByPack: false` borra la cantidad.
+
+| Campo | Regla | Mensaje | HTTP |
+|---|---|---|---|
+| `salePackQty` | Con la casilla, la cantidad es obligatoria | `Indique cuántas unidades trae el paquete de venta.` | 400 |
+| `salePackQty` | Mayor que 0, hasta 3 decimales | `Las unidades del paquete de venta deben ser un número mayor que 0 (hasta 3 decimales).` | 400 |
+| `sellByPack` | Llega la cantidad sin la casilla, en un precio que se vende suelto (solo por el API) | `Marque «Se vende solo por paquete» para indicar las unidades del paquete de venta.` | 400 |
+
+### El aviso cuando el precio propio sale más caro
+
+Con el dueño en precio propio, un precio especial más caro que la lista general **se cobra igual**. El recuadro «Avisos de precios especiales» dice: `Precio propio más caro que la lista general: {SKU} a {precio} y en la lista general a {general}. Se cobra el precio propio, como dice la ficha.` (código `OWN_ABOVE_GENERAL`). Con «Precio más bajo» sigue saliendo el aviso de siempre (`SPECIAL_ABOVE_GENERAL`: se cobra el más bajo).
+
+**«Se cobra hoy»** de cada fila ya tiene en cuenta el ajuste: con precio propio dice el precio especial y el chip «Precio especial» (o «Cadena {nombre}»), aunque la lista general sea más barata.
+
+![Ficha del cliente en «Precio del cliente»: el ajuste arriba, el aviso de precio propio y la columna «Por paquete»](frontend/img/venta-paquete-precios-cliente-tabla-es-escritorio.png)
+
+### Preguntas
+
+**¿Qué es «Precio del cliente»?**
+Que a ese cliente se le cobra lo que dice su lista, sin compararlo con nada más. Sirve para precios pactados que no deben moverse con las ofertas.
+
+**Lo puse en «Precio del cliente» y un producto sigue saliendo al precio de la lista general.**
+Ese producto no está en su lista vigente. El ajuste solo vale para los productos que están en su lista; los demás se cobran al más bajo.
+
+**No me deja cambiar el ajuste.**
+Falta `clients.update` (cliente) o `sales.chain` (cadena), o el cliente está inactivo o la cadena desactivada.

@@ -225,6 +225,7 @@ Qué hace, todo en una transacción: crea el cliente (código y numeración auto
 | **SURI (registro de comerciante)** `merchantRegistration` | Número de registro de comerciante | Hasta 50 caracteres; `""` lo quita |
 | **Envío de sus pedidos** `shippingMode` | «La de la compañía» (`COMPANY` o vacío, por omisión), «No se le cobra envío» (`FREE`) o «Regla propia» (`OWN`) | Con `OWN`, `shippingCharge` obligatorio y mayor que cero; `shippingFreeFrom` opcional (vacío o 0 = sin mínimo, se compara con el total después del IVU). Al dejar la regla propia se borran su cargo y su mínimo |
 | **Firma de quien autoriza** `requireOrderSignature` | «Exige la firma de quien autoriza el pedido»: sin nombre y firma, su pedido no se puede solicitar | Verdadero o falso |
+| **Precio que se le da al cliente** `pricePolicy` (Lote 276; se cambia en el panel «Precios especiales», no en «Ventas») | «Precio más bajo» (`LOWEST`, por omisión) o «Precio del cliente» (`OWN`): lo que está en su lista se cobra a ese precio aunque haya otro más bajo o una oferta ([55 §14](55-precios-especiales-y-ofertas.md#14-precio-propio-y-venta-por-paquete-en-los-precios-especiales-lote-276-2026-12-30)) | `LOWEST` u `OWN`; otro valor: 400 «El precio que se le da al cliente debe ser LOWEST (precio más bajo) u OWN (precio del cliente).» |
 
 Cómo se calcula el envío: [18 §20](18-ordenes-de-venta.md#20-cargo-de-envío-lote-222).
 

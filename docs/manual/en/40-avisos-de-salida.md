@@ -144,7 +144,7 @@ If the product has a **dispatch pack** (Edit product → **Packaging** block; [0
 
 - **By pack** opens “Quantity by pack: Pack of 6”: enter how many packs and the loose units, and **Use the total** puts the quantity in units.
 - A product **without** a dispatch pack goes per unit and shows none of this, even if it has a receiving or storage pack.
-- The web reads the pack from the product with `inventory.view`; without that permission, units are entered as always.
+- Since Batch 276 each line of the notice carries its dispatch pack: **`inventory.view` is not needed** to see **By pack** and the equivalent on the record, in “Change the quantity” and in “Dispatch”. Only in **New exit notice**, while the line is not saved yet, the pack is read from the product with `inventory.view`; without that permission, units are entered as always. The “Sold by pack only” rule is **not** checked on an exit notice: any quantity goes out.
 - At 480 px or less the “Dispatch” table stacks (one card per line) so there is no sideways scrolling.
 
 ![Exit notice record: the equivalent in packs under Ordered and Reserved](frontend/img/empaques-almacen-e22-aviso-de-salida.png)

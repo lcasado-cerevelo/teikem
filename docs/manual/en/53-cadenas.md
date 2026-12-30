@@ -50,7 +50,7 @@ Screens: [L245](../frontend/l245-cadenas.md) (Spanish edition). Every error mess
 | Record | `GET /api/v1/client-chains/{publicId}` | See |
 | Chain clients | `GET /api/v1/client-chains/{publicId}/clients?q=&includeInactive=false&skip=0&take=50&all=false` | See |
 
-- The list carries `publicId`, `name`, `notes`, `isActive` and `clientCount` (active clients).
+- The list carries `publicId`, `name`, `notes`, `isActive`, `clientCount` (active clients) and, since Batch 276, `pricePolicy` ([section 12](#12-chain-price-batch-276-2026-12-30)).
 - The record also carries `inactiveClientCount`, `createdAtUtc`, `updatedAtUtc` and `rowVersion`. The screen summarizes it: «N active clients · N inactive · N in total».
 - Chain clients: by name; `take` from 1 to 500 (50 by default); `all=true` brings them all (it is what «Export» uses). Each row carries `code`, `name`, `status`, `statusLabel`, `isActive` and `salesRepName`. By default it does not include inactive clients.
 
@@ -279,3 +279,28 @@ Messages come from the server as they are. In 400 error responses the message tr
 **I do not see «Chains» in the menu.** The permission is missing (`sales.chain` or `clients.read`) or the Sales orders module is off.
 
 **The chain does not add up in «By chain».** Look at the reconciliation's **Difference**: it must be $0.00. History sales not matched fall into «No chain»; match the names in Sales analysis → Setup.
+
+## 12. Chain price (Batch 276, 2026-12-30)
+
+**What it does.** It decides which price **the chain's clients** are given:
+
+| Option | What it does |
+|---|---|
+| **Lowest price** (default) | Each client is charged the lowest of its special price, the chain's price, the current offer and the general list |
+| **Chain price** | If the product is on the chain's list, that price is charged even if there is a lower one or an offer. A client set to “Client price” uses its own list first |
+
+**Who can.** See it: whoever sees the chain's “Special prices” panel (`sales.view` or `sales.pricelist`). Change it: **`sales.chain`**. Module `SALES_ORDERS`.
+
+**How to use it.** Lists → Chains → the chain → **“Special prices”** panel → at the top, **“Price given to the chain's clients”** → choose the option and **Save**. It shows “Price setting saved.”. With “Chain price” the panel's subtitle says “The chain's prices, before IVU. Its clients are charged these even if there is a lower one or an offer.”.
+
+- The **“+ New chain”** window does not ask for it: the chain is created on “Lowest price” and it is changed on its record.
+- A **deactivated** chain does not count when resolving prices, whatever its option, and the setting cannot be changed.
+- The full order in which the price is resolved and the examples: [47 §11.3](47-precios-y-ofertas.md#113-lowest-price-or-own-price).
+
+**API.** `PATCH /api/v1/client-chains/{publicId}` with `{ "pricePolicy": "OWN", "rowVersion": "…" }` (`sales.chain`). `POST /api/v1/client-chains` accepts it too (without it, `LOWEST`). The list and the record return `pricePolicy`. If someone else changed the chain, 409 as in any edit.
+
+| Field | Rule | Message | HTTP |
+|---|---|---|---|
+| `pricePolicy` | `LOWEST` or `OWN` | `The price given to the chain must be LOWEST (lowest price) or OWN (chain price).` | 400 |
+
+![Chain record: “Chain price”, the warning of an own price higher than the general list and the chain's special price](frontend/img/venta-paquete-precios-cadena-en-escritorio.png)

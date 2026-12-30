@@ -5742,7 +5742,7 @@ Details in [Product packaging](06-inventario-y-almacen.md#product-packaging-2026
 No. Always in the product's base unit. The packaging (Box of 12) only helps to count and read quantities.
 
 **How do I count by boxes?**
-Define the product's packaging (Edit product → **Packaging** block: Packaging and Units per pack). In the count or Receive calculator, choose **Box** in the block, or use **Loose Box**; the total comes out in units. Since Batch 274 the count uses the **storage** pack and Receive the **receiving** one (see “Batch 274 — Product packs”, at the end of this FAQ).
+Define the product's packaging (Edit product → **Packaging** block: Packaging and Units per pack). In the count or Receive calculator, choose **Box** in the block, or use **Loose (Box)**; the total comes out in units. Since Batch 274 the count uses the **storage** pack and Receive the **receiving** one (see “Batch 274 — Product packs”, at the end of this FAQ).
 
 **It says `Units per pack must be a number greater than 0 (up to 3 decimals).`**
 Enter a number greater than 0 in *Units per pack*.
@@ -15844,15 +15844,15 @@ An integration or a program sent a value in `orderMedium` that is not in the cat
 
 **What does the product's «Sold by pack only» checkbox do?**
 <!-- kemi:staff -->
-It forces that product to be ordered in multiples of its units per pack: with a pack of 6 you order 6, 12, 18… but not 2. It is in Products & inventory → Edit product, next to the pack, and it can only be checked if the product has a pack with its units. On the order, the row says «Pack of 6» and + and − jump 6 at a time. A product with a pack but without the checkbox is still ordered one by one.
+It forces that product to be ordered in multiples of the units of its sale pack: with a pack of 6 you order 6, 12, 18… but not 2. Since Batch 276 (2026-12-30) it is in Products & inventory → Edit product → **Prices** block, next to the sale price, with its field «Units per sale pack»; it no longer depends on the pack. It applies when the price comes from the product record: if it comes from a price list or a special price, the «By pack» column of that line applies. On the order, the row says «Pack of 6», it has the Packs and Units boxes and + and − jump 6 at a time. A product without the rule is ordered one by one.
 
 **What does «La cantidad de {SKU} debe ser múltiplo de {N} (paquete de {N} unidades). Por ejemplo: {N}, {2N}, {3N}.» (400) mean?**
 <!-- kemi:staff -->
 That product is sold by pack only and the quantity is not a multiple of the pack. Change the quantity to one of the examples (or use + and −, which jump pack by pack). In the guided order it shows in red under the row and does not let you go on or send; in an offline order it comes back as a problem of the order when it is uploaded: open it, correct the quantity and send it again. In a modification or an addition it shows the same way: enter a multiple.
 
-**What does «Para venderse solo por paquete, el producto debe tener un empaque con sus unidades (mayor que 0).» (400) mean?**
+**What happened to the message «Para venderse solo por paquete, el producto debe tener un empaque con sus unidades (mayor que 0).»?**
 <!-- kemi:staff -->
-Someone tried to check «Sold by pack only» on a product without a pack or without its units. First set the pack (unit and units per pack) and then check the box. If you remove the pack, the checkbox unchecks itself.
+It no longer exists (Batch 276, 2026-12-30). The rule has its own quantity and does not need a pack. If you check the box without entering the units, you now get «Specify how many units the sale pack contains.» (400, `salePackQty`). Removing or changing a pack no longer unchecks the box.
 
 **What does «Indique si se vende solo por paquete con SÍ o NO (también 1 o 0).» mean in the product import?**
 <!-- kemi:staff -->
@@ -16484,11 +16484,11 @@ That device has an earlier version of the app, which only knows the receiving pa
 
 **Does the printed dispatch document show the packs?**
 
-Not yet: the dispatch document PDF is in units only. On screen, the dispatch does show the equivalent.
+Yes, since Batch 276 (2026-12-30): under the line quantity it says “= 3 × Pack of 6” and, if some are left over, “+ 2 loose”, with the product's **dispatch** pack. Nothing is shown if the product goes per unit or if the quantity does not reach a full pack.
 
 **“Sold by pack only”: which pack does it work with?**
 
-With the **receiving** one, as before this batch. If you unchecked the checkbox and the Receiving row is empty, the checkbox is disabled with “First enter the receiving pack and its units.”. The offer shopper, on the other hand, takes the presentation from the **dispatch** pack.
+With none, since Batch 276 (2026-12-30). The checkbox left the Packaging block: it is in the **Prices** block and has its own quantity, “Units per sale pack”. Products that already had it kept the units of their pack. The offer shopper announces the units of that rule if the product has one and, otherwise, the presentation of the **dispatch** pack.
 
 **It says `Units per storage pack must be a number greater than 0 (up to 3 decimals).` or `Units per dispatch pack must be a number greater than 0 (up to 3 decimals).`**
 
@@ -16578,9 +16578,9 @@ No. The app does not know the periods: the IVU it shows is an estimate. The serv
 
 With the per-component map, only the municipal item. The shipping IVU of that invoice goes with the usual IVU item, not itemized.
 
-**The screen says `Marque al menos un componente del impuesto que el período exime.` (“Check at least one tax component the period exempts.”)**
+**The screen says `Marque al menos un componente del impuesto que la exención cubre.` (“Check at least one tax component that the exemption covers.”)**
 
-You chose “Only these components” and checked no box. Check at least one (Estatal or Municipal) or go back to “All sales tax”. If the request reaches the API without components, the message is `Marque al menos un componente del impuesto que la exención cubre.` (400, field `componentCodes`).
+You chose “Only these components” and checked no box. Check at least one (Estatal or Municipal) or go back to “All sales tax”. It is the same text the server gives if the request reaches the API without components (400, field `componentCodes`).
 
 **It says `El alcance de la exención debe ser ALL (todo el impuesto) o COMPONENTS (solo algunos componentes).`**
 
@@ -16605,3 +16605,119 @@ It is a 409: you tried to change something in a period that has already started 
 **The calculation warns `El período de exención «{nombre}» nombra el componente {código}, que la tasa vigente no tiene: no cambió el impuesto.`**
 
 It is not an error. The rate changed and no longer has that component, so the period removed nothing. Deactivate the period or create another one with the components of the current rate.
+
+## Batch 276 — Sale by pack on prices and own price by client and chain (2026-12-30)
+
+Detail in [47 §11](47-precios-y-ofertas.md#11-sale-by-pack-on-prices-and-own-price-batch-276-2026-12-30), [48 §14](48-pedido-guiado.md#14-packs-and-units-products-sold-by-pack-only-batch-276-2026-12-30) and [55 §14](55-precios-especiales-y-ofertas.md#14-own-price-and-sale-by-pack-on-special-prices-batch-276-2026-12-30).
+
+**Where did the “Sold by pack only” checkbox go?**
+
+To the **Prices** block of the product record, next to **Sale price**, with the field **“Units per sale pack”**. It is no longer in the Packaging block. It is also, per line, in the **“By pack”** column of each price list and of the special prices.
+
+**Does the product need a pack to be sold by pack?**
+
+No. The sale rule has its own quantity. A product that arrives loose can be sold 6 at a time, and changing or removing a pack does not touch the rule.
+
+**Why does this client have to order 6 at a time and another one does not?**
+
+Because the rule goes with the price, and a different price wins for each client. If the general list (with a pack of 6) wins for one and its special price (without a rule) wins for another, the first orders 6 at a time and the second loose. Look at the origin of the price on the line and at the “By pack” column of that line.
+
+**I checked “Sold by pack only” on the product and the order lets it be ordered loose.**
+
+That client's price does not come from the record: it comes from a list whose line does not have the rule, or from an offer (the offer sells loose). Check “By pack” on the list line.
+
+**I added the product to a list through the API and it stayed loose, although its record says pack of 6.**
+
+A new line is created loose if `sellByPack` is not sent. The screen proposes the rule of the record when you choose the product; the API does not. Send `sellByPack: true` and `salePackQty`.
+
+**What is “Client price”? And “Chain price”?**
+
+It is a setting on the client (or on the chain). With **“Lowest price”**, which is the normal case, the lowest of its list, its chain's, the offer in effect and the general list is charged. With **“Client price”** (or **“Chain price”**), if the product is on its list that price is charged even if there is a lower one or an offer. Products that are not on its list still go by the lowest.
+
+**Where do I change “Lowest price” to “Client price”?**
+
+On the client record, at the top of the **“Special prices”** panel: **“Price given to the client”** → choose and **Save**. It requires the `clients.update` permission. On the chain it is the same (**“Price given to the chain's clients”**) and requires `sales.chain`. With `sales.pricelist` alone, you can see it but not change it.
+
+**Why does the offer not apply to this client?**
+
+Because the client (or its chain) is on own price and has that product on its list: the price on its list is charged. The offer window warns about it and names each client and chain with the price it is charged. For it to apply, change it to “Lowest price” or remove the product from its list. On the order, that client is not shown the offer for that product either.
+
+**The client is on “Client price” and was charged the general list.**
+
+The product is not on its list in effect: it is not there, or the list expired, is a draft or is deactivated. The setting only holds for what is on its list published and in effect today.
+
+**The client and its chain are both on own price. Which one applies?**
+
+The client's, if the product is on its list. If it is not on the client's but is on the chain's, the chain's. If it is on neither, the lowest.
+
+**I created a new chain and it did not ask for the price its clients are given.**
+
+The “New chain” window does not ask for it: the chain is created on “Lowest price”. It is changed afterwards, on its record, “Special prices” panel.
+
+**How do I enter the quantity with “Packs” and “Units”?**
+
+The two boxes are tied together. Type the packs and the units are worked out (2 packs of 6 = 12), or type the units and the packs are worked out (18 = 3). + and − go pack by pack; with the line empty, the first + puts 1 pack. What is saved is always units.
+
+**It says `The quantity of {SKU} must be a multiple of {N} (pack of {N} units). For example: {N}, {2N}, {3N}.`**
+
+Error 400 (`lines[i].quantity` or `quantity`). The price that client gets is sold by pack only and the quantity is not a multiple. Type one of the examples or use + and −. On screen it shows in red under the line and “Packs” stays empty.
+
+**It says `Specify how many units the sale pack contains.`**
+
+Error 400 (`salePackQty`; on a list, `items[i].salePackQty`). You checked “Sold by pack only” without entering the units. Enter how many units the pack has or uncheck the box.
+
+**It says `Units per sale pack must be a number greater than 0 (up to 3 decimals).`**
+
+Error 400 (`salePackQty`). Enter a number greater than 0, with 3 decimals at most.
+
+**It says `Check "Sold by pack only" to specify the units per sale pack.`**
+
+Error 400 (`sellByPack`). It only happens through the API: `salePackQty` arrived without `sellByPack` on a price sold loose. Send `sellByPack: true` too.
+
+**It says `The price given to the client must be LOWEST (lowest price) or OWN (client price).` or `The price given to the chain must be LOWEST (lowest price) or OWN (chain price).`**
+
+Error 400 (`pricePolicy`). It only happens through the API: send `LOWEST` or `OWN`.
+
+**The warning `Own price higher than the general list: {SKU} at {price} and on the general list at {general}. The own price is charged, as the record says.` showed up**
+
+It is not an error. The client (or the chain) is on own price and that special price is higher than the general list's; it is charged anyway, because its record says so. If that was not the intention, lower the special price or change the setting to “Lowest price”.
+
+**On the order, `Own price “{list}” puts {SKU} at {price}, higher than the general list ({general}): the own price is charged because the client's or chain's record says so.` showed up**
+
+It is the same warning, seen when ordering. It does not block saving or sending. It is fixed on the client or chain record.
+
+**The offer warns `The offer does not apply on {SKU} to these clients or chains: they are charged the price on their list, as their record says.`**
+
+It is not an error and does not block saving. Below it are the clients and chains it does not apply to, with the price they are charged. Through the API the text is `The offer does not apply on {SKU} to: {names}. They are charged their own price (from their list), as their record says.` and it names up to 5.
+
+**A pack product could be ordered loose because it was on offer. Is that a bug?**
+
+No. When the price of an offer wins, the product is ordered loose: the offer does not carry a pack rule yet.
+
+**I typed another price by hand on the line and it still asks for multiples.**
+
+A price typed by hand does not change the rule: the rule of the price that would have won for that client applies.
+
+**I confirmed what was “pending confirmation” and it asked for multiples of the pack.**
+
+On confirming, the rule of today's price is used, not the one of the day of the order. Confirm a multiple, or discard what will not be ordered (discarding does not ask for multiples).
+
+**In the seller app offline, does each client's rule apply?**
+
+Yes, with the new version: the download carries the rule of each client's price. An earlier APK uses the general rule; if it does not match, the server rejects the order on sync with the multiples message and it is corrected in “Pending to send”.
+
+**I updated the seller app and it downloaded the whole catalog again.**
+
+That is normal, once: what was downloaded before did not carry the per-client pack rule, and the app downloads it in full as soon as there is signal.
+
+**Can I import or export a price list with the “By pack” column?**
+
+There is no import or export of price lists through the API. The **Export** button of the lines table does include the pack quantity. The **product** import has `sellByPack` and `salePackQty` (the rule on the record).
+
+**Is `inventory.view` needed to see “By pack” in the warehouse?**
+
+Not any more in receiving, counting, picking or exit notices: each line carries its pack. It is still needed in the dispatch from the sales order and on a line that was just chosen and is not saved yet.
+
+**Did the products that were already sold by pack change?**
+
+No. They kept the rule with the units of their pack, and their list lines inherited the same rule. All clients and chains stayed on “Lowest price”.

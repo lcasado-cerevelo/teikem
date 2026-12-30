@@ -48,7 +48,7 @@ Capturas de las pantallas: [L245](frontend/l245-cadenas.md). Cada mensaje de err
 | Ficha | `GET /api/v1/client-chains/{publicId}` | Ver |
 | Clientes de la cadena | `GET /api/v1/client-chains/{publicId}/clients?q=&includeInactive=false&skip=0&take=50&all=false` | Ver |
 
-- La lista trae `publicId`, `name`, `notes`, `isActive` y `clientCount` (clientes activos).
+- La lista trae `publicId`, `name`, `notes`, `isActive`, `clientCount` (clientes activos) y, desde el Lote 276, `pricePolicy` ([sección 12](#12-precio-de-la-cadena-lote-276-2026-12-30)).
 - La ficha trae además `inactiveClientCount`, `createdAtUtc`, `updatedAtUtc` y `rowVersion`. La pantalla resume: «N clientes activos · N inactivos · N en total».
 - Clientes de la cadena: por nombre; `take` de 1 a 500 (por omisión 50); `all=true` los trae todos (es lo que usa «Exportar»). Cada fila trae `code`, `name`, `status`, `statusLabel`, `isActive` y `salesRepName`. Por omisión no incluye a los clientes inactivos.
 
@@ -277,3 +277,28 @@ Los mensajes salen del servidor tal cual. En las respuestas de error 400 el mens
 **No veo «Cadenas» en el menú.** Falta el permiso (`sales.chain` o `clients.read`) o el módulo Órdenes de venta está apagado.
 
 **La cadena no cuadra en «Por cadena».** Mire la **Diferencia** de la conciliación: debe ser $0.00. Las ventas del historial sin emparejar caen en «Sin cadena»; empareje los nombres en Análisis de ventas → Configuración.
+
+## 12. Precio de la cadena (Lote 276, 2026-12-30)
+
+**Qué hace.** Decide qué precio se les da a **los clientes de la cadena**:
+
+| Opción | Qué hace |
+|---|---|
+| **Precio más bajo** (por omisión) | A cada cliente se le cobra el más bajo entre su precio especial, el de la cadena, la oferta vigente y la lista general |
+| **Precio de la cadena** | Si el producto está en la lista de la cadena, se cobra ese precio aunque haya otro más bajo o una oferta. Un cliente que esté en «Precio del cliente» usa primero el de su propia lista |
+
+**Quién puede.** Verlo: quien ve el panel «Precios especiales» de la cadena (`sales.view` o `sales.pricelist`). Cambiarlo: **`sales.chain`**. Módulo `SALES_ORDERS`.
+
+**Cómo se usa.** Listas → Cadenas → la cadena → panel **«Precios especiales»** → arriba, **«Precio que se les da a los clientes de la cadena»** → escoja la opción y **Guardar**. Sale «Precio que se le da guardado.». Con «Precio de la cadena» el subtítulo del panel dice «Precios de la cadena, antes del IVU. Se cobran a sus clientes aunque haya otro más bajo o una oferta.».
+
+- La ventana **«+ Nueva cadena»** no lo pide: la cadena nace en «Precio más bajo» y se cambia en su ficha.
+- Una cadena **desactivada** no cuenta al resolver precios, esté en la opción que esté, y no deja cambiar el ajuste.
+- El orden completo en que se resuelve el precio y los ejemplos: [47 §11.3](47-precios-y-ofertas.md#113-precio-más-bajo-o-precio-propio).
+
+**API.** `PATCH /api/v1/client-chains/{publicId}` con `{ "pricePolicy": "OWN", "rowVersion": "…" }` (`sales.chain`). `POST /api/v1/client-chains` también lo acepta (sin él, `LOWEST`). La lista y la ficha traen `pricePolicy`. Si otra persona cambió la cadena, 409 como en cualquier edición.
+
+| Campo | Regla | Mensaje | HTTP |
+|---|---|---|---|
+| `pricePolicy` | `LOWEST` u `OWN` | `El precio que se le da a la cadena debe ser LOWEST (precio más bajo) u OWN (precio de la cadena).` | 400 |
+
+![Ficha de la cadena: «Precio de la cadena», el aviso de precio propio más caro que la lista general y el precio especial de la cadena](frontend/img/venta-paquete-precios-cadena-es-escritorio.png)

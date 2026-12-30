@@ -502,7 +502,7 @@ El archivo (tamaño, tipo JPG, PNG, WEBP, GIF o PDF) lo valida el almacén de ar
 | `productPublicIds`, `categoryIds` | Hasta 2000 productos y 200 categorías | `Un período puede escoger hasta 2000 productos y 200 categorías.` | 400 |
 | `taxScope` (Lote 275) | `ALL` o `COMPONENTS` | `El alcance de la exención debe ser ALL (todo el impuesto) o COMPONENTS (solo algunos componentes).` | 400 |
 | `componentCodes` (Lote 275) | Con `COMPONENTS`, al menos uno | `Marque al menos un componente del impuesto que la exención cubre.` | 400 |
-| «Qué se exime» (pantalla, antes de enviar) | Con «Solo estos componentes», al menos una casilla | `Marque al menos un componente del impuesto que el período exime.` | — (lo dice la pantalla) |
+| «Qué se exime» (pantalla, antes de enviar) | Con «Solo estos componentes», al menos una casilla | `Marque al menos un componente del impuesto que la exención cubre.` | — (lo dice la pantalla, con el mismo texto del servidor) |
 | `componentCodes` (Lote 275) | Código con letras, números, guion y guion bajo; hasta 30 | `El código de un componente no es válido (letras, números, guion y guion bajo; hasta 30 caracteres).` | 400 |
 | `componentCodes` (Lote 275) | Hasta 10 | `Una exención puede nombrar hasta 10 componentes.` | 400 |
 | `componentCodes` (Lote 275) | El componente existe en alguna tasa de la compañía | `Ninguna tasa de la compañía tiene el componente «{código}».` | 400 |

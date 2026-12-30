@@ -504,7 +504,7 @@ The file (size, type JPG, PNG, WEBP, GIF or PDF) is validated by the file store 
 | `productPublicIds`, `categoryIds` | Up to 2000 products and 200 categories | `Un período puede escoger hasta 2000 productos y 200 categorías.` | 400 | Too many targets |
 | `taxScope` (Batch 275) | `ALL` or `COMPONENTS` | `El alcance de la exención debe ser ALL (todo el impuesto) o COMPONENTS (solo algunos componentes).` | 400 | Invalid exemption scope |
 | `componentCodes` (Batch 275) | With `COMPONENTS`, at least one | `Marque al menos un componente del impuesto que la exención cubre.` | 400 | Check at least one component |
-| «What is exempt» (screen, before sending) | With «Only these components», at least one checkbox | `Marque al menos un componente del impuesto que el período exime.` | — (said by the screen) | In English: «Check at least one tax component the period exempts.» |
+| «What is exempt» (screen, before sending) | With «Only these components», at least one checkbox | `Marque al menos un componente del impuesto que la exención cubre.` | — (said by the screen, with the same text as the server) | In English: «Check at least one tax component that the exemption covers.» |
 | `componentCodes` (Batch 275) | Code with letters, numbers, hyphen and underscore; up to 30 | `El código de un componente no es válido (letras, números, guion y guion bajo; hasta 30 caracteres).` | 400 | Invalid component code |
 | `componentCodes` (Batch 275) | Up to 10 | `Una exención puede nombrar hasta 10 componentes.` | 400 | Too many components |
 | `componentCodes` (Batch 275) | The component exists in some rate of the company | `Ninguna tasa de la compañía tiene el componente «{código}».` | 400 | No rate has that component |

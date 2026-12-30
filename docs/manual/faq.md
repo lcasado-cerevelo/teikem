@@ -5741,7 +5741,7 @@ Detalle en [Empaque del producto](06-inventario-y-almacen.md#empaque-del-product
 No. Siempre en la unidad base del producto. El empaque (Caja de 12) solo ayuda a contar y a leer cantidades.
 
 **¿Cómo cuento por cajas?**
-Defina el empaque del producto (Editar producto → bloque **Empaque**: Empaque y Unidades por empaque). En la calculadora del conteo o de Recibir, elija **Caja** en el bloque, o use **Caja sueltas**; el total sale en unidades. Desde el Lote 274 el conteo usa el empaque de **almacenaje** y Recibir el de **recibo** (ver «Lote 274 — Empaques del producto», al final de esta FAQ).
+Defina el empaque del producto (Editar producto → bloque **Empaque**: Empaque y Unidades por empaque). En la calculadora del conteo o de Recibir, elija **Caja** en el bloque, o use **Sueltas (Caja)**; el total sale en unidades. Desde el Lote 274 el conteo usa el empaque de **almacenaje** y Recibir el de **recibo** (ver «Lote 274 — Empaques del producto», al final de esta FAQ).
 
 **Dice `Las unidades por empaque deben ser un número mayor que 0 (hasta 3 decimales).`**
 Escriba un número mayor que 0 en *Unidades por empaque*.
@@ -15688,15 +15688,15 @@ Una integración o un programa mandó en `orderMedium` un valor que no es del ca
 
 **¿Qué hace la casilla «Se vende solo por paquete» del producto?**
 <!-- kemi:staff -->
-Obliga a pedir ese producto en múltiplos de sus unidades por empaque: con paquete de 6 se piden 6, 12, 18… pero no 2. Está en Productos e inventario → Editar producto, junto al empaque, y solo se puede marcar si el producto tiene empaque con sus unidades. En el pedido, el renglón dice «Paquete de 6» y el + y el − saltan de 6 en 6. Un producto con empaque sin la casilla se sigue pidiendo de a uno.
+Obliga a pedir ese producto en múltiplos de las unidades de su paquete de venta: con paquete de 6 se piden 6, 12, 18… pero no 2. Desde el Lote 276 (2026-12-30) está en Productos e inventario → Editar producto → bloque **Precios**, junto al precio de venta, con su campo «Unidades del paquete de venta»; ya no depende del empaque. Vale cuando el precio sale de la ficha del producto: si sale de una lista de precios o de un precio especial, manda la columna «Por paquete» de ese renglón. En el pedido, el renglón dice «Paquete de 6», lleva las casillas Paquetes y Unidades y el + y el − saltan de 6 en 6. Un producto sin la regla se pide de a uno.
 
 **¿Qué significa «La cantidad de {SKU} debe ser múltiplo de {N} (paquete de {N} unidades). Por ejemplo: {N}, {2N}, {3N}.» (400)?**
 <!-- kemi:staff -->
 Ese producto se vende solo por paquete y la cantidad no es múltiplo del paquete. Cambie la cantidad a uno de los ejemplos (o use el + y el −, que saltan de paquete en paquete). En el pedido guiado sale en rojo bajo el renglón y no deja avanzar ni enviar; en un pedido sin conexión llega como problema del pedido al subirlo: ábralo, corrija la cantidad y envíelo de nuevo. En una modificación o una adición sale igual: escriba un múltiplo.
 
-**¿Qué significa «Para venderse solo por paquete, el producto debe tener un empaque con sus unidades (mayor que 0).» (400)?**
+**¿Qué pasó con el mensaje «Para venderse solo por paquete, el producto debe tener un empaque con sus unidades (mayor que 0).»?**
 <!-- kemi:staff -->
-Se intentó marcar «Se vende solo por paquete» en un producto sin empaque o sin sus unidades. Ponga primero el empaque (unidad y unidades por empaque) y después marque la casilla. Si quita el empaque, la casilla se desmarca sola.
+Ya no existe (Lote 276, 2026-12-30). La regla tiene su propia cantidad y no necesita empaque. Si marca la casilla sin escribir las unidades, ahora sale «Indique cuántas unidades trae el paquete de venta.» (400, `salePackQty`). Quitar o cambiar un empaque ya no desmarca la casilla.
 
 **¿Qué significa «Indique si se vende solo por paquete con SÍ o NO (también 1 o 0).» en la importación de productos?**
 <!-- kemi:staff -->
@@ -16328,11 +16328,11 @@ Ese aparato tiene una versión anterior de la app, que solo conoce el empaque de
 
 **¿El documento de despacho impreso muestra los paquetes?**
 
-Todavía no: el PDF del documento de despacho va solo en unidades. En pantalla, el despacho sí muestra el equivalente.
+Sí, desde el Lote 276 (2026-12-30): bajo la cantidad de la línea dice «= 3 × Paquete de 6» y, si sobran, «+ 2 sueltas», con el empaque de **despacho** del producto. No sale nada si el producto va por unidad o si la cantidad no llega a un empaque completo.
 
 **«Se vende solo por paquete», ¿con cuál empaque trabaja?**
 
-Con el de **recibo**, igual que antes de este lote. Si desmarcó la casilla y el renglón de Recibo está vacío, la casilla queda deshabilitada con «Indique primero el empaque de recibo y sus unidades.». El shopper de la oferta, en cambio, toma la presentación del empaque de **despacho**.
+Con ninguno, desde el Lote 276 (2026-12-30). La casilla salió del bloque Empaque: está en el bloque **Precios** y tiene su propia cantidad, «Unidades del paquete de venta». Los productos que ya la tenían conservaron las unidades de su empaque. El shopper de la oferta anuncia las unidades de esa regla si el producto la tiene y, si no, la presentación del empaque de **despacho**.
 
 **Dice `Las unidades por empaque de almacenaje deben ser un número mayor que 0 (hasta 3 decimales).` o `Las unidades por empaque de despacho deben ser un número mayor que 0 (hasta 3 decimales).`**
 
@@ -16422,9 +16422,9 @@ No. La app no conoce los períodos: el IVU que muestra es estimado. El definitiv
 
 Con el mapa por componente, solo al ítem del municipal. El IVU del envío de esa factura va con el ítem de IVU de siempre, sin desglose.
 
-**La pantalla dice `Marque al menos un componente del impuesto que el período exime.`**
+**La pantalla dice `Marque al menos un componente del impuesto que la exención cubre.`**
 
-Escogió «Solo estos componentes» y no marcó ninguna casilla. Marque al menos una (Estatal o Municipal) o vuelva a «Todo el IVU». Si la solicitud llega por el API sin componentes, el mensaje es `Marque al menos un componente del impuesto que la exención cubre.` (400, campo `componentCodes`).
+Escogió «Solo estos componentes» y no marcó ninguna casilla. Marque al menos una (Estatal o Municipal) o vuelva a «Todo el IVU». Es el mismo texto que da el servidor si la solicitud llega por el API sin componentes (400, campo `componentCodes`).
 
 **Dice `El alcance de la exención debe ser ALL (todo el impuesto) o COMPONENTS (solo algunos componentes).`**
 
@@ -16449,3 +16449,119 @@ Es un 409: quiso cambiar algo de un período que ya empezó (también lo que se 
 **El cálculo avisa `El período de exención «{nombre}» nombra el componente {código}, que la tasa vigente no tiene: no cambió el impuesto.`**
 
 No es un error. La tasa cambió y ya no tiene ese componente, así que el período no quitó nada. Dé de baja el período o cree otro con los componentes de la tasa vigente.
+
+## Lote 276 — Venta por paquete en los precios y precio propio por cliente y cadena (2026-12-30)
+
+Detalle en [47 §11](47-precios-y-ofertas.md#11-venta-por-paquete-en-los-precios-y-precio-propio-lote-276-2026-12-30), [48 §14](48-pedido-guiado.md#14-paquetes-y-unidades-productos-que-se-venden-solo-por-paquete-lote-276-2026-12-30) y [55 §14](55-precios-especiales-y-ofertas.md#14-precio-propio-y-venta-por-paquete-en-los-precios-especiales-lote-276-2026-12-30).
+
+**¿Dónde quedó la casilla «Se vende solo por paquete»?**
+
+En el bloque **Precios** de la ficha del producto, junto a **Precio de venta**, con el campo **«Unidades del paquete de venta»**. Ya no está en el bloque Empaque. También está, por renglón, en la columna **«Por paquete»** de cada lista de precios y de los precios especiales.
+
+**¿Hace falta que el producto tenga empaque para venderlo por paquete?**
+
+No. La regla de venta tiene su propia cantidad. Un producto que llega suelto puede venderse de 6 en 6, y cambiar o quitar un empaque no toca la regla.
+
+**¿Por qué a este cliente le pide de 6 en 6 y a otro no?**
+
+Porque la regla va con el precio, y a cada cliente le gana un precio distinto. Si a uno le gana la lista general (con paquete de 6) y a otro su precio especial (sin regla), el primero pide de 6 en 6 y el segundo suelto. Mire el origen del precio en la línea y la columna «Por paquete» de ese renglón.
+
+**Marqué «Se vende solo por paquete» en el producto y el pedido lo deja pedir suelto.**
+
+El precio de ese cliente no sale de la ficha: sale de una lista cuyo renglón no tiene la regla, o de una oferta (la oferta vende suelto). Marque «Por paquete» en el renglón de la lista.
+
+**Agregué el producto a una lista por el API y quedó suelto, aunque su ficha dice paquete de 6.**
+
+Un renglón nuevo nace suelto si no se manda `sellByPack`. La pantalla propone la regla de la ficha al escoger el producto; el API no. Mande `sellByPack: true` y `salePackQty`.
+
+**¿Qué es «Precio del cliente»? ¿Y «Precio de la cadena»?**
+
+Es un ajuste del cliente (o de la cadena). Con **«Precio más bajo»**, que es lo normal, se cobra el más bajo entre su lista, la de su cadena, la oferta vigente y la lista general. Con **«Precio del cliente»** (o **«Precio de la cadena»**), si el producto está en su lista se cobra ese precio aunque haya otro más bajo o una oferta. Los productos que no están en su lista siguen por el más bajo.
+
+**¿Dónde cambio «Precio más bajo» por «Precio del cliente»?**
+
+En la ficha del cliente, arriba del panel **«Precios especiales»**: **«Precio que se le da al cliente»** → escoja y **Guardar**. Pide el permiso `clients.update`. En la cadena es igual (**«Precio que se les da a los clientes de la cadena»**) y pide `sales.chain`. Con `sales.pricelist` solo, se ve pero no se cambia.
+
+**¿Por qué no le aplica la oferta a este cliente?**
+
+Porque él (o su cadena) está en precio propio y tiene ese producto en su lista: se le cobra el de su lista. La ficha de la oferta lo avisa y nombra a cada cliente y cadena con el precio que se le cobra. Para que le aplique, cámbielo a «Precio más bajo» o quite el producto de su lista. En el pedido, a ese cliente tampoco se le anuncia la oferta de ese producto.
+
+**El cliente está en «Precio del cliente» y se le cobró la lista general.**
+
+El producto no está en su lista vigente: no está, o la lista venció, está en borrador o desactivada. El ajuste solo vale para lo que está en su lista publicada y vigente hoy.
+
+**El cliente y su cadena están los dos en precio propio. ¿Cuál manda?**
+
+El del cliente, si el producto está en su lista. Si no está en la del cliente pero sí en la de la cadena, el de la cadena. Si no está en ninguna de las dos, el más bajo.
+
+**Creé una cadena nueva y no me pidió el precio que se les da.**
+
+La ventana «Nueva cadena» no lo pide: la cadena nace en «Precio más bajo». Se cambia después, en su ficha, panel «Precios especiales».
+
+**¿Cómo escribo la cantidad con «Paquetes» y «Unidades»?**
+
+Las dos casillas van amarradas. Escriba los paquetes y las unidades se calculan (2 paquetes de 6 = 12), o escriba las unidades y se calculan los paquetes (18 = 3). El + y el − van de paquete en paquete; con la línea vacía, el primer + pone 1 paquete. Lo que se guarda son siempre unidades.
+
+**Dice `La cantidad de {SKU} debe ser múltiplo de {N} (paquete de {N} unidades). Por ejemplo: {N}, {2N}, {3N}.`**
+
+Error 400 (`lines[i].quantity` o `quantity`). El precio que le toca a ese cliente se vende solo por paquete y la cantidad no es múltiplo. Escriba uno de los ejemplos o use el + y el −. En pantalla sale en rojo bajo la línea y «Paquetes» queda vacío.
+
+**Dice `Indique cuántas unidades trae el paquete de venta.`**
+
+Error 400 (`salePackQty`; en una lista, `items[i].salePackQty`). Marcó «Se vende solo por paquete» sin escribir las unidades. Escriba cuántas unidades trae el paquete o desmarque la casilla.
+
+**Dice `Las unidades del paquete de venta deben ser un número mayor que 0 (hasta 3 decimales).`**
+
+Error 400 (`salePackQty`). Escriba un número mayor que 0, con 3 decimales como máximo.
+
+**Dice `Marque «Se vende solo por paquete» para indicar las unidades del paquete de venta.`**
+
+Error 400 (`sellByPack`). Solo pasa por el API: llegó `salePackQty` sin `sellByPack` en un precio que se vende suelto. Mande también `sellByPack: true`.
+
+**Dice `El precio que se le da al cliente debe ser LOWEST (precio más bajo) u OWN (precio del cliente).` o `El precio que se le da a la cadena debe ser LOWEST (precio más bajo) u OWN (precio de la cadena).`**
+
+Error 400 (`pricePolicy`). Solo pasa por el API: mande `LOWEST` u `OWN`.
+
+**Salió el aviso `Precio propio más caro que la lista general: {SKU} a {precio} y en la lista general a {general}. Se cobra el precio propio, como dice la ficha.`**
+
+No es un error. El cliente (o la cadena) está en precio propio y ese precio especial es más caro que el de la lista general; se le cobra igual, porque así lo dice su ficha. Si no era la intención, baje el precio especial o cambie el ajuste a «Precio más bajo».
+
+**En el pedido salió `El precio propio «{lista}» pone {SKU} a {precio}, más caro que la lista general ({general}): se cobra el precio propio porque la ficha del cliente o de su cadena así lo dice.`**
+
+Es el mismo aviso, visto al pedir. No impide guardar ni enviar. Se corrige en la ficha del cliente o de la cadena.
+
+**La oferta avisa `La oferta no les aplica en {SKU} a estos clientes o cadenas: se les cobra el precio de su lista, como dice su ficha.`**
+
+No es un error y no impide guardar. Debajo salen los clientes y cadenas a los que no les aplica, con el precio que se les cobra. Por el API el texto es `La oferta no aplica en {SKU} a: {nombres}. Se les cobra su precio propio (el de su lista), como dice su ficha.` y nombra hasta 5.
+
+**Un producto de paquete se pudo pedir suelto porque estaba en oferta. ¿Es un error?**
+
+No. Cuando gana el precio de una oferta, el producto se pide suelto: la oferta todavía no lleva regla de paquete.
+
+**Escribí otro precio a mano en la línea y sigue pidiendo múltiplos.**
+
+El precio a mano no cambia la regla: vale la del precio que habría ganado para ese cliente.
+
+**Confirmé lo que estaba «por confirmar» y me pidió múltiplos del paquete.**
+
+Al confirmar se usa la regla del precio de hoy, no la del día del pedido. Confirme un múltiplo, o descarte lo que no se vaya a pedir (descartar no pide múltiplos).
+
+**En la app del vendedor sin conexión, ¿vale la regla de cada cliente?**
+
+Sí, con la versión nueva: la descarga trae la regla del precio de cada cliente. Un APK anterior usa la regla general; si no coincide, el servidor rechaza el pedido al sincronizar con el mensaje de múltiplos y se corrige en «Pendientes de enviar».
+
+**Actualicé la app del vendedor y volvió a bajar todo el catálogo.**
+
+Es normal, una sola vez: lo descargado antes no traía la regla de paquete por cliente, y la app lo baja completo en cuanto hay señal.
+
+**¿Puedo importar o exportar una lista de precios con la columna «Por paquete»?**
+
+No hay importación ni exportación de listas de precios por el API. El botón **Exportar** de la tabla de renglones sí saca la cantidad del paquete. En la importación de **productos** están `sellByPack` y `salePackQty` (la regla de la ficha).
+
+**¿Hace falta `inventory.view` para ver «Por empaque» en el almacén?**
+
+Ya no en el recibo, el conteo, la recolección ni los avisos de salida: cada línea trae su empaque. Sigue haciendo falta en el despacho desde la orden de venta y en una línea recién escogida que todavía no se guardó.
+
+**Los productos que ya se vendían por paquete, ¿cambiaron?**
+
+No. Conservaron la regla con las unidades de su empaque, y sus renglones de lista heredaron la misma regla. Todos los clientes y cadenas quedaron en «Precio más bajo».

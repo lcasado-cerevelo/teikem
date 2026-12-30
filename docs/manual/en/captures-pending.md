@@ -43,3 +43,11 @@ Added with Batch 275 (2026-12-30): the same chapter now also uses 8 more Spanish
 (e15-nuevo-ventana, e16-almacenaje-vacio in desktop and mobile, e17-tres-distintos, e17-confirmar and e18-lista; walkthrough `web-app/e2e/empaques-del-producto.spec.ts`) and the 2
 `empaques-almacen-e22-despacho-orden-de-venta*` screenshots of the sales order dispatch. The `ivu-componente-*` screenshots of
 [frontend/l275-exencion-ivu-por-componente.md](frontend/l275-exencion-ivu-por-componente.md) were taken in English; the test data inside them (product, period and client names) is Spanish.
+
+## Added on 2026-12-30 (Batch 276, sale by pack on prices)
+
+The `venta-paquete-precios-*` and `venta-paquete-pedido-*` screenshots used by [frontend/l276-venta-por-paquete-en-los-precios.md](frontend/l276-venta-por-paquete-en-los-precios.md) and by
+chapters 06, 47, 48, 53 and 55 were taken in English (`-en-` variants; the test data inside them is Spanish). Three are an exact copy of the Spanish capture, because the walkthrough
+`web-app/e2e/venta-por-paquete.spec.ts` produced them only in Spanish: `venta-paquete-pedido-formulario-es-escritorio`, `venta-paquete-pedido-modificar-es-escritorio` (also used by
+chapter 18) and `venta-paquete-pedido-oferta-es-escritorio`. The `empaques-producto-*` screenshots of [frontend/l274-empaques-del-producto.md](frontend/l274-empaques-del-producto.md)
+predate Batch 276 and still show “Sold by pack only” at the end of the Packaging block: regenerate them with `web-app/e2e/empaques-del-producto.spec.ts`.

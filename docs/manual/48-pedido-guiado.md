@@ -51,7 +51,7 @@ Barra de progreso arriba («Paso 2 de 4: Productos»). **Siguiente** guarda el b
 - **El carrito fijo no deja ver la lista por detrás (Lote 236).** En el teléfono (menos de 720 px) el bloque de abajo (carrito, Atrás / Siguiente y la nota del borrador) queda pegado al borde inferior de la pantalla, con fondo opaco de lado a lado: la lista ya no se ve pasar por debajo ni por los lados, y al llegar al final el último renglón queda completo encima del bloque. La mascota Kemi y, en un ambiente de pruebas, la cinta roja «TEST · …» quedan **por encima** del bloque (la cinta se ve siempre; Kemi se puede arrastrar a otra esquina).
 - **Pedir más de lo disponible se permite (backorder).** No se bloquea: el vendedor puede saber que viene una compra de camino. El renglón queda **marcado en rojo** con el distintivo **«Backorder: N»** y el texto «Solo hay X disponibles en {almacén}; N quedan en backorder.» (con 1: «Solo hay 1 disponible en {almacén}; …»; sin nada: «No hay disponible en {almacén}; N quedan en backorder.»). El mismo aviso sale en el **carrito** y en el **resumen del paso 3**. El paso avanza y el borrador se guarda con la cantidad completa.
 - **Nota de otros almacenes.** Si el producto tiene disponible en **otro** almacén activo, debajo del renglón sale una nota informativa: «Hay disponible en {almacén}: N» o, si son varios, «Hay disponible en: {almacén A} N · {almacén B} M». Solo informa (la orden sigue saliendo de su almacén; para venderlo del otro se cambia el almacén en el paso 1). Con un solo almacén no sale nada.
-- **Productos que se venden solo por paquete (2026-12-15).** Si el producto tiene marcada **«Se vende solo por paquete»** ([06 — Empaque](06-inventario-y-almacen.md)), el renglón dice en chico **«Paquete de N»** (también en la tarjeta de oferta y en el carrito) y la cantidad tiene que ser **múltiplo de N**: paquete de 6 → 6, 12, 18… pero no 2. Los botones **+** y **−** saltan de un paquete en uno («Agregar un paquete de …» / «Quitar un paquete de …»; desde una cantidad suelta van al múltiplo de al lado: de 7, + da 12 y − da 6). Si se teclea una cantidad que no es múltiplo, debajo del renglón sale en rojo «La cantidad de {SKU} debe ser múltiplo de {N} (paquete de {N} unidades). Por ejemplo: {N}, {2N}, {3N}.» y **no se puede avanzar ni enviar** hasta corregirla («Hay cantidades que no son múltiplo de su paquete: corríjalas (el detalle sale en rojo bajo cada producto).»). El servidor lo revisa igual (400) en el borrador, en el pedido sin conexión, en la adición y en la modificación. Un producto con empaque **sin** la casilla se sigue pidiendo de a uno. En un kit se revisa el kit si tiene la casilla, nunca sus piezas.
+- **Productos que se venden solo por paquete (2026-12-15; cambió con el Lote 276).** La regla ya no sale del empaque del producto: sale **del precio que le toca a ese cliente** ([47 §11](47-precios-y-ofertas.md#11-venta-por-paquete-en-los-precios-y-precio-propio-lote-276-2026-12-30)). Si ese precio tiene la regla, el renglón dice en chico **«Paquete de N»** (también en la tarjeta de oferta y en el carrito) y la cantidad se escribe en dos casillas amarradas, **Paquetes** y **Unidades**, con **+** y **−** de paquete en paquete: ver la [sección 14](#14-paquetes-y-unidades-productos-que-se-venden-solo-por-paquete-lote-276-2026-12-30). La cantidad tiene que ser **múltiplo de N**: paquete de 6 → 6, 12, 18… pero no 2. Si se teclean unas unidades que no son múltiplo, debajo del renglón sale en rojo «La cantidad de {SKU} debe ser múltiplo de {N} (paquete de {N} unidades). Por ejemplo: {N}, {2N}, {3N}.» y **no se puede avanzar ni enviar** hasta corregirla («Hay cantidades que no son múltiplo de su paquete: corríjalas (el detalle sale en rojo bajo cada producto).»). El servidor lo revisa igual (400) en el borrador, en el pedido sin conexión, en la adición y en la modificación. Un producto **sin** la regla se pide de a uno, con una sola casilla. En un kit se revisa el kit si su precio tiene la regla, nunca sus piezas.
 - «Siguiente» guarda con `step = PRODUCTS`: desde aquí la orden necesita al menos un producto.
 
 ![Paso 2: un producto que se vende solo por paquete con 2 unidades: «Paquete de 6» y el aviso en rojo bajo el renglón](frontend/img/paquete-error.png)
@@ -69,7 +69,7 @@ Barra de progreso arriba («Paso 2 de 4: Productos»). **Siguiente** guarda el b
 - **En consignación**: solo si la forma de pago es Consignación.
 - **Medio del pedido** (2026-12-15, opcional): por dónde llegó el pedido, en chips: **Visita presencial**, **Llamada telefónica**, **Mensaje de texto / WhatsApp**, **Correo** u **Otro**. En la app viene escogido «Visita presencial»; en la web no viene ninguno. Tocar el escogido lo quita. Se ve en la ficha de la orden («Medio del pedido»), queda en su historial como cualquier otro cambio y las adiciones y modificaciones conservan el de la orden. Viaja también con los pedidos tomados sin conexión.
 - **Fecha requerida** (opcional). En la app se escribe `AAAA-MM-DD` (los guiones se ponen solos) o se escoge con el botón **Calendario**, que abre el calendario del teléfono desde **hoy** (no deja escoger un día que ya pasó; si se escribe uno, el campo avisa «Esa fecha ya pasó: escoja hoy o un día después.»). **Quitar fecha** la deja vacía. Una fecha mal escrita no deja seguir: «Escriba la fecha como año-mes-día (2026-11-20) o déjela vacía.». El calendario necesita la app actualizada (APK nuevo); en una app anterior el botón no abre nada y la fecha se sigue escribiendo.
-- **Avisos de precio**: si algún producto del carrito tiene un aviso (dos ofertas a la vez, o una oferta más cara que la lista general), el paso muestra el recuadro «Avisos de precio» con el SKU y el texto, y la nota «Se cobra siempre el precio más bajo; estos avisos son para que lo sepa, no impiden enviar el pedido.». Los de la orden guardada solo están en la respuesta de guardar el borrador; al volver a abrirlo quedan los del catálogo.
+- **Avisos de precio**: si algún producto del carrito tiene un aviso (dos ofertas a la vez, o una oferta más cara que la lista general), el paso muestra el recuadro «Avisos de precio» con el SKU y el texto, y la nota «Estos avisos son para que lo sepa, no impiden enviar el pedido.» (hasta el Lote 276 empezaba con «Se cobra siempre el precio más bajo;», que ya no es cierto para un cliente en precio propio). Los de la orden guardada solo están en la respuesta de guardar el borrador; al volver a abrirlo quedan los del catálogo.
 - **Resumen**: subtotal, IVU, **cargo de envío** (con su «Por qué») y **total**. Lo calcula el servidor con la regla de la compañía y del cliente ([18 §20](18-ordenes-de-venta.md#20-cargo-de-envío-lote-222)); cambiar entrega/recogido o el destino guarda el borrador al momento para recalcular.
 - **Productos que quedan en backorder (Lote 235)**: debajo del resumen, la lista de las líneas que piden más de lo disponible en el almacén de la orden, con «Backorder: N» y «Solo hay X disponibles en {almacén}; N quedan en backorder.», y la nota «Puede enviar el pedido así: se reserva lo disponible y lo demás queda en backorder hasta que llegue inventario.». No impide seguir.
 
@@ -148,7 +148,7 @@ Barra de progreso arriba («Paso 2 de 4: Productos»). **Siguiente** guarda el b
 | Cliente suspendido | No puede solicitar | `El cliente está suspendido: no se le puede solicitar una orden.` | 422 |
 | Almacén | Varios y no se indicó | Ya no es un error (Lote 235): se toma el **almacén principal**. `Almacén no encontrado.` / `El almacén está inactivo.` siguen saliendo si se manda uno malo. | 404 / 422 |
 | Cantidad mayor que lo disponible | — | No es un error: aviso en pantalla «Solo hay X disponibles en {almacén}; N quedan en backorder.» (no bloquea). Al enviar sin aceptar el backorder: `No alcanza el inventario de {SKU}: pedido {n}, disponible {n}, faltante {n}.` | — / 409 |
-| Cantidad de un producto que se vende solo por paquete (2026-12-15) | Múltiplo de las unidades por empaque (3 decimales); borrador, pedido sin conexión, adición y modificación (QTY y ADD; en la vista previa sale como bloqueo) | `La cantidad de {SKU} debe ser múltiplo de {N} (paquete de {N} unidades). Por ejemplo: {N}, {2N}, {3N}.` | 400 (`lines[i].quantity` o `quantity`) |
+| Cantidad de un producto que se vende solo por paquete (2026-12-15) | Múltiplo de las unidades del paquete de venta del precio que le toca al cliente (3 decimales; Lote 276); borrador, pedido sin conexión, adición y modificación (QTY y ADD; en la vista previa sale como bloqueo) | `La cantidad de {SKU} debe ser múltiplo de {N} (paquete de {N} unidades). Por ejemplo: {N}, {2N}, {3N}.` | 400 (`lines[i].quantity` o `quantity`) |
 | Nota | Hasta 500 | `Las notas no pueden pasar de 500 caracteres.` | 400 |
 | Forma de pago, término, consignación | Ver [18 §19](18-ordenes-de-venta.md#19-forma-de-pago-y-consignación-lote-222) | — | 400 |
 | Firma | Archivo obligatorio | `Dibuje la firma de quien autoriza el pedido.` | 400 (`file`) |
@@ -262,7 +262,7 @@ Borrar pide confirmación con lo que va a pasar:
 
 **Cambiar** abre «Cambiar el pedido OV-…» con:
 
-- **Productos**: cada línea con − / + y la cantidad (si el producto se vende solo por paquete dice «Paquete de N» y el − / + va de paquete en paquete; nunca baja de un paquete: para sacarlo se usa **Quitar**, que se deshace con **Volver a pedir**). Abajo, «Productos (sin IVU ni envío)» como guía; el total real lo calcula el servidor.
+- **Productos**: cada línea con − / + y la cantidad (si el producto se vende solo por paquete dice «Paquete de N», lleva las casillas **Paquetes** y **Unidades** desde el Lote 276 y el − / + va de paquete en paquete; nunca baja de un paquete: para sacarlo se usa **Quitar**, que se deshace con **Volver a pedir**). Abajo, «Productos (sin IVU ni envío)» como guía; el total real lo calcula el servidor.
 - **Entrega**: «Recogido (el cliente lo busca)» o uno de los consignatarios del cliente (con `locations.read`; sin él, el consignatario del pedido).
 - **¿Quién lo pidió en el cliente?** (obligatorio; viene lleno con quien autorizó el pedido), **¿Cómo lo pidió?** (En persona, Por teléfono, Por mensaje, Por correo) y **Motivo del cambio** (obligatorio, hasta 500).
 
@@ -347,3 +347,59 @@ En la **app móvil**, el carrito trae el botón **Confirmar parcial** (y, encend
 ![El carrito de la app con «Confirmar parcial»](frontend/img/parcial-app-carrito-es-claro.png)
 
 Confirmar o descartar después lo por confirmar se hace desde la ficha de la orden (web) o desde **Mis pedidos** (app): capítulo 18, sección 33.
+
+## 14. Paquetes y Unidades: productos que se venden solo por paquete (Lote 276, 2026-12-30)
+
+**Qué hace.** Cuando al cliente le toca un precio con la regla «Se vende solo por paquete», la cantidad se captura en **dos casillas amarradas**, **Paquetes** y **Unidades**. Lo que se guarda y viaja al servidor son siempre **unidades**; los paquetes se calculan de ahí. El precio sigue siendo por unidad.
+
+**De dónde sale la regla.** Del precio que ganó **para ese cliente** (lista general, lista o precio especial del cliente o de su cadena, o la ficha del producto): [47 §11.1](47-precios-y-ofertas.md#111-la-regla-sale-de-donde-sale-el-precio). Por eso el mismo producto puede llevar las dos casillas con un cliente y una sola con otro. Un producto cuyo precio sale de una **oferta** se pide suelto.
+
+**Quién puede.** Quien hace el pedido (`sales.create`); no hay permiso nuevo.
+
+**Cómo se usa.**
+
+| Acción | Resultado (paquete de 6) |
+|---|---|
+| Pulsar **+** con la línea vacía | Paquetes 1 · Unidades 6 |
+| Escribir 2 en **Paquetes** | Unidades 12 |
+| Escribir 18 en **Unidades** | Paquetes 3 |
+| Escribir 7 en **Unidades** | Paquetes queda vacío y sale el aviso en rojo |
+| Pulsar **+** / **−** | Sube o baja un paquete (de 7, + da 12 y − da 6) |
+
+- **Paquetes** solo acepta números enteros. **Unidades** acepta la cantidad tal cual; si no es múltiplo, se marca en rojo.
+- En el **pedido guiado** (web y app) la línea **arranca vacía**: el primer **+** pone 1 paquete. En el **formulario de la orden** y al **agregar un producto** en «Modificar la orden», al escoger el producto la cantidad arranca en 1 paquete.
+- En el **carrito**, el **−** no baja de un paquete: para sacar el producto se usa **Quitar**.
+- Un producto **sin** la regla lleva una sola casilla de cantidad, como siempre. Si tiene empaque de despacho, «Paquete de N» **no** sale: ese empaque es solo ayuda del almacén.
+- **Si se cambia el cliente** del pedido, cada línea toma el precio, el origen y la regla del cliente nuevo. La cantidad escrita no se toca: si deja de ser múltiplo, el paso lo señala en rojo.
+
+**Dónde aparece.**
+
+| Pantalla | Qué se ve |
+|---|---|
+| Pedido guiado, paso 2: lista de productos y tarjeta de oferta | «Paquete de N», **Paquetes** y **Unidades** entre el − y el + |
+| Pedido guiado: carrito | Lo mismo; el − no baja de un paquete |
+| Formulario de la orden (modo formulario) | **Paquetes** y **Unidades** en lugar de «Cantidad de la línea N», sin + ni − |
+| «Modificar la orden» y orden de adición | **Paquetes** y **Unidades** en cada línea y en los productos que se agregan |
+| «Confirmar» lo que estaba por confirmar | **Paquetes** y **Unidades**; **Descartar** no lo exige |
+| App del vendedor | Las mismas dos casillas en la lista, la oferta, el carrito y «Cambiar el pedido» |
+
+**Mensajes.**
+
+| Caso | Mensaje | HTTP |
+|---|---|---|
+| La cantidad no es múltiplo del paquete (pantalla y servidor, mismo texto) | `La cantidad de {SKU} debe ser múltiplo de {N} (paquete de {N} unidades). Por ejemplo: {N}, {2N}, {3N}.` | 400 (`lines[i].quantity` o `quantity`) |
+| Se intenta avanzar o enviar con una cantidad así (pantalla) | `Hay cantidades que no son múltiplo de su paquete: corríjalas (el detalle sale en rojo bajo cada producto).` | — |
+| Lo por confirmar no es múltiplo (pantalla) | `Lo por confirmar también va en múltiplos del paquete.` | — |
+| «Cambiar el pedido» en la app con una cantidad que no es múltiplo | `Una cantidad no es múltiplo de su paquete: use − y + para ir de paquete en paquete.` | — |
+
+**Casos frecuentes.**
+- **A un cliente le pide de 6 en 6 y a otro no.** A cada uno le gana un precio distinto, y la regla va con el precio.
+- **Modifico otra cosa de una orden vieja y una línea tiene 4 unidades de un producto de paquete de 6.** No se bloquea: una línea que ya estaba y no se toca no se revisa. Solo se revisa la cantidad que se cambia o se agrega.
+- **Confirmo lo «por confirmar» y ahora pide múltiplos.** Se usa la regla del precio **de hoy**, no la del día del pedido.
+- **Escribí otro precio a mano y sigue pidiendo múltiplos.** El precio a mano no cambia la regla: vale la del precio que habría ganado.
+
+![Paso 2: el producto de paquete con «Paquetes» 3 y «Unidades» 18, y el producto suelto con su casilla única](frontend/img/venta-paquete-pedido-lista-es-escritorio.png)
+
+![Con 7 unidades, «Paquetes» queda vacío y sale el aviso en rojo](frontend/img/venta-paquete-pedido-error-es-escritorio.png)
+
+Más capturas (carrito, formulario, modificar, 360 px): [L276](frontend/l276-venta-por-paquete-en-los-precios.md).

@@ -23,7 +23,7 @@ The **Packaging** block stands apart, between **Inventory** and **Prices**. It n
 
 ![The question “Use the same packaging for all three?” with “Cancel” and “Use receiving” (Spanish capture)](img/empaques-producto-e17-confirmar-es-escritorio-claro.png)
 
-- At the end of the block **“Sold by pack only”** remains, referring to the receiving pack.
+- **“Sold by pack only” is no longer in this block** (Batch 276): it moved to the **Prices** block, with its own units ([L276](l276-venta-por-paquete-en-los-precios.md)). The screenshots in this chapter predate that change: some still show it at the end of the block.
 - An error from the server or from the screen lands on the row that fails (the messages are in chapter 06).
 
 | Row | Which screens use it |
@@ -62,7 +62,7 @@ A product **without** a storage pack (even if it is received and dispatched per 
 
 ![Count calculator of a product that is stored loose: rows, columns, depth and Loose; Total 24](img/empaques-almacen-e19-conteo-unidades.png)
 
-With a storage pack, **Count in** (Units or “Box (of 12)”) and **Loose Box** appear; below, “Packaging: Box of 12. Inventory stays in units.”.
+With a storage pack, **Count in** (Units or “Box (of 12)”) and **Loose (Box)** appear; below, “Packaging: Box of 12. Inventory stays in units.”.
 
 ![Count calculator in boxes: (2 × 3) × 12 + 5 = Total 77](img/empaques-almacen-e20-conteo-cajas.png)
 

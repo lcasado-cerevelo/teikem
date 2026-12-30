@@ -485,13 +485,16 @@ possible.**
   if the quantity does not reach one full pack.
 - **Product list.** The **Pack** column (“Box of 12”) and the equivalent of *Available* on hover (“= 3 Box + 4”) use the **storage** pack: a
   product that is received per pallet but stored loose leaves the column empty.
-- **Pack help and permission.** In receiving, picking, exit notices and dispatch the web reads the pack from the product
-  (`GET /api/v1/products?productPublicIds=…`), which requires `inventory.view`. Whoever receives or dispatches **without** that permission does not
-  see **By pack** nor the equivalent and enters units, as always.
-- **They do not show the pack (yet):** on the web, Transfers and adjustments; on the device, sales returns and Putaway; and the **printed dispatch
-  document (PDF)**, which is still in units only.
-- **Orders and shopper.** The offer shopper takes the *Presentation* from the **dispatch** pack. The “Sold by pack only” rule still uses the
-  **receiving** pack; on the order, a product without that rule shows the units of the dispatch pack as a help.
+- **Pack help and permission (changed with Batch 276).** In receiving, counting, picking and exit notices, each line now carries its pack in
+  the API response: **`inventory.view` is not needed** to see **By pack** and the equivalent. It is still read from the product
+  (`GET /api/v1/products?productPublicIds=…`, which requires `inventory.view`) in only two cases: a line that was just chosen and is not saved
+  yet, and the **dispatch from the sales order**. In those two, whoever lacks the permission enters units, as always.
+- **They do not show the pack (yet):** on the web, Transfers and adjustments; on the device, sales returns and Putaway. The **printed dispatch
+  document (PDF)** does print the equivalent since Batch 276
+  ([73 §4.2](73-tablero-y-documento-de-despacho.md#42-what-it-carries)).
+- **Orders and shopper.** The “Sold by pack only” rule **no longer uses any pack** (Batch 276): it has its own quantity and goes with the
+  price (see below). On the order, a product without that rule shows the units of the dispatch pack as a help. The offer shopper
+  announces the quantity of the sale rule on the product record if the product has one; otherwise, the *Presentation* of the **dispatch** pack.
 
 **API.** `POST/PATCH /api/v1/products`:
 - `packUom` / `packQty` (and `clearPack = true` in the PATCH to remove it) are the **receiving** pack.
@@ -520,7 +523,7 @@ possible.**
 | Nonexistent unit code (unit field) | `Unknown pack unit: '{code}'.` | `Unknown storage pack unit: '{code}'.` | `Unknown dispatch pack unit: '{code}'.` |
 
 With a single pack for all three (checkbox checked or an earlier program) the error comes **only once**, on `packUom` / `packQty`. The screen
-checks the same before saving and puts each message on its row; with the interface in English its own check words two of them slightly differently (“Enter the storage pack unit (box, barrel, bundle…).”, “Enter how many units the storage pack holds.”).
+checks the same before saving and puts each message on its row; with the interface in English, the storage and dispatch rows use the server's wording (“Specify the storage pack unit (box, barrel, pack…).”, “Specify how many units the storage pack contains.”), while the receiving row keeps the screen's own (“Enter the pack unit (box, barrel, bundle…).”, “Enter how many units the pack holds.”).
 
 **Products that already existed, and compatibility.**
 - On update, the pack each product had was copied **only once** to all three (checkbox checked): they behave as before. A product without a pack
@@ -532,24 +535,39 @@ checks the same before saving and puts each message on its row; with the interfa
   Transfer and Adjust as well, until the new version is installed. Details in
   [09 — Product packs on the device](09-app-almacen.md#product-packs-on-the-device-batch-274-2026-12-30).
 
-**Sold by pack only (2026-12-15).** Checkbox **“Sold by pack only”**, at the end of the **Packaging** block (API: `sellByPack` in `POST/PATCH
-/api/v1/products`; `null` in the PATCH = no change). It refers to the **receiving** pack (Batch 274; the sale rule moves to its own place in a
-later delivery). When on, in **sales orders** the product quantity must be a **multiple of the units per
-pack** (pack of 6: 6, 12, 18… but not 2); the quantity stays in the base unit. It is off by default: the pack of every other product is still only
-informative. It can only be checked with a complete pack (unit and units greater than 0): without a pack the checkbox is
-disabled (“First enter the pack and its units.”; with the three rows in view, “First enter the receiving pack and its
-units.”) and **removing the pack unchecks it automatically**. The list and the detail (`sellByPack`), and the product import and export (field
-`sellByPack`: YES/NO, 1/0, true/false; empty = no change) carry it. How such a product is ordered: chapter [48 — Guided order](48-pedido-guiado.md).
+**Sold by pack only (2026-12-15; changed with Batch 276, 2026-12-30).** It is a rule **of the price**, not of the pack. The checkbox
+**“Sold by pack only”** is **no longer in the Packaging block**: it is in the **Prices** block, next to **Sale price**, with its field
+**“Units per sale pack”**.
+- **What it does.** When on, and the price of a sales order comes from **the product record**, the quantity must be a **multiple of those
+  units** (pack of 6: 6, 12, 18… but not 2). The quantity stays in the base unit and the price is still per unit. If the price comes from a
+  **price list** or a **special price**, the rule of that line applies, not the one on the record
+  ([47 §11](47-precios-y-ofertas.md#11-sale-by-pack-on-prices-and-own-price-batch-276-2026-12-30)).
+- **It does not depend on the pack.** A product without a receiving pack can be sold 6 at a time, and changing or removing a pack does not touch the rule.
+- **How to use it.** Products & inventory → *New/Edit product* → **Prices** block: check the box and enter the units. The units field is
+  enabled by the checkbox; unchecking it clears the field. With a valid quantity, below it says “On orders it is ordered 6 at a time.”.
+  Permission `inventory.manage`.
+- **API.** `sellByPack` and `salePackQty` in `POST/PATCH /api/v1/products` (`null` in the PATCH = no change; `sellByPack: false` clears the
+  quantity). The list and the detail carry both. An earlier program that sends `sellByPack: true` without `salePackQty` uses the quantity the
+  product already had or, failing that, the units of the receiving pack.
+- **Product import and export.** Fields `sellByPack` (YES/NO, 1/0, true/false; empty = no change) and `salePackQty` (new). An earlier
+  template, without `salePackQty`, still works: it uses the units of the receiving pack.
+- **Products that already had it.** On update they kept the rule with the units of their pack: they are ordered in the same multiples.
+- How such a product is ordered: chapter [48 — Guided order](48-pedido-guiado.md).
 
 | Case | Message | HTTP |
 |---|---|---|
-| Checking it without a pack (or without its units) | `To be sold by pack only, the product must have a pack with its units (greater than 0).` | 400 (`sellByPack`) |
+| Checkbox checked without the units | `Specify how many units the sale pack contains.` | 400 (`salePackQty`) |
+| Units ≤ 0 or with more than 3 decimals | `Units per sale pack must be a number greater than 0 (up to 3 decimals).` | 400 (`salePackQty`) |
+| The units arrive without the checkbox, on a product sold loose (API only) | `Check "Sold by pack only" to specify the units per sale pack.` | 400 (`sellByPack`) |
 | Import: the value is neither yes nor no | `Indicate whether it is sold by pack only with YES or NO (also 1 or 0).` | row with an error (`sellByPack`) |
 
-![The «Sold by pack only» checkbox next to the pack, with «On orders it is ordered 6 at a time.»](frontend/img/paquete-producto.png)
+The screen warns about the first two before saving, with the same text. The message “To be sold by pack only, the product must have a pack
+with its units (greater than 0).” **no longer exists**.
+
+![Prices block: “Sold by pack only” checked next to the sale price, “Units per sale pack” 6 and “On orders it is ordered 6 at a time.”](frontend/img/venta-paquete-precios-producto-en-escritorio.png)
 
 **Calculator with pack.** If the product has a **storage** pack, in the count each block (rows × columns × depth) is counted in
-**Units** or in **Box (of 12)** (field **Count in**), and the field **Loose Box** appears in addition to **Loose**. Example: 3 × 4 × 2 boxes = 24
+**Units** or in **Box (of 12)** (field **Count in**), and the field **Loose (Box)** appears in addition to **Loose**. Example: 3 × 4 × 2 boxes = 24
 boxes × 12 = 288 units, + 2 loose boxes (24) + 5 loose = **317**. Below it says “Packaging: Box of 12. Inventory stays in units.”. What
 is stored is the total quantity in units; the calculation is not stored. Without a storage pack the calculator only counts units, even if the
 product is received or dispatched per box.

@@ -360,6 +360,7 @@ oferta vigente ([47 §2](47-precios-y-ofertas.md#2-de-dónde-sale-el-precio-de-u
 - Un **kit de oferta** solo se puede pedir mientras esté en alguna oferta publicada, activa y vigente para el cliente; si no, `El kit de oferta {SKU} no está en ninguna oferta publicada y vigente para este cliente: no se puede vender.` (422; [47 §4.4](47-precios-y-ofertas.md#44-kits-de-oferta-y-la-biblioteca-lote-231)). Su precio sale del renglón de la oferta; si está en dos ofertas vigentes, se cobra la más barata y sale el aviso `TWO_OFFERS`. Las órdenes ya hechas no cambian (la línea guarda su copia); **modificar** una línea ya solicitada o cambiar el cliente de un borrador **no** vuelve a revisar la vigencia del kit (sí se revisa al crear o editar las líneas del borrador).
 - **Avisos de precio** (no son errores): al crear o editar el borrador con líneas, la respuesta trae `linePrices[]` con, por producto, de dónde salió el precio (oferta o lista) y los avisos `TWO_OFFERS` y `OFFER_ABOVE_GENERAL`. No se guardan: al volver a abrir el borrador solo se ven los del catálogo. En el pedido guiado se muestran junto al producto, en la línea del carrito y en «Avisos de precio» del paso de entrega ([48 §2](48-pedido-guiado.md)). Se cobra siempre el precio más bajo.
 - Un precio distinto del resuelto exige `sales.price` (sin cambio).
+- **Lote 276:** con el precio va su regla «Se vende solo por paquete», y un cliente o una cadena en «precio propio» paga el de su lista aunque haya una oferta: [sección 34](#34-venta-por-paquete-de-dónde-sale-la-regla-lote-276-2026-12-30).
 
 ## Ver el despacho desde la venta y la venta desde el despacho (2026-10-21)
 
@@ -879,3 +880,44 @@ Una orden tomada con **Confirmar parcial** (capítulo 48, sección 13) se proces
 ![El detalle en «Mis pedidos» de la app](frontend/img/parcial-app-detalle-es-claro.png)
 
 **Para soporte.** Columnas `SalesOrderLine.QtyPendingConfirm` (lo por confirmar; `QtyOrdered` es solo lo confirmado: una línea toda por confirmar tiene pedido 0 sin cerrar) y `SalesOrder.PendingConfirmQty` (copia de la cabecera), sección «Pedidos parciales» de `logistica-db-update.sql`. Reglas en `SalesPendingConfirmRules`; servicio `SalesOrderService.PendingConfirm.cs`. El almacén (pistola, documentos), el PDF y el correo no muestran la línea toda por confirmar.
+
+## 34. Venta por paquete: de dónde sale la regla (Lote 276, 2026-12-30)
+
+**Qué cambió.** «Se vende solo por paquete» dejó de leerse del empaque del producto. Ahora **la regla sale de donde sale el precio** de la línea, y trae su propia cantidad («unidades del paquete de venta»).
+
+| El precio de la línea sale de (`priceSource`) | Regla de paquete |
+|---|---|
+| `GENERAL_LIST`, `CLIENT_LIST` o `CHAIN_LIST` | La del renglón de esa lista (columna «Por paquete») |
+| `OFFER` | Ninguna: se pide suelto |
+| `PRODUCT` o `NONE` | La de la ficha del producto (bloque Precios) |
+
+Cuál precio gana, incluido el «Precio del cliente» y el «Precio de la cadena»: [47 §11](47-precios-y-ofertas.md#11-venta-por-paquete-en-los-precios-y-precio-propio-lote-276-2026-12-30).
+
+**Dónde se revisa.** En toda ruta que fija la cantidad de una línea, igual que antes:
+
+| Dónde | Qué se revisa |
+|---|---|
+| Alta y edición del borrador (pedido guiado web y app, formulario) | La cantidad de cada línea |
+| Pedido tomado sin conexión, al sincronizar | Igual que en el alta |
+| **Modificar** una orden solicitada y **orden de adición** | La cantidad que se cambia y los productos que se agregan (también en la vista previa, como bloqueo) |
+| **Confirmar** lo «por confirmar» ([sección 33](#33-pedidos-parciales-confirmar-o-descartar-lo-por-confirmar-2026-12-15)) | La cantidad que se confirma, con la regla del precio **de hoy** |
+
+- **Una línea que ya estaba y no se toca no se revisa.** Modificar otra cosa de una orden vieja no se bloquea por una línea suelta de un producto que ahora va por paquete.
+- **Un precio escrito a mano** (`sales.price`) no cambia la regla: vale la del precio que se habría cobrado.
+- **Cambiar el cliente de un borrador** recotiza las líneas y con el precio cambia su regla; la cantidad no se toca.
+- En un **kit** se revisa el kit, nunca sus piezas.
+- Un **aviso de salida** no revisa esta regla.
+
+**En pantalla.** Una línea con la regla se captura con **Paquetes** y **Unidades** amarradas, en el pedido guiado, el formulario de la orden, «Modificar la orden», la adición y «Confirmar»: [48 §14](48-pedido-guiado.md#14-paquetes-y-unidades-productos-que-se-venden-solo-por-paquete-lote-276-2026-12-30). La orden guarda siempre **unidades**.
+
+**API.** La respuesta de crear o editar el borrador trae en `linePrices[]`, por producto, `sellByPack` y `salePackQty` (la regla de ese precio; `salePackQty` vacío = suelto). No se guardan en la línea.
+
+**Mensaje.**
+
+| Caso | Mensaje | HTTP |
+|---|---|---|
+| La cantidad no es múltiplo del paquete de venta | `La cantidad de {SKU} debe ser múltiplo de {N} (paquete de {N} unidades). Por ejemplo: {N}, {2N}, {3N}.` | 400 (`lines[i].quantity` o `quantity`) |
+
+**Despacho.** La regla es de la **venta**: el almacén despacha la cantidad de la orden en unidades. La ventana de despacho de la orden muestra, como ayuda, el equivalente en el **empaque de despacho** del producto; esa ayuda todavía lee el empaque del producto y pide `inventory.view` (en recibo, conteo, aviso de salida y recolección ya no hace falta). El documento de despacho impreso sí trae el equivalente sin ese permiso ([73 §4.2](73-tablero-y-documento-de-despacho.md#42-qué-lleva)).
+
+![«Modificar la orden»: Paquetes y Unidades en la línea que ya estaba y en la que se agrega](frontend/img/venta-paquete-pedido-modificar-es-escritorio.png)

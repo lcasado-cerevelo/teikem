@@ -36,6 +36,8 @@ The screen is in **Accounting → Prices and offers** (`/money/prices`), right b
 
 > **Rule in force since Batch 247 (2026-11-26): the lowest price always wins.** The details, the special prices by client and by chain, the «Include» / «Exclude» boxes of the offer and the new messages are in [chapter 55](55-precios-especiales-y-ofertas.md). This section summarizes the rule; if something does not match, chapter 55 rules.
 
+> **Since Batch 276 (2026-12-30) there is one exception: the “own price”.** A client set to **“Client price”**, or of a chain set to **“Chain price”**, pays the price on **its** list for the products that are on it, even if there is a lower one or an offer. And with the price goes its **“Sold by pack only”** rule. Everything is in [section 11](#11-sale-by-pack-on-prices-and-own-price-batch-276-2026-12-30). By default everyone is on **“Lowest price”** and this section holds as is.
+
 When an order line is created or edited (and in the guided order, and in the catalog), the server compares up to **four candidates** and keeps the **lowest**:
 
 | # | Candidate | Applies if… |
@@ -88,7 +90,7 @@ Notes on warnings:
 
 **How to use it (screen).** **Accounting → Prices and offers** → **Price lists** section.
 1. **New price list**: name, «Valid from», «Until (optional)», notes and the «Applies to all clients» checkbox. **Create list** leaves it as a **draft**.
-2. In the list window: **Save details**; **Lines** (choose a **product or kit**, type the price, **Add**; each line can have its price changed, be removed or get a photo); **Clients** and **Chains** of the list (**Add client**, **Add a chain**; only if it is not general).
+2. In the list window: **Save details**; **Lines** (choose a **product or kit**, type the price, **Add**; each line can have its price changed, be removed or get a photo; since Batch 276 each line also carries its **“By pack”** rule, [section 11.2](#112-the-by-pack-column-of-the-price-list)); **Clients** and **Chains** of the list (**Add client**, **Add a chain**; only if it is not general).
 3. **Publish**: from then on the list gives prices within its dates. **Back to draft** takes it out of use. **Deactivate** / **Reactivate** withdraw or return it (it is never deleted).
 4. The list of lists shows name, validity, status (Draft / Scheduled / In effect / Expired), «Applies to» and number of lines; filter by status, search by name and **Show deactivated** (the filter applies to offers and lists). The **dedicated lists** («Special price of …», created by the «Special prices» screen of the client's or chain's page) are **hidden by default**: the **«Also show special prices»** switch shows them.
 
@@ -101,8 +103,8 @@ Notes on warnings:
 | Edit (what is not sent does not change; `clearValidTo: true` removes the end date) | `PATCH /price-lists/{publicId}` | `sales.pricelist` |
 | Publish / back to draft | `POST …/publish` · `POST …/unpublish` | `sales.pricelist` |
 | Deactivate / reactivate | `POST …/deactivate` · `POST …/reactivate` | `sales.pricelist` |
-| Add or change lines | `POST …/items` `{ "items": [ { "productPublicId": "…", "price": 12.5 } ] }` | `sales.pricelist` |
-| Change a price / remove a line | `PATCH …/items/{itemId}` `{ "price": 11 }` · `DELETE …/items/{itemId}` | `sales.pricelist` |
+| Add or change lines (`sellByPack` and `salePackQty` optional, Batch 276) | `POST …/items` `{ "items": [ { "productPublicId": "…", "price": 12.5, "sellByPack": true, "salePackQty": 6 } ] }` | `sales.pricelist` |
+| Change the price or the pack rule (at least one value) / remove a line | `PATCH …/items/{itemId}` `{ "price": 11 }` or `{ "sellByPack": true, "salePackQty": 6 }` · `DELETE …/items/{itemId}` | `sales.pricelist` |
 | Line photo (JPG, PNG, WEBP or GIF) | `POST …/items/{itemId}/image` (multipart `file`) · `DELETE …/items/{itemId}/image` | `sales.pricelist` |
 | Add / remove clients | `POST …/clients` `{ "clientPublicIds": ["…"] }` · `DELETE …/clients/{clientPublicId}` | `sales.pricelist` |
 | Add / remove chains | `POST …/chains` `{ "chainPublicIds": ["…"] }` · `DELETE …/chains/{chainPublicId}` | `sales.pricelist` |
@@ -436,3 +438,139 @@ All the messages above are in the [Batch 221 FAQ](faq.md#batch-221--price-lists-
 - The reduction to 1200 px uses SkiaSharp; on a Linux server without its native library the photo is saved as is (not reduced).
 - An offer kit "out of sale" is **calculated** (the product keeps `IsActive = 1`): it is sold while it is in some published, active offer in effect for the client, and it comes back by itself when the offer is extended or reactivated. The library (`GET /offers/kits`) lists the kits by SKU; `offerCount` says in how many active offers it is today.
 - Solutions scripts: `02-kit-oferta1.sql` creates the library kit «OFERTA1» and the offer «OFERTA1» (published, for all clients, from today in Puerto Rico time, with no end date, at $41.94); `06-lista-precios-inicial.sql` no longer puts OFERTA1 in the general list. Detail in `docs/lote229-decisiones.md`.
+
+## 11. Sale by pack on prices and own price (Batch 276, 2026-12-30)
+
+Two new things, which go together because both depend on **which price wins**:
+
+1. **“Sold by pack only” is a rule of the price.** Each price carries its own: the one on the product record and the one on each line of a price list or special price.
+2. **The client and the chain choose which price they are given:** “Lowest price” (default) or the one on their own list.
+
+There are no new permissions. Module `SALES_ORDERS`.
+
+### 11.1 The rule comes from where the price comes from
+
+- The rule says: “this product, at this price, is ordered in multiples of N units”. N is **“Units per sale pack”** and does not depend on any pack of the product.
+- **The price is still per unit.** Pack of 6 at $2.00 per unit = $12.00 per pack.
+- When ordering, **the rule of the winning price applies**:
+
+| The price comes from… | Rule that applies |
+|---|---|
+| A line of the general list | That line's rule |
+| A line of a list of the client or of its special price | That line's rule |
+| A line of a list of the chain or of its special price | That line's rule |
+| An offer | None: it is ordered loose (the offer does not carry a pack rule yet) |
+| The product record (it is on no list) | The one on the record ([06 — Sold by pack only](06-inventario-y-almacen.md#product-packaging-2026-10-09)) |
+
+- No exceptions: if the general list wins and that line requires a pack of 6, it is ordered 6 at a time even if the client's list does not require it. If the client's list wins and its line has no rule, it is ordered loose.
+- **A price typed by hand** (with `sales.price`) does not change the rule: the rule of the price that would have won applies.
+- It applies only to **sales**. An **exit notice** of that product goes out in any quantity.
+- **Data that already existed.** Products that were already sold “by pack only” kept the rule with the units of their pack, and **their list lines inherited it** with the same multiple. Nobody notices the change.
+
+### 11.2 The “By pack” column of the price list
+
+**What it does.** It says, line by line, whether that price is sold by pack only and how many units the pack has.
+
+**Who can.** View: `sales.view`. Change: `sales.pricelist`.
+
+**How to use it (screen).** Accounting → Prices and offers → a list → **Lines**.
+- **When adding a line**: below *Product or kit* and *Price* are the checkbox **“Sold by pack only”** and the field **“Units per sale pack”**. The field is enabled by the checkbox. When you choose the product **the rule on its record is proposed** and below it says “On orders it is ordered 6 at a time. This is the rule on the product's page; you can change it.”. You can change it or turn it off before **Add**.
+- **On each line**: the **“By pack”** column has the checkbox and its quantity. Checking the box enables the quantity; it is saved when you leave the field or press Enter. Unchecking it saves right away and clears the quantity.
+- On a list that cannot be edited (deactivated), the column says “Pack of 6” or “—”.
+- **Export** puts the pack quantity in its column (empty if the line is sold loose).
+
+**How to use it (API).** `sellByPack` and `salePackQty` in `POST /price-lists/{publicId}/items` and in `PATCH …/items/{itemId}`.
+- What is not sent does not change. A **new** line without `sellByPack` is sold **loose**: through the API it does not inherit the rule of the record (the screen proposes that).
+- `sellByPack: false` clears the quantity.
+- The `PATCH` accepts the rule alone, without a price.
+- Reading the list returns `sellByPack` and `salePackQty` on each line.
+- **Importing and exporting price lists does not exist in the API.**
+
+| Field | Rule | Message | In English | HTTP |
+|---|---|---|---|---|
+| `items[i].salePackQty` (create) or `salePackQty` (change) | With the checkbox, the quantity is required | `Indique cuántas unidades trae el paquete de venta.` | Specify how many units the sale pack contains. | 400 |
+| `items[i].salePackQty` or `salePackQty` | Greater than 0, up to 3 decimals | `Las unidades del paquete de venta deben ser un número mayor que 0 (hasta 3 decimales).` | Units per sale pack must be a number greater than 0 (up to 3 decimals). | 400 |
+| `items[i].sellByPack` or `sellByPack` | The quantity arrives without the checkbox, on a line sold loose (API only) | `Marque «Se vende solo por paquete» para indicar las unidades del paquete de venta.` | Check "Sold by pack only" to specify the units per sale pack. | 400 |
+| `price` | The `PATCH` carries neither price nor rule | `Indique el precio de cada renglón.` | Give the price of each line. | 400 |
+
+The screen warns about the first two before sending, with the same text, under the quantity.
+
+![Price list: the “By pack” column with the checkbox and the quantity of each line](frontend/img/venta-paquete-precios-lista-en-escritorio.png)
+
+### 11.3 “Lowest price” or own price
+
+**What it does.** It is a setting on the **client** and another on the **chain**. It says which price they are given:
+
+| Setting | What it does |
+|---|---|
+| **Lowest price** (default) | As always: among its list, the chain's, the offer in effect and the general list, the lowest wins (section 2) |
+| **Client price** (on the client) / **Chain price** (on the chain) | If the product is on **its** list in effect, that price is charged, with its pack rule, **even if there is a lower one or an offer** |
+
+“Its list” is any list published and in effect today that includes it: its special price or a list of chosen clients (or chains).
+
+**Order in which the price of a product is resolved for a client:**
+
+1. The **client** is on “Client price” and the product is on its list in effect → that price. Done.
+2. Otherwise, its (active) **chain** is on “Chain price” and the product is on the chain's list in effect → that price. Done.
+3. Otherwise → the **lowest** of those that apply: client list, chain list, best offer and general list. On a tie, in that order.
+4. If it is on none → the price on the product record.
+
+- The setting only changes something for products that **are** on the own list. The rest still go by the lowest.
+- An expired, draft or deactivated list **does not count**: that product is resolved by the lowest.
+- The origin of the price (`priceSource`) is still stored on the line: `CLIENT_LIST` or `CHAIN_LIST` when it comes from the own price.
+- Clients and chains that already existed stayed on “Lowest price”: no price changed.
+
+**Examples.** The same product, with these prices per unit:
+
+| Case | Situation | Charged | How it is ordered |
+|---|---|---|---|
+| V5 | Lowest price. Client list $2.00 without a rule; general list $1.80 with a pack of 6 | $1.80, from the general list | 6 at a time |
+| V5b | The same, with the client list at $1.70 | $1.70, from the client list | Loose |
+| P1 | Lowest price. Its list $2.00, general $1.80, offer $1.60 | $1.60, from the offer | Loose |
+| P2 | Client price, with the same prices | $2.00, from the client list. The offer does not apply to it | As its line says |
+| P3 | Client price, but the product is **not** on its list | $1.60, the lowest of the rest | As the winning price says |
+| P4 | Client on Lowest price, its chain on Chain price, product on the chain's list | The chain's | As the chain's line says |
+| P5 | Client on Client price and chain on Chain price, product on both lists | The client's | As the client's line says |
+| P6 | Client price, with its list expired or unpublished | The lowest of those that apply | As the winning price says |
+
+**Where it is changed.** On the client record and on the chain record, at the top of the **“Special prices”** panel: [55 §14](55-precios-especiales-y-ofertas.md#14-own-price-and-sale-by-pack-on-special-prices-batch-276-2026-12-30) (client) and [53 §12](53-cadenas.md#12-chain-price-batch-276-2026-12-30) (chain). The client's requires `clients.update`; the chain's, `sales.chain`. It is **not** changed with `sales.pricelist`.
+
+### 11.4 New warnings (they are not errors)
+
+They arrive with code 200 and do not block saving, publishing or sending.
+
+| Warning (code) | When | Where it shows | Text |
+|---|---|---|---|
+| Own price higher than the general list, on the list (`OWN_ABOVE_GENERAL`) | The client or chain that owns a special price is on own price and a line costs more than the general list in effect. It replaces `SPECIAL_ABOVE_GENERAL`, because here the higher one **is charged** | “Special prices” panel and the window of its dedicated list “Special price of …” (“List warnings”). A normal list of chosen clients or chains still warns with `SPECIAL_ABOVE_GENERAL` | `Own price higher than the general list: {SKU} at {price} and on the general list at {general}. The own price is charged, as the record says.` |
+| Own price higher than the general list, on the order (`OWN_ABOVE_GENERAL`) | When quoting a product charged by own price that comes out higher than the general list | Catalog, guided order and draft | `Own price “{list}” puts {SKU} at {price}, higher than the general list ({general}): the own price is charged because the client's or chain's record says so.` |
+| The offer does not apply to them (`OWN_PRICE_POLICY`) | When opening or changing an offer: there are clients or chains on own price, reached by the offer, with that product on a published list of theirs whose dates overlap what is left of the offer. One per product | Offer window, “Warnings (they do not block saving)” box | On screen: `The offer does not apply on {SKU} to these clients or chains: they are charged the price on their list, as their record says.` and below each one: “Client {name} · {price}” or “Chain {name} · {price}”. Through the API: `The offer does not apply on {SKU} to: {names}. They are charged their own price (from their list), as their record says.` (it names up to 5 and “and N more”) |
+
+- `OWN_PRICE_POLICY` carries all of them in `ownPriceOwners[]`: `ownerKind` (`CLIENT` or `CHAIN`), `ownerPublicId`, `ownerName` and `price` (the one on their list; with several, the lowest).
+- An offer that has already expired does not produce this warning.
+- With own price, the order does **not** show the `TWO_OFFERS`, `OFFER_ABOVE_GENERAL` or `SPECIAL_ABOVE_GENERAL` warnings for that product: the only possible one is `OWN_ABOVE_GENERAL`.
+
+![Offer window: the warning with the client and the chain it does not apply to and the price they are charged](frontend/img/venta-paquete-precios-oferta-en-escritorio.png)
+
+### 11.5 The order catalog
+
+`GET /api/v1/sales-orders/catalog?clientPublicId=…` returns the rule **already resolved for that client**, next to the price:
+
+- `sellByPack` and `salePackQty`: the rule of the winning price (`salePackQty` empty = sold loose).
+- `packQty`: with the rule, the units of the sale pack; without it, those of the product's **dispatch** pack, only as a help.
+- A client that pays its own price **is not shown the offer** for that product: neither the card nor “on offer”, because it does not apply.
+- The response of creating or editing the draft carries the rule in `linePrices[]` too.
+
+How it looks when ordering: [48 §14](48-pedido-guiado.md#14-packs-and-units-products-sold-by-pack-only-batch-276-2026-12-30).
+
+### 11.6 Frequently asked questions
+
+- **Why does this client have to order 6 at a time and another one does not?** Because a different price wins for each, and the rule goes with the price. Look at the origin of the price on the line and at the “By pack” column of that line.
+- **I set the rule on the product record and the order lets it be ordered loose.** The price is coming from a list whose line does not have the rule, or from an offer. Check “By pack” on that line.
+- **Why does the offer not apply?** The client (or its chain) is on own price and has the product on its list. The offer window warns about it. For it to apply: change it to “Lowest price” or remove the product from its list.
+- **The client is on “Client price” and was still charged the general list.** The product is not on its list in effect (or the list expired or is a draft). The setting only holds for what is on its list.
+
+### 11.7 For support
+
+- Columns `PriceListItem.SellByPack` / `SalePackQty` (`CK_PriceListItem_SalePack`), `Product.SalePackQty` (`CK_Product_SellByPack`), `Client.PricePolicy` and `ClientChain.PricePolicy` (`LOWEST` or `OWN`); section «2026-12-30 — Venta por paquete en los precios y «precio propio»» of `Diseño/logistica-db-update.sql`.
+- Rules in `PriceListRules.Resolve`, `OfferRules.Resolve` (same order in both), `PricePolicyCodes` and `SalesPackRules`. The resolved price (`ResolvedPrice`) carries `SalePackQty` and `ByOwnPolicy`.
+- Messages in English: `Localization/en/venta-por-paquete.json`.

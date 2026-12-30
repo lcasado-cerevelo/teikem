@@ -42,6 +42,8 @@ Screens: [L247](../frontend/l247-precios-especiales.md) (Spanish edition; the ca
 
 ## 2. Where the price comes from: the lowest wins
 
+> **Since Batch 276 (2026-12-30):** a client on **“Client price”** or a chain on **“Chain price”** pays the price on its list for the products that are on it, even if there is a lower one or an offer; and each special price carries its **“Sold by pack only”** rule. See [section 14](#14-own-price-and-sale-by-pack-on-special-prices-batch-276-2026-12-30). By default everyone is on “Lowest price” and this section holds as is.
+
 When a line is created or edited (sales order, guided order, catalog), the server compares up to **four candidates** and keeps the **lowest**:
 
 | # | Candidate | Applies if… |
@@ -87,7 +89,7 @@ The offer notices of chapter 47 (`TWO_OFFERS`, `OFFER_ABOVE_GENERAL`, `CHEAPER_O
 - **Client's:** Lists → Clients and contracts → the client → **«Special prices»** panel. The page starts with the panels collapsed: open it by its title.
 - **Chain's:** Lists → Chains → the chain → **«Special prices»** panel. **Every client of the chain that has no lower price of its own** gets it.
 - At the top of the panel there is an add row: **Product or kit** (search by SKU or name), **Price**, **From** (today by default) and **To** (optional), and the **«Add special price»** button. Below it, the help: «The price is before IVU. The client's exemptions are applied afterwards, on the price charged.»
-- The panel's list has: **Product**, **Price**, **From**, **To**, **Status**, **General list** and **Charged today**. On a narrow page or on the phone every row becomes a card. It is sorted by brand, SKU and «from»; **«Sort by»** changes the order.
+- The panel's list has: **Product**, **Price**, **By pack** (Batch 276), **From**, **To**, **Status**, **General list** and **Charged today**. On a narrow page or on the phone every row becomes a card. It is sorted by brand, SKU and «from»; **«Sort by»** changes the order.
 - **Status:** In effect, Scheduled (not started yet), Expired or Draft (see section 8). Expired ones **do not show** until **«Also show expired»** is on. When 14 days or fewer are left, the «To» date shows in amber with «Expires in N d».
 - **General list** is the in-effect general list's price for that product (or the one it will have when the special price starts). If the special one is higher, a warning chip (amber triangle) shows next to the price, plus the «Special price warnings» box.
 - **Charged today** is what is really charged today for that product and **where it comes from**: chip «Special price» (the client's), «Chain {name}», «Offer {name}», «General list», «Product price» or «No price». On the chain's page it is what **a client of the chain with no price of its own** would pay.
@@ -452,3 +454,63 @@ The line keeps the adjusted price (`unitPrice`) and the list price in `resolvedU
 
 - Pure rules in `SalesPriceFloorRules` and `SpecialPriceRules.AdjustError`; per-client minimum in `PriceListQueries.FloorsAsync`. Columns `PriceListItem.AllowSellerAdjust` and `PriceListItem.MinPrice` (2026-12-15 section of `logistica-db-update.sql`). No new permissions.
 - If a draft's client is changed, an adjustment the new client does not allow (or that falls below their minimum) takes the new client's price.
+
+## 14. Own price and sale by pack on special prices (Batch 276, 2026-12-30)
+
+The full rule (where the price comes from, the order and the examples) is in [47 §11](47-precios-y-ofertas.md#11-sale-by-pack-on-prices-and-own-price-batch-276-2026-12-30). Here, what changes on the client record and on the chain record.
+
+### “Price given to the client”
+
+**What it does.** It decides whether the client is charged the lowest price or the one on its list.
+
+**Where.** Lists → Clients and contracts → the client → **“Special prices”** panel, at the very top. On the chain it is the same, with the name **“Price given to the chain's clients”** ([53 §12](53-cadenas.md#12-chain-price-batch-276-2026-12-30)).
+
+**Who can.** See it: whoever sees the panel (`sales.view` or `sales.pricelist`). Change it: **`clients.update`** on the client and **`sales.chain`** on the chain. With `sales.pricelist` alone, it is read-only (“Price given to the client: **Lowest price**”). An inactive client or a deactivated chain cannot be changed either.
+
+**How to use it.** Choose one of the two options and press **Save** (off while there is no change). It shows “Price setting saved.”.
+
+| Option | Help text under the field |
+|---|---|
+| **Lowest price** | “The lowest of its special price, its chain's price, the current offer and the general list is charged.” |
+| **Client price** | “If the product is on its list, that price is charged even if there is a lower one or an offer. For all other products the lowest price is charged.” |
+
+With “Client price”, the panel's subtitle changes to “This client's own prices, before IVU. They are charged even if there is a lower one or an offer.” and the summary of the collapsed panel adds “· Client price”.
+
+**API.** `PATCH /api/v1/clients/{publicId}/profile` with `{ "pricePolicy": "OWN" }` or `"LOWEST"` (`clients.update`). The client record returns `pricePolicy`. Without the field, it does not change.
+
+| Field | Rule | Message | HTTP |
+|---|---|---|---|
+| `pricePolicy` (client) | `LOWEST` or `OWN` | `The price given to the client must be LOWEST (lowest price) or OWN (client price).` | 400 |
+
+### “Sold by pack only” on each special price
+
+- **When adding**: the add row has the checkbox **“Sold by pack only”** and **“Units per sale pack”**. When you choose the product the rule on its record is proposed (“On orders it is ordered 6 at a time. This is the rule on the product's page; you can change it.”).
+- **In the list**: the **“By pack”** column says “Pack of 6” or “—”.
+- **When changing** (pencil): the window “Change the special price of {SKU}” has the same two fields.
+- If the dates of a special price are changed, it moves to the list of the new dates **with its rule**.
+- API: `sellByPack` and `salePackQty` in `POST` and `PATCH` of `/api/v1/special-prices/…`; each row returns them. What is not sent does not change; `sellByPack: false` clears the quantity.
+
+| Field | Rule | Message | HTTP |
+|---|---|---|---|
+| `salePackQty` | With the checkbox, the quantity is required | `Specify how many units the sale pack contains.` | 400 |
+| `salePackQty` | Greater than 0, up to 3 decimals | `Units per sale pack must be a number greater than 0 (up to 3 decimals).` | 400 |
+| `sellByPack` | The quantity arrives without the checkbox, on a price sold loose (API only) | `Check "Sold by pack only" to specify the units per sale pack.` | 400 |
+
+### The warning when the own price is higher
+
+With the owner on own price, a special price higher than the general list **is charged anyway**. The “Special price warnings” box says: `Own price higher than the general list: {SKU} at {price} and on the general list at {general}. The own price is charged, as the record says.` (code `OWN_ABOVE_GENERAL`). With “Lowest price” the usual warning still shows (`SPECIAL_ABOVE_GENERAL`: the lowest is charged).
+
+**“Charged today”** on each row already takes the setting into account: with own price it shows the special price and the “Special price” chip (or “Chain {name}”), even if the general list is cheaper.
+
+![Client record on “Client price”: the setting at the top, the own price warning and the “By pack” column](frontend/img/venta-paquete-precios-cliente-tabla-en-escritorio.png)
+
+### Questions
+
+**What is “Client price”?**
+That this client is charged what its list says, without comparing it with anything else. It is for agreed prices that must not move with the offers.
+
+**I set it to “Client price” and a product still comes out at the general list price.**
+That product is not on its list in effect. The setting only holds for the products on its list; the rest are charged at the lowest.
+
+**It does not let me change the setting.**
+`clients.update` (client) or `sales.chain` (chain) is missing, or the client is inactive or the chain deactivated.

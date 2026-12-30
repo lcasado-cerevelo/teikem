@@ -15,7 +15,7 @@ Between the dates and **Products** is the block **“What is exempt”**, with t
 - **“All sales tax”** (checked by default). Below it says “Covered products pay no sales tax.”.
 - **“Only these components”**. A checkbox appears for each component of the default rate, with its percentage: **“Estatal (10.5%)”** and **“Municipal (1%)”**. Below it says “Only what is checked stops being charged; the rest of the rate is charged. Example: with the state part exempt (State 10.5% + Municipal 1%), 1% is charged.”.
 
-If you choose “Only these components” and save without checking any box, the window says **“Check at least one tax component the period exempts.”**; the notice goes away when you correct it. The dates **Valid from** and **Valid until (required)** have their calendar icon, and tapping the empty date opens it.
+If you choose “Only these components” and save without checking any box, the window says **“Check at least one tax component that the exemption covers.”**; the notice goes away when you correct it. The dates **Valid from** and **Valid until (required)** have their calendar icon, and tapping the empty date opens it.
 
 ![New period: “Only these components” with “Estatal (10.5%)” checked and “Municipal (1%)” unchecked; under Products, one chosen product](img/ivu-componente-periodo-escritorio-en-dark.png)
 

@@ -53,7 +53,7 @@ Progress bar on top («Step 2 of 4: Products»). **Next** saves the draft of the
 - **The fixed cart no longer shows the list behind it (Batch 236).** On a phone (under 720 px) the bottom block (cart, Back / Next and the draft note) sticks to the bottom edge of the screen with an opaque background from side to side: the list is no longer seen passing under it or at its sides, and at the end of the scroll the last row sits fully above the block. The Kemi mascot and, in a test environment, the red “TEST · …” ribbon stay **on top** of the block (the ribbon is always visible; Kemi can be dragged to another corner).
 - **Ordering more than what is available is allowed (backorder).** It is not blocked: the seller may know a purchase is on its way. The row is **marked in red** with the **“Backorder: N”** badge and the text “Only X available in {warehouse}; N go on backorder.” (with 1: “Only 1 available in {warehouse}; …”; with none: “None available in {warehouse}; N go on backorder.”). The same notice shows in the **cart** and in the **step 3 summary**. The step moves on and the draft is saved with the full quantity.
 - **Other warehouses note.** If the product is available in **another** active warehouse, an informative note shows under the row: “Available in {warehouse}: N” or, if several, “Available in: {warehouse A} N · {warehouse B} M”. It only informs (the order still ships from its warehouse; to sell from the other one, change the warehouse in step 1). With a single warehouse nothing shows.
-- **Products sold by pack only (2026-12-15).** If the product has **“Sold by pack only”** checked ([06 — Pack](06-inventario-y-almacen.md)), the row says in small type **“Pack of N”** (also on the offer card and in the cart) and the quantity must be a **multiple of N**: pack of 6 → 6, 12, 18… but not 2. The **+** and **−** buttons jump one pack at a time (“Add one pack of …” / “Remove one pack of …”; from a loose quantity they go to the nearest multiple: from 7, + gives 12 and − gives 6). If a quantity that is not a multiple is typed, under the row it shows in red “The quantity of {SKU} must be a multiple of {N} (pack of {N} units). For example: {N}, {2N}, {3N}.” and **you cannot go on or send** until it is corrected (“Some quantities are not a multiple of their pack: correct them (the detail shows in red under each product).”). The server checks it the same way (400) in the draft, the offline order, the addition and the modification. A product with a pack **without** the checkbox is still ordered one by one. In a kit the kit is checked if it has the checkbox, never its pieces.
+- **Products sold by pack only (2026-12-15; changed with Batch 276).** The rule no longer comes from the product's pack: it comes **from the price that client gets** ([47 §11](47-precios-y-ofertas.md#11-sale-by-pack-on-prices-and-own-price-batch-276-2026-12-30)). If that price has the rule, the row says in small type **“Pack of N”** (also on the offer card and in the cart) and the quantity is entered in two tied boxes, **Packs** and **Units**, with **+** and **−** going pack by pack: see [section 14](#14-packs-and-units-products-sold-by-pack-only-batch-276-2026-12-30). The quantity must be a **multiple of N**: pack of 6 → 6, 12, 18… but not 2. If units that are not a multiple are typed, under the row it shows in red “The quantity of {SKU} must be a multiple of {N} (pack of {N} units). For example: {N}, {2N}, {3N}.” and **you cannot go on or send** until it is corrected (“Some quantities are not a multiple of their pack: correct them (the detail shows in red under each product).”). The server checks it the same way (400) in the draft, the offline order, the addition and the modification. A product **without** the rule is ordered one by one, with a single box. In a kit the kit is checked if its price has the rule, never its pieces.
 - «Next» saves with `step = PRODUCTS`: from here the order needs at least one product.
 
 ![Step 2: a product sold by pack only with 2 units: «Pack of 6» and the red notice under the row](frontend/img/paquete-error.png)
@@ -71,7 +71,7 @@ Progress bar on top («Step 2 of 4: Products»). **Next** saves the draft of the
 - **On consignment**: only if the payment method is Consignment.
 - **Order medium** (2026-12-15, optional): how the order came in, as chips: **In-person visit**, **Phone call**, **Text message / WhatsApp**, **Email** or **Other**. In the app «In-person visit» comes chosen; on the web none does. Tapping the chosen one clears it. It shows on the order's detail («Order medium»), it stays in its history like any other change, and additions and changes keep the order's. It also travels with orders taken offline.
 - **Required date** (optional). In the app it is typed as `YYYY-MM-DD` (the dashes are added for you) or picked with the **Calendar** button, which opens the phone's calendar from **today** (it does not let you pick a day that has passed; if one is typed, the field warns «That date has passed: pick today or a later day.»). **Clear date** leaves it empty. A badly written date does not let you go on: «Write the date as year-month-day (2026-11-20) or leave it empty.». The calendar needs the updated app (new APK); in an older app the button opens nothing and the date can still be typed.
-- **Price warnings**: if any product in the cart has a warning (two offers at once, or an offer more expensive than the general list), the step shows the «Price warnings» box with the SKU and the text, and the note «The lowest price is always charged; these warnings are for your information, they do not stop sending the order.» Those of the saved order are only in the response of saving the draft; when it is reopened the catalog's remain.
+- **Price warnings**: if any product in the cart has a warning (two offers at once, or an offer more expensive than the general list), the step shows the «Price warnings» box with the SKU and the text, and the note «These warnings are for your information and do not block sending the order.» (until Batch 276 it started with «The lowest price is always charged;», which is no longer true for a client on own price). Those of the saved order are only in the response of saving the draft; when it is reopened the catalog's remain.
 - **Summary**: subtotal, IVU, **shipping charge** (with its «Why») and **total**. The server calculates it with the company's and the client's rule ([18 §20](18-ordenes-de-venta.md#20-shipping-charge-batch-222)); changing delivery/pickup or the destination saves the draft at once to recalculate.
 - **Products going on backorder (Batch 235)**: under the summary, the list of lines asking for more than what is available in the order's warehouse, with “Backorder: N” and “Only X available in {warehouse}; N go on backorder.”, and the note “You can send the order as is: what is available gets reserved and the rest stays on backorder until stock arrives.”. It does not stop you.
 
@@ -150,7 +150,7 @@ Progress bar on top («Step 2 of 4: Products»). **Next** saves the draft of the
 | Suspended client | Cannot request | `El cliente está suspendido: no se le puede solicitar una orden.` | The client is suspended: an order cannot be requested for it. | 422 |
 | Warehouse | Several and none given | — | No longer an error (Batch 235): the **main warehouse** is taken. `Almacén no encontrado.` / `El almacén está inactivo.` still apply to a bad one. | 404 / 422 |
 | Quantity above what is available | — | — | Not an error: on-screen notice “Only X available in {warehouse}; N go on backorder.” (does not block). When sending without accepting the backorder: `No alcanza el inventario de {SKU}: pedido {n}, disponible {n}, faltante {n}.` | — / 409 |
-| Quantity of a product sold by pack only (2026-12-15) | Multiple of the units per pack (3 decimals); draft, offline order, addition and modification (QTY and ADD; in the preview it shows as a blocker) | `La cantidad de {SKU} debe ser múltiplo de {N} (paquete de {N} unidades). Por ejemplo: {N}, {2N}, {3N}.` | The quantity of {SKU} must be a multiple of {N} (pack of {N} units). For example: {N}, {2N}, {3N}. | 400 (`lines[i].quantity` or `quantity`) |
+| Quantity of a product sold by pack only (2026-12-15) | Multiple of the units of the sale pack of the price the client gets (3 decimals; Batch 276); draft, offline order, addition and modification (QTY and ADD; in the preview it shows as a blocker) | `La cantidad de {SKU} debe ser múltiplo de {N} (paquete de {N} unidades). Por ejemplo: {N}, {2N}, {3N}.` | The quantity of {SKU} must be a multiple of {N} (pack of {N} units). For example: {N}, {2N}, {3N}. | 400 (`lines[i].quantity` or `quantity`) |
 | Note | Up to 500 | `Las notas no pueden pasar de 500 caracteres.` | Notes cannot exceed 500 characters. | 400 |
 | Payment method, term, consignment | See [18 §19](18-ordenes-de-venta.md#19-payment-method-and-consignment-batch-222) | — | — | 400 |
 | Signature | File required | `Dibuje la firma de quien autoriza el pedido.` | Draw the signature of whoever authorizes the order. | 400 (`file`) |
@@ -264,7 +264,7 @@ Delete asks for confirmation saying what will happen:
 
 **Change** opens «Change order OV-…» with:
 
-- **Products**: each line with − / + and the quantity (if the product is sold by pack only it says «Pack of N» and − / + go pack by pack; it never goes below one pack: to take it out use **Remove**, undone with **Order again**). Below, «Products (without tax or shipping)» as a guide; the server calculates the real total.
+- **Products**: each line with − / + and the quantity (if the product is sold by pack only it says «Pack of N», it has the **Packs** and **Units** boxes since Batch 276 and − / + go pack by pack; it never goes below one pack: to take it out use **Remove**, undone with **Order again**). Below, «Products (without tax or shipping)» as a guide; the server calculates the real total.
 - **Delivery**: «Pickup (the client collects it)» or one of the client's consignees (with `locations.read`; without it, the order's consignee).
 - **Who asked for it at the client?** (required; filled with who authorized the order), **How did they ask?** (In person, By phone, By message, By email) and **Reason for the change** (required, up to 500).
 
@@ -349,3 +349,59 @@ In the **mobile app**, the cart has the **Partial confirmation** button (and, wh
 ![The app cart with «Partial confirmation»](frontend/img/parcial-app-carrito-en-claro.png)
 
 Confirming or discarding the pending part later is done from the order sheet (web) or from **My orders** (app): chapter 18, section 33.
+
+## 14. Packs and Units: products sold by pack only (Batch 276, 2026-12-30)
+
+**What it does.** When the client gets a price with the “Sold by pack only” rule, the quantity is entered in **two tied boxes**, **Packs** and **Units**. What is saved and sent to the server is always **units**; the packs are worked out from there. The price is still per unit.
+
+**Where the rule comes from.** From the price that won **for that client** (general list, list or special price of the client or of its chain, or the product record): [47 §11.1](47-precios-y-ofertas.md#111-the-rule-comes-from-where-the-price-comes-from). That is why the same product may have the two boxes with one client and a single one with another. A product whose price comes from an **offer** is ordered loose.
+
+**Who can.** Whoever takes the order (`sales.create`); there is no new permission.
+
+**How to use it.**
+
+| Action | Result (pack of 6) |
+|---|---|
+| Press **+** with the line empty | Packs 1 · Units 6 |
+| Type 2 in **Packs** | Units 12 |
+| Type 18 in **Units** | Packs 3 |
+| Type 7 in **Units** | Packs stays empty and the red notice shows |
+| Press **+** / **−** | Goes up or down one pack (from 7, + gives 12 and − gives 6) |
+
+- **Packs** only accepts whole numbers. **Units** accepts the quantity as typed; if it is not a multiple, it is marked in red.
+- In the **guided order** (web and app) the line **starts empty**: the first **+** puts 1 pack. In the **order form** and when **adding a product** in “Modify order”, choosing the product starts the quantity at 1 pack.
+- In the **cart**, **−** does not go below one pack: to take the product out use **Remove**.
+- A product **without** the rule has a single quantity box, as always. If it has a dispatch pack, “Pack of N” does **not** show: that pack is only a warehouse help.
+- **If the client** of the order is changed, each line takes the price, the origin and the rule of the new client. The quantity typed is not touched: if it stops being a multiple, the step marks it in red.
+
+**Where it appears.**
+
+| Screen | What you see |
+|---|---|
+| Guided order, step 2: product list and offer card | “Pack of N”, **Packs** and **Units** between − and + |
+| Guided order: cart | The same; − does not go below one pack |
+| Order form (form mode) | **Packs** and **Units** instead of “Line N quantity”, without + or − |
+| “Modify order” and addition order | **Packs** and **Units** on each line and on the products being added |
+| “Confirm” what was pending confirmation | **Packs** and **Units**; **Discard** does not require it |
+| Seller app | The same two boxes in the list, the offer, the cart and “Change the order” |
+
+**Messages.**
+
+| Case | Message | In English | HTTP |
+|---|---|---|---|
+| The quantity is not a multiple of the pack (screen and server, same text) | `La cantidad de {SKU} debe ser múltiplo de {N} (paquete de {N} unidades). Por ejemplo: {N}, {2N}, {3N}.` | The quantity of {SKU} must be a multiple of {N} (pack of {N} units). For example: {N}, {2N}, {3N}. | 400 (`lines[i].quantity` or `quantity`) |
+| Trying to go on or send with such a quantity (screen) | `Hay cantidades que no son múltiplo de su paquete: corríjalas (el detalle sale en rojo bajo cada producto).` | Some quantities are not a multiple of their pack: correct them (the detail shows in red under each product). | — |
+| The pending part is not a multiple (screen) | `Lo por confirmar también va en múltiplos del paquete.` | The pending quantity must also be a multiple of the pack. | — |
+| “Change the order” in the app with a quantity that is not a multiple | `Una cantidad no es múltiplo de su paquete: use − y + para ir de paquete en paquete.` | A quantity is not a multiple of its pack: use − and + to go pack by pack. | — |
+
+**Frequent cases.**
+- **One client has to order 6 at a time and another one does not.** A different price wins for each, and the rule goes with the price.
+- **I modify something else on an old order and a line has 4 units of a pack-of-6 product.** It is not blocked: a line that was already there and is not touched is not checked. Only the quantity that is changed or added is checked.
+- **I confirm what was “pending” and now it asks for multiples.** The rule of **today's** price is used, not the one of the day of the order.
+- **I typed another price by hand and it still asks for multiples.** A price typed by hand does not change the rule: the rule of the price that would have won applies.
+
+![Step 2: the pack product with “Packs” 3 and “Units” 18, and the loose product with its single box](frontend/img/venta-paquete-pedido-lista-en-escritorio.png)
+
+![With 7 units, “Packs” stays empty and the red notice shows](frontend/img/venta-paquete-pedido-error-en-escritorio.png)
+
+More screenshots (cart, form, modify, 360 px): [L276](frontend/l276-venta-por-paquete-en-los-precios.md).

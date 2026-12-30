@@ -91,13 +91,14 @@ Número, estatus, cliente (nombre y número), almacén, entrega o recogida (`del
 | Cliente | Nombre y número |
 | A dónde va | Dirección del consignatario (nombre, línea 1 y 2, pueblo, estado, código postal) o **«Recoge»** si es de recogida (`deliveryMode` = `PICKUP`, sin dirección) |
 | Zona y día | Zona, nivel, día de despacho y «Sale hoy» / «Sale después» (solo abiertas) |
-| Líneas | SKU, nombre, **lote(s)** con vencimiento y cantidad, cantidad, precio, importe e IVU de la línea |
+| Líneas | SKU, nombre, **lote(s)** con vencimiento y cantidad, cantidad y, debajo, su **equivalente en el empaque de despacho** (Lote 276), precio, importe e IVU de la línea |
 | IVU | Renglones por componente (estatal, municipal…) con el mismo desglose del correo de la orden; «IVU (sin desglose)» o «IVU del envío» cuando aplica (también cuando un período de exención parcial cubre productos de la orden: el envío paga su IVU completo, en su renglón; Lote 275) |
 | Totales | Subtotal, IVU (líneas más envío), envío y total, en dólares y centavos (los decimales de la moneda de la compañía) |
 
 - **Cantidad de la línea** = lo ya despachado más lo que sigue reservado. Lo que está en **backorder no va** en el documento (no sale con esta orden hasta que se surta); por eso, con backorder, el subtotal es menor que el de la orden. El IVU de la línea va en proporción.
 - **Lotes**: antes de recolectar salen los de la **reserva**; lo ya recolectado sale con los lotes de las **líneas de la recolección**. En un kit, cada lote dice de qué pieza es (SKU). Un producto sin lote no lleva lotes.
 - El documento lleva el **número de la orden** y el DSP-##### para imprimirlos en código de barras: la pistola los escanea (Lote 265).
+- **Equivalente en empaque (Lote 276, 2026-12-30).** Si el producto tiene **empaque de despacho** ([06 — Empaque del producto](06-inventario-y-almacen.md#empaque-del-producto-2026-10-09)), bajo la cantidad de la línea el documento impreso dice cuántos empaques son: «= 3 × Paquete de 6» y, si sobran unidades, en otro renglón «+ 2 sueltas». No sale nada si el producto va por unidad o si la cantidad no llega a un empaque completo. La cantidad sigue en unidades. Cada línea del contenido trae `dispatchPackUomName` y `dispatchPackQty`, así que quien imprime **no necesita `inventory.view`**.
 
 ## 5. El aviso al almacén
 
@@ -169,7 +170,7 @@ No hay estatus nuevos. Imprimir el documento **no cambia** el estatus de la orde
 - No hay «mover de día» manual.
 - El PDF lo arma el navegador (parte web del lote); el servidor solo da el contenido.
 - En modo por orden el despacho no crea entrega ni orden de transporte (decisión D-9 del Lote 263, a confirmar con Luis).
-- El documento de despacho impreso (PDF) **no** muestra el equivalente en el empaque de despacho del producto (Lote 274): las cantidades van solo en unidades. En pantalla, la ventana de despacho de la orden de venta sí lo muestra ([06 — Empaque del producto](06-inventario-y-almacen.md#empaque-del-producto-2026-10-09)).
+- (Resuelto en el Lote 276.) El documento de despacho impreso (PDF) **ya muestra** el equivalente en el empaque de despacho del producto bajo la cantidad: ver la [sección 4.2](#42-qué-lleva). El Lote 274 lo había dejado pendiente.
 
 ## 12. En pantalla (web)
 

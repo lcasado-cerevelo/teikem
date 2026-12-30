@@ -23,7 +23,7 @@ El bloque **Empaque** va aparte, entre **Inventario** y **Precios**. Necesita `i
 
 ![La pregunta «¿Usar el mismo empaque para los tres?» con «Cancelar» y «Usar el de recibo»](img/empaques-producto-e17-confirmar-es-escritorio-claro.png)
 
-- Al final del bloque sigue **«Se vende solo por paquete»**, referida al empaque de recibo.
+- **«Se vende solo por paquete» ya no está en este bloque** (Lote 276): pasó al bloque **Precios**, con sus propias unidades ([L276](l276-venta-por-paquete-en-los-precios.md)). Las capturas de este capítulo son anteriores a ese cambio: algunas todavía la muestran al final del bloque.
 - Un error del servidor o de la pantalla cae en el renglón que falla (los mensajes, en el capítulo 06).
 
 | Renglón | Qué pantallas lo usan |
@@ -62,7 +62,7 @@ Un producto **sin** empaque de almacenaje (aunque se reciba y se despache por ca
 
 ![Calculadora del conteo de un producto que se guarda suelto: filas, columnas, fondo y Sueltas; Total 24](img/empaques-almacen-e19-conteo-unidades.png)
 
-Con empaque de almacenaje aparecen **Contar en** (Unidades o «Caja (de 12)») y **Caja sueltas**; debajo, «Empaque: Caja de 12. El inventario sigue en unidades.».
+Con empaque de almacenaje aparecen **Contar en** (Unidades o «Caja (de 12)») y **Sueltas (Caja)**; debajo, «Empaque: Caja de 12. El inventario sigue en unidades.».
 
 ![Calculadora del conteo en cajas: (2 × 3) × 12 + 5 = Total 77](img/empaques-almacen-e20-conteo-cajas.png)
 

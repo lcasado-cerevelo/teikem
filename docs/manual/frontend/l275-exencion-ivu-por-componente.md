@@ -15,7 +15,7 @@ Entre las fechas y **Productos** está el bloque **«Qué se exime»**, con dos 
 - **«Todo el IVU»** (viene marcada). Debajo dice «Los productos cubiertos no pagan IVU.».
 - **«Solo estos componentes»**. Aparece una casilla por componente de la tasa por omisión, con su porcentaje: **«Estatal (10.5 %)»** y **«Municipal (1 %)»**. Debajo dice «Solo se deja de cobrar lo marcado; el resto de la tasa se cobra. Ejemplo: con el estatal exento (Estatal 10.5 % + Municipal 1 %) se cobra el 1 %.».
 
-Si escoge «Solo estos componentes» y guarda sin marcar ninguna casilla, la ventana dice **«Marque al menos un componente del impuesto que el período exime.»**; el aviso se quita al corregir. Las fechas **Vale desde** y **Vale hasta (obligatorio)** tienen su ícono de calendario, y tocar la fecha vacía lo abre.
+Si escoge «Solo estos componentes» y guarda sin marcar ninguna casilla, la ventana dice **«Marque al menos un componente del impuesto que la exención cubre.»**; el aviso se quita al corregir. Las fechas **Vale desde** y **Vale hasta (obligatorio)** tienen su ícono de calendario, y tocar la fecha vacía lo abre.
 
 ![Nuevo período: «Solo estos componentes» con «Estatal (10.5 %)» marcada y «Municipal (1 %)» sin marcar; en Productos, un producto escogido](img/ivu-componente-periodo-escritorio-es-light.png)
 
