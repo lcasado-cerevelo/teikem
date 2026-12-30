@@ -25,9 +25,13 @@ export interface CatalogItem {
   price?: number | null
   priceSource?: string | null
   imagePublicId?: string | null
-  /** 2026-12-15 (requerimiento 6): unidades base por paquete y si se vende SOLO por paquete (la cantidad va en múltiplos de packQty). */
+  /**
+   * 2026-12-15 (requerimiento 6): si se vende SOLO por paquete (la cantidad va en múltiplos). 2026-12-30: la regla sale de donde sale el PRECIO para ese cliente y su
+   * cantidad es `salePackQty` (null = suelto); `packQty` sin la regla es el empaque de despacho (solo ayuda).
+   */
   packQty?: number | null
   sellByPack?: boolean
+  salePackQty?: number | null
   /** 2026-12-15 (requerimiento 7): el vendedor puede bajar el precio de la línea hasta `minPrice` (combinación producto + cliente con ajuste permitido). */
   priceAdjustable?: boolean
   minPrice?: number | null
@@ -154,9 +158,11 @@ export function isPaymentChanged(s: WizardState, clientTerm: string | null | und
 
 // ---------------------------------------------------------------- venta por paquete (2026-12-15, requerimiento 6; espejo de SalesPackRules)
 
-/** El paquete que obliga a pedir en múltiplos: solo si el producto se vende SOLO por paquete y trae unidades por paquete; si no, null (de a uno). */
-export function packOf(item: Pick<CatalogItem, 'packQty' | 'sellByPack'> | null | undefined): number | null {
-  return item?.sellByPack === true && typeof item.packQty === 'number' && item.packQty > 0 ? item.packQty : null
+/** El paquete que obliga a pedir en múltiplos: solo si se vende SOLO por paquete a ese precio (`salePackQty`; si no viene, `packQty`); si no, null (de a uno). */
+export function packOf(item: Pick<CatalogItem, 'packQty' | 'sellByPack' | 'salePackQty'> | null | undefined): number | null {
+  if (item?.sellByPack !== true) return null
+  const pack = item.salePackQty ?? item.packQty
+  return typeof pack === 'number' && pack > 0 ? pack : null
 }
 
 const milli = (n: number) => Math.round(n * 1000)
@@ -187,6 +193,18 @@ export function packStep(current: number, pack: number | null | undefined, delta
   const k = current / p
   const next = (delta > 0 ? Math.floor(k + 1e-9) + delta : Math.ceil(k - 1e-9) + delta) * p
   return next < 0 ? 0 : milli(next) / 1000
+}
+
+/** Casilla «Paquetes»: cuántos paquetes son esas unidades; '' si no hay cantidad, no es un número o no es múltiplo (el aviso lo dice). */
+export function unitsToPacks(units: string, pack: number): string {
+  const q = parseNumber(units)
+  return q === null || !(pack > 0) || !isPackMultiple(q, pack) ? '' : String(milli(q) / milli(pack))
+}
+
+/** Lo escrito en «Paquetes» (solo enteros), en unidades: 2 paquetes de 6 = 12. */
+export function packsToUnits(packs: string, pack: number): string {
+  const digits = packs.replace(/\D/g, '')
+  return digits === '' ? '' : String((Number(digits) * milli(pack)) / 1000)
 }
 
 // ---------------------------------------------------------------- carrito
@@ -228,6 +246,34 @@ function withQuantity(l: CartLine, item: CatalogItem, text: string): CartLine {
   const pack = packOf(item)
   const next = pack !== null || l.packQty != null ? { ...l, quantity: text, packQty: pack } : { ...l, quantity: text }
   return withFloor(next, item)
+}
+
+/**
+ * 2026-12-30: el carrito al día con el catálogo del cliente (al cambiar de cliente o al retomar un borrador): la regla de paquete sale de donde sale el precio, así que
+ * cambia con él; van juntos el precio, su origen, el paquete y el mínimo. La cantidad escrita no se toca (si deja de ser múltiplo, el paso lo señala). Una línea ya guardada
+ * con su precio (`ORDER`) conserva el precio; un producto que el catálogo no trae se queda igual. Sin cambios devuelve el mismo arreglo.
+ */
+export function syncCart(cart: CartLine[], itemOf: (productPublicId: string) => CatalogItem | null): CartLine[] {
+  let changed = false
+  const next = cart.map((l) => {
+    const item = itemOf(l.productPublicId)
+    if (!item) return l
+    let line = withPack(l, packOf(item))
+    if (l.priceSource !== 'ORDER') {
+      const price = item.price ?? null
+      const priceSource = item.priceSource ?? 'NONE'
+      if (price !== l.price || priceSource !== l.priceSource) line = { ...line, price, priceSource }
+      if ((item.minPrice ?? null) !== (l.minPrice ?? null)) line = withFloor(line, item)
+    }
+    if (line !== l) changed = true
+    return line
+  })
+  return changed ? next : cart
+}
+
+/** La línea con ese paquete (sin él, las líneas de siempre no cambian de forma). */
+function withPack(l: CartLine, pack: number | null): CartLine {
+  return (l.packQty ?? null) === pack ? l : { ...l, packQty: pack }
 }
 
 /** Texto de la cantidad de un producto en el carrito ('' = no está). */
@@ -413,12 +459,20 @@ export function cartToLines(cart: readonly CartLine[], partial = false) {
   })
 }
 
-/** Tras guardar, el precio de cada línea es el que dejó el servidor (lista del cliente, general o producto). */
-export function withServerPrices(cart: readonly CartLine[], lines: readonly { productPublicId?: string; unitPrice?: number }[] | null | undefined): CartLine[] {
+/**
+ * Tras guardar, el precio de cada línea es el que dejó el servidor (lista del cliente, general o producto) y, 2026-12-30, su regla de paquete la de `linePrices` (si vino).
+ */
+export function withServerPrices(
+  cart: readonly CartLine[],
+  lines: readonly { productPublicId?: string; unitPrice?: number }[] | null | undefined,
+  linePrices?: readonly { productPublicId?: string; sellByPack?: boolean; salePackQty?: number | null }[] | null,
+): CartLine[] {
   if (!lines) return [...cart]
   return cart.map((l) => {
     const saved = lines.find((x) => x.productPublicId === l.productPublicId)
-    return saved && typeof saved.unitPrice === 'number' ? { ...l, price: saved.unitPrice } : l
+    const rule = linePrices?.find((x) => x.productPublicId === l.productPublicId)
+    const line = typeof rule?.sellByPack === 'boolean' ? withPack(l, packOf(rule)) : l
+    return saved && typeof saved.unitPrice === 'number' ? { ...line, price: saved.unitPrice } : line
   })
 }
 

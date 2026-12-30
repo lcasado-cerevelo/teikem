@@ -34,6 +34,8 @@ export interface CollectLine {
   lotId: string
   /** Series escaneadas: una por renglón o separadas por coma. */
   serialNumbers: string
+  /** Empaque de despacho que ya traía la línea del documento (2026-12-30); lleva su producto: si se cambia en la fila, no aplica. No se envía. */
+  packLine?: { productPublicId: string; dispatchPackUomName?: string | null; dispatchPackQty?: number | null }
 }
 
 export interface CollectFormValues {

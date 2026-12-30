@@ -1,6 +1,7 @@
 // Lote 249 (Lote E) — reglas puras de la pantalla «Modificar la orden»: el borrador de cambios, las operaciones que viajan al servidor, la validación de la
 // autorización del cliente y la traducción de los textos que el servidor genera en español (bloqueos, motivos de las recolecciones).
 import { parseNumber } from '../salesRules'
+import { packIssue } from '../wizard/wizardRules'
 import type { AdditionRequest, ChangeLineOp, ChangeLinePositionDto, ChangeRequest, ChangeTermsRequest } from './changesApi'
 
 /** Los canales con que el cliente autorizó (catálogo SalesChangeChannel). */
@@ -204,16 +205,20 @@ export function hasChanges(draft: ChangeDraft, positions: readonly ChangeLinePos
 
 // ---------------------------------------------------------------- validación en pantalla (el servidor repite estas reglas)
 
-export type LineErrorKey = 'quantity' | 'price' | 'taxPct' | 'taxNote' | 'belowMin'
+export type LineErrorKey = 'quantity' | 'price' | 'taxPct' | 'taxNote' | 'belowMin' | 'packMultiple'
 
-/** El primer problema de lo escrito en una línea existente o null. `reopen` = se va a reabrir el empaque (el mínimo es solo lo salido). */
-export function lineError(pos: ChangeLinePositionDto, edit: LineEdit | undefined, reopen: boolean): LineErrorKey | null {
+/**
+ * El primer problema de lo escrito en una línea existente o null. `reopen` = se va a reabrir el empaque (el mínimo es solo lo salido). `pack` = el paquete de venta del
+ * producto para ese cliente (2026-12-30; null = suelto): solo se revisa si la cantidad CAMBIA (una línea que no se toca no bloquea).
+ */
+export function lineError(pos: ChangeLinePositionDto, edit: LineEdit | undefined, reopen: boolean, pack: number | null = null): LineErrorKey | null {
   if (!edit || edit.removed) return null
   if (edit.quantity !== undefined && edit.quantity.trim() !== '') {
     const q = parseNumber(edit.quantity)
     if (q === null || q <= 0) return 'quantity'
     const min = reopen ? pos.minQuantityWithReopen : pos.minQuantity
     if (q < (min ?? 0)) return 'belowMin'
+    if (q !== pos.qtyOrdered && packIssue(edit.quantity, pack) !== null) return 'packMultiple'
   }
   if (edit.price !== undefined && edit.price.trim() !== '' && parseNumber(edit.price) === null) return 'price'
   if (!edit.clearTax && edit.taxPct !== undefined && edit.taxPct.trim() !== '') {

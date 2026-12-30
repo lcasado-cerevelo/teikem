@@ -16,7 +16,9 @@ import { ConsigneePicker } from '../../consignees/ConsigneePicker'
 import { keepPaymentNote, needsPaymentNote, paymentNoteIssue, paymentPolicy, paymentServerErrors, type PaymentPolicy, type PaymentServerErrors, type StoredPayment } from '../paymentChoice'
 import { PaymentFields } from '../PaymentFields'
 import type { SalesOrderDto } from '../salesApi'
+import { catalogItemOf } from '../wizard/priceSource'
 import { useSalesCatalog } from '../wizard/wizardApi'
+import { packIssue, packOf } from '../wizard/wizardRules'
 import { ChangeAuthorizationStep } from './ChangeAuthorizationStep'
 import { ChangeLinesEditor } from './ChangeLinesEditor'
 import { ChangePreview } from './ChangePreview'
@@ -158,7 +160,9 @@ function ModifyBody({ order, opts, onClose, onAddition }: { order: SalesOrderDto
   const settings = opts.settings
   const attachmentRequired = settings?.attachmentRequired === true
   const authErr = authError(auth, attachmentRequired)
-  const anyLineError = positions.some((p) => lineError(p, draft.edits[p.lineId ?? 0], reopen) !== null)
+  // 2026-12-30: la regla de paquete es la del precio de hoy para el cliente de la orden (la que revisa el servidor)
+  const salePackOf = (productPublicId: string | null | undefined) => packOf(catalogItemOf(catalog.isPlaceholderData ? undefined : catalog.data, productPublicId))
+  const anyLineError = positions.some((p) => lineError(p, draft.edits[p.lineId ?? 0], reopen, salePackOf(p.productPublicId)) !== null) || draft.added.some((a) => packIssue(a.quantity, salePackOf(a.productPublicId)) !== null)
   const changed = hasChanges(draft, positions, base)
   const busy = create.isPending
   const atUtc = utcFromZonedInput(auth.at)
@@ -286,7 +290,7 @@ function ModifyBody({ order, opts, onClose, onAddition }: { order: SalesOrderDto
                   <button type="button" className="btn sm" onClick={onAddition}>{t('salesChanges.addition.button')}</button>
                 </p>
               ))}
-            <ChangeLinesEditor order={order} opts={opts} draft={draft} onDraft={setDraft} reopen={reopen && canReopen} allowBackorder={allowBackorder} onAllowBackorder={setAllowBackorder} />
+            <ChangeLinesEditor order={order} opts={opts} draft={draft} onDraft={setDraft} reopen={reopen && canReopen} salePackOf={salePackOf} allowBackorder={allowBackorder} onAllowBackorder={setAllowBackorder} />
           </>
         )}
         {step === 'terms' && (

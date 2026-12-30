@@ -9,9 +9,13 @@ import { applyProblemDetails } from '../../kernel/api/problem'
 import { useFormat } from '../../kernel/format'
 import { useT } from '../../kernel/i18n'
 import { Chip, Modal, toast } from '../../kernel/ui'
+import { PackQtyFields, usePackErrorText } from './PackQtyFields'
 import { parseNumber } from './salesRules'
 import { useSalesMutations, type SalesOrderDto, type SalesOrderLineDto } from './salesApi'
 import { pendingLines, pendingQtyIssue, routeHelpKey } from './pendingConfirmRules'
+import { catalogItemOf } from './wizard/priceSource'
+import { useSalesCatalog } from './wizard/wizardApi'
+import { packOf } from './wizard/wizardRules'
 
 import './pendingConfirm.css'
 
@@ -28,11 +32,17 @@ function PendingDialog({ order, action, onClose }: { order: SalesOrderDto; actio
   const [error, setError] = useState<string | null>(null)
   const busy = confirmPending.isPending || discardPending.isPending
   const confirming = action.kind === 'confirm'
+  // 2026-12-30: se confirma en múltiplos del paquete de venta del precio de hoy (descartar no lo exige); sin regla, una casilla
+  const catalog = useSalesCatalog(confirming ? order.clientPublicId ?? null : null)
+  const pack = confirming ? packOf(catalogItemOf(catalog.data, action.line.productPublicId)) : null
+  const packError = usePackErrorText()
 
   const save = async () => {
     setError(null)
     const issue = pendingQtyIssue(qty, pending)
     if (issue) return setError(t(`salesPending.errors.${issue}`, { n: f.number(pending) }))
+    const badPack = packError(action.line.sku ?? '', pack, qty)
+    if (badPack) return setError(badPack)
     const q = parseNumber(qty)!
     const quantity = q === pending ? undefined : q
     try {
@@ -70,8 +80,14 @@ function PendingDialog({ order, action, onClose }: { order: SalesOrderDto; actio
         <p className="help">{action.line.productName}</p>
         {confirming && <p className="note" role="status">{t(routeHelpKey(order.pendingConfirmRoute))}</p>}
         <div className="f">
-          <label htmlFor="spc-qty">{t(confirming ? 'salesPending.qtyConfirm' : 'salesPending.qtyDiscard')}</label>
-          <input id="spc-qty" inputMode="decimal" className="sales-qty" value={qty} onChange={(e) => setQty(e.target.value.replace(/[^\d.]/g, ''))} />
+          {pack ? (
+            <PackQtyFields sku={action.line.sku ?? ''} name={action.line.productName ?? ''} pack={pack} quantity={qty} keepOne onSet={(v) => (setQty(v), setError(null))} />
+          ) : (
+            <>
+              <label htmlFor="spc-qty">{t(confirming ? 'salesPending.qtyConfirm' : 'salesPending.qtyDiscard')}</label>
+              <input id="spc-qty" inputMode="decimal" className="sales-qty" value={qty} onChange={(e) => setQty(e.target.value.replace(/[^\d.]/g, ''))} />
+            </>
+          )}
           <p className="help">{t('salesPending.qtyHelp', { n: f.number(pending) })}</p>
         </div>
         {confirming && order.pendingConfirmRoute !== 'DRAFT_IN_PLACE' && (

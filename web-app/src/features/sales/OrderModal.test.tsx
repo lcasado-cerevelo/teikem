@@ -229,6 +229,30 @@ describe('OrderModal — Lote 222', () => {
     expect(within(dialog).queryByText('Cambió la forma de pago')).not.toBeInTheDocument()
   })
 
+  it('2026-12-30: un producto que se vende solo por paquete para ese cliente arranca en 1 paquete con «Paquetes» y «Unidades»; 7 no se guarda', async () => {
+    mock.client = { id: 1, publicId: CLIENT, name: 'Farmacia Central', paymentTerm: 'NET15', requireOrderSignature: false }
+    mock.catalog = { brands: [{ brand: 'PRODIGY', offers: [], products: [{ productPublicId: PROD, sku: 'MED', name: 'Medidor', price: 1.8, priceSource: 'GENERAL_LIST', sellByPack: true, packQty: 6, salePackQty: 6 }] }] }
+    const user = userEvent.setup()
+    wrap(null)
+    const dialog = await screen.findByRole('dialog', { name: 'Nueva orden' })
+    await user.click(within(dialog).getByLabelText('Cliente que compra'))
+    await user.click(await screen.findByText(/Farmacia Central/))
+    await waitFor(() => expect(sent('GET', '/api/v1/sales-orders/catalog')).toHaveLength(1))
+    expect(within(dialog).getByLabelText('Cantidad de la línea 1')).toHaveValue('')
+    await user.click(within(dialog).getByRole('combobox', { name: 'Producto de la línea 1' }))
+    await user.click(await within(dialog).findByRole('option', { name: /MED/ }))
+    const units = await within(dialog).findByRole('textbox', { name: 'Unidades de MED' })
+    expect(units).toHaveValue('6')
+    expect(within(dialog).getByRole('textbox', { name: 'Paquetes de MED' })).toHaveValue('1')
+    await user.clear(units)
+    await user.type(units, '7')
+    const text = 'La cantidad de MED debe ser múltiplo de 6 (paquete de 6 unidades). Por ejemplo: 6, 12, 18.'
+    expect(within(dialog).getByText(text)).toBeInTheDocument()
+    await user.click(within(dialog).getByRole('button', { name: 'Guardar borrador' }))
+    expect(within(dialog).getAllByText(text)).toHaveLength(2)
+    expect(sent('POST', '/api/v1/sales-orders')).toHaveLength(0)
+  })
+
   it('lote 234: «Nueva orden» ofrece los kits de oferta del catálogo del cliente (los mismos del pedido guiado), al precio de la oferta, y no pide «cualquier» kit de oferta', async () => {
     mock.client = { id: 1, publicId: CLIENT, name: 'Farmacia Central', paymentTerm: 'NET15', requireOrderSignature: false }
     const KIT = '66666666-0000-0000-0000-000000000006'

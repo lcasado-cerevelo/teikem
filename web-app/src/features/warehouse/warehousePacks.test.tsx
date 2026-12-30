@@ -123,7 +123,12 @@ function Editor({ received, editable = true }: { received: number; editable?: bo
   const state = useReceiptLineRows(r, { manual: false, editable })
   return <ReceiptLinesEditor receipt={r} state={state} />
 }
-const receiptStable: Record<number, ReceiptDetailDto> = { 0: receipt(0), 965: receipt(965) }
+const receiptStable: Record<number, ReceiptDetailDto> = {
+  0: receipt(0),
+  965: receipt(965),
+  // esta línea ya trae su empaque de recibo
+  966: { ...receipt(966), lines: receipt(966).lines!.map((l) => ({ ...l, ...RECEIVING })) },
+}
 
 describe('Recibo: empaque de recibo', () => {
   it('E21: 3 tarimas de 480 entran como 1440 unidades', async () => {
@@ -200,6 +205,20 @@ describe('Despacho y aviso de salida: empaque de despacho', () => {
     unmount()
     wrap(<PickBatchDetailBody batch={{ publicId: 'x', lines: [{ id: 1, productPublicId: P, sku: 'T-1', productName: 'Tornillo', quantity: 12, binCode: 'A-01' }] }} />)
     expect(await screen.findByText('= 2 × Paquete of 6')).toBeInTheDocument()
+  })
+
+  it('2026-12-30: con el empaque en la LÍNEA se ve sin inventory.view y sin leer el producto (despacho, conteo y recibo)', async () => {
+    const lines = NOTICE.lines!.map((l) => ({ ...l, ...DISPATCH }))
+    const { unmount } = wrap(<ExitNoticeDispatchModal notice={{ ...NOTICE, lines }} onClose={() => {}} />, ['warehouse.pick'])
+    expect(screen.getAllByText('= 3 × Paquete de 6 + 2 sueltas').length).toBeGreaterThan(0)
+    unmount()
+    const count = { id: 1, productPublicId: P, sku: 'T-1', productName: 'Tornillo', trackingTypeCode: 'NONE', binCode: 'A-01', countedQty: null, ...STORAGE }
+    const second = wrap(<CountQtyModal line={count} startInCalculator onSave={async () => {}} onClose={() => {}} />, ['warehouse.pick'])
+    expect(within(screen.getByRole('combobox', { name: 'Unidad del bloque 1' })).getAllByRole('option').map((o) => o.textContent)).toEqual(['Unidades', 'Caja (de 12)'])
+    second.unmount()
+    wrap(<Editor received={966} />, ['warehouse.receive'])
+    expect(screen.getByText('= 2 × Tarima de 480 + 6 sueltas')).toBeInTheDocument()
+    expect(mock.calls.filter((c) => c.url.pathname.startsWith('/api/v1/products'))).toEqual([])
   })
 
   it('Escape cierra solo la captura por empaque, no la ventana de abajo', async () => {

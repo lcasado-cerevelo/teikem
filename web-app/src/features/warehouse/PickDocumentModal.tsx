@@ -28,7 +28,7 @@ export function PickDocumentModal({ document: d, onClose, onCollect }: { documen
   const moves = d.batches ?? []
   const lines = d.lines ?? []
   // empaque de DESPACHO (2026-12-30): el equivalente bajo cada cantidad; salen unidades
-  const packOf = useProductPacks(lines.map((l) => l.productPublicId), 'dispatch')
+  const packOf = useProductPacks(lines, 'dispatch')
   const qty = (productPublicId: string | undefined, n: number) => (
     <span className="wpk-qty">
       <span>{f.number(n)}</span>

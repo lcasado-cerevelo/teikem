@@ -23,7 +23,7 @@ export function PickGroupModal({ publicId, onClose }: { publicId: string | null;
   const qc = useQueryClient()
   const { data: g, isLoading, error } = usePickGroup(publicId)
   // empaque de DESPACHO (2026-12-30): el equivalente bajo cada cantidad; salen unidades
-  const packOf = useProductPacks((g?.movements ?? []).map((m) => m.productPublicId), 'dispatch')
+  const packOf = useProductPacks(g?.movements ?? [], 'dispatch')
   const del = useDeletePickGroup()
   const [packing, setPacking] = useState(false)
   const [deleting, setDeleting] = useState(false)

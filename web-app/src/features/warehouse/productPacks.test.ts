@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { calcInPacks, packFor, uniqueProductIds } from './productPacks'
+import { calcInPacks, packFor, packSources, uniqueProductIds } from './productPacks'
 import { calcTotal } from './quantityCalc'
 
 const PALLET = { name: 'Tarima', qty: 480 }
@@ -35,4 +35,21 @@ describe('calcInPacks', () => {
 
 it('uniqueProductIds: sin vacíos ni repetidos y en orden estable', () => {
   expect(uniqueProductIds(['b', null, 'a', undefined, 'b', ''])).toEqual(['a', 'b'])
+})
+
+describe('packSources: el empaque de la línea manda; solo lo que no lo trae se lee del producto', () => {
+  it('separa lo que ya se sabe de lo que hay que leer', () => {
+    const { fromLines, missing } = packSources(
+      [{ productPublicId: 'a', dispatchPackUomName: 'Paquete', dispatchPackQty: 6 }, { productPublicId: 'c' }, 'a', 'b', null, undefined],
+      'dispatch',
+    )
+    expect([...fromLines]).toEqual([['a', { name: 'Paquete', qty: 6 }]])
+    expect(missing).toEqual(['b', 'c'])
+  })
+
+  it('el par de otro uso no cuenta (una línea de recibo no sirve para el despacho)', () => {
+    const line = { productPublicId: 'a', packUomName: 'Tarima', packQty: 480 }
+    expect(packSources([line], 'dispatch')).toEqual({ fromLines: new Map(), missing: ['a'] })
+    expect(packSources([line], 'receiving').missing).toEqual([])
+  })
 })

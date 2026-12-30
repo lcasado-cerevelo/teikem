@@ -24,6 +24,7 @@ import { PackCapture, PackEquivalent } from '../warehouse/PackQuantity'
 import { ProductPicker, WarehousePicker } from '../warehouse/pickers'
 import { useProductPacks } from '../warehouse/useProductPacks'
 import { OrderBadges } from './OrderBadges'
+import { PackError, PackQtyFields, usePackErrorText } from './PackQtyFields'
 import { PendingConfirmSection } from './PendingConfirmSection'
 import { DispatchZoneBadges } from './DispatchZoneBadges'
 import { OverdueBlockedNotice, OverdueClientNotice, OverdueWarnNotice } from './overdue/OverdueNotice'
@@ -35,10 +36,10 @@ import { offerKitOptions } from './offerKitOptions'
 import { usePriceNoticeText } from './priceText'
 import { LinePriceOrigin, PriceNoticeList } from './wizard/PriceNotices'
 import { TaxNoticeBanner } from './wizard/TaxNoticeBanner'
-import { priceSourceOf, savedLineOrigin } from './wizard/priceSource'
+import { catalogItemOf, priceSourceOf, savedLineOrigin } from './wizard/priceSource'
 import { useSalesCatalog } from './wizard/wizardApi'
 import { submittedWithAuthOf } from './wizard/submitAuthRules'
-import { ORDER_MEDIUMS } from './wizard/wizardRules'
+import { ORDER_MEDIUMS, packOf } from './wizard/wizardRules'
 import { keepPaymentNote, needsPaymentNote, paymentNoteIssue, paymentPolicy, paymentServerErrors, type PaymentServerErrors, type StoredPayment } from './paymentChoice'
 import { PaymentFields } from './PaymentFields'
 import { AUTHORIZED_BY_MAX, authorizerMissing, DELIVERY_MODES, draftError, draftSubtotal, effectivePrice, EXTRA_DEFAULTS, lineAmount, parseNumber, paymentChanged, prefillPayment, toRequest, withMethod, type DeliveryMode, type LineDraft, type OrderDraft } from './salesRules'
@@ -285,6 +286,9 @@ function DraftEditor({ order, onClose, onOpenOrder }: { order: SalesOrderDto | n
   const catalog = useSalesCatalog(draft.clientPublicId)
   const clientCatalog = draft.clientPublicId && !catalog.isPlaceholderData ? catalog.data : undefined
   const offerKits = useMemo(() => offerKitOptions(clientCatalog), [clientCatalog])
+  // 2026-12-30: el paquete de venta sale de donde sale el precio de ESE cliente (catálogo del pedido); null = se vende suelto
+  const packError = usePackErrorText()
+  const salePackOf = (productPublicId: string | null) => packOf(catalogItemOf(clientCatalog, productPublicId))
   // Lote 247: los avisos de precio de la línea (p. ej. SPECIAL_ABOVE_GENERAL, «precio especial más caro que la lista general»), los mismos del pedido guiado:
   // lo que devolvió el servidor al guardar (linePrices) y lo que dice el catálogo del cliente. Solo informan: se cobra el más bajo.
   const noticeText = usePriceNoticeText()
@@ -324,6 +328,11 @@ function DraftEditor({ order, onClose, onOpenOrder }: { order: SalesOrderDto | n
     const problem = draftError(draft) ?? paymentNoteIssue(draft.paymentChangeNote, payNoteNeeded)
     if (problem) {
       setError(t(`sales.errors.${problem}`))
+      return null
+    }
+    const badPack = draft.lines.map((l) => packError(l.sku, salePackOf(l.productPublicId), l.quantity)).find((x) => x !== null)
+    if (badPack) {
+      setError(badPack)
       return null
     }
     try {
@@ -527,13 +536,21 @@ function DraftEditor({ order, onClose, onOpenOrder }: { order: SalesOrderDto | n
                   ownOnly
                   extraOptions={offerKits}
                   value={l.productPublicId}
-                  onChange={(id, p) => setLine(l.key, { productPublicId: id, sku: p?.sku ?? '', name: p?.name ?? '', listPrice: p?.salePrice ?? null, price: '', isKit: p?.isKit === true, components: null })}
+                  onChange={(id, p) => setLine(l.key, { productPublicId: id, sku: p?.sku ?? '', name: p?.name ?? '', listPrice: p?.salePrice ?? null, price: '', isKit: p?.isKit === true, components: null,
+                    // se vende solo por paquete: arranca en un paquete
+                    ...(l.quantity.trim() === '' && id && salePackOf(id) ? { quantity: String(salePackOf(id)) } : {}) })}
                 />
               </div>
-              <div className="f">
-                <label htmlFor={`so-q-${l.key}`}>{t('sales.line.qty', { n: i + 1 })}</label>
-                <input id={`so-q-${l.key}`} inputMode="decimal" value={l.quantity} onChange={(e) => setLine(l.key, { quantity: e.target.value })} />
-              </div>
+              {salePackOf(l.productPublicId) ? (
+                <div className="f">
+                  <PackQtyFields fill sku={l.sku} name={l.name || l.sku} pack={salePackOf(l.productPublicId) ?? 1} quantity={l.quantity} onSet={(quantity) => setLine(l.key, { quantity })} />
+                </div>
+              ) : (
+                <div className="f">
+                  <label htmlFor={`so-q-${l.key}`}>{t('sales.line.qty', { n: i + 1 })}</label>
+                  <input id={`so-q-${l.key}`} inputMode="decimal" value={l.quantity} onChange={(e) => setLine(l.key, { quantity: e.target.value })} />
+                </div>
+              )}
               <div className="f">
                 <label htmlFor={`so-pr-${l.key}`}>{t('sales.line.price', { n: i + 1 })}</label>
                 <input
@@ -548,6 +565,7 @@ function DraftEditor({ order, onClose, onOpenOrder }: { order: SalesOrderDto | n
                 <span>{effectivePrice(l) === null || parseNumber(l.quantity) === null ? '—' : f.money(lineAmount(l))}</span>
               </div>
               <button type="button" className="btn ghost" aria-label={t('sales.line.remove', { n: i + 1 })} onClick={() => set({ lines: draft.lines.filter((x) => x.key !== l.key) })}>✕</button>
+              <PackError className="so-pack-err" sku={l.sku} pack={salePackOf(l.productPublicId)} quantity={l.quantity} />
               {savedLineOrigin(current, l.productPublicId) && <LinePriceOrigin line={savedLineOrigin(current, l.productPublicId) ?? {}} money={f.money} />}
               {lineNotices(l.productPublicId).length > 0 && (
                 <div className="so-line-notices">

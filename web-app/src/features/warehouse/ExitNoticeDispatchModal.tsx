@@ -16,7 +16,7 @@ export function ExitNoticeDispatchModal({ notice, onClose, onDone }: { notice: E
   const { dispatch } = useExitNoticeMutations()
   const lines = (notice.lines ?? []).filter((l) => (l.qtyReserved ?? 0) > 0)
   // empaque de DESPACHO (2026-12-30): equivalente y captura por empaque; salen unidades
-  const packOf = useProductPacks(lines.map((l) => l.productPublicId), 'dispatch')
+  const packOf = useProductPacks(lines, 'dispatch')
   const [qtys, setQtys] = useState<Record<number, number | null>>(() => Object.fromEntries(lines.map((l) => [l.id!, l.qtyReserved ?? 0])))
   const [note, setNote] = useState('')
   // por omisión sale todo lo reservado con un solo clic; las cantidades por línea quedan detrás de «Ajustar cantidades»

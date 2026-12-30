@@ -42,7 +42,8 @@ export function preloadFromDocument(d: Pick<PickDocumentDto, 'number' | 'warehou
   const lines: CollectLine[] = []
   for (const l of d.lines ?? []) {
     if (!l.productPublicId || (l.reserved ?? 0) <= 0) continue
-    const base = { productPublicId: l.productPublicId, sku: l.sku ?? '', trackingTypeCode: l.trackingTypeCode ?? '', owner: l.ownerClientPublicId ?? OWN, available: null, serialNumbers: '' }
+    const base = { productPublicId: l.productPublicId, sku: l.sku ?? '', trackingTypeCode: l.trackingTypeCode ?? '', owner: l.ownerClientPublicId ?? OWN, available: null, serialNumbers: '',
+      ...(l.dispatchPackQty ? { packLine: { productPublicId: l.productPublicId, dispatchPackUomName: l.dispatchPackUomName, dispatchPackQty: l.dispatchPackQty } } : {}) }
     const locs = (l.locations ?? []).filter((x) => (x.quantity ?? 0) > 0)
     if (locs.length === 0) lines.push({ ...base, quantity: l.reserved ?? null, binId: '', lotId: '' })
     else for (const x of locs) lines.push({ ...base, quantity: x.quantity ?? null, binId: String(x.binId), lotId: x.lotId != null && (base.trackingTypeCode === 'LOT' || base.trackingTypeCode === 'SERIAL') ? String(x.lotId) : '' })

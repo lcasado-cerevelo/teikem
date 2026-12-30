@@ -6,7 +6,7 @@ import { EMPTY_BLOCK, splitByPack, totalToText } from './quantityCalc'
 
 export type PackUse = 'receiving' | 'storage' | 'dispatch'
 
-/** Campos de empaque de `ProductListItemDto` (los tres pares). */
+/** Campos de empaque de `ProductListItemDto` (los tres pares); una línea del almacén trae solo el par de su uso. */
 export interface ProductPackFields {
   packUomName?: string | null
   packQty?: number | null
@@ -43,4 +43,19 @@ export function calcInPacks(quantity: number | null | undefined, pack: CalcPack)
 /** Ids de producto sin vacíos ni repetidos, en orden estable (la clave de la consulta no cambia al reordenar las líneas). */
 export function uniqueProductIds(ids: readonly (string | null | undefined)[]): string[] {
   return [...new Set(ids.filter((id): id is string => Boolean(id)))].sort()
+}
+
+/** De dónde se saca el empaque: una línea del API (con su producto y su empaque) o, si no hay línea, el id del producto. */
+export type PackSource = string | null | undefined | (ProductPackFields & { productPublicId?: string | null })
+
+/** El empaque que ya traen las líneas, por producto, y los productos que no lo traen (en orden estable: esos se leen del catálogo). */
+export function packSources(sources: readonly PackSource[], use: PackUse): { fromLines: Map<string, CalcPack>; missing: string[] } {
+  const fromLines = new Map<string, CalcPack>()
+  for (const s of sources) {
+    if (!s || typeof s === 'string' || !s.productPublicId) continue
+    const pack = packFor(s, use)
+    if (pack) fromLines.set(s.productPublicId, pack)
+  }
+  const missing = uniqueProductIds(sources.map((s) => (typeof s === 'string' ? s : s?.productPublicId))).filter((id) => !fromLines.has(id))
+  return { fromLines, missing }
 }

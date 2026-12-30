@@ -104,6 +104,25 @@ describe('Modificar la orden', () => {
     await waitFor(() => expect(onClose).toHaveBeenCalled())
   })
 
+  it('2026-12-30: con venta por paquete, «Paquetes» y «Unidades»; lo que no se toca no se revisa y 7 no deja seguir', async () => {
+    mock.routes['GET /api/v1/sales-orders/catalog'] = () => ({ json: { brands: [{ brand: 'X', offers: [], products: [{ productPublicId: 'p-1', sku: 'A1', name: 'Guantes', price: 2, sellByPack: true, packQty: 6, salePackQty: 6 }] }] } })
+    const user = userEvent.setup()
+    wrap(<ModifyOrderModal order={ORDER} onClose={() => {}} onAddition={() => {}} />)
+    // la línea tenía 8 (de antes de la regla): no se toca y no bloquea
+    const units = await screen.findByRole('textbox', { name: 'Unidades de A1' })
+    expect(units).toHaveValue('8')
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(screen.getByRole('button', { name: 'Siguiente' })).toBeEnabled()
+    await user.clear(units)
+    await user.type(units, '7')
+    expect(screen.getByRole('alert')).toHaveTextContent('La cantidad de A1 debe ser múltiplo de 6 (paquete de 6 unidades). Por ejemplo: 6, 12, 18.')
+    expect(screen.getByRole('button', { name: 'Siguiente' })).toBeDisabled()
+    await user.type(screen.getByRole('textbox', { name: 'Paquetes de A1' }), '2')
+    expect(units).toHaveValue('12')
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(screen.getByRole('button', { name: 'Siguiente' })).toBeEnabled()
+  })
+
   it('los bloqueos de la vista previa salen en el idioma de la interfaz y frenan el guardado', async () => {
     setLang('en')
     mock.routes['POST /api/v1/sales-orders/o-1/changes/preview'] = () => ({ json: { ...PREVIEW, blockers: ['No se puede bajar A1 a 2: ya salieron 3.'] } })

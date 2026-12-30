@@ -9,6 +9,7 @@ import { zodResolver } from '@hookform/resolvers/zod'
 import { useCallback, useId, useMemo, useState, type FormEvent } from 'react'
 import { useForm, useWatch } from 'react-hook-form'
 import { z } from 'zod'
+import { useCan } from '../../kernel/access'
 import { useLang, useT } from '../../kernel/i18n'
 import { Field, Form, Modal, NumberInput, Select, TextArea, TextInput, toast } from '../../kernel/ui'
 import { productLabel, useCycleCountAction, useProduct, useProductLots, type CycleCountDetailDto, type CycleCountLineDto } from './api'
@@ -64,8 +65,11 @@ export function CountQtyModal({ line, scannedSerial, isBlind, startInCalculator,
   const [busy, setBusy] = useState(false)
   // empaque de ALMACENAJE del producto (Caja de 12): permite contar por cajas en la calculadora; lo guardado sigue en unidades. Sin él, solo unidades (el de recibo o el de
   // despacho no cuentan aquí)
-  const product = useProduct(line.productPublicId, { enabled: !serial })
-  const pack = packFor(product.data?.product, 'storage')
+  // La línea ya trae su empaque; solo si no lo trae se lee del producto (inventory.view)
+  const canReadProduct = useCan('inventory.view')
+  const linePack = packFor(line, 'storage')
+  const product = useProduct(line.productPublicId, { enabled: !serial && linePack === null && canReadProduct })
+  const pack = linePack ?? packFor(product.data?.product, 'storage')
 
   const submit = async (e?: FormEvent) => {
     e?.preventDefault()

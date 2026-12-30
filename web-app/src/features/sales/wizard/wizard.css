@@ -117,9 +117,10 @@
   .wz-progress li { flex: none; }
   .wz-progress li.on { flex: 0 1 auto; min-width: 0; }
   .wz-prod { grid-template-columns: 44px minmax(0, 1fr); }
-  .wz-prod > .wz-qty, .wz-prod > .wz-money, .wz-prod > .wz-noprice, .wz-prod > .mono, .wz-prod > .wz-price-wrap { grid-column: 2; justify-self: start; }
+  .wz-prod > .wz-qty, .wz-prod > .opq, .wz-prod > .wz-money, .wz-prod > .wz-noprice, .wz-prod > .mono, .wz-prod > .wz-price-wrap { grid-column: 2; justify-self: start; }
   .wz-prod > .wz-price-wrap { align-items: flex-start; }
   .wz-cart-line { grid-template-columns: minmax(0, 1fr) auto; }
+  .wz-cart-line > .opq { grid-column: 1 / -1; }
   .wz-nav .btn { max-width: none; }
 }
 
@@ -164,7 +165,7 @@
 }
 
 /* 2026-12-15 (requerimiento 6): venta por paquete — «Paquete de N» en chico y el aviso en rojo bajo la fila (a todo lo ancho) */
-.wz-pack { font-size: 12px; }
+.wz-pack { font-size: 12px; color: var(--muted); }
 .wz-prod > .wz-pack-err { grid-column: 1 / -1; margin: 0; }
 .wz-cart-line > .wz-pack-err { margin: 0; }
 .wz-offer-body > .wz-pack-err { margin: 0; }
@@ -177,6 +178,8 @@
 .wz-partial .help { margin: 0; }
 .wz-partial-toggle { display: inline-flex; align-items: center; gap: 8px; font-weight: 600; cursor: pointer; }
 .wz-partial-toggle input { width: 18px; height: 18px; accent-color: var(--action); }
+/* sin marcar, el navegador la pinta blanca también en el tema oscuro */
+:root[data-theme='dark'] .wz-partial-toggle input { color-scheme: dark; }
 .wz-pending-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }
 .wz-pending-row .help { margin: 0; }
 .wz-pending { display: inline-flex; align-items: center; gap: 8px; }

@@ -5,6 +5,7 @@ import { useFormat } from '../../../kernel/format'
 import { useLang, useT } from '../../../kernel/i18n'
 import { Chip } from '../../../kernel/ui'
 import { ProductPicker } from '../../warehouse/pickers'
+import { PackError, PackQtyFields } from '../PackQtyFields'
 import type { SalesOrderDto } from '../salesApi'
 import { isLineLocked, lineError, minQuantity, serverText, type AddedLine, type ChangeDraft, type LineEdit } from './changeRules'
 import type { EditOptionsDto } from './changesApi'
@@ -12,13 +13,27 @@ import './changes.css'
 
 let nextAddedKey = 1
 
-export function ChangeLinesEditor({ order, opts, draft, onDraft, reopen, allowBackorder, onAllowBackorder }: {
+/** La cantidad de un producto que se agrega (también en la orden de adición): «Paquetes» y «Unidades» si se vende solo por paquete; si no, una casilla. */
+export function AddedQty({ id, line, pack, onQuantity }: { id: string; line: AddedLine; pack: number | null; onQuantity: (quantity: string) => void }) {
+  const t = useT()
+  if (pack) return <PackQtyFields fill sku={line.sku} name={line.name || line.sku} pack={pack} quantity={line.quantity} onSet={onQuantity} />
+  return (
+    <>
+      <label htmlFor={id}>{t('salesChanges.line.qty')}</label>
+      <input id={id} inputMode="decimal" value={line.quantity} onChange={(ev) => onQuantity(ev.target.value)} />
+    </>
+  )
+}
+
+export function ChangeLinesEditor({ order, opts, draft, onDraft, reopen, salePackOf, allowBackorder, onAllowBackorder }: {
   order: SalesOrderDto
   opts: EditOptionsDto
   draft: ChangeDraft
   onDraft: (next: (d: ChangeDraft) => ChangeDraft) => void
   /** Se va a reabrir el empaque: el mínimo baja a lo que ya salió. */
   reopen: boolean
+  /** 2026-12-30: el paquete de venta del producto para el cliente de la orden (null = se vende suelto): «Paquetes» y «Unidades» amarradas. */
+  salePackOf: (productPublicId: string | null | undefined) => number | null
   allowBackorder: boolean
   onAllowBackorder: (v: boolean) => void
 }) {
@@ -42,7 +57,8 @@ export function ChangeLinesEditor({ order, opts, draft, onDraft, reopen, allowBa
           const locked = isLineLocked(pos)
           const priceLocked = Boolean(pos.priceLockedReason)
           const removed = e?.removed === true
-          const err = lineError(pos, e, reopen)
+          const pack = salePackOf(pos.productPublicId)
+          const err = lineError(pos, e, reopen, pack)
           const listPrice = orderLine?.resolvedUnitPrice ?? null
           const hasTax = pos.hasTaxOverride === true && !e?.clearTax
           const taxOpen = e?.taxPct !== undefined
@@ -70,15 +86,21 @@ export function ChangeLinesEditor({ order, opts, draft, onDraft, reopen, allowBa
                 <>
                   <div className="soc-line-grid">
                     <div className="f">
-                      <label htmlFor={`soc-qty-${id}`}>{t('salesChanges.line.qty')}</label>
-                      <input
-                        id={`soc-qty-${id}`}
-                        inputMode="decimal"
-                        value={e?.quantity ?? String(pos.qtyOrdered ?? '')}
-                        disabled={removed}
-                        aria-invalid={err === 'quantity' || err === 'belowMin'}
-                        onChange={(ev) => edit(id, { quantity: ev.target.value })}
-                      />
+                      {pack ? (
+                        <PackQtyFields fill sku={pos.sku ?? ''} name={pos.name ?? pos.sku ?? ''} pack={pack} quantity={e?.quantity ?? String(pos.qtyOrdered ?? '')} disabled={removed} onSet={(quantity) => edit(id, { quantity })} />
+                      ) : (
+                        <>
+                          <label htmlFor={`soc-qty-${id}`}>{t('salesChanges.line.qty')}</label>
+                          <input
+                            id={`soc-qty-${id}`}
+                            inputMode="decimal"
+                            value={e?.quantity ?? String(pos.qtyOrdered ?? '')}
+                            disabled={removed}
+                            aria-invalid={err === 'quantity' || err === 'belowMin'}
+                            onChange={(ev) => edit(id, { quantity: ev.target.value })}
+                          />
+                        </>
+                      )}
                       <p className={err === 'belowMin' || err === 'quantity' ? 'help ferr' : 'help'}>
                         {err === 'quantity' ? t('salesChanges.line.errors.quantity') : t('salesChanges.line.min', { min: f.number(minQuantity(pos, reopen)) })}
                       </p>
@@ -122,6 +144,7 @@ export function ChangeLinesEditor({ order, opts, draft, onDraft, reopen, allowBa
                       </>
                     )}
                   </div>
+                  {err === 'packMultiple' && <PackError sku={pos.sku ?? ''} pack={pack} quantity={e?.quantity ?? ''} />}
                   {priceLocked && canPrice && <p className="help">{serverText(t, lang, pos.priceLockedReason)}</p>}
                   <div className="soc-line-acts">
                     {canTax && !priceLocked && !removed && (
@@ -161,8 +184,7 @@ export function ChangeLinesEditor({ order, opts, draft, onDraft, reopen, allowBa
               </div>
               <div className="soc-line-grid">
                 <div className="f">
-                  <label htmlFor={`soc-addqty-${a.key}`}>{t('salesChanges.line.qty')}</label>
-                  <input id={`soc-addqty-${a.key}`} inputMode="decimal" value={a.quantity} onChange={(ev) => setAdded(a.key, { quantity: ev.target.value })} />
+                  <AddedQty id={`soc-addqty-${a.key}`} line={a} pack={salePackOf(a.productPublicId)} onQuantity={(quantity) => setAdded(a.key, { quantity })} />
                 </div>
                 {canPrice && (
                   <div className="f">
@@ -172,6 +194,7 @@ export function ChangeLinesEditor({ order, opts, draft, onDraft, reopen, allowBa
                   </div>
                 )}
               </div>
+              <PackError sku={a.sku} pack={salePackOf(a.productPublicId)} quantity={a.quantity} />
             </li>
           ))}
         </ul>
@@ -190,7 +213,7 @@ export function ChangeLinesEditor({ order, opts, draft, onDraft, reopen, allowBa
               ...d,
               added: d.added.some((a) => a.productPublicId === productId)
                 ? d.added
-                : [...d.added, { key: nextAddedKey++, productPublicId: productId, sku: p.sku ?? '', name: p.name ?? '', listPrice: p.salePrice ?? null, quantity: '1', price: '' }],
+                : [...d.added, { key: nextAddedKey++, productPublicId: productId, sku: p.sku ?? '', name: p.name ?? '', listPrice: p.salePrice ?? null, quantity: String(salePackOf(productId) ?? 1), price: '' }],
             }))
           }}
         />

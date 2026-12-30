@@ -149,7 +149,8 @@ function QuantityCell({ index }: { index: number }) {
   const productPublicId = useWatch({ name: `lines.${index}.productPublicId` }) as string | null
   const quantity = useWatch({ name: `lines.${index}.quantity` }) as number | null
   // empaque de DESPACHO (2026-12-30): ayuda para capturar y ver el equivalente; salen unidades (por serie se escogen las series)
-  const pack = useProductPacks([productPublicId], 'dispatch')(productPublicId)
+  const packLine = useWatch({ name: `lines.${index}.packLine` }) as CollectLine['packLine']
+  const pack = useProductPacks([packLine, productPublicId], 'dispatch')(productPublicId)
   const label = t('warehouse.pickBatches.collectPanel.lineQty', { n: index + 1 })
   return (
     <div className="wpk-field">

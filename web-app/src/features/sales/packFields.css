@@ -1,0 +1,17 @@
+/* 2026-12-30: cantidad de un producto que se vende solo por paquete — «Paquetes» y «Unidades» amarradas, con + / − de a paquete (PackQtyFields.tsx). Colores del tema. */
+.opq { display: flex; align-items: flex-end; gap: 6px; min-width: 0; max-width: 100%; }
+.opq .opq-f { display: flex; flex-direction: column; gap: 3px; min-width: 0; margin: 0; flex: 0 1 4.5rem; }
+.opq .opq-f.units { flex-basis: 5.5rem; }
+.opq .opq-f > span { font-size: 11.5px; font-weight: 600; line-height: 1.2; color: var(--muted); text-align: right; white-space: nowrap; }
+.opq .opq-f > input { width: 100%; min-width: 0; box-sizing: border-box; text-align: right; background: var(--bg-2); border: 1px solid var(--line); border-radius: 8px; padding: 7px 8px; color: var(--text); font: inherit; font-weight: 400; font-variant-numeric: tabular-nums; outline: none; }
+.opq .opq-f > input:focus { border-color: var(--action); box-shadow: 0 0 0 3px var(--action-bg); }
+.opq .opq-f > input[aria-invalid='true'] { border-color: var(--danger); }
+.opq .opq-f > input:disabled { opacity: .6; }
+.opq .btn { flex: none; width: 34px; height: 34px; min-width: 0; padding: 0; justify-content: center; }
+/* dentro de un formulario (sin + / −): las dos casillas llenan la celda y miden lo que los demás campos */
+.opq.fill .opq-f { flex: 1 1 0; }
+.opq.fill .opq-f { gap: 5px; }
+.opq.fill .opq-f > span { text-align: left; }
+.opq.fill .opq-f > input { padding: 9px 8px 9px 10px; font-family: inherit; font-size: 13.5px; text-align: left; }
+.opq-err { margin: 0; }
+.sales-line > .so-pack-err { grid-column: 1 / -1; }

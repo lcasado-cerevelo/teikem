@@ -131,7 +131,7 @@ describe('ProductsStep — paso 2 del pedido guiado', () => {
   })
 
   // 2026-12-15 (requerimiento 6): venta por paquete
-  it('un producto que se vende solo por paquete dice «Paquete de N», el + salta de a paquete y lo que no es múltiplo sale en rojo bajo la fila', async () => {
+  it('un producto que se vende solo por paquete lleva «Paquetes» y «Unidades» amarradas, el + / − va de a paquete y lo que no es múltiplo sale en rojo (V14 y V15)', async () => {
     const user = userEvent.setup()
     let last: WizardState | null = null
     mock.route = (r) =>
@@ -141,8 +141,8 @@ describe('ProductsStep — paso 2 del pedido guiado', () => {
             brands: [
               {
                 brand: 'Ammex',
-                offers: [item('k-6', 'OFERTA6', 'Oferta de seis', 12, { isPromotion: true, packQty: 6, sellByPack: true })],
-                products: [item('p-6', 'MED-1', 'Guantes x 6', 2, { packQty: 6, sellByPack: true }), item('p-7', 'MED-2', 'Cajas (empaque informativo)', 1, { packQty: 12, sellByPack: false })],
+                offers: [item('k-6', 'OFERTA6', 'Oferta de seis', 12, { isPromotion: true, packQty: 6, sellByPack: true, salePackQty: 6 })],
+                products: [item('p-6', 'MED-1', 'Guantes x 6', 2, { packQty: 6, sellByPack: true, salePackQty: 6 }), item('p-7', 'MED-2', 'Cajas (empaque informativo)', 1, { packQty: 12, sellByPack: false, salePackQty: null })],
               },
             ],
           }
@@ -150,39 +150,64 @@ describe('ProductsStep — paso 2 del pedido guiado', () => {
     render(<WizardProviders><Step onState={(s) => (last = s)} /></WizardProviders>)
     await pickBrand('Ammex')
     const list = await screen.findByRole('list', { name: 'Productos de Ammex' })
-    const row = within(list).getByRole('textbox', { name: 'Cantidad de MED-1' }).closest('li')!
+    const packs = within(list).getByRole('textbox', { name: 'Paquetes de MED-1' })
+    const units = within(list).getByRole('textbox', { name: 'Unidades de MED-1' })
+    const row = units.closest('li')!
     expect(within(row).getByText('Paquete de 6')).toBeInTheDocument()
-    // el empaque informativo no se anuncia ni obliga
-    const info = within(list).getByRole('textbox', { name: 'Cantidad de MED-2' }).closest('li')!
-    expect(within(info).queryByText(/Paquete de/)).toBeNull()
+    expect(within(row).getByText('Paquetes')).toBeInTheDocument()
+    expect(within(row).getByText('Unidades')).toBeInTheDocument()
+    // V15: el empaque informativo (de despacho) no se anuncia ni obliga: una sola casilla, como siempre
+    const single = within(list).getByRole('textbox', { name: 'Cantidad de MED-2' })
+    const info = single.closest('li')!
+    expect(within(info).queryByText(/Paquete/)).toBeNull()
+    expect(within(info).getAllByRole('textbox')).toHaveLength(1)
 
-    await user.type(within(list).getByRole('textbox', { name: 'Cantidad de MED-1' }), '2')
-    expect(within(row).getByRole('alert')).toHaveTextContent('La cantidad de MED-1 debe ser múltiplo de 6 (paquete de 6 unidades). Por ejemplo: 6, 12, 18.')
-    await user.type(within(info).getByRole('textbox', { name: 'Cantidad de MED-2' }), '5')
-    expect(within(info).queryByRole('alert')).toBeNull()
-    await user.clear(within(list).getByRole('textbox', { name: 'Cantidad de MED-1' }))
-    await user.type(within(list).getByRole('textbox', { name: 'Cantidad de MED-1' }), '12')
+    // V14: al agregarlo, 1 paquete = 6 unidades; el + / − va de 6 en 6
+    await user.click(within(row).getByRole('button', { name: 'Agregar un paquete de Guantes x 6' }))
+    expect([packs, units].map((x) => (x as HTMLInputElement).value)).toEqual(['1', '6'])
+    await user.click(within(row).getByRole('button', { name: 'Agregar un paquete de Guantes x 6' }))
+    expect([packs, units].map((x) => (x as HTMLInputElement).value)).toEqual(['2', '12'])
+    // escribir 3 en Paquetes pone 18; escribir 12 en Unidades pone 2
+    await user.clear(packs)
+    await user.type(packs, '3')
+    expect(units).toHaveValue('18')
+    expect(last!.cart.find((l) => l.sku === 'MED-1')).toMatchObject({ quantity: '18', packQty: 6, price: 2 })
+    await user.clear(units)
+    await user.type(units, '12')
+    expect(packs).toHaveValue('2')
     expect(within(row).queryByRole('alert')).toBeNull()
+    // 7 unidades: el mensaje de siempre y «Paquetes» en blanco
+    await user.clear(units)
+    await user.type(units, '7')
+    expect(within(row).getByRole('alert')).toHaveTextContent('La cantidad de MED-1 debe ser múltiplo de 6 (paquete de 6 unidades). Por ejemplo: 6, 12, 18.')
+    expect(units).toHaveAttribute('aria-invalid', 'true')
+    expect(packs).toHaveValue('')
+    await user.click(within(row).getByRole('button', { name: 'Quitar un paquete de Guantes x 6' }))
+    expect(units).toHaveValue('6')
+    await user.type(single, '5')
+    expect(within(info).queryByRole('alert')).toBeNull()
 
-    // la oferta: «Agregar un paquete», de 6 en 6
+    // la oferta: las mismas dos casillas, de 6 en 6
     const offers = screen.getByRole('list', { name: 'Ofertas de Ammex' })
     const more = within(offers).getByRole('button', { name: 'Agregar un paquete de Oferta de seis' })
     await user.click(more)
     await user.click(more)
-    expect(within(offers).getByRole('textbox', { name: 'Cantidad de OFERTA6' })).toHaveValue('12')
+    expect(within(offers).getByRole('textbox', { name: 'Unidades de OFERTA6' })).toHaveValue('12')
     await user.click(within(offers).getByRole('button', { name: 'Quitar un paquete de Oferta de seis' }))
-    expect(within(offers).getByRole('textbox', { name: 'Cantidad de OFERTA6' })).toHaveValue('6')
+    expect(within(offers).getByRole('textbox', { name: 'Paquetes de OFERTA6' })).toHaveValue('1')
 
-    // en el carrito: el paquete en chico y el aviso al corregir mal
+    // en el carrito: las dos casillas, el aviso al corregir mal y el − que no baja del primer paquete (para quitar está su botón)
     await user.click(screen.getByRole('button', { name: /Carrito: 3 producto/ }))
     const region = screen.getByRole('region', { name: 'Carrito' })
-    const qty = within(region).getByRole('textbox', { name: 'Cantidad de MED-1' })
+    const qty = within(region).getByRole('textbox', { name: 'Unidades de MED-1' })
     const cartLine = qty.closest('li')!
     expect(within(cartLine).getByText('Paquete de 6')).toBeInTheDocument()
+    expect(within(cartLine).getByRole('button', { name: 'Quitar un paquete de Guantes x 6' })).toBeDisabled()
     await user.clear(qty)
     await user.type(qty, '7')
     expect(within(cartLine).getByRole('alert')).toHaveTextContent('La cantidad de MED-1 debe ser múltiplo de 6')
     expect(last!.cart.find((l) => l.sku === 'MED-1')).toMatchObject({ quantity: '7', packQty: 6 })
+    expect(within(region).getByRole('textbox', { name: 'Cantidad de MED-2' })).toHaveValue('5')
   })
 
   it('requerimiento 7: el vendedor sin sales.price ajusta el precio de la combinación con mínimo (solo hacia abajo); por debajo del mínimo sale en rojo', async () => {

@@ -37,6 +37,9 @@ import {
   packIssue,
   packOf,
   packStep,
+  packsToUnits,
+  syncCart,
+  unitsToPacks,
   canAdjustPrice,
   isAdjustedPrice,
   priceAboveListIssue,
@@ -132,6 +135,9 @@ describe('venta por paquete', () => {
     expect(packOf(INFO)).toBeNull()   // el empaque solo es informativo
     expect(packOf({ ...SIX, packQty: null })).toBeNull()
     expect(packOf({ ...SIX, packQty: 0 })).toBeNull()
+    // 2026-12-30: la cantidad de la regla es salePackQty (packQty puede ser el empaque de despacho); sin ella, packQty
+    expect(packOf({ ...SIX, packQty: 480, salePackQty: 6 })).toBe(6)
+    expect(packOf({ sellByPack: false, packQty: 480, salePackQty: null })).toBeNull()
   })
 
   it('múltiplos con 3 decimales, como el servidor', () => {
@@ -170,6 +176,42 @@ describe('venta por paquete', () => {
     expect(stepCartQuantity(stepCartQuantity(cart, SIX, -1), SIX, -1)).toEqual([])
     // sin la casilla, de uno en uno
     expect(cartQuantity(stepCartQuantity([], INFO, 1), 'p-7')).toBe('1')
+  })
+
+  it('«Paquetes» y «Unidades» amarradas: 2 paquetes de 6 = 12 y 18 unidades = 3 paquetes; lo que no es múltiplo deja los paquetes en blanco', () => {
+    expect(packsToUnits('2', 6)).toBe('12')
+    expect(packsToUnits('', 6)).toBe('')
+    expect(packsToUnits('1x', 6)).toBe('6')
+    expect(packsToUnits('3', 0.1)).toBe('0.3')
+    expect(unitsToPacks('18', 6)).toBe('3')
+    expect(unitsToPacks('7', 6)).toBe('')
+    expect(unitsToPacks('', 6)).toBe('')
+    expect(unitsToPacks('0.3', 0.1)).toBe('3')
+  })
+
+  it('syncCart: al cambiar de cliente la regla cambia con el precio; la cantidad se queda y lo que deja de ser múltiplo bloquea', () => {
+    const forB: CatalogItem = { ...SIX, price: 1.7, priceSource: 'CLIENT_LIST', sellByPack: false, packQty: 480, salePackQty: null }
+    const cart = setCartQuantity([], SIX, '12')
+    const b = syncCart(cart, () => forB)
+    expect(b[0]).toMatchObject({ quantity: '12', packQty: null, price: 1.7, priceSource: 'CLIENT_LIST' })
+    const loose = setCartQuantity(b, forB, '7')
+    expect(stepError('PRODUCTS', { ...ready(), cart: loose }, NO_SIG)).toBeNull()
+    const back = syncCart(loose, () => SIX)
+    expect(back[0]).toMatchObject({ quantity: '7', packQty: 6, price: 2, priceSource: 'GENERAL_LIST' })
+    expect(stepError('PRODUCTS', { ...ready(), cart: back }, NO_SIG)).toBe('packMultiple')
+    // sin cambios (o sin el producto en el catálogo), el mismo arreglo
+    expect(syncCart(cart, () => SIX)).toBe(cart)
+    expect(syncCart(cart, () => null)).toBe(cart)
+    // la línea de un borrador guardado conserva su precio y toma la regla
+    const saved = stateFromDraft({ publicId: 'o-1', clientPublicId: 'c-1', lines: [{ productPublicId: 'p-6', sku: 'MED-1', productName: 'x', qtyOrdered: 12, unitPrice: 1.5 }] }).cart
+    expect(syncCart(saved, () => SIX)[0]).toMatchObject({ price: 1.5, priceSource: 'ORDER', packQty: 6 })
+  })
+
+  it('tras guardar, la regla de cada línea es la que devolvió el servidor (linePrices)', () => {
+    const cart = setCartQuantity([], SIX, '12')
+    expect(withServerPrices(cart, [{ productPublicId: 'p-6', unitPrice: 2 }], [{ productPublicId: 'p-6', sellByPack: true, salePackQty: 4 }])[0].packQty).toBe(4)
+    expect(withServerPrices(cart, [{ productPublicId: 'p-6', unitPrice: 2 }], [{ productPublicId: 'p-6', sellByPack: false, salePackQty: null }])[0].packQty).toBeNull()
+    expect(withServerPrices(cart, [{ productPublicId: 'p-6', unitPrice: 2 }], null)[0].packQty).toBe(6)
   })
 
   it('una cantidad que no es múltiplo bloquea el paso de productos (y por tanto el envío)', () => {

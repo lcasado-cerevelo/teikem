@@ -33,7 +33,8 @@ import { ClientStep } from './ClientStep'
 import { DeliveryStep } from './DeliveryStep'
 import { CartBar, ProductsStep } from './ProductsStep'
 import { needsPaymentNote, paymentPolicy, paymentServerErrors, type PaymentServerErrors, type StoredPayment } from '../paymentChoice'
-import { useSalesCatalog, useSubmitAuth, useWizardMutations } from './wizardApi'
+import { catalogItemOf } from './priceSource'
+import { useSalesCatalog, useSubmitAuth, useWizardMutations, type SalesCatalogDto } from './wizardApi'
 import { sessionSubmitRejected, submitAuthPlan } from './submitAuthRules'
 import {
   emptyWizard,
@@ -49,6 +50,7 @@ import {
   WIZARD_STEPS,
   withClient,
   withClientPayment,
+  syncCart,
   withServerPrices,
   type StepContext,
   type WizardErrorKey,
@@ -117,6 +119,7 @@ export default function NewOrderScreen() {
   // Lote 260: la regla de la forma de pago del cliente (la forma ya guardada en el borrador, para ESE cliente, no se vuelve a revisar si no cambia)
   const catalog = useSalesCatalog(state.clientPublicId)
   const clientCatalog = state.clientPublicId && !catalog.isPlaceholderData ? catalog.data : undefined
+  const [syncedCatalog, setSyncedCatalog] = useState<SalesCatalogDto | null>(null)
   const stored: StoredPayment | null = saved && saved.clientPublicId === state.clientPublicId && saved.terms?.paymentMethod
     ? { method: saved.terms.paymentMethod, term: saved.terms.paymentTerm ?? '', methodLabel: saved.terms.paymentMethodLabel, termLabel: saved.terms.paymentTermLabel }
     : null
@@ -161,6 +164,15 @@ export default function NewOrderScreen() {
     }
   }
 
+  // 2026-12-30: al llegar el catálogo del cliente (cambió el cliente, se retomó un borrador), el carrito toma su precio y su regla de paquete, que van juntos
+  if (clientCatalog && clientCatalog !== syncedCatalog) {
+    setSyncedCatalog(clientCatalog)
+    setState((s) => {
+      const cart = syncCart(s.cart, (id) => catalogItemOf(clientCatalog, id))
+      return cart === s.cart ? s : { ...s, cart }
+    })
+  }
+
   // la forma de pago se prellena con la del cliente al escogerlo (no al retomar: el borrador conserva la suya)
   if (prefillFor && client.data?.publicId === prefillFor) {
     const term = client.data.paymentTerm
@@ -190,7 +202,7 @@ export default function NewOrderScreen() {
     const body = stepRequest(which, needsWarehouse && !s.warehousePublicId ? { ...s, warehousePublicId: warehouseId } : s) as SalesOrderRequest
     const dto = s.orderPublicId ? await update.mutateAsync({ id: s.orderPublicId, body }) : await create.mutateAsync(body)
     setSaved(dto)
-    setState((cur) => ({ ...cur, orderPublicId: dto.publicId ?? cur.orderPublicId, number: dto.number ?? cur.number, cart: withServerPrices(cur.cart, dto.lines) }))
+    setState((cur) => ({ ...cur, orderPublicId: dto.publicId ?? cur.orderPublicId, number: dto.number ?? cur.number, cart: withServerPrices(cur.cart, dto.lines, dto.linePrices) }))
     if (!s.orderPublicId && dto.publicId) setParams({ order: dto.publicId }, { replace: true })
     return dto
   }

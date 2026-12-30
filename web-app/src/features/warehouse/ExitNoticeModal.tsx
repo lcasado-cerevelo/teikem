@@ -79,7 +79,7 @@ export function ExitNoticeModal({ publicId, onClose }: { publicId: string; onClo
   const [assigning, setAssigning] = useState(false)   // Lote 171
   const notice = q.data
   // empaque de DESPACHO (2026-12-30): el equivalente bajo cada cantidad; el aviso va en unidades
-  const packOf = useProductPacks((notice?.lines ?? []).map((l) => l.productPublicId), 'dispatch')
+  const packOf = useProductPacks(notice?.lines ?? [], 'dispatch')
 
   const run = async (p: Promise<unknown>, ok: string) => {
     try {

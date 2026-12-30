@@ -73,7 +73,7 @@ export function ReceiptSplitModal({ receipt, line, onClose, onSaved }: ReceiptSp
   const watched = useWatch({ control: form.control, name: 'parts' })
   const total = splitTotal(watched ?? [])
   // empaque de recibo del producto (2026-12-30): ayuda para la cantidad de cada parte
-  const pack = useProductPacks([line.productPublicId], 'receiving')(line.productPublicId)
+  const pack = useProductPacks([line], 'receiving')(line.productPublicId)
   const formId = `receipt-split-${line.id ?? 0}`
   const product = line.sku || line.productName || ''
 

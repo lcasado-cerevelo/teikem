@@ -117,9 +117,27 @@ export interface DispatchDocRow {
   /** Nombre del producto y, debajo, un renglón por lote. */
   product: string[]
   qty: string
+  /** 2026-12-30: debajo de la cantidad, su equivalente en el empaque de despacho («= 3 × Paquete de 6», «+ 2 sueltas»); vacío si no llega a un empaque completo. */
+  pack: string[]
   price: string
   amount: string
   tax: string
+}
+
+/**
+ * 2026-12-30 — la cantidad en el empaque de DESPACHO del producto, un renglón por parte: «= 3 × Paquete de 6» y, si sobran, «+ 2 sueltas» (los mismos textos de la ayuda de
+ * empaque de las pantallas del almacén). Sin empaque o si no llega a uno completo, nada: el documento queda como siempre.
+ */
+export function dispatchDocPackLines(quantity: number | null | undefined, packName: string | null | undefined, packQty: number | null | undefined, t: Translate = translate): string[] {
+  const name = clean(packName)
+  const milli = (n: number) => Math.round(n * 1000)
+  const total = milli(quantity ?? 0)
+  const pack = milli(packQty ?? 0)
+  if (!name || pack <= 0 || total < pack) return []
+  const packs = Math.floor(total / pack)
+  const loose = (total - packs * pack) / 1000
+  const whole = `= ${formatNumber(packs)} × ${t('warehousePacks.packOf', { name, qty: formatNumber(pack / 1000) })}`
+  return loose > 0 ? [whole, `+ ${t('warehousePacks.looseCount', { n: formatNumber(loose) })}`] : [whole]
 }
 
 /** Filas de la tabla con los números ya formateados (cantidad con los separadores; precio, importe e IVU en dinero; exento = «Exento»). */
@@ -129,6 +147,7 @@ export function dispatchDocRows(doc: DispatchDocData, locale: string, t: Transla
     sku: clean(l.sku) || '—',
     product: [clean(l.productName) || '—', ...(l.lots ?? []).map((lot) => dispatchDocLotText(lot, l.sku, t))],
     qty: formatNumber(l.quantity ?? 0),
+    pack: dispatchDocPackLines(l.quantity, l.dispatchPackUomName, l.dispatchPackQty, t),
     price: formatMoney(l.unitPrice ?? 0, locale, { unitPrice: true }),
     amount: formatMoney(l.amount ?? 0, locale),
     tax: l.isTaxExempt ? t('ui.dispatchDoc.exempt') : formatMoney(l.taxAmount ?? 0, locale),
@@ -297,6 +316,25 @@ function drawBox(doc: jsPDF, x: number, y: number, w: number, h: number, title: 
     doc.text(l.text, x + 10, ly)
     ly += 11.5
   }
+}
+
+/** Columna de la cantidad y letra del equivalente en empaques que va debajo. */
+const QTY_COL = 3
+const PACK_FONT = 7
+const PACK_LEADING = 8.5
+/** Ancho máximo del equivalente: un nombre de empaque largo se parte en renglones en vez de robarle ancho al producto. */
+const PACK_MAX_W = 92
+
+/** El sitio que el equivalente en empaques necesita en su celda: alto debajo de la cantidad y ancho para el renglón más largo. Sin equivalente, nada cambia. */
+function packRoom(doc: jsPDF, qty: string, lines: string[]): Record<string, unknown> {
+  if (lines.length === 0) return {}
+  doc.setFont('helvetica', 'normal')
+  doc.setFontSize(PACK_FONT)
+  const text = Math.max(...lines.map((x) => doc.getTextWidth(x)))
+  doc.setFont('helvetica', 'bold')
+  doc.setFontSize(8.5)
+  const width = Math.max(text, doc.getTextWidth(safe(qty))) + 11
+  return { cellWidth: width, cellPadding: { top: 4, bottom: 4 + lines.length * PACK_LEADING, left: 5, right: 5 } }
 }
 
 /** Encabezado del documento (página 1 de cada uno): número, orden, urgente, códigos y recuadros. Devuelve la `y` donde empieza la tabla. */
@@ -480,6 +518,12 @@ export async function renderDispatchDocsPdf(spec: DispatchDocSpec, options: Rend
     const start = doc.getNumberOfPages()
     const y = drawDocHeader(doc, d, spec, options.logo)
     const rows = dispatchDocRows(d, spec.locale)
+    // el equivalente en empaques va en chico bajo la cantidad: la tabla reserva sus renglones y aquí se pintan aparte (una celda de la tabla solo admite un tipo de letra)
+    const packText = (index: number) => {
+      doc.setFont('helvetica', 'normal')
+      doc.setFontSize(PACK_FONT)
+      return (rows[index]?.pack ?? []).flatMap((x) => doc.splitTextToSize(safe(x), PACK_MAX_W) as string[])
+    }
     const numeric = { halign: 'right' as const, cellWidth: 'wrap' as const }
     autoTable(doc, {
       head: [
@@ -502,7 +546,7 @@ export async function renderDispatchDocsPdf(spec: DispatchDocSpec, options: Rend
                 cell(r.no, { halign: 'right' }),
                 cell(r.sku, { fontStyle: 'bold' }),
                 cell(r.product.join('\n')),
-                cell(r.qty, { halign: 'right', fontStyle: 'bold' }),
+                cell(r.qty, { halign: 'right', fontStyle: 'bold', ...packRoom(doc, r.qty, packText(i)) }),
                 cell(r.price, { halign: 'right' }),
                 cell(r.amount, { halign: 'right' }),
                 cell(r.tax, { halign: 'right' }),
@@ -517,6 +561,12 @@ export async function renderDispatchDocsPdf(spec: DispatchDocSpec, options: Rend
       columnStyles: { 0: { halign: 'right', cellWidth: 22 }, 1: { cellWidth: 78 }, 3: numeric, 4: numeric, 5: numeric, 6: numeric },
       rowPageBreak: 'avoid',
       showHead: 'everyPage',
+      didDrawCell: (c) => {
+        if (c.section !== 'body' || c.column.index !== QTY_COL || rows.length === 0) return
+        const lines = packText(c.row.index)
+        doc.setTextColor(...MUTED)
+        lines.forEach((x, i) => doc.text(x, c.cell.x + c.cell.width - 5, c.cell.y + 4 + 8.5 * 1.15 + PACK_LEADING * (i + 1) - 2, { align: 'right' }))
+      },
       didDrawPage: () => {
         if (doc.getNumberOfPages() > start) drawThinBand(doc, d, company)
       },

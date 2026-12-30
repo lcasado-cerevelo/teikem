@@ -108,7 +108,7 @@ export function PickBatchDetailBody({ batch, variant = 'screen' }: PickBatchDeta
   const lang = useLang()
   const lines = useMemo(() => batch.lines ?? [], [batch.lines])
   // empaque de DESPACHO (2026-12-30): el equivalente bajo la cantidad; salen unidades
-  const packOf = useProductPacks(lines.map((l) => l.productPublicId), 'dispatch')
+  const packOf = useProductPacks(lines, 'dispatch')
   const columns = useMemo<DataColumn<PickLine>[]>(
     () => [
       { id: 'product', header: t('warehouse.pickBatches.detail.product'), cell: (l) => productLabel({ sku: l.sku, name: l.productName }), sortValue: (l) => l.sku, card: 'title' },

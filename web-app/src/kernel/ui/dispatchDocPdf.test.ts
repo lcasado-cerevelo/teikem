@@ -12,6 +12,7 @@ import {
   dispatchDocDay,
   dispatchDocFileName,
   dispatchDocModuleMm,
+  dispatchDocPackLines,
   dispatchDocPageText,
   dispatchDocRows,
   dispatchDocTotals,
@@ -119,6 +120,17 @@ describe('dispatchDocPdf · contenido', () => {
     expect(rows[1]).toMatchObject({ amount: '$1,234.50', tax: 'Exento' })
   })
 
+  it('2026-12-30: bajo la cantidad, su equivalente en el empaque de despacho; solo si llega a un empaque completo', () => {
+    expect(dispatchDocPackLines(20, 'Paquete', 6)).toEqual(['= 3 × Paquete de 6', '+ 2 sueltas'])
+    expect(dispatchDocPackLines(18, 'Paquete', 6)).toEqual(['= 3 × Paquete de 6'])
+    expect(dispatchDocPackLines(1.5, 'Bolsa', 0.5)).toEqual(['= 3 × Bolsa de 0.5'])
+    expect(dispatchDocPackLines(0.3, 'Bolsa', 0.1)).toEqual(['= 3 × Bolsa de 0.1'])   // sin errores de coma flotante
+    expect(dispatchDocPackLines(5, 'Paquete', 6)).toEqual([])   // no llega a uno
+    expect(dispatchDocPackLines(20, null, null)).toEqual([])   // sin empaque
+    const rows = dispatchDocRows({ ...DOC, lines: [{ ...DOC.lines![0], quantity: 20, dispatchPackUomName: 'Paquete', dispatchPackQty: 6 }, DOC.lines![1]] }, 'es')
+    expect(rows.map((r) => [r.qty, r.pack])).toEqual([['20', ['= 3 × Paquete de 6', '+ 2 sueltas']], ['1', []]])
+  })
+
   it('totales: subtotal, cada componente del IVU con su %, IVU total, envío y total (dólares y centavos)', () => {
     expect(dispatchDocTotals(DOC, 'es')).toEqual([
       { label: 'Subtotal', value: '$1,263.00', kind: 'plain' },
@@ -166,6 +178,22 @@ describe('dispatchDocPdf · documento en memoria', () => {
     const text = doc.output()
     for (const s of ['DSP-00007', 'Orden de venta OV-00012', 'URGENTE', 'Colmado La Isla', 'Carr. 2 km 5', 'Z-SUR · Sur', 'Nivel: ISLA', 'L264-A', '$1,276.28', 'IVU estatal (10.5%)', 'Advance Depot', 'Página 1 de 1', 'impresión n.º 2'])
       expect(text).toContain(inPdf(s))
+  })
+
+  it('2026-12-30: el equivalente en empaques sale impreso, en español y en inglés; sin él el documento no cambia', async () => {
+    const packed = { ...DOC, lines: [{ ...DOC.lines![0], quantity: 20, dispatchPackUomName: 'Paquete', dispatchPackQty: 6 }, DOC.lines![1]] }
+    const es = (await renderDispatchDocsPdf({ docs: [packed], locale: 'es' }, { compress: false })).output()
+    expect(es).toContain(inPdf('= 3 × Paquete de 6'))
+    expect(es).toContain(inPdf('+ 2 sueltas'))
+    setLang('en')
+    try {
+      const en = (await renderDispatchDocsPdf({ docs: [packed], locale: 'en' }, { compress: false })).output()
+      expect(en).toContain(inPdf('= 3 × Paquete of 6'))
+      expect(en).toContain(inPdf('+ 2 loose'))
+    } finally {
+      setLang('es')
+    }
+    expect((await renderDispatchDocsPdf({ docs: [DOC], locale: 'es' }, { compress: false })).output()).not.toContain(inPdf('×'))
   })
 
   it('recogida: «Recoge» en lugar de la dirección', async () => {

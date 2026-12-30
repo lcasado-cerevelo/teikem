@@ -412,7 +412,7 @@ export function ReceiptLinesEditor({ receipt, state }: ReceiptLinesEditorProps) 
     for (const it of items) if (it.kind === 'line') map.set(it.key, map.size + 1)
     return map
   }, [items])
-  const packOf = useProductPacks(rows.map((r) => r.productPublicId), 'receiving')
+  const packOf = useProductPacks([...(receipt.lines ?? []), ...rows.map((r) => r.productPublicId)], 'receiving')
   const ctx = useMemo<EditorContextValue>(() => ({ state, receipt, position, packOf }), [state, receipt, position, packOf])
 
   // estables mientras se teclea (solo cambian con el idioma o el modo)

@@ -7,6 +7,7 @@
 // sale como tarjeta.
 // Lote 235: cada renglón (lista, tarjeta de oferta y carrito) dice «Disponible: N» en el almacén de la orden, marca en rojo lo que quedaría en backorder si se
 // pide de más (no bloquea) y, si otro almacén tiene, la nota «Hay disponible en …» (`StockInfo`).
+// 2026-12-30: un producto que se vende solo por paquete PARA ESE CLIENTE lleva dos casillas amarradas, «Paquetes» y «Unidades», y + / − de a paquete (`PackQtyFields`).
 // Lote 236: el kit de oferta (tarjeta y carrito) dice «Se pueden armar: N» con su desglose por pieza; si en el carrito se cambió una pieza, el desglose usa la real.
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useCan } from '../../../kernel/access'
@@ -17,6 +18,7 @@ import { Chip, EmptyState, matchesQ, QBox, Spinner, Tabs, ZoomPhoto } from '../.
 import { useStoredFileUrl } from '../../orders/api'
 import { StoredImage, useProductPhotosEnabled } from '../../warehouse/StoredImage'
 import { KitLineBlock } from '../KitLineBlock'
+import { PackError, PackQtyFields } from '../PackQtyFields'
 import type { SalesOrderDto } from '../salesApi'
 import { StockInfo } from '../StockInfo'
 import { orderKitPieces, type KitPieceInput, type StockInput } from '../stockRules'
@@ -35,8 +37,6 @@ import {
   isManualPrice,
   lineConfirmed,
   linePending,
-  packExamples,
-  packIssue,
   packOf,
   pendingIssue,
   priceAboveListIssue,
@@ -95,20 +95,6 @@ function PackHint({ pack }: { pack: number | null }) {
   return <span className="help wz-pack">{t('salesWizard.products.packOf', { n: f.number(pack) })}</span>
 }
 
-/** 2026-12-15 (requerimiento 6): la cantidad escrita no es múltiplo del paquete — el aviso en rojo bajo la fila (bloquea avanzar y someter). */
-function PackError({ sku, pack, quantity }: { sku: string; pack: number | null; quantity: string }) {
-  const t = useT()
-  const f = useFormat()
-  const bad = packIssue(quantity, pack)
-  if (bad === null) return null
-  const [a, b, c] = packExamples(bad)
-  return (
-    <p className="ferr wz-pack-err" role="alert">
-      {t('salesWizard.products.packError', { sku, n: f.number(bad), a: f.number(a), b: f.number(b), c: f.number(c) })}
-    </p>
-  )
-}
-
 /**
  * 2026-12-15 (requerimiento 7): bajo el precio editable de una combinación producto + cliente con mínimo, «Mínimo: $X» y, en rojo, el error si el precio escrito
  * baja del mínimo (o, sin `sales.price`, si sube del de lista: el ajuste solo baja). Ambos bloquean avanzar y someter.
@@ -164,13 +150,17 @@ function OfferCard({ item, quantity, onStep, onSet, stock, warehouseId, pieces }
           <PriceNoticeList notices={itemNotices(item, noticeText)} label={t('salesWizard.products.notices', { sku: item.sku ?? '' })} />
         </span>
         <StockInfo stock={stock} warehousePublicId={warehouseId} productPublicId={item.productPublicId} quantity={quantity} pieces={pieces} />
-        <PackError sku={item.sku ?? ''} pack={pack} quantity={quantity} />
+        <PackError className="wz-pack-err" sku={item.sku ?? ''} pack={pack} quantity={quantity} />
       </div>
-      <div className="wz-stepper">
-        <button type="button" className="btn sm" aria-label={t(pack ? 'salesWizard.products.lessPack' : 'salesWizard.products.less', { name })} disabled={!canSell || !quantity} onClick={() => onStep(-1)}>−</button>
-        <input aria-label={t('salesWizard.products.qtyOf', { sku: item.sku ?? '' })} inputMode="decimal" className="wz-qty" value={quantity} disabled={!canSell} onChange={(e) => onSet(e.target.value)} />
-        <button type="button" className="btn sm" aria-label={t(pack ? 'salesWizard.products.morePack' : 'salesWizard.products.more', { name })} disabled={!canSell} onClick={() => onStep(1)}>+</button>
-      </div>
+      {pack ? (
+        <PackQtyFields sku={item.sku ?? ''} name={name} pack={pack} quantity={quantity} disabled={!canSell} onSet={onSet} />
+      ) : (
+        <div className="wz-stepper">
+          <button type="button" className="btn sm" aria-label={t('salesWizard.products.less', { name })} disabled={!canSell || !quantity} onClick={() => onStep(-1)}>−</button>
+          <input aria-label={t('salesWizard.products.qtyOf', { sku: item.sku ?? '' })} inputMode="decimal" className="wz-qty" value={quantity} disabled={!canSell} onChange={(e) => onSet(e.target.value)} />
+          <button type="button" className="btn sm" aria-label={t('salesWizard.products.more', { name })} disabled={!canSell} onClick={() => onStep(1)}>+</button>
+        </div>
+      )}
     </li>
   )
 }
@@ -262,15 +252,20 @@ export function ProductsStep({ state, onChange, stock, warehouseId }: ProductsSt
                       {/* requerimiento 7: el mínimo de la combinación, bajo el nombre (no alarga la columna del precio) */}
                       {editablePrice && p.minPrice != null && <span className="help wz-floor-min">{t('salesWizard.products.minPrice', { price: f.money(p.minPrice) })}</span>}
                     </div>
-                    <input
-                      aria-label={t('salesWizard.products.qtyOf', { sku: p.sku ?? '' })}
-                      inputMode="numeric"
-                      className="wz-qty"
-                      placeholder={t('salesWizard.products.qtyPlaceholder')}
-                      value={qty}
-                      disabled={p.price == null && !canPrice}
-                      onChange={(e) => set(p, e.target.value.replace(/\D/g, ''))}
-                    />
+                    {/* 2026-12-30: se vende solo por paquete a este cliente = «Paquetes» y «Unidades» amarradas; si no, la casilla de siempre */}
+                    {pack ? (
+                      <PackQtyFields sku={p.sku ?? ''} name={p.name ?? p.sku ?? ''} pack={pack} quantity={qty} disabled={p.price == null && !canPrice} onSet={(text) => set(p, text)} />
+                    ) : (
+                      <input
+                        aria-label={t('salesWizard.products.qtyOf', { sku: p.sku ?? '' })}
+                        inputMode="numeric"
+                        className="wz-qty"
+                        placeholder={t('salesWizard.products.qtyPlaceholder')}
+                        value={qty}
+                        disabled={p.price == null && !canPrice}
+                        onChange={(e) => set(p, e.target.value.replace(/\D/g, ''))}
+                      />
+                    )}
                     {p.price == null && canPrice ? (
                       <label className="wz-money">
                         <span aria-hidden="true">$</span>
@@ -319,7 +314,7 @@ export function ProductsStep({ state, onChange, stock, warehouseId }: ProductsSt
                         ) : null}
                       </span>
                     )}
-                    <PackError sku={p.sku ?? ''} pack={pack} quantity={qty} />
+                    <PackError className="wz-pack-err" sku={p.sku ?? ''} pack={pack} quantity={qty} />
                     {editablePrice && <PriceFloorError sku={p.sku ?? ''} line={cartLine} canPrice={canPrice} />}
                   </li>
                 )
@@ -408,13 +403,17 @@ export function CartBar({ state, onChange, saved, stock, warehouseId }: { state:
                     <span>{l.name}</span>
                     <PackHint pack={l.packQty ?? null} />
                   </div>
-                  <input aria-label={t('salesWizard.products.qtyOf', { sku: l.sku })} inputMode="decimal" className="wz-qty" value={l.quantity} onChange={(e) => setQty(l, e.target.value)} />
+                  {l.packQty ? (
+                    <PackQtyFields sku={l.sku} name={l.name || l.sku} pack={l.packQty} quantity={l.quantity} keepOne onSet={(text) => setQty(l, text)} />
+                  ) : (
+                    <input aria-label={t('salesWizard.products.qtyOf', { sku: l.sku })} inputMode="decimal" className="wz-qty" value={l.quantity} onChange={(e) => setQty(l, e.target.value)} />
+                  )}
                   <span className="mono wz-amount">{l.price == null ? '—' : f.money(cartLineAmount(l, partial))}</span>
                   <button type="button" className="btn sm" onClick={() => onChange((s) => ({ ...s, cart: removeFromCart(s.cart, l.productPublicId) }))} aria-label={t('salesWizard.cart.removeOf', { sku: l.sku })}>
                     {t('salesWizard.cart.remove')}
                   </button>
                   {partial && <PendingControl line={l} onPending={(text) => onChange((s) => ({ ...s, cart: setCartPending(s.cart, l.productPublicId, text) }))} />}
-                  <PackError sku={l.sku} pack={l.packQty ?? null} quantity={l.quantity} />
+                  <PackError className="wz-pack-err" sku={l.sku} pack={l.packQty ?? null} quantity={l.quantity} />
                   <StockInfo stock={stock} warehousePublicId={warehouseId} productPublicId={l.productPublicId} quantity={partial ? String(lineConfirmed(l, true)) : l.quantity} pieces={orderKitPieces(l.components, saved?.lines?.find((x) => x.productPublicId === l.productPublicId))} />
                   <CartLinePriceInfo productPublicId={l.productPublicId} sku={l.sku} clientPublicId={state.clientPublicId} saved={saved} />
                   {l.isKit && (

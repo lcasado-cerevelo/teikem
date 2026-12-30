@@ -8,8 +8,13 @@ import { useFormat } from '../../../kernel/format'
 import { useLang, useT } from '../../../kernel/i18n'
 import { Chip, Modal, Spinner, toast } from '../../../kernel/ui'
 import { ProductPicker } from '../../warehouse/pickers'
+import { PackError, usePackErrorText } from '../PackQtyFields'
 import type { SalesOrderDto } from '../salesApi'
+import { catalogItemOf } from '../wizard/priceSource'
+import { useSalesCatalog } from '../wizard/wizardApi'
+import { packOf } from '../wizard/wizardRules'
 import { ChangeAuthorizationStep } from './ChangeAuthorizationStep'
+import { AddedQty } from './ChangeLinesEditor'
 import { authError, buildAdditionRequest, EMPTY_AUTH, serverText, type AddedLine, type AuthDraft } from './changeRules'
 import { useChangeMutations, useEditOptions } from './changesApi'
 import './changes.css'
@@ -34,12 +39,18 @@ export function AdditionModal({ order, onClose }: { order: SalesOrderDto; onClos
   const attachmentRequired = opts.data?.settings?.attachmentRequired === true
   const authErr = authError(auth, attachmentRequired)
   const setLine = (key: number, patch: Partial<AddedLine>) => setLines((ls) => ls.map((l) => (l.key === key ? { ...l, ...patch } : l)))
+  // 2026-12-30: el paquete de venta sale del precio de hoy para el cliente de la orden (catálogo del pedido)
+  const catalog = useSalesCatalog(order.clientPublicId ?? null)
+  const packError = usePackErrorText()
+  const salePackOf = (productPublicId: string) => packOf(catalogItemOf(catalog.isPlaceholderData ? undefined : catalog.data, productPublicId))
   const badQty = lines.some((l) => !(Number(l.quantity.replace(',', '.')) > 0))
 
   const save = async () => {
     setError(null)
     if (lines.length === 0) return setError(t('salesChanges.addition.noLines'))
     if (badQty) return setError(t('salesChanges.line.errors.quantity'))
+    const badPack = lines.map((l) => packError(l.sku, salePackOf(l.productPublicId), l.quantity)).find((x) => x !== null)
+    if (badPack) return setError(badPack)
     if (authErr) return setShowErr(true)
     try {
       const dto = await addition.mutateAsync({ orderId: order.publicId!, body: buildAdditionRequest(lines, notes, auth, utcFromZonedInput(auth.at), { allowBackorder, overrideCredit: override }) })
@@ -80,8 +91,7 @@ export function AdditionModal({ order, onClose }: { order: SalesOrderDto; onClos
                     </div>
                     <div className="soc-line-grid">
                       <div className="f">
-                        <label htmlFor={`soc-addn-qty-${a.key}`}>{t('salesChanges.line.qty')}</label>
-                        <input id={`soc-addn-qty-${a.key}`} inputMode="decimal" value={a.quantity} onChange={(e) => setLine(a.key, { quantity: e.target.value })} />
+                        <AddedQty id={`soc-addn-qty-${a.key}`} line={a} pack={salePackOf(a.productPublicId)} onQuantity={(quantity) => setLine(a.key, { quantity })} />
                       </div>
                       {canPrice && (
                         <div className="f">
@@ -91,6 +101,7 @@ export function AdditionModal({ order, onClose }: { order: SalesOrderDto; onClos
                         </div>
                       )}
                     </div>
+                    <PackError sku={a.sku} pack={salePackOf(a.productPublicId)} quantity={a.quantity} />
                   </li>
                 ))}
               </ul>
@@ -104,7 +115,7 @@ export function AdditionModal({ order, onClose }: { order: SalesOrderDto; onClos
                 placeholder={t('salesChanges.lines.addPlaceholder')}
                 onChange={(productId, p) => {
                   if (!productId || !p) return
-                  setLines((ls) => (ls.some((a) => a.productPublicId === productId) ? ls : [...ls, { key: nextKey++, productPublicId: productId, sku: p.sku ?? '', name: p.name ?? '', listPrice: p.salePrice ?? null, quantity: '1', price: '' }]))
+                  setLines((ls) => (ls.some((a) => a.productPublicId === productId) ? ls : [...ls, { key: nextKey++, productPublicId: productId, sku: p.sku ?? '', name: p.name ?? '', listPrice: p.salePrice ?? null, quantity: String(salePackOf(productId) ?? 1), price: '' }]))
                 }}
               />
             </div>
