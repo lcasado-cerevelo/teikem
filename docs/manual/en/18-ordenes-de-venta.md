@@ -183,7 +183,7 @@ A **backorder** is what was ordered and is not there yet: the line keeps its pen
 ## 13. For support
 
 - Tables `SalesOrder`, `SalesOrderLine` and `SalesOrderReservation` (the one that stores which balance each line reserved) and the columns `PickBatch.SalesOrderId` / `PickBatchLine.SalesOrderLineId` (section **2026-10-15 (l)**), `TransportOrder.SalesOrderId` (**(m)**) and the status adjustment of **(n)**: “Partially shipped” and “Shipped” are lateral stages so the order can be reopened when undoing a dispatch, `SALESORDER` counter, `SalesOrderStatus` status domain and `SALES_ORDER` EntityType (section **2026-10-15 (k)** of `Diseño/logistica-db-update.sql`).
-- Each line stores `TaxRateId`, `TaxRatePct`, `TaxAmount` and `IsTaxExempt`: a later change of the rate does **not** alter an order already saved.
+- Each line stores `TaxRateId`, `TaxRatePct`, `TaxAmount` and `IsTaxExempt`: a later change of the rate does **not** alter an order already saved. Since Batch 275 the order's **Tax** column shows, under the amount, the **percentage charged** (“1%”, “11.5%”), and the line carries the reason label when it does not pay the full rate: **“Temporary partial exemption”** (an exemption period removed a part, e.g. the state part), “Product exemption period” or “Partially exempt client”. The order does not show the period's name. See [56 §5](56-documentos-vigencia-ivu.md#5-seasonal-product-exemption).
 - A skipped `OV-` number does not happen: the counter is taken inside the same transaction that creates the order.
 
 ## 14. On the device: dispatching a sales order (Batch 65)

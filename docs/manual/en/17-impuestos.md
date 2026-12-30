@@ -35,6 +35,7 @@ A single row per company; it is created by itself with default values (prices wi
 | **Zero rate** product | Taxable at 0 % (`ZERO_RATE`) |
 | **Exempt** product | No tax (`EXEMPT_PRODUCT`, marked as exempt) |
 | Charge (freight, handling…) | According to the charge rule: taxable (`TAXABLE`) or `NOT_TAXABLE_CHARGE` |
+| Product inside a **seasonal exemption period** in effect (Batch 248; by component since Batch 275) | If the period exempts **all sales tax**, the line comes out without tax (`EXEMPT_PRODUCT_PERIOD`). If it exempts **only a part** (e.g. the state part), the line pays the rest (`EXEMPT_PRODUCT_PERIOD_PARTIAL`): with IVU State 10.5 % + Municipal 1 % it pays **1 %**. It adds up with the client's partial exemption. It does not touch charges. Details in [56 §5](56-documentos-vigencia-ivu.md#5-seasonal-product-exemption) |
 | Client with a **current exemption from the whole tax** | Nothing pays tax (`EXEMPT_CLIENT`), with the **certificate recorded** |
 | Client with a **current exemption from some components** (e.g. the municipal one; Batch 237) | What is taxable pays the rate **without the exempt components** (`EXEMPT_CLIENT_PARTIAL`): with IVU State 10.5 % + Municipal 1 % it pays **10.5 %**. The exempt component comes out as 0 with the **certificate recorded**. What already paid nothing (exempt product, zero rate, non-taxable charge) stays the same |
 | Client with several current exemptions | They are **combined**: one for the whole tax wins; if they are partial their components add up (if together they cover the whole rate, nothing pays: `EXEMPT_CLIENT`) |
@@ -72,7 +73,7 @@ Each exemption has a **scope** (“Applies to”):
 
 ## 6. Calculation (what sales orders and the invoice will use)
 
-`POST /api/v1/tax/calculate` receives client (optional), date (optional, today by default) and the lines (product **or** charge type, and amount). It returns, per line: net, tax, total, reason, whether it was exempt, **the rate and percentage used** (with a partial exemption, the percentage actually charged; an exempt component comes as 0 with `exemptReason = EXEMPT_CLIENT_PARTIAL` and `exemptionCertificate`) (the “copy” each line will store) and the breakdown per component; and for the whole document: subtotal, tax, total, tax per component and warnings. **It saves nothing.** It also works as a **simulator** to check the rules with the accountant.
+`POST /api/v1/tax/calculate` receives client (optional), date (optional, today by default) and the lines (product **or** charge type, and amount). It returns, per line: net, tax, total, reason, whether it was exempt, **the rate and percentage used** (with a partial exemption, the percentage actually charged; an exempt component comes as 0 with `exemptReason = EXEMPT_CLIENT_PARTIAL` and `exemptionCertificate`) (the “copy” each line will store) and the breakdown per component; and for the whole document: subtotal, tax, total, tax per component and warnings. **It saves nothing.** It also works as a **simulator** to check the rules with the accountant. A component exempted by an exemption period comes with `exemptReason = EXEMPT_PRODUCT_PERIOD_PARTIAL` and no certificate. Since Batch 275, in the Simulator each product sale line has the field **“Line N product (optional)”** (seen by whoever has `inventory.view`): only with the product chosen do its tax category and the exemption periods count. The result says the reason (“Temporary partial exemption”), “1% was charged”, “Period: {name}” and, at the bottom, “Estatal: exempt (exemption period) · Municipal: $1.00”.
 
 ## 7. API (everything with `tax.manage`, module TAX)
 
@@ -127,6 +128,7 @@ Each exemption has a **scope** (“Applies to”):
 |---|---|
 | The client has an expired exemption that no longer covers them | `The client has an expired exemption (certificate {number}, expired on {dd/mm/yyyy}): the tax was charged.` |
 | A valid partial exemption names a component the rate in effect does not have | `The client's exemption (certificate {number}) names the component {code}, which the rate in effect does not have: the tax did not change.` |
+| A partial exemption period in effect names a component the rate in effect does not have (Batch 275) | `The exemption period «{name}» names component {code}, which the current rate does not have: the tax did not change.` |
 
 ## 9. For support
 

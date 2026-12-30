@@ -33,7 +33,7 @@ Las órdenes de venta en general están en el capítulo [18](18-ordenes-de-venta
 | Entrega | «Entregar a:» con el consignatario y su dirección, o «Recoge en el almacén:» con el almacén |
 | Datos de la venta | Vendedor, medio del pedido, forma de pago (con «Consignación» si aplica) y término de pago; lo que no se dijo sale «—» |
 | Líneas | #, SKU, producto (con las piezas de un kit debajo y «(exento)» si no lleva impuesto), tipo de precio (Oferta, Precio especial o Precio de cadena; el precio regular va sin etiqueta), cantidad, precio e importe |
-| Totales | Subtotal, cargo de envío (con su motivo), el impuesto desglosado por componente (IVU estatal y municipal) y el total, **tal como los guardó el sistema** (no se recalcula nada) |
+| Totales | Subtotal, cargo de envío (con su motivo), el impuesto desglosado por componente (IVU estatal y municipal) y el total, **tal como los guardó el sistema** (no se recalcula nada). Si un período de exención parcial cubre productos de la orden (Lote 275), el IVU del envío no se reparte por componente: va en su renglón «IVU del envío» |
 | Notas | Las notas de la orden, si tiene |
 | Pie de cada página | Compañía, número de la orden, cuándo se generó y «Página X de Y» |
 

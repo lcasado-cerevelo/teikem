@@ -236,7 +236,7 @@ Cada «Siguiente» guarda el pedido **en el teléfono** («Sin conexión: cada p
 | «Pedir autorización al sincronizar» con su nota (solo con el chip rojo) | Lo escoge el vendedor (decisión D8) | Si sigue bloqueado, el servidor crea la solicitud de autorización |
 | «Crédito disponible estimado: $X (límite $Y)» y «Este pedido pasaría el crédito por $Z…» | Disponible descargado **menos los otros pedidos sin enviar del mismo cliente** (decisión D7) | El servidor revisa el crédito de hoy |
 | «Productos que no alcanzan según las existencias descargadas: N.» y «Si falta, dejar en backorder» | Existencias descargadas (decisión D6) | Con la casilla, lo que falte queda en backorder; sin ella, el pedido pide atención |
-| «IVU estimado» con exención parcial: «el IVU real puede ser menor» | Exención descargada del cliente (`ALL` / `PARTIAL`) | El servidor calcula el impuesto real |
+| «IVU estimado» con exención parcial: «el IVU real puede ser menor» | Exención descargada del cliente (`ALL` / `PARTIAL`). La app **no conoce los períodos de exención por temporada** (ni los totales ni los parciales del Lote 275) | El servidor calcula el impuesto real, con los períodos de exención |
 
 Ninguno impide guardar el pedido.
 

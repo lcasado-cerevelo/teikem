@@ -1,6 +1,6 @@
 # Empaques del producto: recibo, almacenaje y despacho (pantallas, Lote 274)
 
-Para el personal. Las reglas, el API y los mensajes de error exactos están en el [capítulo 06 — Empaque del producto](../06-inventario-y-almacen.md#empaque-del-producto-2026-10-09); aquí se ve dónde está cada cosa en la web. Las pantallas de almacén se recorrieron en escritorio (tema claro) y a 360 px (tema oscuro), sin desplazamiento de lado; la ficha del producto y la lista, además, en español e inglés y en claro y oscuro. Las capturas `empaques-almacen-*` están en la carpeta `img/` de esta carpeta y las generó el recorrido `web-app/e2e/empaques-en-almacen.spec.ts` con datos de prueba (productos «Guantes», «Vendas», «Agua» y «Jabón»). **De la ficha del producto y de la lista no hay capturas en el manual todavía**: el recorrido `empaques-del-producto.spec.ts` las deja fuera del repositorio; esas dos pantallas se describen aquí con sus textos exactos.
+Para el personal. Las reglas, el API y los mensajes de error exactos están en el [capítulo 06 — Empaque del producto](../06-inventario-y-almacen.md#empaque-del-producto-2026-10-09); aquí se ve dónde está cada cosa en la web. Las pantallas de almacén se recorrieron en escritorio (tema claro) y a 360 px (tema oscuro), sin desplazamiento de lado; la ficha del producto y la lista, además, en español e inglés y en claro y oscuro. Las capturas `empaques-almacen-*` están en la carpeta `img/` de esta carpeta y las generó el recorrido `web-app/e2e/empaques-en-almacen.spec.ts` con datos de prueba (productos «Guantes», «Vendas», «Agua» y «Jabón»). Las de la ficha del producto y la lista (`empaques-producto-*`) las generó `web-app/e2e/empaques-del-producto.spec.ts`.
 
 ## Productos e inventario › Nuevo / Editar producto › bloque «Empaque»
 
@@ -8,8 +8,21 @@ El bloque **Empaque** va aparte, entre **Inventario** y **Precios**. Necesita `i
 
 - Arriba, la casilla **«Mismo empaque para recibo, almacenaje y despacho»**, marcada en un producto nuevo, con la nota «Lo que escriba vale para los tres.».
 - **Marcada**: un solo renglón con **Empaque (opcional)** y **Unidades por empaque**. Vacío, bajo el empaque dice **«Por unidad»**.
+
+![Producto nuevo: el bloque «Empaque» entre Inventario y Precios, con la casilla marcada, un solo renglón vacío y «Por unidad»](img/empaques-producto-e15-nuevo-ventana-es-escritorio-claro.png)
+
 - **Desmarcada**: tres renglones rotulados **Recibo**, **Almacenaje** y **Despacho**, cada uno con sus dos campos; arrancan con lo que tenía el renglón único. La nota cambia a «Cada renglón va por su cuenta: cómo se recibe, cómo se guarda y se cuenta, y cómo se despacha.». El renglón que se vacía dice «Por unidad».
+
+![Casilla desmarcada: Recibo «Caja» de 12, Almacenaje vacío con «Por unidad» y Despacho «Caja» de 12](img/empaques-producto-e16-almacenaje-vacio-es-escritorio-claro.png)
+
+![Lo mismo a 360 px, tema oscuro: los tres renglones apilados](img/empaques-producto-e16-almacenaje-vacio-es-movil-oscuro.png)
+
+![Tres empaques distintos: Recibo «Tarima» de 480, Almacenaje «Caja» de 12 y Despacho «Caja» de 6](img/empaques-producto-e17-tres-distintos-es-escritorio-claro.png)
+
 - **Volver a marcarla con renglones distintos** abre **«¿Usar el mismo empaque para los tres?»** con «Almacenaje y despacho quedarán con el empaque de recibo (Tarima de 480).» y los botones **Cancelar** y **Usar el de recibo**.
+
+![La pregunta «¿Usar el mismo empaque para los tres?» con «Cancelar» y «Usar el de recibo»](img/empaques-producto-e17-confirmar-es-escritorio-claro.png)
+
 - Al final del bloque sigue **«Se vende solo por paquete»**, referida al empaque de recibo.
 - Un error del servidor o de la pantalla cae en el renglón que falla (los mensajes, en el capítulo 06).
 
@@ -22,6 +35,8 @@ El bloque **Empaque** va aparte, entre **Inventario** y **Precios**. Necesita `i
 ## Productos e inventario › lista
 
 La columna **Empaque** dice «Caja de 12» con el empaque de **almacenaje**, y el *Disponible* muestra al pasar el cursor el equivalente («= 3 Caja + 4» para 40 unidades). Un producto con empaque de recibo pero sin empaque de almacenaje deja la columna vacía.
+
+![Lista de productos: «Tres empaques» con «Caja de 12» en la columna Empaque y «Se guarda suelto» con la columna vacía](img/empaques-producto-e18-lista-es-escritorio-claro.png)
 
 ## El botón «Por empaque» y el equivalente
 
@@ -89,7 +104,11 @@ A 480 px o menos esa tabla se apila: cada línea es una tarjeta con Lote, Reserv
 
 ## Órdenes de venta › «Despachar la orden»: empaque de despacho
 
-La ventana **«Despachar la orden {número}»** muestra el equivalente bajo **Reservado** y **Por empaque** con el equivalente en **Despachar ahora**; a 480 px o menos la tabla también se apila. No hay captura: en la base de pruebas el módulo de órdenes de venta estaba apagado y este caso se comprobó solo con respuestas simuladas.
+La ventana **«Despachar la orden {número}»** muestra el equivalente bajo **Reservado** y **Por empaque** con el equivalente en **Despachar ahora**; a 480 px o menos la tabla también se apila.
+
+![Despachar la orden: Reservado 26 con «= 2 × Caja de 12 + 2 sueltas»; Despachar ahora 24, «Por empaque» y «= 2 × Caja de 12»](img/empaques-almacen-e22-despacho-orden-de-venta.png)
+
+![Despachar la orden a 360 px, tema oscuro: la línea apilada con Reservado, Despachar ahora y «Por empaque»](img/empaques-almacen-e22-despacho-orden-de-venta-movil.png)
 
 ## Lo que no muestra empaque todavía
 

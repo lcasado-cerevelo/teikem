@@ -92,7 +92,7 @@ Number, status, client (name and number), warehouse, delivery or pickup (`delive
 | Where it goes | Consignee address (name, line 1 and 2, town, state, postal code) or **“Pickup”** if it is a pickup (`deliveryMode` = `PICKUP`, no address) |
 | Zone and day | Zone, level, dispatch day and “Ships today” / “Ships later” (open ones only) |
 | Lines | SKU, name, **lot(s)** with expiration date and quantity, quantity, price, amount and line sales tax |
-| Sales tax | Rows per component (state, municipal…) with the same breakdown as the order email; “Sales tax (not itemized)” or “Shipping tax” when it applies |
+| Sales tax | Rows per component (state, municipal…) with the same breakdown as the order email; “Sales tax (not itemized)” or “Shipping tax” when it applies (also when a partial exemption period covers products of the order: shipping pays its full tax, on its own row; Batch 275) |
 | Totals | Subtotal, sales tax (lines plus shipping), shipping and total, in dollars and cents (the decimals of the company's currency) |
 
 - **Line quantity** = what was already dispatched plus what is still reserved. What is on **backorder is not included** in the document (it does not ship with this order until it is fulfilled); that is why, with backorder, the subtotal is lower than the order's. The line sales tax is proportional.

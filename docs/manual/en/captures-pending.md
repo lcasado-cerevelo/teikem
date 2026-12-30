@@ -38,3 +38,8 @@ The 13 `empaques-almacen-*` screenshots used by [frontend/l274-empaques-del-prod
 (e19-conteo-unidades, e20-conteo-cajas, e20-agregar-encontrado, e21-recibo-equivalente, e21-recibo-por-tarima, e21-repartir, e22-aviso-de-salida, e22-despacho, e22-despacho-movil,
 e22-cambiar-cantidad, e22-nuevo-aviso, e22-recoleccion and e22-recolectar). Regenerate them in English with the walkthrough `web-app/e2e/empaques-en-almacen.spec.ts`
 (`MANUAL_LANG=en MANUAL_IMG_DIR=…/en/frontend/img/`), against a test API without e-mail.
+
+Added with Batch 275 (2026-12-30): the same chapter now also uses 8 more Spanish copies: the 6 `empaques-producto-*` screenshots of the product record and the list
+(e15-nuevo-ventana, e16-almacenaje-vacio in desktop and mobile, e17-tres-distintos, e17-confirmar and e18-lista; walkthrough `web-app/e2e/empaques-del-producto.spec.ts`) and the 2
+`empaques-almacen-e22-despacho-orden-de-venta*` screenshots of the sales order dispatch. The `ivu-componente-*` screenshots of
+[frontend/l275-exencion-ivu-por-componente.md](frontend/l275-exencion-ivu-por-componente.md) were taken in English; the test data inside them (product, period and client names) is Spanish.

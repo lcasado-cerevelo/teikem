@@ -33,7 +33,7 @@ Sales orders in general are in chapter [18](18-ordenes-de-venta.md), ordering fr
 | Delivery | «Deliver to:» with the consignee and its address, or «Pickup at the warehouse:» with the warehouse |
 | Sale data | Sales rep, order medium, payment method (with «Consignment» when it applies) and payment term; anything not given shows «—» |
 | Lines | #, SKU, product (with the kit pieces below it and «(exempt)» when it carries no tax), price type (Offer, Special price or Chain price; the regular price has no label), quantity, price and amount |
-| Totals | Subtotal, shipping charge (with its reason), the tax broken down by component (state and municipal IVU) and the total, **exactly as the system saved them** (nothing is recalculated) |
+| Totals | Subtotal, shipping charge (with its reason), the tax broken down by component (state and municipal IVU) and the total, **exactly as the system saved them** (nothing is recalculated). If a partial exemption period covers products of the order (Batch 275), the shipping IVU is not split by component: it goes on its own row «IVU del envío» |
 | Notes | The order notes, if any |
 | Footer of every page | Company, order number, when it was generated and «Page X of Y» |
 

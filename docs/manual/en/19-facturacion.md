@@ -14,7 +14,7 @@ orders** (section 2b) and, since Batch 75, **payments, the statement and account
 ## 2. How it works
 
 1. **Generate** (`POST /billing/runs` with a period and, optionally, a client): the system gathers what was **dispatched and not invoiced** from the sales orders and builds a **draft invoice per client** (and currency).
-   Each line is a `PRODUCT_SALE` with the order, the product, the quantity, the order price and the **tax copy** of the order line (in proportion to what is invoiced; the last part takes the exact remainder, so the parts add up to the line's tax).
+   Each line is a `PRODUCT_SALE` with the order, the product, the quantity, the order price and the **tax copy** of the order line (in proportion to what is invoiced; the last part takes the exact remainder, so the parts add up to the line's tax). The invoice does **not recalculate** the tax: an order made inside a seasonal exemption period keeps its exemption (full or partial) even if it is invoiced after the period ended. Since Batch 275 the invoice record shows, under each line's tax, the percentage charged; credit notes do not show it.
 2. **Review** (`.../review`): marks the run as reviewed. While it is generated or reviewed the amounts can be **adjusted**.
 3. **Approve** (`.../approve`, AAL2): the invoices move to **Issued** with today's issue date and a due date according to the company's days.
 4. **Cancel** (`.../cancel`): only a generated or reviewed run; its invoices are voided and what they claimed becomes billable again. An approved run is corrected **by voiding its invoices**.

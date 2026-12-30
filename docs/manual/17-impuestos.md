@@ -35,6 +35,7 @@ Una sola fila por compañía; se crea sola con valores por omisión (precios sin
 | Producto **tasa cero** | Gravable al 0 % (`ZERO_RATE`) |
 | Producto **exento** | Sin impuesto (`EXEMPT_PRODUCT`, marcado como exento) |
 | Cargo (flete, manejo…) | Según la regla del cargo: gravable (`TAXABLE`) o `NOT_TAXABLE_CHARGE` |
+| Producto dentro de un **período de exención por temporada** vigente (Lote 248; por componente desde el Lote 275) | Si el período exime **todo el IVU**, la línea sale sin impuesto (`EXEMPT_PRODUCT_PERIOD`). Si exime **solo una parte** (p. ej. el estatal), la línea paga el resto (`EXEMPT_PRODUCT_PERIOD_PARTIAL`): con IVU Estatal 10.5 % + Municipal 1 % paga **1 %**. Se suma con la exención parcial del cliente. No toca los cargos. Detalle en [56 §5](56-documentos-vigencia-ivu.md#5-exención-de-producto-por-temporada) |
 | Cliente con **exención vigente de todo el impuesto** | Nada paga impuesto (`EXEMPT_CLIENT`), con el **certificado anotado** |
 | Cliente con **exención vigente de algunos componentes** (p. ej. la municipal; Lote 237) | Lo gravable paga la tasa **sin los componentes exentos** (`EXEMPT_CLIENT_PARTIAL`): con IVU Estatal 10.5 % + Municipal 1 % paga **10.5 %**. El componente exento sale en 0 con el **certificado anotado**. Lo que ya no pagaba (producto exento, tasa cero, cargo no gravable) sigue igual |
 | Cliente con varias exenciones vigentes | Se **combinan**: una de todo el impuesto gana; si son parciales se suman sus componentes (si entre todas cubren la tasa completa, nada paga: `EXEMPT_CLIENT`) |
@@ -72,7 +73,7 @@ Cada exención tiene un **alcance** («Aplica a»):
 
 ## 6. Cálculo (lo que usarán las órdenes de venta y la factura)
 
-`POST /api/v1/tax/calculate` recibe cliente (opcional), fecha (opcional, hoy por omisión) y las líneas (producto **o** tipo de cargo, y monto). Devuelve, por línea: neto, impuesto, total, motivo, si quedó exenta, **la tasa y el porcentaje usados** (la «copia» que cada línea guardará; con una exención parcial, el porcentaje realmente cobrado) y el reparto por componente (un componente exento va en 0 con `exemptReason = EXEMPT_CLIENT_PARTIAL` y `exemptionCertificate`); y para todo el documento: subtotal, impuesto, total, impuesto por componente y avisos. **No guarda nada.** También sirve de **simulador** para comprobar las reglas con el contador.
+`POST /api/v1/tax/calculate` recibe cliente (opcional), fecha (opcional, hoy por omisión) y las líneas (producto **o** tipo de cargo, y monto). Devuelve, por línea: neto, impuesto, total, motivo, si quedó exenta, **la tasa y el porcentaje usados** (la «copia» que cada línea guardará; con una exención parcial, el porcentaje realmente cobrado) y el reparto por componente (un componente exento va en 0 con `exemptReason = EXEMPT_CLIENT_PARTIAL` y `exemptionCertificate`; si lo eximió un período de exención, con `exemptReason = EXEMPT_PRODUCT_PERIOD_PARTIAL` y sin certificado); y para todo el documento: subtotal, impuesto, total, impuesto por componente y avisos. **No guarda nada.** También sirve de **simulador** para comprobar las reglas con el contador. Desde el Lote 275, en el Simulador cada línea de venta de producto tiene el campo **«Producto de la línea N (opcional)»** (lo ve quien tiene `inventory.view`): solo con el producto escogido cuentan su categoría de impuesto y los períodos de exención. El resultado dice el motivo («Exención temporal parcial»), «Se cobró el 1 %», «Período: {nombre}» y, al pie, «Estatal: exento (período de exención) · Municipal: $1.00».
 
 ## 7. API (todo con `tax.manage`, módulo TAX)
 
@@ -127,6 +128,7 @@ Cada exención tiene un **alcance** («Aplica a»):
 |---|---|
 | El cliente tiene una exención vencida que ya no lo cubre | `El cliente tiene una exención vencida (certificado {número}, venció el {dd/mm/aaaa}): se cobró el impuesto.` |
 | Una exención parcial vigente nombra un componente que la tasa vigente no tiene | `La exención del cliente (certificado {número}) nombra el componente {código}, que la tasa vigente no tiene: no cambió el impuesto.` |
+| Un período de exención parcial vigente nombra un componente que la tasa vigente no tiene (Lote 275) | `El período de exención «{nombre}» nombra el componente {código}, que la tasa vigente no tiene: no cambió el impuesto.` |
 
 ## 9. Para soporte
 

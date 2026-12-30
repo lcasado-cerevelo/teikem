@@ -14,7 +14,7 @@ transporte** (sección 2b) y, desde el Lote 75, los **pagos, el estado de cuenta
 ## 2. Cómo funciona
 
 1. **Generar** (`POST /billing/runs` con período y, si se quiere, un cliente): el sistema junta lo **despachado y no facturado** de las órdenes de venta y arma una **factura en borrador por cliente** (y moneda).
-   Cada línea es una `PRODUCT_SALE` con la orden, el producto, la cantidad, el precio de la orden y la **copia del impuesto** de la línea de la orden (en proporción a lo que se factura; la última parte toma el resto exacto, así las partes suman el impuesto de la línea).
+   Cada línea es una `PRODUCT_SALE` con la orden, el producto, la cantidad, el precio de la orden y la **copia del impuesto** de la línea de la orden (en proporción a lo que se factura; la última parte toma el resto exacto, así las partes suman el impuesto de la línea). La factura **no recalcula** el impuesto: un pedido hecho dentro de un período de exención por temporada conserva su exención (total o parcial) aunque se facture después de que el período terminó. Desde el Lote 275 la ficha de la factura muestra, bajo el impuesto de cada línea, el porcentaje cobrado; las notas de crédito no lo muestran.
 2. **Revisar** (`.../review`): marca la corrida como revisada. Mientras está generada o revisada se pueden **ajustar** los montos.
 3. **Aprobar** (`.../approve`, AAL2): las facturas pasan a **Emitida** con fecha de emisión de hoy y vencimiento según los días de la compañía.
 4. **Cancelar** (`.../cancel`): solo una corrida generada o revisada; sus facturas se anulan y lo que reclamaron vuelve a quedar por facturar. Una corrida aprobada se corrige **anulando sus facturas**.

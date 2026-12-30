@@ -6,7 +6,7 @@ Lote 248 (2026-11-26; Lote D del plan de Solutions). Cuatro cosas nuevas:
 
 1. **Documentos del cliente con número y vigencia.** Cada documento (certificado, permiso, licencia…) puede llevar su número y sus fechas «desde» y «hasta». Si el tipo «lleva vigencia», el «hasta» es obligatorio.
 2. **La exención de IVU del cliente queda atada al documento que la respalda** (el certificado). El número y la vigencia de la exención son los del documento. Hay tres tipos de certificado nuevos: estatal, municipal y total.
-3. **Exención de producto por temporada**: un decreto que exime del IVU a todos los productos, o solo a categorías y productos escogidos, entre dos fechas.
+3. **Exención de producto por temporada**: un decreto que exime del IVU a todos los productos, o solo a categorías y productos escogidos, entre dos fechas. Desde el **Lote 275** (2026-12-30) el período puede eximir **todo el IVU o solo una parte** (el estatal o el municipal): ver la sección 5.
 4. **Avisos de vencimiento**: un trabajo diario avisa a los vendedores (y, si la compañía lo enciende, al cliente) cuando un documento está por vencer o ya venció, y también cuando vence un precio especial. Además hay una lista «Documentos por vencer» y un aviso, al vender, cuando la exención del cliente vence o ya venció.
 
 > **Esto toca dinero.** Una exención vinculada vale lo que dice su documento: si el documento vence, el IVU se vuelve a cobrar. Las exenciones que ya existían **no cambian de monto**: siguen valiendo igual y salen marcadas «Falta el documento» (sección 4).
@@ -193,7 +193,7 @@ La exención que responde la API trae `validFrom`, `validTo` y `certificateNumbe
 
 ## 5. Exención de producto por temporada
 
-**Qué hace.** Un decreto que exime del IVU a los productos, entre dos fechas (los dos días cuentan). Mientras rige, las **líneas de producto** cubiertas salen **sin impuesto**, con el motivo **`EXEMPT_PRODUCT_PERIOD`** y el nombre del período (`exemptionPeriod` en la respuesta del cálculo). La exención del cliente no se les suma.
+**Qué hace.** Un decreto que exime del IVU a los productos, entre dos fechas (los dos días cuentan). Mientras rige, las **líneas de producto** cubiertas salen **sin impuesto**, con el motivo **`EXEMPT_PRODUCT_PERIOD`** y el nombre del período (`exemptionPeriod` en la respuesta del cálculo). Si el período exime **solo una parte** del IVU (Lote 275), la línea paga el resto, con el motivo **`EXEMPT_PRODUCT_PERIOD_PARTIAL`**: ver [«Qué se exime»](#qué-se-exime-todo-el-ivu-o-solo-el-estatal-o-el-municipal-lote-275) más abajo.
 
 **Quién puede.** `tax.manage`. Módulo `TAX`.
 
@@ -233,10 +233,72 @@ No hay `DELETE`: un período se da de baja.
 **Qué exime y qué no.**
 - Exime las líneas de **producto** gravables o de tasa cero. Un producto de categoría «exento» conserva su motivo `EXEMPT_PRODUCT`.
 - **No exime los cargos** (envío, flete).
-- La exención parcial del cliente (por ejemplo, la municipal) no cambia en esa línea: gana el período. Las demás líneas siguen pagando.
+- Con un período de **todo el IVU**, la exención parcial del cliente (por ejemplo, la municipal) no cambia en esa línea: gana el período. Las demás líneas siguen pagando. Con un período **parcial**, las dos se suman (ver más abajo).
 - Si dos períodos se traslapan, se unen y se muestra el nombre del que empieza primero.
 - Un destino dado de baja (producto o categoría) no exime.
 - El período se evalúa con la fecha del cálculo. Una nota de crédito **manual** recalcula el IVU con la fecha de **hoy** (límite conocido, no se tocó).
+
+### Qué se exime: todo el IVU, o solo el estatal o el municipal (Lote 275)
+
+Desde el Lote 275 (2026-12-30) el período dice además **qué se exime**. Sirve, por ejemplo, cuando un decreto por un huracán quita solo el IVU estatal y el municipal se sigue cobrando.
+
+**En la pantalla.** En la ventana del período, el bloque **«Qué se exime»**:
+
+- **«Todo el IVU»** (por omisión): «Los productos cubiertos no pagan IVU.». Es lo de siempre.
+- **«Solo estos componentes»**: aparece una casilla por cada componente de la tasa por omisión de la compañía, con su nombre y su porcentaje («Estatal (10.5 %)», «Municipal (1 %)»). Marque lo que el decreto exime. «Solo se deja de cobrar lo marcado; el resto de la tasa se cobra.»
+
+La lista de períodos tiene la columna **«Qué se exime»**: «Todo el IVU» o «Solo: Estatal». No confunda este bloque con **«Productos»**, que dice **a qué productos** aplica (todos, o categorías y productos escogidos).
+
+**En el API.** Dos campos más en el `POST` y el `PATCH`, y en la respuesta:
+
+```json
+{
+  "name": "Emergencia huracán 2027",
+  "reason": "Orden administrativa 2027-03 del Departamento de Hacienda",
+  "validFrom": "2027-09-01",
+  "validTo": "2027-09-30",
+  "scope": "ALL",
+  "taxScope": "COMPONENTS",
+  "componentCodes": ["STATE"]
+}
+```
+
+- `taxScope`: `ALL` (todo el impuesto; es lo que queda si no se manda) o `COMPONENTS` (solo los componentes de `componentCodes`).
+- `componentCodes`: con `COMPONENTS`, de 1 a 10 códigos de componente de la tasa (por ejemplo `STATE` o `CITY`). Se guardan en mayúsculas y ordenados. Con `ALL` va vacía; pasar a `ALL` la vacía.
+- Cada código debe ser un componente de la **tasa por omisión** de la compañía (Impuestos → Reglas). Así un error de dedo no deja un período que no exime nada.
+
+**Cómo se calcula.** Con la tasa IVU 11.5 % = Estatal 10.5 % + Municipal 1 % y una línea de $100.00:
+
+| El período exime | Se cobra | IVU de la línea | Motivo de la línea |
+|---|---|---|---|
+| Solo el estatal | 1 % | $1.00 | `EXEMPT_PRODUCT_PERIOD_PARTIAL` |
+| Solo el municipal | 10.5 % | $10.50 | `EXEMPT_PRODUCT_PERIOD_PARTIAL` |
+| El estatal y el municipal | Nada | Sin IVU | `EXEMPT_PRODUCT_PERIOD` |
+| Todo el IVU | Nada | Sin IVU | `EXEMPT_PRODUCT_PERIOD` |
+
+- La línea que paga una parte **no** sale marcada como exenta: guarda el **porcentaje realmente cobrado** (1 % o 10.5 %) y su IVU. En el desglose, el componente exento va en 0 con `exemptReason = EXEMPT_PRODUCT_PERIOD_PARTIAL`.
+- Con **precios con impuesto incluido**, del precio se saca solo la parte que se cobra (con el estatal exento, el 1 %).
+- Con **redondeo por documento**, la suma de los componentes sigue siendo exactamente el IVU del documento, aunque haya líneas dentro y fuera del período.
+- Un código que la tasa vigente no tiene, o un componente de 0 %, no cambia nada. El cálculo lo avisa: `El período de exención «{nombre}» nombra el componente {código}, que la tasa vigente no tiene: no cambió el impuesto.`
+- Un producto de **tasa cero** o **exento** dentro de un período parcial queda igual que sin período. El **IVU manual** de una línea gana sobre el período.
+
+**Se suma con la exención del cliente y con otros períodos.**
+
+- Período que exime el **estatal** + cliente con exención vigente del **municipal**: los artículos del período **no pagan IVU** (`EXEMPT_PRODUCT_PERIOD`, con el certificado del cliente anotado). Los demás artículos del pedido pagan 10.5 % (`EXEMPT_CLIENT_PARTIAL`).
+- Dos períodos vigentes que cubren el mismo producto, uno del estatal y otro del municipal: se suman y la línea no paga IVU. Se muestra el nombre del que empieza primero.
+- Cliente con exención de **todo** el impuesto: sigue como cliente exento (`EXEMPT_CLIENT`, con su certificado), haya o no período.
+
+**Qué pasa con el envío, la factura y QuickBooks.**
+
+- **Envío.** El período es de producto: el cargo de envío paga su IVU **completo**. Cuando un período parcial cubre productos del pedido, el IVU del envío no se reparte entre estatal y municipal: sale en su propio renglón **«IVU del envío»** en el PDF, el correo y el documento de despacho.
+- **Factura.** No recalcula: copia el IVU que guardó el pedido. Un pedido hecho dentro del período conserva su exención aunque se facture después de que el período terminó.
+- **QuickBooks.** Con el mapa por componente, el IVU de una línea con el estatal exento va solo al ítem del municipal. El IVU del envío de esa factura sale con el ítem de IVU de siempre (sin desglose). Ver [49 §4.1](49-quickbooks.md#41-el-ivu-por-componente-lote-259).
+- **Dónde se ve.** En el pedido, la línea dice **«Exención temporal parcial»** y, bajo el impuesto, el porcentaje cobrado («1 %»). El pedido no muestra el nombre del período; el **Simulador** sí («Período: …»). La factura muestra el porcentaje bajo el impuesto. Las notas de crédito no muestran el porcentaje.
+- **App del vendedor sin conexión.** No conoce los períodos: el IVU que muestra es estimado y el definitivo lo pone el servidor al sincronizar.
+
+**Ya empezado el período, lo que se exime no se cambia** (409, igual que el nombre y los productos). La ventana lo muestra en solo lectura. Para corregirlo, acorte la fecha final y cree otro período.
+
+Pantallas con capturas: [L275](frontend/l275-exencion-ivu-por-componente.md).
 
 ## 6. Aviso de exención al vender
 
@@ -438,7 +500,14 @@ El archivo (tamaño, tipo JPG, PNG, WEBP, GIF o PDF) lo valida el almacén de ar
 | `scope` | `ALL` o `SELECTED` | `El alcance debe ser ALL (todos los productos) o SELECTED (categorías o productos escogidos).` | 400 |
 | `productPublicIds`, `categoryIds` | Con `SELECTED`, al menos uno | `Escoja al menos una categoría o un producto.` | 400 |
 | `productPublicIds`, `categoryIds` | Hasta 2000 productos y 200 categorías | `Un período puede escoger hasta 2000 productos y 200 categorías.` | 400 |
-| Período ya empezado | Solo se mueve la fecha final o se da de baja | `El período ya empezó: solo se le puede cambiar la fecha final o darlo de baja.` | 409 |
+| `taxScope` (Lote 275) | `ALL` o `COMPONENTS` | `El alcance de la exención debe ser ALL (todo el impuesto) o COMPONENTS (solo algunos componentes).` | 400 |
+| `componentCodes` (Lote 275) | Con `COMPONENTS`, al menos uno | `Marque al menos un componente del impuesto que la exención cubre.` | 400 |
+| «Qué se exime» (pantalla, antes de enviar) | Con «Solo estos componentes», al menos una casilla | `Marque al menos un componente del impuesto que el período exime.` | — (lo dice la pantalla) |
+| `componentCodes` (Lote 275) | Código con letras, números, guion y guion bajo; hasta 30 | `El código de un componente no es válido (letras, números, guion y guion bajo; hasta 30 caracteres).` | 400 |
+| `componentCodes` (Lote 275) | Hasta 10 | `Una exención puede nombrar hasta 10 componentes.` | 400 |
+| `componentCodes` (Lote 275) | El componente existe en alguna tasa de la compañía | `Ninguna tasa de la compañía tiene el componente «{código}».` | 400 |
+| `componentCodes` (Lote 275) | El componente está en la tasa por omisión | `La tasa por omisión ({tasa}) no tiene el componente «{código}».` | 400 |
+| Período ya empezado | Solo se mueve la fecha final o se da de baja (tampoco se cambia lo que se exime) | `El período ya empezó: solo se le puede cambiar la fecha final o darlo de baja.` | 409 |
 | `rowVersion` | El período no cambió desde que se leyó | `El registro fue modificado por otro usuario; recargue e intente de nuevo.` | 409 |
 | Período | Existe | `Período de exención no encontrado.` | 404 |
 | Producto | Existe en la compañía | `Producto no encontrado.` | 404 |
@@ -507,6 +576,24 @@ Puede haber un **período de exención por temporada** vigente que cubra el prod
 **No me deja cambiar un período.**
 Si ya empezó, solo se puede mover la fecha final o darlo de baja (409). Para cambiar productos o categorías de un período vigente, acorte su fecha final y cree otro período con la selección nueva.
 
+**¿Cómo eximo solo el IVU estatal por un huracán?**
+Contabilidad → Impuestos → «Exención por temporada» → **«Nuevo período»**. Escriba el nombre, el motivo (la orden que lo decreta) y las fechas. En **«Qué se exime»** escoja **«Solo estos componentes»** y marque **Estatal**. En **«Productos»** escoja todos o las categorías y productos del decreto. Con Estatal 10.5 % + Municipal 1 %, esos productos pagan el 1 %.
+
+**¿Por qué una línea pagó 1 % (o 10.5 %) y no 11.5 %?**
+La cubre un período que exime solo una parte del IVU. La línea dice «Exención temporal parcial» y muestra el porcentaje cobrado. El nombre del período sale en el Simulador (escoja el producto en la línea).
+
+**El período exime solo el estatal y la línea salió sin IVU. ¿Por qué?**
+El cliente tiene una exención vigente del municipal (o hay otro período del municipal): se suman y entre los dos cubren toda la tasa.
+
+**¿Por qué el envío sigue pagando IVU?**
+El período es de producto y no toca los cargos. El IVU del envío sale en su renglón «IVU del envío».
+
+**¿Por qué la factura salió con la exención si el período ya terminó?**
+La factura no recalcula: copia el IVU del pedido, que se hizo dentro del período.
+
+**¿Por qué no puedo cambiar lo que se exime?**
+El período ya empezó (409). Acorte su fecha final y cree otro período con lo correcto.
+
 **¿Qué pasa con una nota de crédito de un producto vendido en temporada?**
 Una nota de crédito **manual** recalcula el IVU con la fecha de **hoy**. Si el período ya terminó, la nota calcula IVU. Es un límite conocido; hoy se corrige a mano.
 
@@ -518,6 +605,7 @@ Pendiente de confirmar con el contador. Mientras tanto, el tipo de documento no 
 - **Tablas:** `ClientDocument` (`DocumentNumber`, `ValidFrom`, `ValidTo`, `RowVersion`; quitar = `IsActive = 0`), `ClientTaxExemption.ClientDocumentId` (vacío = «falta el documento»), `TaxExemptionPeriod` con `TaxExemptionPeriodProduct` y `TaxExemptionPeriodCategory` (quitar un destino = `IsActive = 0`), `Tenant.DocExpiryThresholdDays`, `DocExpiryDailyAfterExpiry` y `DocExpiryNotifyClient`, y `NotificationOutbox` (la clave de no repetición).
 - **Una exención por documento:** el índice `UX_ClientTaxExemption_Document` solo cuenta las exenciones activas. La llave compuesta `FK_ClientTaxExemption_Document` (documento, compañía y cliente) impide atar el certificado de otro cliente o de otra compañía (error 547 en la base).
 - **«¿Por qué se cobró (o no) el IVU?»:** en el cálculo, el motivo de la línea (`EXEMPT_CLIENT`, `EXEMPT_CLIENT_PARTIAL`, `EXEMPT_PRODUCT`, `EXEMPT_PRODUCT_PERIOD`) y, para la temporada, `exemptionPeriod`. La línea de la orden guarda solo la copia de hoy (`IsTaxExempt`, `TaxRatePct`, `TaxAmount`): no dice qué exención la eximió. Eso llega en un lote posterior.
+- **Exención por componente (Lote 275):** columnas `TaxExemptionPeriod.TaxScope` (`ALL` por omisión / `COMPONENTS`) y `ComponentCodes` (códigos en mayúsculas, ordenados y separados por coma; vacío con `ALL`), con `CK_TaxExemptionPeriod_TaxScope`. Sección «2026-12-30 — Exención temporal del IVU por componente» de `Diseño/logistica-db-update.sql`; los períodos anteriores quedaron en `ALL` y ningún impuesto cambió. La línea de la orden guarda el motivo `EXEMPT_PRODUCT_PERIOD_PARTIAL` en `TaxReason` y el porcentaje cobrado en `TaxRatePct`; no guarda el nombre del período. Sin permisos nuevos (`tax.manage`).
 - **«¿Por qué no avisó?»:** busque en `NotificationOutbox` la clave `CD:{id del documento}:{AAAAMMDD del hasta}:T{umbral}` (o `D{AAAAMMDD}` con el aviso diario; `SP:…` para precios especiales). Si existe, ya se avisó. El Registro de avisos dice si se entregó o por qué se omitió.
 - **Trabajo:** Sistema → Trabajos programados → «Avisos de documentos por vencer» (`DOCUMENT_EXPIRY_SCAN`): el último resultado dice cuántos avisos salieron y si quedaron para la siguiente corrida (tope de 500).
 - **Auditoría:** los cambios de documentos quedan con el tipo `CLIENT_DOCUMENT`, los de exenciones con `TAX_EXEMPTION`, los de períodos con `TAX_EXEMPTION_PERIOD` y los de ajustes de la compañía con `TENANT`.

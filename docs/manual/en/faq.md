@@ -16521,3 +16521,87 @@ A template that only has `packUom` and `packQty` puts that pack in all three, as
 **Why is the PALLET unit called “Tarima” in Spanish?**
 
 It is the name the *Unit of measure* list has (“Tarima” in Spanish, “Pallet” in English). It can be changed in Catalogs.
+
+## Batch 275 — Temporary IVU exemption by component: state or municipal (2026-12-30)
+
+Details in [56 §5 — Seasonal product exemption](56-documentos-vigencia-ivu.md#5-seasonal-product-exemption), in [17 — Taxes](17-impuestos.md) and in the screens of [L275](frontend/l275-exencion-ivu-por-componente.md).
+
+**How do I exempt only the state IVU for a hurricane?**
+
+In Accounting → Taxes → “Seasonal exemption” → **“New period”**. Enter the name, the reason (the order that decrees it) and the dates. Under **“What is exempt”** choose **“Only these components”** and check **Estatal** (state). Under **“Products”** choose “All products” or the decree's categories and products. You need the `tax.manage` permission. With State 10.5% + Municipal 1%, the covered products pay 1%.
+
+**And to exempt only the municipal part?**
+
+The same, checking **Municipal**. The covered products pay 10.5%.
+
+**What happens to the periods I already had?**
+
+Nothing. They stayed as **“All sales tax”** and no tax changed.
+
+**What is the difference between “What is exempt” and “Products”?**
+
+“What is exempt” says **how much** of the tax is removed (all of it, or only some components). “Products” says **which items** it applies to (all, or chosen categories and products).
+
+**Why did an order line pay 1% and not 11.5%?**
+
+A period that exempts only a part of IVU covers it. The line carries the label “Temporary partial exemption” and, under the tax, the percentage charged. To see which period it was, use Taxes → Simulator and choose the product on the line.
+
+**The period exempts only the state part and the line came out with no IVU. Why?**
+
+Another exemption was added: the client is exempt from the municipal part, or another period in effect exempts the municipal part. Between the two they cover the whole rate. Items that are not in the period keep paying what applies to the client (10.5%).
+
+**Why does shipping keep paying IVU?**
+
+The period is about products: it does not touch shipping or other charges. Shipping pays its full IVU. In the PDF, the e-mail and the dispatch document it goes on its own row «IVU del envío», and in QuickBooks it goes with the usual IVU item.
+
+**Why did the invoice come out with no IVU (or less IVU) if the period has ended?**
+
+The invoice does not recalculate the tax: it copies the one the order saved. If the order was made inside the period, it keeps its exemption even if it is invoiced later.
+
+**Why can't I change what is exempt?**
+
+The period has already started. From that day only its end date can be moved, or it can be deactivated. Shorten the end date and create another period with the right setting.
+
+**The order does not say the period's name. Where do I see it?**
+
+In Taxes → Simulator: choose the product on the line and calculate. The result says “Period: {name}”. The order line only keeps the reason and the percentage charged.
+
+**What happens if the client is exempt from all IVU?**
+
+It stays as an exempt client, with its certificate, with or without a period.
+
+**Does the seller app apply the period when offline?**
+
+No. The app does not know the periods: the IVU it shows is an estimate. The server sets the final one when syncing.
+
+**In QuickBooks, which item gets the IVU of a line with the state part exempt?**
+
+With the per-component map, only the municipal item. The shipping IVU of that invoice goes with the usual IVU item, not itemized.
+
+**The screen says `Marque al menos un componente del impuesto que el período exime.` (“Check at least one tax component the period exempts.”)**
+
+You chose “Only these components” and checked no box. Check at least one (Estatal or Municipal) or go back to “All sales tax”. If the request reaches the API without components, the message is `Marque al menos un componente del impuesto que la exención cubre.` (400, field `componentCodes`).
+
+**It says `El alcance de la exención debe ser ALL (todo el impuesto) o COMPONENTS (solo algunos componentes).`**
+
+It only happens through the API (400, field `taxScope`). Send `ALL` or `COMPONENTS`.
+
+**It says `El código de un componente no es válido (letras, números, guion y guion bajo; hasta 30 caracteres).` or `Una exención puede nombrar hasta 10 componentes.`**
+
+It only happens through the API (400, field `componentCodes`). Send the codes of the rate's components (for example `STATE` or `CITY`), up to 10.
+
+**It says `Ninguna tasa de la compañía tiene el componente «{código}».`**
+
+The code does not exist in any rate (400, field `componentCodes`). Check the components in Taxes → Rates.
+
+**It says `La tasa por omisión ({tasa}) no tiene el componente «{código}».`**
+
+The component exists in another rate, but not in the one the company charges (400, field `componentCodes`). Choose a component of the default rate, or change the default rate in Taxes → Rules.
+
+**It says `El período ya empezó: solo se le puede cambiar la fecha final o darlo de baja.`**
+
+It is a 409: you tried to change something in a period that has already started (what is exempt included). Change only the end date, or deactivate it and create another one.
+
+**The calculation warns `El período de exención «{nombre}» nombra el componente {código}, que la tasa vigente no tiene: no cambió el impuesto.`**
+
+It is not an error. The rate changed and no longer has that component, so the period removed nothing. Deactivate the period or create another one with the components of the current rate.

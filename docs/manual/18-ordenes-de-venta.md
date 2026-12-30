@@ -183,7 +183,7 @@ Un **backorder** es lo que se pidió y todavía no hay: la línea queda con su c
 ## 13. Para soporte
 
 - Tablas `SalesOrder`, `SalesOrderLine` y `SalesOrderReservation` (la que guarda qué saldo reservó cada línea) y las columnas `PickBatch.SalesOrderId` / `PickBatchLine.SalesOrderLineId` (sección **2026-10-15 (l)**), `TransportOrder.SalesOrderId` (**(m)**) y el ajuste de estatus de la **(n)**: «Despachada parcial» y «Despachada» son etapas laterales para poder reabrir la orden al deshacer un despacho, contador `SALESORDER`, dominio de estatus `SalesOrderStatus` y EntityType `SALES_ORDER` (sección **2026-10-15 (k)** de `Diseño/logistica-db-update.sql`).
-- Cada línea guarda `TaxRateId`, `TaxRatePct`, `TaxAmount` e `IsTaxExempt`: un cambio posterior de la tasa **no** altera una orden ya guardada.
+- Cada línea guarda `TaxRateId`, `TaxRatePct`, `TaxAmount` e `IsTaxExempt`: un cambio posterior de la tasa **no** altera una orden ya guardada. Desde el Lote 275 la columna **Impuesto** de la orden muestra, bajo el monto, el **porcentaje cobrado** («1 %», «11.5 %»), y la línea lleva la etiqueta del motivo cuando no paga la tasa completa: **«Exención temporal parcial»** (un período de exención le quitó una parte, p. ej. el estatal), «Período de exención del producto» o «Cliente exento en parte». La orden no muestra el nombre del período. Ver [56 §5](56-documentos-vigencia-ivu.md#5-exención-de-producto-por-temporada).
 - Un número `OV-` saltado no ocurre: el contador se toma dentro de la misma transacción que crea la orden.
 
 ## 14. En el aparato: despachar una orden de venta (Lote 65)

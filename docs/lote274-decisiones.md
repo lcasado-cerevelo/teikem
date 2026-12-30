@@ -39,11 +39,11 @@ Fecha: 2026-12-30. Pedido de Luis. Es la **Parte 1** de `docs/empaques-y-venta-p
 | Casos E1 a E14 del diseño | En `ProductPackagingTests` (reglas y servicio), `ProductPackagingSqlTests` (base: copia única, script dos veces, importación y exportación de ida y vuelta) y `ProductImportTests` (plantilla vieja y nueva) |
 | Web: `npm run check` | Completo en verde (tipos generados, tsc, lint, pruebas y build) |
 | Web: recorrido `web-app/e2e/empaques-del-producto.spec.ts` (E15 a E18) | 6 de 6. Capturas miradas (español e inglés, claro y oscuro, escritorio y 360 px) |
-| Web: recorrido `web-app/e2e/empaques-en-almacen.spec.ts` (E19 a E22) | 8 pasan y **2 saltadas**: el despacho de la orden de venta, porque el módulo `SALES_ORDERS` estaba apagado en la base de pruebas. Ese caso solo se vio con respuestas simuladas. Capturas miradas |
+| Web: recorrido `web-app/e2e/empaques-en-almacen.spec.ts` (E19 a E22) | **10 de 10** contra el API real de pruebas, incluido el despacho de la orden de venta. En la primera corrida ese caso se saltó (8 pasan y 2 saltadas) y solo se había visto con respuestas simuladas; se corrió después, con el Lote 275, al darle precio de venta a los productos del recorrido. Capturas miradas |
 | Aparato: tipos, lint y pruebas | En verde; 908 pruebas. Base local v25 con descarga completa de productos |
 | Aparato real o emulador (caso E23) | **No probado.** Queda pendiente del dueño con el APK |
 
-Los recorridos se corrieron contra un API de pruebas sin correo. Las capturas de almacén quedaron en `docs/manual/frontend/img/empaques-almacen-*.png`; las de la ficha del producto y la lista se generan en `web-app/test-results/empaques/` y no se versionan.
+Los recorridos se corrieron contra un API de pruebas sin correo. Las capturas de almacén quedaron en `docs/manual/frontend/img/empaques-almacen-*.png`; las de la ficha del producto y la lista, en `docs/manual/frontend/img/empaques-producto-*.png` (6 archivos, agregados con el Lote 275).
 
 ## 3. Decisiones a revisar por Luis
 
@@ -64,7 +64,7 @@ i. **Se agregaron al proyecto las librerías de SkiaSharp para Linux** (`SkiaSha
 - El equivalente en empaque en el PDF del documento de despacho, y el empaque en las pantallas de la decisión (c).
 - Capturar por paquetes en el despacho del aparato.
 - Las 8 pruebas del servidor que ya fallaban (PDF de la oferta, PDF de la orden de venta y una de zonas de despacho): no son de este lote.
-- Capturas en inglés de las pantallas de almacén y capturas de la ficha del producto para el manual (anotadas en `docs/manual/en/captures-pending.md` y en el capítulo de pantallas).
+- Capturas en inglés de las pantallas de almacén y de la ficha del producto (anotadas en `docs/manual/en/captures-pending.md`). Las capturas en español de la ficha, la lista y el despacho de la orden de venta ya están en el capítulo de pantallas.
 
 ## 5. Documentación
 

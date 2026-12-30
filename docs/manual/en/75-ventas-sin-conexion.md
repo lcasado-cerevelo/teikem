@@ -236,7 +236,7 @@ Each “Next” saves the order **on the phone** (“Offline: each step is saved
 | “Request authorization when syncing” with its note (only with the red chip) | The seller chooses it (decision D8) | If it is still blocked, the server creates the authorization request |
 | “Estimated available credit: $X (limit $Y)” and “This order would exceed the credit by $Z…” | Downloaded available credit **minus the other unsent orders of the same client** (decision D7) | The server checks today's credit |
 | “Products short according to the downloaded stock: N.” and “If short, leave it on backorder” | Downloaded stock (decision D6) | With the switch, what is short goes on backorder; without it, the order needs attention |
-| “Estimated sales tax” with a partial exemption: “the actual tax may be lower” | The client's downloaded exemption (`ALL` / `PARTIAL`) | The server calculates the actual tax |
+| “Estimated sales tax” with a partial exemption: “the actual tax may be lower” | The client's downloaded exemption (`ALL` / `PARTIAL`). The app **does not know the seasonal exemption periods** (neither the full ones nor the partial ones of Batch 275) | The server calculates the actual tax, with the exemption periods |
 
 None of them prevents saving the order.
 

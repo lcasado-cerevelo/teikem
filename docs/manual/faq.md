@@ -16365,3 +16365,87 @@ La plantilla que solo trae `packUom` y `packQty` pone ese empaque en los tres, c
 **¿Por qué en español la unidad PALLET se llama «Tarima»?**
 
 Es el nombre que trae la lista *Unidad de medida* («Tarima» en español, «Pallet» en inglés). Se puede cambiar en Catálogos.
+
+## Lote 275 — Exención temporal del IVU por componente: estatal o municipal (2026-12-30)
+
+Detalle en [56 §5 — Exención de producto por temporada](56-documentos-vigencia-ivu.md#5-exención-de-producto-por-temporada), en [17 — Impuestos](17-impuestos.md) y en las pantallas de [L275](frontend/l275-exencion-ivu-por-componente.md).
+
+**¿Cómo eximo solo el IVU estatal por un huracán?**
+
+En Contabilidad → Impuestos → «Exención por temporada» → **«Nuevo período»**. Escriba el nombre, el motivo (la orden que lo decreta) y las fechas. En **«Qué se exime»** escoja **«Solo estos componentes»** y marque **Estatal**. En **«Productos»** escoja «Todos los productos» o las categorías y productos del decreto. Hace falta el permiso `tax.manage`. Con Estatal 10.5 % + Municipal 1 %, los productos cubiertos pagan el 1 %.
+
+**¿Y para eximir solo el municipal?**
+
+Igual, marcando **Municipal**. Los productos cubiertos pagan el 10.5 %.
+
+**¿Qué pasa con los períodos que ya tenía?**
+
+Nada. Quedaron en **«Todo el IVU»** y ningún impuesto cambió.
+
+**¿Qué diferencia hay entre «Qué se exime» y «Productos»?**
+
+«Qué se exime» dice **cuánto** del impuesto se quita (todo, o solo algunos componentes). «Productos» dice **a qué artículos** aplica (todos, o categorías y productos escogidos).
+
+**¿Por qué una línea del pedido pagó 1 % y no 11.5 %?**
+
+La cubre un período que exime solo una parte del IVU. La línea lleva la etiqueta «Exención temporal parcial» y, bajo el impuesto, el porcentaje cobrado. Para ver cuál período fue, use Impuestos → Simulador y escoja el producto en la línea.
+
+**El período exime solo el estatal y la línea salió sin IVU. ¿Por qué?**
+
+Se sumó otra exención: el cliente tiene exento el municipal, o hay otro período vigente que exime el municipal. Entre los dos cubren toda la tasa. Los artículos que no están en el período siguen pagando lo que le toca al cliente (10.5 %).
+
+**¿Por qué el envío sigue pagando IVU?**
+
+El período es de producto: no toca el envío ni otros cargos. El envío paga su IVU completo. En el PDF, el correo y el documento de despacho sale en su renglón «IVU del envío», y en QuickBooks va con el ítem de IVU de siempre.
+
+**¿Por qué la factura salió sin IVU (o con menos IVU) si el período ya terminó?**
+
+La factura no recalcula el impuesto: copia el que guardó el pedido. Si el pedido se hizo dentro del período, conserva su exención aunque se facture después.
+
+**¿Por qué no puedo cambiar lo que se exime?**
+
+El período ya empezó. Desde ese día solo se le puede mover la fecha final o darlo de baja. Acorte la fecha final y cree otro período con lo correcto.
+
+**El pedido no dice el nombre del período. ¿Dónde lo veo?**
+
+En Impuestos → Simulador: escoja el producto en la línea y calcule. El resultado dice «Período: {nombre}». La línea del pedido solo guarda el motivo y el porcentaje cobrado.
+
+**¿Qué pasa si el cliente está exento de todo el IVU?**
+
+Sigue como cliente exento, con su certificado, haya o no período.
+
+**¿La app del vendedor sin conexión aplica el período?**
+
+No. La app no conoce los períodos: el IVU que muestra es estimado. El definitivo lo pone el servidor al sincronizar.
+
+**En QuickBooks, ¿a qué ítem va el IVU de una línea con el estatal exento?**
+
+Con el mapa por componente, solo al ítem del municipal. El IVU del envío de esa factura va con el ítem de IVU de siempre, sin desglose.
+
+**La pantalla dice `Marque al menos un componente del impuesto que el período exime.`**
+
+Escogió «Solo estos componentes» y no marcó ninguna casilla. Marque al menos una (Estatal o Municipal) o vuelva a «Todo el IVU». Si la solicitud llega por el API sin componentes, el mensaje es `Marque al menos un componente del impuesto que la exención cubre.` (400, campo `componentCodes`).
+
+**Dice `El alcance de la exención debe ser ALL (todo el impuesto) o COMPONENTS (solo algunos componentes).`**
+
+Solo pasa por el API (400, campo `taxScope`). Mande `ALL` o `COMPONENTS`.
+
+**Dice `El código de un componente no es válido (letras, números, guion y guion bajo; hasta 30 caracteres).` o `Una exención puede nombrar hasta 10 componentes.`**
+
+Solo pasa por el API (400, campo `componentCodes`). Mande los códigos de los componentes de la tasa (por ejemplo `STATE` o `CITY`), hasta 10.
+
+**Dice `Ninguna tasa de la compañía tiene el componente «{código}».`**
+
+El código no existe en ninguna tasa (400, campo `componentCodes`). Revise los componentes en Impuestos → Tasas.
+
+**Dice `La tasa por omisión ({tasa}) no tiene el componente «{código}».`**
+
+El componente existe en otra tasa, pero no en la que la compañía cobra (400, campo `componentCodes`). Escoja un componente de la tasa por omisión, o cambie la tasa por omisión en Impuestos → Reglas.
+
+**Dice `El período ya empezó: solo se le puede cambiar la fecha final o darlo de baja.`**
+
+Es un 409: quiso cambiar algo de un período que ya empezó (también lo que se exime). Cambie solo la fecha final, o delo de baja y cree otro.
+
+**El cálculo avisa `El período de exención «{nombre}» nombra el componente {código}, que la tasa vigente no tiene: no cambió el impuesto.`**
+
+No es un error. La tasa cambió y ya no tiene ese componente, así que el período no quitó nada. Dé de baja el período o cree otro con los componentes de la tasa vigente.

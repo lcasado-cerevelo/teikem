@@ -8,7 +8,7 @@ Batch 248 (2026-11-26; Batch D of the Solutions plan). Four new things:
 
 1. **Client documents with a number and a validity.** Each document (certificate, permit, license…) can carry its number and its «From» and «Until» dates. If the type «has a validity period», the «Until» date is required.
 2. **The client's IVU exemption is tied to the document that backs it** (the certificate). The exemption's number and validity are the document's. There are three new certificate types: state, municipal and total.
-3. **Seasonal product exemption**: a decree that exempts all products, or only chosen categories and products, from IVU between two dates.
+3. **Seasonal product exemption**: a decree that exempts all products, or only chosen categories and products, from IVU between two dates. Since **Batch 275** (2026-12-30) the period can exempt **all IVU or only a part** (the state or the municipal part): see section 5.
 4. **Expiry notices**: a daily job notifies the sellers (and, if the company turns it on, the client) when a document is about to expire or has expired, and also when a special price expires. There is also an «Expiring documents» list and, when selling, a notice when the client's exemption is about to expire or has expired.
 
 > **This touches money.** A linked exemption is worth what its document says: if the document expires, IVU is charged again. The exemptions that already existed **do not change amount**: they stay valid as before and show as «Document missing» (section 4).
@@ -195,7 +195,7 @@ The exemption the API answers carries the **effective** `validFrom`, `validTo` a
 
 ## 5. Seasonal product exemption
 
-**What it does.** A decree that exempts products from IVU between two dates (both days count). While it is in effect, the **product lines** it covers come out **without tax**, with the reason **`EXEMPT_PRODUCT_PERIOD`** and the period's name (`exemptionPeriod` in the calculation's answer). The client's exemption is not added on top.
+**What it does.** A decree that exempts products from IVU between two dates (both days count). While it is in effect, the **product lines** it covers come out **without tax**, with the reason **`EXEMPT_PRODUCT_PERIOD`** and the period's name (`exemptionPeriod` in the calculation's answer). If the period exempts **only a part** of IVU (Batch 275), the line pays the rest, with the reason **`EXEMPT_PRODUCT_PERIOD_PARTIAL`**: see [«What is exempt»](#what-is-exempt-all-ivu-or-only-the-state-or-the-municipal-part-batch-275) below.
 
 **Who can.** `tax.manage`. Module `TAX`.
 
@@ -235,10 +235,72 @@ There is no `DELETE`: a period is deactivated.
 **What it exempts and what it does not.**
 - It exempts **product** lines that are taxable or zero-rate. A product of category «exempt» keeps its reason `EXEMPT_PRODUCT`.
 - It **does not exempt charges** (shipping, freight).
-- The client's partial exemption (for example, the municipal one) does not change on that line: the period wins. The other lines keep paying.
+- With a period of **all sales tax**, the client's partial exemption (for example, the municipal one) does not change on that line: the period wins. The other lines keep paying. With a **partial** period, the two add up (see below).
 - If two periods overlap, they are joined and the name of the one that starts first is shown.
 - A deactivated target (product or category) does not exempt.
 - The period is evaluated with the calculation's date. A **manual** credit note recalculates IVU with **today's** date (a known limit, not changed).
+
+### What is exempt: all IVU, or only the state or the municipal part (Batch 275)
+
+Since Batch 275 (2026-12-30) the period also says **what is exempt**. It is used, for example, when a hurricane decree removes only the state IVU and the municipal part is still charged.
+
+**On the screen.** In the period window, the block **«What is exempt»**:
+
+- **«All sales tax»** (default): «Covered products pay no sales tax.». This is how it always worked.
+- **«Only these components»**: a checkbox appears for each component of the company's default rate, with its name and percentage («Estatal (10.5%)», «Municipal (1%)»). Check what the decree exempts. «Only what is checked stops being charged; the rest of the rate is charged.»
+
+The list of periods has the column **«What is exempt»**: «All sales tax» or «Only: Estatal». Do not confuse this block with **«Products»**, which says **which products** it applies to (all, or chosen categories and products).
+
+**In the API.** Two more fields in the `POST` and the `PATCH`, and in the answer:
+
+```json
+{
+  "name": "Hurricane emergency 2027",
+  "reason": "Administrative order 2027-03 of the Treasury Department",
+  "validFrom": "2027-09-01",
+  "validTo": "2027-09-30",
+  "scope": "ALL",
+  "taxScope": "COMPONENTS",
+  "componentCodes": ["STATE"]
+}
+```
+
+- `taxScope`: `ALL` (the whole tax; what you get if it is not sent) or `COMPONENTS` (only the components in `componentCodes`).
+- `componentCodes`: with `COMPONENTS`, from 1 to 10 component codes of the rate (for example `STATE` or `CITY`). They are stored in upper case and sorted. With `ALL` it is empty; changing to `ALL` empties it.
+- Each code must be a component of the company's **default rate** (Taxes → Rules). That way a typo does not leave a period that exempts nothing.
+
+**How it is calculated.** With the rate IVU 11.5% = State 10.5% + Municipal 1% and a line of $100.00:
+
+| The period exempts | What is charged | IVU of the line | Reason of the line |
+|---|---|---|---|
+| Only the state part | 1% | $1.00 | `EXEMPT_PRODUCT_PERIOD_PARTIAL` |
+| Only the municipal part | 10.5% | $10.50 | `EXEMPT_PRODUCT_PERIOD_PARTIAL` |
+| The state and the municipal parts | Nothing | No IVU | `EXEMPT_PRODUCT_PERIOD` |
+| All sales tax | Nothing | No IVU | `EXEMPT_PRODUCT_PERIOD` |
+
+- The line that pays a part is **not** marked as exempt: it keeps the **percentage actually charged** (1% or 10.5%) and its IVU. In the breakdown, the exempt component is 0 with `exemptReason = EXEMPT_PRODUCT_PERIOD_PARTIAL`.
+- With **tax-inclusive prices**, only the part that is charged is taken out of the price (with the state part exempt, 1%).
+- With **rounding by document**, the sum of the components is still exactly the document's IVU, even with lines inside and outside the period.
+- A code that the current rate does not have, or a 0% component, changes nothing. The calculation warns: `El período de exención «{nombre}» nombra el componente {código}, que la tasa vigente no tiene: no cambió el impuesto.` (the period names a component the current rate does not have: the tax did not change).
+- A **zero-rate** or **exempt** product inside a partial period stays as it would without the period. The **manual IVU** of a line wins over the period.
+
+**It adds up with the client's exemption and with other periods.**
+
+- A period that exempts the **state** part + a client with a valid exemption of the **municipal** part: the period's items **pay no IVU** (`EXEMPT_PRODUCT_PERIOD`, with the client's certificate noted). The other items of the order pay 10.5% (`EXEMPT_CLIENT_PARTIAL`).
+- Two periods in effect covering the same product, one for the state part and one for the municipal part: they add up and the line pays no IVU. The name of the one that starts first is shown.
+- A client exempt from the **whole** tax: stays as an exempt client (`EXEMPT_CLIENT`, with its certificate), with or without a period.
+
+**What happens with shipping, the invoice and QuickBooks.**
+
+- **Shipping.** The period is about products: the shipping charge pays its **full** IVU. When a partial period covers products of the order, the shipping IVU is not split between state and municipal: it goes on its own row **«IVU del envío»** (shipping IVU) in the PDF, the e-mail and the dispatch document.
+- **Invoice.** It does not recalculate: it copies the IVU the order saved. An order made inside the period keeps its exemption even if it is invoiced after the period ended.
+- **QuickBooks.** With the per-component map, the IVU of a line with the state part exempt goes only to the municipal item. The shipping IVU of that invoice goes with the usual IVU item (no breakdown). See [49 §4.1](49-quickbooks.md#41-sales-tax-by-component-batch-259).
+- **Where you see it.** On the order, the line says **«Temporary partial exemption»** and, under the tax, the percentage charged («1%»). The order does not show the period's name; the **Simulator** does («Period: …»). The invoice shows the percentage under the tax. Credit notes do not show the percentage.
+- **Seller app offline.** It does not know the periods: the IVU it shows is an estimate and the server sets the final one when syncing.
+
+**Once the period has started, what is exempt cannot be changed** (409, like the name and the products). The window shows it read-only. To correct it, shorten the end date and create another period.
+
+Screens with captures: [L275](frontend/l275-exencion-ivu-por-componente.md).
 
 ## 6. Exemption notice when selling
 
@@ -440,7 +502,14 @@ The file (size, type JPG, PNG, WEBP, GIF or PDF) is validated by the file store 
 | `scope` | `ALL` or `SELECTED` | `El alcance debe ser ALL (todos los productos) o SELECTED (categorías o productos escogidos).` | 400 | Invalid scope |
 | `productPublicIds`, `categoryIds` | With `SELECTED`, at least one | `Escoja al menos una categoría o un producto.` | 400 | Choose at least one |
 | `productPublicIds`, `categoryIds` | Up to 2000 products and 200 categories | `Un período puede escoger hasta 2000 productos y 200 categorías.` | 400 | Too many targets |
-| Period already started | Only the end date moves or it is deactivated | `El período ya empezó: solo se le puede cambiar la fecha final o darlo de baja.` | 409 | The period already started |
+| `taxScope` (Batch 275) | `ALL` or `COMPONENTS` | `El alcance de la exención debe ser ALL (todo el impuesto) o COMPONENTS (solo algunos componentes).` | 400 | Invalid exemption scope |
+| `componentCodes` (Batch 275) | With `COMPONENTS`, at least one | `Marque al menos un componente del impuesto que la exención cubre.` | 400 | Check at least one component |
+| «What is exempt» (screen, before sending) | With «Only these components», at least one checkbox | `Marque al menos un componente del impuesto que el período exime.` | — (said by the screen) | In English: «Check at least one tax component the period exempts.» |
+| `componentCodes` (Batch 275) | Code with letters, numbers, hyphen and underscore; up to 30 | `El código de un componente no es válido (letras, números, guion y guion bajo; hasta 30 caracteres).` | 400 | Invalid component code |
+| `componentCodes` (Batch 275) | Up to 10 | `Una exención puede nombrar hasta 10 componentes.` | 400 | Too many components |
+| `componentCodes` (Batch 275) | The component exists in some rate of the company | `Ninguna tasa de la compañía tiene el componente «{código}».` | 400 | No rate has that component |
+| `componentCodes` (Batch 275) | The component is in the default rate | `La tasa por omisión ({tasa}) no tiene el componente «{código}».` | 400 | The default rate does not have that component |
+| Period already started | Only the end date moves or it is deactivated (what is exempt cannot be changed either) | `El período ya empezó: solo se le puede cambiar la fecha final o darlo de baja.` | 409 | The period already started |
 | `rowVersion` | The period did not change since it was read | `El registro fue modificado por otro usuario; recargue e intente de nuevo.` | 409 | Modified by another user |
 | Period | Exists | `Período de exención no encontrado.` | 404 | Period not found |
 | Product | Exists in the company | `Producto no encontrado.` | 404 | Product not found |
@@ -509,6 +578,24 @@ A **seasonal exemption period** may be in effect covering the product (or its ca
 **It will not let me change a period.**
 If it already started, only the end date can be moved or it can be deactivated (409). To change the products or categories of a period in effect, shorten its end date and create another period with the new selection.
 
+**How do I exempt only the state IVU for a hurricane?**
+Accounting → Taxes → «Seasonal exemption» → **«New period»**. Enter the name, the reason (the order that decrees it) and the dates. Under **«What is exempt»** choose **«Only these components»** and check **Estatal** (state). Under **«Products»** choose all or the decree's categories and products. With State 10.5% + Municipal 1%, those products pay 1%.
+
+**Why did a line pay 1% (or 10.5%) and not 11.5%?**
+A period that exempts only a part of IVU covers it. The line says «Temporary partial exemption» and shows the percentage charged. The period's name shows in the Simulator (choose the product on the line).
+
+**The period exempts only the state part and the line came out with no IVU. Why?**
+The client has a valid exemption of the municipal part (or there is another period for the municipal part): they add up and between the two they cover the whole rate.
+
+**Why does shipping keep paying IVU?**
+The period is about products and does not touch charges. The shipping IVU goes on its own row «IVU del envío».
+
+**Why did the invoice come out with the exemption if the period has ended?**
+The invoice does not recalculate: it copies the IVU of the order, which was made inside the period.
+
+**Why can't I change what is exempt?**
+The period has already started (409). Shorten its end date and create another period with the right setting.
+
 **What happens with a credit note for a product sold in season?**
 A **manual** credit note recalculates IVU with **today's** date. If the period has ended, the note calculates IVU. It is a known limit; today it is corrected by hand.
 
@@ -520,6 +607,7 @@ Pending confirmation with the accountant. Meanwhile, the document type does not 
 - **Tables:** `ClientDocument` (`DocumentNumber`, `ValidFrom`, `ValidTo`, `RowVersion`; remove = `IsActive = 0`), `ClientTaxExemption.ClientDocumentId` (empty = «document missing»), `TaxExemptionPeriod` with `TaxExemptionPeriodProduct` and `TaxExemptionPeriodCategory` (removing a target = `IsActive = 0`), `Tenant.DocExpiryThresholdDays`, `DocExpiryDailyAfterExpiry` and `DocExpiryNotifyClient`, and `NotificationOutbox` (the no-repeat key).
 - **One exemption per document:** the index `UX_ClientTaxExemption_Document` only counts active exemptions. The composite key `FK_ClientTaxExemption_Document` (document, company and client) prevents tying another client's or another company's certificate (error 547 in the database).
 - **«Why was IVU charged (or not)?»:** in the calculation, the line's reason (`EXEMPT_CLIENT`, `EXEMPT_CLIENT_PARTIAL`, `EXEMPT_PRODUCT`, `EXEMPT_PRODUCT_PERIOD`) and, for the season, `exemptionPeriod`. The order line stores only today's copy (`IsTaxExempt`, `TaxRatePct`, `TaxAmount`): it does not say which exemption exempted it. That comes in a later batch.
+- **Exemption by component (Batch 275):** columns `TaxExemptionPeriod.TaxScope` (`ALL` by default / `COMPONENTS`) and `ComponentCodes` (codes in upper case, sorted and comma-separated; empty with `ALL`), with `CK_TaxExemptionPeriod_TaxScope`. Section «2026-12-30 — Exención temporal del IVU por componente» of `Diseño/logistica-db-update.sql`; earlier periods stayed in `ALL` and no tax changed. The order line keeps the reason `EXEMPT_PRODUCT_PERIOD_PARTIAL` in `TaxReason` and the percentage charged in `TaxRatePct`; it does not keep the period's name. No new permissions (`tax.manage`).
 - **«Why did it not notify?»:** look in `NotificationOutbox` for the key `CD:{document id}:{YYYYMMDD of the until date}:T{threshold}` (or `D{YYYYMMDD}` with the daily notice; `SP:…` for special prices). If it exists, it was already notified. The Notice log says whether it was delivered or why it was skipped.
 - **Job:** System → Scheduled jobs → «Expiring documents notices» (`DOCUMENT_EXPIRY_SCAN`): the last result says how many notices went out and whether some were left for the next run (cap of 500).
 - **Audit:** document changes are recorded with the type `CLIENT_DOCUMENT`, exemption changes with `TAX_EXEMPTION`, period changes with `TAX_EXEMPTION_PERIOD` and company setting changes with `TENANT`.

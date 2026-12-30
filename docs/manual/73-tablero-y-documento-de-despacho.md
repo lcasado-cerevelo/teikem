@@ -92,7 +92,7 @@ Número, estatus, cliente (nombre y número), almacén, entrega o recogida (`del
 | A dónde va | Dirección del consignatario (nombre, línea 1 y 2, pueblo, estado, código postal) o **«Recoge»** si es de recogida (`deliveryMode` = `PICKUP`, sin dirección) |
 | Zona y día | Zona, nivel, día de despacho y «Sale hoy» / «Sale después» (solo abiertas) |
 | Líneas | SKU, nombre, **lote(s)** con vencimiento y cantidad, cantidad, precio, importe e IVU de la línea |
-| IVU | Renglones por componente (estatal, municipal…) con el mismo desglose del correo de la orden; «IVU (sin desglose)» o «IVU del envío» cuando aplica |
+| IVU | Renglones por componente (estatal, municipal…) con el mismo desglose del correo de la orden; «IVU (sin desglose)» o «IVU del envío» cuando aplica (también cuando un período de exención parcial cubre productos de la orden: el envío paga su IVU completo, en su renglón; Lote 275) |
 | Totales | Subtotal, IVU (líneas más envío), envío y total, en dólares y centavos (los decimales de la moneda de la compañía) |
 
 - **Cantidad de la línea** = lo ya despachado más lo que sigue reservado. Lo que está en **backorder no va** en el documento (no sale con esta orden hasta que se surta); por eso, con backorder, el subtotal es menor que el de la orden. El IVU de la línea va en proporción.

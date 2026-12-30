@@ -1,6 +1,6 @@
 # Product packs: receiving, storage and dispatch (screens, Batch 274)
 
-For staff. The rules, the API and the exact error messages are in [chapter 06 — Product packaging](../06-inventario-y-almacen.md#product-packaging-2026-10-09); here you see where each thing is on the web. The warehouse screens were walked on desktop (light theme) and at 360 px (dark theme), without sideways scrolling; the product record and the list, in addition, in Spanish and English and in light and dark. The `empaques-almacen-*` screenshots are in the `img/` folder of this folder and were produced by the walkthrough `web-app/e2e/empaques-en-almacen.spec.ts` with test data (products “Guantes”, “Vendas”, “Agua” and “Jabón”); they are still the Spanish captures (see [captures-pending.md](../captures-pending.md)). **There are no screenshots of the product record or the list in the manual yet**: the walkthrough `empaques-del-producto.spec.ts` leaves them outside the repository; those two screens are described here with their exact texts.
+For staff. The rules, the API and the exact error messages are in [chapter 06 — Product packaging](../06-inventario-y-almacen.md#product-packaging-2026-10-09); here you see where each thing is on the web. The warehouse screens were walked on desktop (light theme) and at 360 px (dark theme), without sideways scrolling; the product record and the list, in addition, in Spanish and English and in light and dark. The `empaques-almacen-*` screenshots are in the `img/` folder of this folder and were produced by the walkthrough `web-app/e2e/empaques-en-almacen.spec.ts` with test data (products “Guantes”, “Vendas”, “Agua” and “Jabón”); they are still the Spanish captures (see [captures-pending.md](../captures-pending.md)). Those of the product record and the list (`empaques-producto-*`) were produced by `web-app/e2e/empaques-del-producto.spec.ts` and are also Spanish captures.
 
 ## Products & inventory › New / Edit product › “Packaging” block
 
@@ -8,8 +8,21 @@ The **Packaging** block stands apart, between **Inventory** and **Prices**. It n
 
 - At the top, the checkbox **“Same packaging for receiving, storage and dispatch”**, checked on a new product, with the note “What you enter applies to all three.”.
 - **Checked**: a single row with **Packaging (optional)** and **Units per pack**. Empty, under the pack it says **“Per unit”**.
+
+![New product: the “Packaging” block between Inventory and Prices, with the checkbox checked, a single empty row and “Per unit” (Spanish capture)](img/empaques-producto-e15-nuevo-ventana-es-escritorio-claro.png)
+
 - **Unchecked**: three rows labelled **Receiving**, **Storage** and **Dispatch**, each with its two fields; they start with what the single row had. The note changes to “Each row stands on its own: how it is received, how it is stored and counted, and how it is dispatched.”. The row that is emptied says “Per unit”.
+
+![Checkbox unchecked: Receiving “Caja” of 12, Storage empty with “Per unit” and Dispatch “Caja” of 12 (Spanish capture)](img/empaques-producto-e16-almacenaje-vacio-es-escritorio-claro.png)
+
+![The same at 360 px, dark theme: the three rows stacked (Spanish capture)](img/empaques-producto-e16-almacenaje-vacio-es-movil-oscuro.png)
+
+![Three different packs: Receiving “Tarima” of 480, Storage “Caja” of 12 and Dispatch “Caja” of 6 (Spanish capture)](img/empaques-producto-e17-tres-distintos-es-escritorio-claro.png)
+
 - **Checking it again with different rows** opens **“Use the same packaging for all three?”** with “Storage and dispatch will take the receiving packaging (Pallet of 480).” and the buttons **Cancel** and **Use receiving**.
+
+![The question “Use the same packaging for all three?” with “Cancel” and “Use receiving” (Spanish capture)](img/empaques-producto-e17-confirmar-es-escritorio-claro.png)
+
 - At the end of the block **“Sold by pack only”** remains, referring to the receiving pack.
 - An error from the server or from the screen lands on the row that fails (the messages are in chapter 06).
 
@@ -22,6 +35,8 @@ The **Packaging** block stands apart, between **Inventory** and **Prices**. It n
 ## Products & inventory › list
 
 The **Pack** column says “Box of 12” with the **storage** pack, and *Available* shows the equivalent on hover (“= 3 Box + 4” for 40 units). A product with a receiving pack but no storage pack leaves the column empty.
+
+![Product list: “Tres empaques” with “Caja de 12” in the Pack column and “Se guarda suelto” with the column empty (Spanish capture)](img/empaques-producto-e18-lista-es-escritorio-claro.png)
 
 ## The “By pack” button and the equivalent
 
@@ -89,7 +104,11 @@ At 480 px or less that table stacks: each line is a card with Lot, Reserved and 
 
 ## Sales orders › “Dispatch order”: dispatch pack
 
-The window **“Dispatch order {number}”** shows the equivalent under **Reserved** and **By pack** with the equivalent on **Dispatch now**; at 480 px or less the table also stacks. There is no screenshot: in the test database the sales orders module was off and this case was only checked with simulated responses.
+The window **“Dispatch order {number}”** shows the equivalent under **Reserved** and **By pack** with the equivalent on **Dispatch now**; at 480 px or less the table also stacks.
+
+![Dispatch order: Reserved 26 with “= 2 × Caja de 12 + 2 sueltas”; Dispatch now 24, “By pack” and “= 2 × Caja de 12” (Spanish capture)](img/empaques-almacen-e22-despacho-orden-de-venta.png)
+
+![Dispatch order at 360 px, dark theme: the line stacked with Reserved, Dispatch now and “By pack” (Spanish capture)](img/empaques-almacen-e22-despacho-orden-de-venta-movil.png)
 
 ## What does not show the pack yet
 
