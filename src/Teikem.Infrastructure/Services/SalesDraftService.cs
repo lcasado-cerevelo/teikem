@@ -37,6 +37,7 @@ public sealed class SalesDraftService(TeikemDbContext db, ITenantContext tenant,
     /// <summary>Sube la firma dibujada y la liga a la orden (con el nombre de quien autoriza si viene; "" lo quita). 400 sin imagen o si no es PNG/JPG; 422 si no es borrador.</summary>
     public async Task<SalesOrderDto> SetSignatureAsync(Guid publicId, string? authorizedByName, string? fileName, string? contentType, ReadOnlyMemory<byte> content, CancellationToken ct)
     {
+        await sales.EnsureCanEditAsync(publicId, ct);   // 2026-12-30: la de otro vendedor, solo con sales.editothers y firmando
         if (content.Length == 0) throw new ValidationException("file", SalesDraftStepRules.SignatureRequiredFile);
         if (!SalesDraftStepRules.IsSignatureType(StoredFileRules.SniffContentType(content.Span))) throw new ValidationException("file", SalesDraftStepRules.SignatureNotImage);
         string? name = null;
@@ -61,6 +62,7 @@ public sealed class SalesDraftService(TeikemDbContext db, ITenantContext tenant,
     /// <summary>Desliga la firma de la orden (el archivo se queda, desligado). 422 si no es borrador.</summary>
     public async Task<SalesOrderDto> ClearSignatureAsync(Guid publicId, CancellationToken ct)
     {
+        await sales.EnsureCanEditAsync(publicId, ct);   // 2026-12-30
         await MutateDraftAsync(publicId, o => o.SignatureFileId = null, ct);
         return await sales.GetAsync(publicId, ct);
     }
@@ -78,6 +80,7 @@ public sealed class SalesDraftService(TeikemDbContext db, ITenantContext tenant,
     public async Task<SalesOrderDto> SubmitAsync(Guid publicId, SalesOrderSubmitRequest? req, long sessionId, CancellationToken ct)
     {
         req ??= new SalesOrderSubmitRequest();
+        await sales.EnsureCanEditAsync(publicId, ct);   // 2026-12-30: la de otro vendedor, solo con sales.editothers y firmada; antes de gastar un intento de contraseña
         var (method, policy) = await ParseSubmitMethodAsync(req, ct);
 
         // la orden primero: no se gasta un intento de contraseña en un pedido que no se puede enviar
@@ -96,6 +99,25 @@ public sealed class SalesDraftService(TeikemDbContext db, ITenantContext tenant,
         var result = await sales.RequestAsync(publicId, new SalesOrderRequestRequest(req.AllowBackorder, req.OverrideCredit, req.Comment, req.OverrideOverdue), ct, method);
         await WriteSubmitEventAsync(confirmation, publicId, result.Number, sessionId, null, ct);
         return result;
+    }
+
+    // ---------------------------------------------------------------- firma para editar la orden de otro vendedor
+
+    /// <summary>
+    /// 2026-12-30 (pedido de Luis) — quien tiene sales.editothers firma con SU contraseña para editar la orden de otro vendedor: la misma verificación que «Enviar pedido» con
+    /// PASSWORD (el código MFA solo si la persona lo tiene y la compañía o su membresía lo exigen; la contraseña mala cuenta para el bloqueo: 400 en password o mfaCode).
+    /// La firma vale <see cref="SalesEditSignatureRules.ValidMinutes"/> minutos, solo para esta orden y esta persona. 404 si no ve la orden; 403 sin sales.editothers.
+    /// </summary>
+    public async Task<SalesEditSignatureDto> SignEditAsync(Guid publicId, SalesEditSignatureRequest? req, long sessionId, CancellationToken ct)
+    {
+        var number = await sales.EnsureCanSignAsync(publicId, ct);
+        if (string.IsNullOrEmpty(req?.Password)) throw new ValidationException("password", SalesEditSignatureRules.SignatureRequired);
+        var submit = new SalesOrderSubmitRequest(SalesSubmitAuth.Password, req.Password, req.MfaCode);
+        var (method, policy) = await ParseSubmitMethodAsync(submit, ct);
+        var confirmation = await VerifySubmitterAsync(method, policy, submit, sessionId, ct);
+        var expiresAt = await sales.RecordEditSignatureAsync(publicId, ct);
+        await WriteSubmitEventAsync(confirmation, publicId, number, sessionId, new Dictionary<string, object?> { ["stage"] = "sales_edit_signature", ["expiresAtUtc"] = expiresAt }, ct);
+        return new SalesEditSignatureDto(expiresAt);
     }
 
     /// <summary>

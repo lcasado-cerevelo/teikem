@@ -58,8 +58,9 @@ ok "en el catálogo de permisos"
 step "vendedor (sin el permiso) y supervisora (con él)"
 RS="Ventas $TS"; RB="Supervisión $TS"
 # la supervisora lleva sales.viewall, como la plantilla SalesSupervisor: desde el 2026-12-15, sin él la lista solo trae las órdenes propias y aquí las captura el vendedor
+# 2026-12-30: y sales.editothers, porque cambia las órdenes que captura el vendedor (firmando cada una con su contraseña: edit-signature)
 expect 200 "$(req POST /api/v1/roles "{\"name\":\"$RS\",\"permissions\":[\"sales.view\",\"sales.create\",\"sales.modify\"]}")" >/dev/null
-expect 200 "$(req POST /api/v1/roles "{\"name\":\"$RB\",\"permissions\":[\"sales.view\",\"sales.create\",\"sales.modify\",\"sales.payment.loosen\",\"sales.viewall\"]}")" >/dev/null
+expect 200 "$(req POST /api/v1/roles "{\"name\":\"$RB\",\"permissions\":[\"sales.view\",\"sales.create\",\"sales.modify\",\"sales.payment.loosen\",\"sales.viewall\",\"sales.editothers\"]}")" >/dev/null
 SEMAIL="vendedor$TS@teikem.local"; BEMAIL="supervisora$TS@teikem.local"
 expect 200 "$(req POST /api/v1/users "{\"email\":\"$SEMAIL\",\"fullName\":\"Vendedor $TS\",\"password\":\"$PASS\",\"roles\":[\"$RS\"]}")" >/dev/null
 expect 200 "$(req POST /api/v1/users "{\"email\":\"$BEMAIL\",\"fullName\":\"Supervisora $TS\",\"password\":\"$PASS\",\"roles\":[\"$RB\"]}")" >/dev/null
@@ -110,6 +111,15 @@ H=$(expect 200 "$(req PATCH "$SO/$DID" '{"paymentMethod":"CREDIT","paymentTerm":
 [[ "$(echo "$H" | jq -r '.terms.paymentMethod + " " + .terms.paymentTerm + " " + (.terms.paymentLoosened|tostring)')" == "CREDIT NET30 false" ]] || fail "la del cliente: $(echo "$H" | jq -c .terms)"
 ok "403 con explicación al aflojar (NET45, consignación) y al endurecer (NET15, contra entrega); NET30 sí"
 
+step "la orden de otro vendedor: 403 edit_signature_required hasta firmar con la contraseña"
+sign() { expect 200 "$(req POST "$SO/$1/edit-signature" "$(jq -cn --arg p "$PASS" '{password:$p}')" "$TB1")" | jq -e '.expiresAtUtc != null' >/dev/null || fail "firmar la edición de $1"; }
+E=$(expect 403 "$(req PATCH "$SO/$DID" '{"notes":"x"}' "$TB1")"); msg "$E" "Firme con su contraseña para editar la orden de otro vendedor."
+[[ "$(echo "$E" | jq -r .code)" == "edit_signature_required" ]] || fail "código de la firma: $E"
+E=$(expect 400 "$(req POST "$SO/$DID/edit-signature" '{"password":"equivocada"}' "$TB1")"); msg "$E" "Contraseña incorrecta."
+sign "$DID"
+expect 200 "$(req GET "$SO/$DID" '' "$TB1")" | jq -e '.isOtherSellersOrder == true and .canEditOthers == true and .editSignatureValidUntilUtc != null' >/dev/null || fail "la ficha dice que está firmada"
+ok "sin firma 403, contraseña equivocada 400, firmada"
+
 step "la supervisora: sin motivo 400, con motivo se guarda"
 E2=$(expect 400 "$(req PATCH "$SO/$DID" '{"paymentMethod":"CREDIT","paymentTerm":"NET60"}' "$TB1")")
 msg "$E2" "$NOTE_REQUIRED"
@@ -137,6 +147,7 @@ chg() { jq -cn --arg m "$1" --arg t "$2" --arg note "$3" '{authorizedByName:"Mar
 PV=$(expect 200 "$(req POST "$SO/$OID/changes/preview" "$(chg CREDIT NET45 "")" "$TS1")")
 echo "$PV" | jq -e --arg m "$(differs "Crédito (45 días)")" '.blockers | any(. == $m)' >/dev/null || fail "vista previa con el bloqueo: $(echo "$PV" | jq -c .blockers)"
 E3=$(expect 403 "$(req POST "$SO/$OID/changes" "$(chg CREDIT NET45 "")" "$TS1")"); msg "$E3" "Falta el permiso 'sales.payment.loosen'."
+sign "$OID"   # la firma vale por orden: esta es otra
 E4=$(expect 400 "$(req POST "$SO/$OID/changes" "$(chg CREDIT NET45 "")" "$TB1")"); msg "$E4" "$NOTE_REQUIRED"
 expect 200 "$(req POST "$SO/$OID/changes" "$(chg CREDIT NET45 "$WHY")" "$TB1")" >/dev/null
 G=$(expect 200 "$(req GET "$SO/$OID" '' "$TB1")")

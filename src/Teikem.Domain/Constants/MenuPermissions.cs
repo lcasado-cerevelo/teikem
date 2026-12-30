@@ -113,6 +113,7 @@ public static class MenuPermissions
         [PermissionCatalog.SalesPaymentLoosen] = new[] { PermissionCatalog.SalesView },   // Lote 260: la forma de pago más flexible se escoge en Órdenes de venta
         [PermissionCatalog.SalesPaymentApprove] = new[] { PermissionCatalog.SalesView },   // 2026-12-15: la cola de autorizaciones vive en Órdenes de venta
         [PermissionCatalog.SalesViewAll] = new[] { PermissionCatalog.SalesView },   // 2026-12-15: ver las ventas de todos vive en Órdenes de venta
+        [PermissionCatalog.SalesEditOthers] = new[] { PermissionCatalog.SalesView },   // 2026-12-30: editar la de otro vendedor vive en Órdenes de venta
         [PermissionCatalog.SalesFieldTrack] = new[] { PermissionCatalog.ClientsRead },     // Lote 256: «Llegué a un cliente» busca entre los clientes
         [PermissionCatalog.BillingGenerate] = new[] { PermissionCatalog.BillingView, "dispatchaccounting.view" },   // Lote 181: quien genera corridas de despachos entra a su pantalla
         [PermissionCatalog.BillingApprove] = new[] { PermissionCatalog.BillingView },

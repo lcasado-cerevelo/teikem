@@ -233,6 +233,7 @@ public sealed partial class SalesOrderService(TeikemDbContext db, ITenantContext
     public async Task<SalesOrderDto> UpdateAsync(Guid publicId, SalesOrderRequest req, CancellationToken ct)
     {
         if (req is null) throw new ValidationException("body", "El cuerpo de la solicitud es obligatorio.");
+        await EnsureCanEditAsync(publicId, ct);   // 2026-12-30: la de otro vendedor, solo con sales.editothers y firmando
         var (notes, notesError) = SalesRules.NormalizeNotes(req.Notes);
         if (notesError is not null) throw new ValidationException("notes", notesError);
         var step = ParseStep(req.Step);   // Lote 223
@@ -345,6 +346,7 @@ public sealed partial class SalesOrderService(TeikemDbContext db, ITenantContext
             await NoteLoosenForAuditAsync(terms, ct2);   // Lote 260
             // Lote 263: la zona del borrador con el cliente, el consignatario y la entrega como quedan (el día de despacho se fija al solicitar)
             order.DispatchZoneId = await SalesOrderZoneResolver.ResolveAsync(db, order.ClientId, order.ConsigneeId, order.DeliveryMode, ct2);
+            if (db.SignedEditNote is not null) db.Entry(order).Property(o => o.UpdatedAtUtc).IsModified = true;   // 2026-12-30: firmada, siempre deja su registro en la bitácora
             await db.SaveGuardedAsync(SalesRules.Concurrency, ct2);
         }, ct);
         return await WithLinePricesAsync(await GetAsync(publicId, ct), planned, clientId, clock.Today, ct);   // Lote 229
@@ -688,6 +690,8 @@ public sealed partial class SalesOrderService(TeikemDbContext db, ITenantContext
         var termStates = await PaymentTermStatesAsync(orders.Select(o => o.SalesOrderId).ToList(), ct);   // 2026-12-15: la del cambio de término de pago
         var zones = await SalesOrderZoneResolver.ViewsAsync(db, orders.Where(o => o.DispatchZoneId != null).Select(o => o.DispatchZoneId!.Value), ct);   // Lote 263
         var today = clock.Today;
+        var canEditOthers = await permissions.HasPermissionAsync(PermissionCatalog.SalesEditOthers, ct);   // 2026-12-30: la orden de otro vendedor y la firma de edición
+        var others = await OthersEditViewsAsync(orders, canEditOthers, ct);
         // Lote 69: kits — la foto de componentes de cada línea y lo reservado de cada componente
         var allLineIds = orders.SelectMany(o => o.Lines.Select(l => l.SalesOrderLineId)).ToList();
         var snapshots = (await db.Set<SalesOrderLineComponent>().AsNoTracking().Where(c => allLineIds.Contains(c.SalesOrderLineId)).ToListAsync(ct))
@@ -767,6 +771,9 @@ public sealed partial class SalesOrderService(TeikemDbContext db, ITenantContext
                     ? SalesPendingConfirmRules.RouteCode(SalesPendingConfirmRules.RouteOf(s.Code, o.Lines.Any(l => l.QtyShipped > 0m),
                         o.ShippingInvoiced || o.Lines.Any(l => l.QtyInvoiced > 0m)))
                     : null,
+                // 2026-12-30: ¿es de otro vendedor?, ¿puede editarla (firmando)? y hasta cuándo vale su firma
+                IsOtherSellersOrder = others.ContainsKey(o.SalesOrderId), CanEditOthers = canEditOthers,
+                EditSignatureValidUntilUtc = others.GetValueOrDefault(o.SalesOrderId)?.SignedUntilUtc,
             };
         }).ToList();
     }

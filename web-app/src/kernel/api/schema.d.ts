@@ -41967,6 +41967,84 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/sales-orders/{publicId}/edit-signature": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    publicId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["SalesEditSignatureRequest"];
+                    "text/json": components["schemas"]["SalesEditSignatureRequest"];
+                    "application/*+json": components["schemas"]["SalesEditSignatureRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["SalesEditSignatureDto"];
+                        "application/json": components["schemas"]["SalesEditSignatureDto"];
+                        "text/json": components["schemas"]["SalesEditSignatureDto"];
+                    };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/sales-orders/submit-auth": {
         parameters: {
             query?: never;
@@ -65932,6 +66010,14 @@ export interface components {
             pickBatchNumber?: string | null;
             order?: components["schemas"]["SalesOrderDto"];
         };
+        SalesEditSignatureDto: {
+            /** Format: date-time */
+            expiresAtUtc?: string;
+        };
+        SalesEditSignatureRequest: {
+            password?: string | null;
+            mfaCode?: string | null;
+        };
         SalesFieldConfigDto: {
             /** Format: int32 */
             pingEverySeconds?: number;
@@ -66893,6 +66979,10 @@ export interface components {
             changeCount?: number;
             rowVersion?: string | null;
             overdue?: components["schemas"]["SalesOverdueDto"];
+            isOtherSellersOrder?: boolean;
+            canEditOthers?: boolean;
+            /** Format: date-time */
+            editSignatureValidUntilUtc?: string | null;
             /** Format: double */
             discountAmount?: number;
             awaitingAuthorization?: boolean;

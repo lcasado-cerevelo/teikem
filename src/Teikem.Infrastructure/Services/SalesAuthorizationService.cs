@@ -60,6 +60,7 @@ public sealed class SalesAuthorizationService(TeikemDbContext db, ITenantContext
     public async Task<SalesAuthRequestListItemDto> RequestAsync(Guid orderPublicId, SalesAuthRequestCreateRequest? req, CancellationToken ct)
     {
         var me = T.RequireUserId();
+        await sales.EnsureCanEditAsync(orderPublicId, ct);   // 2026-12-30: la de otro vendedor, solo con sales.editothers y firmando
         var (note, noteError) = A.NormalizeNote(req?.Note);
         if (noteError is not null) throw new ValidationException("note", noteError);
         var order = await db.Set<SalesOrder>().AsNoTracking().Include(o => o.Lines).FirstOrDefaultAsync(o => o.PublicId == orderPublicId, ct) ?? throw OrderNotFound();

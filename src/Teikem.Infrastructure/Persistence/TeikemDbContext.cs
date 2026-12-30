@@ -67,6 +67,11 @@ public class TeikemDbContext : IdentityDbContext<ApplicationUser, ApplicationRol
     internal bool SuppressAudit { get; set; }
     /// <summary>El porqué de los cambios del próximo guardado (p. ej. «Autoasignado al tomarlo desde la app móvil»): el interceptor lo anota como <c>$reason</c> en cada AuditLog de ese guardado.</summary>
     internal string? AuditNote { get; set; }
+    /// <summary>
+    /// 2026-12-30: la petición edita la orden de otro vendedor con la firma de quien la edita (SalesOrderService.EnsureCanEditAsync la pone o la quita). A diferencia de
+    /// <see cref="AuditNote"/> vale para todos los guardados de la petición y solo se anota en la bitácora de la orden de venta y de sus modificaciones.
+    /// </summary>
+    internal string? SignedEditNote { get; set; }
     internal List<Interceptors.PendingAudit> PendingAudits { get; } = new();
 
     // Tenancy / módulos

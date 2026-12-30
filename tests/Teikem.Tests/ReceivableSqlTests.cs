@@ -562,6 +562,7 @@ public sealed class ReceivableSqlTests(RealOrdersFixture fx)
         Assert.Equal((message, 422, "overdue_blocked"), (blocked.Message, blocked.StatusCode, blocked.Code));
         Assert.Equal(new[] { "135.00" }, blocked.Errors!["overdue"]);
         var nobody = await w.AddUserAsync("cxcvendedor");
+        await w.OwnedByAsync(draft.PublicId, nobody);
         await using (var s = w.Scope(nobody, platformAdmin: false))
             await Assert.ThrowsAsync<ForbiddenException>(() => s.Get<SalesOrderService>().RequestAsync(draft.PublicId, new SalesOrderRequestRequest(OverrideOverdue: true), default));
         Assert.Equal(SalesOrderStatuses.Draft, (await w.GetAsync(draft.PublicId)).Status);

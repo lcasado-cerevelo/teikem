@@ -11172,3 +11172,52 @@ GO
 IF COL_LENGTH(N'dbo.Invoice', N'QuickBooksDiscountItem') IS NULL
     ALTER TABLE dbo.Invoice ADD QuickBooksDiscountItem NVARCHAR(31) NULL;
 GO
+
+/* ----------------------------------------------------------------------------
+   2026-12-30 — Editar la orden de otro vendedor: solo quien tiene el permiso y firmando con su contraseña (pedido de Luis).
+   - Permiso sales.editothers (BILLING) «Editar órdenes de otro vendedor»: a las plantillas SalesOffice y TenantAdmin (TenantId NULL) y a los roles YA clonados de cada
+     compañía con esos nombres (activos), UNA sola vez (marca D20261230_SALES_EDITOTHERS). Ni al vendedor, ni al supervisor (se le da a mano si la compañía lo quiere), ni al
+     almacén. Solo agrega, nunca quita.
+   - dbo.SalesOrderEditSignature: cada firma para editar UNA orden de otro vendedor (quién, cuándo y hasta cuándo vale: 15 minutos, los pone el código).
+   - EntityType SALES_ORDER_SIGNATURE (bitácora de las firmas).
+   Idempotente.
+   ---------------------------------------------------------------------------- */
+IF OBJECT_ID(N'dbo.SalesOrderEditSignature', N'U') IS NULL CREATE TABLE dbo.SalesOrderEditSignature (
+    SalesOrderEditSignatureId INT IDENTITY(1,1) CONSTRAINT PK_SalesOrderEditSignature PRIMARY KEY,
+    TenantId         INT NOT NULL CONSTRAINT FK_SalesOrderEditSignature_Tenant REFERENCES dbo.Tenant(TenantId),
+    SalesOrderId     INT NOT NULL CONSTRAINT FK_SalesOrderEditSignature_Order REFERENCES dbo.SalesOrder(SalesOrderId),
+    UserId           INT NOT NULL CONSTRAINT FK_SalesOrderEditSignature_User REFERENCES dbo.AspNetUsers(Id),
+    SignedAtUtc      DATETIME2 NOT NULL CONSTRAINT DF_SalesOrderEditSignature_SignedAtUtc DEFAULT SYSUTCDATETIME(),
+    ExpiresAtUtc     DATETIME2 NOT NULL,
+    CONSTRAINT CK_SalesOrderEditSignature_Expires CHECK (ExpiresAtUtc > SignedAtUtc)
+);
+GO
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'IX_SalesOrderEditSignature_Order' AND object_id = OBJECT_ID('dbo.SalesOrderEditSignature'))
+    CREATE INDEX IX_SalesOrderEditSignature_Order ON dbo.SalesOrderEditSignature(SalesOrderId, UserId, ExpiresAtUtc);
+GO
+MERGE dbo.LookupCode AS t
+USING (VALUES
+    (N'SALES_ORDER_SIGNATURE', N'{"es":"Firma para editar la orden de otro vendedor","en":"Signature to edit another seller''s order"}', 207)
+) AS s (Code, LabelJson, Srt)
+ON t.Entity = N'EntityType' AND t.InternalCode = s.Code
+WHEN NOT MATCHED THEN
+    INSERT (Entity, InternalCode, LabelJson, SortOrder, IsSystem, IsActive)
+    VALUES (N'EntityType', s.Code, s.LabelJson, s.Srt, 1, 1);
+GO
+IF NOT EXISTS (SELECT 1 FROM dbo.Permission WHERE Code = 'sales.editothers')
+    INSERT INTO dbo.Permission (Code, CategoryLookupId, LabelJson, IsSystem)
+    VALUES ('sales.editothers', (SELECT LookupCodeId FROM dbo.LookupCode WHERE Entity = 'PermissionCategory' AND InternalCode = 'BILLING'),
+            N'{"es":"Editar órdenes de otro vendedor","en":"Edit other sellers'' orders"}', 1);
+GO
+IF NOT EXISTS (SELECT 1 FROM dbo.AppliedMigration WHERE Code = 'D20261230_SALES_EDITOTHERS')
+BEGIN
+    INSERT INTO dbo.RolePermission (RoleId, PermissionId)
+    SELECT DISTINCT r.RoleId, pm.PermissionId
+    FROM dbo.Role r
+    JOIN dbo.Permission pm ON pm.Code = 'sales.editothers'
+    WHERE r.IsActive = 1
+      AND r.Name IN (N'TenantAdmin', N'SalesOffice')
+      AND NOT EXISTS (SELECT 1 FROM dbo.RolePermission x WHERE x.RoleId = r.RoleId AND x.PermissionId = pm.PermissionId);
+    INSERT INTO dbo.AppliedMigration (Code) VALUES ('D20261230_SALES_EDITOTHERS');
+END
+GO

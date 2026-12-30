@@ -64,8 +64,13 @@ public sealed partial class SalesOrderService
     /// el servicio de autorizaciones), el historial dice «Vencido autorizado por … (solicitado por …)» y la marca de la solicitud (APPROVED), la promesa de pago y el
     /// aviso al vendedor se escriben DENTRO de la transacción de solicitar: si falta inventario o el crédito no alcanza, no se escribe nada y la solicitud sigue pendiente.
     /// </param>
+    /// <remarks>
+    /// 2026-12-30: la orden de otro vendedor solo la solicita quien tiene sales.editothers y la firmó (<see cref="EnsureCanEditAsync"/>). No se revisa al autorizarse una
+    /// solicitud (approval) ni dentro de la transacción de quien llama (la adición: la orden madre ya se revisó y la hija es de quien la crea).
+    /// </remarks>
     public async Task<SalesOrderDto> RequestAsync(Guid publicId, SalesOrderRequestRequest? req, CancellationToken ct, string? submittedWithAuth = null, SalesAuthApproval? approval = null)
     {
+        if (approval is null && db.Database.CurrentTransaction is null) await EnsureCanEditAsync(publicId, ct);
         req ??= new SalesOrderRequestRequest();
         var allowBackorder = req.AllowBackorder == true;
         var peek = await db.Set<SalesOrder>().AsNoTracking().Include(o => o.Lines).FirstOrDefaultAsync(o => o.PublicId == publicId, ct) ?? throw NotFound();
@@ -269,6 +274,13 @@ public sealed partial class SalesOrderService
     /// </summary>
     public async Task<SalesOrderDto> CancelAsync(Guid publicId, string? comment, CancellationToken ct)
     {
+        await EnsureCanEditAsync(publicId, ct);   // 2026-12-30: la de otro vendedor, solo con sales.editothers y firmando
+        return await CoreCancelAsync(publicId, comment, ct);
+    }
+
+    /// <summary>Cancelar sin la regla de la orden de otro vendedor: solo para flujos de quien no es el dueño (rechazar un prospecto cancela sus órdenes abiertas).</summary>
+    internal async Task<SalesOrderDto> CoreCancelAsync(Guid publicId, string? comment, CancellationToken ct)
+    {
         await db.RunInTransactionAsync(async ct2 =>
         {
             await LockOrderAsync(publicId, ct2);   // Lote 249: cabecera → líneas, como todo escritor de la orden
@@ -304,6 +316,7 @@ public sealed partial class SalesOrderService
     /// </summary>
     public async Task DeleteDraftAsync(Guid publicId, CancellationToken ct)
     {
+        await EnsureCanEditAsync(publicId, ct);   // 2026-12-30
         await db.RunInTransactionAsync(async ct2 =>
         {
             var order = await db.Set<SalesOrder>().AsTracking().Include(o => o.Lines).FirstOrDefaultAsync(o => o.PublicId == publicId, ct2) ?? throw NotFound();
@@ -314,6 +327,8 @@ public sealed partial class SalesOrderService
                 throw new ConflictException(SalesAuthRules.HasAuthHistoryMessage);
             var history = await db.EntityStatusHistories.Where(h => h.EntityId == order.SalesOrderId && h.EntityType!.InternalCode == SalesCodes.EntityType).ToListAsync(ct2);
             db.EntityStatusHistories.RemoveRange(history);
+            // 2026-12-30: y las firmas de edición (la bitácora y los eventos de seguridad conservan quién firmó)
+            db.Set<SalesOrderEditSignature>().RemoveRange(await db.Set<SalesOrderEditSignature>().Where(s => s.SalesOrderId == order.SalesOrderId).ToListAsync(ct2));
             db.Set<SalesOrder>().Remove(order);
             await db.SaveGuardedAsync(SalesRules.Concurrency, ct2);
         }, ct);

@@ -196,7 +196,7 @@ namespace Teikem.Infrastructure.Services
     /// se devuelven siempre (su asignación no deja bitácora). Todo se lee bajo el filtro global de tenant; las tablas sin
     /// TenantId (posición, zona, líneas) se alcanzan SOLO uniendo con su padre filtrado.
     /// </summary>
-    public sealed class SyncService(TeikemDbContext db, ILookupCache lookups, ITenantContext tenant)
+    public sealed class SyncService(TeikemDbContext db, ILookupCache lookups, ITenantContext tenant, PermissionService? permissions = null)
     {
         private static readonly string[] OpenPurchaseOrderStatuses =
             { PurchaseOrderStatuses.Draft, PurchaseOrderStatuses.Sent, PurchaseOrderStatuses.Partial };
@@ -444,7 +444,8 @@ namespace Teikem.Infrastructure.Services
             var statuses = await StatusMapAsync(Teikem.Domain.Sales.SalesCodes.StatusDomain, ct);
             var openIds = statuses.Where(kv => kv.Value is Teikem.Domain.Sales.SalesOrderStatuses.Requested or Teikem.Domain.Sales.SalesOrderStatuses.Partial).Select(kv => kv.Key).ToList();
 
-            var query = db.Set<Teikem.Domain.Sales.SalesOrder>().AsNoTracking();
+            // 2026-12-30: sin sales.viewall solo bajan las órdenes de la persona, como en la lista (el operador de almacén lo tiene: ve las de todos)
+            var query = db.Set<Teikem.Domain.Sales.SalesOrder>().AsNoTracking().OwnedBy(await SalesOrderVisibility.RestrictToAsync(permissions, tenant, ct));
             if (warehouseId is int whId) query = query.Where(o => o.WarehouseId == whId);
             if (w.Since is DateTime since)
             {

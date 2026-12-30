@@ -111,6 +111,7 @@ public sealed class SalesOrderChangeService(
     /// </summary>
     public async Task<SalesOrderEditOptionsDto> EditOptionsAsync(Guid orderPublicId, CancellationToken ct)
     {
+        await sales.EnsureVisibleAsync(orderPublicId, ct);   // 2026-12-30: 404 si es de otro vendedor y no la puede ver (como el GET de la orden)
         var orderId = await OrderIdAsync(orderPublicId, ct);
         var load = await sales.LoadChangeStateAsync(orderId, ct);
         var order = load.Order;
@@ -169,6 +170,7 @@ public sealed class SalesOrderChangeService(
     public async Task<SalesOrderChangePreviewDto> PreviewAsync(Guid orderPublicId, SalesOrderChangeRequest? req, CancellationToken ct)
     {
         req ??= new SalesOrderChangeRequest();
+        await sales.EnsureCanEditAsync(orderPublicId, ct);   // 2026-12-30: la de otro vendedor, solo con sales.editothers y firmando
         var orderId = await OrderIdAsync(orderPublicId, ct);
         var stored = await StoredOfAsync(req, ct);
         var load = await sales.LoadChangeStateAsync(orderId, ct);
@@ -238,6 +240,7 @@ public sealed class SalesOrderChangeService(
     {
         req ??= new SalesOrderChangeRequest();
         if (!ownerMode) await permissions.EnsureAsync(PermissionCatalog.SalesModify, ct);
+        await sales.EnsureCanEditAsync(orderPublicId, ct);   // 2026-12-30: la de otro vendedor, solo con sales.editothers y firmando
         var orderId = await OrderIdAsync(orderPublicId, ct);
 
         // ---- (a) sin transacción
@@ -477,9 +480,9 @@ public sealed class SalesOrderChangeService(
     /// <summary>Retira (quien la registró o quien tenga sales.modify): WITHDRAWN, sin efectos.</summary>
     public async Task<SalesOrderChangeDto> WithdrawAsync(Guid orderPublicId, Guid changePublicId, SalesOrderChangeDecisionRequest? req, CancellationToken ct)
     {
-        var orderId = await OrderIdAsync(orderPublicId, ct);
-        var change = await ChangeRowAsync(orderId, changePublicId, ct);
-        var mine = tenant.UserId is int me && change.RegisteredBy == me;
+        // 2026-12-30: retirar la que registró otra persona también es editar la orden (la de otro vendedor, solo con sales.editothers y firmando); la propia se retira como siempre
+        var mine = tenant.UserId is int me && await db.Set<SalesOrderChange>().AsNoTracking().AnyAsync(c => c.PublicId == changePublicId && c.RegisteredBy == me, ct);
+        if (!mine) await sales.EnsureCanEditAsync(orderPublicId, ct);
         if (!mine && !await permissions.HasPermissionAsync(PermissionCatalog.SalesModify, ct)) throw new ForbiddenException(WithdrawNotAllowed);
         var note = NormalizeNote(req?.Note, required: false);
         return await DecideAsync(orderPublicId, changePublicId, SalesOrderChangeStatuses.Withdrawn, note, ct);
@@ -507,6 +510,7 @@ public sealed class SalesOrderChangeService(
     /// <summary>El historial de modificaciones de la orden (la más reciente primero).</summary>
     public async Task<IReadOnlyList<SalesOrderChangeListItemDto>> ListAsync(Guid orderPublicId, CancellationToken ct)
     {
+        await sales.EnsureVisibleAsync(orderPublicId, ct);   // 2026-12-30
         var orderId = await OrderIdAsync(orderPublicId, ct);
         var rows = await db.Set<SalesOrderChange>().AsNoTracking().Where(c => c.SalesOrderId == orderId).OrderByDescending(c => c.ChangeNo).ToListAsync(ct);
         return await ToItemsAsync(rows, ct);
@@ -515,6 +519,7 @@ public sealed class SalesOrderChangeService(
     /// <summary>Una modificación con su foto de antes y después, la diferencia y los efectos. 404 si no es de esa orden (o de la compañía).</summary>
     public async Task<SalesOrderChangeDto> GetAsync(Guid orderPublicId, Guid changePublicId, CancellationToken ct)
     {
+        await sales.EnsureVisibleAsync(orderPublicId, ct);   // 2026-12-30
         var orderId = await OrderIdAsync(orderPublicId, ct);
         var row = await ChangeRowAsync(orderId, changePublicId, ct);
         return await ToDtoAsync(row, ct);
@@ -565,6 +570,7 @@ public sealed class SalesOrderChangeService(
     public async Task<StoredFileDto> UploadAttachmentAsync(Guid orderPublicId, string? fileName, string? contentType, ReadOnlyMemory<byte> content, CancellationToken ct)
     {
         await permissions.EnsureAsync(PermissionCatalog.SalesModify, ct);
+        await sales.EnsureCanEditAsync(orderPublicId, ct);   // 2026-12-30
         var orderId = await OrderIdAsync(orderPublicId, ct);
         if (content.Length == 0) throw new ValidationException("file", AttachmentFileRequired);
         return await files.AttachAsync(SalesCodes.EntityType, orderId, StoredFileCodes.KindDocument, fileName, contentType, content, ct, enforceOwnerWrite: false);
@@ -581,6 +587,7 @@ public sealed class SalesOrderChangeService(
     {
         req ??= new SalesOrderAdditionRequest();
         await permissions.EnsureAsync(PermissionCatalog.SalesModify, ct);
+        await sales.EnsureCanEditAsync(parentPublicId, ct);   // 2026-12-30
         var parentId = await OrderIdAsync(parentPublicId, ct);
         var parent = await db.Set<SalesOrder>().AsNoTracking().FirstAsync(o => o.SalesOrderId == parentId, ct);
         var parentCode = await StatusCodeOfOrderAsync(parent.StatusCodeId, ct);

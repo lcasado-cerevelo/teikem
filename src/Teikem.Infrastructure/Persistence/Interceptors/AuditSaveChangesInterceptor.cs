@@ -121,7 +121,8 @@ public sealed class AuditSaveChangesInterceptor(ITenantContext tenant, ILookupCa
             if (tenantId is null) continue; // sin tenant (p. ej. seeding global): no hay dónde colgar la bitácora
 
             var (action, changes) = BuildChanges(entry);
-            if (changes.Count == 0 && action == AuditActions.Update) continue;
+            // la orden que se guarda firmada (la de otro vendedor) deja su registro aunque solo cambien sus líneas (que no llevan bitácora propia)
+            if (changes.Count == 0 && action == AuditActions.Update && !IsSignedEdit(ctx, attr.EntityTypeCode)) continue;
 
             ctx.PendingAudits.Add(new PendingAudit
             {
@@ -129,6 +130,10 @@ public sealed class AuditSaveChangesInterceptor(ITenantContext tenant, ILookupCa
             });
         }
     }
+
+    /// <summary>2026-12-30: ¿va con la nota de la firma de edición? Solo la orden de venta y sus modificaciones.</summary>
+    private static bool IsSignedEdit(TeikemDbContext ctx, string entityTypeCode)
+        => ctx.SignedEditNote is not null && entityTypeCode is Teikem.Domain.Sales.SalesCodes.EntityType or Teikem.Domain.Sales.SalesChangeCodes.EntityType;
 
     private int? ResolveTenantId(object entity) => entity switch
     {
@@ -204,7 +209,8 @@ public sealed class AuditSaveChangesInterceptor(ITenantContext tenant, ILookupCa
 
                 var (entityId, keyJson) = ResolveKey(p.Entry);
                 if (keyJson is not null) p.Changes["$key"] = keyJson;
-                if (!string.IsNullOrWhiteSpace(ctx.AuditNote)) p.Changes["$reason"] = ctx.AuditNote;
+                var reason = IsSignedEdit(ctx, p.EntityTypeCode) ? $"{ctx.AuditNote} {ctx.SignedEditNote}".Trim() : ctx.AuditNote;
+                if (!string.IsNullOrWhiteSpace(reason)) p.Changes["$reason"] = reason;
 
                 rows.Add(new AuditLog
                 {

@@ -144,7 +144,7 @@ public sealed class ClientProspectService(TeikemDbContext db, ITenantContext ten
                 .OrderBy(o => o.SalesOrderId).Select(o => new { o.PublicId, o.Number }).ToListAsync(ct2);
             foreach (var o in orders)
             {
-                await sales.CancelAsync(o.PublicId, Trim500($"Cliente rechazado: {comment}"), ct2);
+                await sales.CoreCancelAsync(o.PublicId, Trim500($"Cliente rechazado: {comment}"), ct2);
                 cancelled.Add(o.Number);
             }
             // se carga después de cancelar: cada cancelación guarda por su cuenta

@@ -328,6 +328,12 @@ public sealed class SalesPaymentTermAuthSqlTests(RealOrdersFixture fx)
         Assert.Equal(0, await PendingAsync(w, order.PublicId));
         Assert.Equal(1, await w.CountAsync("SalesOrderAuthRequest", $"Status = N'WITHDRAWN' AND DecisionNote = N'{P.BackToClientNote}'"));
         await Modify(seller, SalesPaymentMethods.Credit, "NET45");
+        // 2026-12-30: la orden es de la vendedora: quien aprueba la cambia con sales.editothers y su firma
+        await w.ExecAsync($"""
+            INSERT dbo.UserPermission (UserId, TenantId, PermissionId) SELECT {boss}, {w.TenantId}, PermissionId FROM dbo.Permission
+            WHERE Code IN ('{PermissionCatalog.SalesViewAll}', '{PermissionCatalog.SalesEditOthers}')
+            """);
+        await w.SignedByAsync(order.PublicId, boss);
         await Modify(boss, SalesPaymentMethods.Credit, "NET20");   // quien aprueba la cambia: su cambio manda y no se pide nada
         Assert.Equal(0, await PendingAsync(w, order.PublicId));
         Assert.Equal(1, await w.CountAsync("SalesOrderAuthRequest", $"Status = N'WITHDRAWN' AND DecisionNote = N'{P.SupersededByApproverNote}'"));

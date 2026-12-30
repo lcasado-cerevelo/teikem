@@ -97,13 +97,25 @@ public static class RealOrdersKit
         return await svc.RequestAsync(draft.PublicId, null, default);
     }
 
-    /// <summary>Una orden en BORRADOR (sin solicitar).</summary>
-    public static async Task<SalesOrderDto> DraftAsync(this RealWorld w, int productIndex, decimal qty)
+    /// <summary>Una orden en BORRADOR (sin solicitar). <paramref name="owner"/> = de quién es (quien la capturó); sin él, del usuario del mundo.</summary>
+    public static async Task<SalesOrderDto> DraftAsync(this RealWorld w, int productIndex, decimal qty, int? owner = null)
     {
         await using var s = w.Scope();
-        return await s.Get<SalesOrderService>().CreateAsync(new SalesOrderRequest(w.WarehousePublicId, w.ClientPublicId, ConsigneePublicId: w.ConsigneePublicId,
+        var draft = await s.Get<SalesOrderService>().CreateAsync(new SalesOrderRequest(w.WarehousePublicId, w.ClientPublicId, ConsigneePublicId: w.ConsigneePublicId,
             Lines: new[] { new SalesOrderLineRequest(w.Products[productIndex].PublicId, qty) }, DeliveryMode: SalesDeliveryModes.Delivery), default);
+        if (owner is int user) await w.OwnedByAsync(draft.PublicId, user);
+        return draft;
     }
+
+    /// <summary>2026-12-30: la orden pasa a ser de esa persona (como si la hubiera capturado): la de otro vendedor solo se edita con sales.editothers y firmando.</summary>
+    public static Task OwnedByAsync(this RealWorld w, Guid order, int user)
+        => w.ExecAsync($"UPDATE dbo.SalesOrder SET CreatedBy = {user}, RequestedBy = {user} WHERE PublicId = '{order}'");
+
+    /// <summary>2026-12-30: una firma vigente de esa persona para editar esa orden (el flujo con la contraseña lo cubre SalesEditOthersSqlTests).</summary>
+    public static Task SignedByAsync(this RealWorld w, Guid order, int user) => w.ExecAsync($"""
+        INSERT dbo.SalesOrderEditSignature (TenantId, SalesOrderId, UserId, SignedAtUtc, ExpiresAtUtc)
+        SELECT TenantId, SalesOrderId, {user}, SYSUTCDATETIME(), DATEADD(MINUTE, 15, SYSUTCDATETIME()) FROM dbo.SalesOrder WHERE PublicId = '{order}'
+        """);
 
     public static async Task<SalesOrderDto> GetAsync(this RealWorld w, Guid order)
     {

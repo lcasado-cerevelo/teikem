@@ -1,0 +1,6 @@
+{
+  "$comment": "2026-12-30 — editar la orden de otro vendedor: solo quien tiene sales.editothers y firmando con su contraseña (SalesEditSignatureRules). Llave = español exacto del código.",
+  "Solo quien tiene permiso para editar órdenes de otro vendedor puede hacerlo.": "Only someone allowed to edit other sellers' orders can do this.",
+  "Firme con su contraseña para editar la orden de otro vendedor.": "Sign with your password to edit another seller's order.",
+  "{0} la cambió firmando con su contraseña (orden de otro vendedor).": "{0} changed it by signing with their password (another seller's order)."
+}

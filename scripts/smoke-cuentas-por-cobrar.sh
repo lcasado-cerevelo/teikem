@@ -213,7 +213,10 @@ UE="cxc$TS@teikem.local"
 expect 200 "$(req POST /api/v1/users "{\"email\":\"$UE\",\"fullName\":\"Vendedor Cobros $TS\",\"password\":\"$PASS\",\"roles\":[\"$RN\"]}")" >/dev/null
 T2=$(expect 200 "$(TOKEN= req POST /api/v1/auth/login "{\"email\":\"$UE\",\"password\":\"$PASS\",\"deviceInfo\":\"smoke-cuentas-por-cobrar\"}")" | jq -r .tokens.accessToken)
 check "$(expect 200 "$(req GET "/api/v1/clients/$A/receivable" '' "$T2")")" "el vendedor no puede autorizar" '.guard.canOverride==false'
-msg "$(expect 403 "$(req POST /api/v1/sales-orders/$OA/request '{"overrideOverdue":true}' "$T2")")" "Falta el permiso 'orders.overdue_override'."
+# 2026-12-30: la del administrador es de otra persona para el vendedor (404: no la ve); el permiso del vencido se prueba con una orden suya
+msg "$(expect 404 "$(req POST /api/v1/sales-orders/$OA/request '{}' "$T2")")" "Orden de venta no encontrada."
+OV=$(expect 200 "$(req POST /api/v1/sales-orders "$(jq -cn --arg w "$W" --arg c "$A" --arg p "$P" '{warehousePublicId:$w,clientPublicId:$c,lines:[{productPublicId:$p,quantity:1}]}')" "$T2")" | jq -r .publicId)
+msg "$(expect 403 "$(req POST /api/v1/sales-orders/$OV/request '{"overrideOverdue":true}' "$T2")")" "Falta el permiso 'orders.overdue_override'."
 OK=$(expect 200 "$(req POST /api/v1/sales-orders/$OA/request '{"overrideOverdue":true}')")
 check "$OK" "solicitada con el vencido autorizado" '.status=="REQUESTED" and .overdue.decision=="BLOCK" and .overdue.overridden==true'
 ok "403 para el vendedor sin el permiso; el administrador la solicita con overridden=true"

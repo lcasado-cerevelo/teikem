@@ -57,7 +57,7 @@ public sealed class Lote260PaymentLoosenSqlTests(RealOrdersFixture fx)
 
     private static Task<int> SellerAsync(RealWorld w) => UserAsync(w, "vendedor", PermissionCatalog.SalesView, PermissionCatalog.SalesCreate, PermissionCatalog.SalesModify);
     private static Task<int> SupervisorAsync(RealWorld w) => UserAsync(w, "supervisora", PermissionCatalog.SalesView, PermissionCatalog.SalesCreate, PermissionCatalog.SalesModify,
-        PermissionCatalog.SalesPaymentLoosen);
+        PermissionCatalog.SalesPaymentLoosen, PermissionCatalog.SalesViewAll, PermissionCatalog.SalesEditOthers);   // 2026-12-30: cambia las órdenes del vendedor (firmándolas)
 
     private static async Task<T> As<T>(RealWorld w, int user, Func<RealScope, Task<T>> f)
     {
@@ -192,6 +192,7 @@ public sealed class Lote260PaymentLoosenSqlTests(RealOrdersFixture fx)
         var same = await Patch(w, seller, d.PublicId, new SalesOrderRequest(PaymentMethod: "CREDIT", PaymentTerm: "NET30"));
         Assert.Equal(("NET30", false, false), (same.Terms!.PaymentTerm, same.Terms.PaymentChanged, same.Terms.PaymentLoosened));
 
+        await w.SignedByAsync(d.PublicId, boss);   // 2026-12-30: la orden es del vendedor
         // el supervisor: sin motivo 400 en paymentChangeNote; con motivo sí, queda en la orden, en el DTO, en la lista y en la bitácora
         var noNote = await Assert.ThrowsAsync<ValidationException>(() => Patch(w, boss, d.PublicId, new SalesOrderRequest(PaymentMethod: "CREDIT", PaymentTerm: "NET60", PaymentChangeNote: "  ")));
         Assert.Equal(("Indique el motivo de la forma de pago distinta de la del cliente.", 400), (noNote.Message, noNote.StatusCode));
@@ -201,7 +202,7 @@ public sealed class Lote260PaymentLoosenSqlTests(RealOrdersFixture fx)
         var loose = await Patch(w, boss, d.PublicId, new SalesOrderRequest(PaymentMethod: "CREDIT", PaymentTerm: "NET60", PaymentChangeNote: "  " + Why + " "));
         Assert.Equal(("NET60", true, Why), (loose.Terms!.PaymentTerm, loose.Terms.PaymentLoosened, loose.Terms.PaymentChangeNote));
         Assert.Equal(Why, await NoteInDbAsync(w, d.PublicId));
-        Assert.Equal(1, await AuditWithCommentAsync(w, d.PublicId, "Forma de pago distinta de la del cliente autorizada por supervisora: " + Why));
+        Assert.Equal(1, await AuditWithCommentAsync(w, d.PublicId, "Forma de pago distinta de la del cliente autorizada por supervisora: " + Why + " " + SalesEditSignatureRules.AuditNote("supervisora")));   // 2026-12-30: y firmó
         var list = await As(w, boss, s => s.Get<SalesOrderService>().ListAsync(null, null, null, false, null, null, 0, 50, default));
         Assert.True(list.Items.Single(i => i.PublicId == d.PublicId).PaymentLoosened);
 
@@ -214,6 +215,7 @@ public sealed class Lote260PaymentLoosenSqlTests(RealOrdersFixture fx)
         // cambiar a una que no afloja quita el motivo
         var d2 = await DraftAs(w, boss, new SalesOrderRequest(PaymentMethod: "CREDIT", PaymentTerm: "NET45", PaymentChangeNote: Why));
         Assert.True(d2.Terms!.PaymentLoosened);
+        await w.OwnedByAsync(d2.PublicId, seller);   // 2026-12-30: el vendedor solo edita las suyas
         var back = await Patch(w, seller, d2.PublicId, new SalesOrderRequest(PaymentMethod: "CREDIT", PaymentTerm: "NET30", PaymentChangeNote: "esto se ignora"));
         Assert.Equal((false, (string?)null), (back.Terms!.PaymentLoosened, back.Terms.PaymentChangeNote));
         Assert.Null(await NoteInDbAsync(w, d2.PublicId));
@@ -278,6 +280,8 @@ public sealed class Lote260PaymentLoosenSqlTests(RealOrdersFixture fx)
         var seller = await SellerAsync(w);
         var boss = await SupervisorAsync(w);
         var order = await w.OrderAsync((0, 1m));
+        await w.OwnedByAsync(order.PublicId, seller);
+        await w.SignedByAsync(order.PublicId, boss);   // 2026-12-30
         Assert.Equal("NET30", order.Terms!.PaymentTerm);
         SalesOrderChangeRequest Terms(string method, string? term, string? note = null)
             => RealOrdersKit.Req() with { Terms = new SalesOrderChangeTermsRequest(method, term, PaymentChangeNote: note) };
@@ -301,7 +305,7 @@ public sealed class Lote260PaymentLoosenSqlTests(RealOrdersFixture fx)
         await As(w, boss, s => s.Get<SalesOrderChangeService>().CreateAsync(order.PublicId, Terms("CREDIT", "NET45", Why), default));
         var after = await w.GetAsync(order.PublicId);
         Assert.Equal(("NET45", true, Why), (after.Terms!.PaymentTerm, after.Terms.PaymentLoosened, after.Terms.PaymentChangeNote));
-        Assert.Equal(1, await AuditWithCommentAsync(w, order.PublicId, "Forma de pago distinta de la del cliente autorizada por supervisora: " + Why));
+        Assert.Equal(1, await AuditWithCommentAsync(w, order.PublicId, "Forma de pago distinta de la del cliente autorizada por supervisora: " + Why + " " + SalesEditSignatureRules.AuditNote("supervisora")));   // 2026-12-30: y firmó
 
         // una modificación del vendedor que no toca la forma de pago no se rechaza; la misma forma tampoco
         await As(w, seller, s => s.Get<SalesOrderChangeService>().CreateAsync(order.PublicId, RealOrdersKit.Req() with { Notes = "Llamar antes de llegar" }, default));

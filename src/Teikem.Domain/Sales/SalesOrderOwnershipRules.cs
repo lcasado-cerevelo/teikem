@@ -21,6 +21,13 @@ public static class SalesOrderOwnershipRules
         => order.SellerUserId == userId || order.CreatedBy == userId || order.RequestedBy == userId;
 
     /// <summary>
+    /// 2026-12-30: ¿la orden es de OTRO vendedor para <paramref name="userId"/>? Tiene al menos una persona dueña y no es ninguna de ellas. Una orden sin persona dueña
+    /// (la creó un proceso) no es «de otro vendedor».
+    /// </summary>
+    public static bool IsAnotherSellers(int? sellerUserId, int? createdBy, int? requestedBy, int userId)
+        => (sellerUserId ?? createdBy ?? requestedBy) is not null && sellerUserId != userId && createdBy != userId && requestedBy != userId;
+
+    /// <summary>
     /// A quién se acota la vista: null = ve todas (tiene sales.viewall, es administrador de la plataforma o no hay persona: un proceso del sistema); un id = solo
     /// las órdenes de esa persona.
     /// </summary>

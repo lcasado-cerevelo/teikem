@@ -529,6 +529,13 @@ public static class PermissionCatalog
     public const string SalesViewAll = "sales.viewall";
 
     /// <summary>
+    /// 2026-12-30 (pedido de Luis): editar la orden de venta de OTRO vendedor (cambiarla, enviarla, cancelarla, modificarla…). No basta con tenerlo: por cada orden hay que
+    /// firmar con la contraseña (SalesEditSignatureRules, 15 minutos). Por omisión lo traen SOLO la oficina de ventas y el administrador (al
+    /// supervisor se le da si la compañía lo quiere); sin él, 403 «Solo quien tiene permiso para editar órdenes de otro vendedor puede hacerlo.» (404 si no la ve).
+    /// </summary>
+    public const string SalesEditOthers = "sales.editothers";
+
+    /// <summary>
     /// 2026-12-15 (requerimiento 1 del plan de ventas y rutas): revisar los informes diarios de visitas de los vendedores (lista por fecha, vendedor y estado, el
     /// detalle con las tres secciones de la plantilla, el PDF) y reabrir uno sometido con motivo. El vendedor llena y somete el suyo con sales.fieldtrack. Lo traen el
     /// supervisor de ventas, la oficina de ventas y el administrador; a quien lo tiene le llega el aviso «informe de visitas sometido».
@@ -871,6 +878,9 @@ public static class PermissionCatalog
 
         // 2026-12-15 — el vendedor solo ve sus ventas; con esto se ven las de todos
         new(SalesViewAll, "BILLING", "Ver las ventas de todos los vendedores", "View the sales of all sellers"),
+
+        // 2026-12-30 — la orden de otro vendedor solo la edita quien tiene esto, firmando con su contraseña
+        new(SalesEditOthers, "BILLING", "Editar órdenes de otro vendedor", "Edit other sellers' orders"),
 
         // 2026-12-15 — informe diario de visitas: el supervisor revisa y reabre
         new(SalesVisitReportReview, "BILLING", "Revisar informes de visitas", "Review visit reports"),
@@ -1390,6 +1400,7 @@ public static class PermissionCatalog
             SalesPaymentApprove,   // 2026-12-15: aprueba el cambio de término de pago que pide un vendedor
             SalesFieldTrack,   // Lote 256: captura ventas (sales.create), así que también puede registrar su ruta de visitas
             SalesViewAll,   // 2026-12-15: ve las ventas de todos los vendedores
+            SalesEditOthers,   // 2026-12-30: edita la orden de otro vendedor firmando con su contraseña (el supervisor no lo trae por omisión)
             SalesVisitReportReview,   // 2026-12-15: revisa los informes diarios de visitas
             SalesOffline },   // Lote 266: toma pedidos sin conexión en la app
 

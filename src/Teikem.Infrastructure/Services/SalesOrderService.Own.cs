@@ -51,6 +51,7 @@ public sealed partial class SalesOrderService
     /// </summary>
     public async Task<SalesOwnOrderOptionsDto> OwnOptionsAsync(Guid publicId, CancellationToken ct)
     {
+        await EnsureVisibleAsync(publicId, ct);   // 2026-12-30: 404 si es de otro vendedor y no la puede ver (como el GET)
         var (order, facts, d) = await OwnDecisionAsync(publicId, ct);
         // sin las quitadas (pedido 0, cerradas) ni, 2026-12-15 (requerimiento 9), las que están TODAS por confirmar: esas se confirman o descartan aparte
         var live = order.Lines.Where(l => l.QtyOrdered > 0m).OrderBy(l => l.LineNo).ToList();

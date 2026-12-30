@@ -180,7 +180,7 @@ public sealed class SalesAuthSqlTests(RealOrdersFixture fx)
     {
         var w = await fx.NewWorldAsync("Autorización pedir", products: 1);
         var seller = await SellerAsync(w);
-        var draft = await w.DraftAsync(0, 2m);
+        var draft = await w.DraftAsync(0, 2m, seller);
         var orderId = await OrderIdAsync(w, draft.PublicId);
 
         // sin bloqueo no hay nada que pedir
@@ -240,6 +240,7 @@ public sealed class SalesAuthSqlTests(RealOrdersFixture fx)
 
         // una orden vacía o ya solicitada no pide autorización
         var empty = await w.ScopedAsync(s => s.Get<SalesOrderService>().CreateAsync(new SalesOrderRequest(w.WarehousePublicId, w.ClientPublicId, Step: SalesDraftSteps.Client), default));
+        await w.OwnedByAsync(empty.PublicId, seller);
         Assert.Equal(A.EmptyOrderMessage, (await Assert.ThrowsAsync<ConflictException>(() => Auth(w, seller, a => a.RequestAsync(empty.PublicId, null, default)))).Message);
         Assert.Equal(A.OnlyDraftMessage, (await Assert.ThrowsAsync<ConflictException>(() => Auth(w, seller, a => a.RequestAsync(draft.PublicId, null, default)))).Message);
     }
@@ -253,7 +254,7 @@ public sealed class SalesAuthSqlTests(RealOrdersFixture fx)
         await BlockAsync(w);
         var seller = await SellerAsync(w);
         var boss = await AuthorizerAsync(w, "jefa");
-        var draft = await w.DraftAsync(0, 60m);   // pide 60 y hay 50
+        var draft = await w.DraftAsync(0, 60m, seller);   // pide 60 y hay 50
         var req = await Auth(w, seller, a => a.RequestAsync(draft.PublicId, null, default));
 
         // la cola de quien autoriza la trae con su vencido y puede autorizarla (sin tope)
@@ -294,7 +295,7 @@ public sealed class SalesAuthSqlTests(RealOrdersFixture fx)
         await BlockAsync(w);
         var seller = await SellerAsync(w);
         var boss = await AuthorizerAsync(w, "jefe");
-        var draft = await w.DraftAsync(0, 1m);
+        var draft = await w.DraftAsync(0, 1m, seller);
         var req = await Auth(w, seller, a => a.RequestAsync(draft.PublicId, null, default));
         var noReason = await Assert.ThrowsAsync<ValidationException>(() => Auth(w, boss, a => a.RejectAsync(req.PublicId, new SalesAuthDecisionRequest("  "), default)));
         Assert.Equal(A.RejectNoteRequiredMessage, noReason.Message);
@@ -312,7 +313,7 @@ public sealed class SalesAuthSqlTests(RealOrdersFixture fx)
         Assert.Empty((await Auth(w, other, a => a.ListAsync(null, null, null, 0, 50, default))).Items);
         await Assert.ThrowsAsync<ForbiddenException>(() => Auth(w, other, a => a.GetAsync(req.PublicId, default)));
         // sin el permiso no se autoriza ni se rechaza
-        var draft2 = await w.DraftAsync(0, 1m);
+        var draft2 = await w.DraftAsync(0, 1m, seller);
         var req2 = await Auth(w, seller, a => a.RequestAsync(draft2.PublicId, null, default));
         await Assert.ThrowsAsync<ForbiddenException>(() => Auth(w, other, a => a.ApproveAsync(req2.PublicId, null, default)));
         await Assert.ThrowsAsync<ForbiddenException>(() => Auth(w, other, a => a.RejectAsync(req2.PublicId, new SalesAuthDecisionRequest("no"), default)));
@@ -337,8 +338,8 @@ public sealed class SalesAuthSqlTests(RealOrdersFixture fx)
             new TenantSettingsUpdateRequest(null, null, null, null, null, null, null, null, null, null, null) { AuthRequestExpiryHours = 72 }, default));
         Assert.Equal(72, settings.AuthRequestExpiryHours);
 
-        var d1 = await w.DraftAsync(0, 1m);
-        var d2 = await w.DraftAsync(0, 1m);
+        var d1 = await w.DraftAsync(0, 1m, seller);
+        var d2 = await w.DraftAsync(0, 1m, seller);
         var r1 = await Auth(w, seller, a => a.RequestAsync(d1.PublicId, null, default));
         var r2 = await Auth(w, seller, a => a.RequestAsync(d2.PublicId, null, default));
         Assert.InRange((r1.ExpiresAtUtc - r1.RequestedAtUtc).TotalHours, 71.99, 72.01);
@@ -387,7 +388,7 @@ public sealed class SalesAuthSqlTests(RealOrdersFixture fx)
         var small = await AuthorizerAsync(w, "chico");
         var big = await AuthorizerAsync(w, "grande");
         await SetLimitAsync(w, small, 100m);
-        var draft = await w.DraftAsync(0, 20m);   // 200.00
+        var draft = await w.DraftAsync(0, 20m, seller);   // 200.00
         var req = await Auth(w, seller, a => a.RequestAsync(draft.PublicId, null, default));
 
         // la cola de quien tiene tope menor: «Requiere un tope mayor»
@@ -401,14 +402,14 @@ public sealed class SalesAuthSqlTests(RealOrdersFixture fx)
         Assert.Equal(SalesOrderStatuses.Requested, (await Auth(w, big, a => a.ApproveAsync(req.PublicId, null, default))).Order.Status);
 
         // la autorización inmediata del Lote 257 (overrideOverdue) también compara el total con el tope: 200 no, 100 sí (igual al tope)
-        var d2 = await w.DraftAsync(0, 20m);
+        var d2 = await w.DraftAsync(0, 20m, small);   // 2026-12-30: suyas (la de otro vendedor pide además sales.editothers y firma)
         var immediate = await Assert.ThrowsAsync<OverdueLimitExceededException>(() => Sales(w, small, s => s.RequestAsync(d2.PublicId, new SalesOrderRequestRequest(OverrideOverdue: true), default)));
         Assert.Equal(A.OrderLimitMessage(200m, 100m), immediate.Message);
         Assert.Equal(SalesOrderStatuses.Draft, (await w.GetAsync(d2.PublicId)).Status);
-        var d3 = await w.DraftAsync(0, 10m);
+        var d3 = await w.DraftAsync(0, 10m, small);
         Assert.Equal(SalesOrderStatuses.Requested, (await Sales(w, small, s => s.RequestAsync(d3.PublicId, new SalesOrderRequestRequest(OverrideOverdue: true), default))).Status);
         // el tope es por autorización, no un acumulado: otra de 100 también pasa
-        var d4 = await w.DraftAsync(0, 10m);
+        var d4 = await w.DraftAsync(0, 10m, small);
         Assert.Equal(SalesOrderStatuses.Requested, (await Sales(w, small, s => s.RequestAsync(d4.PublicId, new SalesOrderRequestRequest(OverrideOverdue: true), default))).Status);
 
         // el tope se administra con admin.users (400 / 404 / quitarlo = sin tope)
@@ -423,7 +424,7 @@ public sealed class SalesAuthSqlTests(RealOrdersFixture fx)
         await Assert.ThrowsAsync<ForbiddenException>(() => Auth(w, small, a => a.SetLimitAsync(small, new UserOverdueAuthLimitRequest(1000000m), default)));
         await Auth(w, admin, async a => { await a.RemoveLimitAsync(small, default); return 0; });
         Assert.False((await Auth(w, admin, a => a.GetLimitAsync(small, default))).HasLimit);
-        var d5 = await w.DraftAsync(0, 20m);
+        var d5 = await w.DraftAsync(0, 20m, small);
         Assert.Equal(SalesOrderStatuses.Requested, (await Sales(w, small, s => s.RequestAsync(d5.PublicId, new SalesOrderRequestRequest(OverrideOverdue: true), default))).Status);
         // queda en la bitácora (SALES_AUTH)
         Assert.True(await w.ScalarAsync<int>($"""
@@ -458,26 +459,26 @@ public sealed class SalesAuthSqlTests(RealOrdersFixture fx)
 
         var promise = await Auth(w, boss, a => a.GrantAsync(w.ClientPublicId, new ClientOverdueAuthorizationCreateRequest(today.AddDays(5), 100m, "paga el viernes"), default));
         Assert.Equal((SalesAuthCodes.PromiseActive, true, 100m, 0m, "jefa"), (promise.Status, promise.IsCurrent, promise.MaxAmount, promise.UsedAmount, promise.GrantedByName));
-        var summary = await Sales(w, seller, async s => await s.CheckAsync((await w.DraftAsync(0, 3m)).PublicId, default));
+        var summary = await Sales(w, seller, async s => await s.CheckAsync((await w.DraftAsync(0, 3m, seller)).PublicId, default));
         Assert.Equal((ArCodes.DecisionWarn, true, promise.PublicId), (summary.Overdue!.Decision, summary.Overdue.CoveredByAuthorization, summary.Overdue.AuthorizationPublicId!.Value));
         var receivable = await w.ScopedAsync(s => s.Get<ReceivableReportService>().ClientAsync(w.ClientPublicId, default));
         Assert.Equal(promise.PublicId, receivable.ActiveAuthorization!.PublicId);
 
         // un vendedor SIN permiso solicita una orden de 30: pasa por la promesa (sin tope), la consume y lo dice el historial
-        var d1 = await w.DraftAsync(0, 3m);
+        var d1 = await w.DraftAsync(0, 3m, seller);
         var ok = await Sales(w, seller, s => s.RequestAsync(d1.PublicId, null, default));
         Assert.Equal((SalesOrderStatuses.Requested, ArCodes.DecisionWarn, true, false), (ok.Status, ok.Overdue!.Decision, ok.Overdue.CoveredByAuthorization, ok.Overdue.Overridden));
         Assert.Equal(string.Format(CultureInfo.InvariantCulture, A.PromiseCommentFormat, "jefa", Iso(today.AddDays(5)), "30.00", "100.00"),
             await LastCommentAsync(w, await OrderIdAsync(w, d1.PublicId)));
         Assert.Equal(30m, await w.ScalarAsync<decimal>($"SELECT UsedAmount FROM dbo.ClientOverdueAuthorization WHERE PublicId = '{promise.PublicId}'"));
         // una de 80 ya no cabe (30 + 80 > 100): 422 con la promesa que no alcanza
-        var d2 = await w.DraftAsync(0, 8m);
+        var d2 = await w.DraftAsync(0, 8m, seller);
         var blocked = await Assert.ThrowsAsync<OverdueBlockedException>(() => Sales(w, seller, s => s.RequestAsync(d2.PublicId, null, default)));
         Assert.Equal(new[] { promise.PublicId.ToString() }, blocked.Errors!["activeAuthorization"]);
         Assert.Equal(new[] { "70.00" }, blocked.Errors["activeAuthorizationRemaining"]);
         Assert.Equal(new[] { "true" }, blocked.Errors["canRequestAuthorization"]);
         // una de 70 cabe justo
-        var d3 = await w.DraftAsync(0, 7m);
+        var d3 = await w.DraftAsync(0, 7m, seller);
         Assert.Equal(SalesOrderStatuses.Requested, (await Sales(w, seller, s => s.RequestAsync(d3.PublicId, null, default))).Status);
         Assert.Equal(100m, await w.ScalarAsync<decimal>($"SELECT UsedAmount FROM dbo.ClientOverdueAuthorization WHERE PublicId = '{promise.PublicId}'"));
 
@@ -544,7 +545,7 @@ public sealed class SalesAuthSqlTests(RealOrdersFixture fx)
         // el contenido del aviso resuelve a las mismas personas y arma el texto en el idioma de cada uno
         await BlockAsync(w);
         var seller = await SellerAsync(w);
-        var draft = await w.DraftAsync(0, 2m);
+        var draft = await w.DraftAsync(0, 2m, seller);
         var req = await Auth(w, seller, a => a.RequestAsync(draft.PublicId, new SalesAuthRequestCreateRequest("paga el viernes"), default));
         await using var s = w.Scope();
         var content = s.Get<IEnumerable<INotificationContentProvider>>().OfType<SalesAuthNoticeContent>().Single();
@@ -577,7 +578,7 @@ public sealed class SalesAuthSqlTests(RealOrdersFixture fx)
         var other = await fx.NewWorldAsync("Autorización compañía B", products: 1);
         await BlockAsync(w);
         var seller = await SellerAsync(w);
-        var draft = await w.DraftAsync(0, 1m);
+        var draft = await w.DraftAsync(0, 1m, seller);
         var req = await Auth(w, seller, a => a.RequestAsync(draft.PublicId, null, default));
         var promise = await w.ScopedAsync(s => s.Get<SalesAuthorizationService>().GrantAsync(w.ClientPublicId,
             new ClientOverdueAuthorizationCreateRequest(DateOnly.FromDateTime(DateTime.UtcNow).AddDays(5), 10m), default));

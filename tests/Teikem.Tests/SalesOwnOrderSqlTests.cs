@@ -111,7 +111,11 @@ public sealed class SalesOwnOrderSqlTests(RealOrdersFixture fx)
         var order = await RequestedAs(w, seller, 4m);
         var before = await w.StateAsync();
 
-        var options = await As(w, other, s => s.Get<SalesOrderService>().OwnOptionsAsync(order.PublicId, default));
+        // 2026-12-30: quien no la puede ver (sin sales.viewall) no lee sus datos: 404, como el detalle
+        await Assert.ThrowsAsync<NotFoundException>(() => As(w, other, s => s.Get<SalesOrderService>().OwnOptionsAsync(order.PublicId, default)));
+        var viewer = await SellerAsync(w, "oficina");
+        await w.ExecAsync($"INSERT dbo.UserPermission (UserId, TenantId, PermissionId) SELECT {viewer}, {w.TenantId}, PermissionId FROM dbo.Permission WHERE Code = '{PermissionCatalog.SalesViewAll}'");
+        var options = await As(w, viewer, s => s.Get<SalesOrderService>().OwnOptionsAsync(order.PublicId, default));
         Assert.False(options.IsOwner);
         Assert.Equal((null, null, SalesOwnOrderRules.NotOwner), (options.DeleteAction, options.ModifyAction, options.DeleteBlockedReason));
         var del = await Assert.ThrowsAsync<ForbiddenException>(() => As(w, other, s => s.Get<SalesOrderService>().DeleteOwnAsync(order.PublicId, default)));

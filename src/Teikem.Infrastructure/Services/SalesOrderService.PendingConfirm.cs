@@ -42,6 +42,7 @@ public sealed partial class SalesOrderService
     {
         req ??= new SalesPendingConfirmRequest();
         await EnsureVisibleAsync(publicId, ct);
+        await EnsureCanEditAsync(publicId, ct);   // 2026-12-30: la de otro vendedor, solo con sales.editothers y firmando
         var peek = await db.Set<SalesOrder>().AsNoTracking().FirstOrDefaultAsync(o => o.PublicId == publicId, ct) ?? throw NotFound();
         await EnsurePendingActorAsync(peek, ct);
         if ((await StatusMapAsync(ct))[peek.StatusCodeId].Code == SalesOrderStatuses.Draft)
@@ -139,6 +140,7 @@ public sealed partial class SalesOrderService
         var (reason, reasonError) = SalesPendingConfirmRules.NormalizeReason(req.Reason);
         if (reasonError is not null) throw new ValidationException("reason", reasonError);
         await EnsureVisibleAsync(publicId, ct);
+        await EnsureCanEditAsync(publicId, ct);   // 2026-12-30: la de otro vendedor, solo con sales.editothers y firmando
         var peek = await db.Set<SalesOrder>().AsNoTracking().FirstOrDefaultAsync(o => o.PublicId == publicId, ct) ?? throw NotFound();
         await EnsurePendingActorAsync(peek, ct);
         if ((await StatusMapAsync(ct))[peek.StatusCodeId].Code == SalesOrderStatuses.Draft)

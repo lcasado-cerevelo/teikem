@@ -231,9 +231,13 @@ public sealed class SalesPendingConfirmSqlTests(RealOrdersFixture fx)
             INSERT dbo.UserRole (UserId, RoleId, TenantId) VALUES ({seller}, @role, {w.TenantId});
             """);
         var draft = await DraftAsync(w, (0, 9m, 4m));   // la capturó el administrador
-        // ve todas las ventas (sales.viewall) pero no tiene sales.modify ni es la dueña: 403 (sin sales.viewall sería 404, como cualquier orden ajena)
-        var forbidden = await Assert.ThrowsAsync<ForbiddenException>(() => ConfirmAsync(w, draft.PublicId, draft.Lines[0].Id, user: seller));
-        Assert.Equal(SalesPendingConfirmRules.NotOwner, forbidden.Message);
+        // ve todas las ventas (sales.viewall) pero no tiene sales.editothers ni es la dueña: 403 (2026-12-30; sin sales.viewall sería 404, como cualquier orden ajena)
+        var forbidden = await Assert.ThrowsAsync<SalesOthersOrderException>(() => ConfirmAsync(w, draft.PublicId, draft.Lines[0].Id, user: seller));
+        Assert.Equal(SalesEditSignatureRules.EditOthersForbidden, forbidden.Message);
+        // la que creó un proceso no es de otro vendedor: manda la regla de siempre (el dueño o sales.modify)
+        await w.ExecAsync($"UPDATE dbo.SalesOrder SET CreatedBy = NULL, RequestedBy = NULL WHERE PublicId = '{draft.PublicId}'");
+        var notOwner = await Assert.ThrowsAsync<ForbiddenException>(() => ConfirmAsync(w, draft.PublicId, draft.Lines[0].Id, user: seller));
+        Assert.Equal(SalesPendingConfirmRules.NotOwner, notOwner.Message);
 
         var confirmed = await ConfirmAsync(w, draft.PublicId, draft.Lines[0].Id, 4m);
         Assert.Equal((SalesOrderStatuses.Draft, 9m, 0m, 0m, 90m), (confirmed.Status, confirmed.Lines[0].QtyOrdered, confirmed.Lines[0].QtyPendingConfirm, confirmed.Lines[0].QtyReserved, confirmed.Subtotal));

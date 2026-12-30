@@ -130,6 +130,18 @@ public sealed record SalesOrderDto(Guid PublicId, string Number, string Status, 
     /// </summary>
     public SalesOverdueDto? Overdue { get; init; }
 
+    /// <summary>
+    /// 2026-12-30: la orden es de OTRO vendedor para quien pregunta (tiene persona dueña —vendedor o quien la capturó— y no es él): para editarla hace falta
+    /// sales.editothers y firmar. false para el administrador de plataforma (la regla no le aplica).
+    /// </summary>
+    public bool IsOtherSellersOrder { get; init; }
+
+    /// <summary>2026-12-30: quien pregunta tiene sales.editothers (puede editar las de otro vendedor firmando con su contraseña).</summary>
+    public bool CanEditOthers { get; init; }
+
+    /// <summary>2026-12-30: hasta cuándo vale la firma de quien pregunta para ESTA orden (POST edit-signature); null = no ha firmado, venció o no le hace falta.</summary>
+    public DateTime? EditSignatureValidUntilUtc { get; init; }
+
     /// <summary>2026-12-30: el descuento por paquete de toda la orden (Σ DiscountAmount de las líneas); Subtotal ya lo tiene restado.</summary>
     public decimal DiscountAmount { get; init; }
 
@@ -246,6 +258,15 @@ public sealed record SalesOrderRequestRequest(bool? AllowBackorder = null, bool?
 /// </summary>
 public sealed record SalesOrderSubmitRequest(string? AuthMethod = null, string? Password = null, string? MfaCode = null, bool? AllowBackorder = null,
     bool? OverrideCredit = null, string? Comment = null, bool? OverrideOverdue = null);
+
+/// <summary>
+/// 2026-12-30 — firma para editar la orden de otro vendedor (POST /sales-orders/{id}/edit-signature): la contraseña de quien firma y su código MFA solo
+/// si GET /sales-orders/submit-auth dice que hace falta.
+/// </summary>
+public sealed record SalesEditSignatureRequest(string? Password = null, string? MfaCode = null);
+
+/// <summary>2026-12-30 — la firma quedó: hasta cuándo se puede editar esa orden sin volver a firmar.</summary>
+public sealed record SalesEditSignatureDto(DateTime ExpiresAtUtc);
 
 /// <summary>
 /// Lote 261 — qué pedir para confirmar el PRÓXIMO «Enviar pedido» de esta sesión, calculado para esta petición (GET /api/v1/sales-orders/submit-auth): Mode = el modo de la

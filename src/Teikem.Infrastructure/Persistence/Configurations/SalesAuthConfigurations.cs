@@ -32,6 +32,18 @@ public sealed class SalesOrderAuthRequestConfiguration : IEntityTypeConfiguratio
     }
 }
 
+/// <summary>2026-12-30 — firma para editar la orden de otro vendedor (sección «Editar la orden de otro vendedor» de logistica-db-update.sql).</summary>
+public sealed class SalesOrderEditSignatureConfiguration : IEntityTypeConfiguration<SalesOrderEditSignature>
+{
+    public void Configure(EntityTypeBuilder<SalesOrderEditSignature> b)
+    {
+        b.ToTable("SalesOrderEditSignature");
+        b.HasKey(x => x.SalesOrderEditSignatureId);
+        b.HasIndex(x => new { x.SalesOrderId, x.UserId, x.ExpiresAtUtc }).HasDatabaseName("IX_SalesOrderEditSignature_Order");
+        b.HasOne<SalesOrder>().WithMany().HasForeignKey(x => x.SalesOrderId).OnDelete(DeleteBehavior.NoAction);
+    }
+}
+
 public sealed class ClientOverdueAuthorizationConfiguration : IEntityTypeConfiguration<ClientOverdueAuthorization>
 {
     public void Configure(EntityTypeBuilder<ClientOverdueAuthorization> b)

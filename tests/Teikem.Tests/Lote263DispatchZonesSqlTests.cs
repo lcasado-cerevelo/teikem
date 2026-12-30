@@ -370,6 +370,7 @@ public sealed class Lote263DispatchZonesSqlTests(RealOrdersFixture fx)
         var seller = await UserAsync(w, "vendedor", PermissionCatalog.SalesCreate, PermissionCatalog.SalesView);
         var boss = await UserAsync(w, "jefa", PermissionCatalog.OrdersOverdueOverride, PermissionCatalog.SalesView, PermissionCatalog.SalesCreate);
         var draft = await DraftAsync(w);
+        await w.OwnedByAsync(draft.PublicId, seller);   // 2026-12-30: pedir la autorización de la de otro vendedor exige sales.editothers y firma
         SalesAuthRequestListItemDto req;
         await using (var s = w.Scope(seller, platformAdmin: false)) req = await s.Get<SalesAuthorizationService>().RequestAsync(draft.PublicId, null, default);
         Assert.Null(await DispatchDateAsync(w, draft.PublicId));   // detenida: sin día todavía

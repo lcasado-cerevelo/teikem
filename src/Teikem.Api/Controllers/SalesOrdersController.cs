@@ -238,6 +238,17 @@ public sealed class SalesOrdersController(SalesOrderService sales, SalesOrderCha
         => drafts.SubmitAsync(publicId, req, long.TryParse(User.FindFirst(TeikemClaims.SessionId)?.Value, out var s) ? s : 0, ct);
 
     /// <summary>
+    /// 2026-12-30 — firma para editar la orden de otro vendedor (sales.editothers): la contraseña de quien firma (y mfaCode solo si submit-auth lo pide). Vale 15
+    /// minutos, solo para esta orden y esta persona; devuelve expiresAtUtc. 400 en password o mfaCode si son incorrectos (cuentan para el bloqueo de la cuenta); 404
+    /// «Orden de venta no encontrada.» si no la puede ver. Sin firma vigente, editarla responde 403 edit_signature_required.
+    /// </summary>
+    [HttpPost("{publicId:guid}/edit-signature"), RequirePermission(PermissionCatalog.SalesEditOthers)]
+    [ProducesResponseType(typeof(SalesEditSignatureDto), StatusCodes.Status200OK), ProducesResponseType(StatusCodes.Status400BadRequest),
+     ProducesResponseType(StatusCodes.Status403Forbidden), ProducesResponseType(StatusCodes.Status404NotFound)]
+    public Task<SalesEditSignatureDto> EditSignature(Guid publicId, [FromBody] SalesEditSignatureRequest? req, [FromServices] SalesDraftService drafts, CancellationToken ct)
+        => drafts.SignEditAsync(publicId, req, long.TryParse(User.FindFirst(TeikemClaims.SessionId)?.Value, out var s) ? s : 0, ct);
+
+    /// <summary>
     /// Lote 261 — qué pedir para confirmar el próximo «Enviar pedido» de esta sesión, calculado para esta petición (su IP y su verificación): el modo de la compañía
     /// (ALWAYS | WINDOW | TRUSTED_NETWORK), la ventana, si la sesión está verificada y hasta cuándo, si hacen falta la contraseña y el código MFA, si la red de confianza salta
     /// el código, si se acepta BIOMETRIC o SESSION ahora y si la red de confianza está encendida en el servidor. No cambia nada.
