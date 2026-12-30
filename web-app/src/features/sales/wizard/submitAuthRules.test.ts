@@ -10,8 +10,8 @@ describe('normalizeSubmitMode', () => {
 })
 
 describe('submittedWithAuthOf', () => {
-  it('PASSWORD, BIOMETRIC y SESSION; sin dato o desconocido no se pinta', () => {
-    expect(['PASSWORD', 'biometric', 'SESSION'].map(submittedWithAuthOf)).toEqual(['PASSWORD', 'BIOMETRIC', 'SESSION'])
+  it('PASSWORD, BIOMETRIC, SESSION y DEVICE_KEY (la firma del teléfono); sin dato o desconocido no se pinta', () => {
+    expect(['PASSWORD', 'biometric', 'SESSION', ' device_key '].map(submittedWithAuthOf)).toEqual(['PASSWORD', 'BIOMETRIC', 'SESSION', 'DEVICE_KEY'])
     expect([null, undefined, '', 'PIN'].map(submittedWithAuthOf)).toEqual([null, null, null, null])
   })
 })

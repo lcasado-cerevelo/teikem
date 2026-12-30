@@ -257,6 +257,14 @@ public sealed class SalesDeviceKeySqlTests(RealOrdersFixture fx)
         await c.W.ExecAsync($"UPDATE dbo.Tenant SET MfaRequired = 1 WHERE TenantId = {c.W.TenantId}");
         var ex = await Assert.ThrowsAsync<ValidationException>(() => RegisterAsync(c, ec));
         Assert.Equal("Código MFA inválido.", ex.Errors!["mfaCode"][0]);
+        // 2026-12-30: con la pantalla en inglés, el mismo error sale en inglés (la tubería del API: ProblemLocalization.Errors + el diccionario incrustado)
+        var localizer = new Teikem.Infrastructure.Localization.MessageLocalizer();
+        Assert.Equal("Invalid MFA code.", Assert.Single(Teikem.Api.Middleware.ProblemLocalization.Errors(localizer, ex, "en")!["mfaCode"]));
+        Assert.Equal("Código MFA inválido.", Assert.Single(Teikem.Api.Middleware.ProblemLocalization.Errors(localizer, ex, "es")!["mfaCode"]));
+        var wrong = await Assert.ThrowsAsync<ValidationException>(() => RegisterAsync(c, ec, password: "mala"));
+        Assert.Equal("Incorrect password.", Assert.Single(Teikem.Api.Middleware.ProblemLocalization.Errors(localizer, wrong, "en")!["password"]));
+        var empty = await Assert.ThrowsAsync<ValidationException>(() => RegisterAsync(c, ec, password: null));
+        Assert.Equal("Enter your password to register the phone.", Assert.Single(Teikem.Api.Middleware.ProblemLocalization.Errors(localizer, empty, "en")!["password"]));
         await RegisterAsync(c, ec, mfa: TotpService.ComputeCode(secret, DateTimeOffset.UtcNow.ToUnixTimeSeconds()));
         await c.W.ExecAsync($"UPDATE dbo.Tenant SET MfaRequired = 0 WHERE TenantId = {c.W.TenantId}");
         await RegisterAsync(c, ec);   // ni la compañía ni la membresía lo exigen: solo la contraseña

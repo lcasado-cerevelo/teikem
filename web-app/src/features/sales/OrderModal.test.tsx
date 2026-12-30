@@ -323,6 +323,7 @@ describe('OrderModal — Lote 222', () => {
       ['PASSWORD', 'Confirmado con contraseña'],
       ['BIOMETRIC', 'Confirmado con huella'],
       ['SESSION', 'Confirmado con la verificación de la sesión'],
+      ['DEVICE_KEY', 'Enviada con la firma del teléfono'],
       [null, null],
       ['PIN', null],
     ]

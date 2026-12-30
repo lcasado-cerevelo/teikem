@@ -9,7 +9,8 @@ export function normalizeSubmitMode(v: string | null | undefined): SubmitReauthM
   return (SUBMIT_REAUTH_MODES as readonly string[]).includes(m) ? (m as SubmitReauthMode) : 'ALWAYS'
 }
 
-export const SUBMITTED_WITH_AUTH = ['PASSWORD', 'BIOMETRIC', 'SESSION'] as const
+/** 2026-12-30: DEVICE_KEY = el pedido sin conexión subió solo, con la firma del teléfono registrado del vendedor. */
+export const SUBMITTED_WITH_AUTH = ['PASSWORD', 'BIOMETRIC', 'SESSION', 'DEVICE_KEY'] as const
 export type SubmittedWithAuth = (typeof SUBMITTED_WITH_AUTH)[number]
 
 /** Cómo se confirmó el envío de una orden (`terms.submittedWithAuth`); null si no viene o es desconocido (no se pinta). */

@@ -196,6 +196,28 @@ public sealed class SalesEditOthersSqlTests(RealOrdersFixture fx)
         Assert.Equal(0, await c.W.CountAsync("SalesOrderEditSignature"));
     }
 
+    /// <summary>
+    /// 2026-12-30 (captura de la ventana de firma en inglés) — la contraseña mala sale en el idioma de la petición, por la misma tubería del API
+    /// (ProblemLocalization.Errors + el diccionario incrustado): en la firma de edición y en «Enviar pedido» con PASSWORD. En español no cambia.
+    /// </summary>
+    [SqlServerFact]
+    public async Task A_wrong_password_is_answered_in_the_language_of_the_request()
+    {
+        var c = await WorldAsync("Editar ajena: idioma");
+        var localizer = new MessageLocalizer();
+        var sign = await Assert.ThrowsAsync<ValidationException>(() => SignAsync(c, c.Office, c.Draft, "mala"));
+        var own = (await c.W.DraftAsync(0, 2m)).PublicId;   // un borrador de la propia oficina: «Enviar pedido» llega a la contraseña sin pasar por la firma
+        await OwnAsync(c.W, own, c.Office.ToString());
+        var submit = await Assert.ThrowsAsync<ValidationException>(() => AsAsync(c, c.Office,
+            s => s.Get<SalesDraftService>().SubmitAsync(own, new(SalesSubmitAuth.Password, "mala"), c.Session, default)));
+        foreach (var ex in new[] { sign, submit })
+        {
+            Assert.Equal("Contraseña incorrecta.", Assert.Single(Teikem.Api.Middleware.ProblemLocalization.Errors(localizer, ex, "es")!["password"]));
+            Assert.Equal("Incorrect password.", Assert.Single(Teikem.Api.Middleware.ProblemLocalization.Errors(localizer, ex, "en")!["password"]));
+            Assert.Equal("Incorrect password.", Teikem.Api.Middleware.ProblemLocalization.Title(localizer, ex, "en"));
+        }
+    }
+
     [SqlServerFact]
     public async Task The_owner_the_captor_the_platform_and_an_order_without_a_person_go_on_as_before()
     {

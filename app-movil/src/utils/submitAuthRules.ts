@@ -166,10 +166,11 @@ export function afterOffer(choice: 'ENABLED' | 'FAILED' | 'DECLINED', pending: P
 
 // ---------------------------------------------------------------- cómo se confirmó una orden enviada
 
-export type SubmittedWith = 'PASSWORD' | 'BIOMETRIC' | 'SESSION';
+/** 2026-12-30: DEVICE_KEY = el pedido sin conexión subió solo, con la firma del teléfono registrado. */
+export type SubmittedWith = 'PASSWORD' | 'BIOMETRIC' | 'SESSION' | 'DEVICE_KEY';
 
 /** `terms.submittedWithAuth` de la orden → la clave del texto «Confirmado con…» (null = no se sabe o es una orden de antes). */
 export function submittedWith(value: string | null | undefined): SubmittedWith | null {
   const v = (value ?? '').trim().toUpperCase();
-  return v === 'PASSWORD' || v === 'BIOMETRIC' || v === 'SESSION' ? v : null;
+  return v === 'PASSWORD' || v === 'BIOMETRIC' || v === 'SESSION' || v === 'DEVICE_KEY' ? v : null;
 }

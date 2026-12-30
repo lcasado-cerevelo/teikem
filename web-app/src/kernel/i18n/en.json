@@ -11347,7 +11347,8 @@
         "label": "Submission confirmation",
         "PASSWORD": "Confirmed with password",
         "BIOMETRIC": "Confirmed with fingerprint",
-        "SESSION": "Confirmed with the session verification"
+        "SESSION": "Confirmed with the session verification",
+        "DEVICE_KEY": "Sent with the phone's signature"
       }
     },
     "orderMedium": {

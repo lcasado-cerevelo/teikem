@@ -177,6 +177,7 @@ const TRUSTED_OFF = { ...TRUSTED_OUT, trustedNetworkEnabled: false };
   assert.equal(submittedWith('PASSWORD'), 'PASSWORD');
   assert.equal(submittedWith('biometric'), 'BIOMETRIC');
   assert.equal(submittedWith(' SESSION '), 'SESSION');
+  assert.equal(submittedWith('device_key'), 'DEVICE_KEY', 'la firma del teléfono (pedido sin conexión que subió solo)');
   assert.equal(submittedWith(null), null);
   assert.equal(submittedWith(undefined), null);
   assert.equal(submittedWith('OTRO'), null);
@@ -190,13 +191,14 @@ const TRUSTED_OFF = { ...TRUSTED_OUT, trustedNetworkEnabled: false };
     for (const r of ['NO_BIOMETRIC', 'BIOMETRIC_FAILED', 'EXPIRED', 'VERIFY', 'ENABLED']) assert.ok(lang.SEND[`WHY_${r}`], `WHY_${r}`);
     for (const k of ['SESSION_READY', 'SESSION_UNTIL', 'TRUSTED_NOTE']) assert.ok(lang.SEND[k], k);
     for (const k of ['TITLE', 'BODY', 'ENABLE', 'LATER']) assert.ok(lang.BIO_OFFER[k], k);
-    for (const k of ['PASSWORD', 'BIOMETRIC', 'SESSION']) assert.ok(lang.SUBMITTED_WITH[k], k);
+    for (const k of ['PASSWORD', 'BIOMETRIC', 'SESSION', 'DEVICE_KEY']) assert.ok(lang.SUBMITTED_WITH[k], k);
   }
   assert.equal(es.SEND.TRUSTED_NOTE, 'Está en una red de confianza: no se pide el código.');
   assert.equal(es.SEND.SESSION_UNTIL, 'Verificado hasta las {{time}}');
   assert.equal(es.BIO_OFFER.TITLE, '¿Quiere usar su huella para enviar pedidos y abrir la app?');
   assert.deepEqual([es.SUBMITTED_WITH.PASSWORD, es.SUBMITTED_WITH.BIOMETRIC, es.SUBMITTED_WITH.SESSION],
     ['Confirmado con contraseña', 'Confirmado con huella', 'Confirmado con la verificación de la sesión']);
+  assert.deepEqual([es.SUBMITTED_WITH.DEVICE_KEY, en.SUBMITTED_WITH.DEVICE_KEY], ['Enviada con la firma del teléfono', "Sent with the phone's signature"]);
 }
 
 console.log('submitAuthRules: OK');
