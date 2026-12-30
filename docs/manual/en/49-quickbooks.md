@@ -178,3 +178,55 @@ The messages are in the [FAQ](faq.md#batch-225--quickbooks-iif-file).
 - Batch 259: `Tenant.QuickBooksTaxItemsJson` (`NVARCHAR(2000)`, JSON component code → tax item, e.g. `{"CITY":"Sales Tax Municipal","STATE":"Sales Tax Estatal"}`; NULL = no map), section «2026-12-08 — Lote 259» of `Diseño/logistica-db-update.sql`. API: `GET`/`PATCH /api/v1/sales-orders/quickbooks/settings`, field `taxComponentItems` (in the response, a list of `{ code, name, percent, quickBooksItem }`; in the change, an object `{ "STATE": "Sales Tax Estatal", "CITY": "" }`, those not sent do not change). The split lives in `QuickBooksTaxSplitRules` (Infrastructure/Tax) and the lines in `QuickBooksIifWriter.TaxLines`.
 - The file travels in JSON (base64) together with the list for «Did you already import these N?»; exporting writes `QuickBooksExportedAt` and never marks.
 - «See data» shows the client and the product **as they will go out in the file** (`quickBooksCustomer`, `quickBooksName`). The «new client / new product» mark is in the QuickBooks list (per invoice), not on the sales order.
+
+## 11. The pack discount in the file (Batch 277, 2026-12-30)
+
+An invoice with a **pack discount** from an offer ([19 §7](19-facturacion.md#7-pack-discount-on-the-invoice-and-on-the-credit-note-batch-277-2026-12-30)) goes out in the file with **a separate discount line**, right after the line of its product. An invoice without a discount goes out **identical to before**.
+
+**How the discount line goes out:**
+
+| Column | Value |
+|---|---|
+| `ACCNT` | The **Discount account** from Settings; if it is empty, the sales account |
+| `AMOUNT` | The discount, as a **positive** number (it reduces income) |
+| `MEMO` | The product description |
+| `QNTY` | Empty |
+| `PRICE` | The discount as a negative number |
+| `INVITEM` | The **Discount item** from Settings (by default `Discount`) |
+| `TAXABLE` | Same as its product |
+
+**Example.** Invoice FAC-00001: 7 gloves at $2.00 with a $2.00 discount, one gauze at $3.00 and sales tax of $1.73. Total $16.73 (columns separated by tabs; shown here with “ | ” to read them):
+
+```
+TRNS |  | INVOICE | 12/30/2026 | Accounts Receivable | Farmacia Central | 16.73 | FAC-00001 | OV-00012 | N | N | Y |  |
+SPL  |  | INVOICE | 12/30/2026 | Sales |  | -14.00 | FAC-00001 | Guantes | N | -7 | 2.00 | MED-1 | Y |
+SPL  |  | INVOICE | 12/30/2026 | Sales |  | 2.00 | FAC-00001 | Guantes | N |  | -2.00 | Discount | Y |
+SPL  |  | INVOICE | 12/30/2026 | Sales |  | -3.00 | FAC-00001 | Gasa | N | -1 | 3.00 | MED-2 | Y |
+SPL  |  | INVOICE | 12/30/2026 | Sales Tax Payable |  | -1.73 | FAC-00001 | IVU | N |  |  | IVU | N | AUTOSTAX
+ENDTRNS
+```
+
+- **The total of the file is that of the invoice**: the invoice still balances to zero.
+- The discount goes to cents. If it does not reach one cent, there is no discount line.
+- **Kits** do not have a pack price.
+- **The discount item is created by itself.** If any invoice in the file has a discount and QuickBooks does not have that item yet, the file creates it (Discount type, `DISC`) together with the new products, with “Include the new clients and products” checked. Teikem remembers the name it went out with: if the name is changed in Settings, the next file creates the new one.
+
+**New settings** (System → Settings → Operation → QuickBooks, **Items** block; changed with `admin.tenant`):
+
+| Field | What it is | Default | Limit |
+|---|---|---|---|
+| Discount item | Name of the Discount-type item the line goes out with | `Discount` | 31 |
+| Discount account | The account of the discount line | The sales account | 159 |
+
+Below the fields it says: “The pack discount of an offer goes on the QuickBooks invoice as a separate line, with this item and this account. Empty item = Discount; empty account = the sales account.”.
+
+![QuickBooks settings, Items block: “Discount item” Discount and “Discount account” Sales (screenshot in Spanish)](frontend/img/precio-paquete-pedido-quickbooks-es-escritorio.png)
+
+| Situation | Exact message | HTTP |
+|---|---|---|
+| Long discount item | `A QuickBooks item name cannot be longer than 31 characters.` | 400 (`discountItem`) |
+| Long discount account | `A QuickBooks account name cannot be longer than 159 characters.` | 400 (`discountAccount`) |
+
+**Before the first invoice with a discount.** If QuickBooks already has a discount item with another name, enter it in **Discount item**; if you want discounts in a separate account, enter it in **Discount account**.
+
+**Pending.** Importing the file with the discount line **has not been tested on a real QuickBooks**: test it with one invoice before using it in operations (noted in the decisions of Batch 277).

@@ -80,3 +80,19 @@ The salesperson, the sales route, the warehouse, internal notes, the comments on
 - There is no permission of its own: it is read-only and any client role sees it (ADMIN, OPERATOR and READ-ONLY). A staff session or a consignee with their own access gets 403 `portal_scope`. There is no POST, PUT or DELETE (405).
 - Errors: 404 «Sales order not found.» (of another client, of another company, a draft or nonexistent: the **same** answer); 403 «The 'SALES_ORDERS' module is not enabled for this company.» (`module_disabled`); 403 «The user does not have active access to the portal.» (session without a client); 401 without a session.
 - Tests: `PortalSalesOrderServiceTests` (logic), `PortalSalesOrderSqlTests` (real SQL Server: isolation between clients and between companies, hidden draft, module off, case-insensitive search) and, in `app-cliente`, `SalesOrders.test.tsx` and `capabilities.test.ts`.
+
+## 6. The pack discount on my order
+
+Some products have a special price when bought by the pack (for example, 3 for $5.00 instead of $2.00 each). If your order has any, the order detail shows it:
+
+- **Products:** besides the price and the **Amount** (quantity × price), the **Pack discount** and **Net** columns appear. The net is what you pay for that product, before tax.
+- On the phone, each product says “7 × $2.00 = $14.00” and below it “Pack discount −$2.00 · Net $12.00”.
+- **Totals:** before the subtotal come **Amount** and **Pack discount**. The subtotal already has the discount subtracted and tax is calculated on it.
+
+| Quantity | Amount | Pack discount | Net |
+|---|---|---|---|
+| 7 at $2.00, with 3 for $5.00 | $14.00 | −$2.00 (2 packs) | $12.00 |
+
+- The discount is for **full packs**: the units left over go at the regular price. That is why 7 units cost $12.00 and not $14.00.
+- An order without a discount looks as always.
+- The discount shows the same on the invoice: [My invoices](37-portal-facturas-avisos-comprobante.md#8-the-pack-discount-on-my-invoice).

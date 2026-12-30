@@ -603,3 +603,30 @@ En el recuadro de «Pendientes de enviar»:
 - **Soporte quiere saber si corrió el segundo plano en un teléfono**: «Pendientes de enviar» dice «La hizo el teléfono en segundo plano» cuando la última buena fue de la tarea; el servidor no guarda por dispositivo cuándo fue la última sincronización.
 
 **Venta por paquete por cliente (Lote 276, 2026-12-30).** La regla «Se vende solo por paquete» va con el precio, así que la descarga la trae resuelta: cada producto de `products` trae la regla del precio **general** (`sellByPack`, `salePackQty`; `packQty` son las unidades del paquete de venta o, sin regla, las del empaque de despacho) y cada renglón de `prices` trae la regla del precio de **ese cliente**, que reemplaza a la del producto. Un producto cuya regla para un cliente difiere de la general baja su renglón aunque el precio sea el mismo. La app nueva guarda la versión de lo descargado: lo bajado antes de esta fecha se vuelve a bajar **completo** en cuanto hay señal; mientras tanto vale la regla del producto. Un **APK anterior** no conoce la regla por cliente y usa la general: si no coincide, el servidor rechaza el pedido al sincronizar con «La cantidad de {SKU} debe ser múltiplo de {N} (paquete de {N} unidades). Por ejemplo: {N}, {2N}, {3N}.» y se corrige la cantidad en «Pendientes de enviar».
+
+## 13. Precio por paquete de la oferta, sin conexión (Lote 277, 2026-12-30)
+
+**Qué baja al teléfono.** La descarga del catálogo trae, con cada precio, el paquete de la oferta que lo dio:
+
+| Dato | Dónde viene | Qué es |
+|---|---|---|
+| `packQty` | Productos y precios por cliente | Las unidades del paquete de la oferta (cuando hay `packPrice`) |
+| `packPrice` | Productos y precios por cliente | El precio total del paquete (vacío = sin precio por paquete) |
+| `packOnly` | Productos y precios por cliente | Se vende solo por paquete |
+
+Los del precio por cliente reemplazan a los del producto: cada cliente ve el paquete de **la oferta que le ganó a él**.
+
+**Qué hace la app sin conexión.** Calcula el descuento por paquete y el neto con la misma cuenta del servidor, y el IVU sobre el neto. El pedido guardado en el teléfono muestra importe, ahorro por paquete y total.
+
+**Qué pasa al sincronizar.** El servidor **vuelve a calcular** el pedido con la oferta vigente en ese momento. La app le manda el paquete con que calculó (`expectedPackQty`, `expectedPackPrice`) y el servidor compara el **neto** de cada línea:
+
+| Situación al sincronizar | Resultado |
+|---|---|
+| La oferta sigue igual | El mismo neto que mostró la app |
+| El paquete de la oferta cambió o la oferta terminó | El pedido entra con el precio de hoy y sale el aviso de cambio de precio de siempre (subió o bajó), comparando el neto. No detiene el pedido |
+| La app es una versión anterior (no manda su paquete) y el servidor aplica el descuento | La línea «bajó»: aviso que no detiene |
+| El producto es «solo por paquete» y la cantidad no es múltiplo | 400 con el mensaje de múltiplos, como en la [sección 8](#8-mensajes-y-códigos-http) |
+
+**Al actualizar la app**, el catálogo descargado se baja completo otra vez (la versión del catálogo guardado cambió), para que traiga los paquetes.
+
+**Qué se probó.** La cuenta de la app contra la del servidor, por sus reglas (mismo neto con y sin conexión). **No se probó en un teléfono ni en un emulador**: la sincronización real queda por probar.

@@ -55,3 +55,30 @@ Batch 81 (P6, 2026-10-16). The client returns part of what was sold to them. The
 The warehouse receives the return with the app: **Home → Returns** (see [09 §13](09-app-almacen.md#13-recibir-una-devolucion-de-venta-lote-83)). The device downloads the **authorized** returns (or partially received ones with something pending) with `GET /api/v1/sync/sales-returns` (`SALES_ORDERS` module and `warehouse.receive`; all the open ones arrive and, with `since`, the fully received, credited or cancelled ones with `isActive = false` so the device deletes them). Per line, the **good** and the **damaged** quantities are recorded (with what happened to it, and whether to discard or not), and the **lot** if the product has one; when sending, it calls the same `POST /sales-returns/{id}/receive` above, with the queue's idempotency key (a double send does not duplicate the receipt). From the web it can be received the same way (L82).
 
 What the device does **not** do yet: choose the target bin of the good part (the server decides it according to the warehouse's receiving mode), capture the lot's expiration date or receive kits or serials (they are not returned either).
+
+## 6. Returning a line with a pack discount (Batch 277, 2026-12-30)
+
+If the product was sold with a **pack discount** from an offer ([18 §35](18-ordenes-de-venta.md#35-pack-price-of-the-offer-the-discount-of-the-line-batch-277-2026-12-30)), the credit of the return is not always “units × price”: **what is credited is what was paid minus what the customer's remaining units cost**.
+
+Example: unit at $2.00, pack of 3 for $5.00. The customer bought 7 and paid $12.00.
+
+| Return | They keep | Credited | Why |
+|---|---|---|---|
+| 1 unit | 6 = 2 packs ($10.00) | $2.00 | They return the loose unit; they keep their two packs |
+| Another unit | 5 = 1 pack and 2 loose ($9.00) | $1.00 | It breaks a pack: they lose $1.00 of discount |
+| Everything that is left | 0 | The rest, up to $12.00 | With everything returned, exactly what was paid is credited |
+
+**What “Credit” does.** It generates the draft credit notes, as always, and in addition:
+
+- It takes from each invoice only what had not already been credited.
+- If the line was invoiced on several invoices, it returns it **from the last one to the first** (the reverse of how it was charged) or from the one that carries the discount that is lost. You do not pick the invoice.
+- The note shows the amount, the discount that is lost and the net ([19 §7.4](19-facturacion.md#74-the-credit-note-of-a-line-with-a-discount)).
+- When the note is approved in Billing, the amount is calculated again.
+
+| Situation | Message | HTTP | What to do |
+|---|---|---|---|
+| A **draft invoice** has part of that order line | `Issue or cancel draft invoice {number} before crediting the return: "{SKU}" has a pack discount and part of it is on that invoice.` | 422 | Go to Billing, issue that invoice (approve its run) or cancel it, and use **Credit** again |
+
+![“Credit” at 360 px: the red notice about the draft invoice (screenshot in Spanish)](frontend/img/precio-paquete-pedido-devolucion-aviso-es-movil.png)
+
+Returns of products without a pack discount work the same as before.

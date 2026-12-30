@@ -354,7 +354,7 @@ Confirming or discarding the pending part later is done from the order sheet (we
 
 **What it does.** When the client gets a price with the “Sold by pack only” rule, the quantity is entered in **two tied boxes**, **Packs** and **Units**. What is saved and sent to the server is always **units**; the packs are worked out from there. The price is still per unit.
 
-**Where the rule comes from.** From the price that won **for that client** (general list, list or special price of the client or of its chain, or the product record): [47 §11.1](47-precios-y-ofertas.md#111-the-rule-comes-from-where-the-price-comes-from). That is why the same product may have the two boxes with one client and a single one with another. A product whose price comes from an **offer** is ordered loose.
+**Where the rule comes from.** From the price that won **for that client** (general list, list or special price of the client or of its chain, or the product record): [47 §11.1](47-precios-y-ofertas.md#111-the-rule-comes-from-where-the-price-comes-from). That is why the same product may have the two boxes with one client and a single one with another. If the price comes from an **offer**, the way of selling of the offer line applies (Batch 277: [section 15](#15-pack-price-of-the-offer-on-the-order-batch-277-2026-12-30)).
 
 **Who can.** Whoever takes the order (`sales.create`); there is no new permission.
 
@@ -405,3 +405,37 @@ Confirming or discarding the pending part later is done from the order sheet (we
 ![With 7 units, “Packs” stays empty and the red notice shows](frontend/img/venta-paquete-pedido-error-en-escritorio.png)
 
 More screenshots (cart, form, modify, 360 px): [L276](frontend/l276-venta-por-paquete-en-los-precios.md).
+
+## 15. Pack price of the offer on the order (Batch 277, 2026-12-30)
+
+When the price of a product comes from an **offer with a pack price** ([47 §12](47-precios-y-ofertas.md#12-pack-price-on-the-offer-batch-277-2026-12-30)), the order says so and shows the math. The sales rep types nothing: only the quantity.
+
+**Step 2 “Products”.** Under the product name:
+
+- **“Pack of 3 for $5.00”**: it is sold loose or by the pack. It has its single quantity box.
+- **“Packs only: 3 for $5.00”**: it is ordered 3 at a time, with the **Packs** and **Units** boxes of [section 14](#14-packs-and-units-products-sold-by-pack-only-batch-276-2026-12-30).
+- With a quantity entered, the math of the line: **“7 × $2.00 = $14.00 · Pack discount −$2.00 (2 packs) · Net $12.00”**.
+- While the quantity does not reach a pack: “3 units complete a pack and lower the price.”.
+
+![Step 2: a product “Pack of 3 for $5.00” with 7 units and another “Packs only: 3 for $5.00” with Packs 2 and Units 6, each with its discount and its net](frontend/img/precio-paquete-pedido-guiado-en-escritorio.png)
+
+**Cart.** The cart bar says **“Saves $4.00”** next to the total. Each line repeats its pack and its math, and the amount of the line is the **net**.
+
+![Cart: “Saves $4.00” on the bar and the two lines with their pack discount and their net (screenshot in Spanish)](frontend/img/precio-paquete-pedido-carrito-es-escritorio.png)
+
+**Summary** (delivery and authorization steps). Before the Subtotal there are two rows: **Amount** and **Pack discount**. The **Subtotal** is already the net and the **sales tax** is calculated on it.
+
+![Summary: Amount $26.00, Pack discount −$4.00, Subtotal $22.00, sales tax $2.53 and Total $24.53 (screenshot in Spanish)](frontend/img/precio-paquete-pedido-resumen-es-escritorio.png)
+
+**Rules worth knowing:**
+
+| Situation | What happens |
+|---|---|
+| 7 are ordered with a pack of 3 | 2 packs with a discount and 1 loose unit at the regular price. A single line |
+| **Other price** is typed on the line | No pack discount: the manual price is the price |
+| The product is “by pack only” and 7 are ordered | The server rejects it (400) with the multiples message |
+| The client's price comes from its list, not from the offer | The pack is not shown and there is no discount |
+
+**Order form, “Modify order” and addition.** They show the same under each line. The form says at the bottom **“Pack savings: $3.00”** above the Subtotal. In “Modify order”, the preview of the change shows “Pack discount $2.00 → $3.00” when the quantity goes from 7 to 9.
+
+The screen preview uses the same math as the server; the amount that counts is the one the server stores. Rules and API: [18 §35](18-ordenes-de-venta.md#35-pack-price-of-the-offer-the-discount-of-the-line-batch-277-2026-12-30).

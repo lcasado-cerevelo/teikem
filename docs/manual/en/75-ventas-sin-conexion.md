@@ -603,3 +603,30 @@ In the “Pending to send” box:
 - **Support wants to know whether the background ran on a phone**: “Pending to send” says “Done by the phone in the background” when the last good one was from the task; the server does not store per device when the last sync was.
 
 **Sale by pack per client (Batch 276, 2026-12-30).** The “Sold by pack only” rule goes with the price, so the download carries it resolved: each product in `products` carries the rule of the **general** price (`sellByPack`, `salePackQty`; `packQty` is the units of the sale pack or, without a rule, those of the dispatch pack) and each row of `prices` carries the rule of **that client's** price, which replaces the product's. A product whose rule for a client differs from the general one downloads its row even if the price is the same. The new app stores the version of what was downloaded: what was downloaded before this date is downloaded again **in full** as soon as there is signal; meanwhile the product's rule applies. An **earlier APK** does not know the per-client rule and uses the general one: if it does not match, the server rejects the order on sync with “The quantity of {SKU} must be a multiple of {N} (pack of {N} units). For example: {N}, {2N}, {3N}.” and the quantity is corrected in “Pending to send”.
+
+## 13. Pack price of the offer, offline (Batch 277, 2026-12-30)
+
+**What goes down to the phone.** The catalog download carries, with each price, the pack of the offer that gave it:
+
+| Datum | Where it comes | What it is |
+|---|---|---|
+| `packQty` | Products and prices per client | The units of the offer pack (when there is a `packPrice`) |
+| `packPrice` | Products and prices per client | The total price of the pack (empty = no pack price) |
+| `packOnly` | Products and prices per client | It is sold by pack only |
+
+The ones on the price per client replace those of the product: each client sees the pack of **the offer that won for it**.
+
+**What the app does offline.** It calculates the pack discount and the net with the same math as the server, and the sales tax on the net. The order saved on the phone shows amount, pack savings and total.
+
+**What happens on sync.** The server **calculates the order again** with the offer in effect at that moment. The app sends the pack it calculated with (`expectedPackQty`, `expectedPackPrice`) and the server compares the **net** of each line:
+
+| Situation on sync | Result |
+|---|---|
+| The offer is still the same | The same net the app showed |
+| The offer pack changed or the offer ended | The order goes in at today's price and the usual price-change notice appears (went up or down), comparing the net. It does not stop the order |
+| The app is an earlier version (it does not send its pack) and the server applies the discount | The line “went down”: a notice that does not stop it |
+| The product is “by pack only” and the quantity is not a multiple | 400 with the multiples message, as in [section 8](#8-messages-and-http-codes) |
+
+**When the app is updated**, the downloaded catalog is downloaded in full again (the version of the stored catalog changed), so that it brings the packs.
+
+**What was tested.** The app's math against the server's, through its rules (same net online and offline). **It was not tested on a phone or an emulator**: the real sync is still to be tested.

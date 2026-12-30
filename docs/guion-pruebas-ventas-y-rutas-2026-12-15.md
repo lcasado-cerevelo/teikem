@@ -160,7 +160,7 @@ No hay un script de carga para este libreto: los datos se crean desde las pantal
 | **2 marcas**: `PRUEBA-MARCA-A` y `PRUEBA-MARCA-B` | Cada una con 4 o 5 productos activos con precio de lista y existencia suficiente (por ejemplo 100 unidades por producto) en el almacén de la compañía | T4, T8, T9 |
 | **PROD-A1** (marca A) | Precio de lista 10.00; con **foto**; existencia 100 | T3, T7, T9, T10, T13 |
 | **PROD-A2** (marca A) | **No photo** (*Sin foto*); precio de lista 5.00 | T3 |
-| **PROD-PAQ6** (marca B) | Con **empaque de 6 unidades** y la casilla **«Sold by pack only»** (*Se vende solo por paquete*) marcada; existencia 60 | T6 |
+| **PROD-PAQ6** (marca B) | Con **empaque de 6 unidades** y, en el bloque **Prices** (*Precios*), la casilla **«Sold by pack only»** (*Se vende solo por paquete*) marcada con **Units per sale pack** (*Unidades del paquete de venta*) = 6; existencia 60 | T6 |
 | **PROD-EMP6** (marca B) | Con empaque de 6 pero **sin** la casilla; existencia 60 | T6-07 |
 | **KIT-OFERTA** y una **oferta publicada y vigente** | Un kit de oferta o una oferta de un producto, con foto, vigente hoy y para el cliente de prueba; **más un producto en oferta** | T3, T8 |
 | **CLI-A** (cliente de prueba A) | Precio especial en PROD-A1 de **10.00** con **«Allow seller adjustment»** (*Permitir ajuste del vendedor*) y **Precio mínimo 8.00**; término de pago **Crédito 30 días**; ruta de venta y representante de V1; dirección con pueblo; sin facturas vencidas | T7, T2, T9, T13, T14 |
@@ -654,20 +654,20 @@ Antes de empezar, ADM anota la **existencia (Disponible y Reservado)** de PROD-A
 
 ### T6 — Se vende solo por paquete (requerimiento 6)
 
-**Manual:** [06](manual/06-inventario-y-almacen.md) (casilla) y [48](manual/48-pedido-guiado.md). **Preparación:** PROD-PAQ6 (paquete de 6, casilla marcada), PROD-EMP6 (paquete de 6, sin casilla).
+**Manual:** [06](manual/06-inventario-y-almacen.md) (casilla) y [48](manual/48-pedido-guiado.md). **Preparación:** PROD-PAQ6 (casilla marcada con paquete de venta de 6), PROD-EMP6 (empaque de 6, sin casilla).
 
 #### T6-01 — La casilla en el producto
 
-**Quién:** ADM · **Dónde:** web, Products & inventory (*Productos e inventario*) › Edit product (*Editar producto*) › junto al empaque
+**Quién:** ADM · **Dónde:** web, Products & inventory (*Productos e inventario*) › Edit product (*Editar producto*) › bloque **Prices** (*Precios*), junto al precio de venta (desde el 2026-12-30 ya no está junto al empaque)
 
 | Paso | Qué hace usted | Qué debe ver |
 |---|---|---|
-| 1 | En un producto **sin empaque**, mire la casilla **Sold by pack only** (*Se vende solo por paquete*) | — |
-| 2 | Póngale empaque (unidad y 6 unidades) y marque la casilla | — |
-| 3 | Quite el empaque | — |
-| Al final | Compare con lo esperado | sin empaque la casilla está **deshabilitada**; con empaque se marca y muestra «En los pedidos de venta la cantidad debe ser múltiplo de las unidades por empaque (paquete de 6: 6, 12, 18…).»; **quitar el empaque la desmarca sola**. |
+| 1 | En un producto **sin empaque**, mire en **Prices** (*Precios*) la casilla **Sold by pack only** (*Se vende solo por paquete*) y, a su lado, **Units per sale pack** (*Unidades del paquete de venta*) | — |
+| 2 | Marque la casilla, escriba 6 en **Units per sale pack** y guarde | — |
+| 3 | Marque la casilla, deje las unidades vacías y guarde | — |
+| Al final | Compare con lo esperado | la casilla **se puede marcar aunque el producto no tenga empaque** (ya no depende de él); el campo de las unidades se habilita al marcarla y se vacía al desmarcarla; con 6 muestra «On orders it is ordered 6 at a time.» (*En los pedidos se pide de 6 en 6.*); sin unidades, al guardar sale bajo el campo «Specify how many units the sale pack contains.» (*Indique cuántas unidades trae el paquete de venta.*). |
 
-**Mire también (otros módulos):** Por el API, marcarla sin empaque da 400 «Para venderse solo por paquete, el producto debe tener un empaque con sus unidades (mayor que 0).» (solo equipo técnico).
+**Mire también (otros módulos):** Por el API, marcarla sin unidades (`sellByPack` sin `salePackQty`) en un producto sin empaque da 400 «Indique cuántas unidades trae el paquete de venta.» (solo equipo técnico). Si el precio del cliente sale de una lista o de una oferta, la regla que vale es la de ese renglón, no la de la ficha (manual [47 §11](manual/47-precios-y-ofertas.md)).
 
 #### T6-02 — Pedir de 6 en 6 en la web
 

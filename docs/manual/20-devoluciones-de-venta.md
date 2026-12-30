@@ -55,3 +55,30 @@ Lote 81 (P6, 2026-10-16). El cliente devuelve parte de lo que se le vendió. La 
 El almacén recibe la devolución con la app: **Inicio → Devoluciones** (ver [09 §13](09-app-almacen.md#13-recibir-una-devolucion-de-venta-lote-83)). El aparato baja las devoluciones **autorizadas** (o recibidas en parte con algo pendiente) con `GET /api/v1/sync/sales-returns` (módulo `SALES_ORDERS` y `warehouse.receive`; llegan todas las abiertas y, con `since`, las ya recibidas del todo, acreditadas o canceladas con `isActive = false` para que el aparato las borre). Por línea se anota lo **bueno** y lo **dañado** (con qué le pasó, y desechar o no), y el **lote** si el producto lo lleva; al enviar llama al mismo `POST /sales-returns/{id}/receive` de arriba, con la clave de idempotencia de la cola (un doble envío no duplica el recibo). Desde la web se puede recibir igual (L82).
 
 Lo que el aparato **no** hace todavía: elegir la posición destino de lo bueno (la decide el servidor según el modo de recepción del almacén), capturar la fecha de vencimiento del lote ni recibir kits o series (tampoco se devuelven).
+
+## 6. Devolver un renglón con descuento por paquete (Lote 277, 2026-12-30)
+
+Si el producto se vendió con **descuento por paquete** de una oferta ([18 §35](18-ordenes-de-venta.md#35-precio-por-paquete-de-la-oferta-el-descuento-del-renglón-lote-277-2026-12-30)), el crédito de la devolución no es siempre «unidades × precio»: **se acredita lo pagado menos lo que cuesta lo que el cliente se queda**.
+
+Ejemplo: unidad a $2.00, paquete de 3 por $5.00. El cliente compró 7 y pagó $12.00.
+
+| Devolución | Se queda con | Se acredita | Por qué |
+|---|---|---|---|
+| 1 unidad | 6 = 2 paquetes ($10.00) | $2.00 | Devuelve la unidad suelta; conserva sus dos paquetes |
+| Otra unidad | 5 = 1 paquete y 2 sueltas ($9.00) | $1.00 | Rompe un paquete: pierde $1.00 de descuento |
+| Todo lo que queda | 0 | El resto, hasta $12.00 | Devuelto todo, se acredita exactamente lo pagado |
+
+**Qué hace «Acreditar».** Genera las notas de crédito en borrador, como siempre, y además:
+
+- Toma de cada factura solo lo que no se había acreditado ya.
+- Si el renglón se facturó en varias facturas, lo devuelve **de la última a la primera** (al revés de como se cobró) o de la que lleva el descuento que se pierde. Usted no escoge la factura.
+- La nota muestra el importe, el descuento que se pierde y el neto ([19 §7.4](19-facturacion.md#74-la-nota-de-crédito-de-un-renglón-con-descuento)).
+- Al aprobar la nota en Facturación, el monto se vuelve a calcular.
+
+| Situación | Mensaje | HTTP | Qué hacer |
+|---|---|---|---|
+| Una **factura en borrador** tiene parte de ese renglón de la orden | `Emita o cancele la factura en borrador {número} antes de acreditar la devolución: «{SKU}» lleva descuento por paquete y parte de él está en esa factura.` | 422 | Vaya a Facturación, emita esa factura (apruebe su corrida) o cancélela, y vuelva a **Acreditar** |
+
+![«Acreditar» a 360 px: el aviso en rojo de la factura en borrador](frontend/img/precio-paquete-pedido-devolucion-aviso-es-movil.png)
+
+Las devoluciones de productos sin descuento por paquete funcionan igual que antes.

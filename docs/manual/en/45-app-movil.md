@@ -140,3 +140,18 @@ Three **read-only** screens, **with signal** (with no signal they say “Could n
 | Quick route with deliveries and pickups together | `Deliveries and pickups cannot be combined on the same route.` | 422 |
 | Order not eligible for the route (status, no pending stop…) | `There are orders that cannot be assigned to the route.` with the reason per order | 422 |
 | The other validations of deliver / mark as not delivered | The driver's (chapter 04): name of who received, signature and photo required by the client, reason, note, photos | 400 |
+
+## 5. Pack price of the offer on the order (Batch 277, 2026-12-30)
+
+In **Orders**, when the price of a product comes from an offer with a pack price ([47 §12](47-precios-y-ofertas.md#12-pack-price-on-the-offer-batch-277-2026-12-30)):
+
+- Under the unit price it says **“3 for $5.00”**, on the product list, on the offer card and in the cart. It only shows if the pack lowers something.
+- With a quantity that completes a pack, the line shows its math: “7 × $2.00 each”, **Amount**, **Pack discount** (with “Full packs: 2”) and **Net**.
+- The cart bar says **“Pack savings: $2.00”**.
+- The summary shows **Amount** and **Pack savings** before the Subtotal, which is already the net. Sales tax goes on the net.
+- If the offer sells the product “by pack only”, it has the usual **Packs** and **Units** boxes.
+- A price adjusted by hand by the sales rep has no pack discount.
+
+The app does the same math as the server, online and offline ([75 §13](75-ventas-sin-conexion.md#13-pack-price-of-the-offer-offline-batch-277-2026-12-30)). In **My orders**, the order shows the discount the server stored. There are no new error messages in the app: the only possible rejection is the multiples one, which already existed.
+
+It was tested through its rules and with a visual walkthrough at 360 px against a simulated API; **not** on a phone or an emulator.

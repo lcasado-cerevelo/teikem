@@ -91,3 +91,17 @@ Sales orders in general are in chapter [18](18-ordenes-de-venta.md), ordering fr
 - The document is drawn with SkiaSharp (the same library that makes the photo thumbnails) in letter size, with the «Teikem Doc Sans» font embedded (a Latin subset of Lato, SIL Open Font License; see `src/Teikem.Infrastructure/Documents/Fonts/LEEME.txt`).
 - The app uses `expo-file-system`, `expo-sharing` and `expo-intent-launcher`: **it needs an APK built with them** (`construir-apk`); an older APK does not have these modules.
 - Tests: `SalesOrderPdfTests` (content, language, draft and cancelled, pages, odd characters, nothing internal), `SalesOrderPdfSqlTests` (against real SQL Server), `npm run test:salespdf` in `app-movil` and the visual check `scripts/visual-sales-pdf.cjs`.
+
+## 9. Pack discount (Batch 277, 2026-12-30)
+
+If a line of the order has a **pack discount** from an offer ([18 §35](18-ordenes-de-venta.md#35-pack-price-of-the-offer-the-discount-of-the-line-batch-277-2026-12-30)), the PDF shows it:
+
+| Part | What it shows |
+|---|---|
+| Line | The unit price and the **amount** (quantity × price). Below, at the foot of the line, **“Pack discount”** with the amount as a negative number and **“Net”** in bold |
+| Totals | Before the Subtotal, **“Amount”** and **“Pack discount”**. The Subtotal is already the net |
+
+- The total of the PDF matches the one on screen: nothing is recalculated.
+- An order without a discount comes out the same as before.
+- In Spanish the labels are «Descuento por paquete» and «Neto».
+- The email with the order ([18 §29](18-ordenes-de-venta.md#29-email-with-the-order-when-it-is-requested-batch-243)) carries the same rows.

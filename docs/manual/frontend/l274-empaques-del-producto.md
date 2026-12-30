@@ -23,7 +23,7 @@ El bloque **Empaque** va aparte, entre **Inventario** y **Precios**. Necesita `i
 
 ![La pregunta «¿Usar el mismo empaque para los tres?» con «Cancelar» y «Usar el de recibo»](img/empaques-producto-e17-confirmar-es-escritorio-claro.png)
 
-- **«Se vende solo por paquete» ya no está en este bloque** (Lote 276): pasó al bloque **Precios**, con sus propias unidades ([L276](l276-venta-por-paquete-en-los-precios.md)). Las capturas de este capítulo son anteriores a ese cambio: algunas todavía la muestran al final del bloque.
+- **«Se vende solo por paquete» ya no está en este bloque** (Lote 276): pasó al bloque **Precios**, con sus propias unidades ([L276](l276-venta-por-paquete-en-los-precios.md)). Las capturas de este capítulo se volvieron a sacar el 2026-12-30 y ya no la muestran.
 - Un error del servidor o de la pantalla cae en el renglón que falla (los mensajes, en el capítulo 06).
 
 | Renglón | Qué pantallas lo usan |

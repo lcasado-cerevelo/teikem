@@ -1,6 +1,6 @@
 # Empaques del producto, venta por paquete y precio por paquete en ofertas — diseño
 
-**Fecha:** 2026-12-29 (parte 4 agregada el 2026-12-30) · **Estado:** diseño **cerrado** con Luis en conversación (dijo que no quedan dudas); **nada construido**. Lo construye otra sesión.
+**Fecha:** 2026-12-29 (parte 4 agregada el 2026-12-30) · **Estado:** construido el 2026-12-30 en el tronco: partes 1 (Lote 274), 2 (Lote 276), 4 (Lote 275) y 3 (Lote 277); ver los documentos de decisiones.
 
 Este documento recoge lo que Luis decidió y lo que hay que resolver antes de construir. Lo marcado **DECIDIDO** viene de Luis y no se
 reabre. Lo marcado **PROPUESTA** es de quien escribió el diseño (nombres de columnas, forma de las pantallas) y se puede ajustar al

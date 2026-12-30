@@ -63,7 +63,7 @@ Hay un ejemplo completo en [ofl-shopper-ejemplo.pdf](frontend/img/ofl-shopper-ej
 | Parte | Qué muestra |
 |---|---|
 | Encabezado | El logo de la compañía (o su nombre), el titular y la vigencia: «Válido del … al …», «Válido solo el …» o «Válido desde el …» si no tiene fecha de fin |
-| Producto | La foto (la del renglón; si no tiene, la del producto; si no hay ninguna, un recuadro gris), el nombre, la marca y el modelo (o las piezas del kit) y la presentación («Caja de 24 unidades»; desde el Lote 274 sale del empaque de **despacho** del producto; desde el Lote 276, si el producto tiene «Se vende solo por paquete» en su ficha, anuncia las unidades de esa regla de venta) |
+| Producto | La foto (la del renglón; si no tiene, la del producto; si no hay ninguna, un recuadro gris), el nombre, la marca y el modelo (o las piezas del kit) y la presentación («Caja de 24 unidades»; desde el Lote 274 sale del empaque de **despacho** del producto; desde el Lote 277, si **la oferta** vende el renglón solo por paquete, anuncia las unidades del paquete de la oferta: [sección 9](#9-se-vende-por-sale-ahora-de-la-oferta-lote-277-2026-12-30)) |
 | Precio | El precio de oferta, grande, y su texto de precio al lado (debajo si es largo) |
 | Precio regular y ahorro | «Reg. $2.75 Ahorre $0.75», solo si el producto está en la lista general vigente a un precio **más alto** que el de oferta |
 | Letras pequeñas del producto | Tal como se escribieron. Caben 4 líneas en tres columnas, 6 en dos columnas y 3 en la lista; si hay más, se cortan con «…» |
@@ -111,3 +111,15 @@ La pantalla no deja escribir más del tope, y «Escoja al menos un departamento.
 - **Un producto sale en «Otros»**: no tiene categoría; póngasela en la ficha del producto.
 - **Mis letras pequeñas salen cortadas con «…»**: no caben en ese diseño; use dos columnas grandes o acórtelas.
 - **La foto sale gris**: ni el renglón ni el producto tienen foto; súbala en la ficha de la oferta o en la del producto.
+
+## 9. «Se vende por…» sale ahora de la oferta (Lote 277, 2026-12-30)
+
+La presentación del producto en el shopper cambió de dónde sale:
+
+| El renglón de la oferta… | Qué anuncia el shopper |
+|---|---|
+| Se vende **solo por paquete** | «Se vende por {empaque} de {N} unidades», con las unidades del **paquete de la oferta**. El empaque se nombra como el del producto que trae esas mismas unidades (despacho o recibo); si ninguno coincide, «paquete» |
+| Se vende suelto, o suelto o por paquete | La presentación del empaque de **despacho** del producto («Caja de 24 unidades»), solo informativa |
+
+- **La casilla «Se vende solo por paquete» de la ficha del producto ya no cuenta para el shopper**: es la regla de otro precio. Antes (Lote 276) el shopper podía anunciar «se vende por paquete» aunque la oferta vendiera suelto.
+- **El «3 x $5» no se escribe solo.** Los textos del shopper siguen siendo libres: el precio por paquete del renglón ([47 §12](47-precios-y-ofertas.md#12-precio-por-paquete-en-la-oferta-lote-277-2026-12-30)) no llena «Texto de precio (junto al precio)». Escríbalo a mano en **Textos del shopper** si quiere que salga.

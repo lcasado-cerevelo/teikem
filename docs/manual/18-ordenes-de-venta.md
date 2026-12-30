@@ -888,7 +888,7 @@ Una orden tomada con **Confirmar parcial** (capítulo 48, sección 13) se proces
 | El precio de la línea sale de (`priceSource`) | Regla de paquete |
 |---|---|
 | `GENERAL_LIST`, `CLIENT_LIST` o `CHAIN_LIST` | La del renglón de esa lista (columna «Por paquete») |
-| `OFFER` | Ninguna: se pide suelto |
+| `OFFER` | La del renglón de la oferta: suelto, o «solo por paquete» en múltiplos de su paquete (Lote 277: [sección 35](#35-precio-por-paquete-de-la-oferta-el-descuento-del-renglón-lote-277-2026-12-30)) |
 | `PRODUCT` o `NONE` | La de la ficha del producto (bloque Precios) |
 
 Cuál precio gana, incluido el «Precio del cliente» y el «Precio de la cadena»: [47 §11](47-precios-y-ofertas.md#11-venta-por-paquete-en-los-precios-y-precio-propio-lote-276-2026-12-30).
@@ -900,7 +900,7 @@ Cuál precio gana, incluido el «Precio del cliente» y el «Precio de la cadena
 | Alta y edición del borrador (pedido guiado web y app, formulario) | La cantidad de cada línea |
 | Pedido tomado sin conexión, al sincronizar | Igual que en el alta |
 | **Modificar** una orden solicitada y **orden de adición** | La cantidad que se cambia y los productos que se agregan (también en la vista previa, como bloqueo) |
-| **Confirmar** lo «por confirmar» ([sección 33](#33-pedidos-parciales-confirmar-o-descartar-lo-por-confirmar-2026-12-15)) | La cantidad que se confirma, con la regla del precio **de hoy** |
+| **Confirmar** lo «por confirmar» ([sección 33](#33-pedidos-parciales-confirmar-o-descartar-lo-por-confirmar-2026-12-15)) | Si se confirma **una parte**, esa cantidad va en múltiplos (los de la copia «solo por paquete» de la línea o, sin ella, los del precio **de hoy**). Confirmar **todo** lo pendiente siempre se puede (Lote 277) |
 
 - **Una línea que ya estaba y no se toca no se revisa.** Modificar otra cosa de una orden vieja no se bloquea por una línea suelta de un producto que ahora va por paquete.
 - **Un precio escrito a mano** (`sales.price`) no cambia la regla: vale la del precio que se habría cobrado.
@@ -921,3 +921,71 @@ Cuál precio gana, incluido el «Precio del cliente» y el «Precio de la cadena
 **Despacho.** La regla es de la **venta**: el almacén despacha la cantidad de la orden en unidades. La ventana de despacho de la orden muestra, como ayuda, el equivalente en el **empaque de despacho** del producto; esa ayuda todavía lee el empaque del producto y pide `inventory.view` (en recibo, conteo, aviso de salida y recolección ya no hace falta). El documento de despacho impreso sí trae el equivalente sin ese permiso ([73 §4.2](73-tablero-y-documento-de-despacho.md#42-qué-lleva)).
 
 ![«Modificar la orden»: Paquetes y Unidades en la línea que ya estaba y en la que se agrega](frontend/img/venta-paquete-pedido-modificar-es-escritorio.png)
+
+## 35. Precio por paquete de la oferta: el descuento del renglón (Lote 277, 2026-12-30)
+
+**Qué cambió.** Una oferta puede traer un **precio por paquete** («3 por $5.00»: [47 §12](47-precios-y-ofertas.md#12-precio-por-paquete-en-la-oferta-lote-277-2026-12-30)). En la orden **el renglón sigue siendo uno solo**, al precio por unidad, y el ahorro va como **descuento por paquete** del renglón completo:
+
+- **Importe** = cantidad × precio por unidad.
+- **Descuento por paquete** = paquetes completos × lo que ahorra cada paquete. Lo que sobra va a precio suelto.
+- **Neto** = importe − descuento. El **subtotal** de la orden suma netos y **el impuesto se calcula sobre el neto**.
+
+**Ejemplo** (unidad a $2.00, paquete de 3 por $5.00; cada paquete ahorra $1.00):
+
+| Cantidad | Importe | Descuento por paquete | Neto |
+|---|---|---|---|
+| 1 | $2.00 | $0.00 | $2.00 |
+| 2 | $4.00 | $0.00 | $4.00 |
+| 3 | $6.00 | −$1.00 (1 paquete) | $5.00 |
+| 6 | $12.00 | −$2.00 (2 paquetes) | $10.00 |
+| 7 | $14.00 | −$2.00 (2 paquetes) | $12.00 |
+| 300 | $600.00 | −$100.00 (100 paquetes) | $500.00 |
+
+Con IVU de 11.5 %, el renglón de 7 paga $1.38 (sobre $12.00), no $1.61 (sobre $14.00).
+
+**Cuándo lleva descuento un renglón.** Solo cuando su precio **salió de una oferta con paquete**. No lo lleva:
+
+- un precio de lista, de precio especial o de la ficha del producto;
+- un **precio escrito a mano** (`sales.price` o el ajuste del vendedor), aunque el producto esté en una oferta con paquete;
+- un **kit**;
+- un cliente o cadena en precio propio con el producto en su lista.
+
+**La línea guarda una copia del paquete.** Al escribir el renglón se guardan las unidades y el precio del paquete con que se calculó. Si después la oferta cambia o vence, la orden, su factura y su devolución **siguen con la copia**.
+
+**Qué pasa al cambiar la orden:**
+
+| Acción | Qué pasa con el descuento |
+|---|---|
+| Volver a guardar un **borrador** | Se reprecia con lo de hoy: toma el paquete de la oferta de hoy |
+| **Modificar la cantidad** de una orden solicitada (de 7 a 9) | Se recalcula con la copia: neto $15.00, descuento $3.00 |
+| Cambiar el **precio** de la línea a mano | La línea deja su copia: queda sin descuento por paquete |
+| **Confirmar** lo «por confirmar» | Conserva la copia de su paquete. Confirmar **todo** lo pendiente no revisa los múltiplos de hoy; confirmar una parte sí va en múltiplos |
+| **Cerrar con faltante** (pedido de 7, se cierra en 5) | La factura sale en el neto correcto ($9.00). **La orden sigue mostrando lo pedido** (7, con su descuento): una línea cerrada conserva su cantidad |
+| Cambiar el **cliente** de un borrador | Las líneas se cotizan otra vez; no heredan el paquete del cliente anterior |
+
+**Solo por paquete.** Si la oferta vende el renglón «solo por paquete», la cantidad va en múltiplos del paquete, igual que en la [sección 34](#34-venta-por-paquete-de-dónde-sale-la-regla-lote-276-2026-12-30). Una línea que ya está en la orden usa los múltiplos de **su copia** mientras conserve ese precio, aunque la oferta ya haya terminado.
+
+| Caso | Mensaje | HTTP |
+|---|---|---|
+| La cantidad no es múltiplo del paquete de la oferta (pedir 7 con paquete de 3) | `La cantidad de {SKU} debe ser múltiplo de {N} (paquete de {N} unidades). Por ejemplo: {N}, {2N}, {3N}.` | 400 (`lines[i].quantity` o `quantity`) |
+
+**En pantalla.** Contabilidad → Órdenes de venta → una orden. Cuando algún renglón lleva descuento, la tabla de líneas agrega las columnas **Importe**, **Descuento** (con «2 paquetes» debajo) y **Neto**, y los totales dicen «Importe $14.00 · Descuento por paquete −$2.00» encima de Subtotal, Impuesto y Total. Una orden sin descuento se ve como siempre. Al pedir: [48 §15](48-pedido-guiado.md#15-precio-por-paquete-de-la-oferta-en-el-pedido-lote-277-2026-12-30).
+
+![Ficha de la orden: el renglón de 7 unidades con Importe $14.00, Descuento −$2.00 (2 paquetes) y Neto $12.00, y los totales con el descuento](frontend/img/precio-paquete-pedido-orden-es-escritorio.png)
+
+**API.** En cada línea de la orden:
+
+| Campo | Qué es |
+|---|---|
+| `lineAmount` | El importe: cantidad × precio por unidad |
+| `discountAmount` | El descuento por paquete del renglón completo (0 si no lleva) |
+| `lineSubtotal` | **El neto** (`lineAmount` − `discountAmount`). Antes era el importe; sin descuento son iguales |
+| `packQty`, `packPrice` | La copia del paquete con que se calculó (vacíos = sin precio por paquete) |
+
+La orden trae `discountAmount` (la suma de sus líneas); `subtotal` ya lo tiene restado.
+
+**Correo y PDF del pedido.** Bajo el importe del renglón salen «Descuento por paquete» y «Neto»; en los totales, «Importe» y «Descuento por paquete» antes del Subtotal ([77 §9](77-pdf-de-la-orden-de-venta.md#9-descuento-por-paquete-lote-277-2026-12-30)).
+
+**Órdenes anteriores.** Quedaron con descuento 0: sus totales son los mismos de antes.
+
+**Para soporte.** Columnas `SalesOrderLine.DiscountAmount`, `PackQty`, `PackPrice` y `PackOnly` (`CK_SalesOrderLine_Discount`, `CK_SalesOrderLine_Pack`). Reglas en `PackPriceRules` (`Discount`, `Net`, `OfferPackFor`, `LineSalePackQty`). El descuento del pedido va a 2 decimales.

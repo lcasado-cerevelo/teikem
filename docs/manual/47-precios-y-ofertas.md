@@ -457,7 +457,7 @@ No hay permisos nuevos. Módulo `SALES_ORDERS`.
 | Un renglón de la lista general | La de ese renglón |
 | Un renglón de una lista del cliente o de su precio especial | La de ese renglón |
 | Un renglón de una lista de la cadena o de su precio especial | La de ese renglón |
-| Una oferta | Ninguna: se pide suelto (la oferta todavía no lleva regla de paquete) |
+| Una oferta | La del renglón de la oferta: suelto, suelto o por paquete, o solo por paquete (desde el Lote 277: [sección 12](#12-precio-por-paquete-en-la-oferta-lote-277-2026-12-30)) |
 | La ficha del producto (no está en ninguna lista) | La de la ficha ([06 — Se vende solo por paquete](06-inventario-y-almacen.md#empaque-del-producto-2026-10-09)) |
 
 - Sin excepciones: si gana la lista general y ese renglón exige paquete de 6, se pide de 6 en 6 aunque la lista del cliente no lo exija. Si gana la del cliente y su renglón no tiene regla, se pide suelto.
@@ -572,3 +572,151 @@ Cómo se ve al pedir: [48 §14](48-pedido-guiado.md#14-paquetes-y-unidades-produ
 - Columnas `PriceListItem.SellByPack` / `SalePackQty` (`CK_PriceListItem_SalePack`), `Product.SalePackQty` (`CK_Product_SellByPack`), `Client.PricePolicy` y `ClientChain.PricePolicy` (`LOWEST` u `OWN`); sección «2026-12-30 — Venta por paquete en los precios y «precio propio»» de `Diseño/logistica-db-update.sql`.
 - Reglas en `PriceListRules.Resolve`, `OfferRules.Resolve` (mismo orden en las dos), `PricePolicyCodes` y `SalesPackRules`. El precio resuelto (`ResolvedPrice`) lleva `SalePackQty` y `ByOwnPolicy`.
 - Mensajes en inglés: `Localization/en/venta-por-paquete.json`.
+
+## 12. Precio por paquete en la oferta (Lote 277, 2026-12-30)
+
+Cada **renglón** de una oferta dice ahora **cómo se vende**: suelto, suelto o por paquete, o solo por paquete. El paquete lleva su propio precio («3 por $5.00»). El precio por paquete es **solo de las ofertas**: las listas de precios llevan únicamente la regla simple de la [sección 11](#11-venta-por-paquete-en-los-precios-y-precio-propio-lote-276-2026-12-30).
+
+No hay permisos nuevos: ver con `sales.view`, cambiar con `sales.pricelist`. Módulo `SALES_ORDERS`.
+
+### 12.1 Las tres formas de venta de un renglón
+
+| Forma | Qué se escribe | Cómo se vende |
+|---|---|---|
+| **Suelto** | Solo el precio por unidad | Cualquier cantidad a ese precio |
+| **Suelto o por paquete** | Precio por unidad y **«Paquete de»** N con su precio | Las sueltas al precio por unidad; **cada paquete completo** al precio del paquete |
+| **Solo por paquete** | Lo mismo, con la casilla **«Solo por paquete»** | De N en N, al precio del paquete |
+
+- **El sobrante va a precio suelto.** Con unidad a $2.00 y paquete de 3 por $5.00, un pedido de 7 son 2 paquetes ($10.00) y 1 suelta ($2.00): $12.00.
+- **En el pedido el renglón es uno solo**, al precio por unidad, y el ahorro sale como **descuento por paquete**: [18 §35](18-ordenes-de-venta.md#35-precio-por-paquete-de-la-oferta-el-descuento-del-renglón-lote-277-2026-12-30).
+- **Se guarda el precio total del paquete**, al centavo. No se guarda un precio por unidad del paquete: 3 por $5.00 da $1.6667 la unidad, y 300 × $1.6667 serían $500.01 en vez de $500.00.
+- **«Paquete de» admite decimales** (hasta 3). Las unidades que no completan un paquete, también las fracciones, van a precio suelto.
+- **Un kit no lleva precio por paquete**: en una oferta un kit se vende solo por unidad.
+
+### 12.2 Cómo se usa (pantalla)
+
+**Contabilidad → Precios y ofertas → Ofertas** → una oferta → **Renglones**. La tabla tiene la columna nueva **«Precio por paquete»**, después de **Precio de oferta**:
+
+- Un renglón sin paquete muestra el botón **Poner paquete**.
+- Un renglón con paquete dice **«Paquete de 3 = $5.00»** y debajo «16.67 % menos; sin descuento serían $6.00» (o «Sin descuento»), con un **lápiz** para cambiarlo. Si se vende solo así, lleva el chip **«Solo por paquete»**.
+- Un kit dice **«Kit: solo por unidad»** y no tiene botón.
+
+![Renglones de la oferta: la columna «Precio por paquete» con un kit, dos renglones «Paquete de 3 = $5.00» y uno «Solo por paquete»](frontend/img/precio-paquete-oferta-ficha-es-escritorio.png)
+
+**Poner paquete** o el lápiz abren la ventana **«Precio por paquete: {SKU}»**:
+
+1. **Precio por unidad**: el precio de oferta del renglón. Se puede cambiar aquí mismo.
+2. **Paquete de**: cuántas unidades trae el paquete.
+3. **Precio del paquete** y **% de descuento**: se escribe uno y el otro se calcula solo (12.3).
+4. **Solo por paquete**: márquela para que se pida de N en N.
+5. Debajo, el resultado: «Paquete de 3 = $5.00; sin descuento serían $6.00 (16.67 % menos).» y cómo se vende: «Se vende suelto a $2.00 la unidad o por paquete.» o «Se vende solo por paquete: en los pedidos se pide de 3 en 3.».
+6. **Guardar** («Precio por paquete guardado.»). **Quitar paquete** lo borra y el producto vuelve a venderse suelto («Paquete quitado: el producto se vende suelto.»). Dejar los campos del paquete en blanco y guardar hace lo mismo.
+
+![La ventana «Precio por paquete» con Precio por unidad 2, Paquete de 3, Precio del paquete 5, % de descuento 16.67 y el resultado debajo](frontend/img/precio-paquete-oferta-renglon-es-escritorio.png)
+
+**Al agregar un producto**, la fila **Escoger un producto** tiene el botón **Poner paquete** junto a **Precio de oferta**: abre los mismos campos antes de **Agregar**.
+
+**Agregar varios productos**: cada producto marcado tiene su botón **Poner paquete** (o **Quitar paquete**), que despliega **Paquete de**, **Precio del paquete**, **% de descuento** y **Solo por paquete** debajo de su precio. **Agregar (N)** pone los renglones con su paquete. Si algún paquete está mal, no agrega nada y dice «Revise el paquete de: {SKU, SKU}.».
+
+![«Agregar varios productos a la oferta»: tres productos marcados, dos con paquete de 3 (uno «Solo por paquete») y uno sin paquete](frontend/img/precio-paquete-oferta-varios-es-escritorio.png)
+
+### 12.3 Precio y porcentaje amarrados
+
+El **% de descuento es una ayuda para escribir**; lo que se guarda es el **precio del paquete**. Escribir uno calcula el otro:
+
+| Caso | Se escribe | Resultado |
+|---|---|---|
+| O5 | Unidad $2.00, paquete de 3, precio del paquete $5.00 | % de descuento = 16.67 |
+| O6 | Unidad $2.00, paquete de 3, 15 % | Precio del paquete = $5.10 |
+| O7 | Unidad $1.99, paquete de 3, 17 % | Precio del paquete = $4.96 y el % vuelve como 16.92 |
+
+- En O7 el 17 % exacto daría $4.9551. El precio se redondea al centavo ($4.96) y el porcentaje se vuelve a mostrar con su valor real (16.92).
+- Si cambia el **precio por unidad** de un renglón que ya tiene paquete, el precio del paquete **no cambia** (el porcentaje sí). La única excepción: un paquete sin descuento (a su precio normal) sigue al precio por unidad.
+- Sin precio por unidad no se puede calcular: «Escriba primero el precio por unidad para calcular el paquete.».
+
+### 12.4 Cómo se usa (API)
+
+Los mismos endpoints de los renglones ([4.5](#45-cómo-se-usa-api)), con campos nuevos:
+
+| Acción | Llamada |
+|---|---|
+| Agregar renglones con paquete | `POST /offers/{publicId}/items` `{ "items": [ { "productPublicId": "…", "price": 2, "packQty": 3, "packPrice": 5, "packOnly": false } ] }` |
+| Poner o cambiar el paquete de un renglón | `PATCH /offers/{publicId}/items/{itemId}` `{ "packQty": 3, "packPrice": 5 }` |
+| Marcar o quitar «Solo por paquete» | `PATCH …/items/{itemId}` `{ "packOnly": true }` |
+| Quitar el paquete (vuelve a venderse suelto) | `PATCH …/items/{itemId}` `{ "clearPack": true }` |
+
+- Lo que no viene no cambia. `packPrice` es el precio **total** del paquete y se guarda al centavo.
+- La lectura trae, por renglón, `packQty`, `packPrice`, `packOnly` y, de solo lectura, `packRegularPrice` (lo que costarían sueltas esas unidades) y `packDiscountPct` (el % real). Sin paquete vienen vacíos.
+- El catálogo del pedido (`GET /sales-orders/catalog`) y `linePrices[]` traen `packQty`, `packPrice` y `packOnly` cuando el precio que ganó es el de una oferta con paquete.
+
+### 12.5 Validaciones y mensajes
+
+Todos son **400**. Al agregar varios renglones el campo lleva el prefijo `items[i].`.
+
+| Campo | Regla | Mensaje |
+|---|---|---|
+| `packQty` | Llega el precio del paquete sin sus unidades | `Indique cuántas unidades trae el paquete de la oferta.` |
+| `packQty` | Mayor que 0, hasta 3 decimales | `Las unidades del paquete de la oferta deben ser un número mayor que 0 (hasta 3 decimales).` |
+| `packPrice` | Llegan las unidades sin el precio del paquete | `Indique el precio del paquete de la oferta.` |
+| `packPrice` | Mayor que 0 (también después de redondear al centavo) | `El precio del paquete debe ser mayor que 0.` |
+| `packPrice` | No puede ser mayor que lo que cuestan sueltas sus unidades | `El precio del paquete ({precio}) no puede ser mayor que el de sus {N} unidades sueltas ({regular}).` |
+| `packOnly` | «Solo por paquete» sin paquete | `Para vender solo por paquete, indique las unidades y el precio del paquete.` |
+| `packQty` | El renglón es un kit | `El kit {SKU} no lleva precio por paquete: en una oferta un kit se vende solo por unidad.` |
+| `price` | El `PATCH` no trae ningún dato | `Indique el precio de cada renglón.` |
+
+La pantalla avisa de los seis primeros antes de enviar, con el mismo texto, bajo el campo. Además revisa el porcentaje: «El % de descuento debe ser un número desde 0 y menor que 100.».
+
+### 12.6 El aviso de que una lista le gana a la oferta
+
+**Para decidir qué precio gana se compara siempre el precio por unidad**, nunca el del paquete. Una oferta con unidad a $2.00 y 3 por $5.00 **pierde** contra una lista a $1.90 la unidad, aunque por paquete saliera a $1.67. A esos clientes se les cobra $1.90 y el paquete no se aplica.
+
+La ficha de la oferta lo avisa en el recuadro **«Avisos (no impiden guardar)»**. No es un error: llega con código 200.
+
+| Aviso (código) | Cuándo | Texto |
+|---|---|---|
+| Una lista le gana al precio por unidad (`OFFER_PACK_LOSES_TO_LIST`) | Un renglón con paquete tiene un precio por unidad que no le gana al de una lista publicada, con fechas que se cruzan con lo que le queda a la oferta y de alguien a quien la oferta alcanza, aunque por paquete saldría más barato. Uno por producto | En pantalla: `El precio por unidad de {SKU} en la oferta no le gana al de estas listas. A sus clientes se les cobra el precio de la lista y el paquete no se aplica:` y debajo cada lista: «Lista general {nombre} · {precio}» o «Lista {nombre} · {precio}». Por el API: `El precio por unidad de {SKU} en la oferta ({precio}) no le gana al de: {listas}. Con esas listas se cobra el de la lista y el paquete de {N} por {precio del paquete} no se aplica, aunque salga a {por unidad} la unidad.` (nombra hasta 5 y «y N más») |
+
+- El aviso trae en `lists[]` todas las listas, de la más barata a la más cara: `priceListPublicId`, `name`, `isGeneral` y `price`.
+- A igual precio también gana la lista del cliente o de la cadena (no la general).
+- Una oferta ya vencida no genera este aviso.
+- Qué hacer: baje el precio por unidad de la oferta por debajo del de la lista, o acepte que a esos clientes no les aplica.
+
+![Ventana de la oferta: el aviso «El precio por unidad de … no le gana al de estas listas…» y debajo «Lista general … · $1.90»](frontend/img/precio-paquete-oferta-aviso-es-escritorio.png)
+
+### 12.7 Qué precio gana: casos de borde
+
+El orden de la [sección 11.3](#113-precio-más-bajo-o-precio-propio) no cambia. Lo nuevo es qué pasa con el paquete en cada caso:
+
+| Caso | Situación | Resultado |
+|---|---|---|
+| O16b | Oferta a $2.00 con 3 por $5.00 contra una lista del cliente a $1.90 | Gana la lista: $1.90, **sin** descuento por paquete. La ficha de la oferta lo avisa (12.6) |
+| O16c | La lista exige paquete de 6; gana una oferta que vende suelto | Se pide suelto, al precio de la oferta. **Si gana la oferta, manda su forma de venta** |
+| — | Gana la lista | Manda la regla de la lista; la oferta no interviene |
+| — | Dos ofertas vigentes del mismo producto | Como siempre: gana la de menor precio por unidad y sale el aviso `TWO_OFFERS` |
+| O16e | Cliente o cadena en precio propio, con el producto en su lista, y una oferta de paquete más barata | El precio de su lista, sin descuento. La oferta no le aplica (`OWN_PRICE_POLICY`) |
+| O16 | Precio escrito a mano en el pedido (`sales.price` o ajuste del vendedor) | El precio manual es el precio: **sin** descuento por paquete en ese renglón |
+| O16d | Kit de oferta | La ficha no ofrece precio por paquete |
+| O15 | La oferta cambia su paquete o vence después del pedido | El pedido, su factura y su devolución usan la **copia** que guardó el renglón |
+
+La tabla de 11.1 queda así para la oferta: **si el precio sale de una oferta, la regla es la del renglón de la oferta** (suelto, con paquete o solo por paquete).
+
+### 12.8 Datos que ya existían
+
+- Los productos que tenían **«Se vende solo por paquete»** en su ficha y estaban en una oferta (vigente, futura, vencida o desactivada) quedaron **«Solo por paquete»** en esa oferta, con las mismas unidades y **al mismo precio** (paquete sin descuento). Sin esto habrían empezado a venderse sueltos cuando ganara la oferta.
+- Los demás renglones quedaron sueltos, como estaban.
+- Ningún precio ni total cambió.
+
+### 12.9 Preguntas frecuentes
+
+- **¿Por qué no aplica el paquete de la oferta a este cliente?** Porque su precio no sale de la oferta. Tres motivos posibles: una lista suya o la general tiene un precio por unidad igual o más bajo (12.6); el cliente o su cadena está en precio propio y tiene el producto en su lista; o el precio del renglón se escribió a mano.
+- **¿Puedo poner solo el porcentaje?** Sí: escriba el % y el precio del paquete se calcula. Lo que se guarda es el precio, redondeado al centavo, y el % puede volver con otro valor (O7).
+- **Marqué «Se vende solo por paquete» en el producto y la oferta lo vende suelto.** La ficha del producto ya no manda cuando gana la oferta. Marque **Solo por paquete** en el renglón de la oferta.
+- **¿Puedo ponerle paquete a un kit?** No. Un kit se vende solo por unidad.
+- **Cambié el paquete de la oferta. ¿Cambian los pedidos ya hechos?** No. Cada renglón guardó la copia del paquete con que se vendió.
+
+### 12.10 Para soporte
+
+- Columnas `OfferItem.PackQty`, `PackPrice` y `PackOnly` (`CK_OfferItem_Pack`, `CK_OfferItem_PackOnly`); sección «2026-12-30 — Precio por paquete en la oferta, con descuento por renglón» de `Diseño/logistica-db-update.sql`.
+- Reglas en `PackPriceRules` (`FinalPack`, `PercentOf`, `PriceFromPercent`, `NoSaving`) y `OfferRules.Resolve` (`FromOffer`, `PackLosesToListMessage`). El precio resuelto (`ResolvedPrice`) lleva `Pack`.
+- Mensajes en inglés: `Localization/en/venta-por-paquete.json`.
+- Decisiones del lote: `docs/lote277-decisiones.md`.

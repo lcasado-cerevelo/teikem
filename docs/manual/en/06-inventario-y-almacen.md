@@ -494,7 +494,7 @@ possible.**
   ([73 §4.2](73-tablero-y-documento-de-despacho.md#42-what-it-carries)).
 - **Orders and shopper.** The “Sold by pack only” rule **no longer uses any pack** (Batch 276): it has its own quantity and goes with the
   price (see below). On the order, a product without that rule shows the units of the dispatch pack as a help. The offer shopper
-  announces the quantity of the sale rule on the product record if the product has one; otherwise, the *Presentation* of the **dispatch** pack.
+  announces the units of the offer pack if the offer line is “By pack only” (Batch 277; the rule on the product record no longer counts there); otherwise, the *Presentation* of the **dispatch** pack.
 
 **API.** `POST/PATCH /api/v1/products`:
 - `packUom` / `packQty` (and `clearPack = true` in the PATCH to remove it) are the **receiving** pack.
@@ -523,7 +523,7 @@ possible.**
 | Nonexistent unit code (unit field) | `Unknown pack unit: '{code}'.` | `Unknown storage pack unit: '{code}'.` | `Unknown dispatch pack unit: '{code}'.` |
 
 With a single pack for all three (checkbox checked or an earlier program) the error comes **only once**, on `packUom` / `packQty`. The screen
-checks the same before saving and puts each message on its row; with the interface in English, the storage and dispatch rows use the server's wording (“Specify the storage pack unit (box, barrel, pack…).”, “Specify how many units the storage pack contains.”), while the receiving row keeps the screen's own (“Enter the pack unit (box, barrel, bundle…).”, “Enter how many units the pack holds.”).
+checks the same before saving and puts each message on its row, with the same wording as the server.
 
 **Products that already existed, and compatibility.**
 - On update, the pack each product had was copied **only once** to all three (checkbox checked): they behave as before. A product without a pack
@@ -540,7 +540,7 @@ checks the same before saving and puts each message on its row; with the interfa
 **“Units per sale pack”**.
 - **What it does.** When on, and the price of a sales order comes from **the product record**, the quantity must be a **multiple of those
   units** (pack of 6: 6, 12, 18… but not 2). The quantity stays in the base unit and the price is still per unit. If the price comes from a
-  **price list** or a **special price**, the rule of that line applies, not the one on the record
+  **price list**, a **special price** or an **offer** (Batch 277), the rule of that line applies, not the one on the record
   ([47 §11](47-precios-y-ofertas.md#11-sale-by-pack-on-prices-and-own-price-batch-276-2026-12-30)).
 - **It does not depend on the pack.** A product without a receiving pack can be sold 6 at a time, and changing or removing a pack does not touch the rule.
 - **How to use it.** Products & inventory → *New/Edit product* → **Prices** block: check the box and enter the units. The units field is

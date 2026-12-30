@@ -63,7 +63,7 @@ There is a complete example in [ofl-shopper-ejemplo.pdf](frontend/img/ofl-shoppe
 | Part | What it shows |
 |---|---|
 | Header | The company logo (or its name), the headline and the dates: “Valid from … to …”, “Valid only on …” or “Valid from …” when there is no end date |
-| Product | The photo (the line's; if it has none, the product's; if there is none, a gray box), the name, the brand and model (or the kit's pieces) and the presentation (“Box of 24 units”; since Batch 274 it comes from the product's **dispatch** pack; since Batch 276, if the product has “Sold by pack only” on its record, it announces the units of that sale rule) |
+| Product | The photo (the line's; if it has none, the product's; if there is none, a gray box), the name, the brand and model (or the kit's pieces) and the presentation (“Box of 24 units”; since Batch 274 it comes from the product's **dispatch** pack; since Batch 277, if **the offer** sells the line by pack only, it announces the units of the offer pack: [section 9](#9-sold-by-the-now-comes-from-the-offer-batch-277-2026-12-30)) |
 | Price | The offer price, large, with its price text next to it (below it if it is long) |
 | Regular price and saving | “Reg. $2.75 Save $0.75”, only if the product is in the current general list at a **higher** price than the offer's |
 | Product fine print | Exactly as written. 4 lines fit in three columns, 6 in two columns and 3 in the list; anything beyond that is cut with “…” |
@@ -111,3 +111,15 @@ The screen does not let you type past the limit, and “Choose at least one depa
 - **A product appears under “Other”**: it has no category; set it on the product.
 - **My fine print is cut with “…”**: it does not fit in that layout; use two large columns or shorten it.
 - **The photo is gray**: neither the line nor the product has a photo; upload it in the offer or on the product.
+
+## 9. “Sold by the…” now comes from the offer (Batch 277, 2026-12-30)
+
+Where the product presentation on the shopper comes from has changed:
+
+| The offer line… | What the shopper announces |
+|---|---|
+| Is sold **by pack only** | “Sold by the {pack} of {N} units”, with the units of the **offer pack**. The pack is named like the product's pack that has those same units (dispatch or receiving); if none matches, “pack” |
+| Is sold loose, or loose or by the pack | The presentation of the product's **dispatch** pack (“Box of 24 units”), for information only |
+
+- **The “Sold by pack only” checkbox on the product record no longer counts for the shopper**: it is the rule of another price. Before (Batch 276) the shopper could announce “sold by the pack” even though the offer sold loose.
+- **The “3 x $5” is not written by itself.** The shopper texts are still free text: the pack price of the line ([47 §12](47-precios-y-ofertas.md#12-pack-price-on-the-offer-batch-277-2026-12-30)) does not fill in “Price text (next to the price)”. Type it by hand in **Shopper texts** if you want it to appear.

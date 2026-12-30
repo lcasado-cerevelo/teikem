@@ -890,7 +890,7 @@ An order taken with **Partial confirmation** (chapter 48, section 13) is process
 | The line price comes from (`priceSource`) | Pack rule |
 |---|---|
 | `GENERAL_LIST`, `CLIENT_LIST` or `CHAIN_LIST` | The one on that list's line (“By pack” column) |
-| `OFFER` | None: it is ordered loose |
+| `OFFER` | The one on the offer line: loose, or “by pack only” in multiples of its pack (Batch 277: [section 35](#35-pack-price-of-the-offer-the-discount-of-the-line-batch-277-2026-12-30)) |
 | `PRODUCT` or `NONE` | The one on the product record (Prices block) |
 
 Which price wins, including “Client price” and “Chain price”: [47 §11](47-precios-y-ofertas.md#11-sale-by-pack-on-prices-and-own-price-batch-276-2026-12-30).
@@ -902,7 +902,7 @@ Which price wins, including “Client price” and “Chain price”: [47 §11](
 | Creating and editing the draft (guided order on web and app, form) | The quantity of each line |
 | Order taken offline, on sync | Same as on creation |
 | **Modifying** a requested order and **addition order** | The quantity that is changed and the products that are added (also in the preview, as a blocker) |
-| **Confirming** what is “pending confirmation” ([section 33](#33-partial-orders-confirming-or-discarding-what-is-pending-confirmation-2026-12-15)) | The quantity being confirmed, with the rule of **today's** price |
+| **Confirming** what is “pending confirmation” ([section 33](#33-partial-orders-confirming-or-discarding-what-is-pending-confirmation-2026-12-15)) | If **a part** is confirmed, that quantity goes in multiples (those of the line's “by pack only” copy or, without it, those of **today's** price). Confirming **everything** pending is always allowed (Batch 277) |
 
 - **A line that was already there and is not touched is not checked.** Modifying something else on an old order is not blocked by a loose line of a product that now goes by pack.
 - **A price typed by hand** (`sales.price`) does not change the rule: the rule of the price that would have been charged applies.
@@ -923,3 +923,71 @@ Which price wins, including “Client price” and “Chain price”: [47 §11](
 **Dispatch.** The rule belongs to the **sale**: the warehouse dispatches the order quantity in units. The order's dispatch window shows, as a help, the equivalent in the product's **dispatch pack**; that help still reads the pack from the product and requires `inventory.view` (in receiving, counting, exit notices and picking it is no longer needed). The printed dispatch document does carry the equivalent without that permission ([73 §4.2](73-tablero-y-documento-de-despacho.md#42-what-it-carries)).
 
 ![“Modify order”: Packs and Units on the line that was already there and on the one being added](frontend/img/venta-paquete-pedido-modificar-es-escritorio.png)
+
+## 35. Pack price of the offer: the discount of the line (Batch 277, 2026-12-30)
+
+**What changed.** An offer can carry a **pack price** (“3 for $5.00”: [47 §12](47-precios-y-ofertas.md#12-pack-price-on-the-offer-batch-277-2026-12-30)). On the order **the line is still a single one**, at the unit price, and the saving goes as a **pack discount** of the whole line:
+
+- **Amount** = quantity × unit price.
+- **Pack discount** = full packs × what each pack saves. What is left over goes at the loose price.
+- **Net** = amount − discount. The order **subtotal** adds up nets and **tax is calculated on the net**.
+
+**Example** (unit at $2.00, pack of 3 for $5.00; each pack saves $1.00):
+
+| Quantity | Amount | Pack discount | Net |
+|---|---|---|---|
+| 1 | $2.00 | $0.00 | $2.00 |
+| 2 | $4.00 | $0.00 | $4.00 |
+| 3 | $6.00 | −$1.00 (1 pack) | $5.00 |
+| 6 | $12.00 | −$2.00 (2 packs) | $10.00 |
+| 7 | $14.00 | −$2.00 (2 packs) | $12.00 |
+| 300 | $600.00 | −$100.00 (100 packs) | $500.00 |
+
+With sales tax of 11.5%, the line of 7 pays $1.38 (on $12.00), not $1.61 (on $14.00).
+
+**When a line has a discount.** Only when its price **came from an offer with a pack**. It does not have one for:
+
+- a list price, a special price or the product record price;
+- a **price typed by hand** (`sales.price` or the sales rep's adjustment), even if the product is in an offer with a pack;
+- a **kit**;
+- a client or chain on own price with the product on its list.
+
+**The line stores a copy of the pack.** When the line is written, the units and the price of the pack it was calculated with are stored. If the offer later changes or expires, the order, its invoice and its return **keep using the copy**.
+
+**What happens when the order changes:**
+
+| Action | What happens to the discount |
+|---|---|
+| Saving a **draft** again | It is repriced with today's data: it takes the pack of today's offer |
+| **Modifying the quantity** of a requested order (from 7 to 9) | It is recalculated with the copy: net $15.00, discount $3.00 |
+| Changing the **price** of the line by hand | The line drops its copy: it is left without a pack discount |
+| **Confirming** what is “pending confirmation” | It keeps the copy of its pack. Confirming **everything** pending does not check today's multiples; confirming a part does go in multiples |
+| **Closing short** (order of 7, closed at 5) | The invoice comes out at the right net ($9.00). **The order keeps showing what was ordered** (7, with its discount): a closed line keeps its quantity |
+| Changing the **client** of a draft | The lines are quoted again; they do not inherit the pack of the previous client |
+
+**By pack only.** If the offer sells the line “by pack only”, the quantity goes in multiples of the pack, as in [section 34](#34-sale-by-pack-where-the-rule-comes-from-batch-276-2026-12-30). A line that is already on the order uses the multiples of **its copy** while it keeps that price, even if the offer has already ended.
+
+| Case | Message | HTTP |
+|---|---|---|
+| The quantity is not a multiple of the offer pack (ordering 7 with a pack of 3) | `The quantity of {SKU} must be a multiple of {N} (pack of {N} units). For example: {N}, {2N}, {3N}.` | 400 (`lines[i].quantity` or `quantity`) |
+
+**On screen.** Accounting → Sales orders → an order. When any line has a discount, the lines table adds the **Amount**, **Discount** (with “2 packs” below) and **Net** columns, and the totals say “Amount $14.00 · Pack discount −$2.00” above Subtotal, Tax and Total. An order without a discount looks as always. When ordering: [48 §15](48-pedido-guiado.md#15-pack-price-of-the-offer-on-the-order-batch-277-2026-12-30).
+
+![Order window: the line of 7 units with Amount $14.00, Discount −$2.00 (2 packs) and Net $12.00, and the totals with the discount (screenshot in Spanish)](frontend/img/precio-paquete-pedido-orden-es-escritorio.png)
+
+**API.** On each order line:
+
+| Field | What it is |
+|---|---|
+| `lineAmount` | The amount: quantity × unit price |
+| `discountAmount` | The pack discount of the whole line (0 if it has none) |
+| `lineSubtotal` | **The net** (`lineAmount` − `discountAmount`). It used to be the amount; without a discount they are equal |
+| `packQty`, `packPrice` | The copy of the pack it was calculated with (empty = no pack price) |
+
+The order carries `discountAmount` (the sum of its lines); `subtotal` already has it subtracted.
+
+**Order email and PDF.** Under the amount of the line come “Pack discount” and “Net”; in the totals, “Amount” and “Pack discount” before the Subtotal ([77 §9](77-pdf-de-la-orden-de-venta.md#9-pack-discount-batch-277-2026-12-30)).
+
+**Earlier orders.** They were left with discount 0: their totals are the same as before.
+
+**For support.** Columns `SalesOrderLine.DiscountAmount`, `PackQty`, `PackPrice` and `PackOnly` (`CK_SalesOrderLine_Discount`, `CK_SalesOrderLine_Pack`). Rules in `PackPriceRules` (`Discount`, `Net`, `OfferPackFor`, `LineSalePackQty`). The order discount goes to 2 decimals.

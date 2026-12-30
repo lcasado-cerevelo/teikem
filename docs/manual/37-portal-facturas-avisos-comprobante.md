@@ -75,3 +75,20 @@ En el **Inicio**, de **hoy** (Lote 213: desde la medianoche de hoy en la zona de
 ## 7. Factura procesada (Lote 126)
 
 La ficha del envío en el portal muestra **Factura procesada: fecha** cuando la compañía ya procesó la factura del cliente contra ese envío (hoja de COD cuadrada o cotejo desde Procesar entregas). Si no aparece la fila, todavía no se ha procesado. Solo lectura; sin el nombre de quien la procesó. Campo `invoiceProcessedAtUtc` de `GET /api/v1/portal/orders/{publicId}`.
+
+## 8. El descuento por paquete en mi factura
+
+Si su factura incluye productos comprados con precio por paquete, **Mis facturas** lo muestra:
+
+- En el **Detalle**, cada línea dice la cantidad, el precio y el importe («4 × $2.00 = $8.00») y debajo «Descuento por paquete −$1.00 · Neto $7.00».
+- En los totales, antes del subtotal, salen **Importe** y **Descuento por paquete**. El subtotal ya tiene el descuento restado.
+
+| Qué dice | Qué es |
+|---|---|
+| Importe | Cantidad × precio, sin descuento |
+| Descuento por paquete | Lo que usted ahorra por los paquetes completos |
+| Neto | Importe − descuento: lo que paga por ese producto, antes del impuesto |
+
+- Si su pedido se facturó en varias facturas, el descuento de cada una corresponde a los paquetes que se completaron con ella; entre todas suman el descuento del pedido.
+- Si devuelve parte de un paquete, el crédito puede ser menor que el precio de la unidad, porque ese paquete pierde su descuento. La compañía le puede explicar el cálculo.
+- Una factura sin descuento se ve como siempre. Cómo se ve en el pedido: [Mis pedidos](67-portal-mis-pedidos.md#6-el-descuento-por-paquete-en-mi-pedido).

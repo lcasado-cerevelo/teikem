@@ -258,3 +258,99 @@ Lote 224 (2026-11-07), pedido de vendedores, parte P6. Una venta **en consignaci
   **Cancelada** de la corrida, el EntityType `BILLING_RUN` y el permiso `billing.view`.
 - `InvoiceLine.LineTotal` e `Invoice.Total` son columnas calculadas de la base; el sistema suma las líneas.
 - El historial de estatus de la corrida y de cada factura está en `EntityStatusHistory` (con el comentario de cancelar/anular).
+
+## 7. Descuento por paquete en la factura y en la nota de crédito (Lote 277, 2026-12-30)
+
+Una orden de venta puede traer renglones con **descuento por paquete** de una oferta ([18 §35](18-ordenes-de-venta.md#35-precio-por-paquete-de-la-oferta-el-descuento-del-renglón-lote-277-2026-12-30)). La factura y la nota de crédito lo llevan también, renglón por renglón. No hay permisos nuevos.
+
+### 7.1 La línea de la factura
+
+- Cada línea tiene **Importe** (cantidad × monto unitario), **Descuento** (el descuento por paquete de esa línea) y **Neto** (importe − descuento).
+- El **subtotal** de la factura suma netos y el **impuesto** se calcula sobre el neto. El total, el saldo, el estado de cuenta y las cuentas por cobrar salen de ahí.
+- En pantalla (Contabilidad → Facturación → una factura), cuando alguna línea lleva descuento salen las columnas **Importe**, **Descuento** y **Neto** en vez de «Subtotal», y sobre los totales dice «Importe $8.00 · Descuento por paquete −$1.00». Una factura sin descuento se ve como siempre.
+- Las facturas anteriores quedaron con descuento 0: sus totales no cambiaron.
+
+![Factura con una línea de 4 unidades: Importe $8.00, Descuento −$1.00, Neto $7.00 y el total con el descuento restado](frontend/img/precio-paquete-pedido-factura-es-escritorio.png)
+
+| Campo del API (línea) | Qué es |
+|---|---|
+| `lineAmount` | El importe: cantidad × monto unitario |
+| `discountAmount` | El descuento por paquete de la línea (0 si no lleva) |
+| `lineSubtotal` | **El neto**. Antes era el importe; sin descuento son iguales |
+
+La factura trae `discountAmount` (la suma de sus líneas); `subtotal` ya lo tiene restado.
+
+### 7.2 La factura parcial
+
+Cuando la orden se factura por partes (lo despachado), **cada factura cobra lo que cuesta lo facturado hasta ahora, menos lo que ya se cobró**. El descuento cae en la factura que completa cada paquete.
+
+Ejemplo: unidad a $2.00, paquete de 3 por $5.00, pedido de 7 (neto $12.00).
+
+| Factura | Se factura | Importe | Descuento | Neto |
+|---|---|---|---|---|
+| Primera | 4 unidades (1 paquete y 1 suelta) | $8.00 | −$1.00 | $7.00 |
+| Segunda | Las otras 3 (completan el segundo paquete) | $6.00 | −$1.00 | $5.00 |
+| Las dos | 7 unidades | $14.00 | −$2.00 | $12.00 |
+
+- La cuenta usa la **copia del paquete** que guardó la línea de la orden, aunque la oferta haya cambiado o vencido.
+- El impuesto de cada factura es proporcional a su neto; la última se lleva el resto, así la suma es el impuesto de la orden.
+- **Cerrar con faltante**: un pedido de 7 que se cierra en 5 se factura en $9.00 (1 paquete y 2 sueltas).
+- **Caso raro.** Si el paquete es tan barato que completarlo cuesta menos que llevarlo incompleto (12 por $21.60 con la unidad a $2.00: 11 sueltas costarían $22.00), ninguna factura cobra por una parte más de lo que cuesta el renglón entero. Por eso facturar antes de cerrar con faltante puede cobrar menos que cerrar primero.
+- El descuento de la línea de factura se guarda con 4 decimales, como el importe.
+
+### 7.3 El ajuste manual del monto
+
+El ajuste de la [sección 3](#3-el-ajuste-manual) **conserva el descuento calculado**:
+
+- Al cambiar el monto unitario de una línea con descuento, el descuento se mantiene. La ventana lo avisa: «Esta línea ya lleva un descuento por paquete de {monto}: se mantiene al cambiar el monto unitario.».
+- La línea nunca queda negativa: si el monto nuevo es tan bajo que el descuento no cabe, el descuento se recorta al importe.
+- Bajar el monto y volverlo a subir deja la línea como estaba: el descuento siempre sale del calculado al generar la factura.
+- El impuesto de la línea se recalcula sobre el neto.
+
+### 7.4 La nota de crédito de un renglón con descuento
+
+**Regla.** Al devolver unidades de una línea con descuento por paquete **se acredita lo que el cliente pagó menos lo que habría pagado por lo que se queda**. Si al devolver se rompe un paquete, el cliente pierde ese descuento y el crédito es menor.
+
+Ejemplo: tiene 7 y pagó $12.00.
+
+| Devolución | Se queda con | Eso cuesta | Se acredita | En la nota |
+|---|---|---|---|---|
+| Devuelve 1 | 6 (2 paquetes) | $10.00 | **$2.00** | Importe $2.00, descuento $0.00 |
+| Devuelve otra | 5 (1 paquete y 2 sueltas) | $9.00 | **$1.00** | Importe $2.00, descuento −$1.00, neto $1.00 |
+| Devuelve las 5 que quedan | 0 | $0.00 | **$9.00** | El resto de lo pagado |
+
+- Devuelto todo, se acredita **exactamente lo pagado** ($12.00).
+- En la nota, **Descuento** es lo que se le resta al crédito porque el cliente pierde parte del descuento. La nota muestra Importe, Descuento y Neto, y «Importe $2.00 · Descuento por paquete −$1.00» sobre los totales.
+- Esta cuenta se aplica cuando la nota acredita unidades **al mismo monto unitario** de la factura. Con otro monto unitario es un **ajuste de precio** y se acredita como siempre.
+- El impuesto se devuelve en proporción; la nota que agota la línea devuelve exactamente el impuesto que quedaba.
+- En el caso raro de 7.2, una devolución puede acreditar **$0.00**: la nota se aprueba en cero para que conste, y la diferencia se recupera en la devolución siguiente.
+
+![Nota de crédito de una unidad devuelta: Importe $2.00, Descuento −$1.00, Neto $1.00](frontend/img/precio-paquete-pedido-nota-es-escritorio.png)
+
+**Crear la nota a mano.** En «Nueva nota de crédito», la línea con descuento dice «Descuento por paquete −$1.00 · se cobró $7.00» y la ventana avisa: «Esta factura lleva descuento por paquete: al crédito se le resta el descuento que el cliente pierde con lo que devuelve. El sistema calcula el monto exacto al guardar.». El valor que muestra la ventana antes de guardar es una guía; el que vale es el de la nota guardada.
+
+![«Nueva nota de crédito» a 360 px: la línea con «Descuento por paquete −$1.00 · se cobró $7.00» y el aviso de que el sistema calcula el monto exacto](frontend/img/precio-paquete-pedido-nota-nueva-es-movil.png)
+
+**Al aprobar, la nota se vuelve a calcular.** Lo que acredita una línea con descuento depende de las demás notas y facturas del mismo renglón. Si algo cambió desde que se guardó el borrador (se anuló otra nota, por ejemplo), la nota se aprueba **con el monto de ahora** y la pantalla lo dice: «La nota se volvió a calcular al aprobarla: de {antes} pasó a {total}.». Quien aprueba puede ver un total distinto del que vio quien la guardó.
+
+**Dos rechazos nuevos (422):**
+
+| Situación | Mensaje | Qué hacer |
+|---|---|---|
+| Hay una **factura en borrador** con parte del mismo renglón de la orden | `Emita o cancele la factura en borrador {número} antes de acreditar la devolución: «{descripción}» lleva descuento por paquete y parte de él está en esa factura.` | Emita esa factura (apruebe su corrida) o cancélela, y vuelva a crear la nota. Mientras esté en borrador no se sabe cuánto acreditar |
+| El renglón se facturó en varias facturas y el descuento que se pierde **está en otra** | `Acredite primero la devolución en la factura {número}: «{descripción}» lleva descuento por paquete y es en esa factura donde está el que se pierde al devolver.` | Haga la nota sobre la factura que dice el mensaje. Si la devolución viene de Devoluciones de venta, use **Acreditar** allí: el sistema escoge la factura solo ([20 §6](20-devoluciones-de-venta.md#6-devolver-un-renglón-con-descuento-por-paquete-lote-277-2026-12-30)) |
+
+Los dos pueden salir al **crear**, al **cambiar** y al **aprobar** la nota.
+
+### 7.5 Exportar a contabilidad
+
+- El formato estándar de exportación **no cambia**: mismas columnas. `LINE_SUBTOTAL` ya va con el descuento restado.
+- Hay un campo nuevo, **opcional**, para las plantillas: `LINE_DISCOUNT` («Descuento por paquete»). Agréguelo a su plantilla si su sistema contable lo necesita.
+- QuickBooks: el descuento sale como un renglón aparte ([49 §11](49-quickbooks.md#11-el-descuento-por-paquete-en-el-archivo-lote-277-2026-12-30)).
+- No hay PDF de la factura en Teikem.
+
+### 7.6 Para soporte
+
+- Columnas `InvoiceLine.DiscountAmount`, `InvoiceLine.OriginalDiscountAmount` (el descuento calculado, cuando un ajuste manual lo recortó) y `CreditNoteLine.DiscountAmount`, las tres con 4 decimales. `InvoiceLine.LineTotal` resta el descuento.
+- Reglas en `PackPriceRules` (`InvoiceDiscount`, `AdjustedDiscount`, `CreditDiscount`, `PlanReturn`, `BetterReturnLine`), `BillingRules.LineNet` y `TaxPortionByNet`, `CreditNoteRules.DraftInvoiceFirst` y `CreditOtherInvoiceFirst`.
+- Crear, cambiar y aprobar una nota bloquean la factura y las líneas de la orden con paquete: dos notas a la vez no calculan con la misma foto.

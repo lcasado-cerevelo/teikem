@@ -274,3 +274,19 @@ El ícono de imprimir, **«Imprimir todas»** y **«Reimprimir»** piden el cont
 En **Sistema → Reglas de aviso**, dentro del canal **Correo** (cuando el correo está configurado en Teikem) está la casilla **«Un solo correo para todos los destinatarios»** con su explicación. Solo existe en el canal Correo; si el servidor la rechaza, su mensaje (sección 9: «"Un solo correo para todos" solo vale para el canal correo.») sale tal cual debajo de la ventana. La regla **«Almacén: orden nueva (correo al grupo)»** la trae marcada. El evento **«Orden de venta por despachar (almacén)»** está en la lista de eventos de **Nueva regla** (grupo Ventas) y prellena **«Personal del almacén (quienes pueden recolectar)»**.
 
 ![El canal Correo de la regla del correo al grupo con la casilla marcada](frontend/img/l264-web-regla.png)
+
+## 13. Descuento por paquete en el documento de despacho (Lote 277, 2026-12-30)
+
+Si alguna línea del documento lleva **descuento por paquete** de una oferta ([18 §35](18-ordenes-de-venta.md#35-precio-por-paquete-de-la-oferta-el-descuento-del-renglón-lote-277-2026-12-30)), el documento impreso lo muestra:
+
+| Parte | Qué cambia |
+|---|---|
+| Tabla de líneas | Dos columnas más, **Descuento** y **Neto**, después del importe. Una línea sin descuento dice «—» en Descuento |
+| Totales | Antes del Subtotal salen **Importe** y **Descuento por paquete**. El Subtotal ya es el neto |
+| IVU de la línea | En proporción al neto de lo que sale, no a la cantidad |
+
+- **Despacho parcial.** Si sale todo lo pedido, el descuento es el de la línea de la orden. Si sale una parte, es el de esa cantidad con la copia del paquete: **lo mismo que costará al facturarla**.
+- Un documento sin ninguna línea con descuento se imprime como siempre, con sus siete columnas.
+- Por el API, cada línea del documento trae `lineAmount` (cantidad × precio), `discountAmount` y `amount` (el neto, lo que suma el subtotal).
+
+No hay captura: el PDF se arma en el navegador y se probó por sus reglas.

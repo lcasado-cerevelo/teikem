@@ -274,3 +274,19 @@ The print icon, **«Print all»** and **«Reprint»** ask the server for the con
 In **System → Notification rules**, inside the **Email** channel (when email is configured in Teikem) there is the **«One single email for all recipients»** checkbox with its explanation. It only exists in the Email channel; if the server rejects it, its message (section 9: «"One email for everyone" only applies to the email channel.») appears as is at the bottom of the window. The **«Almacén: orden nueva (correo al grupo)»** rule comes with it checked. The **«Sales order to dispatch (warehouse)»** event is in the event list of **New rule** (Sales group) and pre-fills **«Warehouse staff (those who can pick)»**.
 
 ![The Email channel of the group email rule with the checkbox checked](frontend/img/l264-web-regla.png)
+
+## 13. Pack discount on the dispatch document (Batch 277, 2026-12-30)
+
+If any line of the document has a **pack discount** from an offer ([18 §35](18-ordenes-de-venta.md#35-pack-price-of-the-offer-the-discount-of-the-line-batch-277-2026-12-30)), the printed document shows it:
+
+| Part | What changes |
+|---|---|
+| Lines table | Two more columns, **Discount** and **Net**, after the amount. A line without a discount says “—” under Discount |
+| Totals | Before the Subtotal come **Amount** and **Pack discount**. The Subtotal is already the net |
+| Sales tax of the line | In proportion to the net of what goes out, not to the quantity |
+
+- **Partial dispatch.** If everything ordered goes out, the discount is that of the order line. If a part goes out, it is that of that quantity with the copy of the pack: **the same it will cost when it is invoiced**.
+- A document with no line with a discount prints as always, with its seven columns.
+- Through the API, each document line carries `lineAmount` (quantity × price), `discountAmount` and `amount` (the net, what the subtotal adds up).
+
+There is no screenshot: the PDF is built in the browser and was tested through its rules.

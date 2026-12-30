@@ -9,21 +9,21 @@ The **Packaging** block stands apart, between **Inventory** and **Prices**. It n
 - At the top, the checkbox **“Same packaging for receiving, storage and dispatch”**, checked on a new product, with the note “What you enter applies to all three.”.
 - **Checked**: a single row with **Packaging (optional)** and **Units per pack**. Empty, under the pack it says **“Per unit”**.
 
-![New product: the “Packaging” block between Inventory and Prices, with the checkbox checked, a single empty row and “Per unit” (Spanish capture)](img/empaques-producto-e15-nuevo-ventana-es-escritorio-claro.png)
+![New product: the “Packaging” block between Inventory and Prices, with the checkbox checked, a single empty row and “Per unit”](img/empaques-producto-e15-nuevo-ventana-es-escritorio-claro.png)
 
 - **Unchecked**: three rows labelled **Receiving**, **Storage** and **Dispatch**, each with its two fields; they start with what the single row had. The note changes to “Each row stands on its own: how it is received, how it is stored and counted, and how it is dispatched.”. The row that is emptied says “Per unit”.
 
-![Checkbox unchecked: Receiving “Caja” of 12, Storage empty with “Per unit” and Dispatch “Caja” of 12 (Spanish capture)](img/empaques-producto-e16-almacenaje-vacio-es-escritorio-claro.png)
+![Checkbox unchecked: Receiving “Box” of 12, Storage empty with “Per unit” and Dispatch “Box” of 12](img/empaques-producto-e16-almacenaje-vacio-es-escritorio-claro.png)
 
-![The same at 360 px, dark theme: the three rows stacked (Spanish capture)](img/empaques-producto-e16-almacenaje-vacio-es-movil-oscuro.png)
+![The same at 360 px, dark theme: the three rows stacked](img/empaques-producto-e16-almacenaje-vacio-es-movil-oscuro.png)
 
-![Three different packs: Receiving “Tarima” of 480, Storage “Caja” of 12 and Dispatch “Caja” of 6 (Spanish capture)](img/empaques-producto-e17-tres-distintos-es-escritorio-claro.png)
+![Three different packs: Receiving “Pallet” of 480, Storage “Box” of 12 and Dispatch “Box” of 6](img/empaques-producto-e17-tres-distintos-es-escritorio-claro.png)
 
 - **Checking it again with different rows** opens **“Use the same packaging for all three?”** with “Storage and dispatch will take the receiving packaging (Pallet of 480).” and the buttons **Cancel** and **Use receiving**.
 
-![The question “Use the same packaging for all three?” with “Cancel” and “Use receiving” (Spanish capture)](img/empaques-producto-e17-confirmar-es-escritorio-claro.png)
+![The question “Use the same packaging for all three?” with “Cancel” and “Use receiving”](img/empaques-producto-e17-confirmar-es-escritorio-claro.png)
 
-- **“Sold by pack only” is no longer in this block** (Batch 276): it moved to the **Prices** block, with its own units ([L276](l276-venta-por-paquete-en-los-precios.md)). The screenshots in this chapter predate that change: some still show it at the end of the block.
+- **“Sold by pack only” is no longer in this block** (Batch 276): it moved to the **Prices** block, with its own units ([L276](l276-venta-por-paquete-en-los-precios.md)). The screenshots in this chapter were retaken on 2026-12-30 and no longer show it.
 - An error from the server or from the screen lands on the row that fails (the messages are in chapter 06).
 
 | Row | Which screens use it |
@@ -36,7 +36,7 @@ The **Packaging** block stands apart, between **Inventory** and **Prices**. It n
 
 The **Pack** column says “Box of 12” with the **storage** pack, and *Available* shows the equivalent on hover (“= 3 Box + 4” for 40 units). A product with a receiving pack but no storage pack leaves the column empty.
 
-![Product list: “Tres empaques” with “Caja de 12” in the Pack column and “Se guarda suelto” with the column empty (Spanish capture)](img/empaques-producto-e18-lista-es-escritorio-claro.png)
+![Product list: “Tres empaques” with “Box of 12” in the Packaging column and “Se guarda suelto” with the column empty](img/empaques-producto-e18-lista-es-escritorio-claro.png)
 
 ## The “By pack” button and the equivalent
 

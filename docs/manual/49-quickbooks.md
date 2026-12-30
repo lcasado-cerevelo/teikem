@@ -176,3 +176,55 @@ Los mensajes están en la [FAQ](faq.md#lote-225--quickbooks-archivo-iif).
 - Lote 259: `Tenant.QuickBooksTaxItemsJson` (`NVARCHAR(2000)`, JSON código del componente → ítem de impuesto, p. ej. `{"CITY":"Sales Tax Municipal","STATE":"Sales Tax Estatal"}`; NULL = sin mapa), sección «2026-12-08 — Lote 259» de `Diseño/logistica-db-update.sql`. API: `GET`/`PATCH /api/v1/sales-orders/quickbooks/settings`, campo `taxComponentItems` (en la respuesta, lista de `{ code, name, percent, quickBooksItem }`; en el cambio, objeto `{ "STATE": "Sales Tax Estatal", "CITY": "" }`, los que no vienen no cambian). El reparto vive en `QuickBooksTaxSplitRules` (Infrastructure/Tax) y las líneas en `QuickBooksIifWriter.TaxLines`.
 - El archivo viaja en JSON (base64) junto con la lista para «¿Ya importaste estas N?»; exportar anota `QuickBooksExportedAt` y nunca marca.
 - «Ver datos» muestra el cliente y el producto **como saldrán en el archivo** (`quickBooksCustomer`, `quickBooksName`). La marca «cliente nuevo / producto nuevo» está en la lista de QuickBooks (por factura), no en la orden de venta.
+
+## 11. El descuento por paquete en el archivo (Lote 277, 2026-12-30)
+
+Una factura con **descuento por paquete** de una oferta ([19 §7](19-facturacion.md#7-descuento-por-paquete-en-la-factura-y-en-la-nota-de-crédito-lote-277-2026-12-30)) sale en el archivo con **un renglón de descuento aparte**, justo después del renglón de su producto. Una factura sin descuento sale **idéntica a antes**.
+
+**Cómo sale el renglón de descuento:**
+
+| Columna | Valor |
+|---|---|
+| `ACCNT` | La **Cuenta de descuentos** de Ajustes; si está vacía, la cuenta de ventas |
+| `AMOUNT` | El descuento, en **positivo** (le resta al ingreso) |
+| `MEMO` | La descripción del producto |
+| `QNTY` | Vacía |
+| `PRICE` | El descuento en negativo |
+| `INVITEM` | El **Ítem de descuento** de Ajustes (por omisión `Discount`) |
+| `TAXABLE` | Igual que su producto |
+
+**Ejemplo.** Factura FAC-00001: 7 guantes a $2.00 con descuento de $2.00, una gasa a $3.00 e IVU de $1.73. Total $16.73 (columnas separadas por tabulador; aquí con « | » para leerlas):
+
+```
+TRNS |  | INVOICE | 12/30/2026 | Accounts Receivable | Farmacia Central | 16.73 | FAC-00001 | OV-00012 | N | N | Y |  |
+SPL  |  | INVOICE | 12/30/2026 | Sales |  | -14.00 | FAC-00001 | Guantes | N | -7 | 2.00 | MED-1 | Y |
+SPL  |  | INVOICE | 12/30/2026 | Sales |  | 2.00 | FAC-00001 | Guantes | N |  | -2.00 | Discount | Y |
+SPL  |  | INVOICE | 12/30/2026 | Sales |  | -3.00 | FAC-00001 | Gasa | N | -1 | 3.00 | MED-2 | Y |
+SPL  |  | INVOICE | 12/30/2026 | Sales Tax Payable |  | -1.73 | FAC-00001 | IVU | N |  |  | IVU | N | AUTOSTAX
+ENDTRNS
+```
+
+- **El total del archivo es el de la factura**: la factura sigue cuadrando a cero.
+- El descuento va a centavos. Si no llega a un centavo, no hay renglón de descuento.
+- **Los kits** no llevan precio por paquete.
+- **El ítem de descuento se crea solo.** Si alguna factura del archivo lleva descuento y QuickBooks todavía no tiene ese ítem, el archivo lo crea (tipo Descuento, `DISC`) junto con los productos nuevos, con «Incluir los clientes y productos nuevos» marcado. Teikem recuerda con qué nombre salió: si en Ajustes le cambian el nombre, el archivo siguiente crea el nuevo.
+
+**Ajustes nuevos** (Sistema → Ajustes → Operación → QuickBooks, bloque **Ítems**; se cambian con `admin.tenant`):
+
+| Campo | Qué es | Por omisión | Límite |
+|---|---|---|---|
+| Ítem de descuento | Nombre del ítem de tipo Descuento con que sale el renglón | `Discount` | 31 |
+| Cuenta de descuentos | La cuenta del renglón de descuento | La cuenta de ventas | 159 |
+
+Debajo de los campos dice: «El descuento por paquete de una oferta sale en la factura de QuickBooks como un renglón aparte, con este ítem y esta cuenta. Ítem vacío = Discount; cuenta vacía = la cuenta de ventas.».
+
+![Ajustes de QuickBooks, bloque Ítems: «Ítem de descuento» Discount y «Cuenta de descuentos» Sales](frontend/img/precio-paquete-pedido-quickbooks-es-escritorio.png)
+
+| Situación | Mensaje exacto | HTTP |
+|---|---|---|
+| Ítem de descuento largo | `El nombre de un ítem de QuickBooks no puede pasar de 31 caracteres.` | 400 (`discountItem`) |
+| Cuenta de descuentos larga | `El nombre de una cuenta de QuickBooks no puede pasar de 159 caracteres.` | 400 (`discountAccount`) |
+
+**Antes de la primera factura con descuento.** Si QuickBooks ya tiene un ítem de descuento con otro nombre, escríbalo en **Ítem de descuento**; si quiere los descuentos en una cuenta aparte, escríbala en **Cuenta de descuentos**.
+
+**Pendiente.** La importación del archivo con el renglón de descuento **no se ha probado en un QuickBooks real**: pruébela con una factura antes de usarla en la operación (anotado en las decisiones del Lote 277).

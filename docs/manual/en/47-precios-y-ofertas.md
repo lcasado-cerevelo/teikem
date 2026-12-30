@@ -459,7 +459,7 @@ There are no new permissions. Module `SALES_ORDERS`.
 | A line of the general list | That line's rule |
 | A line of a list of the client or of its special price | That line's rule |
 | A line of a list of the chain or of its special price | That line's rule |
-| An offer | None: it is ordered loose (the offer does not carry a pack rule yet) |
+| An offer | The one on the offer line: loose, loose or by the pack, or by pack only (since Batch 277: [section 12](#12-pack-price-on-the-offer-batch-277-2026-12-30)) |
 | The product record (it is on no list) | The one on the record ([06 — Sold by pack only](06-inventario-y-almacen.md#product-packaging-2026-10-09)) |
 
 - No exceptions: if the general list wins and that line requires a pack of 6, it is ordered 6 at a time even if the client's list does not require it. If the client's list wins and its line has no rule, it is ordered loose.
@@ -574,3 +574,151 @@ How it looks when ordering: [48 §14](48-pedido-guiado.md#14-packs-and-units-pro
 - Columns `PriceListItem.SellByPack` / `SalePackQty` (`CK_PriceListItem_SalePack`), `Product.SalePackQty` (`CK_Product_SellByPack`), `Client.PricePolicy` and `ClientChain.PricePolicy` (`LOWEST` or `OWN`); section «2026-12-30 — Venta por paquete en los precios y «precio propio»» of `Diseño/logistica-db-update.sql`.
 - Rules in `PriceListRules.Resolve`, `OfferRules.Resolve` (same order in both), `PricePolicyCodes` and `SalesPackRules`. The resolved price (`ResolvedPrice`) carries `SalePackQty` and `ByOwnPolicy`.
 - Messages in English: `Localization/en/venta-por-paquete.json`.
+
+## 12. Pack price on the offer (Batch 277, 2026-12-30)
+
+Each **line** of an offer now says **how it is sold**: loose, loose or by the pack, or by pack only. The pack has its own price (“3 for $5.00”). The pack price belongs **only to offers**: price lists carry only the simple rule of [section 11](#11-sale-by-pack-on-prices-and-own-price-batch-276-2026-12-30).
+
+There are no new permissions: view with `sales.view`, change with `sales.pricelist`. Module `SALES_ORDERS`.
+
+### 12.1 The three ways a line is sold
+
+| Way | What is entered | How it is sold |
+|---|---|---|
+| **Loose** | Only the unit price | Any quantity at that price |
+| **Loose or by the pack** | Unit price and **“Pack of”** N with its price | Loose units at the unit price; **each full pack** at the pack price |
+| **By pack only** | The same, with the **“By pack only”** checkbox | N at a time, at the pack price |
+
+- **The remainder goes at the loose price.** With the unit at $2.00 and a pack of 3 for $5.00, an order of 7 is 2 packs ($10.00) and 1 loose unit ($2.00): $12.00.
+- **On the order the line is a single one**, at the unit price, and the saving shows as a **pack discount**: [18 §35](18-ordenes-de-venta.md#35-pack-price-of-the-offer-the-discount-of-the-line-batch-277-2026-12-30).
+- **The total price of the pack is what is stored**, to the cent. No per-unit price of the pack is stored: 3 for $5.00 gives $1.6667 per unit, and 300 × $1.6667 would be $500.01 instead of $500.00.
+- **“Pack of” accepts decimals** (up to 3). Units that do not complete a pack, fractions included, go at the loose price.
+- **A kit cannot have a pack price**: in an offer a kit is sold by unit only.
+
+### 12.2 How to use it (screen)
+
+**Accounting → Prices and offers → Offers** → an offer → **Lines**. The table has the new **“Pack price”** column, after **Offer price**:
+
+- A line without a pack shows the **Add pack** button.
+- A line with a pack says **“Pack of 3 = $5.00”** and below it “16.67% off; regularly $6.00” (or “No discount”), with a **pencil** to change it. If it is sold only that way, it has the **“By pack only”** chip.
+- A kit says **“Kit: by unit only”** and has no button.
+
+![Offer lines: the “Pack price” column with a kit, two lines “Pack of 3 = $5.00” and one “By pack only”](frontend/img/precio-paquete-oferta-ficha-en-escritorio.png)
+
+**Add pack** or the pencil open the **“Pack price: {SKU}”** window:
+
+1. **Unit price**: the offer price of the line. It can be changed right here.
+2. **Pack of**: how many units the pack contains.
+3. **Pack price** and **Discount %**: you enter one and the other is calculated for you (12.3).
+4. **By pack only**: check it so that it is ordered N at a time.
+5. Below, the result: “Pack of 3 = $5.00; without the discount it would be $6.00 (16.67% off).” and how it is sold: “Sold as loose units at $2.00 each or by the pack.” or “Sold by pack only: on orders it is ordered 3 at a time.”.
+6. **Save** (“Pack price saved.”). **Remove pack** deletes it and the product is sold loose again (“Pack removed: the product is sold as loose units.”). Leaving the pack fields blank and saving does the same.
+
+![The “Pack price” window with Unit price 2, Pack of 3, Pack price 5, Discount % 16.67 and the result below](frontend/img/precio-paquete-oferta-renglon-en-escritorio.png)
+
+**When adding a product**, the **Pick a product** row has the **Add pack** button next to **Offer price**: it opens the same fields before **Add**.
+
+**Add several products**: each checked product has its **Add pack** (or **Remove pack**) button, which unfolds **Pack of**, **Pack price**, **Discount %** and **By pack only** under its price. **Add (N)** adds the lines with their pack. If any pack is wrong, nothing is added and it says “Check the pack of: {SKU, SKU}.”.
+
+![“Add several products to the offer”: three checked products, two with a pack of 3 (one “By pack only”) and one without a pack](frontend/img/precio-paquete-oferta-varios-en-escritorio.png)
+
+### 12.3 Price and percentage tied together
+
+The **discount % is a typing aid**; what is stored is the **pack price**. Entering one calculates the other:
+
+| Case | What is entered | Result |
+|---|---|---|
+| O5 | Unit $2.00, pack of 3, pack price $5.00 | Discount % = 16.67 |
+| O6 | Unit $2.00, pack of 3, 15% | Pack price = $5.10 |
+| O7 | Unit $1.99, pack of 3, 17% | Pack price = $4.96 and the % comes back as 16.92 |
+
+- In O7 the exact 17% would give $4.9551. The price is rounded to the cent ($4.96) and the percentage is shown again with its real value (16.92).
+- If the **unit price** of a line that already has a pack changes, the pack price **does not change** (the percentage does). The only exception: a pack without a discount (at its regular price) follows the unit price.
+- Without a unit price it cannot be calculated: “Enter the unit price first to calculate the pack.”.
+
+### 12.4 How to use it (API)
+
+The same line endpoints ([4.5](#45-how-to-use-it-api)), with new fields:
+
+| Action | Call |
+|---|---|
+| Add lines with a pack | `POST /offers/{publicId}/items` `{ "items": [ { "productPublicId": "…", "price": 2, "packQty": 3, "packPrice": 5, "packOnly": false } ] }` |
+| Set or change the pack of a line | `PATCH /offers/{publicId}/items/{itemId}` `{ "packQty": 3, "packPrice": 5 }` |
+| Check or uncheck “By pack only” | `PATCH …/items/{itemId}` `{ "packOnly": true }` |
+| Remove the pack (sold loose again) | `PATCH …/items/{itemId}` `{ "clearPack": true }` |
+
+- What is not sent does not change. `packPrice` is the **total** price of the pack and is stored to the cent.
+- The read returns, per line, `packQty`, `packPrice`, `packOnly` and, read-only, `packRegularPrice` (what those units would cost loose) and `packDiscountPct` (the real %). Without a pack they are empty.
+- The order catalog (`GET /sales-orders/catalog`) and `linePrices[]` carry `packQty`, `packPrice` and `packOnly` when the winning price is that of an offer with a pack.
+
+### 12.5 Validations and messages
+
+All are **400**. When adding several lines the field has the `items[i].` prefix.
+
+| Field | Rule | Message |
+|---|---|---|
+| `packQty` | The pack price arrives without its units | `Specify how many units the offer pack contains.` |
+| `packQty` | Greater than 0, up to 3 decimals | `Units per offer pack must be a number greater than 0 (up to 3 decimals).` |
+| `packPrice` | The units arrive without the pack price | `Specify the price of the offer pack.` |
+| `packPrice` | Greater than 0 (also after rounding to the cent) | `The pack price must be greater than 0.` |
+| `packPrice` | It cannot be higher than what its units cost loose | `The pack price ({price}) cannot be higher than the price of its {N} loose units ({regular}).` |
+| `packOnly` | “By pack only” without a pack | `To sell by pack only, specify the units and the price of the pack.` |
+| `packQty` | The line is a kit | `Kit {SKU} cannot have a pack price: in an offer a kit is sold by unit only.` |
+| `price` | The `PATCH` carries no data at all | `Indicate the price of each line.` |
+
+The screen warns about the first six before sending, with the same text, under the field. It also checks the percentage: “The discount % must be a number from 0 to less than 100.”.
+
+### 12.6 The warning that a list beats the offer
+
+**To decide which price wins, the unit price is always compared**, never the pack price. An offer with the unit at $2.00 and 3 for $5.00 **loses** against a list at $1.90 per unit, even though by the pack it would come to $1.67. Those clients are charged $1.90 and the pack does not apply.
+
+The offer window says so in the **“Warnings (they do not block saving)”** box. It is not an error: it arrives with code 200.
+
+| Warning (code) | When | Text |
+|---|---|---|
+| A list beats the unit price (`OFFER_PACK_LOSES_TO_LIST`) | A line with a pack has a unit price that does not beat the one on a published list, with dates that overlap what is left of the offer and belonging to someone the offer reaches, even though by the pack it would be cheaper. One per product | On screen: `The unit price of {SKU} in the offer does not beat the one on these lists. Their clients are charged the list price and the pack does not apply:` and below it each list: “General list {name} · {price}” or “List {name} · {price}”. Through the API: `The unit price of {SKU} in the offer ({price}) does not beat the one on: {lists}. With those lists the list price is charged and the pack of {N} for {pack price} does not apply, even though it comes to {per unit} per unit.` (it names up to 5 and “and N more”) |
+
+- The warning carries in `lists[]` all the lists, from cheapest to most expensive: `priceListPublicId`, `name`, `isGeneral` and `price`.
+- At the same price the client's or the chain's list also wins (not the general one).
+- An offer that has already expired does not produce this warning.
+- What to do: lower the unit price of the offer below the list's, or accept that it does not apply to those clients.
+
+![Offer window: the warning “The unit price of … does not beat the one on these lists…” and below it “General list … · $1.90” (screenshot in Spanish)](frontend/img/precio-paquete-oferta-aviso-es-escritorio.png)
+
+### 12.7 Which price wins: edge cases
+
+The order of [section 11.3](#113-lowest-price-or-own-price) does not change. What is new is what happens to the pack in each case:
+
+| Case | Situation | Result |
+|---|---|---|
+| O16b | Offer at $2.00 with 3 for $5.00 against a client list at $1.90 | The list wins: $1.90, **without** a pack discount. The offer window warns about it (12.6) |
+| O16c | The list requires a pack of 6; an offer that sells loose wins | It is ordered loose, at the offer price. **If the offer wins, its way of selling applies** |
+| — | The list wins | The list's rule applies; the offer does not take part |
+| — | Two offers in effect for the same product | As always: the one with the lower unit price wins and the `TWO_OFFERS` warning appears |
+| O16e | Client or chain on own price, with the product on its list, and a cheaper pack offer | The price of its list, without a discount. The offer does not apply to it (`OWN_PRICE_POLICY`) |
+| O16 | Price typed by hand on the order (`sales.price` or the sales rep's adjustment) | The manual price is the price: **no** pack discount on that line |
+| O16d | Offer kit | The window does not offer a pack price |
+| O15 | The offer changes its pack or expires after the order | The order, its invoice and its return use the **copy** the line stored |
+
+The table in 11.1 now reads like this for the offer: **if the price comes from an offer, the rule is that of the offer line** (loose, with a pack or by pack only).
+
+### 12.8 Data that already existed
+
+- Products that had **“Sold by pack only”** on their record and were in an offer (in effect, future, expired or deactivated) became **“By pack only”** in that offer, with the same units and **at the same price** (a pack without a discount). Without this they would have started to be sold loose when the offer won.
+- The other lines stayed loose, as they were.
+- No price or total changed.
+
+### 12.9 Frequently asked questions
+
+- **Why does the offer pack not apply to this client?** Because its price does not come from the offer. Three possible reasons: one of its lists or the general one has an equal or lower unit price (12.6); the client or its chain is on own price and has the product on its list; or the price of the line was typed by hand.
+- **Can I enter only the percentage?** Yes: enter the % and the pack price is calculated. What is stored is the price, rounded to the cent, and the % may come back with another value (O7).
+- **I checked “Sold by pack only” on the product and the offer sells it loose.** The product record no longer rules when the offer wins. Check **By pack only** on the offer line.
+- **Can I give a kit a pack?** No. A kit is sold by unit only.
+- **I changed the offer's pack. Do orders already placed change?** No. Each line stored the copy of the pack it was sold with.
+
+### 12.10 For support
+
+- Columns `OfferItem.PackQty`, `PackPrice` and `PackOnly` (`CK_OfferItem_Pack`, `CK_OfferItem_PackOnly`); section «2026-12-30 — Precio por paquete en la oferta, con descuento por renglón» of `Diseño/logistica-db-update.sql`.
+- Rules in `PackPriceRules` (`FinalPack`, `PercentOf`, `PriceFromPercent`, `NoSaving`) and `OfferRules.Resolve` (`FromOffer`, `PackLosesToListMessage`). The resolved price (`ResolvedPrice`) carries `Pack`.
+- Messages in English: `Localization/en/venta-por-paquete.json`.
+- Batch decisions: `docs/lote277-decisiones.md`.

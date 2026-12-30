@@ -80,3 +80,19 @@ El vendedor, la ruta de venta, el almacén, las notas internas, los comentarios 
 - No hay permiso propio: es solo lectura y cualquier rol del cliente la ve (ADMIN, OPERADOR y SOLO LECTURA). Una sesión del personal o de un consignatario con acceso propio recibe 403 `portal_scope`. No hay POST, PUT ni DELETE (405).
 - Errores: 404 «Orden de venta no encontrada.» (de otro cliente, de otra compañía, borrador o inexistente: la **misma** respuesta); 403 «El módulo 'SALES_ORDERS' no está habilitado para esta compañía.» (`module_disabled`); 403 «El usuario no tiene acceso activo al portal.» (sesión sin cliente); 401 sin sesión.
 - Pruebas: `PortalSalesOrderServiceTests` (lógica), `PortalSalesOrderSqlTests` (SQL Server real: aislamiento entre clientes y entre compañías, borrador oculto, módulo apagado, buscador sin distinguir mayúsculas) y, en `app-cliente`, `SalesOrders.test.tsx` y `capabilities.test.ts`.
+
+## 6. El descuento por paquete en mi pedido
+
+Algunos productos tienen un precio especial cuando se compran por paquete (por ejemplo, 3 por $5.00 en vez de $2.00 cada uno). Si su pedido tiene alguno, la ficha del pedido lo muestra:
+
+- **Productos:** además del precio y el **Importe** (cantidad × precio), salen las columnas **Descuento por paquete** y **Neto**. El neto es lo que usted paga por ese producto, antes del impuesto.
+- En el teléfono, cada producto dice «7 × $2.00 = $14.00» y debajo «Descuento por paquete −$2.00 · Neto $12.00».
+- **Totales:** antes del subtotal salen **Importe** y **Descuento por paquete**. El subtotal ya tiene el descuento restado y el impuesto se calcula sobre él.
+
+| Cantidad | Importe | Descuento por paquete | Neto |
+|---|---|---|---|
+| 7 a $2.00, con 3 por $5.00 | $14.00 | −$2.00 (2 paquetes) | $12.00 |
+
+- El descuento es por **paquetes completos**: las unidades que sobran van a precio normal. Por eso 7 unidades cuestan $12.00 y no $14.00.
+- Un pedido sin descuento se ve como siempre.
+- El descuento sale igual en la factura: [Mis facturas](37-portal-facturas-avisos-comprobante.md#8-el-descuento-por-paquete-en-mi-factura).

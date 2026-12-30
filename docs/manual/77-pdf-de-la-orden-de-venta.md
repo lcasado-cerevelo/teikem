@@ -91,3 +91,17 @@ Las órdenes de venta en general están en el capítulo [18](18-ordenes-de-venta
 - El documento se dibuja con SkiaSharp (la misma librería que hace las miniaturas de las fotos) en tamaño carta, con la fuente «Teikem Doc Sans» incrustada (un subconjunto latino de Lato, licencia SIL Open Font License; ver `src/Teikem.Infrastructure/Documents/Fonts/LEEME.txt`).
 - La app usa `expo-file-system`, `expo-sharing` y `expo-intent-launcher`: **hace falta un APK construido con ellos** (`construir-apk`); un APK anterior no tiene estos módulos.
 - Pruebas: `SalesOrderPdfTests` (contenido, idioma, borrador y cancelada, páginas, caracteres raros, nada interno), `SalesOrderPdfSqlTests` (contra SQL Server real), `npm run test:salespdf` en `app-movil` y la verificación visual `scripts/visual-sales-pdf.cjs`.
+
+## 9. Descuento por paquete (Lote 277, 2026-12-30)
+
+Si un renglón de la orden lleva **descuento por paquete** de una oferta ([18 §35](18-ordenes-de-venta.md#35-precio-por-paquete-de-la-oferta-el-descuento-del-renglón-lote-277-2026-12-30)), el PDF lo muestra:
+
+| Parte | Qué muestra |
+|---|---|
+| Línea | El precio por unidad y el **importe** (cantidad × precio). Debajo, al pie del renglón, **«Descuento por paquete»** con el monto en negativo y **«Neto»** en negritas |
+| Totales | Antes del Subtotal, **«Importe»** y **«Descuento por paquete»**. El Subtotal ya es el neto |
+
+- El total del PDF coincide con el de la pantalla: no se recalcula nada.
+- Una orden sin descuento sale igual que antes.
+- En inglés las etiquetas son «Pack discount» y «Net».
+- El correo con la orden ([18 §29](18-ordenes-de-venta.md#29-correo-con-la-orden-al-solicitarla-lote-243)) lleva los mismos renglones.

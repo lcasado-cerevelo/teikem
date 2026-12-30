@@ -68,7 +68,7 @@ c. **Precio escrito a mano: manda la regla del precio que habría ganado.** Escr
 d. **A un cliente en precio propio no se le anuncia la oferta como promoción en el catálogo**, en los productos que están en su lista. La oferta no le aplica, así que no se le muestra.
 e. **El ajuste del cliente se cambia con `clients.update` y el de la cadena con `sales.chain`**, no con `sales.pricelist`. La ventana «Nueva cadena» no lo pide: la cadena nace en «Precio más bajo» y se cambia en su ficha.
 f. **En la app y en el pedido guiado la línea arranca vacía** y el primer «+» pone 1 paquete. El diseño decía «arranca en 1 paquete»; así no se agrega nada al carrito sin que el vendedor lo pida. En el formulario de la orden, al escoger el producto sí arranca en un paquete.
-g. **Hasta la parte 3, la oferta vende suelto.** Un producto «solo por paquete» cuya oferta gana se pide suelto, porque la oferta todavía no tiene forma de venta; y el shopper puede anunciar «se vende por paquete». La parte 3 lo corrige.
+g. **La oferta vendía suelto: resuelto en el Lote 277.** Al cerrar este lote, un producto «solo por paquete» cuya oferta ganaba se pedía suelto, porque la oferta no tenía forma de venta, y el shopper podía anunciar «se vende por paquete». Desde la parte 3 ([Lote 277](lote277-decisiones.md)) cada renglón de la oferta dice cómo se vende (suelto, suelto o por paquete, o solo por paquete), y los productos «solo por paquete» que ya estaban en una oferta quedaron «solo por paquete» en ella, al mismo precio.
 h. **Un APK anterior del vendedor, sin conexión, usa la regla general**, no la del cliente. Si no coincide, el servidor rechaza el pedido al sincronizar con el mensaje de múltiplos. Se corrige al instalar la versión nueva.
 i. **Confirmar lo «por confirmar» usa la regla de hoy**, no la del día del pedido.
 j. **Importar y exportar listas de precios no existe en el API**: no se construyó. El diseño lo mencionaba para la casilla.
@@ -77,14 +77,14 @@ l. **Se eliminó el mensaje «Para venderse solo por paquete, el producto debe t
 
 ## 4. Qué quedó fuera
 
-- La parte 3 del diseño (precio por paquete en la oferta y descuentos por renglón).
+- La parte 3 del diseño (precio por paquete en la oferta y descuentos por renglón): se construyó después, en el [Lote 277](lote277-decisiones.md).
 - La prueba de la app del vendedor en un teléfono o emulador, con y sin conexión.
 - Importar y exportar listas de precios (decisión j).
 - El empaque en la línea del despacho desde la orden de venta (decisión k).
 - El caso P8 en el portal del cliente: el portal no toma pedidos.
 - Las 8 pruebas del servidor que ya fallaban: no son de este lote.
 - Capturas en inglés de tres pantallas del pedido (formulario de la orden, «Modificar la orden» y tarjeta de oferta): el recorrido las sacó solo en español (anotadas en `docs/manual/en/captures-pending.md`).
-- Las capturas de la ficha del producto del Lote 274 (`empaques-producto-*`) son anteriores a este lote: pueden mostrar todavía la casilla al final del bloque Empaque. La ficha de hoy es la de `venta-paquete-precios-producto-*`.
+- Las capturas de la ficha del producto del Lote 274 (`empaques-producto-*`) eran anteriores a este lote y mostraban la casilla al final del bloque Empaque: se volvieron a sacar el 2026-12-30 (cierre del Lote 277) y ya no la muestran.
 
 ## 5. Documentación
 

@@ -75,3 +75,20 @@ On the **Home** screen, for **today** (Batch 213: since midnight today in the co
 ## 7. Invoice processed (Batch 126)
 
 The shipment record in the portal shows **Invoice processed: date** when the company has already processed the client's invoice against that shipment (reconciled COD sheet or check from Process deliveries). If the row does not appear, it has not been processed yet. Read-only; without the name of who processed it. Field `invoiceProcessedAtUtc` of `GET /api/v1/portal/orders/{publicId}`.
+
+## 8. The pack discount on my invoice
+
+If your invoice includes products bought at a pack price, **My invoices** shows it:
+
+- In the **Details**, each line says the quantity, the price and the amount (“4 × $2.00 = $8.00”) and below it “Pack discount −$1.00 · Net $7.00”.
+- In the totals, before the subtotal, come **Amount** and **Pack discount**. The subtotal already has the discount subtracted.
+
+| What it says | What it is |
+|---|---|
+| Amount | Quantity × price, without the discount |
+| Pack discount | What you save for the full packs |
+| Net | Amount − discount: what you pay for that product, before tax |
+
+- If your order was invoiced on several invoices, the discount of each one corresponds to the packs completed with it; together they add up to the discount of the order.
+- If you return part of a pack, the credit may be less than the price of the unit, because that pack loses its discount. The company can explain the calculation.
+- An invoice without a discount looks as always. How it looks on the order: [My orders](67-portal-mis-pedidos.md#6-the-pack-discount-on-my-order).

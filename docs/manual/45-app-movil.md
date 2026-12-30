@@ -140,3 +140,18 @@ Tres pantallas **solo de lectura**, **con señal** (sin señal dicen «No se pud
 | Ruta rápida con entregas y recogidas juntas | `No se pueden juntar entregas y recogidas en la misma ruta.` | 422 |
 | Orden no elegible para la ruta (estatus, sin parada pendiente…) | `Hay órdenes que no se pueden asignar a la ruta.` con el motivo por orden | 422 |
 | Las demás validaciones de entregar / no entregar | Las del chofer (capítulo 04): nombre de quien recibió, firma y foto exigidas por el cliente, motivo, nota, fotos | 400 |
+
+## 5. Precio por paquete de la oferta en el pedido (Lote 277, 2026-12-30)
+
+En **Pedidos**, cuando el precio de un producto sale de una oferta con precio por paquete ([47 §12](47-precios-y-ofertas.md#12-precio-por-paquete-en-la-oferta-lote-277-2026-12-30)):
+
+- Bajo el precio por unidad dice **«3 por $5.00»**, en la lista de productos, en la tarjeta de la oferta y en el carrito. Solo sale si el paquete rebaja algo.
+- Con una cantidad que completa algún paquete, el renglón muestra su cuenta: «7 × $2.00 c/u», **Importe**, **Descuento por paquete** (con «Paquetes completos: 2») y **Neto**.
+- La barra del carrito dice **«Ahorro por paquete: $2.00»**.
+- En el resumen salen **Importe** y **Ahorro por paquete** antes del Subtotal, que ya es el neto. El IVU va sobre el neto.
+- Si la oferta vende el producto «solo por paquete», lleva las casillas **Paquetes** y **Unidades** de siempre.
+- Un precio ajustado a mano por el vendedor no lleva descuento por paquete.
+
+La app hace la misma cuenta que el servidor, con y sin conexión ([75 §13](75-ventas-sin-conexion.md#13-precio-por-paquete-de-la-oferta-sin-conexión-lote-277-2026-12-30)). En **Mis pedidos**, el pedido muestra el descuento que guardó el servidor. No hay mensajes de error nuevos en la app: el único rechazo posible es el de múltiplos, que ya existía.
+
+Se probó por sus reglas y con un recorrido visual a 360 px contra un API simulado; **no** en un teléfono ni en un emulador.

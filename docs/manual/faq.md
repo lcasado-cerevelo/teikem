@@ -16332,7 +16332,7 @@ Sí, desde el Lote 276 (2026-12-30): bajo la cantidad de la línea dice «= 3 ×
 
 **«Se vende solo por paquete», ¿con cuál empaque trabaja?**
 
-Con ninguno, desde el Lote 276 (2026-12-30). La casilla salió del bloque Empaque: está en el bloque **Precios** y tiene su propia cantidad, «Unidades del paquete de venta». Los productos que ya la tenían conservaron las unidades de su empaque. El shopper de la oferta anuncia las unidades de esa regla si el producto la tiene y, si no, la presentación del empaque de **despacho**.
+Con ninguno, desde el Lote 276 (2026-12-30). La casilla salió del bloque Empaque: está en el bloque **Precios** y tiene su propia cantidad, «Unidades del paquete de venta». Los productos que ya la tenían conservaron las unidades de su empaque. El shopper de la oferta anuncia las unidades del paquete de la oferta si el renglón es «Solo por paquete» (Lote 277) y, si no, la presentación del empaque de **despacho**.
 
 **Dice `Las unidades por empaque de almacenaje deben ser un número mayor que 0 (hasta 3 decimales).` o `Las unidades por empaque de despacho deben ser un número mayor que 0 (hasta 3 decimales).`**
 
@@ -16468,7 +16468,7 @@ Porque la regla va con el precio, y a cada cliente le gana un precio distinto. S
 
 **Marqué «Se vende solo por paquete» en el producto y el pedido lo deja pedir suelto.**
 
-El precio de ese cliente no sale de la ficha: sale de una lista cuyo renglón no tiene la regla, o de una oferta (la oferta vende suelto). Marque «Por paquete» en el renglón de la lista.
+El precio de ese cliente no sale de la ficha: sale de una lista cuyo renglón no tiene la regla, o de una oferta cuyo renglón no es «Solo por paquete». Marque «Por paquete» en el renglón de la lista o «Solo por paquete» en el de la oferta (Lote 277).
 
 **Agregué el producto a una lista por el API y quedó suelto, aunque su ficha dice paquete de 6.**
 
@@ -16536,7 +16536,7 @@ No es un error y no impide guardar. Debajo salen los clientes y cadenas a los qu
 
 **Un producto de paquete se pudo pedir suelto porque estaba en oferta. ¿Es un error?**
 
-No. Cuando gana el precio de una oferta, el producto se pide suelto: la oferta todavía no lleva regla de paquete.
+Ya no pasa (Lote 277, 2026-12-30). Cada renglón de la oferta dice cómo se vende: si lleva «Solo por paquete», se pide en múltiplos de su paquete. Los productos «solo por paquete» que ya estaban en una oferta quedaron así en ella. Si la oferta lo vende suelto a propósito, se pide suelto aunque la ficha del producto diga otra cosa.
 
 **Escribí otro precio a mano en la línea y sigue pidiendo múltiplos.**
 
@@ -16565,3 +16565,184 @@ Ya no en el recibo, el conteo, la recolección ni los avisos de salida: cada lí
 **Los productos que ya se vendían por paquete, ¿cambiaron?**
 
 No. Conservaron la regla con las unidades de su empaque, y sus renglones de lista heredaron la misma regla. Todos los clientes y cadenas quedaron en «Precio más bajo».
+
+## Lote 277 — Precio por paquete en la oferta y descuento por renglón (2026-12-30)
+
+Detalle en [47 §12](47-precios-y-ofertas.md#12-precio-por-paquete-en-la-oferta-lote-277-2026-12-30) (la oferta), [18 §35](18-ordenes-de-venta.md#35-precio-por-paquete-de-la-oferta-el-descuento-del-renglón-lote-277-2026-12-30) (la orden), [19 §7](19-facturacion.md#7-descuento-por-paquete-en-la-factura-y-en-la-nota-de-crédito-lote-277-2026-12-30) (factura y nota de crédito), [20 §6](20-devoluciones-de-venta.md#6-devolver-un-renglón-con-descuento-por-paquete-lote-277-2026-12-30) (devoluciones) y [49 §11](49-quickbooks.md#11-el-descuento-por-paquete-en-el-archivo-lote-277-2026-12-30) (QuickBooks).
+
+**¿Qué es el precio por paquete de una oferta?**
+
+Un precio especial por comprar un paquete completo: «3 por $5.00» en vez de $2.00 cada uno. Se pone en cada renglón de la oferta, en la columna **«Precio por paquete»**. Solo existe en las ofertas; las listas de precios no lo llevan.
+
+**¿De cuántas formas se puede vender un renglón de la oferta?**
+
+De tres. **Suelto**: solo el precio por unidad. **Suelto o por paquete**: precio por unidad y un paquete con su precio; las sueltas van a precio normal y cada paquete completo a precio de paquete. **Solo por paquete**: lo mismo con la casilla «Solo por paquete»; se pide de N en N.
+
+**¿Por qué 7 unidades cuestan $12 y no $14?**
+
+Porque la oferta tiene paquete de 3 por $5.00. En 7 unidades hay 2 paquetes completos ($10.00) y 1 suelta ($2.00): $12.00. El renglón muestra 7 × $2.00 = $14.00, «Descuento por paquete −$2.00 (2 paquetes)» y «Neto $12.00».
+
+**¿Por qué el pedido muestra el precio por unidad y un descuento, en vez de dos renglones?**
+
+Para que cuadre al centavo y para que el pedido, la factura y la devolución hablen del mismo renglón. El precio es siempre el de la unidad; el ahorro va como un descuento en dinero del renglón completo.
+
+**¿Sobre qué se calcula el impuesto?**
+
+Sobre el neto (importe menos descuento). En el ejemplo, sobre $12.00, no sobre $14.00.
+
+**Escribí 17 % y el porcentaje cambió a 16.92. ¿Por qué?**
+
+Porque lo que se guarda es el precio del paquete, redondeado al centavo. Con la unidad a $1.99 y paquete de 3, el 17 % exacto daría $4.9551; queda $4.96 y ese precio equivale a 16.92 %. El porcentaje es una ayuda para escribir.
+
+**¿Por qué no aplica el paquete de la oferta a este cliente?**
+
+Porque su precio no salió de la oferta. Puede ser por tres motivos: (1) una lista suya, de su cadena o la general tiene un precio por unidad igual o más bajo que el de la oferta: se compara el precio por unidad, no el del paquete; (2) el cliente o su cadena está en «Precio del cliente» o «Precio de la cadena» y tiene el producto en su lista; (3) el precio del renglón se escribió a mano. Mire el origen del precio en la línea.
+
+**La ficha de la oferta dice «El precio por unidad de {SKU} en la oferta no le gana al de estas listas…». ¿Es un error?**
+
+No. Es el aviso `OFFER_PACK_LOSES_TO_LIST` y no impide guardar. Dice que a los clientes de esas listas se les cobra el precio de la lista y el paquete no se les aplica. Si quiere que la oferta les aplique, baje el precio por unidad de la oferta por debajo del de la lista. Por el API el texto es `El precio por unidad de {SKU} en la oferta ({precio}) no le gana al de: {listas}. Con esas listas se cobra el de la lista y el paquete de {N} por {precio del paquete} no se aplica, aunque salga a {por unidad} la unidad.`.
+
+**Dice `Indique cuántas unidades trae el paquete de la oferta.` (400)**
+
+Escribió el precio del paquete sin sus unidades. Llene **Paquete de** (campo `packQty`).
+
+**Dice `Las unidades del paquete de la oferta deben ser un número mayor que 0 (hasta 3 decimales).` (400)**
+
+Escriba en **Paquete de** un número mayor que 0, con 3 decimales como máximo (campo `packQty`).
+
+**Dice `Indique el precio del paquete de la oferta.` (400)**
+
+Escribió las unidades del paquete sin su precio. Llene **Precio del paquete** o **% de descuento** (campo `packPrice`).
+
+**Dice `El precio del paquete debe ser mayor que 0.` (400)**
+
+El precio del paquete quedó en cero (también pasa con un 100 % de descuento). Escriba un precio mayor que 0 (campo `packPrice`).
+
+**Dice `El precio del paquete ({precio}) no puede ser mayor que el de sus {N} unidades sueltas ({regular}).` (400)**
+
+El paquete saldría más caro que comprar las unidades sueltas. Baje el precio del paquete o suba el precio por unidad (campo `packPrice`). También puede salir al bajar el precio por unidad de un renglón que ya tenía paquete.
+
+**Dice `Para vender solo por paquete, indique las unidades y el precio del paquete.` (400)**
+
+Marcó **Solo por paquete** en un renglón sin paquete. Llene **Paquete de** y **Precio del paquete**, o desmarque la casilla (campo `packOnly`).
+
+**Dice `El kit {SKU} no lleva precio por paquete: en una oferta un kit se vende solo por unidad.` (400)**
+
+Un kit no puede tener precio por paquete. En la pantalla el renglón de un kit dice «Kit: solo por unidad» y no ofrece el botón; el mensaje sale por el API (campo `packQty`).
+
+**En «Agregar varios productos» dice «Revise el paquete de: {SKU}.»**
+
+Algún producto marcado tiene su paquete incompleto o mal escrito. No se agregó ninguno. Corrija ese paquete (o use **Quitar paquete**) y vuelva a **Agregar**.
+
+**El producto es «solo por paquete» en la oferta y pedí 7. ¿Qué sale?**
+
+400 con `La cantidad de {SKU} debe ser múltiplo de {N} (paquete de {N} unidades). Por ejemplo: {N}, {2N}, {3N}.`. Pida un múltiplo del paquete.
+
+**Escribí otro precio en el renglón y desapareció el descuento. ¿Por qué?**
+
+Porque un precio escrito a mano es el precio: ese renglón no lleva descuento por paquete, aunque el producto esté en una oferta con paquete.
+
+**La oferta cambió (o venció) después del pedido. ¿Cambia el pedido?**
+
+No. Cada renglón guardó una copia del paquete con que se vendió. La orden, su factura y su devolución usan esa copia. Solo un **borrador** que se vuelve a guardar toma lo de hoy.
+
+**Cerré la orden con faltante y la orden sigue mostrando lo pedido con su descuento. ¿Se va a facturar mal?**
+
+No. La factura sale en el neto de lo que de verdad se despachó (un pedido de 7 cerrado en 5 se factura en $9.00). La orden sigue mostrando lo pedido porque una línea cerrada conserva su cantidad.
+
+**El pedido se facturó en dos partes. ¿Cómo se reparte el descuento?**
+
+Cada factura cobra lo que cuesta lo facturado hasta ahora menos lo ya cobrado. Pedido de 7: la primera factura, de 4 unidades, sale en $7.00 (1 paquete y 1 suelta); la segunda, de 3, en $5.00. Suman $12.00.
+
+**Ajusté a mano el monto de una línea de la factura. ¿Qué pasó con el descuento?**
+
+Se conserva. La ventana lo avisa: «Esta línea ya lleva un descuento por paquete de {monto}: se mantiene al cambiar el monto unitario.». Si el monto nuevo es tan bajo que el descuento no cabe, se recorta para que la línea no quede negativa.
+
+**¿Por qué la devolución de una unidad acredita $2 y la siguiente $1?**
+
+Porque se acredita lo pagado menos lo que cuesta lo que el cliente se queda. Con 7 pagó $12.00. Al devolver 1 se queda con 6 (2 paquetes, $10.00): se acreditan $2.00. Al devolver otra se queda con 5 (1 paquete y 2 sueltas, $9.00): rompió un paquete y perdió $1.00 de descuento, así que se acredita $1.00. Si lo devuelve todo, se le acredita exactamente lo que pagó.
+
+**¿Por qué no me deja hacer la nota de crédito?**
+
+Si el mensaje es uno de los dos siguientes, es por el descuento por paquete. El primero: hay una factura en borrador del mismo renglón. El segundo: el descuento que se pierde está en otra factura. Las dos preguntas que siguen dicen qué hacer.
+
+**Dice `Emita o cancele la factura en borrador {número} antes de acreditar la devolución: «{descripción}» lleva descuento por paquete y parte de él está en esa factura.` (422)**
+
+Una factura en borrador tiene parte del mismo renglón de la orden, y hasta que se emita o se cancele no se sabe cuánto acreditar. Vaya a Facturación, emita esa factura (apruebe su corrida) o cancélela, y repita la nota o el **Acreditar** de la devolución.
+
+**Dice `Acredite primero la devolución en la factura {número}: «{descripción}» lleva descuento por paquete y es en esa factura donde está el que se pierde al devolver.` (422)**
+
+El renglón se facturó en varias facturas y la que usted escogió no tiene el descuento que se pierde. Haga la nota sobre la factura que dice el mensaje. Si es una devolución de venta, use **Acreditar** en Devoluciones de venta: el sistema escoge la factura.
+
+**¿Por qué cambió el total de la nota al aprobarla?**
+
+Porque la nota en borrador se vuelve a calcular al aprobarla. Lo que acredita un renglón con descuento depende de las demás notas y facturas del mismo renglón; si algo cambió desde que se guardó (se anuló otra nota, por ejemplo), se aprueba con el monto de ahora. La pantalla lo dice: «La nota se volvió a calcular al aprobarla: de {antes} pasó a {total}.».
+
+**La ventana de la nota mostraba un valor y la nota guardada tiene otro. ¿Cuál vale?**
+
+El de la nota guardada. La ventana avisa: «El sistema calcula el monto exacto al guardar.».
+
+**Una devolución generó una nota de crédito en $0.00. ¿Es un error?**
+
+No. Pasa solo cuando el paquete es tan barato que completarlo cuesta menos que llevarlo incompleto: lo que el cliente se queda habría costado lo mismo o más de lo que pagó. La nota se aprueba en cero para que conste y la diferencia sale en la devolución siguiente.
+
+**¿Cómo sale el descuento en QuickBooks?**
+
+Como un renglón aparte, justo después del renglón de su producto, con el **Ítem de descuento** (por omisión `Discount`) y la **Cuenta de descuentos** (por omisión, la de ventas) de Sistema → Ajustes → Operación → QuickBooks. El total del archivo es el de la factura. Una factura sin descuento sale igual que antes.
+
+**¿Tengo que crear el ítem «Discount» en QuickBooks?**
+
+No hace falta: el archivo lo crea (tipo Descuento) la primera vez que una factura lo usa, si se exporta con «Incluir los clientes y productos nuevos». Si ya tiene un ítem de descuento con otro nombre, escríbalo en **Ítem de descuento**. La importación con este renglón todavía no se ha probado en un QuickBooks real: pruébela con una factura.
+
+**Mi exportación de facturación a contabilidad, ¿cambió?**
+
+No. El formato estándar trae las mismas columnas, y `LINE_SUBTOTAL` ya va con el descuento restado. Si quiere el descuento aparte, agregue el campo opcional `LINE_DISCOUNT` a su plantilla.
+
+**Uso el API. ¿Cambió `lineSubtotal`?**
+
+Sí: ahora es el **neto** del renglón (importe menos descuento por paquete). El importe está en `lineAmount` y el descuento en `discountAmount`. En un renglón sin descuento los dos valen lo mismo, como antes.
+
+**¿Hay PDF de la factura con el descuento?**
+
+No hay PDF de la factura en Teikem. El PDF y el correo del **pedido** sí muestran «Descuento por paquete» y «Neto».
+
+**El shopper ya no dice «Se vende por…» en un producto que tiene la casilla en su ficha.**
+
+Desde el Lote 277 el shopper anuncia «Se vende por…» solo cuando **la oferta** vende el renglón «Solo por paquete». Marque esa casilla en el renglón de la oferta. El «3 x $5» se sigue escribiendo a mano en los textos del shopper.
+
+**En la app del vendedor, sin conexión, ¿se calcula el descuento?**
+
+Sí, con la misma cuenta del servidor y con el paquete de la oferta que bajó en la última descarga. Al sincronizar, el servidor vuelve a calcular con la oferta de ese momento; si el paquete cambió, sale el aviso de cambio de precio de siempre.
+
+**Los pedidos y facturas anteriores, ¿cambiaron?**
+
+No. Quedaron con descuento 0 y sus totales son los mismos.
+
+## Lote 277 — El descuento por paquete en mi pedido y mi factura (2026-12-30)
+<!-- kemi:portal -->
+
+En **Mis pedidos** ([capítulo 67](67-portal-mis-pedidos.md)) y **Mis facturas** ([capítulo 37](37-portal-facturas-avisos-comprobante.md)).
+
+**¿Qué es el «Descuento por paquete» que sale en mi pedido?**
+
+Es lo que usted ahorra por comprar paquetes completos de un producto que tiene precio por paquete (por ejemplo, 3 por $5.00 en vez de $2.00 cada uno). Sale por producto y, en los totales, antes del subtotal.
+
+**¿Por qué 7 unidades me cuestan $12.00 y no $14.00?**
+
+Porque el producto tiene 3 por $5.00. En 7 unidades hay 2 paquetes completos ($10.00) y 1 unidad a precio normal ($2.00). Su pedido muestra el importe ($14.00), el descuento por paquete (−$2.00) y el neto ($12.00).
+
+**¿Qué es el «Neto»?**
+
+Lo que usted paga por ese producto, antes del impuesto: el importe menos el descuento por paquete.
+
+**¿El impuesto se calcula antes o después del descuento?**
+
+Después. El impuesto va sobre el subtotal, que ya tiene el descuento restado.
+
+**Mi pedido llegó en dos facturas. ¿Perdí el descuento?**
+
+No. Cada factura trae el descuento de los paquetes que se completaron con ella; entre todas suman el descuento de su pedido.
+
+**Devolví una unidad y me acreditaron menos de lo que cuesta. ¿Por qué?**
+
+Porque al devolverla se rompió un paquete y ese paquete perdió su descuento. Se le acredita lo que pagó menos lo que cuesta lo que usted se queda. Si tiene dudas con el monto, escriba a la compañía por **Mensajes**.

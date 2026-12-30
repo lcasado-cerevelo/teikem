@@ -494,7 +494,7 @@ siempre se puede.**
   ([73 §4.2](73-tablero-y-documento-de-despacho.md#42-qué-lleva)).
 - **Pedidos y shopper.** La regla «Se vende solo por paquete» **ya no usa ningún empaque** (Lote 276): tiene su propia cantidad y va con el
   precio (ver abajo). En el pedido, un producto sin esa regla muestra como ayuda las unidades del empaque de despacho. El shopper de la oferta
-  anuncia la cantidad de la regla de venta de la ficha si el producto la tiene; si no, la *Presentación* del empaque de **despacho**.
+  anuncia las unidades del paquete de la oferta si el renglón de la oferta es «Solo por paquete» (Lote 277; la regla de la ficha ya no cuenta ahí); si no, la *Presentación* del empaque de **despacho**.
 
 **API.** `POST/PATCH /api/v1/products`:
 - `packUom` / `packQty` (y `clearPack = true` en el PATCH para quitarlo) son el empaque de **recibo**.
@@ -540,7 +540,7 @@ valida lo mismo antes de guardar y pone cada mensaje en su renglón.
 **«Unidades del paquete de venta»**.
 - **Qué hace.** Encendida, cuando el precio de una orden de venta sale de **la ficha del producto**, la cantidad tiene que ser **múltiplo de esas
   unidades** (paquete de 6: 6, 12, 18… pero no 2). La cantidad sigue en unidad base y el precio sigue siendo por unidad. Si el precio sale de una
-  **lista de precios** o de un **precio especial**, manda la regla de ese renglón, no la de la ficha
+  **lista de precios**, de un **precio especial** o de una **oferta** (Lote 277), manda la regla de ese renglón, no la de la ficha
   ([47 §11](47-precios-y-ofertas.md#11-venta-por-paquete-en-los-precios-y-precio-propio-lote-276-2026-12-30)).
 - **No depende del empaque.** Un producto sin empaque de recibo puede venderse de 6 en 6, y cambiar o quitar un empaque no toca la regla.
 - **Cómo se usa.** Productos e inventario → *Nuevo/Editar producto* → bloque **Precios**: marque la casilla y escriba las unidades. El campo de

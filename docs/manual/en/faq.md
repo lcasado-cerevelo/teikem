@@ -5747,10 +5747,10 @@ Define the product's packaging (Edit product → **Packaging** block: Packaging 
 **It says `Units per pack must be a number greater than 0 (up to 3 decimals).`**
 Enter a number greater than 0 in *Units per pack*.
 
-**It says `Enter the pack unit (box, barrel, bundle…).`**
+**It says `Specify the package unit (box, barrel, pack…).`**
 You entered the units per pack but did not choose the pack: choose it or clear the quantity.
 
-**It says `Enter how many units the pack holds.`**
+**It says `Specify how many units the package contains.`**
 You chose the pack but not how many units it holds: enter the quantity (Box = 12).
 
 **It says `The pack unit cannot be the same as the base unit.`**
@@ -16488,7 +16488,7 @@ Yes, since Batch 276 (2026-12-30): under the line quantity it says “= 3 × Pac
 
 **“Sold by pack only”: which pack does it work with?**
 
-With none, since Batch 276 (2026-12-30). The checkbox left the Packaging block: it is in the **Prices** block and has its own quantity, “Units per sale pack”. Products that already had it kept the units of their pack. The offer shopper announces the units of that rule if the product has one and, otherwise, the presentation of the **dispatch** pack.
+With none, since Batch 276 (2026-12-30). The checkbox left the Packaging block: it is in the **Prices** block and has its own quantity, “Units per sale pack”. Products that already had it kept the units of their pack. The offer shopper announces the units of the offer pack if the line is “By pack only” (Batch 277) and, otherwise, the presentation of the **dispatch** pack.
 
 **It says `Units per storage pack must be a number greater than 0 (up to 3 decimals).` or `Units per dispatch pack must be a number greater than 0 (up to 3 decimals).`**
 
@@ -16624,7 +16624,7 @@ Because the rule goes with the price, and a different price wins for each client
 
 **I checked “Sold by pack only” on the product and the order lets it be ordered loose.**
 
-That client's price does not come from the record: it comes from a list whose line does not have the rule, or from an offer (the offer sells loose). Check “By pack” on the list line.
+That client's price does not come from the record: it comes from a list whose line does not have the rule, or from an offer whose line is not “By pack only”. Check “By pack” on the list line or “By pack only” on the offer line (Batch 277).
 
 **I added the product to a list through the API and it stayed loose, although its record says pack of 6.**
 
@@ -16692,7 +16692,7 @@ It is not an error and does not block saving. Below it are the clients and chain
 
 **A pack product could be ordered loose because it was on offer. Is that a bug?**
 
-No. When the price of an offer wins, the product is ordered loose: the offer does not carry a pack rule yet.
+It no longer happens (Batch 277, 2026-12-30). Each offer line says how it is sold: if it has “By pack only”, it is ordered in multiples of its pack. Products “sold by pack only” that were already in an offer stayed that way in it. If the offer sells it loose on purpose, it is ordered loose even if the product record says otherwise.
 
 **I typed another price by hand on the line and it still asks for multiples.**
 
@@ -16721,3 +16721,184 @@ Not any more in receiving, counting, picking or exit notices: each line carries 
 **Did the products that were already sold by pack change?**
 
 No. They kept the rule with the units of their pack, and their list lines inherited the same rule. All clients and chains stayed on “Lowest price”.
+
+## Batch 277 — Pack price on the offer and discount per line (2026-12-30)
+
+Details in [47 §12](47-precios-y-ofertas.md#12-pack-price-on-the-offer-batch-277-2026-12-30) (the offer), [18 §35](18-ordenes-de-venta.md#35-pack-price-of-the-offer-the-discount-of-the-line-batch-277-2026-12-30) (the order), [19 §7](19-facturacion.md#7-pack-discount-on-the-invoice-and-on-the-credit-note-batch-277-2026-12-30) (invoice and credit note), [20 §6](20-devoluciones-de-venta.md#6-returning-a-line-with-a-pack-discount-batch-277-2026-12-30) (returns) and [49 §11](49-quickbooks.md#11-the-pack-discount-in-the-file-batch-277-2026-12-30) (QuickBooks).
+
+**What is the pack price of an offer?**
+
+A special price for buying a full pack: “3 for $5.00” instead of $2.00 each. It is set on each offer line, in the **“Pack price”** column. It only exists on offers; price lists do not have it.
+
+**In how many ways can an offer line be sold?**
+
+Three. **Loose**: only the unit price. **Loose or by the pack**: unit price and a pack with its price; loose units go at the regular price and each full pack at the pack price. **By pack only**: the same with the “By pack only” checkbox; it is ordered N at a time.
+
+**Why do 7 units cost $12 and not $14?**
+
+Because the offer has a pack of 3 for $5.00. In 7 units there are 2 full packs ($10.00) and 1 loose unit ($2.00): $12.00. The line shows 7 × $2.00 = $14.00, “Pack discount −$2.00 (2 packs)” and “Net $12.00”.
+
+**Why does the order show the unit price and a discount, instead of two lines?**
+
+So that it balances to the cent and so that the order, the invoice and the return talk about the same line. The price is always the unit price; the saving goes as a money discount of the whole line.
+
+**What is tax calculated on?**
+
+On the net (amount minus discount). In the example, on $12.00, not on $14.00.
+
+**I entered 17% and the percentage changed to 16.92. Why?**
+
+Because what is stored is the pack price, rounded to the cent. With the unit at $1.99 and a pack of 3, the exact 17% would give $4.9551; it becomes $4.96 and that price equals 16.92%. The percentage is a typing aid.
+
+**Why does the offer pack not apply to this client?**
+
+Because its price did not come from the offer. There can be three reasons: (1) one of its lists, its chain's or the general one has a unit price equal to or lower than the offer's: the unit price is compared, not the pack price; (2) the client or its chain is on “Client price” or “Chain price” and has the product on its list; (3) the price of the line was typed by hand. Look at the origin of the price on the line.
+
+**The offer window says “The unit price of {SKU} in the offer does not beat the one on these lists…”. Is it an error?**
+
+No. It is the `OFFER_PACK_LOSES_TO_LIST` warning and it does not block saving. It says that the clients of those lists are charged the list price and the pack does not apply to them. If you want the offer to apply to them, lower the unit price of the offer below the list's. Through the API the text is `The unit price of {SKU} in the offer ({price}) does not beat the one on: {lists}. With those lists the list price is charged and the pack of {N} for {pack price} does not apply, even though it comes to {per unit} per unit.`.
+
+**It says `Specify how many units the offer pack contains.` (400)**
+
+You entered the pack price without its units. Fill in **Pack of** (field `packQty`).
+
+**It says `Units per offer pack must be a number greater than 0 (up to 3 decimals).` (400)**
+
+Enter in **Pack of** a number greater than 0, with at most 3 decimals (field `packQty`).
+
+**It says `Specify the price of the offer pack.` (400)**
+
+You entered the units of the pack without its price. Fill in **Pack price** or **Discount %** (field `packPrice`).
+
+**It says `The pack price must be greater than 0.` (400)**
+
+The pack price came to zero (it also happens with a 100% discount). Enter a price greater than 0 (field `packPrice`).
+
+**It says `The pack price ({price}) cannot be higher than the price of its {N} loose units ({regular}).` (400)**
+
+The pack would be more expensive than buying the loose units. Lower the pack price or raise the unit price (field `packPrice`). It can also appear when lowering the unit price of a line that already had a pack.
+
+**It says `To sell by pack only, specify the units and the price of the pack.` (400)**
+
+You checked **By pack only** on a line without a pack. Fill in **Pack of** and **Pack price**, or uncheck the box (field `packOnly`).
+
+**It says `Kit {SKU} cannot have a pack price: in an offer a kit is sold by unit only.` (400)**
+
+A kit cannot have a pack price. On screen the line of a kit says “Kit: by unit only” and does not offer the button; the message comes through the API (field `packQty`).
+
+**In “Add several products” it says “Check the pack of: {SKU}.”**
+
+Some checked product has its pack incomplete or badly entered. None was added. Fix that pack (or use **Remove pack**) and press **Add** again.
+
+**The product is “by pack only” in the offer and I ordered 7. What comes out?**
+
+400 with `The quantity of {SKU} must be a multiple of {N} (pack of {N} units). For example: {N}, {2N}, {3N}.`. Order a multiple of the pack.
+
+**I typed another price on the line and the discount disappeared. Why?**
+
+Because a price typed by hand is the price: that line has no pack discount, even if the product is in an offer with a pack.
+
+**The offer changed (or expired) after the order. Does the order change?**
+
+No. Each line stored a copy of the pack it was sold with. The order, its invoice and its return use that copy. Only a **draft** that is saved again takes today's data.
+
+**I closed the order short and the order still shows what was ordered with its discount. Will it be invoiced wrong?**
+
+No. The invoice comes out at the net of what was actually dispatched (an order of 7 closed at 5 is invoiced at $9.00). The order keeps showing what was ordered because a closed line keeps its quantity.
+
+**The order was invoiced in two parts. How is the discount split?**
+
+Each invoice charges what the quantity invoiced so far costs minus what was already charged. Order of 7: the first invoice, of 4 units, comes out at $7.00 (1 pack and 1 loose); the second, of 3, at $5.00. They add up to $12.00.
+
+**I adjusted the amount of an invoice line by hand. What happened to the discount?**
+
+It is kept. The window says so: “This line already has a pack discount of {amount}: it stays when you change the unit amount.”. If the new amount is so low that the discount does not fit, it is trimmed so that the line does not go negative.
+
+**Why does the return of one unit credit $2 and the next one $1?**
+
+Because what is credited is what was paid minus what the customer's remaining units cost. With 7 they paid $12.00. Returning 1 they keep 6 (2 packs, $10.00): $2.00 is credited. Returning another they keep 5 (1 pack and 2 loose, $9.00): a pack was broken and $1.00 of discount was lost, so $1.00 is credited. If everything is returned, exactly what was paid is credited.
+
+**Why does it not let me make the credit note?**
+
+If the message is one of the two below, it is because of the pack discount. The first: there is a draft invoice for the same order line. The second: the discount that is lost is on another invoice. The next two questions say what to do.
+
+**It says `Issue or cancel draft invoice {number} before crediting the return: "{description}" has a pack discount and part of it is on that invoice.` (422)**
+
+A draft invoice has part of the same order line, and until it is issued or cancelled, how much to credit is not known. Go to Billing, issue that invoice (approve its run) or cancel it, and repeat the note or the **Credit** of the return.
+
+**It says `Credit the return on invoice {number} first: "{description}" has a pack discount and the one lost with the return is on that invoice.` (422)**
+
+The line was invoiced on several invoices and the one you picked does not have the discount that is lost. Make the note on the invoice the message names. If it is a sales return, use **Credit** in Sales returns: the system picks the invoice.
+
+**Why did the total of the note change when it was approved?**
+
+Because the draft note is calculated again on approval. What a line with a discount credits depends on the other notes and invoices of the same order line; if something changed since it was saved (another note was voided, for example), it is approved with the amount as of now. The screen says so: “The credit note was recalculated on approval: it went from {before} to {total}.”.
+
+**The note window showed one value and the saved note has another. Which one counts?**
+
+That of the saved note. The window warns: “The system calculates the exact amount when you save.”.
+
+**A return generated a credit note for $0.00. Is it an error?**
+
+No. It only happens when the pack is so cheap that completing it costs less than taking it incomplete: what the customer keeps would have cost the same as or more than what they paid. The note is approved at zero for the record and the difference comes out on the next return.
+
+**How does the discount come out in QuickBooks?**
+
+As a separate line, right after the line of its product, with the **Discount item** (by default `Discount`) and the **Discount account** (by default, the sales account) from System → Settings → Operation → QuickBooks. The total of the file is that of the invoice. An invoice without a discount comes out the same as before.
+
+**Do I have to create the “Discount” item in QuickBooks?**
+
+It is not necessary: the file creates it (Discount type) the first time an invoice uses it, if it is exported with “Include the new clients and products”. If you already have a discount item with another name, enter it in **Discount item**. Importing with this line has not yet been tested on a real QuickBooks: test it with one invoice.
+
+**Did my billing export to accounting change?**
+
+No. The standard format has the same columns, and `LINE_SUBTOTAL` already has the discount subtracted. If you want the discount separately, add the optional `LINE_DISCOUNT` field to your template.
+
+**I use the API. Did `lineSubtotal` change?**
+
+Yes: it is now the **net** of the line (amount minus pack discount). The amount is in `lineAmount` and the discount in `discountAmount`. On a line without a discount both are the same, as before.
+
+**Is there an invoice PDF with the discount?**
+
+There is no invoice PDF in Teikem. The PDF and the email of the **order** do show “Pack discount” and “Net”.
+
+**The shopper no longer says “Sold by the…” on a product that has the checkbox on its record.**
+
+Since Batch 277 the shopper announces “Sold by the…” only when **the offer** sells the line “By pack only”. Check that box on the offer line. The “3 x $5” is still typed by hand in the shopper texts.
+
+**In the sales rep app, offline, is the discount calculated?**
+
+Yes, with the same math as the server and with the offer pack that came down in the last download. On sync, the server calculates again with the offer of that moment; if the pack changed, the usual price-change notice appears.
+
+**Did earlier orders and invoices change?**
+
+No. They were left with discount 0 and their totals are the same.
+
+## Batch 277 — The pack discount on my order and my invoice (2026-12-30)
+<!-- kemi:portal -->
+
+In **My orders** ([chapter 67](67-portal-mis-pedidos.md)) and **My invoices** ([chapter 37](37-portal-facturas-avisos-comprobante.md)).
+
+**What is the “Pack discount” shown on my order?**
+
+It is what you save for buying full packs of a product that has a pack price (for example, 3 for $5.00 instead of $2.00 each). It is shown per product and, in the totals, before the subtotal.
+
+**Why do 7 units cost me $12.00 and not $14.00?**
+
+Because the product has 3 for $5.00. In 7 units there are 2 full packs ($10.00) and 1 unit at the regular price ($2.00). Your order shows the amount ($14.00), the pack discount (−$2.00) and the net ($12.00).
+
+**What is the “Net”?**
+
+What you pay for that product, before tax: the amount minus the pack discount.
+
+**Is tax calculated before or after the discount?**
+
+After. Tax goes on the subtotal, which already has the discount subtracted.
+
+**My order arrived on two invoices. Did I lose the discount?**
+
+No. Each invoice carries the discount of the packs completed with it; together they add up to the discount of your order.
+
+**I returned one unit and was credited less than it costs. Why?**
+
+Because returning it broke a pack and that pack lost its discount. You are credited what you paid minus what the units you keep cost. If you have doubts about the amount, write to the company through **Messages**.

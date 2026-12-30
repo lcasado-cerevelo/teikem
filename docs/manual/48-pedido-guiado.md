@@ -352,7 +352,7 @@ Confirmar o descartar después lo por confirmar se hace desde la ficha de la ord
 
 **Qué hace.** Cuando al cliente le toca un precio con la regla «Se vende solo por paquete», la cantidad se captura en **dos casillas amarradas**, **Paquetes** y **Unidades**. Lo que se guarda y viaja al servidor son siempre **unidades**; los paquetes se calculan de ahí. El precio sigue siendo por unidad.
 
-**De dónde sale la regla.** Del precio que ganó **para ese cliente** (lista general, lista o precio especial del cliente o de su cadena, o la ficha del producto): [47 §11.1](47-precios-y-ofertas.md#111-la-regla-sale-de-donde-sale-el-precio). Por eso el mismo producto puede llevar las dos casillas con un cliente y una sola con otro. Un producto cuyo precio sale de una **oferta** se pide suelto.
+**De dónde sale la regla.** Del precio que ganó **para ese cliente** (lista general, lista o precio especial del cliente o de su cadena, o la ficha del producto): [47 §11.1](47-precios-y-ofertas.md#111-la-regla-sale-de-donde-sale-el-precio). Por eso el mismo producto puede llevar las dos casillas con un cliente y una sola con otro. Si el precio sale de una **oferta**, manda la forma de venta del renglón de la oferta (Lote 277: [sección 15](#15-precio-por-paquete-de-la-oferta-en-el-pedido-lote-277-2026-12-30)).
 
 **Quién puede.** Quien hace el pedido (`sales.create`); no hay permiso nuevo.
 
@@ -403,3 +403,37 @@ Confirmar o descartar después lo por confirmar se hace desde la ficha de la ord
 ![Con 7 unidades, «Paquetes» queda vacío y sale el aviso en rojo](frontend/img/venta-paquete-pedido-error-es-escritorio.png)
 
 Más capturas (carrito, formulario, modificar, 360 px): [L276](frontend/l276-venta-por-paquete-en-los-precios.md).
+
+## 15. Precio por paquete de la oferta en el pedido (Lote 277, 2026-12-30)
+
+Cuando el precio de un producto sale de una **oferta con precio por paquete** ([47 §12](47-precios-y-ofertas.md#12-precio-por-paquete-en-la-oferta-lote-277-2026-12-30)), el pedido lo dice y hace la cuenta a la vista. El vendedor no escribe nada: solo la cantidad.
+
+**Paso 2 «Productos».** Bajo el nombre del producto:
+
+- **«Paquete de 3 por $5.00»**: se vende suelto o por paquete. Lleva su casilla única de cantidad.
+- **«Solo por paquete: 3 por $5.00»**: se pide de 3 en 3, con las casillas **Paquetes** y **Unidades** de la [sección 14](#14-paquetes-y-unidades-productos-que-se-venden-solo-por-paquete-lote-276-2026-12-30).
+- Con una cantidad escrita, la cuenta del renglón: **«7 × $2.00 = $14.00 · Descuento por paquete −$2.00 (2 paquetes) · Neto $12.00»**.
+- Mientras la cantidad no llega a un paquete: «Con 3 unidades se completa un paquete y baja el precio.».
+
+![Paso 2: un producto «Paquete de 3 por $5.00» con 7 unidades y otro «Solo por paquete: 3 por $5.00» con Paquetes 2 y Unidades 6, cada uno con su descuento y su neto](frontend/img/precio-paquete-pedido-guiado-es-escritorio.png)
+
+**Carrito.** La barra del carrito dice **«Ahorra $4.00»** junto al total. Cada línea repite su paquete y su cuenta, y el monto de la línea es el **neto**.
+
+![Carrito: «Ahorra $4.00» en la barra y las dos líneas con su descuento por paquete y su neto](frontend/img/precio-paquete-pedido-carrito-es-escritorio.png)
+
+**Resumen** (paso de entrega y de autorización). Antes del Subtotal salen dos renglones: **Importe** y **Descuento por paquete**. El **Subtotal** ya es el neto y el **IVU** se calcula sobre él.
+
+![Resumen: Importe $26.00, Descuento por paquete −$4.00, Subtotal $22.00, IVU $2.53 y Total $24.53](frontend/img/precio-paquete-pedido-resumen-es-escritorio.png)
+
+**Reglas que conviene saber:**
+
+| Situación | Qué pasa |
+|---|---|
+| Se piden 7 con paquete de 3 | 2 paquetes con descuento y 1 suelta a precio normal. Un solo renglón |
+| Se escribe **Otro precio** en el renglón | Sin descuento por paquete: el precio manual es el precio |
+| El producto es «solo por paquete» y se piden 7 | El servidor lo rechaza (400) con el mensaje de múltiplos |
+| El precio del cliente sale de su lista, no de la oferta | No se muestra el paquete ni hay descuento |
+
+**Formulario de la orden, «Modificar la orden» y adición.** Muestran lo mismo bajo cada línea. El formulario dice al pie **«Ahorro por paquete: $3.00»** encima del Subtotal. En «Modificar la orden», la vista previa del cambio muestra «Descuento por paquete $2.00 → $3.00» cuando la cantidad pasa de 7 a 9.
+
+La vista previa de la pantalla usa la misma cuenta que el servidor; el monto que vale es el que el servidor guarda. Reglas y API: [18 §35](18-ordenes-de-venta.md#35-precio-por-paquete-de-la-oferta-el-descuento-del-renglón-lote-277-2026-12-30).

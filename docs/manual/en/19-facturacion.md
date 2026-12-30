@@ -258,3 +258,99 @@ Batch 224 (2026-11-07), salespeople's order, part P6. A sale **on consignment** 
   **Cancelled** status of the run, the `BILLING_RUN` EntityType and the `billing.view` permission.
 - `InvoiceLine.LineTotal` and `Invoice.Total` are computed columns of the database; the system adds up the lines.
 - The status history of the run and of each invoice is in `EntityStatusHistory` (with the cancel/void comment).
+
+## 7. Pack discount on the invoice and on the credit note (Batch 277, 2026-12-30)
+
+A sales order can carry lines with a **pack discount** from an offer ([18 §35](18-ordenes-de-venta.md#35-pack-price-of-the-offer-the-discount-of-the-line-batch-277-2026-12-30)). The invoice and the credit note carry it too, line by line. There are no new permissions.
+
+### 7.1 The invoice line
+
+- Each line has an **Amount** (quantity × unit amount), a **Discount** (the pack discount of that line) and a **Net** (amount − discount).
+- The invoice **subtotal** adds up nets and **tax** is calculated on the net. The total, the balance, the account statement and accounts receivable come from there.
+- On screen (Accounting → Billing → an invoice), when any line has a discount the **Amount**, **Discount** and **Net** columns appear instead of “Subtotal”, and above the totals it says “Amount $8.00 · Pack discount −$1.00”. An invoice without a discount looks as always.
+- Earlier invoices were left with discount 0: their totals did not change.
+
+![Invoice with a line of 4 units: Amount $8.00, Discount −$1.00, Net $7.00 and the total with the discount subtracted](frontend/img/precio-paquete-pedido-factura-en-escritorio.png)
+
+| API field (line) | What it is |
+|---|---|
+| `lineAmount` | The amount: quantity × unit amount |
+| `discountAmount` | The pack discount of the line (0 if it has none) |
+| `lineSubtotal` | **The net**. It used to be the amount; without a discount they are equal |
+
+The invoice carries `discountAmount` (the sum of its lines); `subtotal` already has it subtracted.
+
+### 7.2 The partial invoice
+
+When the order is invoiced in parts (what was dispatched), **each invoice charges what the quantity invoiced so far costs, minus what was already charged**. The discount lands on the invoice that completes each pack.
+
+Example: unit at $2.00, pack of 3 for $5.00, order of 7 (net $12.00).
+
+| Invoice | What is invoiced | Amount | Discount | Net |
+|---|---|---|---|---|
+| First | 4 units (1 pack and 1 loose) | $8.00 | −$1.00 | $7.00 |
+| Second | The other 3 (they complete the second pack) | $6.00 | −$1.00 | $5.00 |
+| Both | 7 units | $14.00 | −$2.00 | $12.00 |
+
+- The math uses the **copy of the pack** the order line stored, even if the offer has changed or expired.
+- The tax of each invoice is proportional to its net; the last one takes the remainder, so the sum is the tax of the order.
+- **Closing short**: an order of 7 that is closed at 5 is invoiced at $9.00 (1 pack and 2 loose).
+- **Rare case.** If the pack is so cheap that completing it costs less than taking it incomplete (12 for $21.60 with the unit at $2.00: 11 loose would cost $22.00), no invoice charges for a part more than the whole line costs. That is why invoicing before closing short can charge less than closing first.
+- The discount of the invoice line is stored with 4 decimals, like the amount.
+
+### 7.3 The manual adjustment of the amount
+
+The adjustment of [section 3](#3-the-manual-adjustment) **keeps the calculated discount**:
+
+- When the unit amount of a line with a discount is changed, the discount stays. The window says so: “This line already has a pack discount of {amount}: it stays when you change the unit amount.”.
+- The line never goes negative: if the new amount is so low that the discount does not fit, the discount is trimmed to the amount.
+- Lowering the amount and raising it again leaves the line as it was: the discount always comes from the one calculated when the invoice was generated.
+- The tax of the line is recalculated on the net.
+
+### 7.4 The credit note of a line with a discount
+
+**Rule.** When units of a line with a pack discount are returned, **what is credited is what the customer paid minus what they would have paid for what they keep**. If the return breaks a pack, the customer loses that discount and the credit is smaller.
+
+Example: they have 7 and paid $12.00.
+
+| Return | They keep | That costs | Credited | On the note |
+|---|---|---|---|---|
+| Returns 1 | 6 (2 packs) | $10.00 | **$2.00** | Amount $2.00, discount $0.00 |
+| Returns another | 5 (1 pack and 2 loose) | $9.00 | **$1.00** | Amount $2.00, discount −$1.00, net $1.00 |
+| Returns the 5 that are left | 0 | $0.00 | **$9.00** | The rest of what was paid |
+
+- With everything returned, **exactly what was paid** is credited ($12.00).
+- On the note, **Discount** is what is subtracted from the credit because the customer loses part of the discount. The note shows Amount, Discount and Net, and “Amount $2.00 · Pack discount −$1.00” above the totals.
+- This math applies when the note credits units **at the same unit amount** as the invoice. With another unit amount it is a **price adjustment** and it is credited as always.
+- Tax is returned in proportion; the note that uses up the line returns exactly the tax that was left.
+- In the rare case of 7.2, a return can credit **$0.00**: the note is approved at zero for the record, and the difference is recovered on the next return.
+
+![Credit note for one returned unit: Amount $2.00, Discount −$1.00, Net $1.00 (screenshot in Spanish)](frontend/img/precio-paquete-pedido-nota-es-escritorio.png)
+
+**Creating the note by hand.** In “New credit note”, the line with a discount says “Pack discount −$1.00 · charged $7.00” and the window warns: “This invoice has a pack discount: the credit is reduced by the discount the customer loses with what is returned. The system calculates the exact amount when you save.”. The value the window shows before saving is a guide; the one that counts is that of the saved note.
+
+![“New credit note” at 360 px: the line with “Pack discount −$1.00 · charged $7.00” and the notice that the system calculates the exact amount (screenshot in Spanish)](frontend/img/precio-paquete-pedido-nota-nueva-es-movil.png)
+
+**On approval, the note is calculated again.** What a line with a discount credits depends on the other notes and invoices of the same order line. If something changed since the draft was saved (another note was voided, for example), the note is approved **with the amount as of now** and the screen says so: “The credit note was recalculated on approval: it went from {before} to {total}.”. Whoever approves may see a total different from the one seen by whoever saved it.
+
+**Two new rejections (422):**
+
+| Situation | Message | What to do |
+|---|---|---|
+| There is a **draft invoice** with part of the same order line | `Issue or cancel draft invoice {number} before crediting the return: "{description}" has a pack discount and part of it is on that invoice.` | Issue that invoice (approve its run) or cancel it, and create the note again. While it is a draft, how much to credit is not known |
+| The line was invoiced on several invoices and the discount that is lost **is on another one** | `Credit the return on invoice {number} first: "{description}" has a pack discount and the one lost with the return is on that invoice.` | Make the note on the invoice the message names. If the return comes from Sales returns, use **Credit** there: the system picks the invoice by itself ([20 §6](20-devoluciones-de-venta.md#6-returning-a-line-with-a-pack-discount-batch-277-2026-12-30)) |
+
+Both can appear when **creating**, **changing** and **approving** the note.
+
+### 7.5 Exporting to accounting
+
+- The standard export format **does not change**: same columns. `LINE_SUBTOTAL` already has the discount subtracted.
+- There is a new, **optional** field for templates: `LINE_DISCOUNT` (“Pack discount”). Add it to your template if your accounting system needs it.
+- QuickBooks: the discount goes out as a separate line ([49 §11](49-quickbooks.md#11-the-pack-discount-in-the-file-batch-277-2026-12-30)).
+- There is no invoice PDF in Teikem.
+
+### 7.6 For support
+
+- Columns `InvoiceLine.DiscountAmount`, `InvoiceLine.OriginalDiscountAmount` (the calculated discount, when a manual adjustment trimmed it) and `CreditNoteLine.DiscountAmount`, all three with 4 decimals. `InvoiceLine.LineTotal` subtracts the discount.
+- Rules in `PackPriceRules` (`InvoiceDiscount`, `AdjustedDiscount`, `CreditDiscount`, `PlanReturn`, `BetterReturnLine`), `BillingRules.LineNet` and `TaxPortionByNet`, `CreditNoteRules.DraftInvoiceFirst` and `CreditOtherInvoiceFirst`.
+- Creating, changing and approving a note lock the invoice and the order lines with a pack: two notes at once do not calculate from the same snapshot.
