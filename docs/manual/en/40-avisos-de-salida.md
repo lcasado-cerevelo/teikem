@@ -129,3 +129,24 @@ Home shows **Exit notices** when the device has notices with something reserved 
 ### Dispatch (Batch 160)
 
 “Dispatch” opens a window that says **“Everything reserved will be dispatched: N units on M lines”**, with the list of what goes out; a single click on “Dispatch everything reserved” dispatches it. If the truck does not take everything, “Adjust quantities” shows the table (product, lot, reserved and how much goes out; 0 = that line does not go out) and the button changes to “Dispatch”. The backorder does not appear: there are no goods set aside for it.
+
+## Dispatch pack in the exit notice (Batch 274, 2026-12-30)
+
+If the product has a **dispatch pack** (Edit product → **Packaging** block; [06 — Product packaging](06-inventario-y-almacen.md#product-packaging-2026-10-09)), the exit notice uses it to help enter and read the quantities. **The notice and what goes out stay in units**; no endpoint or error message changes.
+
+| Where | What is shown |
+|---|---|
+| **New exit notice**, quantity of each line | **By pack** button and the equivalent (“= 3 × Pack of 6 + 2 loose”) |
+| Notice record, columns **Ordered**, **Reserved** and **Shipped** | The equivalent under each quantity |
+| **Change the quantity** of a line | **By pack** button and the equivalent |
+| **Dispatch** (when choosing how much goes out) | The equivalent of what is reserved, and **By pack** with the equivalent on the quantity to dispatch |
+| Warehouse device, dispatching the notice | Only the equivalent under the quantity (“= 3 Pack + 2 loose”); it is not entered by packs |
+
+- **By pack** opens “Quantity by pack: Pack of 6”: enter how many packs and the loose units, and **Use the total** puts the quantity in units.
+- A product **without** a dispatch pack goes per unit and shows none of this, even if it has a receiving or storage pack.
+- The web reads the pack from the product with `inventory.view`; without that permission, units are entered as always.
+- At 480 px or less the “Dispatch” table stacks (one card per line) so there is no sideways scrolling.
+
+![Exit notice record: the equivalent in packs under Ordered and Reserved](frontend/img/empaques-almacen-e22-aviso-de-salida.png)
+
+![Dispatch against the notice: 18 units are 3 packs of 6](frontend/img/empaques-almacen-e22-despacho.png)

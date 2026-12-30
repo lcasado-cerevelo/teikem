@@ -147,6 +147,7 @@ Mensajes del servidor al sincronizar (los de siempre del despacho contra la orde
 - No crea la entrega ni la orden de transporte (D-9, a confirmar con Luis).
 - No reasigna órdenes desde el listado por orden (se hace desde la web o en el modo por lotes).
 - No pide números de serie al despachar contra la orden (como antes del lote).
+- No captura por paquetes (Lote 274): si el producto tiene empaque de despacho, bajo la cantidad sale solo el equivalente («= 3 Paquete + 2 sueltas», o «Empaque: Paquete de 6» si no llega a uno) y la cantidad se escribe en unidades ([09 — Empaques del producto en el aparato](09-app-almacen.md#empaques-del-producto-en-el-aparato-lote-274-2026-12-30)).
 
 ## 11. Servidor (para soporte)
 

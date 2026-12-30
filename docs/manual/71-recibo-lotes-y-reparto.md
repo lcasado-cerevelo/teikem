@@ -201,3 +201,13 @@ Las líneas del recibo que comparten una misma línea del documento van juntas: 
 ### 10.4 Aviso de llegada
 
 En **Nuevo aviso de llegada** (y al editar uno esperado), una línea de un producto por lote con número de lote pide el vencimiento (`Vencimiento *`); sin él, «Indique el vencimiento del lote.» bajo la fecha. El lote sigue siendo opcional.
+
+### 10.5 Captura por empaque de recibo (Lote 274, 2026-12-30)
+
+Si el producto tiene **empaque de recibo** (Editar producto → bloque **Empaque**; [06 — Empaque del producto](06-inventario-y-almacen.md#empaque-del-producto-2026-10-09)), bajo **Recibido** de la línea sale el botón **Por empaque** y el equivalente («= 3 × Tarima de 480»). El botón abre **«Cantidad por empaque: Tarima de 480»**: se escribe **Cuántos empaques** y, si hay, las **Unidades sueltas**, y **Usar el total (1440)** pone 1440 en *Recibido*. **Entran unidades**: el recibo, el inventario y el Kárdex no cambian. En **Repartir**, cada parte trae el mismo botón bajo su *Cantidad*.
+
+Un producto sin empaque de recibo se captura en unidades, aunque tenga empaque de almacenaje o de despacho. La web lee el empaque del producto con `inventory.view`: quien recibe sin ese permiso no ve **Por empaque** y captura en unidades, como siempre. No hay mensajes de error nuevos del servidor; en la ventana, algo que no es un número da `Escriba números enteros en empaques, filas, columnas y fondo (el fondo, 1 o más) y un número en unidades sueltas.`
+
+![Recibo: «Por empaque» y «= 3 × Tarima de 480» bajo Recibido](frontend/img/empaques-almacen-e21-recibo-equivalente.png)
+
+![La ventana «Cantidad por empaque: Tarima de 480»: 3 tarimas son 1440 unidades](frontend/img/empaques-almacen-e21-recibo-por-tarima.png)

@@ -201,3 +201,13 @@ Receipt lines that share the same document line go together: first a **main row*
 ### 10.4 Arrival notice
 
 In **New arrival notice** (and when editing an expected one), a line of a lot-tracked product with a lot number asks for the expiration date (`Expiration *`); without it, “Enter the lot's expiration date.” under the date. The lot remains optional.
+
+### 10.5 Entry by receiving pack (Batch 274, 2026-12-30)
+
+If the product has a **receiving pack** (Edit product → **Packaging** block; [06 — Product packaging](06-inventario-y-almacen.md#product-packaging-2026-10-09)), under **Received** on the line the **By pack** button and the equivalent (“= 3 × Pallet of 480”) are shown. The button opens **“Quantity by pack: Pallet of 480”**: enter **How many packs** and, if any, the **Loose units**, and **Use the total (1440)** puts 1440 in *Received*. **Units come in**: the receipt, the inventory and the movement ledger do not change. In **Split**, each part has the same button under its *Quantity*.
+
+A product without a receiving pack is entered in units, even if it has a storage or dispatch pack. The web reads the pack from the product with `inventory.view`: whoever receives without that permission does not see **By pack** and enters units, as always. There are no new error messages from the server; in the window, something that is not a number gives `Enter whole numbers in packs, rows, columns and depth (depth 1 or more) and a number in loose units.`
+
+![Receipt: “By pack” and “= 3 × Pallet of 480” under Received](frontend/img/empaques-almacen-e21-recibo-equivalente.png)
+
+![The “Quantity by pack: Pallet of 480” window: 3 pallets are 1440 units](frontend/img/empaques-almacen-e21-recibo-por-tarima.png)

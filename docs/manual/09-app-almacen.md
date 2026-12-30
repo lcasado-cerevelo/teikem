@@ -1257,7 +1257,7 @@ indicador diga «Al día». El servidor siempre manda: si lo que se ve ya no coi
 **Cómo se usa.**
 - **Ya no hay botón «Transferir» en el menú principal (desde 2026-10-11): se transfiere con «Mover» en Consultar** (hacía exactamente lo mismo, con los mismos pasos y el mismo permiso).
 - **Consultar → «Mover».** Al consultar una posición, cada producto con algo disponible trae *Mover*; al consultar un producto, cada fila con posición y disponible trae *Mover*. Abre Transferir con la posición de origen y el producto ya puestos.
-- Necesita señal (mueve inventario en el servidor, sin cola; como Daño). Con la calculadora de cantidad también cuenta por cajas si el producto tiene empaque.
+- Necesita señal (mueve inventario en el servidor, sin cola; como Daño). Con la calculadora de cantidad también cuenta por cajas si el producto tiene empaque de **almacenaje** (Lote 274).
 
 **Reglas y mensajes.**
 
@@ -1288,7 +1288,7 @@ API: `POST /api/v1/inventory/transfers/in-warehouse` (`warehouse.transfer`); la 
 Desde ahí, igual en las dos entradas:
 1. (si el producto tiene varios lotes) elegir el lote;
 2. **Subir** (hay más) o **Bajar** (hay menos);
-3. cantidad (con la calculadora; también por cajas si el producto tiene empaque);
+3. cantidad (con la calculadora; también por cajas si el producto tiene empaque de **almacenaje**, Lote 274);
 4. **motivo**: al subir, *Encontrado* u *Otro*; al bajar, *Daño*, *Pérdida*, *Vencido* u *Otro* (los motivos de recibo, conteo, saldo inicial, etc. los pone solo el sistema);
 5. **nota obligatoria** (hasta 300 caracteres);
 6. *Ajustar* y confirmar. Si tiene permiso de ver cantidades del sistema (`warehouse.count`), la confirmación dice «de X pasa a Y».
@@ -1528,3 +1528,21 @@ Antes, al confirmar un recibo (o recibir una parte) la pistola volvía a Inicio 
 ### Cómo saber qué versión tiene la pistola
 
 Al pie de Inicio sale la versión: `versión (código) · sello de fecha y commit`, y `· TEST` si es el APK de pruebas. En la web, **Sistema → Aparatos móviles**, columna **Versión de la app**, muestra la que reportó cada aparato en su última conexión.
+
+## Empaques del producto en el aparato (Lote 274, 2026-12-30)
+
+El producto tiene ahora hasta **tres empaques**, independientes y opcionales: **Recibo**, **Almacenaje** y **Despacho** ([06 — Empaque del producto](06-inventario-y-almacen.md#empaque-del-producto-2026-10-09)). Cada pantalla del aparato usa el suyo. Sin el empaque de esa pantalla el producto va **por unidad** y no sale nada de empaque. Lo que se captura y se guarda son **siempre unidades**.
+
+| Pantalla | Empaque que usa | Qué se ve |
+|---|---|---|
+| **Recibir** | Recibo | La calculadora y la captura por empaque, como hasta ahora |
+| **Conteo** (por posición, abierto con varios productos y de un producto en todas sus posiciones) | Almacenaje | La calculadora cuenta en unidades o en el empaque |
+| **Transferir** y **Ajustar** | Almacenaje | La calculadora cuenta en unidades o en el empaque |
+| **Despacho** manual, **despachar una orden de venta** y **avisos de salida** | Despacho | Solo el equivalente bajo la cantidad: «= 3 Paquete + 2 sueltas»; si la cantidad no llega a un empaque (o todavía no es un número), «Empaque: Paquete de 6» |
+| **Devoluciones de venta** y **Acomodar** | — | No muestran empaque |
+
+- **En el despacho no se captura por paquetes**: la cantidad se escribe en unidades y el renglón gris de abajo solo informa cuántos paquetes son.
+- **Por qué el conteo ofrece cajas y el despacho paquetes**: porque el producto tiene un empaque de almacenaje (Caja de 12) y otro de despacho (Paquete de 6). Se cambian en la web, en Editar producto → bloque **Empaque**.
+- **Al actualizar la app.** La base del aparato pasa a la versión 25. Los productos ya descargados arrancan con el empaque de recibo en los tres (lo mismo que hizo el servidor) y **la primera sincronización baja todos los productos completos una vez**: necesita señal y tarda más que una sincronización normal.
+- **APK anterior.** Sigue funcionando, pero solo conoce el empaque de recibo: lo ofrece también en el conteo, Transferir y Ajustar, y no muestra el equivalente en el despacho. Se corrige instalando la versión nueva ([cómo saber qué versión tiene la pistola](#cómo-saber-qué-versión-tiene-la-pistola)).
+- No hay permisos ni mensajes de error nuevos en el aparato.

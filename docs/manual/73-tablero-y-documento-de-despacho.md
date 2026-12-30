@@ -169,6 +169,7 @@ No hay estatus nuevos. Imprimir el documento **no cambia** el estatus de la orde
 - No hay «mover de día» manual.
 - El PDF lo arma el navegador (parte web del lote); el servidor solo da el contenido.
 - En modo por orden el despacho no crea entrega ni orden de transporte (decisión D-9 del Lote 263, a confirmar con Luis).
+- El documento de despacho impreso (PDF) **no** muestra el equivalente en el empaque de despacho del producto (Lote 274): las cantidades van solo en unidades. En pantalla, la ventana de despacho de la orden de venta sí lo muestra ([06 — Empaque del producto](06-inventario-y-almacen.md#empaque-del-producto-2026-10-09)).
 
 ## 12. En pantalla (web)
 

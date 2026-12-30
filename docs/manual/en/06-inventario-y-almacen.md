@@ -433,34 +433,113 @@ How it is used:
 
 ### Product packaging (2026-10-09)
 
-**What it is.** Each product can have **one** pack: a packaging unit (Box, Barrel, Package, Bundle, Drum, Roll… from the editable
-*Unit of measure* list) and how many base units it holds (Box = 12; Barrel = 50 gallons). **Inventory is always kept in the base unit**: the pack
-is only used for counting and for reading quantities. Nothing that is stored changes.
+**What it is (three packs since Batch 274, 2026-12-30).** Each product can have up to **three packs**: the **Receiving** one (how it arrives), the
+**Storage** one (how it is kept and counted) and the **Dispatch** one (how it leaves). Each is a packaging unit (Box, Pallet, Pack, Barrel, Bag,
+Drum, Roll… from the editable *Unit of measure* list) plus how many base units it holds (Box = 12; Pallet = 480). All three are **optional and
+independent**: none inherits from another and **empty means “Per unit”** (the product's base unit). The same unit with a different quantity is
+allowed (receiving in a box of 24, dispatch in a box of 6) and one does not have to be a multiple of another. **Inventory is always kept in the base
+unit**: the pack only helps to enter and read quantities. Nothing that is stored changes.
 
-**Who and where.** `inventory.manage`, inventory module: Products & inventory → *New/Edit product* → fields **Packaging (optional)** and
-**Units per pack** (API: `packUom` and `packQty` in `POST/PATCH /api/v1/products`; `clearPack = true` to remove it). It can be changed even if the
-product already has movements.
+**Who and where.** `inventory.manage`, inventory module (there is no new permission): Products & inventory → *New/Edit product* → **Packaging**
+block, between *Inventory* and *Prices*. It can be changed even if the product already has stock and movements (the stock in the base unit does not
+move).
 
-**Validations** (HTTP 400, field `packUom` or `packQty`):
+**The “Same packaging for receiving, storage and dispatch” checkbox.** It is **checked by default** and is not stored: when the record opens it is
+checked if the three packs are equal (also if all three are empty).
+- **Checked**: **a single row** is shown (**Packaging (optional)** and **Units per pack**) and what is entered applies to all three. Below it says
+  “What you enter applies to all three.”.
+- **Unchecked**: **three rows** open, labelled **Receiving**, **Storage** and **Dispatch**, starting with the value of the single row, and below it
+  says “Each row stands on its own: how it is received, how it is stored and counted, and how it is dispatched.”. An empty row says **“Per
+  unit”**. Emptying one does not touch the other two.
+- **Checking it again with different rows** asks for confirmation: **“Use the same packaging for all three?”** · “Storage and dispatch will take the
+  receiving packaging (Pallet of 480).” · buttons **Use receiving** and **Cancel**. With *Cancel* the checkbox stays unchecked and nothing changes.
 
-| Case | Message |
-|---|---|
-| Units per pack ≤ 0 or with more than 3 decimals | `Units per pack must be a number greater than 0 (up to 3 decimals).` |
-| Quantity without a unit | `Enter the pack unit (box, barrel, bundle…).` |
-| Unit without a quantity | `Enter how many units the pack holds.` |
-| Pack equal to the base unit | `The pack unit cannot be the same as the base unit.` |
-| Nonexistent unit code | `Unknown pack unit: '{code}'.` |
+**The cases.**
 
-**Where it shows.** **Pack** column of the list (“Box of 12”); *Available* shows “= 24 Box + 2” on hover; the count **calculator**
-(web and app) and the calculator and the **Receive** entry in the app. The products data source brings `PackUom` and `PackQty` for
-views and indicators. The app downloads the pack with the sync (the first sync after updating downloads the full products).
+| Case | Receiving | Storage | Dispatch | Received by | Counted by | Dispatched by |
+|---|---|---|---|---|---|---|
+| Everything per unit | empty | empty | empty | unit | unit | unit |
+| One pack for everything (checkbox checked) | Box of 12 | Box of 12 | Box of 12 | box | box | box |
+| Received per unit, dispatched per pallet | empty | empty | Pallet of 480 | unit | unit | pallet |
+| Received per box, stored and dispatched loose | Box of 12 | empty | empty | box | unit | unit |
+| Received and dispatched per box, stored loose | Box of 12 | empty | Box of 12 | box | **unit** | box |
+| Three different ones | Pallet of 480 | Box of 12 | Pack of 6 | pallet | box | pack |
 
-**Sold by pack only (2026-12-15).** Checkbox **“Sold by pack only”** next to the pack (API: `sellByPack` in `POST/PATCH
-/api/v1/products`; `null` in the PATCH = no change). When on, on **sales orders** the product quantity must be a **multiple of the units per
+“Received by / counted by / dispatched by” is the pack the screen offers for entry and uses to show the equivalent. **Entering in units is always
+possible.**
+
+**Which one each screen uses.**
+
+| Pack | On the web | On the warehouse device |
+|---|---|---|
+| Receiving | Receiving: **Received** on each line and each part of **Split** (**By pack** button and equivalent) | **Receive** (calculator and entry) |
+| Storage | Cycle count (line calculator and **By pack** in “Add what was found”); **Pack** column and equivalent of *Available* in the product list | **Count** (by bin, open and by product), **Transfer** and **Adjust** |
+| Dispatch | **Picking** panel, pick batch detail, picking by document and by group, **exit notice** (new, record, “Change the quantity” and “Dispatch”) and **sales order dispatch** | Manual dispatch, sales order dispatch and exit notice dispatch: **only the equivalent** under the quantity |
+
+- **By pack** (web). Next to the quantity the **By pack** button appears only if the product has the pack of that screen. It opens the window
+  **“Quantity by pack: Pallet of 480”** with **How many packs (Pallet of 480)**, **Loose units** and, collapsed, **Count by rows and
+  columns** (the stack calculator, counting packs). **Use the total (1440)** returns the quantity **in units**; below it says “The quantity is kept
+  in units: inventory is always kept in units.”. If something is not a number: `Enter whole numbers in packs, rows, columns and depth (depth 1 or
+  more) and a number in loose units.`
+- **Equivalent.** Under the quantity, in grey, “= 3 × Pack of 6 + 2 loose” is shown. It is not shown if the product goes per unit on that screen or
+  if the quantity does not reach one full pack.
+- **Product list.** The **Pack** column (“Box of 12”) and the equivalent of *Available* on hover (“= 3 Box + 4”) use the **storage** pack: a
+  product that is received per pallet but stored loose leaves the column empty.
+- **Pack help and permission.** In receiving, picking, exit notices and dispatch the web reads the pack from the product
+  (`GET /api/v1/products?productPublicIds=…`), which requires `inventory.view`. Whoever receives or dispatches **without** that permission does not
+  see **By pack** nor the equivalent and enters units, as always.
+- **They do not show the pack (yet):** on the web, Transfers and adjustments; on the device, sales returns and Putaway; and the **printed dispatch
+  document (PDF)**, which is still in units only.
+- **Orders and shopper.** The offer shopper takes the *Presentation* from the **dispatch** pack. The “Sold by pack only” rule still uses the
+  **receiving** pack; on the order, a product without that rule shows the units of the dispatch pack as a help.
+
+**API.** `POST/PATCH /api/v1/products`:
+- `packUom` / `packQty` (and `clearPack = true` in the PATCH to remove it) are the **receiving** pack.
+- `storagePackUom` / `storagePackQty` / `clearStoragePack` and `dispatchPackUom` / `dispatchPackQty` / `clearDispatchPack` are the storage and
+  dispatch ones, all optional.
+- **Without any of those six fields** (the checkbox checked, an earlier program or an earlier APK), what is said about `packUom` / `packQty` /
+  `clearPack` applies to **all three**; if nothing is said, nothing changes.
+- **With at least one** (`clearStoragePack = false` is enough), each pack stands on its own: in the PATCH, `null` = no change and `clear… = true`
+  empties it; on creation, the one that is not given stays per unit (for “received per box, the rest loose” send `clearStoragePack` and
+  `clearDispatchPack` as `true`).
+- **Reading** (list, record and device sync): `packUomCode` / `packUomName` / `packQty` (receiving), `storagePackUomCode` /
+  `storagePackUomName` / `storagePackQty` and `dispatchPackUomCode` / `dispatchPackUomName` / `dispatchPackQty`. Empty = per unit.
+- **Product import and export**: new fields `storagePackUom`, `storagePackQty`, `dispatchPackUom` and `dispatchPackQty` (see
+  [§2b](#2b-import-products-with-a-template-2026-10-21)). **Views and indicators**: the products data source brings `PackUom` and `PackQty`
+  (receiving), `StoragePackUom` (“Storage pack unit”), `StoragePackQty` (“Units per storage pack”), `DispatchPackUom`
+  (“Dispatch pack unit”) and `DispatchPackQty` (“Units per dispatch pack”).
+
+**Validations** (HTTP 400, with the field of the row that fails). The rules are the same for the three packs:
+
+| Case | Receiving (`packUom` / `packQty`) | Storage (`storagePackUom` / `storagePackQty`) | Dispatch (`dispatchPackUom` / `dispatchPackQty`) |
+|---|---|---|---|
+| Units per pack ≤ 0 or with more than 3 decimals (quantity field) | `Units per pack must be a number greater than 0 (up to 3 decimals).` | `Units per storage pack must be a number greater than 0 (up to 3 decimals).` | `Units per dispatch pack must be a number greater than 0 (up to 3 decimals).` |
+| Quantity without a unit (unit field) | `Specify the package unit (box, barrel, pack…).` | `Specify the storage pack unit (box, barrel, pack…).` | `Specify the dispatch pack unit (box, barrel, pack…).` |
+| Unit without a quantity (quantity field) | `Specify how many units the package contains.` | `Specify how many units the storage pack contains.` | `Specify how many units the dispatch pack contains.` |
+| Pack equal to the base unit (unit field) | `The pack unit cannot be the same as the base unit.` | `The storage pack unit cannot be the same as the base unit.` | `The dispatch pack unit cannot be the same as the base unit.` |
+| Nonexistent unit code (unit field) | `Unknown pack unit: '{code}'.` | `Unknown storage pack unit: '{code}'.` | `Unknown dispatch pack unit: '{code}'.` |
+
+With a single pack for all three (checkbox checked or an earlier program) the error comes **only once**, on `packUom` / `packQty`. The screen
+checks the same before saving and puts each message on its row; with the interface in English its own check words two of them slightly differently (“Enter the storage pack unit (box, barrel, bundle…).”, “Enter how many units the storage pack holds.”).
+
+**Products that already existed, and compatibility.**
+- On update, the pack each product had was copied **only once** to all three (checkbox checked): they behave as before. A product without a pack
+  is left with all three empty. Running the update again does not overwrite what someone emptied or changed afterwards.
+- An earlier program or import template, which only know `packUom` / `packQty`, keep working: what they send applies to all
+  three.
+- **Warehouse device.** The new version stores the three packs (local database v25) and **on the first sync after updating it downloads all the
+  products in full** once. An **earlier APK** only knows the receiving pack: it keeps working, but offers the **receiving** one in the count,
+  Transfer and Adjust as well, until the new version is installed. Details in
+  [09 — Product packs on the device](09-app-almacen.md#product-packs-on-the-device-batch-274-2026-12-30).
+
+**Sold by pack only (2026-12-15).** Checkbox **“Sold by pack only”**, at the end of the **Packaging** block (API: `sellByPack` in `POST/PATCH
+/api/v1/products`; `null` in the PATCH = no change). It refers to the **receiving** pack (Batch 274; the sale rule moves to its own place in a
+later delivery). When on, in **sales orders** the product quantity must be a **multiple of the units per
 pack** (pack of 6: 6, 12, 18… but not 2); the quantity stays in the base unit. It is off by default: the pack of every other product is still only
-informative. It can only be checked with a complete pack (unit and units greater than 0): without a pack the checkbox is disabled and **removing the
-pack unchecks it automatically**. The list and the detail (`sellByPack`), and the product import and export (field `sellByPack`: YES/NO, 1/0,
-true/false; empty = no change) carry it. How such a product is ordered: chapter [48 — Guided order](48-pedido-guiado.md).
+informative. It can only be checked with a complete pack (unit and units greater than 0): without a pack the checkbox is
+disabled (“First enter the pack and its units.”; with the three rows in view, “First enter the receiving pack and its
+units.”) and **removing the pack unchecks it automatically**. The list and the detail (`sellByPack`), and the product import and export (field
+`sellByPack`: YES/NO, 1/0, true/false; empty = no change) carry it. How such a product is ordered: chapter [48 — Guided order](48-pedido-guiado.md).
 
 | Case | Message | HTTP |
 |---|---|---|
@@ -469,9 +548,11 @@ true/false; empty = no change) carry it. How such a product is ordered: chapter 
 
 ![The «Sold by pack only» checkbox next to the pack, with «On orders it is ordered 6 at a time.»](frontend/img/paquete-producto.png)
 
-**Calculator with pack.** If the product has a pack, each block (rows × columns × depth) is counted in **Units** or in **Box (of 12)**,
-and the **Loose boxes** field appears in addition to **Loose**. Example: 3 × 4 × 2 boxes = 24 boxes × 12 = 288 units, + 2 loose boxes (24) + 5
-loose = **317**. What is saved is the total quantity in units; the breakdown is not saved.
+**Calculator with pack.** If the product has a **storage** pack, in the count each block (rows × columns × depth) is counted in
+**Units** or in **Box (of 12)** (field **Count in**), and the field **Loose Box** appears in addition to **Loose**. Example: 3 × 4 × 2 boxes = 24
+boxes × 12 = 288 units, + 2 loose boxes (24) + 5 loose = **317**. Below it says “Packaging: Box of 12. Inventory stays in units.”. What
+is stored is the total quantity in units; the calculation is not stored. Without a storage pack the calculator only counts units, even if the
+product is received or dispatched per box.
 
 ### “Exclude unavailable” filter (2026-10-09)
 
@@ -739,7 +820,7 @@ groups the fields in titled blocks, in this order:
 
 1. **Photo** (Batch 229, see [§2.5](#25-product-photo-and-category-with-subcategory-batch-229-2026-11-09)).
 2. **Identification**: SKU, name, unit, **category** (shown as a path “Gloves → Nitrile”; see §2.5), brand and model.
-3. **Inventory**: tracking, owner, rotation, packaging and units per package, barcode, reorder point, default warehouse and bin, picking minimum and maximum,
+3. **Inventory**: tracking, owner, rotation, barcode, reorder point, default warehouse and bin, picking minimum and maximum,
    total and “Active product”.
 4. **Prices**: purchase cost and **sale price** (the sale price is the one compared when a kit piece is swapped when ordering: it must be exactly equal;
    [18 §17.1](18-ordenes-de-venta.md#171-swapping-a-kit-piece-when-ordering-batch-230)). **Tax** (Batch 237): **Taxable** (default), **Exempt** or
@@ -751,7 +832,7 @@ groups the fields in titled blocks, in this order:
 6. **Custom fields**, at the end (the block is hidden if the company has no fields for products).
 
 “More product data” no longer exists: the barcode and the picking minimums moved to Inventory, and weight and volume to Dimensions and weight. On a phone it is
-a single column. The long help for **Rotation** and **Units per package** is in the **“?”** button next to the label. With a product that already has movements,
+a single column. The long help for **Rotation** and **Units per pack** is in the **“?”** button next to the label. Since Batch 274 (2026-12-30) the pack is no longer in Inventory: it has its own **Packaging** block, between Inventory and Prices, with the “Same packaging for receiving, storage and dispatch” checkbox and, at the end, “Sold by pack only” ([Product packaging](#product-packaging-2026-10-09)); with the three rows in view, *Units per pack* has no “?”. With a product that already has movements,
 Unit, Tracking and Owner stay locked; without `inventory.manage` the window opens as “View product data” (read-only).
 
 In **Dimensions and weight**:
@@ -824,7 +905,7 @@ First entity of the generic template engine (dictated by Luis, 2026-10-19). **Wh
 
 **How it is used:** Products → **Import**. Choose (or create with “New template” / “Create standard format”) the template, choose the file (CSV or .xlsx, up to 5,000 rows / 2 MB) and press **Review**: it saves nothing and says per row whether it is fine or why it is rejected. **Import N** saves the valid rows; a bad row does not stop the others. **It creates and updates (2026-11-05, Luis's request)**: a new SKU is created; a SKU that already exists for that owner **is updated**. In the review the row says “Will be updated” (`UPDATE`) and on confirming “Updated” (`UPDATED`). In an update: an **empty cell = no change**; the **template's default values are not applied** to what already exists (only to new ones); the SKU and the owner identify and are not changed; tracking, base unit and owner still cannot be changed after the first movement (error in that row); a deactivated product is updated but **not reactivated**; the product's own barcode does not count as a duplicate.
 
-**Template (Kind `PRODUCT`):** `GET/POST /api/v1/products/import-templates`, `GET/PATCH …/{publicId}`, `POST …/{publicId}/deactivate|reactivate`, `GET …/fields`. It is also managed in Integrations → Templates (Products tab). Fields: `sku` (required, always as a column), `name` (as a column or as a default value), `ownerClientCode`, `baseUom`, `trackingType`, `weightKg`, `volumeM3`, `barcode`, `purchaseCost`, `salePrice`, `minQty`, `minPickQty`, `maxPickQty`, `brand`, `model`, `packUom`, `packQty`, `rotationMethod`, `category` (name of an already created active category, or its path “Root / Child”; it does not create categories; if the name is repeated the path must be used). `sku` and `barcode` do not accept a default value.
+**Template (Kind `PRODUCT`):** `GET/POST /api/v1/products/import-templates`, `GET/PATCH …/{publicId}`, `POST …/{publicId}/deactivate|reactivate`, `GET …/fields`. It is also managed in Integrations → Templates (Products tab). Fields: `sku` (required, always as a column), `name` (as a column or as a default value), `ownerClientCode`, `baseUom`, `trackingType`, `weightKg`, `volumeM3`, `barcode`, `purchaseCost`, `salePrice`, `minQty`, `minPickQty`, `maxPickQty`, `brand`, `model`, `packUom`, `packQty` (**receiving** pack), `storagePackUom`, `storagePackQty`, `dispatchPackUom`, `dispatchPackQty` (Batch 274: storage and dispatch packs; a template **without any of these four** puts the pack of the row in all three, as always; with at least one, each pack stands on its own: empty cell = per unit on creation and no change on update), `rotationMethod`, `category` (name of an already created active category, or its path “Root / Child”; it does not create categories; if the name is repeated the path must be used). `sku` and `barcode` do not accept a default value.
 
 **Import:** `POST /api/v1/products/import` (multipart: `templatePublicId`, `file`, `commit` false = review / true = create). Each row brings `key` (the SKU), `label` (the name), `status` OK, UPDATE (updates), CREATED, UPDATED or ERROR and its errors per field (`errors`). The result also carries `created` and `updated`.
 
@@ -2047,6 +2128,8 @@ Below come the calculation (`(5 × 3 × 2) + 10`) and the **Total**, which fills
 | A block with rows or columns but not both | `Each block needs rows and columns.` |
 | Something that is not an integer in rows, columns or depth (depth, 1 or more), or that is not a number in loose | `Enter whole numbers in rows, columns and depth (depth 1 or more) and a number in loose.` |
 | Total greater than 9,999,999 | `The total is too large.` |
+
+**Storage pack (Batch 274, 2026-12-30).** The count calculator offers **Count in** Units or in the pack only if the product has a **storage** pack; the receiving and dispatch ones do not count here (a product that is received and dispatched per box but stored loose is counted in units). In **“Add what was found”**, under *Counted quantity*, the **By pack** button and the equivalent (“= 2 × Box of 12 + 2 loose”) are shown. What is stored stays in units. Details in [Product packaging](#product-packaging-2026-10-09).
 
 Who can: whoever can capture the count on the web (`warehouse.count`, open count). Module **WMS_LOTSERIAL**.
 

@@ -5741,7 +5741,7 @@ Detalle en [Empaque del producto](06-inventario-y-almacen.md#empaque-del-product
 No. Siempre en la unidad base del producto. El empaque (Caja de 12) solo ayuda a contar y a leer cantidades.
 
 **¿Cómo cuento por cajas?**
-Defina el empaque del producto (Editar producto → Empaque y Unidades por empaque). En la calculadora del conteo o de Recibir, elija **Caja** en el bloque, o use **Cajas sueltas**; el total sale en unidades.
+Defina el empaque del producto (Editar producto → bloque **Empaque**: Empaque y Unidades por empaque). En la calculadora del conteo o de Recibir, elija **Caja** en el bloque, o use **Caja sueltas**; el total sale en unidades. Desde el Lote 274 el conteo usa el empaque de **almacenaje** y Recibir el de **recibo** (ver «Lote 274 — Empaques del producto», al final de esta FAQ).
 
 **Dice `Las unidades por empaque deben ser un número mayor que 0 (hasta 3 decimales).`**
 Escriba un número mayor que 0 en *Unidades por empaque*.
@@ -5759,7 +5759,7 @@ El empaque debe ser distinto de la unidad base (p. ej. base Galón, empaque Barr
 Esa unidad no existe en la lista *Unidad de medida*. Agréguela en la lista o elija otra.
 
 **No me sale el selector de Caja en la calculadora de la app.**
-El producto no tiene empaque o la app no ha sincronizado desde la actualización: sincronice y reintente.
+El producto no tiene empaque (desde el Lote 274, empaque de **almacenaje** para el conteo, Transferir y Ajustar, y de **recibo** para Recibir) o la app no ha sincronizado desde la actualización: sincronice y reintente.
 
 ## Transferir desde el aparato (2026-10-10)
 
@@ -16269,3 +16269,99 @@ Alguno de los productos marcados no tiene precio de oferta o lo escrito no es un
 **¿Cuándo dice el sistema que un producto es «nuevo» en las sugerencias de ofertas?**
 
 Cuando existe desde hace 90 días o menos (el número se cambia en **Criterios**). Se cuenta la fecha **más vieja** entre su creación en Teikem y su primera venta, incluido todo el historial importado: un producto migrado que ya se vendía antes no sale como nuevo.
+
+## Lote 274 — Empaques del producto: recibo, almacenaje y despacho (2026-12-30)
+
+Detalle en [06 — Empaque del producto](06-inventario-y-almacen.md#empaque-del-producto-2026-10-09), en [09 — Empaques del producto en el aparato](09-app-almacen.md#empaques-del-producto-en-el-aparato-lote-274-2026-12-30) y en las pantallas de [L274](frontend/l274-empaques-del-producto.md).
+
+**¿Qué son los tres empaques del producto?**
+
+El de **Recibo** (cómo llega), el de **Almacenaje** (cómo se guarda y se cuenta) y el de **Despacho** (cómo sale). Cada uno es una unidad (Caja, Tarima, Paquete…) y cuántas unidades trae. Son opcionales y no dependen uno de otro: el que está vacío va **«Por unidad»**. Se ponen en Productos e inventario → Editar producto → bloque **Empaque** (permiso `inventory.manage`). El inventario se sigue llevando siempre en unidades.
+
+**¿Para qué sirve la casilla «Mismo empaque para recibo, almacenaje y despacho»?**
+
+Marcada (así viene), se ve un solo renglón y lo que escriba vale para los tres. Desmárquela cuando el producto se recibe, se guarda o se despacha de formas distintas: salen los tres renglones, **Recibo**, **Almacenaje** y **Despacho**, cada uno por su cuenta.
+
+**¿Por qué el conteo me ofrece cajas y el despacho paquetes?**
+
+Porque cada pantalla usa su empaque: el conteo usa el de **almacenaje** (Caja de 12) y la recolección, el despacho y el aviso de salida usan el de **despacho** (Paquete de 6). El recibo usa el de **recibo**. Si quiere el mismo en todo, marque la casilla «Mismo empaque para recibo, almacenaje y despacho» en la ficha del producto.
+
+**¿Qué pasa con mis productos de antes?**
+
+Nada cambia: el empaque que tenía cada producto quedó en los tres (casilla marcada) y se comportan como siempre. Los que no tenían empaque siguen por unidad. Esa copia se hizo una sola vez: si después vacía o cambia un renglón, no se vuelve a pisar.
+
+**¿Por qué no veo «Por empaque»?**
+
+Por una de estas tres razones: (1) el producto no tiene el empaque de **esa** pantalla (por ejemplo, tiene empaque de recibo pero no de despacho: en el despacho va por unidad); (2) su usuario no tiene el permiso `inventory.view`, que la web necesita para leer el empaque del producto: pida el permiso o capture en unidades; (3) está en una pantalla que todavía no muestra empaque (Transferencias y ajustes de la web). En el conteo de la web, además, la línea se cuenta con la calculadora (**Contar en**) y el botón **Por empaque** sale en «Agregar lo encontrado».
+
+**¿Por qué el conteo solo me deja contar en unidades si el producto viene en cajas?**
+
+Porque el producto tiene empaque de recibo o de despacho, pero el de **almacenaje** está vacío («Por unidad»): se guarda suelto. Si se guarda en cajas, póngale el empaque de almacenaje en la ficha.
+
+**¿Por qué la columna Empaque de la lista de productos está vacía si el producto tiene empaque?**
+
+La columna **Empaque** y el equivalente del *Disponible* usan el empaque de **almacenaje**. Un producto que se recibe por tarima pero se guarda suelto deja la columna vacía.
+
+**Escribí la cantidad con «Por empaque». ¿Se guardan paquetes?**
+
+No. **Usar el total** pone la cantidad **en unidades** (3 tarimas de 480 = 1440) y eso es lo que se recibe, se cuenta o se despacha. Debajo de la cantidad sale el equivalente («= 3 × Tarima de 480») solo para leerla.
+
+**¿Por qué no sale el equivalente bajo la cantidad?**
+
+Sale solo cuando la cantidad llega al menos a un empaque completo y el producto tiene el empaque de esa pantalla. Con 4 unidades y un paquete de 6 no sale nada en la web (en el aparato dice «Empaque: Paquete de 6»).
+
+**Quise volver a marcar la casilla y me pregunta «¿Usar el mismo empaque para los tres?»**
+
+Sale cuando los tres renglones son distintos. Con **Usar el de recibo**, almacenaje y despacho quedan con el empaque de recibo; con **Cancelar** no cambia nada. Nada se guarda hasta tocar **Guardar** en la ficha.
+
+**¿Puedo cambiar un empaque si el producto ya tiene existencia?**
+
+Sí. La existencia está en unidades y no se mueve; solo cambia cómo se ofrece capturar y cómo se lee el equivalente.
+
+**En la pistola, ¿puedo despachar escribiendo paquetes?**
+
+Todavía no. En el aparato el despacho (manual, de orden de venta y de aviso de salida) se escribe en unidades y debajo dice cuántos paquetes son («= 3 Paquete + 2 sueltas»). Recibir, Conteo, Transferir y Ajustar sí cuentan por empaque con la calculadora.
+
+**La pistola me ofrece en el conteo el empaque de recibo y no el de almacenaje.**
+
+Ese aparato tiene una versión anterior de la app, que solo conoce el empaque de recibo. Instale la versión nueva y sincronice: la primera sincronización baja todos los productos completos (tarda más que de costumbre y necesita señal).
+
+**¿El documento de despacho impreso muestra los paquetes?**
+
+Todavía no: el PDF del documento de despacho va solo en unidades. En pantalla, el despacho sí muestra el equivalente.
+
+**«Se vende solo por paquete», ¿con cuál empaque trabaja?**
+
+Con el de **recibo**, igual que antes de este lote. Si desmarcó la casilla y el renglón de Recibo está vacío, la casilla queda deshabilitada con «Indique primero el empaque de recibo y sus unidades.». El shopper de la oferta, en cambio, toma la presentación del empaque de **despacho**.
+
+**Dice `Las unidades por empaque de almacenaje deben ser un número mayor que 0 (hasta 3 decimales).` o `Las unidades por empaque de despacho deben ser un número mayor que 0 (hasta 3 decimales).`**
+
+Error 400 (`storagePackQty` o `dispatchPackQty`). En *Unidades por empaque* de ese renglón escriba un número mayor que 0, con 3 decimales como máximo.
+
+**Dice `Indique la unidad del empaque de almacenaje (caja, barril, paquete…).` o `Indique la unidad del empaque de despacho (caja, barril, paquete…).`**
+
+Error 400 (`storagePackUom` o `dispatchPackUom`). Escribió las unidades pero no eligió el empaque de ese renglón: elíjalo, o borre la cantidad para dejarlo «Por unidad».
+
+**Dice `Indique cuántas unidades trae el empaque de almacenaje.` o `Indique cuántas unidades trae el empaque de despacho.`**
+
+Error 400 (`storagePackQty` o `dispatchPackQty`). Eligió el empaque de ese renglón pero no cuántas unidades trae: escriba la cantidad (Caja = 12), o quite el empaque para dejarlo «Por unidad».
+
+**Dice `La unidad del empaque de almacenaje no puede ser la misma que la unidad base.` o `La unidad del empaque de despacho no puede ser la misma que la unidad base.`**
+
+Error 400 (`storagePackUom` o `dispatchPackUom`). El empaque tiene que ser distinto de la unidad base del producto. Si ese renglón va por unidad, déjelo vacío.
+
+**Dice `Unidad de empaque de almacenaje desconocida: '{code}'.` o `Unidad de empaque de despacho desconocida: '{code}'.`**
+
+Error 400 (`storagePackUom` o `dispatchPackUom`); en la importación, fila con error. Ese código no existe en la lista *Unidad de medida*: use un código de la lista (BOX, PALLET, PACK…) o agréguelo en Catálogos.
+
+**La ventana «Cantidad por empaque» dice `Escriba números enteros en empaques, filas, columnas y fondo (el fondo, 1 o más) y un número en unidades sueltas.`**
+
+Es un aviso de la pantalla (no llega al servidor). En **Cuántos empaques**, filas, columnas y fondo van números enteros; en **Unidades sueltas** puede ir un número con decimales. Corrija el campo y el total vuelve a salir.
+
+**Importé productos con mi plantilla de siempre. ¿Qué pasó con los empaques?**
+
+La plantilla que solo trae `packUom` y `packQty` pone ese empaque en los tres, como antes. Si quiere empaques distintos, agregue a la plantilla `storagePackUom`, `storagePackQty`, `dispatchPackUom` y `dispatchPackQty`: con cualquiera de ellos cada empaque va por su cuenta (celda vacía = por unidad en un producto nuevo y sin cambio en uno que ya existe).
+
+**¿Por qué en español la unidad PALLET se llama «Tarima»?**
+
+Es el nombre que trae la lista *Unidad de medida* («Tarima» en español, «Pallet» en inglés). Se puede cambiar en Catálogos.

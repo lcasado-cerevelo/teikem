@@ -63,7 +63,7 @@ Hay un ejemplo completo en [ofl-shopper-ejemplo.pdf](frontend/img/ofl-shopper-ej
 | Parte | Qué muestra |
 |---|---|
 | Encabezado | El logo de la compañía (o su nombre), el titular y la vigencia: «Válido del … al …», «Válido solo el …» o «Válido desde el …» si no tiene fecha de fin |
-| Producto | La foto (la del renglón; si no tiene, la del producto; si no hay ninguna, un recuadro gris), el nombre, la marca y el modelo (o las piezas del kit) y la presentación («Caja de 24 unidades») |
+| Producto | La foto (la del renglón; si no tiene, la del producto; si no hay ninguna, un recuadro gris), el nombre, la marca y el modelo (o las piezas del kit) y la presentación («Caja de 24 unidades»; desde el Lote 274 sale del empaque de **despacho** del producto) |
 | Precio | El precio de oferta, grande, y su texto de precio al lado (debajo si es largo) |
 | Precio regular y ahorro | «Reg. $2.75 Ahorre $0.75», solo si el producto está en la lista general vigente a un precio **más alto** que el de oferta |
 | Letras pequeñas del producto | Tal como se escribieron. Caben 4 líneas en tres columnas, 6 en dos columnas y 3 en la lista; si hay más, se cortan con «…» |

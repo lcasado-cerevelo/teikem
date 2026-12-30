@@ -1248,7 +1248,7 @@ indicator to say “Up to date”. The server is always in charge: if what is sh
 **How to use it.**
 - **There is no longer a “Transfer” button in the main menu (since 2026-10-11): you transfer with “Move” in Lookup** (it did exactly the same, with the same steps and the same permission).
 - **Lookup → “Move”.** When looking up a bin, each product with something available has *Move*; when looking up a product, each row with a bin and available quantity has *Move*. It opens Transfer with the source bin and the product already set.
-- Needs signal (it moves inventory on the server, with no queue; like Damage). With the quantity calculator it also counts by cases if the product has packaging.
+- Needs signal (it moves inventory on the server, with no queue; like Damage). With the quantity calculator it also counts by cases if the product has a **storage** pack (Batch 274).
 
 **Rules and messages.**
 
@@ -1279,7 +1279,7 @@ API: `POST /api/v1/inventory/transfers/in-warehouse` (`warehouse.transfer`); the
 From there, the same in both entry points:
 1. (if the product has several lots) choose the lot;
 2. **Increase** (there is more) or **Decrease** (there is less);
-3. quantity (with the calculator; also by boxes if the product has packaging);
+3. quantity (with the calculator; also by boxes if the product has a **storage** pack, Batch 274);
 4. **reason**: when increasing, *Found* or *Other*; when decreasing, *Damage*, *Loss*, *Expired* or *Other* (the reasons for receipt, count, opening balance, etc. are set only by the system);
 5. **mandatory note** (up to 300 characters);
 6. *Adjust* and confirm. If the user has permission to see system quantities (`warehouse.count`), the confirmation says “from X to Y”.
@@ -1519,3 +1519,21 @@ Before, when confirming a receipt (or receiving a part) the scanner went back to
 ### How to tell which version the scanner has
 
 At the bottom of Home the version appears: `version (code) · date stamp and commit`, and `· TEST` for the test APK. On the web, **System → Mobile devices**, column **App version**, shows the one each device reported at its last connection.
+
+## Product packs on the device (Batch 274, 2026-12-30)
+
+The product now has up to **three packs**, independent and optional: **Receiving**, **Storage** and **Dispatch** ([06 — Product packaging](06-inventario-y-almacen.md#product-packaging-2026-10-09)). Each screen of the device uses its own. Without the pack of that screen the product goes **per unit** and nothing about packs is shown. What is entered and stored is **always units**.
+
+| Screen | Pack it uses | What is shown |
+|---|---|---|
+| **Receive** | Receiving | The calculator and the entry by pack, as until now |
+| **Count** (by bin, open with several products and of one product in all its bins) | Storage | The calculator counts in units or in the pack |
+| **Transfer** and **Adjust** | Storage | The calculator counts in units or in the pack |
+| Manual **dispatch**, **dispatching a sales order** and **exit notices** | Dispatch | Only the equivalent under the quantity: “= 3 Pack + 2 loose”; if the quantity does not reach one pack (or is not a number yet), “Packaging: Pack of 6” |
+| **Sales returns** and **Putaway** | — | They do not show the pack |
+
+- **Dispatch is not entered by packs**: the quantity is typed in units and the grey line below only tells how many packs that is.
+- **Why the count offers boxes and the dispatch offers packs**: because the product has a storage pack (Box of 12) and a different dispatch pack (Pack of 6). They are changed on the web, in Edit product → **Packaging** block.
+- **When the app is updated.** The device database moves to version 25. The products already downloaded start with the receiving pack in all three (the same the server did) and **the first sync downloads all the products in full once**: it needs signal and takes longer than a normal sync.
+- **Earlier APK.** It keeps working, but it only knows the receiving pack: it offers it in the count, Transfer and Adjust as well, and it does not show the equivalent in dispatch. It is fixed by installing the new version ([how to tell which version the scanner has](#how-to-tell-which-version-the-scanner-has)).
+- There are no new permissions or error messages on the device.

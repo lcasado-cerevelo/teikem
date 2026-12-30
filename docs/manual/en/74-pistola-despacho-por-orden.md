@@ -147,6 +147,7 @@ Server messages when syncing (the usual ones of dispatching against the order; t
 - It does not create the delivery or the transport order (D-9, to be confirmed with Luis).
 - It does not reassign orders from the by-order list (done from the web or in batch mode).
 - It does not ask for serial numbers when dispatching against the order (as before the batch).
+- It is not entered by packs (Batch 274): if the product has a dispatch pack, under the quantity only the equivalent is shown (“= 3 Pack + 2 loose”, or “Packaging: Pack of 6” if it does not reach one) and the quantity is typed in units ([09 — Product packs on the device](09-app-almacen.md#product-packs-on-the-device-batch-274-2026-12-30)).
 
 ## 11. Server (for support)
 

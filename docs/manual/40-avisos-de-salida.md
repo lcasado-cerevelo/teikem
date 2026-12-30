@@ -129,3 +129,24 @@ Inicio muestra **Avisos de salida** cuando el aparato tiene avisos con algo rese
 ### Despachar (Lote 160)
 
 «Despachar» abre una ventana que dice **«Se despachará todo lo reservado: N unidades en M líneas»**, con la lista de lo que sale; un solo clic en «Despachar todo lo reservado» lo despacha. Si el camión no se lleva todo, «Ajustar cantidades» muestra la tabla (producto, lote, reservado y cuánto sale; 0 = esa línea no sale) y el botón pasa a «Despachar». Lo pendiente (backorder) no aparece: no hay mercancía apartada para él.
+
+## Empaque de despacho en el aviso de salida (Lote 274, 2026-12-30)
+
+Si el producto tiene **empaque de despacho** (Editar producto → bloque **Empaque**; [06 — Empaque del producto](06-inventario-y-almacen.md#empaque-del-producto-2026-10-09)), el aviso de salida lo usa para ayudar a escribir y a leer las cantidades. **El aviso y lo que sale siguen en unidades**; no cambia ningún endpoint ni mensaje de error.
+
+| Dónde | Qué se ve |
+|---|---|
+| **Nuevo aviso de salida**, cantidad de cada línea | Botón **Por empaque** y el equivalente («= 3 × Paquete de 6 + 2 sueltas») |
+| Ficha del aviso, columnas **Pedido**, **Reservado** y **Despachado** | El equivalente bajo cada cantidad |
+| **Cambiar la cantidad** de una línea | Botón **Por empaque** y el equivalente |
+| **Despachar** (cuando se elige cuánto sale) | El equivalente de lo reservado, y **Por empaque** con el equivalente en la cantidad a despachar |
+| Aparato de almacén, despacho del aviso | Solo el equivalente bajo la cantidad («= 3 Paquete + 2 sueltas»); no se captura por paquetes |
+
+- **Por empaque** abre «Cantidad por empaque: Paquete de 6»: se escribe cuántos empaques y las unidades sueltas, y **Usar el total** pone la cantidad en unidades.
+- Un producto **sin** empaque de despacho va por unidad y no muestra nada de esto, aunque tenga empaque de recibo o de almacenaje.
+- La web lee el empaque del producto con `inventory.view`; sin ese permiso se captura en unidades, como siempre.
+- A 480 px o menos la tabla de «Despachar» se apila (una tarjeta por línea) para que no haya desplazamiento de lado.
+
+![Ficha del aviso de salida: el equivalente en paquetes bajo Pedido y Reservado](frontend/img/empaques-almacen-e22-aviso-de-salida.png)
+
+![Despachar contra el aviso: 18 unidades son 3 paquetes de 6](frontend/img/empaques-almacen-e22-despacho.png)

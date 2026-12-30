@@ -5742,7 +5742,7 @@ Details in [Product packaging](06-inventario-y-almacen.md#product-packaging-2026
 No. Always in the product's base unit. The packaging (Box of 12) only helps to count and read quantities.
 
 **How do I count by boxes?**
-Define the product's packaging (Edit product → Pack and Units per pack). In the count or Receive calculator, choose **Box** in the block, or use **Loose boxes**; the total comes out in units.
+Define the product's packaging (Edit product → **Packaging** block: Packaging and Units per pack). In the count or Receive calculator, choose **Box** in the block, or use **Loose Box**; the total comes out in units. Since Batch 274 the count uses the **storage** pack and Receive the **receiving** one (see “Batch 274 — Product packs”, at the end of this FAQ).
 
 **It says `Units per pack must be a number greater than 0 (up to 3 decimals).`**
 Enter a number greater than 0 in *Units per pack*.
@@ -5760,7 +5760,7 @@ The pack must be different from the base unit (e.g. base Gallon, pack Barrel).
 That unit does not exist in the *Unit of measure* list. Add it to the list or choose another.
 
 **I don't see the Box selector in the app's calculator.**
-The product has no packaging or the app has not synced since the update: sync and retry.
+The product has no packaging (since Batch 274, a **storage** pack for the count, Transfer and Adjust, and a **receiving** one for Receive) or the app has not synced since the update: sync and retry.
 
 ## Transfer from the device (2026-10-10)
 
@@ -16425,3 +16425,99 @@ One of the checked products has no offer price, or what was typed is not a numbe
 **When does the system say a product is “new” in the offer suggestions?**
 
 When it has existed for 90 days or less (the number is changed in **Criteria**). The **older** date counts: its creation in Teikem or its first sale, all the imported history included: a migrated product that was already selling does not come out as new.
+
+## Batch 274 — Product packs: receiving, storage and dispatch (2026-12-30)
+
+Details in [06 — Product packaging](06-inventario-y-almacen.md#product-packaging-2026-10-09), in [09 — Product packs on the device](09-app-almacen.md#product-packs-on-the-device-batch-274-2026-12-30) and in the screens of [L274](frontend/l274-empaques-del-producto.md).
+
+**What are the product's three packs?**
+
+The **Receiving** one (how it arrives), the **Storage** one (how it is kept and counted) and the **Dispatch** one (how it leaves). Each is a unit (Box, Pallet, Pack…) and how many units it holds. They are optional and do not depend on one another: the one that is empty goes **“Per unit”**. They are set in Products & inventory → Edit product → **Packaging** block (permission `inventory.manage`). Inventory is still always kept in units.
+
+**What is the “Same packaging for receiving, storage and dispatch” checkbox for?**
+
+Checked (the default), a single row is shown and what you enter applies to all three. Uncheck it when the product is received, stored or dispatched in different ways: the three rows appear, **Receiving**, **Storage** and **Dispatch**, each on its own.
+
+**Why does the count offer me boxes and the dispatch offer packs?**
+
+Because each screen uses its own pack: the count uses the **storage** one (Box of 12) and picking, dispatch and the exit notice use the **dispatch** one (Pack of 6). Receiving uses the **receiving** one. If you want the same everywhere, check “Same packaging for receiving, storage and dispatch” on the product record.
+
+**What happens to the products I already had?**
+
+Nothing changes: the pack each product had was put in all three (checkbox checked) and they behave as always. The ones without a pack stay per unit. That copy was made only once: if you later empty or change a row, it is not overwritten again.
+
+**Why don't I see “By pack”?**
+
+For one of these three reasons: (1) the product does not have the pack of **that** screen (for example, it has a receiving pack but no dispatch pack: in dispatch it goes per unit); (2) your user lacks the `inventory.view` permission, which the web needs to read the pack from the product: ask for the permission or enter units; (3) you are on a screen that does not show packs yet (Transfers and adjustments on the web). In the web count, besides, the line is counted with the calculator (**Count in**) and the **By pack** button appears in “Add what was found”.
+
+**Why does the count only let me count in units if the product comes in boxes?**
+
+Because the product has a receiving or dispatch pack, but the **storage** one is empty (“Per unit”): it is stored loose. If it is stored in boxes, give it a storage pack on the record.
+
+**Why is the Pack column of the product list empty if the product has a pack?**
+
+The **Pack** column and the equivalent of *Available* use the **storage** pack. A product that is received per pallet but stored loose leaves the column empty.
+
+**I entered the quantity with “By pack”. Are packs stored?**
+
+No. **Use the total** puts the quantity **in units** (3 pallets of 480 = 1440) and that is what is received, counted or dispatched. Under the quantity the equivalent (“= 3 × Pallet of 480”) is shown only to read it.
+
+**Why is the equivalent not shown under the quantity?**
+
+It is shown only when the quantity reaches at least one full pack and the product has the pack of that screen. With 4 units and a pack of 6 nothing is shown on the web (on the device it says “Packaging: Pack of 6”).
+
+**I tried to check the checkbox again and it asks “Use the same packaging for all three?”**
+
+It appears when the three rows are different. With **Use receiving**, storage and dispatch take the receiving pack; with **Cancel** nothing changes. Nothing is saved until you click **Save** on the record.
+
+**Can I change a pack if the product already has stock?**
+
+Yes. The stock is in units and does not move; only how entry is offered and how the equivalent reads change.
+
+**On the scanner, can I dispatch by typing packs?**
+
+Not yet. On the device, dispatch (manual, sales order and exit notice) is typed in units and below it tells how many packs that is (“= 3 Pack + 2 loose”). Receive, Count, Transfer and Adjust do count by pack with the calculator.
+
+**The scanner offers me the receiving pack in the count, not the storage one.**
+
+That device has an earlier version of the app, which only knows the receiving pack. Install the new version and sync: the first sync downloads all the products in full (it takes longer than usual and needs signal).
+
+**Does the printed dispatch document show the packs?**
+
+Not yet: the dispatch document PDF is in units only. On screen, the dispatch does show the equivalent.
+
+**“Sold by pack only”: which pack does it work with?**
+
+With the **receiving** one, as before this batch. If you unchecked the checkbox and the Receiving row is empty, the checkbox is disabled with “First enter the receiving pack and its units.”. The offer shopper, on the other hand, takes the presentation from the **dispatch** pack.
+
+**It says `Units per storage pack must be a number greater than 0 (up to 3 decimals).` or `Units per dispatch pack must be a number greater than 0 (up to 3 decimals).`**
+
+Error 400 (`storagePackQty` or `dispatchPackQty`). In *Units per pack* of that row enter a number greater than 0, with at most 3 decimals.
+
+**It says `Specify the storage pack unit (box, barrel, pack…).` or `Specify the dispatch pack unit (box, barrel, pack…).`**
+
+Error 400 (`storagePackUom` or `dispatchPackUom`). You entered the units but did not choose the pack of that row: choose it, or clear the quantity to leave it “Per unit”.
+
+**It says `Specify how many units the storage pack contains.` or `Specify how many units the dispatch pack contains.`**
+
+Error 400 (`storagePackQty` or `dispatchPackQty`). You chose the pack of that row but not how many units it holds: enter the quantity (Box = 12), or remove the pack to leave it “Per unit”.
+
+**It says `The storage pack unit cannot be the same as the base unit.` or `The dispatch pack unit cannot be the same as the base unit.`**
+
+Error 400 (`storagePackUom` or `dispatchPackUom`). The pack must be different from the product's base unit. If that row goes per unit, leave it empty.
+
+**It says `Unknown storage pack unit: '{code}'.` or `Unknown dispatch pack unit: '{code}'.`**
+
+Error 400 (`storagePackUom` or `dispatchPackUom`); in the import, a row with an error. That code does not exist in the *Unit of measure* list: use a code from the list (BOX, PALLET, PACK…) or add it in Catalogs.
+
+**The “Quantity by pack” window says `Enter whole numbers in packs, rows, columns and depth (depth 1 or more) and a number in loose units.`**
+
+It is a notice from the screen (it does not reach the server). **How many packs**, rows, columns and depth take whole numbers; **Loose units** can take a number with decimals. Fix the field and the total shows again.
+
+**I imported products with my usual template. What happened to the packs?**
+
+A template that only has `packUom` and `packQty` puts that pack in all three, as before. If you want different packs, add `storagePackUom`, `storagePackQty`, `dispatchPackUom` and `dispatchPackQty` to the template: with any of them each pack stands on its own (empty cell = per unit on a new product and no change on an existing one).
+
+**Why is the PALLET unit called “Tarima” in Spanish?**
+
+It is the name the *Unit of measure* list has (“Tarima” in Spanish, “Pallet” in English). It can be changed in Catalogs.

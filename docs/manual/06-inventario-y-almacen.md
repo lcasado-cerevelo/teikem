@@ -433,33 +433,112 @@ Cómo se usa:
 
 ### Empaque del producto (2026-10-09)
 
-**Qué es.** Cada producto puede tener **un** empaque: una unidad de empaque (Caja, Barril, Paquete, Bulto, Tambor, Rollo… de la lista editable
-*Unidad de medida*) y cuántas unidades base trae (Caja = 12; Barril = 50 galones). **El inventario siempre se lleva en la unidad base**: el empaque
-solo sirve para contar y para leer cantidades. Nada de lo guardado cambia.
+**Qué es (tres empaques desde el Lote 274, 2026-12-30).** Cada producto puede tener hasta **tres empaques**: el de **Recibo** (cómo llega), el de
+**Almacenaje** (cómo se guarda y se cuenta) y el de **Despacho** (cómo sale). Cada uno es una unidad de empaque (Caja, Tarima, Paquete, Barril, Bulto,
+Tambor, Rollo… de la lista editable *Unidad de medida*) más cuántas unidades base trae (Caja = 12; Tarima = 480). Los tres son **opcionales e
+independientes**: ninguno hereda de otro y **vacío significa «Por unidad»** (la unidad base del producto). Se admite la misma unidad con distinta
+cantidad (recibo en caja de 24, despacho en caja de 6) y no se exige que uno sea múltiplo de otro. **El inventario siempre se lleva en la unidad
+base**: el empaque solo ayuda a capturar y a leer cantidades. Nada de lo guardado cambia.
 
-**Quién y dónde.** `inventory.manage`, módulo de inventario: Productos e inventario → *Nuevo/Editar producto* → campos **Empaque (opcional)** y
-**Unidades por empaque** (API: `packUom` y `packQty` en `POST/PATCH /api/v1/products`; `clearPack = true` para quitarlo). Se puede cambiar aunque el
-producto ya tenga movimientos.
+**Quién y dónde.** `inventory.manage`, módulo de inventario (no hay permiso nuevo): Productos e inventario → *Nuevo/Editar producto* → bloque
+**Empaque**, entre *Inventario* y *Precios*. Se puede cambiar aunque el producto ya tenga existencia y movimientos (la existencia en unidad base no
+se mueve).
 
-**Validaciones** (HTTP 400, campo `packUom` o `packQty`):
+**La casilla «Mismo empaque para recibo, almacenaje y despacho».** Está **marcada por omisión** y no se guarda: al abrir la ficha sale marcada si los
+tres empaques son iguales (también si los tres están vacíos).
+- **Marcada**: se ve **un solo renglón** (**Empaque (opcional)** y **Unidades por empaque**) y lo que se escriba vale para los tres. Debajo dice «Lo
+  que escriba vale para los tres.».
+- **Desmarcada**: se abren **tres renglones** rotulados **Recibo**, **Almacenaje** y **Despacho**, que arrancan con el valor del renglón único, y
+  debajo dice «Cada renglón va por su cuenta: cómo se recibe, cómo se guarda y se cuenta, y cómo se despacha.». Un renglón vacío dice **«Por
+  unidad»**. Vaciar uno no toca los otros dos.
+- **Volver a marcarla con renglones distintos** pide confirmar: **«¿Usar el mismo empaque para los tres?»** · «Almacenaje y despacho quedarán con el
+  empaque de recibo (Tarima de 480).» · botones **Usar el de recibo** y **Cancelar**. Con *Cancelar* la casilla sigue desmarcada y nada cambia.
 
-| Caso | Mensaje |
-|---|---|
-| Unidades por empaque ≤ 0 o con más de 3 decimales | `Las unidades por empaque deben ser un número mayor que 0 (hasta 3 decimales).` |
-| Cantidad sin unidad | `Indique la unidad del empaque (caja, barril, paquete…).` |
-| Unidad sin cantidad | `Indique cuántas unidades trae el empaque.` |
-| Empaque igual a la unidad base | `La unidad del empaque no puede ser la misma que la unidad base.` |
-| Código de unidad inexistente | `Unidad de empaque desconocida: '{code}'.` |
+**Los casos.**
 
-**Dónde se ve.** Columna **Empaque** de la lista («Caja de 12»); el *Disponible* muestra al pasar el cursor «= 24 Caja + 2»; la **calculadora** del
-conteo (web y app) y la calculadora y la captura de **Recibir** en la app. La fuente de datos de productos trae `PackUom` y `PackQty` para
-vistas e indicadores. La app descarga el empaque con la sincronización (la primera sincronización tras actualizar baja los productos completos).
+| Caso | Recibo | Almacenaje | Despacho | Se recibe | Se cuenta | Se despacha |
+|---|---|---|---|---|---|---|
+| Todo por unidad | vacío | vacío | vacío | unidad | unidad | unidad |
+| Un empaque para todo (casilla marcada) | Caja de 12 | Caja de 12 | Caja de 12 | caja | caja | caja |
+| Recibo por unidad, despacho por tarima | vacío | vacío | Tarima de 480 | unidad | unidad | tarima |
+| Recibo por caja, guardo y despacho suelto | Caja de 12 | vacío | vacío | caja | unidad | unidad |
+| Recibo y despacho por caja, guardo suelto | Caja de 12 | vacío | Caja de 12 | caja | **unidad** | caja |
+| Tres distintos | Tarima de 480 | Caja de 12 | Paquete de 6 | tarima | caja | paquete |
 
-**Se vende solo por paquete (2026-12-15).** Casilla **«Se vende solo por paquete»** junto al empaque (API: `sellByPack` en `POST/PATCH
-/api/v1/products`; `null` en el PATCH = sin cambio). Encendida, en las **órdenes de venta** la cantidad del producto tiene que ser **múltiplo de las
+«Se recibe / se cuenta / se despacha» es el empaque que la pantalla ofrece para capturar y con el que muestra el equivalente. **Capturar en unidades
+siempre se puede.**
+
+**Cuál se usa en cada pantalla.**
+
+| Empaque | En la web | En el aparato de almacén |
+|---|---|---|
+| Recibo | Recibo: **Recibido** de cada línea y cada parte de **Repartir** (botón **Por empaque** y equivalente) | **Recibir** (calculadora y captura) |
+| Almacenaje | Conteo cíclico (calculadora de la línea y **Por empaque** en «Agregar lo encontrado»); columna **Empaque** y equivalente del *Disponible* en la lista de productos | **Conteo** (por posición, abierto y por producto), **Transferir** y **Ajustar** |
+| Despacho | Panel **Recolección**, detalle de la recolección, recolección por documento y por grupo, **aviso de salida** (nuevo, ficha, «Cambiar la cantidad» y «Despachar») y **despacho de la orden de venta** | Despacho manual, de órdenes de venta y de avisos de salida: **solo el equivalente** bajo la cantidad |
+
+- **Por empaque** (web). Junto a la cantidad sale el botón **Por empaque** solo si el producto tiene el empaque de esa pantalla. Abre la ventana
+  **«Cantidad por empaque: Tarima de 480»** con **Cuántos empaques (Tarima de 480)**, **Unidades sueltas** y, plegado, **Contar por filas y
+  columnas** (la calculadora de estibas, contando empaques). **Usar el total (1440)** devuelve la cantidad **en unidades**; debajo dice «La cantidad
+  queda en unidades: el inventario siempre se lleva en unidades.». Si algo no es un número: `Escriba números enteros en empaques, filas, columnas y
+  fondo (el fondo, 1 o más) y un número en unidades sueltas.`
+- **Equivalente.** Bajo la cantidad sale, en gris, «= 3 × Paquete de 6 + 2 sueltas». No sale si el producto va por unidad en esa pantalla o si la
+  cantidad no llega a un empaque completo.
+- **Lista de productos.** La columna **Empaque** («Caja de 12») y el equivalente del *Disponible* al pasar el cursor («= 3 Caja + 4») usan el
+  empaque de **almacenaje**: un producto que se recibe por tarima pero se guarda suelto deja la columna vacía.
+- **Ayuda de empaque y permiso.** En recibo, recolección, avisos de salida y despacho la web lee el empaque del producto
+  (`GET /api/v1/products?productPublicIds=…`), que exige `inventory.view`. Quien recibe o despacha **sin** ese permiso no ve **Por empaque** ni el
+  equivalente y captura en unidades, como siempre.
+- **No muestran empaque (todavía):** en la web, Transferencias y ajustes; en el aparato, las devoluciones de venta y Acomodar; y el **documento de
+  despacho impreso (PDF)**, que sigue solo en unidades.
+- **Pedidos y shopper.** El shopper de la oferta toma la *Presentación* del empaque de **despacho**. La regla «Se vende solo por paquete» sigue
+  usando el empaque de **recibo**; en el pedido, un producto sin esa regla muestra como ayuda las unidades del empaque de despacho.
+
+**API.** `POST/PATCH /api/v1/products`:
+- `packUom` / `packQty` (y `clearPack = true` en el PATCH para quitarlo) son el empaque de **recibo**.
+- `storagePackUom` / `storagePackQty` / `clearStoragePack` y `dispatchPackUom` / `dispatchPackQty` / `clearDispatchPack` son los de almacenaje y
+  despacho, todos opcionales.
+- **Sin ninguno de esos seis campos** (la casilla marcada, un programa anterior o un APK anterior), lo que se diga de `packUom` / `packQty` /
+  `clearPack` vale para **los tres**; si no se dice nada, nada cambia.
+- **Con al menos uno** (basta `clearStoragePack = false`), cada empaque va por su cuenta: en el PATCH, `null` = sin cambio y `clear… = true` lo
+  vacía; en el alta, el que no se indique queda por unidad (para «recibo en caja, lo demás suelto» se mandan `clearStoragePack` y
+  `clearDispatchPack` en `true`).
+- **Lectura** (lista, ficha y sincronización del aparato): `packUomCode` / `packUomName` / `packQty` (recibo), `storagePackUomCode` /
+  `storagePackUomName` / `storagePackQty` y `dispatchPackUomCode` / `dispatchPackUomName` / `dispatchPackQty`. Vacío = por unidad.
+- **Importación y exportación de productos**: campos nuevos `storagePackUom`, `storagePackQty`, `dispatchPackUom` y `dispatchPackQty` (ver
+  [§2b](#2b-importar-productos-con-una-plantilla-2026-10-21)). **Vistas e indicadores**: la fuente de datos de productos trae `PackUom` y `PackQty`
+  (recibo), `StoragePackUom` («Unidad de empaque de almacenaje»), `StoragePackQty` («Unidades por empaque de almacenaje»), `DispatchPackUom`
+  («Unidad de empaque de despacho») y `DispatchPackQty` («Unidades por empaque de despacho»).
+
+**Validaciones** (HTTP 400, con el campo del renglón que falla). Son las mismas reglas en los tres empaques:
+
+| Caso | Recibo (`packUom` / `packQty`) | Almacenaje (`storagePackUom` / `storagePackQty`) | Despacho (`dispatchPackUom` / `dispatchPackQty`) |
+|---|---|---|---|
+| Unidades por empaque ≤ 0 o con más de 3 decimales (campo de la cantidad) | `Las unidades por empaque deben ser un número mayor que 0 (hasta 3 decimales).` | `Las unidades por empaque de almacenaje deben ser un número mayor que 0 (hasta 3 decimales).` | `Las unidades por empaque de despacho deben ser un número mayor que 0 (hasta 3 decimales).` |
+| Cantidad sin unidad (campo de la unidad) | `Indique la unidad del empaque (caja, barril, paquete…).` | `Indique la unidad del empaque de almacenaje (caja, barril, paquete…).` | `Indique la unidad del empaque de despacho (caja, barril, paquete…).` |
+| Unidad sin cantidad (campo de la cantidad) | `Indique cuántas unidades trae el empaque.` | `Indique cuántas unidades trae el empaque de almacenaje.` | `Indique cuántas unidades trae el empaque de despacho.` |
+| Empaque igual a la unidad base (campo de la unidad) | `La unidad del empaque no puede ser la misma que la unidad base.` | `La unidad del empaque de almacenaje no puede ser la misma que la unidad base.` | `La unidad del empaque de despacho no puede ser la misma que la unidad base.` |
+| Código de unidad inexistente (campo de la unidad) | `Unidad de empaque desconocida: '{code}'.` | `Unidad de empaque de almacenaje desconocida: '{code}'.` | `Unidad de empaque de despacho desconocida: '{code}'.` |
+
+Con un solo empaque para los tres (casilla marcada o programa anterior) el error sale **una sola vez**, en `packUom` / `packQty`. La pantalla
+valida lo mismo antes de guardar y pone cada mensaje en su renglón.
+
+**Productos que ya existían y compatibilidad.**
+- Al actualizar, el empaque que tenía cada producto se copió **una sola vez** a los tres (casilla marcada): se comportan igual que antes. Un
+  producto sin empaque queda con los tres vacíos. Volver a correr la actualización no pisa lo que alguien haya vaciado o cambiado después.
+- Un programa o una plantilla de importación anteriores, que solo conocen `packUom` / `packQty`, siguen funcionando: lo que manden vale para los
+  tres.
+- **Aparato de almacén.** La versión nueva guarda los tres empaques (base local v25) y **en la primera sincronización tras actualizar baja todos los
+  productos completos** una vez. Un **APK anterior** solo conoce el empaque de recibo: sigue funcionando, pero ofrece el de **recibo** también en
+  el conteo, Transferir y Ajustar, hasta que se instale la versión nueva. Detalle en
+  [09 — Empaques del producto en el aparato](09-app-almacen.md#empaques-del-producto-en-el-aparato-lote-274-2026-12-30).
+
+**Se vende solo por paquete (2026-12-15).** Casilla **«Se vende solo por paquete»**, al final del bloque **Empaque** (API: `sellByPack` en `POST/PATCH
+/api/v1/products`; `null` en el PATCH = sin cambio). Se refiere al empaque de **recibo** (Lote 274; la regla de venta pasa a su propio lugar en una
+entrega posterior). Encendida, en las **órdenes de venta** la cantidad del producto tiene que ser **múltiplo de las
 unidades por empaque** (paquete de 6: 6, 12, 18… pero no 2); la cantidad sigue en unidad base. Por omisión está apagada: el empaque de los demás
 productos sigue siendo solo informativo. Solo se puede marcar con empaque completo (unidad y unidades mayores que 0): sin empaque la casilla está
-deshabilitada y **quitar el empaque la desmarca sola**. La lista y la ficha (`sellByPack`), la importación y la exportación de productos (campo
+deshabilitada («Indique primero el empaque y sus unidades.»; con los tres renglones a la vista, «Indique primero el empaque de recibo y sus
+unidades.») y **quitar el empaque la desmarca sola**. La lista y la ficha (`sellByPack`), la importación y la exportación de productos (campo
 `sellByPack`: SÍ/NO, 1/0, true/false; vacío = sin cambio) la llevan. Cómo se pide un producto así: capítulo [48 — Pedido guiado](48-pedido-guiado.md).
 
 | Caso | Mensaje | HTTP |
@@ -469,9 +548,11 @@ deshabilitada y **quitar el empaque la desmarca sola**. La lista y la ficha (`se
 
 ![La casilla «Se vende solo por paquete» junto al empaque, con «En los pedidos se pide de 6 en 6.»](frontend/img/paquete-producto.png)
 
-**Calculadora con empaque.** Si el producto tiene empaque, cada bloque (filas × columnas × fondo) se cuenta en **Unidades** o en **Caja (de 12)**,
-y aparece el campo **Cajas sueltas** además de **Sueltas**. Ejemplo: 3 × 4 × 2 cajas = 24 cajas × 12 = 288 unidades, + 2 cajas sueltas (24) + 5
-sueltas = **317**. Lo que se guarda es la cantidad total en unidades; la cuenta no se guarda.
+**Calculadora con empaque.** Si el producto tiene empaque de **almacenaje**, en el conteo cada bloque (filas × columnas × fondo) se cuenta en
+**Unidades** o en **Caja (de 12)** (campo **Contar en**), y aparece el campo **Caja sueltas** además de **Sueltas**. Ejemplo: 3 × 4 × 2 cajas = 24
+cajas × 12 = 288 unidades, + 2 cajas sueltas (24) + 5 sueltas = **317**. Debajo dice «Empaque: Caja de 12. El inventario sigue en unidades.». Lo que
+se guarda es la cantidad total en unidades; la cuenta no se guarda. Sin empaque de almacenaje la calculadora solo cuenta unidades, aunque el
+producto se reciba o se despache por caja.
 
 ### Filtro «Excluir no disponibles» (2026-10-09)
 
@@ -737,7 +818,7 @@ scroll) y agrupa los campos en bloques con título, en este orden:
 
 1. **Foto** (Lote 229, ver [§2.5](#25-foto-del-producto-y-categoría-con-subcategoría-lote-229-2026-11-09)).
 2. **Identificación**: SKU, nombre, unidad, **categoría** (se ve como ruta «Guantes → Nitrilo»; ver §2.5), marca y modelo.
-3. **Inventario**: rastreo, dueño, rotación, empaque y unidades por empaque, código de barras, punto de reorden, almacén y posición por defecto,
+3. **Inventario**: rastreo, dueño, rotación, código de barras, punto de reorden, almacén y posición por defecto,
    mínimo y máximo de picking, total y «Producto activo».
 4. **Precios**: costo de compra y **precio de venta** (el precio de venta es el que se compara cuando se cambia una pieza de un kit al pedir: debe ser
    exactamente igual; [18 §17.1](18-ordenes-de-venta.md#171-cambiar-una-pieza-del-kit-al-pedir-lote-230)). **Impuesto** (Lote 237): **Gravable** (por omisión),
@@ -749,7 +830,7 @@ scroll) y agrupa los campos en bloques con título, en este orden:
 6. **Campos personalizados**, al final (el bloque se oculta si la compañía no tiene campos para productos).
 
 «Más datos del producto» ya no existe: el código de barras y los mínimos de picking pasaron a Inventario, y el peso y el volumen a Medidas y peso. En el
-celular queda una sola columna. La ayuda larga de **Rotación** y de **Unidades por empaque** está en el botón **«?»** junto a la etiqueta. Con un
+celular queda una sola columna. La ayuda larga de **Rotación** y de **Unidades por empaque** está en el botón **«?»** junto a la etiqueta. Desde el Lote 274 (2026-12-30) el empaque ya no va en Inventario: tiene su propio bloque **Empaque**, entre Inventario y Precios, con la casilla «Mismo empaque para recibo, almacenaje y despacho» y, al final, «Se vende solo por paquete» ([Empaque del producto](#empaque-del-producto-2026-10-09)); con los tres renglones a la vista, *Unidades por empaque* no lleva el «?». Con un
 producto que ya tiene movimientos, Unidad, Rastreo y Dueño siguen bloqueados; sin `inventory.manage` la ventana se abre como «Ver datos del producto»
 (solo lectura).
 
@@ -825,7 +906,7 @@ Primera entidad del motor genérico de plantillas (dictado de Luis, 2026-10-19).
 
 **Cómo se usa:** Productos → **Importar**. Se elige (o crea con «Nueva plantilla» / «Crear formato estándar») la plantilla, se elige el archivo (CSV o .xlsx, hasta 5.000 filas / 2 MB) y se pulsa **Revisar**: no guarda nada y dice por fila si está bien o por qué se rechaza. **Importar N** guarda las filas válidas; una fila mala no frena a las demás. **Crea y actualiza (2026-11-05, pedido de Luis)**: un SKU nuevo se crea; un SKU que ya existe para ese dueño **se actualiza**. En la revisión la fila dice «Se actualizará» (`UPDATE`) y al confirmar «Actualizada» (`UPDATED`). En una actualización: la **celda vacía = sin cambio**; los **valores por defecto de la plantilla no se aplican** a lo que ya existe (solo a los nuevos); el SKU y el dueño identifican y no se cambian; el seguimiento, la unidad base y el dueño siguen sin poder cambiarse tras el primer movimiento (error en esa fila); un producto dado de baja se actualiza pero **no se reactiva**; el código de barras propio no cuenta como repetido.
 
-**Plantilla (Kind `PRODUCT`):** `GET/POST /api/v1/products/import-templates`, `GET/PATCH …/{publicId}`, `POST …/{publicId}/deactivate|reactivate`, `GET …/fields`. También se administra en Integraciones → Plantillas (pestaña Productos). Campos: `sku` (obligatorio, siempre en columna), `name` (en columna o como valor por defecto), `ownerClientCode`, `baseUom`, `trackingType`, `weightKg`, `volumeM3`, `barcode`, `purchaseCost`, `salePrice`, `minQty`, `minPickQty`, `maxPickQty`, `brand`, `model`, `packUom`, `packQty`, `rotationMethod`, `category` (nombre de una categoría activa ya creada, o su ruta «Raíz / Hija»; no crea categorías; si el nombre se repite hay que usar la ruta). `sku` y `barcode` no admiten valor por defecto.
+**Plantilla (Kind `PRODUCT`):** `GET/POST /api/v1/products/import-templates`, `GET/PATCH …/{publicId}`, `POST …/{publicId}/deactivate|reactivate`, `GET …/fields`. También se administra en Integraciones → Plantillas (pestaña Productos). Campos: `sku` (obligatorio, siempre en columna), `name` (en columna o como valor por defecto), `ownerClientCode`, `baseUom`, `trackingType`, `weightKg`, `volumeM3`, `barcode`, `purchaseCost`, `salePrice`, `minQty`, `minPickQty`, `maxPickQty`, `brand`, `model`, `packUom`, `packQty` (empaque de **recibo**), `storagePackUom`, `storagePackQty`, `dispatchPackUom`, `dispatchPackQty` (Lote 274: empaques de almacenaje y de despacho; una plantilla **sin ninguno de estos cuatro** pone el empaque de la fila en los tres, como siempre; con al menos uno, cada empaque va por su cuenta: celda vacía = por unidad al crear y sin cambio al actualizar), `rotationMethod`, `category` (nombre de una categoría activa ya creada, o su ruta «Raíz / Hija»; no crea categorías; si el nombre se repite hay que usar la ruta). `sku` y `barcode` no admiten valor por defecto.
 
 **Importar:** `POST /api/v1/products/import` (multipart: `templatePublicId`, `file`, `commit` false = revisar / true = crear). Cada fila trae `key` (el SKU), `label` (el nombre), `status` OK, UPDATE (actualiza), CREATED, UPDATED o ERROR y sus errores por campo (`errors`). El resultado trae además `created` y `updated`.
 
@@ -2048,6 +2129,8 @@ Debajo salen la cuenta (`(5 × 3 × 2) + 10`) y el **Total**, que va llenando la
 | Un bloque con filas o columnas pero no ambas | `Cada bloque necesita filas y columnas.` |
 | Algo que no es entero en filas, columnas o fondo (el fondo, 1 o más), o que no es número en sueltas | `Escriba números enteros en filas, columnas y fondo (el fondo, 1 o más) y un número en sueltas.` |
 | Total mayor que 9 999 999 | `El total es demasiado grande.` |
+
+**Empaque de almacenaje (Lote 274, 2026-12-30).** La calculadora del conteo ofrece **Contar en** Unidades o en el empaque solo si el producto tiene empaque de **almacenaje**; el de recibo y el de despacho no cuentan aquí (un producto que se recibe y se despacha por caja pero se guarda suelto se cuenta en unidades). En **«Agregar lo encontrado»**, bajo *Cantidad contada*, sale el botón **Por empaque** y el equivalente («= 2 × Caja de 12 + 2 sueltas»). Lo guardado sigue en unidades. Detalle en [Empaque del producto](#empaque-del-producto-2026-10-09).
 
 Quién puede: quien puede capturar el conteo en la web (`warehouse.count`, conteo abierto). Módulo **WMS_LOTSERIAL**.
 

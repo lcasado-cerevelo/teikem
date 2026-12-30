@@ -169,6 +169,7 @@ There are no new statuses. Printing the document **does not change** the order s
 - There is no manual “move day”.
 - The PDF is built by the browser (web part of the batch); the server only provides the content.
 - In by-order mode dispatching does not create a delivery or a transport order (decision D-9 of Batch 263, to be confirmed with Luis).
+- The printed dispatch document (PDF) does **not** show the equivalent in the product's dispatch pack (Batch 274): quantities are in units only. On screen, the sales order dispatch window does show it ([06 — Product packaging](06-inventario-y-almacen.md#product-packaging-2026-10-09)).
 
 ## 12. On screen (web)
 

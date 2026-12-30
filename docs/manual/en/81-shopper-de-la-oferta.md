@@ -63,7 +63,7 @@ There is a complete example in [ofl-shopper-ejemplo.pdf](frontend/img/ofl-shoppe
 | Part | What it shows |
 |---|---|
 | Header | The company logo (or its name), the headline and the dates: “Valid from … to …”, “Valid only on …” or “Valid from …” when there is no end date |
-| Product | The photo (the line's; if it has none, the product's; if there is none, a gray box), the name, the brand and model (or the kit's pieces) and the presentation (“Box of 24 units”) |
+| Product | The photo (the line's; if it has none, the product's; if there is none, a gray box), the name, the brand and model (or the kit's pieces) and the presentation (“Box of 24 units”; since Batch 274 it comes from the product's **dispatch** pack) |
 | Price | The offer price, large, with its price text next to it (below it if it is long) |
 | Regular price and saving | “Reg. $2.75 Save $0.75”, only if the product is in the current general list at a **higher** price than the offer's |
 | Product fine print | Exactly as written. 4 lines fit in three columns, 6 in two columns and 3 in the list; anything beyond that is cut with “…” |

@@ -31,3 +31,10 @@ produced an `-en-` variant (L247, L248, L249, L251, L252) and are an exact copy 
 Parity of this edition against the Spanish manual is checked by `web-app/scripts/check-manual-parity.mjs` (`npm run check:parity`, part of `npm run check`):
 same files, same number of headings, table rows, code blocks, images, `<!-- kemi:portal -->` / `<!-- kemi:staff -->` markers (and their position) and FAQ questions.
 The only files that exist just in `en/` are `translation-notes.md` and `captures-pending.md` (declared as exceptions in the script).
+
+## Added on 2026-12-30 (Batch 274, product packs)
+
+The 13 `empaques-almacen-*` screenshots used by [frontend/l274-empaques-del-producto.md](frontend/l274-empaques-del-producto.md), chapter 40 and chapter 71 are an exact copy of the Spanish capture
+(e19-conteo-unidades, e20-conteo-cajas, e20-agregar-encontrado, e21-recibo-equivalente, e21-recibo-por-tarima, e21-repartir, e22-aviso-de-salida, e22-despacho, e22-despacho-movil,
+e22-cambiar-cantidad, e22-nuevo-aviso, e22-recoleccion and e22-recolectar). Regenerate them in English with the walkthrough `web-app/e2e/empaques-en-almacen.spec.ts`
+(`MANUAL_LANG=en MANUAL_IMG_DIR=…/en/frontend/img/`), against a test API without e-mail.
