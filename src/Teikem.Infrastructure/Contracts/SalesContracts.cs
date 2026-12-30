@@ -254,6 +254,7 @@ public sealed record SalesOrderRequestRequest(bool? AllowBackorder = null, bool?
 /// AuthMethod = PASSWORD (Password del propio usuario y MfaCode si tiene MFA; la web) o BIOMETRIC (la app, después de la huella o el rostro: exige una verificación reciente
 /// de la sesión). Lote 261: SESSION (sin contraseña ni código: solo con el modo WINDOW de la compañía y una verificación reciente de la sesión; si no, 403 aal2_required)
 /// y, en el modo TRUSTED_NETWORK desde la red de confianza, PASSWORD sin MfaCode. Qué pedir lo dice GET /sales-orders/submit-auth (SalesSubmitAuthDto).
+/// 2026-12-30: WEB (el pedido guiado de la web) no lleva ninguna confirmación: es el mismo camino que POST /request (SalesSubmitAuth.Web).
 /// AllowBackorder / OverrideCredit / Comment, como en solicitar. Queda en SalesOrder.SubmittedWithAuth.
 /// </summary>
 public sealed record SalesOrderSubmitRequest(string? AuthMethod = null, string? Password = null, string? MfaCode = null, bool? AllowBackorder = null,

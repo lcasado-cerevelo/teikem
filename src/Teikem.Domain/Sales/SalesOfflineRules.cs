@@ -49,6 +49,12 @@ public static class SalesOfflineProblemCodes
     public const string NotFound = "not_found";
     public const string Conflict = "conflict";
     public const string Validation = "validation";
+    // 2026-12-30: la firma del teléfono (SalesDeviceKeyRules). El pedido queda en borrador; la app pide la confirmación y lo vuelve a subir sin deviceSignature
+    public const string DeviceSignatureInvalid = "device_signature_invalid";
+    public const string DeviceKeyRevoked = "device_key_revoked";
+    public const string DeviceKeyNotRegistered = "device_key_not_registered";
+    /// <summary>El pedido llegó sin firma en un envío sin confirmación en el que otros sí venían firmados.</summary>
+    public const string ConfirmationRequired = "confirmation_required";
 }
 
 /// <summary>Lote 266 — qué hacer con un pedido que ya existe en el servidor según su revisión.</summary>
@@ -245,6 +251,8 @@ public static class SalesOfflineRules
         SalesOfflineProblemCodes.OrderCancelled or SalesOfflineProblemCodes.KeyConflict => new[] { "DISCARD" },
         SalesOfflineProblemCodes.PriceLowered or SalesOfflineProblemCodes.OverdueWarning => Array.Empty<string>(),
         SalesOfflineProblemCodes.Conflict => new[] { "RETRY" },
+        SalesOfflineProblemCodes.DeviceSignatureInvalid or SalesOfflineProblemCodes.ConfirmationRequired => new[] { "CONFIRM" },
+        SalesOfflineProblemCodes.DeviceKeyRevoked or SalesOfflineProblemCodes.DeviceKeyNotRegistered => new[] { "REGISTER_DEVICE", "CONFIRM" },
         _ => new[] { "EDIT" },
     };
 

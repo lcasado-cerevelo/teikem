@@ -1,5 +1,3 @@
-using Microsoft.EntityFrameworkCore;
-using Teikem.Domain.Sales;
 using Teikem.Infrastructure.Contracts;
 
 namespace Teikem.Infrastructure.Services;
@@ -15,12 +13,7 @@ public sealed partial class SalesOrderService
     public Task<int?> VisibleOwnerAsync(CancellationToken ct) => SalesOrderVisibility.RestrictToAsync(permissions, tenant, ct);
 
     /// <summary>404 si la orden no existe en la compañía o no es de quien solo ve las suyas.</summary>
-    public async Task EnsureVisibleAsync(Guid publicId, CancellationToken ct)
-    {
-        var owner = await VisibleOwnerAsync(ct);
-        if (owner is null) return;
-        if (!await db.Set<SalesOrder>().AsNoTracking().Where(o => o.PublicId == publicId).OwnedBy(owner).AnyAsync(ct)) throw NotFound();
-    }
+    public Task EnsureVisibleAsync(Guid publicId, CancellationToken ct) => Access.EnsureVisibleAsync(publicId, ct);
 
     /// <summary>El detalle de la orden para el menú de Ventas: como <see cref="GetAsync"/>, pero 404 si es ajena para quien solo ve las suyas.</summary>
     public async Task<SalesOrderDto> GetVisibleAsync(Guid publicId, CancellationToken ct)

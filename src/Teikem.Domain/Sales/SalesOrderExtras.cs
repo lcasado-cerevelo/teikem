@@ -10,6 +10,19 @@ public static class SalesSubmitAuth
     public const string Password = "PASSWORD";
     public const string Session = "SESSION";
     public static readonly string[] All = { Biometric, Password, Session };
+
+    /// <summary>
+    /// 2026-12-30 (decisión de Luis: en la web no se pide contraseña para solicitar) — método de POST /submit SIN confirmación: ni contraseña ni verificación reciente. El
+    /// servidor no puede saber desde dónde le hablan: cualquiera con sales.create puede mandarlo, igual que puede llamar a POST /request, que hace lo mismo. Por eso no está en
+    /// <see cref="All"/>: ningún otro sitio que pida una confirmación (la subida sin conexión, la firma de edición, el registro del teléfono) lo acepta, y la orden queda sin
+    /// SubmittedWithAuth, como con /request.
+    /// </summary>
+    public const string Web = "WEB";
+
+    /// <summary>
+    /// 2026-12-30 — la orden se solicitó con la firma del teléfono registrado (SalesDeviceKeyRules), al subir sola. Solo lo pone el servidor; no es un método que se pueda mandar.
+    /// </summary>
+    public const string DeviceKey = "DEVICE_KEY";
 }
 
 /// <summary>Lote 222 — el cargo de envío en la factura: una línea de servicio (no de inventario) con el tipo de cargo SHIPPING.</summary>

@@ -37,7 +37,8 @@ public class IdempotencyOptOutTests
             "AuthController", "DeviceEnrollmentController", "DevicesController", "MeController", "PlatformController",
             "PlatformEmailAccountsController", "PlatformEmailUsageController",   // 2026-12-17: «Correos enviados» bajo /api/v1/platform (el prefijo de plataforma va excluido entero)
             "UserOverdueAuthLimitController",   // Lote 258: tope de autorización (bajo /api/v1/users)
-            "UserPinsController", "UsersController",
+            "UserPinsController", "UserSalesDeviceKeysController",   // 2026-12-30: teléfonos registrados de otro usuario (bajo /api/v1/users)
+            "UsersController",
         }, classes);
 
         var actions = Controllers().SelectMany(t => t.GetMethods(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly)

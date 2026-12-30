@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.DataProtection;
 using Microsoft.EntityFrameworkCore;
 using Teikem.Domain.Constants;
 using Teikem.Domain.Identity;
+using Teikem.Domain.Sales;
 using Teikem.Infrastructure.Abstractions;
 using Teikem.Infrastructure.Contracts;
 using Teikem.Infrastructure.Exceptions;
@@ -108,6 +109,7 @@ public sealed partial class AuthService
         user.MustChangePassword = true;
         await users.UpdateAsync(user);
         await RevokeSessionsAsync(user, ct);
+        await SalesDeviceKeyRevocation.RevokeAllAsync(db, security, user.Id, null, SalesDeviceKeyRevokedReasons.PasswordChanged, tenant.UserId, ct);   // 2026-12-30: los teléfonos que firman pedidos se registran otra vez
         await security.WriteAsync(SecurityEventTypes.PasswordChange, SecurityOutcomes.Success, user.Id, tenantId, new { stage = "admin_temp", by = tenant.UserId, minutes = TempPasswordMinutes }, ct);
         return new TemporaryPasswordDto(pwd, expires, TempPasswordMinutes);
     }
@@ -197,6 +199,7 @@ public sealed partial class AuthService
         await users.SetLockoutEndDateAsync(user, null);
         await RevokeSessionsAsync(user, ct);
         await security.WriteAsync(SecurityEventTypes.PasswordChange, SecurityOutcomes.Success, user.Id, null, new { stage = "reset_link", mfa = mfaVerified ? "verified" : "not_enrolled" }, ct);
+        await SalesDeviceKeyRevocation.RevokeAllAsync(db, security, user.Id, null, SalesDeviceKeyRevokedReasons.PasswordChanged, user.Id, ct);   // 2026-12-30: los teléfonos que firman pedidos se registran otra vez
         if (trustedBrowsers is not null) await trustedBrowsers.RevokeAllAsync(user.Id, ct);   // Lote 100
     }
 }

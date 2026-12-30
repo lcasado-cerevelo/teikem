@@ -11221,3 +11221,48 @@ BEGIN
     INSERT INTO dbo.AppliedMigration (Code) VALUES ('D20261230_SALES_EDITOTHERS');
 END
 GO
+
+/* ----------------------------------------------------------------------------
+   2026-12-30 — Llave del teléfono del vendedor: los pedidos tomados sin señal suben y se solicitan solos (pedido de Luis).
+   - dbo.SalesDeviceKey: la llave pública (ECDSA P-256) de cada teléfono registrado por una persona en una compañía; con ella firma sus pedidos. No caduca: se revoca (al
+     registrar otra vez el teléfono, al quitarla su dueño o un administrador, al cambiar la contraseña, al desactivar la cuenta o la membresía). UX_SalesDeviceKey_Active: UNA
+     activa por compañía, persona y teléfono. Nunca DELETE.
+   - dbo.SalesOrder.SubmittedWithAuth: el CHECK CK_SalesOrder_SubmittedWithAuth se vuelve a crear con DEVICE_KEY (la orden se solicitó con la firma del teléfono).
+   - EntityType SALES_DEVICE_KEY (bitácora). Sin permisos nuevos (sales.create con sales.offline; admin.users para las de otra persona). Idempotente.
+   ---------------------------------------------------------------------------- */
+IF OBJECT_ID(N'dbo.SalesDeviceKey', N'U') IS NULL CREATE TABLE dbo.SalesDeviceKey (
+    SalesDeviceKeyId INT IDENTITY(1,1) CONSTRAINT PK_SalesDeviceKey PRIMARY KEY,
+    PublicId         UNIQUEIDENTIFIER NOT NULL CONSTRAINT DF_SalesDeviceKey_PublicId DEFAULT NEWID(),
+    TenantId         INT NOT NULL CONSTRAINT FK_SalesDeviceKey_Tenant REFERENCES dbo.Tenant(TenantId),
+    UserId           INT NOT NULL CONSTRAINT FK_SalesDeviceKey_User REFERENCES dbo.AspNetUsers(Id),
+    DeviceId         NVARCHAR(100) NOT NULL,
+    DeviceName       NVARCHAR(100) NOT NULL,
+    PublicKey        VARCHAR(200) NOT NULL,
+    Protection       VARCHAR(10) NOT NULL CONSTRAINT CK_SalesDeviceKey_Protection CHECK (Protection IN ('BIOMETRIC', 'PIN')),
+    CreatedAtUtc     DATETIME2 NOT NULL CONSTRAINT DF_SalesDeviceKey_CreatedAtUtc DEFAULT SYSUTCDATETIME(),
+    RevokedAtUtc     DATETIME2 NULL,
+    RevokedReason    VARCHAR(20) NULL CONSTRAINT CK_SalesDeviceKey_Reason CHECK (RevokedReason IN ('REPLACED', 'USER', 'ADMIN', 'PASSWORD_CHANGED', 'USER_DISABLED', 'MEMBERSHIP')),
+    CONSTRAINT CK_SalesDeviceKey_Revoked CHECK ((RevokedAtUtc IS NULL AND RevokedReason IS NULL) OR (RevokedAtUtc IS NOT NULL AND RevokedReason IS NOT NULL))
+);
+GO
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'UX_SalesDeviceKey_PublicId' AND object_id = OBJECT_ID('dbo.SalesDeviceKey'))
+    CREATE UNIQUE INDEX UX_SalesDeviceKey_PublicId ON dbo.SalesDeviceKey(PublicId);
+GO
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'UX_SalesDeviceKey_Active' AND object_id = OBJECT_ID('dbo.SalesDeviceKey'))
+    EXEC(N'CREATE UNIQUE INDEX UX_SalesDeviceKey_Active ON dbo.SalesDeviceKey(TenantId, UserId, DeviceId) WHERE RevokedAtUtc IS NULL;');
+GO
+IF EXISTS (SELECT 1 FROM sys.check_constraints WHERE name = 'CK_SalesOrder_SubmittedWithAuth' AND parent_object_id = OBJECT_ID(N'dbo.SalesOrder') AND definition NOT LIKE '%DEVICE_KEY%')
+    ALTER TABLE dbo.SalesOrder DROP CONSTRAINT CK_SalesOrder_SubmittedWithAuth;
+GO
+IF NOT EXISTS (SELECT 1 FROM sys.check_constraints WHERE name = 'CK_SalesOrder_SubmittedWithAuth' AND parent_object_id = OBJECT_ID(N'dbo.SalesOrder'))
+    ALTER TABLE dbo.SalesOrder ADD CONSTRAINT CK_SalesOrder_SubmittedWithAuth CHECK (SubmittedWithAuth IN ('BIOMETRIC', 'PASSWORD', 'SESSION', 'DEVICE_KEY'));
+GO
+MERGE dbo.LookupCode AS t
+USING (VALUES
+    (N'SALES_DEVICE_KEY', N'{"es":"Teléfono registrado para firmar pedidos","en":"Phone registered to sign orders"}', 208)
+) AS s (Code, LabelJson, Srt)
+ON t.Entity = N'EntityType' AND t.InternalCode = s.Code
+WHEN NOT MATCHED THEN
+    INSERT (Entity, InternalCode, LabelJson, SortOrder, IsSystem, IsActive)
+    VALUES (N'EntityType', s.Code, s.LabelJson, s.Srt, 1, 1);
+GO

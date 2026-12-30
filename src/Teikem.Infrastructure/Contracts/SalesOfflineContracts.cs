@@ -113,9 +113,27 @@ public sealed record SalesOfflineOrderRequest(Guid? ClientOrderKey = null, int? 
     // 2026-12-15 (requerimiento 11): por qué medio se recibió el pedido (IN_PERSON, PHONE, MESSAGE, EMAIL, OTHER; vacío = sin medio)
     string? OrderMedium = null,
     // 2026-12-15 (requerimiento 12): la visita (PublicId) en que se tomó, si el teléfono la conoce; solo al crear la orden
-    Guid? FieldVisitId = null);
+    Guid? FieldVisitId = null,
+    // 2026-12-30: la firma del teléfono registrado; con SUBMIT, el pedido se solicita sin otra confirmación (en CHECK se ignora)
+    SalesOfflineDeviceSignature? DeviceSignature = null);
 
-/// <summary>POST /sync/sales/orders — Mode CHECK | SUBMIT, la confirmación (solo SUBMIT) y de 1 a 20 pedidos (se procesan en orden de captura, cada uno aislado).</summary>
+/// <summary>
+/// 2026-12-30 — la firma del pedido con la llave del teléfono (SalesDeviceKeyRules.Canonical dice qué se firma): DeviceId = el del registro; SignedAtUtc = el instante, con el
+/// formato exacto de <c>new Date().toISOString()</c> y el mismo texto que va en la cadena; Signature = ECDSA P-256 con SHA-256 en IEEE P1363 (r || s, 64 bytes), base64. No caduca.
+/// </summary>
+public sealed record SalesOfflineDeviceSignature(string? DeviceId = null, string? SignedAtUtc = null, string? Signature = null);
+
+/// <summary>
+/// POST /sales-orders/device-keys — registrar este teléfono: la contraseña de la persona (y su código MFA si hace falta), el identificador y el nombre del teléfono, su llave
+/// pública (ECDSA P-256, SPKI en base64) y cómo la protege (BIOMETRIC | PIN; informativo).
+/// </summary>
+public sealed record SalesDeviceKeyRequest(string? Password = null, string? MfaCode = null, string? DeviceId = null, string? DeviceName = null, string? PublicKey = null,
+    string? Protection = null);
+
+/// <summary>Un teléfono registrado y activo.</summary>
+public sealed record SalesDeviceKeyDto(Guid PublicId, string DeviceId, string DeviceName, string Protection, DateTime CreatedAtUtc);
+
+/// <summary>POST /sync/sales/orders — Mode CHECK | SUBMIT, la confirmación (solo SUBMIT; no hace falta para los pedidos con deviceSignature) y de 1 a 20 pedidos (se procesan en orden de captura, cada uno aislado).</summary>
 public sealed record SalesOfflinePushRequest(string? Mode = null, SalesOfflineAuthRequest? Auth = null, IReadOnlyList<SalesOfflineOrderRequest>? Orders = null);
 
 /// <summary>La orden en el servidor como quedó: número, estatus, total con envío, backorder, prospecto por aprobar, el vencido (WARN o BLOCK autorizado) y la hora de su última actualización.</summary>
@@ -124,7 +142,8 @@ public sealed record SalesOfflineOrderStateDto(Guid PublicId, string Number, str
 
 /// <summary>
 /// Un motivo del pedido: Code (insufficient_stock, credit_exceeded, overdue_blocked, price_changed, product_unavailable, client_inactive, client_suspended,
-/// payment_not_allowed, signature_required, order_locked, edited_elsewhere, order_cancelled, key_conflict, validation…), el mensaje exacto en el idioma de la persona,
+/// payment_not_allowed, signature_required, order_locked, edited_elsewhere, order_cancelled, key_conflict, validation, device_signature_invalid, device_key_revoked,
+/// device_key_not_registered, confirmation_required…), el mensaje exacto en el idioma de la persona,
 /// el campo, la línea y el producto si aplican, las cantidades (faltante), los precios (cambio de precio) y las acciones que ofrece la app.
 /// </summary>
 public sealed record SalesOfflineProblemDto(string Code, string Message, string? Field = null, int? LineNo = null, Guid? ProductPublicId = null, decimal? Ordered = null,

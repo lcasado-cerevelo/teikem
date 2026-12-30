@@ -231,7 +231,7 @@ public sealed class SalesOrdersController(SalesOrderService sales, SalesOrderCha
     /// <summary>
     /// «Enviar pedido» del pedido guiado: reautentica al vendedor (authMethod PASSWORD con su contraseña y su código MFA si lo tiene; BIOMETRIC desde la app, válido solo con una
     /// verificación reciente de la sesión: si no, 403 aal2_required) y solicita la orden como POST /request (faltante 409 → repetir con allowBackorder; crédito excedido 422).
-    /// Contraseña o código incorrectos = 400 (cuentan para el bloqueo de la cuenta). Queda en terms.submittedWithAuth.
+    /// Contraseña o código incorrectos = 400 (cuentan para el bloqueo de la cuenta). Queda en terms.submittedWithAuth. 2026-12-30: authMethod WEB no confirma nada (como /request).
     /// </summary>
     [HttpPost("{publicId:guid}/submit"), RequirePermission(PermissionCatalog.SalesCreate)]
     public Task<SalesOrderDto> Submit(Guid publicId, [FromBody] SalesOrderSubmitRequest? req, [FromServices] SalesDraftService drafts, CancellationToken ct)

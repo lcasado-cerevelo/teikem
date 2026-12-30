@@ -407,6 +407,7 @@ public sealed class StatusService(TeikemDbContext db, ITenantContext tenant, ILo
     {
         // El historial (con comentarios) exige el permiso de lectura de la entidad (CLIENT → clients.read, CONTRACT → contracts.read, ...).
         if (PermissionCatalog.OwnerReadPermission.TryGetValue(entityTypeCode, out var readPerm)) await permissions.EnsureAsync(readPerm, ct);
+        await EnsureSalesOrderVisibleAsync(entityTypeCode, entityId, ct);   // 2026-12-30
         var entityTypeId = await lookups.GetIdAsync(LookupDomains.EntityType, entityTypeCode, ct);
         var rows = await db.EntityStatusHistories.AsNoTracking().Include(h => h.FromStatus).Include(h => h.ToStatus)
             .Where(h => h.EntityTypeLookupId == entityTypeId && h.EntityId == entityId)
@@ -423,6 +424,16 @@ public sealed class StatusService(TeikemDbContext db, ITenantContext tenant, ILo
             h.ToStatus!.InternalCode, MultilingualText.Resolve(h.ToStatus.LabelJson, tenant.Lang),
             localizer.Show(OrderPriceRules.RedactHistoryComment(h.Comment, canViewPrice), tenant.Lang), h.ChangedAtUtc, h.ChangedBy,
             h.ChangedBy.HasValue ? users.GetValueOrDefault(h.ChangedBy.Value) : null, h.IsSkipped)).ToList();
+    }
+
+    /// <summary>2026-12-30: el historial (con comentarios) de una orden de venta o de su modificación solo lo lee quien puede ver la orden (404).</summary>
+    private async Task EnsureSalesOrderVisibleAsync(string entityTypeCode, int entityId, CancellationToken ct)
+    {
+        int? orderId = entityId;
+        if (string.Equals(entityTypeCode, Teikem.Domain.Sales.SalesChangeCodes.EntityType, StringComparison.OrdinalIgnoreCase))
+            orderId = await db.Set<Teikem.Domain.Sales.SalesOrderChange>().AsNoTracking().Where(c => c.SalesOrderChangeId == entityId).Select(c => (int?)c.SalesOrderId).FirstOrDefaultAsync(ct);
+        else if (!string.Equals(entityTypeCode, Teikem.Domain.Sales.SalesCodes.EntityType, StringComparison.OrdinalIgnoreCase)) return;
+        await new SalesOrderAccess(db, tenant, permissions, lookups).EnsureVisibleAsync(orderId ?? 0, ct);
     }
 
     private StatusDto ToDto(StatusCode s, StatusCodeOverride? o)

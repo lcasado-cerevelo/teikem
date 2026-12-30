@@ -125,6 +125,7 @@ public sealed class CustomFieldService(TeikemDbContext db, ITenantContext tenant
     {
         // Defensa en profundidad: leer valores exige el permiso de lectura de la entidad dueña (403 + PERMISSION_DENIED).
         if (PermissionCatalog.OwnerReadPermission.TryGetValue(entityType, out var readPerm)) await permissions.EnsureAsync(readPerm, ct);
+        if (FindResolver(entityType) is { } owner) await owner.EnsureReadableAsync(entityId, ct);   // 2026-12-30: y ver ESE registro
         var defs = await ActiveDefinitionsAsync(entityType, ct);
         var ids = defs.Select(d => d.CustomFieldDefinitionId).ToList();
         var values = await db.CustomFieldValues.AsNoTracking().Where(v => ids.Contains(v.CustomFieldDefinitionId) && v.EntityId == entityId).ToDictionaryAsync(v => v.CustomFieldDefinitionId, ct);
@@ -148,6 +149,7 @@ public sealed class CustomFieldService(TeikemDbContext db, ITenantContext tenant
         // persista un valor cuya respuesta termine en 403.
         if (PermissionCatalog.OwnerReadPermission.TryGetValue(entityType, out var readPermFirst)) await permissions.EnsureAsync(readPermFirst, ct);
         await EnsureEntityExistsAsync(entityType, entityId, ct);
+        await FindResolver(entityType)!.EnsureWritableAsync(entityId, ct);   // 2026-12-30: y poder editar ESE registro
         var defs = await ActiveDefinitionsAsync(entityType, ct);
         var defByKey = defs.ToDictionary(d => d.FieldKey, StringComparer.OrdinalIgnoreCase);
         input = new Dictionary<string, object?>(input, StringComparer.OrdinalIgnoreCase);

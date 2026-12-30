@@ -93,7 +93,11 @@ echo "$A" | jq -e '(.windowMinutes | type) == "number" and (.requiresMfaCode | t
 D1=$(draft)
 E=$(expect 400 "$(submit "$D1" '{"authMethod":"SESSION"}')"); msg "$E" "$SESSION_NOT_ALLOWED"
 echo "$E" | jq -e '.errors.authMethod' >/dev/null || fail "el 400 va en authMethod: $E"
-ok "ALWAYS: contraseña siempre; SESSION 400 con el mensaje exacto"
+# 2026-12-30: el pedido guiado de la web envía con WEB, sin confirmación (el mismo camino que /request: no queda submittedWithAuth)
+DW=$(draft)
+SW=$(expect 200 "$(submit "$DW" '{"authMethod":"WEB"}')")
+[[ "$(echo "$SW" | jq -r '.status + " " + (.terms.submittedWithAuth // "-")')" == "REQUESTED -" ]] || fail "envío WEB: $(echo "$SW" | jq -c '{status,terms}')"
+ok "ALWAYS: contraseña siempre; SESSION 400 con el mensaje exacto; WEB sin confirmación"
 
 step "WINDOW: primer envío con contraseña, el siguiente con SESSION sin pedir nada"
 [[ "$(setmode window)" == "WINDOW" ]] || fail "guardar WINDOW"

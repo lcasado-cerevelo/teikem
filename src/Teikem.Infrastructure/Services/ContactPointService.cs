@@ -19,6 +19,15 @@ public interface IOwnedEntityResolver
 {
     string EntityTypeCode { get; }
     Task<bool> ExistsInTenantAsync(int id, CancellationToken ct);
+
+    /// <summary>
+    /// 2026-12-30: además del permiso del módulo, ¿puede la persona LEER lo que cuelga de ESTE registro (archivos, contactos, campos personalizados)? Por omisión basta el
+    /// permiso; la orden de venta exige poder verla (404).
+    /// </summary>
+    Task EnsureReadableAsync(int id, CancellationToken ct) => Task.CompletedTask;
+
+    /// <summary>2026-12-30: lo mismo para agregar, cambiar o quitar; la orden de venta exige su regla de edición (404 / 403 / firma).</summary>
+    Task EnsureWritableAsync(int id, CancellationToken ct) => Task.CompletedTask;
 }
 
 public sealed class UserOwnedEntityResolver(TeikemDbContext db, ITenantContext tenant) : IOwnedEntityResolver
@@ -36,6 +45,7 @@ public sealed class ContactPointService(TeikemDbContext db, ITenantContext tenan
     {
         // Ver los contactos de un dueño exige el permiso de lectura de esa entidad (CLIENT/CLIENT_CONTACT → clients.read, ...).
         if (PermissionCatalog.OwnerReadPermission.TryGetValue(ownerEntity, out var readPerm)) await permissions.EnsureAsync(readPerm, ct);
+        if (FindResolver(ownerEntity) is { } owner) await owner.EnsureReadableAsync(ownerId, ct);   // 2026-12-30: y ver ESE registro
         var ownerEntityId = await lookups.GetIdAsync(LookupDomains.EntityType, ownerEntity, ct);
         var q = db.ContactPoints.AsNoTracking().Include(c => c.ContactType).Include(c => c.OwnerEntity)
             .Where(c => c.OwnerEntityLookupId == ownerEntityId && c.OwnerId == ownerId);
@@ -54,7 +64,7 @@ public sealed class ContactPointService(TeikemDbContext db, ITenantContext tenan
         bool enforceOwnerWrite = true)
     {
         var tenantId = ((TenantContext)tenant).RequireTenantId();
-        if (enforceOwnerWrite) await EnsureOwnerWriteAsync(ownerEntity, ct);
+        if (enforceOwnerWrite) await EnsureOwnerWriteAsync(ownerEntity, ownerId, ct);
         var ownerEntityId = await lookups.GetIdAsync(LookupDomains.EntityType, ownerEntity, ct);
         await EnsureOwnerExistsAsync(ownerEntity, ownerId, ct);
         var typeId = await lookups.GetIdAsync(LookupDomains.ContactType, req.ContactType, ct);
@@ -79,7 +89,7 @@ public sealed class ContactPointService(TeikemDbContext db, ITenantContext tenan
     {
         var cp = await db.ContactPoints.Include(c => c.ContactType).Include(c => c.OwnerEntity).FirstOrDefaultAsync(c => c.ContactPointId == id, ct)
                  ?? throw new NotFoundException("Contacto", id);
-        await EnsureOwnerWriteAsync(cp.OwnerEntity!.InternalCode, ct);
+        await EnsureOwnerWriteAsync(cp.OwnerEntity!.InternalCode, cp.OwnerId, ct);
         var typeId = await lookups.GetIdAsync(LookupDomains.ContactType, req.ContactType, ct);
         cp.ContactTypeLookupId = typeId;
         (cp.Value, cp.CountryCallingCode) = await NormalizeAsync(req, ct);
@@ -96,21 +106,24 @@ public sealed class ContactPointService(TeikemDbContext db, ITenantContext tenan
     {
         var cp = await db.ContactPoints.Include(c => c.OwnerEntity).FirstOrDefaultAsync(c => c.ContactPointId == id, ct)
                  ?? throw new NotFoundException("Contacto", id);
-        await EnsureOwnerWriteAsync(cp.OwnerEntity!.InternalCode, ct);
+        await EnsureOwnerWriteAsync(cp.OwnerEntity!.InternalCode, cp.OwnerId, ct);
         cp.IsActive = false;
         cp.IsPrimary = false;
         await db.SaveChangesAsync(ct);
     }
 
-    /// <summary>Permiso de escritura del módulo dueño (sin entrada en el catálogo, hoy USER, basta contacts.manage).</summary>
-    private async Task EnsureOwnerWriteAsync(string ownerEntity, CancellationToken ct)
+    /// <summary>Permiso de escritura del módulo dueño (sin entrada en el catálogo, hoy USER, basta contacts.manage) y, 2026-12-30, la regla de ese registro.</summary>
+    private async Task EnsureOwnerWriteAsync(string ownerEntity, int ownerId, CancellationToken ct)
     {
         if (PermissionCatalog.OwnerWritePermission.TryGetValue(ownerEntity, out var writePerm)) await permissions.EnsureAsync(writePerm, ct);
+        if (FindResolver(ownerEntity) is { } owner) await owner.EnsureWritableAsync(ownerId, ct);
     }
+
+    private IOwnedEntityResolver? FindResolver(string ownerEntity) => resolvers.FirstOrDefault(r => r.EntityTypeCode.Equals(ownerEntity, StringComparison.OrdinalIgnoreCase));
 
     private async Task EnsureOwnerExistsAsync(string ownerEntity, int ownerId, CancellationToken ct)
     {
-        var resolver = resolvers.FirstOrDefault(r => r.EntityTypeCode.Equals(ownerEntity, StringComparison.OrdinalIgnoreCase));
+        var resolver = FindResolver(ownerEntity);
         if (resolver is null)
             throw new ValidationException("ownerEntity", $"No hay resolver de pertenencia para '{ownerEntity}' (el módulo dueño aún no está construido).");
         if (!await resolver.ExistsInTenantAsync(ownerId, ct))

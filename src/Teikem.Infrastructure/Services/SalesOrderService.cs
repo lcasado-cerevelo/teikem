@@ -773,7 +773,7 @@ public sealed partial class SalesOrderService(TeikemDbContext db, ITenantContext
                     : null,
                 // 2026-12-30: ¿es de otro vendedor?, ¿puede editarla (firmando)? y hasta cuándo vale su firma
                 IsOtherSellersOrder = others.ContainsKey(o.SalesOrderId), CanEditOthers = canEditOthers,
-                EditSignatureValidUntilUtc = others.GetValueOrDefault(o.SalesOrderId)?.SignedUntilUtc,
+                EditSignatureValidUntilUtc = others.GetValueOrDefault(o.SalesOrderId),
             };
         }).ToList();
     }

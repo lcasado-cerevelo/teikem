@@ -43,7 +43,7 @@ public sealed class StoredFileService(TeikemDbContext db, ITenantContext tenant,
     public async Task<StoredFileDto> AttachAsync(string ownerEntity, int ownerId, string? kind, string? fileName, string? claimedContentType, ReadOnlyMemory<byte> content, CancellationToken ct,
         bool enforceOwnerWrite = true)
     {
-        if (enforceOwnerWrite) await EnsureOwnerAsync(ownerEntity, write: true, ct);
+        if (enforceOwnerWrite) await EnsureOwnerAsync(ownerEntity, ownerId, write: true, ct);
         if (!store.IsConfigured) throw new StatusRuleException(StoredFileRules.NotConfigured);
         var k = StoredFileRules.NormalizeKind(kind);
         if (!StoredFileRules.IsKind(k)) throw new ValidationException("kind", StoredFileRules.KindInvalid);
@@ -71,7 +71,7 @@ public sealed class StoredFileService(TeikemDbContext db, ITenantContext tenant,
     /// <summary>Los archivos vigentes de un dueño (exige el permiso de lectura del dueño).</summary>
     public async Task<IReadOnlyList<StoredFileDto>> ListAsync(string ownerEntity, int ownerId, CancellationToken ct, bool enforceOwnerRead = true)
     {
-        if (enforceOwnerRead) await EnsureOwnerAsync(ownerEntity, write: false, ct);
+        if (enforceOwnerRead) await EnsureOwnerAsync(ownerEntity, ownerId, write: false, ct);
         var ownerEntityId = await lookups.TryGetIdAsync(LookupDomains.EntityType, ownerEntity, ct);
         if (ownerEntityId is null) return Array.Empty<StoredFileDto>();
         var rows = await db.Set<StoredFile>().AsNoTracking().Where(f => f.OwnerEntityLookupId == ownerEntityId && f.OwnerId == ownerId && f.IsActive).OrderBy(f => f.StoredFileId).ToListAsync(ct);
@@ -92,7 +92,7 @@ public sealed class StoredFileService(TeikemDbContext db, ITenantContext tenant,
     public async Task RemoveAsync(Guid publicId, CancellationToken ct)
     {
         var row = await db.Set<StoredFile>().Include(f => f.OwnerEntity).FirstOrDefaultAsync(f => f.PublicId == publicId && f.IsActive, ct) ?? throw new NotFoundException("Archivo", publicId);
-        await EnsureOwnerAsync(row.OwnerEntity!.InternalCode, write: true, ct);
+        await EnsureFileOwnerAsync(row, write: true, ct);
         row.IsActive = false;
         await db.SaveChangesAsync(ct);
     }
@@ -111,7 +111,7 @@ public sealed class StoredFileService(TeikemDbContext db, ITenantContext tenant,
             && await permissions.HasPermissionAsync(PermissionCatalog.SalesView, ct)
             && await IsSalesPhotoAsync(row.StoredFileId, ct))
             return;
-        await EnsureOwnerAsync(owner, write: false, ct);
+        await EnsureFileOwnerAsync(row, write: false, ct);
     }
 
     /// <summary>¿El archivo es la foto de un producto o de un renglón de lista u oferta? (lo que el catálogo del pedido muestra).</summary>
@@ -120,7 +120,15 @@ public sealed class StoredFileService(TeikemDbContext db, ITenantContext tenant,
            || await db.Set<Teikem.Domain.Sales.PriceListItem>().AsNoTracking().AnyAsync(i => i.ImageFileId == fileId && i.IsActive, ct)
            || await db.Set<Teikem.Domain.Sales.OfferItem>().AsNoTracking().AnyAsync(i => i.ImageFileId == fileId && i.IsActive, ct);
 
-    private async Task EnsureOwnerAsync(string ownerEntity, bool write, CancellationToken ct)
+    /// <summary>La regla del dueño de un archivo ya encontrado; si la persona no ve al dueño, el archivo «no existe» para ella (404 del archivo, sin decir de quién es).</summary>
+    private async Task EnsureFileOwnerAsync(StoredFile row, bool write, CancellationToken ct)
+    {
+        try { await EnsureOwnerAsync(row.OwnerEntity!.InternalCode, row.OwnerId, write, ct); }
+        catch (NotFoundException) { throw new NotFoundException("Archivo", row.PublicId); }
+    }
+
+    /// <summary>El permiso del módulo dueño y, 2026-12-30, la regla de ESE registro (la orden de venta: verla, o poder editarla).</summary>
+    private async Task EnsureOwnerAsync(string ownerEntity, int ownerId, bool write, CancellationToken ct)
     {
         string? perm = null;
         if (ExtraOwnerPermissions.TryGetValue(ownerEntity, out var extra)) perm = write ? extra.Write : extra.Read;
@@ -128,6 +136,9 @@ public sealed class StoredFileService(TeikemDbContext db, ITenantContext tenant,
         else if (!write && PermissionCatalog.OwnerReadPermission.TryGetValue(ownerEntity, out var r)) perm = r;
         if (perm is null) throw new ForbiddenException($"No hay permiso definido para los archivos de '{ownerEntity}'.");
         await permissions.EnsureAsync(perm, ct);
+        if (resolvers.FirstOrDefault(r => r.EntityTypeCode.Equals(ownerEntity, StringComparison.OrdinalIgnoreCase)) is not { } owner) return;
+        if (write) await owner.EnsureWritableAsync(ownerId, ct);
+        else await owner.EnsureReadableAsync(ownerId, ct);
     }
 
     private async Task EnsureOwnerExistsAsync(string ownerEntity, int ownerId, CancellationToken ct)

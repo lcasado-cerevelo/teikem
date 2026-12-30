@@ -10,11 +10,16 @@ using Teikem.Infrastructure.Persistence;
 
 namespace Teikem.Infrastructure.Services;
 
-/// <summary>Lote 223: la orden de venta como dueña de archivos (la firma de quien autoriza): existe en la compañía (el filtro de tenant hace el resto).</summary>
-public sealed class SalesOrderOwnedEntityResolver(TeikemDbContext db) : IOwnedEntityResolver
+/// <summary>
+/// Lote 223: la orden de venta como dueña de archivos (la firma de quien autoriza): existe en la compañía (el filtro de tenant hace el resto). 2026-12-30: leer lo que cuelga de
+/// ella exige poder verla y agregar o quitar, su regla de edición (<see cref="SalesOrderAccess"/>); sin <paramref name="access"/> (pruebas en memoria) solo se revisa que exista.
+/// </summary>
+public sealed class SalesOrderOwnedEntityResolver(TeikemDbContext db, SalesOrderAccess? access = null) : IOwnedEntityResolver
 {
     public string EntityTypeCode => SalesCodes.EntityType;
     public Task<bool> ExistsInTenantAsync(int id, CancellationToken ct) => db.Set<SalesOrder>().AsNoTracking().AnyAsync(o => o.SalesOrderId == id, ct);
+    public Task EnsureReadableAsync(int id, CancellationToken ct) => access?.EnsureVisibleAsync(id, ct) ?? Task.CompletedTask;
+    public Task EnsureWritableAsync(int id, CancellationToken ct) => access?.EnsureCanEditAsync(id, ct) ?? Task.CompletedTask;
 }
 
 /// <summary>
@@ -81,7 +86,9 @@ public sealed class SalesDraftService(TeikemDbContext db, ITenantContext tenant,
     {
         req ??= new SalesOrderSubmitRequest();
         await sales.EnsureCanEditAsync(publicId, ct);   // 2026-12-30: la de otro vendedor, solo con sales.editothers y firmada; antes de gastar un intento de contraseña
-        var (method, policy) = await ParseSubmitMethodAsync(req, ct);
+        // 2026-12-30: WEB no confirma nada; es el mismo camino que POST /request (SalesSubmitAuth.Web)
+        var web = string.Equals(req.AuthMethod?.Trim(), SalesSubmitAuth.Web, StringComparison.OrdinalIgnoreCase);
+        var (method, policy) = web ? (SalesSubmitAuth.Web, default) : await ParseSubmitMethodAsync(req, ct);
 
         // la orden primero: no se gasta un intento de contraseña en un pedido que no se puede enviar
         var order = await db.Set<SalesOrder>().AsNoTracking().Where(o => o.PublicId == publicId)
@@ -94,9 +101,11 @@ public sealed class SalesDraftService(TeikemDbContext db, ITenantContext tenant,
         if (SalesOrderExtraRules.MissingRequiredSignature(requiresSignature, order.AuthorizedByName, order.SignatureFileId))
             throw new ValidationException("signature", SalesOrderExtraRules.SignatureRequired);
 
+        var request = new SalesOrderRequestRequest(req.AllowBackorder, req.OverrideCredit, req.Comment, req.OverrideOverdue);
+        if (web) return await sales.RequestAsync(publicId, request, ct);
         var confirmation = await VerifySubmitterAsync(method, policy, req, sessionId, ct);
 
-        var result = await sales.RequestAsync(publicId, new SalesOrderRequestRequest(req.AllowBackorder, req.OverrideCredit, req.Comment, req.OverrideOverdue), ct, method);
+        var result = await sales.RequestAsync(publicId, request, ct, method);
         await WriteSubmitEventAsync(confirmation, publicId, result.Number, sessionId, null, ct);
         return result;
     }
@@ -111,13 +120,22 @@ public sealed class SalesDraftService(TeikemDbContext db, ITenantContext tenant,
     public async Task<SalesEditSignatureDto> SignEditAsync(Guid publicId, SalesEditSignatureRequest? req, long sessionId, CancellationToken ct)
     {
         var number = await sales.EnsureCanSignAsync(publicId, ct);
-        if (string.IsNullOrEmpty(req?.Password)) throw new ValidationException("password", SalesEditSignatureRules.SignatureRequired);
-        var submit = new SalesOrderSubmitRequest(SalesSubmitAuth.Password, req.Password, req.MfaCode);
-        var (method, policy) = await ParseSubmitMethodAsync(submit, ct);
-        var confirmation = await VerifySubmitterAsync(method, policy, submit, sessionId, ct);
+        var confirmation = await VerifyPasswordOfAsync(req?.Password, req?.MfaCode, SalesEditSignatureRules.SignatureRequired, sessionId, ct);
         var expiresAt = await sales.RecordEditSignatureAsync(publicId, ct);
         await WriteSubmitEventAsync(confirmation, publicId, number, sessionId, new Dictionary<string, object?> { ["stage"] = "sales_edit_signature", ["expiresAtUtc"] = expiresAt }, ct);
         return new SalesEditSignatureDto(expiresAt);
+    }
+
+    /// <summary>
+    /// 2026-12-30 — la contraseña de quien pregunta con las reglas de «Enviar pedido» (la firma de edición y el registro del teléfono): 400 en password (vacía =
+    /// <paramref name="emptyMessage"/>) o en mfaCode, que solo hace falta si la persona lo tiene y la compañía o su membresía lo exigen.
+    /// </summary>
+    public async Task<SubmitConfirmation> VerifyPasswordOfAsync(string? password, string? mfaCode, string emptyMessage, long sessionId, CancellationToken ct)
+    {
+        if (string.IsNullOrEmpty(password)) throw new ValidationException("password", emptyMessage);
+        var submit = new SalesOrderSubmitRequest(SalesSubmitAuth.Password, password, mfaCode);
+        var (method, policy) = await ParseSubmitMethodAsync(submit, ct);
+        return await VerifySubmitterAsync(method, policy, submit, sessionId, ct);
     }
 
     /// <summary>

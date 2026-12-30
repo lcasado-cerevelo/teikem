@@ -5,6 +5,7 @@ using Teikem.Domain.Entities;
 using Teikem.Domain.Constants;
 using Teikem.Domain.Identity;
 using Teikem.Domain.Security;
+using Teikem.Domain.Sales;
 using Teikem.Infrastructure.Abstractions;
 using Teikem.Infrastructure.Contracts;
 using Teikem.Infrastructure.Exceptions;
@@ -167,6 +168,7 @@ public sealed class UserAdminService(TeikemDbContext db, UserManager<Application
             if (!user.IsActive) await users.UpdateSecurityStampAsync(user);
         }
         await users.UpdateAsync(user);
+        if (!user.IsActive) await SalesDeviceKeyRevocation.RevokeAllAsync(db, security, userId, null, SalesDeviceKeyRevokedReasons.UserDisabled, tenant.UserId, ct);   // 2026-12-30
         return await GetUserAsync(userId, ct);
     }
 
@@ -219,6 +221,7 @@ public sealed class UserAdminService(TeikemDbContext db, UserManager<Application
             var tokens = await db.RefreshTokens.IgnoreQueryFilters().Where(t => t.UserId == userId && t.TenantId == m.TenantId && t.RevokedAtUtc == null).ToListAsync(ct);
             foreach (var t in tokens) t.RevokedAtUtc = DateTime.UtcNow;
             db.SuppressAudit = true; await db.SaveChangesAsync(ct); db.SuppressAudit = false;
+            await SalesDeviceKeyRevocation.RevokeAllAsync(db, security, userId, m.TenantId, SalesDeviceKeyRevokedReasons.Membership, tenant.UserId, ct);   // 2026-12-30
         }
         await security.WriteAsync(SecurityEventTypes.RoleChange, SecurityOutcomes.Success, tenant.UserId, m.TenantId, new { user = userId, membership = req.Status }, ct);
         return await GetUserAsync(userId, ct);

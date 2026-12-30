@@ -28,6 +28,8 @@ namespace Teikem.Infrastructure.Services;
 /// <item>Traduce las excepciones a motivos por pedido (código, mensaje exacto en el idioma de la persona, acciones) y escribe el evento REAUTH sales_submit por pedido
 /// aceptado con offline = true, la fecha de captura, la clave y la confirmación del teléfono.</item>
 /// </list>
+/// 2026-12-30 (pedido de Luis: que suban solos): el pedido que trae la firma de un teléfono registrado (deviceSignature, SalesDeviceKeyRules) se solicita sin la confirmación
+/// del envío; la firma se revisa contra lo que quedó GUARDADO en la orden. Si no vale, ese pedido se queda en borrador con su motivo y los demás siguen.
 /// La idempotencia es por pedido (clave + revisión), no por el middleware de Idempotency-Key: el teléfono no manda esa cabecera a este endpoint.
 /// </summary>
 public sealed class SalesOfflinePushService(TeikemDbContext db, ITenantContext tenant, ITenantClock clock, SalesOrderService sales, SalesDraftService drafts,
@@ -62,8 +64,10 @@ public sealed class SalesOfflinePushService(TeikemDbContext db, ITenantContext t
         T.RequireTenantId();
 
         // SUBMIT: una sola confirmación para todo el envío (Lote 261), antes de tocar cualquier pedido
+        // 2026-12-30: los pedidos firmados por el teléfono no la necesitan; si los hay y el envío no trae confirmación, los que vienen sin firma la piden uno por uno
         SalesDraftService.SubmitConfirmation? confirmation = null;
-        if (mode == SalesOfflineModes.Submit)
+        var signed = orders.Count(o => o.DeviceSignature is not null);
+        if (mode == SalesOfflineModes.Submit && signed < orders.Count && (signed == 0 || !string.IsNullOrWhiteSpace(req.Auth?.AuthMethod)))
         {
             var auth = new SalesOrderSubmitRequest(req.Auth?.AuthMethod, req.Auth?.Password, req.Auth?.MfaCode);
             var (method, policy) = await drafts.ParseSubmitMethodAsync(auth, ct);
@@ -149,6 +153,19 @@ public sealed class SalesOfflinePushService(TeikemDbContext db, ITenantContext t
         else if (drift.Lowered > 0)
             problems.Add(Problem(P.PriceLowered, R.PriceLowered(drift.Lowered, drift.OldTotal, drift.NewTotal), oldPrice: drift.OldTotal, newPrice: drift.NewTotal));
 
+        // 2026-12-30: con qué se confirma ESTE pedido (la firma del teléfono manda si viene; si no, la confirmación del envío)
+        SalesDeviceKey? key = null;
+        if (mode == SalesOfflineModes.Submit)
+        {
+            if (o.DeviceSignature is not null)
+            {
+                (key, var problem) = await VerifyDeviceSignatureAsync(existing.Id, item, o.DeviceSignature, me, ct);
+                if (problem is not null) problems.Add(problem);
+                confirmation = new SalesDraftService.SubmitConfirmation(SalesSubmitAuth.DeviceKey, SalesSubmitAuth.DeviceKey, null, null);
+            }
+            else if (confirmation is null) problems.Add(Problem(P.ConfirmationRequired, Localize(SalesDeviceKeyRules.ConfirmationRequired)));
+        }
+
         problems.AddRange(await PreSubmitProblemsAsync(existing.Id, ct));
         if (problems.Any(p => R.IsBlocking(p.Code)))
         {
@@ -163,14 +180,16 @@ public sealed class SalesOfflinePushService(TeikemDbContext db, ITenantContext t
         }
 
         // SUBMIT: solicitar (reserva y aviso de la orden solicitada, una sola vez por orden)
+        var trace = new Dictionary<string, object?>
+        {
+            ["offline"] = true, ["capturedAtUtc"] = item.CapturedAtUtc, ["clientOrderKey"] = item.Key, ["localConfirmation"] = item.LocalConfirmation,
+        };
+        if (key is not null) (trace["deviceKey"], trace["device"], trace["deviceSignedAtUtc"]) = (key.PublicId, key.DeviceName, o.DeviceSignature!.SignedAtUtc);
         try
         {
-            var result = await sales.RequestAsync(existing.PublicId, new SalesOrderRequestRequest(o.AllowBackorder, o.OverrideCredit, null, o.OverrideOverdue), ct,
-                confirmation!.Method);
-            await drafts.WriteSubmitEventAsync(confirmation, existing.PublicId, result.Number, sessionId, new Dictionary<string, object?>
-            {
-                ["offline"] = true, ["capturedAtUtc"] = item.CapturedAtUtc, ["clientOrderKey"] = item.Key, ["localConfirmation"] = item.LocalConfirmation,
-            }, ct);
+            var result = await sales.RequestAsync(existing.PublicId, new SalesOrderRequestRequest(o.AllowBackorder, o.OverrideCredit,
+                key is null ? null : SalesDeviceKeyRules.RequestedComment(key.DeviceName), o.OverrideOverdue), ct, confirmation!.Method);
+            await drafts.WriteSubmitEventAsync(confirmation, existing.PublicId, result.Number, sessionId, trace, ct);
             if (result.Overdue is { Decision: ArCodes.DecisionWarn } warn && warn.Message is not null) problems.Add(Problem(P.OverdueWarning, Localize(warn.Message)));
             return await ResultAsync(item, SalesOfflineOutcomes.Accepted, await FindAsync(item.Key, ct), problems, ct, result.Overdue);
         }
@@ -179,6 +198,11 @@ public sealed class SalesOfflinePushService(TeikemDbContext db, ITenantContext t
             // DECISIÓN D8: «Pedir autorización al sincronizar» — la solicitud del Lote 258 (avisa a quienes autorizan; el correo de la orden sale al autorizar)
             db.ChangeTracker.Clear();
             await authorizations.RequestAsync(existing.PublicId, new SalesAuthRequestCreateRequest(o.RequestAuthorization.Note), ct);
+            if (key is not null)   // la solicitará quien la autorice: aquí queda con qué teléfono se confirmó
+            {
+                trace["awaitingAuthorization"] = true;
+                await drafts.WriteSubmitEventAsync(confirmation!, existing.PublicId, existing.Number, sessionId, trace, ct);
+            }
             return await ResultAsync(item, SalesOfflineOutcomes.AwaitingAuthorization, await FindAsync(item.Key, ct), problems, ct);
         }
         catch (InsufficientStockException)
@@ -236,6 +260,33 @@ public sealed class SalesOfflinePushService(TeikemDbContext db, ITenantContext t
         IsConsignment: o.IsConsignment, AuthorizedByName: o.AuthorizedByName ?? (update ? string.Empty : null), PaymentChangeNote: o.PaymentChangeNote,
         OrderMedium: o.OrderMedium ?? (update ? string.Empty : null),   // 2026-12-15: el medio del pedido (al reemplazar, sin medio = quitarlo)
         FieldVisitId: update ? null : o.FieldVisitId);   // 2026-12-15 (requerimiento 12): la visita, solo al crear
+
+    /// <summary>
+    /// 2026-12-30 — la firma del teléfono sobre el pedido: la llave activa de ESTA persona para ese teléfono y la cadena canónica armada con lo que quedó guardado en la orden
+    /// (cliente, líneas con su cantidad y lo por confirmar, revisión). Devuelve la llave si vale; si no, el motivo del pedido.
+    /// </summary>
+    private async Task<(SalesDeviceKey? Key, SalesOfflineProblemDto? Problem)> VerifyDeviceSignatureAsync(int orderId, Item item, SalesOfflineDeviceSignature signature, int me,
+        CancellationToken ct)
+    {
+        SalesOfflineProblemDto Bad(string code, string message) => Problem(code, Localize(message), field: "deviceSignature");
+        var deviceId = signature.DeviceId?.Trim() ?? string.Empty;
+        var keys = await db.Set<SalesDeviceKey>().AsNoTracking().Where(k => k.UserId == me && k.DeviceId == deviceId).OrderByDescending(k => k.SalesDeviceKeyId).ToListAsync(ct);
+        if (keys.FirstOrDefault(k => k.RevokedAtUtc is null) is not { } key)
+            return (null, keys.Count > 0 ? Bad(P.DeviceKeyRevoked, SalesDeviceKeyRules.KeyRevoked) : Bad(P.DeviceKeyNotRegistered, SalesDeviceKeyRules.KeyNotRegistered));
+        var order = await (from x in db.Set<SalesOrder>().AsNoTracking()
+                           join c in db.Set<Client>().AsNoTracking() on x.ClientId equals c.ClientId
+                           where x.SalesOrderId == orderId
+                           select new { c.PublicId, x.ClientRevision }).FirstAsync(ct);
+        var lines = await (from l in db.Set<SalesOrderLine>().AsNoTracking()
+                           join p in db.Set<Product>().AsNoTracking() on l.ProductId equals p.ProductId
+                           where l.SalesOrderId == orderId
+                           orderby l.LineNo
+                           select new { p.PublicId, l.QtyOrdered, l.QtyPendingConfirm }).ToListAsync(ct);
+        var ok = SalesDeviceKeyRules.IsSignedAt(signature.SignedAtUtc) && SalesDeviceKeyRules.Verify(key.PublicKey,
+            SalesDeviceKeyRules.Canonical(T.RequireTenantId(), me, item.Key, order.ClientRevision ?? 0, order.PublicId,
+                lines.Select(l => (l.PublicId, l.QtyOrdered + l.QtyPendingConfirm, l.QtyPendingConfirm)), signature.SignedAtUtc!), signature.Signature);
+        return ok ? (key, null) : (null, Bad(P.DeviceSignatureInvalid, SalesDeviceKeyRules.SignatureInvalid));
+    }
 
     // ---------------------------------------------------------------- motivos
 

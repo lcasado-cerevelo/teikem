@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Teikem.Domain.Constants;
 using Teikem.Domain.Identity;
+using Teikem.Domain.Sales;
 using Teikem.Infrastructure.Abstractions;
 using Teikem.Infrastructure.Contracts;
 using Teikem.Infrastructure.Exceptions;
@@ -138,6 +139,7 @@ public sealed partial class AuthService
         var open = await db.RefreshTokens.IgnoreQueryFilters().Where(t => t.UserId == user.Id && t.RevokedAtUtc == null).ToListAsync(ct);
         foreach (var t in open) t.RevokedAtUtc = DateTime.UtcNow;
         db.SuppressAudit = true; await db.SaveChangesAsync(ct); db.SuppressAudit = false;
+        await SalesDeviceKeyRevocation.RevokeAllAsync(db, security, user.Id, null, SalesDeviceKeyRevokedReasons.PasswordChanged, user.Id, ct);   // 2026-12-30: los teléfonos que firman pedidos se registran otra vez
         await security.WriteAsync(SecurityEventTypes.PasswordChange, SecurityOutcomes.Success, user.Id, tenantId, new { stage = "onboarding" }, ct);
         var hasTotp = await ConfirmedTotpAsync(user.Id, ct) is not null;
         return new OnboardingStepDto(OnboardingState(user, hasTotp), OnboardingChallenge(user, tenantId, deviceInfo, driverApp).Token);

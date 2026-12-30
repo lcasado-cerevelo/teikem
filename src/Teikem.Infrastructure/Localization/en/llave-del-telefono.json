@@ -1,0 +1,15 @@
+{
+  "$comment": "2026-12-30 — la llave del teléfono del vendedor y la firma de los pedidos sin conexión (SalesDeviceKeyRules). Llave = español exacto del código.",
+  "Escriba su contraseña para registrar el teléfono.": "Enter your password to register the phone.",
+  "Indique el identificador del teléfono (hasta 100 caracteres).": "Enter the phone identifier (up to 100 characters).",
+  "Indique el nombre del teléfono (hasta 100 caracteres).": "Enter the phone name (up to 100 characters).",
+  "La llave pública del teléfono no es válida: se espera ECDSA P-256 (SPKI en base64).": "The phone's public key is not valid: ECDSA P-256 is expected (SPKI in base64).",
+  "La protección de la llave debe ser BIOMETRIC o PIN.": "The key protection must be BIOMETRIC or PIN.",
+  "El teléfono se registró a la vez desde otra parte: vuelva a intentarlo.": "The phone was registered from somewhere else at the same time: try again.",
+  "Llave del teléfono": "Phone key",
+  "La firma del teléfono no corresponde a este pedido: confírmelo con su contraseña o su huella.": "The phone's signature does not match this order: confirm it with your password or fingerprint.",
+  "La llave de este teléfono ya no vale: regístrelo otra vez o confirme el pedido con su contraseña o su huella.": "This phone's key is no longer valid: register it again or confirm the order with your password or fingerprint.",
+  "Este teléfono no está registrado para firmar sus pedidos: regístrelo o confirme el pedido con su contraseña o su huella.": "This phone is not registered to sign your orders: register it or confirm the order with your password or fingerprint.",
+  "Confirme el envío de este pedido con su contraseña o su huella.": "Confirm sending this order with your password or fingerprint.",
+  "Solicitada con la firma del teléfono {0}.": "Requested with the signature of the phone {0}."
+}

@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Routing;
 using Microsoft.Data.SqlClient;
+using Microsoft.Extensions.DependencyInjection;
 using Teikem.Api.Auth;
 using Teikem.Api.Controllers;
 using Teikem.Domain.Constants;
@@ -11,6 +12,7 @@ using Teikem.Domain.Identity;
 using Teikem.Domain.Sales;
 using Teikem.Infrastructure.Contracts;
 using Teikem.Infrastructure.Exceptions;
+using Teikem.Infrastructure.Files;
 using Teikem.Infrastructure.Localization;
 using Teikem.Infrastructure.Persistence.Scripts;
 using Teikem.Infrastructure.Services;
@@ -42,6 +44,7 @@ public sealed class SalesEditOthersRulesTests
         var set = new HashSet<string> { PermissionCatalog.SalesEditOthers };
         PermissionCatalog.ExpandImplied(set);
         Assert.Contains(PermissionCatalog.SalesView, set);
+        Assert.Contains(PermissionCatalog.SalesViewAll, set);   // para editar la de otro vendedor hay que verla: un rol hecho a mano solo con esto no recibe 404
     }
 
     [Fact]
@@ -167,6 +170,15 @@ public sealed class SalesEditOthersSqlTests(RealOrdersFixture fx)
         return list;
     }
 
+    private sealed class MemoryStore : IFileStore
+    {
+        private readonly Dictionary<string, byte[]> _files = new();
+        public bool IsConfigured => true;
+        public Task<string> SaveAsync(int tenantId, Guid publicId, ReadOnlyMemory<byte> content, CancellationToken ct) { _files[publicId.ToString("N")] = content.ToArray(); return Task.FromResult(publicId.ToString("N")); }
+        public Task<byte[]> ReadAsync(int tenantId, string storageKey, CancellationToken ct) => Task.FromResult(_files[storageKey]);
+        public Task DeleteAsync(int tenantId, string storageKey, CancellationToken ct) => Task.CompletedTask;
+    }
+
     private static List<string> All(string outcome) => Writes(Guid.Empty).Select(x => $"{x.Name}: {outcome}").ToList();
 
     [SqlServerFact]
@@ -194,8 +206,9 @@ public sealed class SalesEditOthersSqlTests(RealOrdersFixture fx)
         await PatchAsync(c, c.Other, c.Draft, "quien la capturó");
         await using (var s = c.W.Scope()) await s.Get<SalesOrderService>().UpdateAsync(c.Draft, new SalesOrderRequest(Notes: "plataforma"), default);
 
-        await OwnAsync(c.W, c.Draft, "NULL");   // la creó un proceso
+        await OwnAsync(c.W, c.Draft, "NULL");   // la creó un proceso: quien la ve la edita sin firma; quien no la ve, 404 en toda escritura (ronda 2)
         await PatchAsync(c, c.Viewer, c.Draft, "sin dueño");
+        Assert.Equal(All("404 not_found Orden de venta no encontrada."), await OutcomesAsync(c, c.Other, c.Draft));
         // una cuenta de servicio (llave de API) tampoco es una persona
         var service = await c.W.AddUserAsync("servicio");
         await c.W.ExecAsync($"UPDATE dbo.AspNetUsers SET UserKindLookupId = (SELECT LookupCodeId FROM dbo.LookupCode WHERE Entity = 'UserKind' AND InternalCode = 'SERVICE') WHERE Id = {service}");
@@ -329,6 +342,62 @@ public sealed class SalesEditOthersSqlTests(RealOrdersFixture fx)
         Assert.Empty(await Sync(c.Other, DateTime.UtcNow.AddMinutes(-10)));
         Assert.Equal(new[] { c.Requested }, await Sync(c.Seller));
         Assert.Equal(new[] { c.Requested }, await Sync(c.Viewer));
+    }
+
+    [SqlServerFact]
+    public async Task Edit_others_alone_is_enough_to_see_the_order_and_web_submit_asks_for_nothing_but_the_signature()
+    {
+        var c = await WorldAsync("Editar ajena: solo editothers");
+        var clerk = await c.W.AddUserAsync("oficinista");
+        await GrantAsync(c.W, clerk, PermissionCatalog.SalesCreate, PermissionCatalog.SalesEditOthers);
+        Assert.True((await AsAsync(c, clerk, s => s.Get<SalesOrderService>().GetVisibleAsync(c.Draft, default))).CanEditOthers);
+        Task<SalesOrderDto> Web(int user, string method = "web") => AsAsync(c, user, s => s.Get<SalesDraftService>().SubmitAsync(c.Draft, new(method), 0, default));
+        Assert.Equal(R.SignatureRequiredCode, (await Assert.ThrowsAsync<SalesOthersOrderException>(() => Web(clerk))).Code);
+        // el dueño, desde la web: sin contraseña ni verificación; queda igual que con /request
+        var sent = await Web(c.Seller);
+        Assert.Equal((SalesOrderStatuses.Requested, (string?)null), (sent.Status, sent.Terms!.SubmittedWithAuth));
+        Assert.Equal(0, await c.W.ScalarAsync<int>($"SELECT COUNT(*) FROM dbo.SecurityEvent WHERE UserId = {c.Seller} AND DetailJson LIKE N'%sales_submit%'"));
+        // WEB solo existe en /submit: la subida sin conexión no lo acepta
+        var push = await Assert.ThrowsAsync<ValidationException>(() => AsAsync(c, c.Seller, s => s.Get<SalesOfflinePushService>().PushAsync(new SalesOfflinePushRequest(SalesOfflineModes.Submit,
+            new SalesOfflineAuthRequest("WEB"), new[] { new SalesOfflineOrderRequest(Guid.NewGuid(), 1) }), 0, default)));
+        Assert.Equal(SalesOrderExtraRules.SubmitAuthInvalid, push.Errors!["authMethod"][0]);
+    }
+
+    [SqlServerFact]
+    public async Task Files_contacts_custom_fields_and_history_of_the_order_follow_the_same_rule()
+    {
+        var c = await WorldAsync("Editar ajena: archivos");
+        const string type = SalesCodes.EntityType;
+        var store = new MemoryStore();
+        StoredFileService Files(RealScope s) => ActivatorUtilities.CreateInstance<StoredFileService>(s.Get<IServiceProvider>(), store);   // el de verdad, con un almacén en memoria
+        var id = await c.W.ScalarAsync<int>($"SELECT SalesOrderId FROM dbo.SalesOrder WHERE PublicId = '{c.Draft}'");
+        var file = (await AsAsync(c, c.Seller, s => Files(s).AttachAsync(type, id, "SIGNATURE", "f.png", "image/png", SalesVendorWorld.Png, default))).PublicId;
+        Task Read(int user) => AsAsync(c, user, s => Files(s).GetContentAsync(file, default));
+        Task Remove(int user) => AsAsync(c, user, async s => { await Files(s).RemoveAsync(file, default); return 0; });
+        Task Attach(int user) => AsAsync(c, user, s => Files(s).AttachAsync(type, id, "DOCUMENT", "x.png", "image/png", SalesVendorWorld.Png, default));
+        Task Contact(int user) => AsAsync(c, user, s => s.Get<ContactPointService>().AddAsync(type, id, new ContactPointUpsertRequest("PHONE", "7875551234", null, null, false), default));
+        Task Fields(int user) => AsAsync(c, user, s => s.Get<CustomFieldService>().SetValuesAsync(type, id, new Dictionary<string, object?>(), default));
+
+        // quien no ve la orden: 404 en todo (el archivo «no existe»)
+        Assert.StartsWith("Archivo", (await Assert.ThrowsAsync<NotFoundException>(() => Read(c.Other))).Message, StringComparison.Ordinal);
+        await Assert.ThrowsAsync<NotFoundException>(() => Remove(c.Other));
+        foreach (var act in new Func<int, Task>[] { Attach, Contact, Fields }) await Assert.ThrowsAsync<NotFoundException>(() => act(c.Other));
+        await Assert.ThrowsAsync<NotFoundException>(() => AsAsync(c, c.Other, s => Files(s).ListAsync(type, id, default)));
+        await Assert.ThrowsAsync<NotFoundException>(() => AsAsync(c, c.Other, s => s.Get<ContactPointService>().GetForOwnerAsync(type, id, false, default)));
+        await Assert.ThrowsAsync<NotFoundException>(() => AsAsync(c, c.Other, s => s.Get<CustomFieldService>().GetValuesAsync(type, id, default)));
+        await Assert.ThrowsAsync<NotFoundException>(() => AsAsync(c, c.Other, s => s.Get<StatusService>().GetHistoryAsync(type, id, default)));
+        // quien la ve la lee, pero no la cambia; con el permiso, firmando
+        await Read(c.Viewer);
+        Assert.NotEmpty(await AsAsync(c, c.Viewer, s => s.Get<StatusService>().GetHistoryAsync(type, id, default)));
+        foreach (var act in new Func<int, Task>[] { Attach, Contact, Fields, Remove })
+        {
+            Assert.Equal(R.EditOthersForbiddenCode, (await Assert.ThrowsAsync<SalesOthersOrderException>(() => act(c.Viewer))).Code);
+            Assert.Equal(R.SignatureRequiredCode, (await Assert.ThrowsAsync<SalesOthersOrderException>(() => act(c.Office))).Code);
+        }
+        await c.W.SignedByAsync(c.Draft, c.Office);
+        await Attach(c.Office);
+        await Remove(c.Office);
+        await Attach(c.Seller);   // el dueño, como siempre
     }
 
     [SqlServerFact]

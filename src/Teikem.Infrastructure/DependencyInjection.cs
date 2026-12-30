@@ -605,7 +605,9 @@ public static class DependencyInjection
         services.AddScoped<IOwnedEntityResolver, OfferOwnedEntityResolver>();   // Lote 229: la oferta como dueña de sus fotos
         services.AddScoped<SalesDraftService>();   // Lote 223: firma de quien autoriza y «Enviar pedido» con reautenticación
         services.AddScoped<SalesOfflineSyncService>();   // Lote 266: descarga de la app del vendedor para tomar pedidos sin conexión
+        services.AddScoped<SalesDeviceKeyService>();   // 2026-12-30: llaves de los teléfonos que firman pedidos sin conexión
         services.AddScoped<SalesOfflinePushService>();   // Lote 266: subida de los pedidos tomados sin conexión (CHECK / SUBMIT)
+        services.AddScoped<SalesOrderAccess>();   // 2026-12-30: quién ve y quién edita una orden de venta
         services.AddScoped<IOwnedEntityResolver, SalesOrderOwnedEntityResolver>();   // Lote 223: la orden de venta como dueña de la firma
         services.AddScoped<BillingService>();   // Lote 72 (P5)
         services.AddScoped<PaymentService>();   // Lote 75 (P5)

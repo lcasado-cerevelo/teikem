@@ -531,7 +531,7 @@ public static class PermissionCatalog
     /// <summary>
     /// 2026-12-30 (pedido de Luis): editar la orden de venta de OTRO vendedor (cambiarla, enviarla, cancelarla, modificarla…). No basta con tenerlo: por cada orden hay que
     /// firmar con la contraseña (SalesEditSignatureRules, 15 minutos). Por omisión lo traen SOLO la oficina de ventas y el administrador (al
-    /// supervisor se le da si la compañía lo quiere); sin él, 403 «Solo quien tiene permiso para editar órdenes de otro vendedor puede hacerlo.» (404 si no la ve).
+    /// supervisor se le da si la compañía lo quiere); sin él, 403 «Solo quien tiene permiso para editar órdenes de otro vendedor puede hacerlo.». Trae consigo sales.viewall (para editarla hay que verla).
     /// </summary>
     public const string SalesEditOthers = "sales.editothers";
 
@@ -929,6 +929,8 @@ public static class PermissionCatalog
         [InventoryAdjust] = new[] { WarehouseTransfer },   // 2026-10-10: quien ya ajusta inventario puede transferir
 
         [IntercompanyManage] = new[] { IntercompanyView },   // Lote 227: quien administra los enlaces los ve
+
+        [SalesEditOthers] = new[] { SalesViewAll },   // 2026-12-30: para editar la orden de otro vendedor hay que verla
 
     };
 

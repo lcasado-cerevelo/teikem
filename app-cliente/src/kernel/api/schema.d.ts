@@ -38728,6 +38728,127 @@ export interface paths {
         };
         trace?: never;
     };
+    "/api/v1/sales-orders/device-keys": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["SalesDeviceKeyDto"][];
+                        "application/json": components["schemas"]["SalesDeviceKeyDto"][];
+                        "text/json": components["schemas"]["SalesDeviceKeyDto"][];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["SalesDeviceKeyRequest"];
+                    "text/json": components["schemas"]["SalesDeviceKeyRequest"];
+                    "application/*+json": components["schemas"]["SalesDeviceKeyRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["SalesDeviceKeyDto"];
+                        "application/json": components["schemas"]["SalesDeviceKeyDto"];
+                        "text/json": components["schemas"]["SalesDeviceKeyDto"];
+                    };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sales-orders/device-keys/{publicId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    publicId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description No Content */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/sales-dispatch/board": {
         parameters: {
             query?: never;
@@ -49926,6 +50047,103 @@ export interface paths {
             };
         };
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/users/{userId}/sales-device-keys": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    userId: number;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["SalesDeviceKeyDto"][];
+                        "application/json": components["schemas"]["SalesDeviceKeyDto"][];
+                        "text/json": components["schemas"]["SalesDeviceKeyDto"][];
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/users/{userId}/sales-device-keys/{publicId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    userId: number;
+                    publicId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description No Content */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+            };
+        };
         options?: never;
         head?: never;
         patch?: never;
@@ -65809,6 +66027,23 @@ export interface components {
             pickBatchPublicId?: string | null;
             order?: components["schemas"]["OrderCreateRequest"];
         };
+        SalesDeviceKeyDto: {
+            /** Format: uuid */
+            publicId?: string;
+            deviceId?: string | null;
+            deviceName?: string | null;
+            protection?: string | null;
+            /** Format: date-time */
+            createdAtUtc?: string;
+        };
+        SalesDeviceKeyRequest: {
+            password?: string | null;
+            mfaCode?: string | null;
+            deviceId?: string | null;
+            deviceName?: string | null;
+            publicKey?: string | null;
+            protection?: string | null;
+        };
         SalesDispatchBoardDto: {
             today?: components["schemas"]["SalesDispatchBoardItemDto"][] | null;
             later?: components["schemas"]["SalesDispatchBoardItemDto"][] | null;
@@ -66582,6 +66817,11 @@ export interface components {
             offerPhotos?: number;
             clientsCapped?: boolean;
         };
+        SalesOfflineDeviceSignature: {
+            deviceId?: string | null;
+            signedAtUtc?: string | null;
+            signature?: string | null;
+        };
         SalesOfflineLineRequest: {
             /** Format: uuid */
             productPublicId?: string | null;
@@ -66666,6 +66906,7 @@ export interface components {
             orderMedium?: string | null;
             /** Format: uuid */
             fieldVisitId?: string | null;
+            deviceSignature?: components["schemas"]["SalesOfflineDeviceSignature"];
         };
         SalesOfflineOrderResultDto: {
             /** Format: uuid */

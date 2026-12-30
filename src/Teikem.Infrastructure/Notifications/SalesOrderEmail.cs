@@ -160,7 +160,7 @@ public static class SalesOrderEmailHtml
         ["seller"] = "Vendedor", ["captured"] = "Capturó", ["client"] = "Cliente", ["phone"] = "Tel.", ["merchant"] = "Registro de comerciante",
         ["newClient"] = "Cliente nuevo por aprobar", ["delivery"] = "Entrega", ["deliverTo"] = "Entrega a", ["pickupAt"] = "Recogido en",
         ["payment"] = "Forma de pago", ["paymentChanged"] = "forma de pago cambiada", ["consignment"] = "Consignación", ["required"] = "Fecha requerida",
-        ["notes"] = "Notas", ["auth"] = "Reautenticación", ["authBiometric"] = "Enviada con huella o rostro", ["authPassword"] = "Enviada con contraseña", ["authSession"] = "Enviada con la verificación reciente de la sesión",
+        ["notes"] = "Notas", ["auth"] = "Reautenticación", ["authBiometric"] = "Enviada con huella o rostro", ["authPassword"] = "Enviada con contraseña", ["authSession"] = "Enviada con la verificación reciente de la sesión", ["authDeviceKey"] = "Enviada con la firma del teléfono",
         ["colSku"] = "SKU", ["colDesc"] = "Descripción", ["colQty"] = "Cantidad", ["colPrice"] = "Precio", ["colAmount"] = "Importe",
         ["packDiscount"] = "Descuento por paquete", ["net"] = "Neto",
         ["perKit"] = "por kit", ["insteadOf"] = "en lugar de", ["exempt"] = "exento", ["backorder"] = "faltante",
@@ -174,7 +174,7 @@ public static class SalesOrderEmailHtml
         ["seller"] = "Sales rep", ["captured"] = "Entered by", ["client"] = "Customer", ["phone"] = "Phone", ["merchant"] = "Merchant registration",
         ["newClient"] = "New customer pending approval", ["delivery"] = "Delivery", ["deliverTo"] = "Deliver to", ["pickupAt"] = "Pickup at",
         ["payment"] = "Payment", ["paymentChanged"] = "payment method changed", ["consignment"] = "Consignment", ["required"] = "Required date",
-        ["notes"] = "Notes", ["auth"] = "Re-authentication", ["authBiometric"] = "Sent with fingerprint or face", ["authPassword"] = "Sent with password", ["authSession"] = "Sent with the session's recent verification",
+        ["notes"] = "Notes", ["auth"] = "Re-authentication", ["authBiometric"] = "Sent with fingerprint or face", ["authPassword"] = "Sent with password", ["authSession"] = "Sent with the session's recent verification", ["authDeviceKey"] = "Sent with the phone's signature",
         ["colSku"] = "SKU", ["colDesc"] = "Description", ["colQty"] = "Qty", ["colPrice"] = "Price", ["colAmount"] = "Amount",
         ["packDiscount"] = "Pack discount", ["net"] = "Net",
         ["perKit"] = "per kit", ["insteadOf"] = "instead of", ["exempt"] = "exempt", ["backorder"] = "backorder",
@@ -279,7 +279,7 @@ public static class SalesOrderEmailHtml
         if (m.RequiredDate is DateOnly req) Row(L(m, "required"), Encode(TenantFormatText.Date(req, f)));
         if (m.IsStaff && !string.IsNullOrWhiteSpace(m.Notes)) Row(L(m, "notes"), Encode(m.Notes.Trim()).Replace("\r\n", "\n").Replace("\n", "<br>"));
         if (m.IsStaff && !string.IsNullOrWhiteSpace(m.SubmittedWithAuth))
-            Row(L(m, "auth"), Encode(L(m, m.SubmittedWithAuth switch { SalesSubmitAuth.Biometric => "authBiometric", SalesSubmitAuth.Session => "authSession", _ => "authPassword" })));
+            Row(L(m, "auth"), Encode(L(m, m.SubmittedWithAuth switch { SalesSubmitAuth.Biometric => "authBiometric", SalesSubmitAuth.Session => "authSession", SalesSubmitAuth.DeviceKey => "authDeviceKey", _ => "authPassword" })));
         sb.Append("</table>");
 
         // todas las líneas (con las subfilas de los kits)

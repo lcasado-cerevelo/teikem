@@ -10,6 +10,7 @@ using Teikem.Domain.Entities;
 using Teikem.Domain.Identity;
 using Teikem.Domain.Security;
 using Teikem.Domain.Tenancy;
+using Teikem.Domain.Sales;
 using Teikem.Infrastructure.Abstractions;
 using Teikem.Infrastructure.Contracts;
 using Teikem.Infrastructure.Exceptions;
@@ -661,6 +662,7 @@ public sealed partial class AuthService(
         foreach (var t in others) t.RevokedAtUtc = DateTime.UtcNow;
         db.SuppressAudit = true; await db.SaveChangesAsync(ct); db.SuppressAudit = false;
         await security.WriteAsync(SecurityEventTypes.PasswordChange, SecurityOutcomes.Success, userId, tenant.TenantId, null, ct);
+        await SalesDeviceKeyRevocation.RevokeAllAsync(db, security, userId, null, SalesDeviceKeyRevokedReasons.PasswordChanged, userId, ct);   // 2026-12-30: los teléfonos que firman pedidos se registran otra vez
         if (trustedBrowsers is not null) await trustedBrowsers.RevokeAllAsync(userId, ct);   // Lote 100: con otra contraseña, las computadoras de confianza vuelven a confirmarse
     }
 
