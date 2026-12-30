@@ -4,7 +4,7 @@
 # y el día de despacho de la orden de venta (borrador con zona y sin día; al solicitar: Isla con corte 00:00 sale después y Metro sin corte sale hoy; recogida sin zona),
 # los filtros de la lista (zoneGroupIds, zoneIds, noZone), la zona forzada del cliente (400 con el mensaje exacto; gana sobre la del consignatario; se quita), cambiar
 # el consignatario del borrador vuelve a calcular la zona, «Asignar zona» pone la zona a las órdenes solicitadas sin tocar el día, y la recolección libre bloqueada por
-# la exigencia de documento (D-11, 409 con el mensaje exacto). La hora de corte, los días hábiles y los feriados con hora fija los cubren las pruebas con SQL Server
+# la exigencia de documento (D-11, 409 con el mensaje exacto) si lleva un producto de cliente, solo o mezclado; con solo productos propios pasa (2026-12-21). La hora de corte, los días hábiles y los feriados con hora fija los cubren las pruebas con SQL Server
 # (Lote263DispatchZonesSqlTests) y las reglas puras (Lote263DispatchRulesTests). Cada mensaje de error se compara con el texto exacto (X-Lang: es).
 # NUNCA contra Brevo ni correo real: se NIEGA a correr si el canal EMAIL está configurado y no es local (buzón). No verifica correos. Solo contra un API en
 # Development, nunca contra TEST ni producción: crea datos con el sufijo $TS (niveles, zonas, cliente, almacén, producto, órdenes); al final inactiva sus zonas y niveles
@@ -30,7 +30,7 @@ SO=/api/v1/sales-orders
 TS=$(date +%s)
 MODE_INVALID="El modo de despacho debe ser BATCH (por lotes) u ORDER (por orden)."
 CUTOFF_INVALID="La hora de corte debe tener el formato HH:mm (de 00:00 a 23:59)."
-COLLECT_BLOCKED="La compañía exige despachar contra una orden de venta. Despache desde la orden; no se puede recolectar sin documento."
+COLLECT_BLOCKED="La compañía exige despachar contra una orden de venta. Despache desde la orden; no se puede recolectar sin documento. Los productos propios de la compañía (sin cliente) no necesitan documento."
 
 step "login"
 TOKEN=$(expect 200 "$(req POST /api/v1/auth/login "{\"email\":\"$EMAIL\",\"password\":\"$PASS\",\"deviceInfo\":\"smoke-despacho-zonas\"}")" | jq -r .tokens.accessToken); ok "token"
@@ -149,14 +149,22 @@ GN=$(expect 200 "$(req GET "$SO/$N")")
 [[ "$(echo "$GN" | jq -r '[.dispatchZoneCode, .dispatchDate] | join(" ")')" == "ZI$TS $DAYN" ]] || fail "zona puesta y día sin tocar: $(echo "$GN" | jq -c '{dispatchZoneCode,dispatchDate}') (antes $DAYN)"
 ok "zona ZI$TS; el día sigue $DAYN"
 
-step "D-11: con la exigencia de documento la recolección libre es 409"
+step "D-11: con la exigencia de documento la recolección libre de un producto de cliente es 409; la de uno propio pasa"
+# $PN es propio de la compañía; $PC es del cliente. Desde el 2026-12-21 la exigencia no aplica cuando TODAS las líneas son de productos propios.
+PC=$(expect 200 "$(req POST /api/v1/products "{\"sku\":\"ZC$TS\",\"name\":\"Producto del cliente $TS\",\"ownerClientPublicId\":\"$CP\",\"purchaseCost\":2}")" | jq -r .product.publicId)
+expect 200 "$(req POST /api/v1/inventory/adjustments "$(jq -cn --arg p "$PC" --arg w "$W" --argjson b "$BP" '{productPublicId:$p,warehousePublicId:$w,binId:$b,quantity:50,reason:"FOUND",notes:"humo zonas"}')")" >/dev/null
+# collect PRODUCTO…: el cuerpo de la recolección libre, una pieza de cada uno
+collect() { jq -cn --arg w "$W" '{warehousePublicId:$w,lines:[$ARGS.positional[] | {productPublicId:.,quantity:1}]}' --args "$@"; }
 expect 200 "$(req PUT /api/v1/tenant/settings '{"dispatchRequirement":"SALES_ORDER"}')" >/dev/null
-PB=$(jq -cn --arg w "$W" --arg p "$PN" '{warehousePublicId:$w,lines:[{productPublicId:$p,quantity:1}]}')
-E=$(expect 409 "$(req POST /api/v1/pick-batches "$PB")"); msg "$E" "$COLLECT_BLOCKED"
-E=$(expect 409 "$(req POST /api/v1/pick-batches/collect-and-pack "$(echo "$PB" | jq -c --arg c "$CP" --arg l "$LI" '. + {pack:{order:{clientPublicId:$c,consigneeLocationPublicId:$l,serviceType:"STANDARD",packages:[{pieces:1,packageType:"BOX"}]}}}')")")
-msg "$E" "$COLLECT_BLOCKED"
+for PB in "$(collect "$PC")" "$(collect "$PN" "$PC")"; do
+  E=$(expect 409 "$(req POST /api/v1/pick-batches "$PB")"); msg "$E" "$COLLECT_BLOCKED"
+  E=$(expect 409 "$(req POST /api/v1/pick-batches/collect-and-pack "$(echo "$PB" | jq -c --arg c "$CP" --arg l "$LI" '. + {pack:{order:{clientPublicId:$c,consigneeLocationPublicId:$l,serviceType:"STANDARD",packages:[{pieces:1,packageType:"BOX"}]}}}')")")
+  msg "$E" "$COLLECT_BLOCKED"
+done
+PO=$(expect 200 "$(req POST /api/v1/pick-batches "$(collect "$PN")")")
+[[ "$(echo "$PO" | jq -r .statusCode)" == "COLLECTED" ]] || fail "recolectar el producto propio sin documento: $PO"
 expect 200 "$(req PUT /api/v1/tenant/settings "{\"dispatchRequirement\":\"$REQ0\"}")" >/dev/null
-ok "recolectar y recolectar-y-empacar 409 con el mensaje exacto; exigencia de vuelta a $REQ0"
+ok "producto de cliente (solo y mezclado): recolectar y recolectar-y-empacar 409 con el mensaje exacto; solo el propio: recolectado; exigencia de vuelta a $REQ0"
 
 step "limpieza: modo de despacho como estaba, zonas y niveles inactivos"
 [[ "$(expect 200 "$(req PUT /api/v1/tenant/settings "{\"salesDispatchMode\":\"$MODE0\"}")" | jq -r .salesDispatchMode)" == "$MODE0" ]] || fail "volver a $MODE0"

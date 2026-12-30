@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
-# Prueba de humo del Lote 260 — «la forma de pago de una orden de venta no puede ser más flexible que la del perfil del cliente» — contra un API levantado:
-# el permiso sales.payment.loosen en el catálogo, el catálogo del asistente (GET /sales-orders/catalog?clientPublicId=) con la lista corta (allowedPaymentOptions),
-# la completa (paymentOptions, con isLooser) y canLoosenPayment, el vendedor sin el permiso (403 «Falta el permiso 'sales.payment.loosen'.» con la explicación en
-# errors.paymentMethod) que sí puede endurecer, el supervisor con el permiso (sin motivo 400 «Indique el motivo…» en paymentChangeNote; con motivo se guarda y
+# Prueba de humo de la forma de pago de una orden de venta (Lote 260, con la regla del Lote 271: sin sales.payment.loosen queda BLOQUEADA a la del perfil del
+# cliente, ni más flexible ni más estricta; con el permiso, cualquier forma distinta pide un motivo) contra un API levantado:
+# el permiso sales.payment.loosen en el catálogo, el catálogo del asistente (GET /sales-orders/catalog?clientPublicId=) con la lista corta (allowedPaymentOptions: solo la del cliente),
+# la completa (paymentOptions, con isLooser = distinta de la del cliente) y canLoosenPayment, el vendedor sin el permiso (403 «Falta el permiso 'sales.payment.loosen'.» con la explicación en
+# errors.paymentMethod) tanto al aflojar como al endurecer y que sí puede dejar la del cliente, el supervisor con el permiso (sin motivo 400 «Indique el motivo…» en paymentChangeNote, también al endurecer; con motivo se guarda y
 # sale paymentLoosened), la forma que no cambia no se vuelve a revisar al solicitar, la modificación de una orden solicitada (Lote 249) con la misma regla y un
 # cliente que no existe (404). Cada mensaje se compara con el texto exacto (X-Lang: es).
 # NUNCA contra Brevo ni correo real: se NIEGA a correr si el canal EMAIL está configurado y no es local (buzón). No verifica correos. Solo contra un API en
@@ -27,6 +28,9 @@ msg() { echo "$1" | jq -e --arg m "$2" 'tostring | contains($m)' >/dev/null || f
 TS=$(date +%s)
 SO=/api/v1/sales-orders
 WHY="Cliente de 10 años, siempre paga a tiempo"
+NOTE_REQUIRED="Indique el motivo de la forma de pago distinta de la del cliente."
+# differs FORMA: la explicación del 403 para el cliente de esta prueba (NET30 = «30 días»)
+differs() { printf '%s' "La forma de pago $1 es distinta de la del cliente (30 días): solo quien tiene el permiso «Cambiar términos de pago» (sales.payment.loosen) puede cambiarla, con un motivo."; }
 
 step "login"
 TOKEN=$(expect 200 "$(req POST /api/v1/auth/login "{\"email\":\"$EMAIL\",\"password\":\"$PASS\",\"deviceInfo\":\"smoke-forma-de-pago\"}")" | jq -r .tokens.accessToken); ok "token"
@@ -53,8 +57,9 @@ ok "en el catálogo de permisos"
 
 step "vendedor (sin el permiso) y supervisora (con él)"
 RS="Ventas $TS"; RB="Supervisión $TS"
+# la supervisora lleva sales.viewall, como la plantilla SalesSupervisor: desde el 2026-12-15, sin él la lista solo trae las órdenes propias y aquí las captura el vendedor
 expect 200 "$(req POST /api/v1/roles "{\"name\":\"$RS\",\"permissions\":[\"sales.view\",\"sales.create\",\"sales.modify\"]}")" >/dev/null
-expect 200 "$(req POST /api/v1/roles "{\"name\":\"$RB\",\"permissions\":[\"sales.view\",\"sales.create\",\"sales.modify\",\"sales.payment.loosen\"]}")" >/dev/null
+expect 200 "$(req POST /api/v1/roles "{\"name\":\"$RB\",\"permissions\":[\"sales.view\",\"sales.create\",\"sales.modify\",\"sales.payment.loosen\",\"sales.viewall\"]}")" >/dev/null
 SEMAIL="vendedor$TS@teikem.local"; BEMAIL="supervisora$TS@teikem.local"
 expect 200 "$(req POST /api/v1/users "{\"email\":\"$SEMAIL\",\"fullName\":\"Vendedor $TS\",\"password\":\"$PASS\",\"roles\":[\"$RS\"]}")" >/dev/null
 expect 200 "$(req POST /api/v1/users "{\"email\":\"$BEMAIL\",\"fullName\":\"Supervisora $TS\",\"password\":\"$PASS\",\"roles\":[\"$RB\"]}")" >/dev/null
@@ -72,39 +77,48 @@ PN=$(expect 200 "$(req POST /api/v1/products "{\"sku\":\"FP$TS\",\"name\":\"Prod
 expect 200 "$(req POST /api/v1/inventory/adjustments "$(jq -cn --arg p "$PN" --arg w "$W" --argjson b "$BP" '{productPublicId:$p,warehousePublicId:$w,binId:$b,quantity:50,reason:"FOUND",notes:"humo forma de pago"}')")" >/dev/null
 ok "cliente $CP"
 
-step "catálogo del asistente: lista corta, completa y si puede aflojar"
+step "catálogo del asistente: lista corta (solo la del cliente), completa y si puede cambiarla"
 CAT=$(expect 200 "$(req GET "$SO/catalog?clientPublicId=$CP" '' "$TS1")")
 [[ "$(echo "$CAT" | jq -r '.clientPaymentTerm')" == "NET30" ]] || fail "clientPaymentTerm: $(echo "$CAT" | jq -c '.clientPaymentTerm')"
-[[ "$(echo "$CAT" | jq -r '[.allowedPaymentOptions[] | (.method + " " + (.term // ""))] | join(",")')" == "COD_CHECK ,COD_CASH ,COD_ACH ,CREDIT NET15,CREDIT NET20,CREDIT NET30" ]] \
+[[ "$(echo "$CAT" | jq -r '[.allowedPaymentOptions[] | (.method + " " + (.term // ""))] | join(",")')" == "CREDIT NET30" ]] \
   || fail "allowedPaymentOptions: $(echo "$CAT" | jq -c '.allowedPaymentOptions')"
 [[ "$(echo "$CAT" | jq -r '[.allowedPaymentOptions[] | select(.isPrefill) | .term] | join(",")')" == "NET30" ]] || fail "la prellenada debe ser NET30"
-[[ "$(echo "$CAT" | jq -r '[.paymentOptions[] | select(.isLooser) | (.term // .method)] | join(",")')" == "NET45,NET60,PK_BY_REP,CONSIGNMENT" ]] \
+[[ "$(echo "$CAT" | jq -r '[.paymentOptions[] | select(.isLooser) | (.term // .method)] | join(",")')" == "COD_CHECK,COD_CASH,COD_ACH,NET15,NET20,NET45,NET60,PK_BY_REP,CONSIGNMENT" ]] \
   || fail "paymentOptions isLooser: $(echo "$CAT" | jq -c '.paymentOptions')"
-[[ "$(echo "$CAT" | jq -r '.canLoosenPayment')" == "false" ]] || fail "el vendedor no puede aflojar"
-[[ "$(expect 200 "$(req GET "$SO/catalog?clientPublicId=$CP" '' "$TB1")" | jq -r '.canLoosenPayment')" == "true" ]] || fail "la supervisora sí puede aflojar"
+[[ "$(echo "$CAT" | jq -r '[.paymentOptions[] | select(.isLooser | not) | (.method + " " + (.term // ""))] | join(",")')" == "CREDIT NET30" ]] \
+  || fail "en paymentOptions solo la del cliente va sin isLooser: $(echo "$CAT" | jq -c '.paymentOptions')"
+[[ "$(echo "$CAT" | jq -r '.canLoosenPayment')" == "false" ]] || fail "el vendedor no puede cambiar la forma de pago"
+[[ "$(expect 200 "$(req GET "$SO/catalog?clientPublicId=$CP" '' "$TB1")" | jq -r '.canLoosenPayment')" == "true" ]] || fail "la supervisora sí puede cambiar la forma de pago"
 NF=$(expect 404 "$(req GET "$SO/catalog?clientPublicId=00000000-0000-0000-0000-000000000001" '' "$TB1")"); msg "$NF" "Cliente no encontrado."
-ok "6 permitidas (prellenada NET30), 4 más flexibles; canLoosenPayment false / true; cliente ajeno 404"
+ok "1 permitida (la del cliente, prellenada NET30), 9 distintas; canLoosenPayment false / true; cliente ajeno 404"
 
-step "borrador del vendedor: aflojar 403, endurecer sí"
+step "borrador del vendedor: aflojar 403, endurecer 403, la del cliente sí"
 D=$(expect 200 "$(req POST $SO "$(jq -cn --arg w "$W" --arg c "$CP" --arg n "$PN" '{warehousePublicId:$w,clientPublicId:$c,lines:[{productPublicId:$n,quantity:2}]}')" "$TS1")")
 DID=$(echo "$D" | jq -r .publicId)
 [[ "$(echo "$D" | jq -r '.terms.paymentMethod + " " + .terms.paymentTerm')" == "CREDIT NET30" ]] || fail "prellenada con la del cliente: $(echo "$D" | jq -c .terms)"
 E=$(expect 403 "$(req PATCH "$SO/$DID" '{"paymentMethod":"CREDIT","paymentTerm":"NET45"}' "$TS1")")
 msg "$E" "Falta el permiso 'sales.payment.loosen'."
-[[ "$(echo "$E" | jq -r '.errors.paymentMethod[0]')" == "La forma de pago Crédito (45 días) es más flexible que la del cliente (30 días): solo quien tiene el permiso 'sales.payment.loosen' puede escogerla, con un motivo." ]] \
+[[ "$(echo "$E" | jq -r '.errors.paymentMethod[0]')" == "$(differs "Crédito (45 días)")" ]] \
   || fail "explicación en errors.paymentMethod: $E"
 expect 403 "$(req PATCH "$SO/$DID" '{"paymentMethod":"CONSIGNMENT"}' "$TS1")" >/dev/null
-H=$(expect 200 "$(req PATCH "$SO/$DID" '{"paymentMethod":"CREDIT","paymentTerm":"NET15"}' "$TS1")")
-[[ "$(echo "$H" | jq -r '.terms.paymentTerm + " " + (.terms.paymentLoosened|tostring)')" == "NET15 false" ]] || fail "endurecer: $(echo "$H" | jq -c .terms)"
-ok "403 con explicación al aflojar; NET15 y contra entrega sí"
+# Lote 271: una forma más estricta que la del cliente tampoco se puede escoger sin el permiso
+H=$(expect 403 "$(req PATCH "$SO/$DID" '{"paymentMethod":"CREDIT","paymentTerm":"NET15"}' "$TS1")"); msg "$H" "Falta el permiso 'sales.payment.loosen'."
+[[ "$(echo "$H" | jq -r '.errors.paymentMethod[0]')" == "$(differs "Crédito (15 días)")" ]] || fail "explicación al endurecer a NET15: $H"
+H=$(expect 403 "$(req PATCH "$SO/$DID" '{"paymentMethod":"COD_CHECK"}' "$TS1")"); msg "$H" "Falta el permiso 'sales.payment.loosen'."
+[[ "$(echo "$H" | jq -r '.errors.paymentMethod[0]')" == "$(differs "Contra entrega: cheque")" ]] || fail "explicación al endurecer a contra entrega: $H"
+H=$(expect 200 "$(req PATCH "$SO/$DID" '{"paymentMethod":"CREDIT","paymentTerm":"NET30"}' "$TS1")")
+[[ "$(echo "$H" | jq -r '.terms.paymentMethod + " " + .terms.paymentTerm + " " + (.terms.paymentLoosened|tostring)')" == "CREDIT NET30 false" ]] || fail "la del cliente: $(echo "$H" | jq -c .terms)"
+ok "403 con explicación al aflojar (NET45, consignación) y al endurecer (NET15, contra entrega); NET30 sí"
 
 step "la supervisora: sin motivo 400, con motivo se guarda"
 E2=$(expect 400 "$(req PATCH "$SO/$DID" '{"paymentMethod":"CREDIT","paymentTerm":"NET60"}' "$TB1")")
-msg "$E2" "Indique el motivo de la forma de pago más flexible que la del cliente."
+msg "$E2" "$NOTE_REQUIRED"
 echo "$E2" | jq -e '.errors.paymentChangeNote' >/dev/null || fail "el 400 va en paymentChangeNote: $E2"
+# Lote 271: con el permiso, endurecer también pide el motivo
+E2=$(expect 400 "$(req PATCH "$SO/$DID" '{"paymentMethod":"CREDIT","paymentTerm":"NET15"}' "$TB1")"); msg "$E2" "$NOTE_REQUIRED"
 L=$(expect 200 "$(req PATCH "$SO/$DID" "$(jq -cn --arg m "$WHY" '{paymentMethod:"CREDIT",paymentTerm:"NET60",paymentChangeNote:$m}')" "$TB1")")
-[[ "$(echo "$L" | jq -r '.terms.paymentTerm + "|" + (.terms.paymentLoosened|tostring) + "|" + .terms.paymentChangeNote')" == "NET60|true|$WHY" ]] || fail "aflojar con motivo: $(echo "$L" | jq -c .terms)"
-ok "400 sin motivo; con motivo paymentLoosened=true y paymentChangeNote guardado"
+[[ "$(echo "$L" | jq -r '.terms.paymentTerm + "|" + (.terms.paymentLoosened|tostring) + "|" + .terms.paymentChangeNote')" == "NET60|true|$WHY" ]] || fail "cambiar con motivo: $(echo "$L" | jq -c .terms)"
+ok "400 sin motivo (NET60 y NET15); con motivo paymentLoosened=true y paymentChangeNote guardado"
 
 step "la forma que no cambia no se revisa: el vendedor edita y solicita"
 N=$(expect 200 "$(req PATCH "$SO/$DID" '{"notes":"Entregar en la tarde","paymentMethod":"CREDIT","paymentTerm":"NET60"}' "$TS1")")
@@ -121,12 +135,12 @@ expect 200 "$(req POST "$SO/$OID/request" '' "$TS1")" >/dev/null
 chg() { jq -cn --arg m "$1" --arg t "$2" --arg note "$3" '{authorizedByName:"María López",authorizedByTitle:"Compras",authorizationChannel:"PHONE",reason:"El cliente pidió el cambio por teléfono.",
   terms:({paymentMethod:$m,paymentTerm:$t} + (if $note == "" then {} else {paymentChangeNote:$note} end))}'; }
 PV=$(expect 200 "$(req POST "$SO/$OID/changes/preview" "$(chg CREDIT NET45 "")" "$TS1")")
-echo "$PV" | jq -e '.blockers | any(startswith("La forma de pago Crédito (45 días) es más flexible que la del cliente (30 días)"))' >/dev/null || fail "vista previa con el bloqueo: $(echo "$PV" | jq -c .blockers)"
+echo "$PV" | jq -e --arg m "$(differs "Crédito (45 días)")" '.blockers | any(. == $m)' >/dev/null || fail "vista previa con el bloqueo: $(echo "$PV" | jq -c .blockers)"
 E3=$(expect 403 "$(req POST "$SO/$OID/changes" "$(chg CREDIT NET45 "")" "$TS1")"); msg "$E3" "Falta el permiso 'sales.payment.loosen'."
-E4=$(expect 400 "$(req POST "$SO/$OID/changes" "$(chg CREDIT NET45 "")" "$TB1")"); msg "$E4" "Indique el motivo de la forma de pago más flexible que la del cliente."
+E4=$(expect 400 "$(req POST "$SO/$OID/changes" "$(chg CREDIT NET45 "")" "$TB1")"); msg "$E4" "$NOTE_REQUIRED"
 expect 200 "$(req POST "$SO/$OID/changes" "$(chg CREDIT NET45 "$WHY")" "$TB1")" >/dev/null
 G=$(expect 200 "$(req GET "$SO/$OID" '' "$TB1")")
 [[ "$(echo "$G" | jq -r '.terms.paymentTerm + "|" + (.terms.paymentLoosened|tostring)')" == "NET45|true" ]] || fail "modificación aplicada: $(echo "$G" | jq -c .terms)"
 ok "vista previa con bloqueo, 403 al vendedor, 400 sin motivo, aplicada con motivo"
 
-printf '\n\033[1;32mHumo de la forma de pago (Lote 260): todo bien.\033[0m\n'
+printf '\n\033[1;32mHumo de la forma de pago (Lotes 260 y 271): todo bien.\033[0m\n'
