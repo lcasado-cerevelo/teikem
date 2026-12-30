@@ -1,6 +1,6 @@
 # Empaques del producto, venta por paquete y precio por paquete en ofertas — diseño
 
-**Fecha:** 2026-12-29 · **Estado:** diseño **cerrado** con Luis en conversación (dijo que no quedan dudas); **nada construido**. Lo construye otra sesión.
+**Fecha:** 2026-12-29 (parte 4 agregada el 2026-12-30) · **Estado:** diseño **cerrado** con Luis en conversación (dijo que no quedan dudas); **nada construido**. Lo construye otra sesión.
 
 Este documento recoge lo que Luis decidió y lo que hay que resolver antes de construir. Lo marcado **DECIDIDO** viene de Luis y no se
 reabre. Lo marcado **PROPUESTA** es de quien escribió el diseño (nombres de columnas, forma de las pantallas) y se puede ajustar al
@@ -20,7 +20,8 @@ tres cosas que no son lo mismo:
 y además mezcla la operación del almacén con una regla comercial (en qué múltiplos se vende). Un producto que se recibe por unidad y se
 despacha por paleta, o que se recibe en caja de 24 y se vende de 6 en 6, hoy no se puede describir.
 
-Son **tres piezas** que se pueden entregar por separado, en este orden:
+Son **tres piezas** que se pueden entregar por separado (más una cuarta, la exención temporal del IVU por componente, agregada el
+2026-12-30: sección 5 bis), en este orden:
 
 1. **Empaques del producto**: recibo, almacenaje y despacho.
 2. **Venta por paquete en las listas de precios** (sale del producto).
@@ -272,6 +273,78 @@ estorban, se le consultan.
    por paquete en ese renglón.
 6. **Kits de oferta**: sin precio por paquete en esta entrega (en QuickBooks un kit sale por sus piezas).
 
+## 5 bis. Parte 4 — Exención temporal del IVU estatal o municipal (pedido de Luis, 2026-12-30)
+
+### 5b.1 Qué pidió Luis
+
+**DECIDIDO** — Poder **excluir el IVU, el estatal o el municipal, temporalmente (con una vigencia)**, para **todos los artículos**, para
+**artículos escogidos** o para **categorías de artículos**.
+
+### 5b.2 Qué existe ya y qué falta
+
+Casi todo existe desde el **Lote 248** («exención de producto por temporada», `docs/lote248-decisiones.md`, manual capítulo 56):
+
+| Lo pedido | Hoy |
+|---|---|
+| Vigencia (desde – hasta, bordes incluidos) | **existe**: `TaxExemptionPeriod.ValidFrom` / `ValidTo`; estado derivado (programado, vigente, terminado, de baja) |
+| Todos los artículos | **existe**: `Scope = ALL` |
+| Artículos escogidos | **existe**: `Scope = SELECTED` + `TaxExemptionPeriodProduct` |
+| Categorías (con sus subcategorías) | **existe**: `TaxExemptionPeriodCategory` |
+| Pantalla | **existe**: **Tax → Exemption periods** (`web-app/src/features/tax/ExemptionPeriodsTab.tsx`), permiso `tax.manage`, módulo `TAX` |
+| Eximir **solo el estatal** o **solo el municipal** | **FALTA**: hoy un período exime **todo** el IVU del renglón (motivo `EXEMPT_PRODUCT_PERIOD`) |
+
+La exención por componente sí existe, pero **solo para el cliente** (Lote 237: `ClientTaxExemption.Scope = COMPONENTS` + `ComponentCodes`;
+el renglón paga la tasa sin los componentes exentos, motivo `EXEMPT_CLIENT_PARTIAL`). `TaxRules.Calculate` la recibe como **un solo conjunto
+para todo el documento** (`exemptComponents`). Esta parte lleva lo mismo al período, **por renglón**.
+
+### 5b.3 Datos (PROPUESTA)
+
+- `TaxExemptionPeriod.TaxScope` (`NVARCHAR(20)`, `'ALL'` por omisión, o `'COMPONENTS'`) y `TaxExemptionPeriod.ComponentCodes` (mismo formato
+  que en `ClientTaxExemption`: códigos del componente en mayúsculas, ordenados, separados por coma). `CHECK`: con `COMPONENTS` los códigos son
+  obligatorios; con `ALL` van en NULL. Los períodos que ya existen quedan en `ALL`: **ninguno cambia**.
+- No hacen falta columnas en el renglón: el renglón ya guarda la tasa y el **porcentaje realmente cobrado** (`TaxRatePct`), y el desglose
+  del correo, el PDF y QuickBooks ya deducen de ahí qué componente quedó exento (`TaxBreakdownRules.UniqueExemptSubset`).
+- Motivo nuevo del renglón: `EXEMPT_PRODUCT_PERIOD_PARTIAL` (el producto está en un período que exime parte de la tasa).
+
+### 5b.4 Cómo se calcula (PROPUESTA)
+
+Para cada renglón de producto gravable, en la fecha del documento:
+
+1. Si lo cubre algún período vigente que exime **todo** → sin IVU, como hoy (`EXEMPT_PRODUCT_PERIOD`).
+2. Si no, se **unen** los componentes exentos de: los períodos vigentes que lo cubren + la exención parcial vigente del cliente.
+3. Si la unión es **toda** la tasa → sin IVU (`EXEMPT_PRODUCT_PERIOD` si algún período aportó; si no, `EXEMPT_CLIENT`, como hoy).
+4. Si es **parte** de la tasa → el renglón paga la tasa sin esos componentes (11.5 % → 1 % con el estatal exento); el componente exento
+   sale en 0 en el desglose. Motivo `EXEMPT_PRODUCT_PERIOD_PARTIAL` si algún período aportó; `EXEMPT_CLIENT_PARTIAL` si solo fue el cliente.
+5. Un código que la tasa no tiene, o un componente de 0 %, no cambia nada (igual que en la exención del cliente).
+
+Lo que **no** cambia: el producto `EXEMPT` o `ZERO_RATE` sigue igual; el **IVU manual** del renglón (Lote 249) gana sobre todo; el período es
+de **producto**, así que **no** toca el IVU del envío ni el de otros cargos; un documento ya emitido conserva lo que se calculó.
+
+Cambio técnico: `TaxLineInput` lleva los componentes exentos **de ese renglón**; `TaxRules.Calculate` deja de suponer uno solo por
+documento. Con redondeo por documento (`DOCUMENT`) el reparto por componente se hace por grupo de renglones con los mismos exentos, para que
+la suma de los componentes siga siendo exactamente el impuesto del documento.
+
+### 5b.5 Reglas del período
+
+Las mismas del Lote 248: programado se edita todo; **ya empezado, solo se mueve la fecha final o se da de baja** (por eso lo que se exime
+tampoco se cambia una vez empezado); nunca se borra. Validaciones nuevas, con los mensajes que ya existen para el cliente
+(`TaxRules.ExemptionComponentsRequired`, `ExemptionComponentInvalid`, `ExemptionTooManyComponents`) y el campo del período: con
+`COMPONENTS`, al menos un componente; cada código debe existir en la tasa por omisión de la compañía.
+
+### 5b.6 Pantallas
+
+- **Tax → Exemption periods**: en la ventana del período, **«Qué se exime»** (*What is exempt*): **Todo el IVU** (por omisión) o **Solo
+  estos componentes**, con una casilla por componente de la tasa vigente, con su nombre y porcentaje («Estatal 10.5 %», «Municipal 1 %»).
+  En la lista, una columna con lo que exime. El simulador de la misma pantalla lo refleja.
+- **Pedido, factura, PDF y correo**: el renglón muestra el porcentaje cobrado y el nombre del período; el desglose muestra el componente
+  exento. No hay pantallas nuevas.
+- **App del vendedor sin conexión**: no conoce los períodos; el IVU definitivo lo pone el servidor al sincronizar (como hoy con el Lote 248).
+
+### 5b.7 Para revisar con Luis al entregar (no detienen la construcción)
+
+1. **Período y cliente a la vez**: se suman (período exime el estatal y el cliente tiene exento el municipal → el renglón no paga IVU).
+2. **Dos períodos traslapados** con componentes distintos: se suman también; el nombre que se muestra es el del que empieza primero.
+
 ## 6. Reglas del proyecto que aplican (recordatorio)
 
 - **SQL**: todo va como sección nueva, idempotente y con fecha, **al final** de `Diseño/logistica-db-update.sql`. Estructura y seed congelados.
@@ -290,8 +363,13 @@ estorban, se le consultan.
 
 1. **Parte 1** completa (producto, recibo, conteo, despacho, aparato, importación). No depende de las otras.
 2. **Parte 2**, con el ajuste de precio por cliente y por cadena (4.5).
-3. **Parte 3** después de revisar QuickBooks. Es la más grande: toca pedido, factura, nota de crédito,
+3. **Parte 4** (exención temporal del IVU por componente). Es pequeña y no depende de las otras; va antes de la parte 3 porque las dos
+   tocan el cálculo del impuesto y conviene que la 3 (impuesto sobre el neto) se construya sobre el cálculo ya cambiado.
+4. **Parte 3** después de revisar QuickBooks. Es la más grande: toca pedido, factura, nota de crédito,
    devoluciones, documentos, tres aplicaciones y QuickBooks.
+
+**DECIDIDO (Luis, 2026-12-30)** — Se construye **todo**, en el **tronco** (`master`), sin ramas. Se reporta al cerrar cada parte y se sigue
+con la siguiente; Luis lo verifica todo al final.
 
 ## 8. Qué hay que hacer (lista de trabajo)
 
@@ -338,6 +416,18 @@ estorban, se le consultan.
 8. **Documentos**: PDF del pedido y de la factura. **QuickBooks**: renglón de descuento con su ítem configurable.
 9. **Pantallas**: ficha de la oferta y **Add several products**; pedido en web, app del vendedor y portal.
 10. **Textos**, **manual** (capítulos 18, 45, 47, 48 y los de facturas, notas de crédito, devoluciones y QuickBooks; inglés; FAQ) e índices.
+
+### 8.4 Parte 4 — Exención temporal del IVU por componente
+
+1. **Base**: `TaxScope` y `ComponentCodes` en `TaxExemptionPeriod`, con su `CHECK`.
+2. **Dominio y cálculo**: `TaxExemptionPeriod`, `TaxPeriodInfo`, `TaxExemptionPeriodRules` (validación y componentes que cubren un producto),
+   `TaxLineInput` con exentos por renglón, `TaxRules.Calculate`, motivo `EXEMPT_PRODUCT_PERIOD_PARTIAL`, `TaxService` (arma los exentos de
+   cada renglón uniendo períodos y cliente).
+3. **API**: `TaxExemptionPeriodContracts`, `TaxExemptionPeriodService`; regenerar `openapi.json` y tipos.
+4. **Revisar cada sitio que lee `TaxReason` o `EXEMPT_CLIENT_PARTIAL`** (PDF del pedido, correo, desglose, QuickBooks, modificaciones de la
+   orden, análisis) para que el motivo nuevo se muestre bien.
+5. **Web**: `ExemptionPeriodsTab.tsx` («Qué se exime», columna de la lista), simulador.
+6. **Textos**, **manual** (capítulo 56 y el de impuestos; inglés; FAQ) e índices.
 
 ## 9. Cómo se prueba
 
@@ -473,6 +563,34 @@ Base del ejemplo: unidad $2.00, paquete de 3 por $5.00.
 | O24 | Pedido de 7 en la web | un solo renglón: 7 × $2.00, descuento −$2.00, neto $12.00; el resumen muestra el ahorro |
 | O25 | Lo mismo en la app del vendedor, sin conexión y al sincronizar | el servidor calcula el mismo neto que la app |
 | O26 | Portal del cliente | ve el descuento en su pedido y en su factura |
+
+### 9.3 bis Parte 4 — casos
+
+Base: tasa IVU 11.5 % = **Estatal 10.5 %** + **Municipal 1 %**; renglón de $100.00.
+
+| # | Caso | Resultado esperado |
+|---|---|---|
+| I1 | Período vigente, todos los artículos, exime el **estatal** | IVU $1.00 (1 %); desglose: estatal exento, municipal $1.00; motivo `EXEMPT_PRODUCT_PERIOD_PARTIAL` |
+| I2 | Lo mismo, exime el **municipal** | IVU $10.50 (10.5 %) |
+| I3 | Exime los dos componentes | sin IVU; motivo `EXEMPT_PRODUCT_PERIOD` |
+| I4 | Período de **todo el IVU** (como hoy) | sin IVU; idéntico a antes de la actualización |
+| I5 | Período de artículos escogidos; pedido con un artículo dentro y otro fuera | el de dentro paga 1 %; el de fuera 11.5 %; el desglose del documento cuadra al centavo |
+| I6 | Período por categoría; artículo de una subcategoría y artículo de una categoría hermana | la subcategoría entra; la hermana no |
+| I7 | Fecha del documento el día antes, el primer día, el último día y el día después | fuera, dentro, dentro, fuera |
+| I8 | Período del estatal + cliente con exención del municipal | sin IVU en los artículos del período; los demás pagan 10.5 % |
+| I9 | Dos períodos traslapados, uno del estatal y otro del municipal | sin IVU; se muestra el nombre del que empieza primero |
+| I10 | Producto `EXEMPT` o tasa cero dentro del período | igual que sin período |
+| I11 | IVU manual en un renglón dentro del período | gana el manual |
+| I12 | Cargo de envío con IVU en un pedido cubierto por el período | el envío paga su IVU completo |
+| I13 | Redondeo por documento (`DOCUMENT`) con renglones dentro y fuera | la suma de los componentes es exactamente el IVU del documento |
+| I14 | Precios con impuesto incluido, exento el estatal | el neto se saca con el 1 % |
+| I15 | `COMPONENTS` sin componentes; código que la tasa no tiene; más de 10 | 400 con el mensaje exacto y su campo |
+| I16 | Cambiar lo que se exime en un período ya empezado | 409 «El período ya empezó…» |
+| I17 | Períodos anteriores a la actualización | quedan en «todo el IVU»; ningún impuesto cambia |
+| I18 | Pedido hecho dentro del período y facturado después de que terminó | se comporta igual que hoy con un período de todo el IVU (comprobar al construir cuál fecha usa la factura y dejarlo escrito) |
+| I19 | Archivo de QuickBooks de una factura con el estatal exento | el IVU va solo al ítem del municipal; el total coincide |
+| I20 | Pantalla del período (escritorio y 360 px, es/en, claro y oscuro) | «Qué se exime» con los componentes de la tasa; fechas con calendario; la lista muestra lo que exime |
+| I21 | Pedido en la web con el caso I5 | cada renglón muestra su porcentaje y el nombre del período |
 
 ### 9.4 Qué se corre al cerrar cada parte
 
