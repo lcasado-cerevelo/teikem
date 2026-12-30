@@ -17,9 +17,10 @@ namespace Teikem.Tests;
 [Collection(RealOrdersCollection.Name)]
 public sealed class TenantNumberingPreviewSqlTests(RealOrdersFixture fx)
 {
-    private static async Task<TenantNumberingPreviewDto> PreviewAsync(RealWorld w, string kind, string? pattern, string? reset = null)
+    private static async Task<TenantNumberingPreviewDto> PreviewAsync(RealWorld w, string kind, string? pattern, string? reset = null, string lang = "es")
     {
         await using var s = w.Scope();
+        s.Tenant.Lang = lang;
         return await s.Get<TenantNumberingService>().PreviewAsync(new TenantNumberingPreviewRequest(kind, pattern, reset), default);
     }
 
@@ -93,6 +94,35 @@ public sealed class TenantNumberingPreviewSqlTests(RealOrdersFixture fx)
         Assert.Equal(new[] { unknown.Error }, ex.Errors!["pattern"]);
         var ex2 = await Assert.ThrowsAsync<ValidationException>(() => s.Get<TenantNumberingService>().SaveAsync(NumberKinds.Purchase, new TenantNumberingSaveRequest("PO-#####", NumberResetPeriods.Year), default));
         Assert.Equal(new[] { notCovered.Error }, ex2.Errors!["resetPeriod"]);
+    }
+
+    [SqlServerFact]
+    public async Task The_preview_error_comes_in_the_language_of_the_screen()
+    {
+        var w = await fx.NewWorldAsync("Numeración vista previa en inglés");
+        async Task EnglishAsync(string kind, string pattern, string? reset, string field, string error)
+        {
+            var p = await PreviewAsync(w, kind, pattern, reset, "en");
+            Assert.Equal((false, field, error), (p.IsValid, p.ErrorField, p.Error));   // el campo no depende del idioma
+        }
+
+        await EnglishAsync(NumberKinds.Purchase, "PO-{zz}-#####", null, "pattern",
+            "The wildcard {zz} does not exist. Use {yyyy}, {yy}, {MM}, {dd}, {HH}, {mm}, {ss}, {client} or {consignee}.");
+        await EnglishAsync(NumberKinds.Purchase, "PO-#####", NumberResetPeriods.Year, "resetPeriod", "To reset every year, the pattern must include {yyyy} or {yy}.");
+        await EnglishAsync(NumberKinds.Purchase, "PO-#####", NumberResetPeriods.Month, "resetPeriod", "To reset every month, the pattern must include the year ({yyyy} or {yy}) and {MM}.");
+        await EnglishAsync(NumberKinds.Purchase, "PO-#####", NumberResetPeriods.Day, "resetPeriod", "To reset every day, the pattern must include the year ({yyyy} or {yy}), {MM} and {dd}.");
+        await EnglishAsync(NumberKinds.Purchase, "PO-{client}-#####", null, "pattern",
+            $"The document \"{NumberDocumentCatalog.Find(NumberKinds.Purchase)!.NameEn}\" has no client; it cannot include {{client}}.");
+        // los demás mensajes del patrón y del reinicio: ninguno se queda en español
+        foreach (var (pattern, reset) in new[] { ("PO-{yyyy-#####", null), ("PO-#####", "WEEK"), ("  ", null), ("PO-2026", null), ("PO*###", null), (new string('A', 45) + "-###", null) })
+        {
+            var spanish = await PreviewAsync(w, NumberKinds.Purchase, pattern, reset);
+            var english = await PreviewAsync(w, NumberKinds.Purchase, pattern, reset, "en");
+            Assert.False(spanish.IsValid, pattern);
+            Assert.Equal(spanish.ErrorField, english.ErrorField);
+            Assert.NotEqual(spanish.Error, english.Error);
+        }
+        Assert.Null((await PreviewAsync(w, NumberKinds.Purchase, "PO-{yyyy}-#####", null, "en")).Error);
     }
 
     [SqlServerFact]

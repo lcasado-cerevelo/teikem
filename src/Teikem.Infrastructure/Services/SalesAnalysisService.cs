@@ -28,7 +28,8 @@ namespace Teikem.Infrastructure.Services;
 /// cuenta como ese representante (con duplicados, el de menor id y un aviso). Sin copias y recién migrado da lo mismo que «Por representante» (paridad).
 /// </para>
 /// </summary>
-public sealed class SalesAnalysisService(TeikemDbContext db, ITenantClock clock, SalesAnalysisLineReader reader, ITenantContext tenant)
+public sealed class SalesAnalysisService(TeikemDbContext db, ITenantClock clock, SalesAnalysisLineReader reader, ITenantContext tenant,
+    IMessageLocalizer? localizer = null)
 {
     private int TenantId => ((TenantContext)tenant).RequireTenantId();
 
@@ -70,21 +71,27 @@ public sealed class SalesAnalysisService(TeikemDbContext db, ITenantClock clock,
         /// <summary>Avisos de la atribución (usuario en varios representantes activos).</summary>
         public List<string> RouteWarnings { get; init; } = new();
 
+        /// <summary>
+        /// Pone en el idioma de la pantalla los rótulos del SISTEMA («Sin marca», «Producto sin emparejar», «Sin ruta»…); nunca los nombres que escribió la compañía. Una
+        /// respuesta los lleva todos en el mismo idioma: por eso los filtros de la pantalla, que comparan el texto que recibieron, siguen casando.
+        /// </summary>
+        public Func<string, string> Show { get; init; } = s => s;
+
         public string QuotaBy => RR.ParseQuotaBy(Settings.QuotaBy) ?? K.QuotaByRep;
 
         public RepInfo? RepOf(SalesAnalysisLine l) => l.ClientId is int c && Clients.TryGetValue(c, out var ci) && ci.RepId is int rid ? Reps.GetValueOrDefault(rid) : null;
-        public string RouteName(int? routeId) => routeId is int r && Routes.TryGetValue(r, out var x) ? x.Name : R.NoRouteName;
+        public string RouteName(int? routeId) => routeId is int r && Routes.TryGetValue(r, out var x) ? x.Name : Show(R.NoRouteName);
         public int RouteSort(int? routeId) => routeId is int r && Routes.TryGetValue(r, out var x) ? x.SortOrder : int.MaxValue;
 
         public string LineOfProduct(int? productId)
         {
-            if (productId is not int pid) return R.UnmatchedLine;
+            if (productId is not int pid) return Show(R.UnmatchedLine);
             var brand = Products.GetValueOrDefault(pid)?.Brand;
-            if (string.IsNullOrWhiteSpace(brand)) return R.NoBrandLine;
+            if (string.IsNullOrWhiteSpace(brand)) return Show(R.NoBrandLine);
             return BrandLine.TryGetValue(R.NameKey(brand), out var line) ? line : brand.Trim();
         }
 
-        public string LineOf(SalesAnalysisLine l) => l.LineClass == C.ClassDiscount ? R.DiscountsLine : LineOfProduct(l.ProductId);
+        public string LineOf(SalesAnalysisLine l) => l.LineClass == C.ClassDiscount ? Show(R.DiscountsLine) : LineOfProduct(l.ProductId);
 
         public decimal? Quota(int repId, DateOnly month) => Quotas.TryGetValue(repId, out var q) ? R.EffectiveQuota(q, month) : null;
 
@@ -104,13 +111,13 @@ public sealed class SalesAnalysisService(TeikemDbContext db, ITenantClock clock,
         /// <summary>Lote 244 — el nombre de una persona: el del representante o el del usuario; sin persona = «Sin vendedor».</summary>
         public string PersonName(SalesPersonRef? p)
         {
-            if (p is { RepId: int r }) return Reps.TryGetValue(r, out var rep) ? rep.Name : RR.NoSellerName;
+            if (p is { RepId: int r }) return Reps.TryGetValue(r, out var rep) ? rep.Name : Show(RR.NoSellerName);
             if (p is { UserId: int u }) return UserNames.TryGetValue(u, out var n) && !string.IsNullOrWhiteSpace(n) ? n : $"Usuario {u}";
-            return RR.NoSellerName;
+            return Show(RR.NoSellerName);
         }
     }
 
-    private async Task<Ctx> ContextAsync(CancellationToken ct)
+    private async Task<Ctx> ContextAsync(CancellationToken ct, bool translate = true)
     {
         var routes = await db.Set<SalesRoute>().AsNoTracking().ToDictionaryAsync(r => r.SalesRouteId, r => new RouteInfo(r.SalesRouteId, r.Name, r.SortOrder, r.IsActive), ct);
         var reps = await db.Set<SalesRep>().AsNoTracking().ToDictionaryAsync(r => r.SalesRepId, r => new RepInfo(r.SalesRepId, r.Name, r.SalesRouteId, r.IsActive, r.UserId), ct);
@@ -143,6 +150,7 @@ public sealed class SalesAnalysisService(TeikemDbContext db, ITenantClock clock,
         {
             Routes = routes, Reps = reps, Clients = clients, Quotas = quotas, RouteQuotas = routeQuotas, BrandLine = brandLine,
             Products = await reader.ProductsAsync(ct), Settings = await reader.SettingsAsync(ct),
+            Show = translate && localizer is not null ? s => localizer.Localize(s, tenant.Lang) : s => s,
             Timeline = timeline, UserToRep = userToRep, UserNames = userNames, RouteWarnings = warnings,
         };
     }
@@ -239,12 +247,12 @@ public sealed class SalesAnalysisService(TeikemDbContext db, ITenantClock clock,
                 leader is null ? null : x.RouteName(leader.Value.Item1.RouteId), leader is null ? null : M2(leader.Value.Item2));
         }).ToList();
         if (inM.Any(l => l.LineClass == C.ClassDiscount))
-            lineDtos.Add(new SalesLineShareDto(R.DiscountsLine, true, M2(discounts), R.Share(discounts, net), R.Share(discounts, product), null, null, null, null));
+            lineDtos.Add(new SalesLineShareDto(x.Show(R.DiscountsLine), true, M2(discounts), R.Share(discounts, net), R.Share(discounts, product), null, null, null, null));
         var lineNames = lineDtos.Select(l => (l.Line, l.IsDiscounts)).ToList();
 
         // grupos de representante (las filas y, si vendió, «Sin representante»)
         var groups = repIds.Select(r => (Key: r.Id, Route: x.RouteName(r.RouteId), RouteId: r.RouteId, Name: r.Name)).ToList();
-        if (netM.Any(l => RepKey(l) == 0)) groups.Add((0, R.NoRepName, null, R.NoRepName));
+        if (netM.Any(l => RepKey(l) == 0)) groups.Add((0, x.Show(R.NoRepName), null, x.Show(R.NoRepName)));
 
         var repLines = new List<SalesRepLineDto>();
         foreach (var g in groups)
@@ -263,7 +271,7 @@ public sealed class SalesAnalysisService(TeikemDbContext db, ITenantClock clock,
             {
                 var first = g.First();
                 var rep = g.Key.Rep == 0 ? null : x.Reps[g.Key.Rep];
-                return new SalesRepProductDto(rep is null ? R.NoRepName : x.RouteName(rep.RouteId), rep?.Id, rep?.Name ?? R.NoRepName, x.LineOf(first), first.ProductId,
+                return new SalesRepProductDto(rep is null ? x.Show(R.NoRepName) : x.RouteName(rep.RouteId), rep?.Id, rep?.Name ?? x.Show(R.NoRepName), x.LineOf(first), first.ProductId,
                     first.Sku, first.Item, g.Key.LineClass, g.Sum(l => l.Quantity), M2(g.Sum(l => l.Amount)));
             })
             .OrderBy(r => groups.FindIndex(gr => gr.Key == (r.RepId ?? 0))).ThenBy(r => r.LineClass == C.ClassDiscount).ThenBy(r => r.Sku, StringComparer.OrdinalIgnoreCase).ToList();
@@ -274,7 +282,7 @@ public sealed class SalesAnalysisService(TeikemDbContext db, ITenantClock clock,
             .Select(g => g.First()).OrderBy(l => x.LineOf(l), StringComparer.CurrentCultureIgnoreCase).ThenBy(l => l.Sku, StringComparer.OrdinalIgnoreCase).ToList();
         var routeGroups = groups.Where(g => g.Key != 0).GroupBy(g => g.RouteId ?? 0).Select(g => (Key: g.Key, RouteId: g.First().RouteId, Route: g.First().Route,
             Reps: string.Join(", ", g.Select(r => r.Name)))).ToList();
-        if (netM.Any(l => RouteKey(l) == -1)) routeGroups.Add((-1, null, R.NoRepName, R.NoRepName));
+        if (netM.Any(l => RouteKey(l) == -1)) routeGroups.Add((-1, null, x.Show(R.NoRepName), x.Show(R.NoRepName)));
         var byRouteProduct = inM.Where(l => l.LineClass == C.ClassProduct)
             .GroupBy(l => (Route: RouteKey(l), Key: SalesAnalysisLineReader.ProductKey(l.ProductId, l.Sku)))
             .ToDictionary(g => g.Key, g => (Units: g.Sum(l => l.Quantity), Sales: g.Sum(l => l.Amount)));
@@ -415,14 +423,14 @@ public sealed class SalesAnalysisService(TeikemDbContext db, ITenantClock clock,
                     x.RouteName(top.RouteId), M2(top.Sales));
             }).ToList();
         if (inM.Any(a => a.L.LineClass == C.ClassDiscount))
-            lineDtos.Add(new SalesLineShareDto(R.DiscountsLine, true, M2(discounts), R.Share(discounts, net), R.Share(discounts, product), null, null, null, null));
+            lineDtos.Add(new SalesLineShareDto(x.Show(R.DiscountsLine), true, M2(discounts), R.Share(discounts, net), R.Share(discounts, product), null, null, null, null));
 
         // ruta × producto: todos los productos vendidos en el mes para cada ruta atribuida (0 donde no se vendió) y lo sin ruta ni vendedor aparte
         var soldProducts = inM.Where(a => a.L.LineClass == C.ClassProduct).GroupBy(a => SalesAnalysisLineReader.ProductKey(a.L.ProductId, a.L.Sku))
             .Select(g => g.First().L).OrderBy(l => x.LineOf(l), StringComparer.CurrentCultureIgnoreCase).ThenBy(l => l.Sku, StringComparer.OrdinalIgnoreCase).ToList();
         var groups = rows.Select(r => (Key: r.RouteId is int id ? "T" + id : "T0", r.RouteId, Route: r.RouteName,
             People: string.Join(", ", r.People.Where(p => p.PersonKey != R.NoPersonKey).Select(p => p.Name)))).ToList();
-        if (netM.Any(a => a.IsUnassigned)) groups.Add((UnassignedKey, null, R.UnassignedName, R.UnassignedName));
+        if (netM.Any(a => a.IsUnassigned)) groups.Add((UnassignedKey, null, x.Show(R.UnassignedName), x.Show(R.UnassignedName)));
         var byRouteProduct = inM.Where(a => a.L.LineClass == C.ClassProduct)
             .GroupBy(a => (Route: RouteGroupKey(a.RouteId, a.PersonKey), Key: SalesAnalysisLineReader.ProductKey(a.L.ProductId, a.L.Sku)))
             .ToDictionary(g => g.Key, g => (Units: g.Sum(a => a.L.Quantity), Sales: g.Sum(a => a.L.Amount)));
@@ -479,7 +487,7 @@ public sealed class SalesAnalysisService(TeikemDbContext db, ITenantClock clock,
         var l = a.L;
         var hasPerson = a.Person is { IsEmpty: false };
         return new SalesTransactionDto(l.Date, l.Source, l.Type, l.Number, l.ClientId, l.ClientName, a.Person?.RepId, hasPerson ? x.PersonName(a.Person) : null,
-            a.RouteId is int r ? x.RouteName(r) : hasPerson ? R.NoRouteName : null,
+            a.RouteId is int r ? x.RouteName(r) : hasPerson ? x.Show(R.NoRouteName) : null,
             l.ProductId, l.Sku, l.Item, l.LineClass is C.ClassProduct or C.ClassDiscount ? x.LineOf(l) : string.Empty, l.LineClass, l.Quantity, l.UnitPrice, l.Amount,
             a.RouteId, a.Person?.UserId, a.PersonKey, l.SalesOrderId);
     }
@@ -487,7 +495,8 @@ public sealed class SalesAnalysisService(TeikemDbContext db, ITenantClock clock,
     /// <summary>Las líneas de [desde, hasta exclusivo) ya con persona y ruta atribuidas y línea (para la fuente de datos de Vistas, Indicadores y Gráficos).</summary>
     public async Task<IReadOnlyList<(SalesTransactionDto Line, string? Brand)>> LinesForRangeAsync(DateOnly from, DateOnly toExclusive, CancellationToken ct)
     {
-        var x = await ContextAsync(ct);
+        // Sin traducir: en Vistas, Indicadores y Gráficos estos textos son VALORES con los que se guardan filtros y grupos, y tienen que ser los mismos en cualquier idioma.
+        var x = await ContextAsync(ct, translate: false);
         var lines = await AttributeAsync(x, await reader.LoadSalesAsync(from, toExclusive, ct), ct);
         return lines.OrderByDescending(a => a.L.Date)
             .Select(a => (TransactionDto(x, a), a.L.ProductId is int pid ? x.Products.GetValueOrDefault(pid)?.Brand : null)).ToList();

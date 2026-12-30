@@ -30,6 +30,7 @@ public sealed class QuickBooksPurchaseExportTests
             var f = await WmsFixture.CreateAsync(s =>
             {
                 s.AddSingleton<ITenantClock>(TenantClock.Default);
+                s.AddSingleton<IMessageLocalizer>(new Teikem.Infrastructure.Localization.MessageLocalizer());
                 s.AddSingleton<QuickBooksService>();
             });
             // términos de pago (no los trae el fixture): al final, sin tocar los ids anteriores
@@ -161,6 +162,18 @@ public sealed class QuickBooksPurchaseExportTests
         Assert.Contains(PurchaseOrderQuickBooksRules.CurrencyDiffers(eur.Number, "EUR", "USD"), pending.Warnings);
         Assert.Contains(PurchaseOrderQuickBooksRules.UnencodableText($"El memo de la orden de compra {rounding.Number}", "✓"), pending.Warnings);
         Assert.Contains(PurchaseOrderQuickBooksRules.UnencodableText("El SKU «OHM-漢»", "漢"), pending.Warnings);
+
+        // con la pantalla en inglés, los mismos avisos en inglés (y ninguno se queda en español)
+        x.F.Tenant.Lang = "en";
+        var english = (await x.Qb.GetPurchasePendingAsync(default)).Warnings;
+        Assert.Equal(pending.Warnings.Count, english.Count);
+        Assert.Empty(english.Intersect(pending.Warnings));
+        Assert.Contains("The term «NET30» has no name in QuickBooks (Settings → Operations → QuickBooks): the new supplier goes out without a term.", english);
+        Assert.Contains($"The memo of purchase order {rounding.Number} has characters that QuickBooks does not support (✓); in the file they appear as «?».", english);
+        Assert.Contains("The SKU «OHM-漢» has characters that QuickBooks does not support (漢); in the file they appear as «?».", english);
+        Assert.Contains(english, w => w.StartsWith($"Purchase order {rounding.Number} totals 1.9999 in Teikem and 2.00 in the file", StringComparison.Ordinal));
+        Assert.Contains(english, w => w.StartsWith($"Purchase order {eur.Number} is in EUR", StringComparison.Ordinal));
+        x.F.Tenant.Lang = "es";
 
         // con el término ya nombrado en QuickBooks, ese aviso desaparece y el proveedor nuevo lo lleva
         await x.Qb.UpdateSettingsAsync(new QuickBooksSettingsRequest(Terms: new Dictionary<string, string?> { ["NET30"] = "Net 30" }), default);

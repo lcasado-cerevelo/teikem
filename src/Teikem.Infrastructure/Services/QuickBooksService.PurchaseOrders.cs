@@ -41,7 +41,7 @@ public sealed partial class QuickBooksService
         var rows = PoRows(pkg);
         var exported = orders.Where(o => o.QuickBooksExportedAt is not null).ToList();
         return new PurchaseQuickBooksPendingDto(rows.Count, rows.Sum(r => r.Total), exported.Count, exported.Max(o => o.QuickBooksExportedAt), rows,
-            PoNewSupplierRows(pkg), PoNewProductRows(pkg), PoWarnings(pkg, includeNew: true), pkg.Accounts.PurchaseOrders);
+            PoNewSupplierRows(pkg), PoNewProductRows(pkg), Shown(PoWarnings(pkg, includeNew: true)), pkg.Accounts.PurchaseOrders);
     }
 
     // ================================================================ exportar, confirmar, «No pasó», marcar y quitar la marca
@@ -97,7 +97,7 @@ public sealed partial class QuickBooksService
             var local = TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(now, DateTimeKind.Utc), clock.Zone);
             return new PurchaseQuickBooksExportDto(QuickBooksIifWriter.PurchaseOrderFileName(local), QuickBooksIifWriter.ContentType,
                 Convert.ToBase64String(QuickBooksIifWriter.Encode(iif)), now, rows.Count, rows.Sum(r => r.Total), beforeCount, beforeLast, includeNew,
-                includeNew ? newSuppliers.Count : 0, includeNew ? newProducts.Count : 0, PoWarnings(pkg, includeNew), rows);
+                includeNew ? newSuppliers.Count : 0, includeNew ? newProducts.Count : 0, Shown(PoWarnings(pkg, includeNew)), rows);
         }, ct);
     }
 

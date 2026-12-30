@@ -25,8 +25,11 @@ namespace Teikem.Infrastructure.Services;
 /// <para>Lote 246 (Lote F) — las órdenes de compra (archivo PURCHORD, permiso purchasing.quickbooks) viven en el archivo parcial QuickBooksService.PurchaseOrders.cs.</para>
 /// </summary>
 public sealed partial class QuickBooksService(TeikemDbContext db, ITenantContext tenant, PermissionService permissions, ILookupCache lookups, ITenantClock clock,
-    INotificationPublisher? notifications = null)
+    INotificationPublisher? notifications = null, IMessageLocalizer? localizer = null)
 {
+    /// <summary>Los avisos en el idioma de la pantalla: van dentro de una respuesta correcta, así que el middleware de errores no los traduce.</summary>
+    private List<string> Shown(List<string> warnings) => localizer is null ? warnings : warnings.Select(w => localizer.Localize(w, tenant.Lang)).ToList();
+
     public const int MaxPageSize = 200;
     private TenantContext T => (TenantContext)tenant;
     private static readonly string[] IssuedCodes = { InvoiceStatuses.Issued, InvoiceStatuses.Overdue, InvoiceStatuses.Paid };
@@ -50,7 +53,7 @@ public sealed partial class QuickBooksService(TeikemDbContext db, ITenantContext
         var rows = Rows(pkg);
         var exported = pkg.Invoices.Where(i => i.QuickBooksExportedAt is not null).ToList();
         return new QuickBooksPendingDto(rows.Count, rows.Sum(r => r.Total), exported.Count, exported.Max(i => i.QuickBooksExportedAt),
-            rows, NewClients(pkg), NewProducts(pkg), Warnings(pkg));
+            rows, NewClients(pkg), NewProducts(pkg), Shown(Warnings(pkg)));
     }
 
     /// <summary>Cuántas hay por pasar, cuántas ya salieron en un archivo y la emisión más vieja (para el aviso, el panel Ventas y «Necesita tu atención»). Sin permiso: lo pone quien llama.</summary>

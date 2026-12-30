@@ -131,6 +131,8 @@ public static partial class SalesDeviceKeyRules
     /// </code>
     /// Los UUID van en minúsculas y con guiones; las cantidades, siempre con tres decimales y punto (en JavaScript <c>q.toFixed(3)</c>); sin cantidad por confirmar,
     /// <c>0.000</c>. El servidor la arma con lo que quedó GUARDADO en la orden que va a solicitar, no con lo que llegó en la petición.
+    /// <para>Las cantidades guardadas son DECIMAL(14,3) y la orden no acepta más de tres decimales (<see cref="SalesRules.QuantityError"/>): aquí nunca se redondea nada, y con hasta
+    /// tres decimales <c>toFixed(3)</c> escribe exactamente lo mismo.</para>
     /// </summary>
     public static string Canonical(int tenantId, int userId, Guid clientOrderKey, int revision, Guid clientPublicId, IEnumerable<(Guid ProductPublicId, decimal Quantity, decimal Pending)> lines,
         string signedAtUtc)

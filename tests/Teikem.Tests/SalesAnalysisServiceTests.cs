@@ -73,6 +73,7 @@ public sealed class SalesAnalysisServiceTests
         var f = await WmsFixture.CreateAsync(s =>
         {
             s.AddSingleton<ITenantClock>(new TenantClock(LocalDay.DefaultZone, () => Now));
+            s.AddSingleton<IMessageLocalizer>(new Teikem.Infrastructure.Localization.MessageLocalizer());
             s.AddSingleton<SalesAnalysisLineReader>();
             s.AddSingleton<SalesAnalysisService>();
             s.AddSingleton<SalesAnalysisSetupService>();
@@ -196,6 +197,52 @@ public sealed class SalesAnalysisServiceTests
         Assert.Equal(50m, units.Values[m.Months.ToList().IndexOf("2026-09")]);
         Assert.Equal(110m, units.Values[m.Months.ToList().IndexOf("2026-10")]);
         Assert.Contains(m.TopClients, c => c.ProductId == w.Strips && c.Rank == 1 && c.Client == "FARMACIA LA ESQUINA");
+    }
+
+    [Fact]
+    public async Task System_labels_follow_the_screen_language_and_each_answer_is_consistent_for_the_filters()
+    {
+        var w = await WorldAsync();
+        await using var _ = w.F;
+        w.F.Db.Attach(await w.F.Db.Products.AsNoTracking().SingleAsync(p => p.ProductId == w.Lancets)).Entity.Brand = null;
+        await w.F.Db.SaveChangesAsync();
+        w.F.Db.ChangeTracker.Clear();
+        await ImportAsync(w, UnknownCsv, dryRun: false, file: "otro.csv");
+        await ImportAsync(w, SalesCsv, dryRun: false);
+
+        async Task CheckAsync(string unmatched, string noBrand, string discounts, string noRep, string unassigned)
+        {
+            var m = await w.Analysis.GetMovementAsync("2026-08", "2026-10", new DateOnly(2026, 11, 5), null, null, null, default);
+            Assert.Equal(unmatched, m.Products.Single(p => p.ProductId is null).Line);
+            Assert.Equal(noBrand, m.Products.Single(p => p.ProductId == w.Lancets).Line);
+            Assert.Equal("Global Imports", m.Products.Single(p => p.ProductId == w.Strips).Line);   // el nombre que puso la compañía no se toca
+
+            // el filtro de la pantalla ofrece los textos de la respuesta y los compara con las filas de la MISMA respuesta: todas tienen que decir lo mismo
+            var rep = await w.Analysis.GetByRepAsync("2026-10", null, default);
+            Assert.Equal(new[] { "Global Imports", noBrand, discounts }, rep.Lines.Select(l => l.Line));
+            Assert.Equal(-0.15m, rep.RepLines.Single(l => l.RepId == w.Ana && l.Line == discounts).Sales);
+            Assert.Equal(7.50m, rep.RepProducts.Where(p => p.RepId == w.Ana && p.Line == noBrand).Sum(p => p.Sales));
+            Assert.Contains(rep.RepLines, l => l.RepId is null && l.RepName == noRep && l.RouteName == noRep && l.Line == "Global Imports" && l.Sales == -42m);
+            Assert.All(rep.RouteProducts.Where(p => p.ProductId == w.Lancets), p => Assert.Equal(noBrand, p.Line));
+
+            var route = await w.Analysis.GetByRouteAsync("2026-10", null, default);
+            Assert.Equal(new[] { "Global Imports", noBrand, discounts }, route.Lines.Select(l => l.Line));
+            Assert.Contains(route.RouteProducts, p => p.RouteName == unassigned && p.ProductId == w.Strips);
+
+            var tx = await w.Analysis.GetTransactionsAsync("2026-10", null, null, 0, 50, false, default);
+            Assert.Contains(tx.Items, t => t.LineClass == C.ClassDiscount && t.Line == discounts);
+            var charts = await w.Analysis.GetChartsAsync("2026-08", "2026-10", "2026-10", null, default);
+            Assert.Equal(new[] { discounts, "Global Imports", noBrand, unmatched }.Order(), charts.ByLineByMonth.Select(s => s.Label).Order());
+        }
+
+        await CheckAsync(R.UnmatchedLine, R.NoBrandLine, R.DiscountsLine, R.NoRepName, R.UnassignedName);
+        w.F.Tenant.Lang = "en";
+        await CheckAsync("Unmatched product", "No brand", "Discounts without a line", "No sales rep", "No route or seller");
+
+        // Vistas, Indicadores y Gráficos guardan estos textos como valores de filtro: siguen en español en cualquier idioma
+        var lines = await w.Analysis.LinesForRangeAsync(new DateOnly(2026, 8, 1), new DateOnly(2026, 11, 1), default);
+        Assert.Equal(new[] { R.DiscountsLine, "Global Imports", R.UnmatchedLine, R.NoBrandLine }.Order(),
+            lines.Select(l => l.Line.Line).Where(l => l.Length > 0).Distinct().Order());
     }
 
     [Fact]

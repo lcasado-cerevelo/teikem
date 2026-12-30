@@ -43,6 +43,8 @@
   "El cliente ya tiene una dirección postal (facturación) activa; desactívela o edítela.": "The client already has an active mailing (billing) address; deactivate or edit it.",
   "El color '{0}' no es hexadecimal (use #RGB o #RRGGBB).": "The color '{0}' is not hexadecimal (use #RGB or #RRGGBB).",
   "El comentario admite como máximo 500 caracteres.": "The comment can be at most 500 characters.",
+  "El comodín {{{0}}} no existe. Use {{yyyy}}, {{yy}}, {{MM}}, {{dd}}, {{HH}}, {{mm}}, {{ss}} o {{consignee}}.": "The wildcard {{{0}}} does not exist. Use {{yyyy}}, {{yy}}, {{MM}}, {{dd}}, {{HH}}, {{mm}}, {{ss}} or {{consignee}}.",
+  "El comodín {{{0}}} no existe. Use {{yyyy}}, {{yy}}, {{MM}}, {{dd}}, {{HH}}, {{mm}}, {{ss}}, {{client}} o {{consignee}}.": "The wildcard {{{0}}} does not exist. Use {{yyyy}}, {{yy}}, {{MM}}, {{dd}}, {{HH}}, {{mm}}, {{ss}}, {{client}} or {{consignee}}.",
   "El comodín {{{0}}} no existe. Use {1}.": "The wildcard {{{0}}} does not exist. Use {1}.",
   "El contenido del archivo ({0}) no coincide con el tipo declarado ({1}).": "The file content ({0}) does not match the declared type ({1}).",
   "El contenido del archivo no corresponde a su tipo.": "The file content does not match its type.",

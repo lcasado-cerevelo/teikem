@@ -29,7 +29,7 @@ namespace Teikem.Infrastructure.Services;
 /// </summary>
 public sealed class TenantNumberingService(
     TeikemDbContext db, ITenantContext tenant, NumberSequenceService counters, INumberPatternProvider patterns, ITenantClock clock,
-    ModuleService? modules = null)
+    ModuleService? modules = null, IMessageLocalizer? localizer = null)
 {
     /// <summary>Los documentos de la compañía con su numeración vigente (sin los de módulos apagados), en el orden del catálogo.</summary>
     public async Task<IReadOnlyList<TenantNumberingDto>> ListAsync(CancellationToken ct)
@@ -135,11 +135,18 @@ public sealed class TenantNumberingService(
                 parsed.UsesClient ? SampleClientCode : null, parsed.UsesConsignee ? SampleConsigneeCode : null));
         }
         var usesCodes = parsed.Ok && (parsed.UsesClient || parsed.UsesConsignee);
-        return new TenantNumberingPreviewDto(doc.Kind, pattern, reset ?? (req?.ResetPeriod ?? string.Empty), error is null, error, field,
+        return new TenantNumberingPreviewDto(doc.Kind, pattern, reset ?? (req?.ResetPeriod ?? string.Empty), error is null, error is null ? null : Shown(doc, error), field,
             example, next, suggested, parsed.Ok && parsed.UsesClient, parsed.Ok && parsed.UsesConsignee, usesCodes, SampleClientCode, SampleConsigneeCode);
     }
 
     // ---------------------------------------------------------------- internos
+
+    /// <summary>
+    /// El mensaje de validación en el idioma de la pantalla. La vista previa lo devuelve dentro de una respuesta correcta, así que el middleware de errores no lo traduce;
+    /// el nombre del documento que cita el mensaje también va en ese idioma.
+    /// </summary>
+    private string Shown(NumberDocument doc, string error)
+        => localizer is null ? error : localizer.Localize(error.Replace($"«{doc.NameEs}»", $"«{doc.Name(tenant.Lang)}»", StringComparison.Ordinal), tenant.Lang);
 
     private static NumberDocument Document(string? kind)
         => NumberDocumentCatalog.Find(kind?.Trim()) ?? throw new NotFoundException("Documento con número", kind);

@@ -48,6 +48,24 @@ public sealed class SalesDeviceKeyRulesTests
         },
     };
 
+    /// <summary>
+    /// El texto esperado es el de <c>Number(x).toFixed(3)</c> en JavaScript. Con hasta tres decimales (lo único que cabe en DECIMAL(14,3) y lo único que acepta la orden) es el
+    /// mismo que arma el servidor: no hay redondeo que pueda diferir, ni en los valores que en binario no son exactos (1.005, 2.675).
+    /// </summary>
+    [Theory]
+    [InlineData("0.125", "0.125")]
+    [InlineData("2.675", "2.675")]
+    [InlineData("1.005", "1.005")]
+    [InlineData("0.001", "0.001")]
+    [InlineData("8.5", "8.500")]
+    [InlineData("9999999999.998", "9999999999.998")]
+    public void Quantities_are_written_like_toFixed_3(string stored, string javascript)
+    {
+        var q = decimal.Parse(stored, System.Globalization.CultureInfo.InvariantCulture);
+        Assert.Contains($"\nline:{A:D}:{javascript}:{javascript}\n", K.Canonical(7, 42, Guid.NewGuid(), 1, Client, new[] { (A, q, q) }, "2026-12-30T15:04:05.123Z"));
+        Assert.Equal(SalesRules.QuantityDecimals, SalesRules.QuantityError(q + 0.0005m));
+    }
+
     [Theory, MemberData(nameof(Vectors))]
     public void The_canonical_text_is_exact_and_a_javascript_signature_is_valid(string canonical, string expected, string signature)
     {
@@ -297,6 +315,26 @@ public sealed class SalesDeviceKeySqlTests(RealOrdersFixture fx)
         Assert.Equal((O.Accepted, r.Order.Number), (again.Outcome, again.Order!.Number));
         Assert.Equal(1, await c.W.CountAsync("SalesOrder"));
         Assert.Equal(1, await c.W.CountAsync("NotificationOutbox", $"EventCode = N'{Teikem.Infrastructure.Notifications.SalesEventCodes.OrderRequested}'"));
+    }
+
+    [SqlServerFact]
+    public async Task A_signature_over_quantities_with_three_decimals_is_valid()
+    {
+        var c = await WorldAsync("Llave: decimales");
+        using var ec = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        await RegisterAsync(c, ec);
+        var p = c.W.Products;
+        // lo que firma la app, escrito a mano con el texto de toFixed(3); dos pedidos porque un producto no se repite en la orden
+        foreach (var (first, firstText, second, secondText) in new[] { (0.125m, "0.125", 2.675m, "2.675"), (1.005m, "1.005", 8.5m, "8.500") })
+        {
+            var order = Order(c, Guid.NewGuid(), 1, (0, first), (1, second));
+            var text = $"TEIKEM-SALES-ORDER-V1\ntenant:{c.W.TenantId}\nuser:{c.Seller}\norder:{order.ClientOrderKey:D}\nrevision:1\nclient:{c.W.ClientPublicId:D}\n"
+                + $"line:{p[0].PublicId:D}:{firstText}:0.000\nline:{p[1].PublicId:D}:{secondText}:0.000\nsignedAt:{At}";
+            var signature = Convert.ToBase64String(ec.SignData(Encoding.UTF8.GetBytes(text), HashAlgorithmName.SHA256));
+            var r = Assert.Single(await PushAsync(c, null, order with { DeviceSignature = new SalesOfflineDeviceSignature("tel-1", At, signature) }));
+            Assert.True(r.Outcome == O.Accepted, string.Join(" | ", r.Problems.Select(x => $"{x.Code}: {x.Message}")));
+            Assert.Equal(SalesOrderStatuses.Requested, r.Order!.Status);
+        }
     }
 
     [SqlServerFact]

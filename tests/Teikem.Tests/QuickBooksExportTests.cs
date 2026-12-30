@@ -23,6 +23,7 @@ public sealed class QuickBooksExportTests
 {
     private static Task<SalesVendorWorld> WorldAsync() => SalesVendorWorld.CreateAsync(s =>
     {
+        s.AddSingleton<IMessageLocalizer>(new Teikem.Infrastructure.Localization.MessageLocalizer());
         s.AddSingleton<QuickBooksService>();
         s.AddSingleton<SalesQuickBooksAttentionProvider>();
     });
@@ -291,6 +292,10 @@ public sealed class QuickBooksExportTests
         Assert.Equal((QuickBooksRules.DefaultSalesAccount, QuickBooksRules.DefaultTaxItem, QuickBooksRules.DefaultShippingItem), (defaults.SalesAccount, defaults.TaxItem, defaults.ShippingItem));
         Assert.All(defaults.Terms, t => Assert.Null(t.QuickBooksName));
         Assert.Contains(QuickBooksRules.UnmappedTerm("NET30"), (await Qb(x).GetPendingAsync(default)).Warnings);
+        x.F.Tenant.Lang = "en";   // los avisos van dentro de la respuesta: los traduce el servicio
+        Assert.Equal("The term «NET30» has no name in QuickBooks (Settings → Operations → QuickBooks): those invoices go out without a term.",
+            Assert.Single((await Qb(x).GetPendingAsync(default)).Warnings));
+        x.F.Tenant.Lang = "es";
 
         Assert.Equal(QuickBooksRules.UnknownTerm("XX"), (await Assert.ThrowsAsync<ValidationException>(() =>
             Qb(x).UpdateSettingsAsync(new QuickBooksSettingsRequest(Terms: new Dictionary<string, string?> { ["XX"] = "Algo" }), default))).Message);
