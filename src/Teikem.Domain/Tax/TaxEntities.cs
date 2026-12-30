@@ -45,13 +45,21 @@ public static class TaxReasons
     /// <summary>Lote 248 — el producto está dentro de un período de exención por temporada (TaxExemptionPeriod): la línea sale sin impuesto.</summary>
     public const string ExemptProductPeriod = "EXEMPT_PRODUCT_PERIOD";
     /// <summary>
+    /// 2026-12-30 — el producto está dentro de un período que exime solo PARTE de la tasa (p. ej. el estatal; TaxExemptionPeriod.TaxScope = COMPONENTS): la línea paga
+    /// el resto. También cuando a eso se suma la exención parcial del cliente. Es de PRODUCTO: el envío y los demás cargos no la llevan.
+    /// </summary>
+    public const string ExemptProductPeriodPartial = "EXEMPT_PRODUCT_PERIOD_PARTIAL";
+    /// <summary>
     /// Lote 248 (declarado) / Lote 249 (dueño) — IVU MANUAL de una línea de venta: lo escribe SOLO una modificación (sales.tax + motivo) y se limpia al quitar el IVU
     /// manual (vuelve el cálculo normal, con la exención del cliente si aplica). Solo afecta esa línea. Ver SalesChangeRules.ManualTax.
     /// </summary>
     public const string ManualOverride = "MANUAL_OVERRIDE";
 }
 
-/// <summary>Lote 237 — alcance de la exención de un cliente: todo el impuesto o solo algunos componentes de la tasa (p. ej. el municipal).</summary>
+/// <summary>
+/// Lote 237 — alcance de la exención de un cliente: todo el impuesto o solo algunos componentes de la tasa (p. ej. el municipal).
+/// 2026-12-30 — también lo usa el período de exención por temporada (TaxExemptionPeriod.TaxScope).
+/// </summary>
 public static class TaxExemptionScopes
 {
     public const string All = "ALL";
@@ -169,6 +177,8 @@ public class ClientTaxExemption : ITenantScoped, IAuditStamped
 /// las líneas de PRODUCTO gravables o de tasa cero que cubre salen sin impuesto con el motivo EXEMPT_PRODUCT_PERIOD (los cargos no se tocan). Scope ALL = todos los productos;
 /// SELECTED = los productos y las categorías (con sus subcategorías) escogidos. Programado se edita todo; ya empezado solo se mueve la fecha final o se da de baja.
 /// Sin StatusCode: el estado (programado, vigente, terminado, inactivo) se deriva de la fecha. Nunca DELETE.
+/// 2026-12-30 — TaxScope: ALL = exime todo el impuesto (como siempre); COMPONENTS = exime solo los componentes de ComponentCodes (mismo formato que
+/// ClientTaxExemption: «CITY» o «CITY,STATE») y la línea paga el resto (motivo EXEMPT_PRODUCT_PERIOD_PARTIAL). Scope dice QUÉ PRODUCTOS cubre; TaxScope, QUÉ se exime.
 /// </summary>
 [AuditEntity(TaxCodes.ExemptionPeriodEntityType)]
 public class TaxExemptionPeriod : ITenantScoped, ISoftDeletable, IAuditStamped
@@ -182,6 +192,10 @@ public class TaxExemptionPeriod : ITenantScoped, ISoftDeletable, IAuditStamped
     public DateOnly ValidFrom { get; set; }
     public DateOnly ValidTo { get; set; }
     public string Scope { get; set; } = TaxExemptionPeriodScopes.All;
+    /// <summary>Qué se exime (<see cref="TaxExemptionScopes"/>): ALL = todo el impuesto; COMPONENTS = solo los de ComponentCodes.</summary>
+    public string TaxScope { get; set; } = TaxExemptionScopes.All;
+    /// <summary>Con TaxScope = COMPONENTS: los códigos en mayúsculas, ordenados y separados por coma. Con ALL, NULL.</summary>
+    public string? ComponentCodes { get; set; }
     public bool IsActive { get; set; } = true;
     [NotAudited] public DateTime CreatedAtUtc { get; set; }
     public int? CreatedBy { get; set; }

@@ -1,0 +1,5 @@
+{
+  "$comment": "2026-12-30 — período de exención que exime solo parte del IVU: estatal o municipal (TaxExemptionPeriodRules, parte 4 de docs/empaques-y-venta-por-paquete-diseno.md). Los demás mensajes del período y de los componentes ya están en billing-purchasing.json. Llave = español exacto del código.",
+  "La tasa por omisión ({0}) no tiene el componente «{1}».": "The default rate ({0}) does not have the component «{1}».",
+  "El período de exención «{0}» nombra el componente {1}, que la tasa vigente no tiene: no cambió el impuesto.": "The exemption period «{0}» names component {1}, which the current rate does not have: the tax did not change."
+}

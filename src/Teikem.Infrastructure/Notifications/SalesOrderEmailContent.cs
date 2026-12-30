@@ -294,7 +294,8 @@ public sealed class SalesOrderEmailContent(IServiceScopeFactory scopes, IConfigu
                     .ToDictionary(t => t.TaxRateId, t => new TaxRateInfo(t.TaxRateId, t.Code, t.Name, t.Percent,
                         t.Components.OrderBy(c => c.SortOrder).ThenBy(c => c.TaxRateComponentId).Select(c => new TaxComponentInfo(c.Code, c.Name, c.Percent)).ToList()));
             var terms = dto.Terms;
-            var taxRows = TaxBreakdownRules.Compute(lines.Select(l => new TaxBreakdownLine(l.TaxRateId, l.TaxRatePct, l.TaxAmount, l.IsTaxExempt)).ToList(),
+            var taxRows = TaxBreakdownRules.Compute(lines.Select(l => new TaxBreakdownLine(l.TaxRateId, l.TaxRatePct, l.TaxAmount, l.IsTaxExempt,
+                l.TaxReason == Teikem.Domain.Tax.TaxReasons.ExemptProductPeriodPartial)).ToList(),
                 terms?.ShippingTaxAmount ?? 0m, rates, format.CurrencyDecimals);
             var fingerprint = SalesOrderEmailRules.Fingerprint(lines.Select(l => (l.LineNo, l.ProductId, l.QtyOrdered, l.UnitPrice)), dto.Total);
             req.Values.TryGetValue("orderFingerprint", out var published);

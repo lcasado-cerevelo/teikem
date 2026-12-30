@@ -305,7 +305,7 @@ public sealed class SalesDispatchService(TeikemDbContext db, ITenantContext tena
                     .ToList();
                 var amount = SalesDispatchDocumentRules.LineAmount(qty, l.UnitPrice, decimals);
                 var lineTax = SalesDispatchDocumentRules.LineTax(l.TaxAmount, l.QtyOrdered, qty, l.IsTaxExempt, decimals);
-                taxLines.Add(new TaxBreakdownLine(l.TaxRateId, l.TaxRatePct, lineTax, l.IsTaxExempt));
+                taxLines.Add(new TaxBreakdownLine(l.TaxRateId, l.TaxRatePct, lineTax, l.IsTaxExempt, l.TaxReason == Teikem.Domain.Tax.TaxReasons.ExemptProductPeriodPartial));
                 var p = products.GetValueOrDefault(l.ProductId);
                 docLines.Add(new SalesDispatchDocumentLineDto(l.LineNo, p?.Sku ?? string.Empty, p?.Name ?? string.Empty, lineLots, qty, l.UnitPrice, amount, lineTax, l.IsTaxExempt));
             }

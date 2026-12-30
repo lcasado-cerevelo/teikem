@@ -14,6 +14,7 @@ namespace Teikem.Infrastructure.Services;
 /// que cubre salen sin impuesto con el motivo EXEMPT_PRODUCT_PERIOD (<see cref="TaxService.CalculateAsync"/>).
 /// - Programado (empieza después de hoy): se edita todo; la selección se REEMPLAZA (lo quitado queda con IsActive = 0, lo que vuelve se reactiva; nunca DELETE).
 /// - Ya empezado: solo se mueve la fecha final (de hoy en adelante) o se da de baja; cualquier otro cambio da 409.
+/// - 2026-12-30 — TaxScope: exime todo el impuesto (ALL) o solo algunos componentes de la tasa (COMPONENTS: la línea paga el resto, EXEMPT_PRODUCT_PERIOD_PARTIAL).
 /// - Un producto o una categoría de otra compañía no existe (404): el DbSet está filtrado por compañía.
 /// El estado (programado, vigente, terminado, inactivo) se deriva de la fecha; no hay StatusCode.
 /// </summary>
@@ -47,11 +48,14 @@ public sealed class TaxExemptionPeriodService(TeikemDbContext db, ITenantContext
         if (req.ValidTo is not DateOnly to) throw new ValidationException("validTo", TaxExemptionPeriodRules.ValidToRequired);
         ValidateDates(from, to);
         var scope = TaxExemptionPeriodRules.NormalizeScope(req.Scope) ?? throw new ValidationException("scope", TaxExemptionPeriodRules.ScopeInvalid);
+        var (taxScope, codes) = NormalizeTaxScope(req.TaxScope, req.ComponentCodes);
+        await EnsureKnownComponentsAsync(codes, ct);
         var (productIds, categoryIds) = await ResolveSelectionAsync(scope, req.ProductPublicIds, req.CategoryIds, ct);
 
         var p = new TaxExemptionPeriod
         {
             PublicId = Guid.NewGuid(), TenantId = tenantId, Name = name, Reason = reason, ValidFrom = from, ValidTo = to, Scope = scope, IsActive = true,
+            TaxScope = taxScope, ComponentCodes = Join(codes),
             CreatedAtUtc = DateTime.UtcNow, CreatedBy = tenant.UserId,
         };
         foreach (var id in productIds)
@@ -86,10 +90,20 @@ public sealed class TaxExemptionPeriodService(TeikemDbContext db, ITenantContext
                 req.ProductPublicIds ?? await ProductPublicIdsAsync(currentProducts, ct), req.CategoryIds ?? currentCategories.ToList(), ct);
 
         var started = p.ValidFrom <= Today;
+        // lo que se exime: solo se revisa si viene algo de ello; igual a lo que hay no cuenta como cambio (ni se vuelve a buscar en la tasa)
+        var (taxScope, storedCodes) = (p.TaxScope, p.ComponentCodes);
+        if (req.TaxScope is not null || req.ComponentCodes is not null)
+        {
+            IReadOnlyList<string> codes;
+            try { (taxScope, codes) = NormalizeTaxScope(req.TaxScope ?? p.TaxScope, req.ComponentCodes ?? TaxRules.SplitComponentCodes(p.ComponentCodes)); }
+            catch (ValidationException) when (started) { throw new ConflictException(TaxExemptionPeriodRules.StartedOnlyEnd); }
+            storedCodes = Join(codes);
+            if (!started && storedCodes != p.ComponentCodes) await EnsureKnownComponentsAsync(codes, ct);
+        }
         if (started)
         {
             // ya empezó: lo único que se mueve es la fecha final (lo que viene igual a lo que hay no cuenta como cambio)
-            var changed = name != p.Name || reason != p.Reason || from != p.ValidFrom || scope != p.Scope
+            var changed = name != p.Name || reason != p.Reason || from != p.ValidFrom || scope != p.Scope || taxScope != p.TaxScope || storedCodes != p.ComponentCodes
                           || !currentProducts.SetEquals(productIds) || !currentCategories.SetEquals(categoryIds);
             if (changed) throw new ConflictException(TaxExemptionPeriodRules.StartedOnlyEnd);
             if (to != p.ValidTo)
@@ -104,6 +118,7 @@ public sealed class TaxExemptionPeriodService(TeikemDbContext db, ITenantContext
             ReplaceSelection(p, tenantId, productIds, categoryIds);
         }
         (p.Name, p.Reason, p.ValidFrom, p.ValidTo, p.Scope) = (name, reason, from, to, scope);
+        (p.TaxScope, p.ComponentCodes) = (taxScope, storedCodes);
         p.UpdatedAtUtc = DateTime.UtcNow;
         p.UpdatedBy = tenant.UserId;
         await db.SaveGuardedAsync(TaxExemptionPeriodRules.Concurrent, ct);
@@ -148,6 +163,32 @@ public sealed class TaxExemptionPeriodService(TeikemDbContext db, ITenantContext
     {
         if (to < from) throw new ValidationException("validTo", TaxRules.DatesOrder);
         if (to < Today) throw new ValidationException("validTo", TaxExemptionPeriodRules.EndBeforeToday);
+    }
+
+    /// <summary>Qué se exime, validado con los mensajes de la exención del cliente (400 en taxScope o componentCodes): (ALL, vacío) o (COMPONENTS, códigos en mayúsculas y ordenados).</summary>
+    private static (string TaxScope, IReadOnlyList<string> Codes) NormalizeTaxScope(string? taxScope, IReadOnlyList<string>? componentCodes)
+    {
+        var error = TaxRules.ValidateExemptionScope(taxScope, componentCodes, out var normalized, out var codes);
+        if (error is not null) throw new ValidationException(error == TaxRules.ExemptionScopeInvalid ? "taxScope" : "componentCodes", error);
+        return (normalized, codes);
+    }
+
+    private static string? Join(IReadOnlyList<string> codes) => codes.Count == 0 ? null : string.Join(',', codes);
+
+    /// <summary>
+    /// Cada código debe ser un componente de la tasa POR OMISIÓN de la compañía (la que se cobra; de cualquier vigencia, porque el período puede caer en una tasa ya
+    /// programada). Sin tasa por omisión escogida, de cualquiera de sus tasas, como la exención del cliente. Así un error de dedo no deja un período que no exime nada.
+    /// </summary>
+    private async Task EnsureKnownComponentsAsync(IReadOnlyList<string> codes, CancellationToken ct)
+    {
+        if (codes.Count == 0) return;
+        var rates = await db.Set<TaxRate>().AsNoTracking().SelectMany(r => r.Components, (r, c) => new { RateCode = r.Code, c.Code }).Where(x => codes.Contains(x.Code)).Distinct().ToListAsync(ct);
+        var unknown = codes.FirstOrDefault(c => !rates.Any(x => string.Equals(x.Code, c, StringComparison.OrdinalIgnoreCase)));
+        if (unknown is not null) throw new ValidationException("componentCodes", string.Format(TaxRules.ExemptionComponentUnknownFormat, unknown));
+        var defaultRate = await db.Set<TenantTaxSetting>().AsNoTracking().Select(s => s.DefaultRateCode).FirstOrDefaultAsync(ct);
+        if (string.IsNullOrEmpty(defaultRate)) return;
+        var missing = codes.FirstOrDefault(c => !rates.Any(x => string.Equals(x.RateCode, defaultRate, StringComparison.OrdinalIgnoreCase) && string.Equals(x.Code, c, StringComparison.OrdinalIgnoreCase)));
+        if (missing is not null) throw new ValidationException("componentCodes", string.Format(TaxExemptionPeriodRules.ComponentNotInDefaultRateFormat, defaultRate, missing));
     }
 
     /// <summary>
@@ -212,7 +253,7 @@ public sealed class TaxExemptionPeriodService(TeikemDbContext db, ITenantContext
                 p.Products.Where(x => x.IsActive && products.ContainsKey(x.ProductId)).Select(x => products[x.ProductId]).OrderBy(x => x.Sku, StringComparer.OrdinalIgnoreCase).ToList(),
                 p.Categories.Where(x => x.IsActive).Select(x => new TaxExemptionPeriodCategoryDto(x.ProductCategoryId, categories.GetValueOrDefault(x.ProductCategoryId, string.Empty)))
                     .OrderBy(x => x.Name, StringComparer.OrdinalIgnoreCase).ToList(),
-                p.RowVersion is { Length: > 0 } rv ? Convert.ToBase64String(rv) : null))
+                p.RowVersion is { Length: > 0 } rv ? Convert.ToBase64String(rv) : null, p.TaxScope, TaxRules.SplitComponentCodes(p.ComponentCodes)))
             .ToList();
     }
 }

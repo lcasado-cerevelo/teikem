@@ -10991,3 +10991,25 @@ GO
 IF OBJECT_ID(N'dbo.CK_Product_DispatchPack', N'C') IS NULL
     ALTER TABLE dbo.Product ADD CONSTRAINT CK_Product_DispatchPack CHECK ((DispatchPackUomLookupId IS NULL AND DispatchPackQty IS NULL) OR (DispatchPackUomLookupId IS NOT NULL AND DispatchPackQty IS NOT NULL AND DispatchPackQty > 0));
 GO
+/* ----------------------------------------------------------------------------
+   2026-12-30 — Exención temporal del IVU por componente: estatal o municipal (parte 4 de docs/empaques-y-venta-por-paquete-diseno.md, «5 bis»).
+   - dbo.TaxExemptionPeriod.TaxScope (NVARCHAR(20), 'ALL' por omisión): 'ALL' = el período quita TODO el impuesto del renglón (como siempre; así quedan los períodos
+     que ya existen: ninguno cambia); 'COMPONENTS' = quita solo los componentes de la tasa que nombra ComponentCodes (p. ej. el estatal) y el resto se cobra.
+     No se confunde con Scope, que dice QUÉ PRODUCTOS cubre (todos o los escogidos).
+   - dbo.TaxExemptionPeriod.ComponentCodes (NVARCHAR(310), NULL): el mismo formato de dbo.ClientTaxExemption.ComponentCodes: códigos de componente
+     (TaxRateComponent.Code) en mayúsculas, ordenados y separados por coma («CITY» o «CITY,STATE»; hasta 10). NULL con TaxScope = 'ALL'. Lo normaliza el API.
+   - CK_TaxExemptionPeriod_TaxScope: el alcance es uno de los dos y los componentes van solo (y siempre) con 'COMPONENTS'.
+   - El motivo nuevo del renglón (SalesOrderLine.TaxReason = EXEMPT_PRODUCT_PERIOD_PARTIAL) cabe en la columna que ya existe. Sin permisos nuevos (tax.manage).
+   - Solo AGREGA. Idempotente.
+   ---------------------------------------------------------------------------- */
+IF COL_LENGTH(N'dbo.TaxExemptionPeriod', N'TaxScope') IS NULL
+    ALTER TABLE dbo.TaxExemptionPeriod ADD TaxScope NVARCHAR(20) NOT NULL CONSTRAINT DF_TaxExemptionPeriod_TaxScope DEFAULT N'ALL';
+GO
+IF COL_LENGTH(N'dbo.TaxExemptionPeriod', N'ComponentCodes') IS NULL
+    ALTER TABLE dbo.TaxExemptionPeriod ADD ComponentCodes NVARCHAR(310) NULL;
+GO
+IF OBJECT_ID(N'dbo.CK_TaxExemptionPeriod_TaxScope', N'C') IS NULL
+    EXEC(N'ALTER TABLE dbo.TaxExemptionPeriod ADD CONSTRAINT CK_TaxExemptionPeriod_TaxScope CHECK (
+               (TaxScope = N''ALL'' AND ComponentCodes IS NULL)
+            OR (TaxScope = N''COMPONENTS'' AND ComponentCodes IS NOT NULL AND LEN(ComponentCodes) > 0));');
+GO

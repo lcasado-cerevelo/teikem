@@ -5,8 +5,19 @@ namespace Teikem.Infrastructure.Tax;
 /// <summary>
 /// Lote 248 — un período de exención por temporada tal como lo ve el cálculo: nombre, vigencia (bordes incluidos), alcance y los destinos ACTIVOS
 /// (productos y categorías; una categoría incluye sus subcategorías).
+/// 2026-12-30 — TaxScope: ALL = exime todo el impuesto; COMPONENTS = solo los componentes de ComponentCodes (códigos en mayúsculas).
 /// </summary>
-public sealed record TaxPeriodInfo(int Id, string Name, DateOnly ValidFrom, DateOnly ValidTo, string Scope, IReadOnlySet<int> ProductIds, IReadOnlySet<int> CategoryIds);
+public sealed record TaxPeriodInfo(int Id, string Name, DateOnly ValidFrom, DateOnly ValidTo, string Scope, IReadOnlySet<int> ProductIds, IReadOnlySet<int> CategoryIds,
+    string TaxScope = TaxExemptionScopes.All, IReadOnlyList<string>? ComponentCodes = null);
+
+/// <summary>
+/// 2026-12-30 — lo que los períodos vigentes hacen con UN producto. Full = alguno exime todo el impuesto; si no, ComponentCodes = la unión de los componentes que eximen.
+/// Periods = los que mandan: con Full, los que eximen todo; si no, todos los que lo cubren (vacío = ninguno lo cubre).
+/// </summary>
+public sealed record TaxPeriodExemption(bool Full, IReadOnlyList<string> ComponentCodes, IReadOnlyList<TaxPeriodInfo> Periods)
+{
+    public static readonly TaxPeriodExemption None = new(false, Array.Empty<string>(), Array.Empty<TaxPeriodInfo>());
+}
 
 /// <summary>Lote 248 — estado derivado de un período (no hay StatusCode): programado, vigente, terminado o dado de baja.</summary>
 public static class TaxExemptionPeriodStates
@@ -34,6 +45,10 @@ public static class TaxExemptionPeriodRules
     public const string ScopeInvalid = "El alcance debe ser ALL (todos los productos) o SELECTED (categorías o productos escogidos).";
     public const string SelectionRequired = "Escoja al menos una categoría o un producto.";
     public const string TooManyTargets = "Un período puede escoger hasta 2000 productos y 200 categorías.";
+    /// <summary>400 — {0} = código de la tasa por omisión, {1} = código del componente (lo tiene otra tasa de la compañía, pero no la que se cobra).</summary>
+    public const string ComponentNotInDefaultRateFormat = "La tasa por omisión ({0}) no tiene el componente «{1}».";
+    /// <summary>Aviso del cálculo. {0} = nombre del período, {1} = código del componente.</summary>
+    public const string ComponentNotInRateFormat = "El período de exención «{0}» nombra el componente {1}, que la tasa vigente no tiene: no cambió el impuesto.";
     /// <summary>409.</summary>
     public const string StartedOnlyEnd = "El período ya empezó: solo se le puede cambiar la fecha final o darlo de baja.";
     public const string EndBeforeToday = "La fecha final no puede quedar antes de hoy.";
@@ -88,6 +103,24 @@ public static class TaxExemptionPeriodRules
 
     public static bool Covers(IEnumerable<TaxPeriodInfo> periods, int productId, int? categoryId, IReadOnlyDictionary<int, int?> parentOf)
         => Covering(periods, productId, categoryId, parentOf).Count > 0;
+
+    /// <summary>
+    /// 2026-12-30 — qué se le exime a un producto según los períodos (ya filtrados como vigentes y activos): con uno que exime todo, todo; si no, la unión de los
+    /// componentes de los que lo cubren (códigos en mayúsculas, sin repetir y ordenados).
+    /// </summary>
+    public static TaxPeriodExemption ExemptionFor(IEnumerable<TaxPeriodInfo> periods, int productId, int? categoryId, IReadOnlyDictionary<int, int?> parentOf)
+    {
+        var covering = Covering(periods, productId, categoryId, parentOf);
+        if (covering.Count == 0) return TaxPeriodExemption.None;
+        var full = covering.Where(p => p.TaxScope != TaxExemptionScopes.Components).ToList();
+        if (full.Count > 0) return new TaxPeriodExemption(true, Array.Empty<string>(), full);
+        var codes = new SortedSet<string>(covering.SelectMany(p => p.ComponentCodes ?? Array.Empty<string>()).Select(c => c.ToUpperInvariant()), StringComparer.Ordinal);
+        return new TaxPeriodExemption(false, codes.ToList(), covering);
+    }
+
+    /// <summary>Los períodos que de verdad quitan algo con esa tasa: los que eximen todo y los que nombran un componente que la tasa cobra.</summary>
+    public static IReadOnlyList<TaxPeriodInfo> Contributing(IEnumerable<TaxPeriodInfo> periods, TaxRateInfo? rate)
+        => periods.Where(p => p.TaxScope != TaxExemptionScopes.Components || TaxRules.ChargedCodesOf(rate, p.ComponentCodes).Count > 0).ToList();
 
     /// <summary>El nombre que se muestra cuando varios períodos se traslapan: el que empieza primero (y, si empatan, el de id menor).</summary>
     public static string? FirstName(IEnumerable<TaxPeriodInfo> periods)

@@ -358,6 +358,8 @@ public sealed partial class QuickBooksService(TeikemDbContext db, ITenantContext
         public IReadOnlyDictionary<string, string> TaxItems { get; init; } = new Dictionary<string, string>();
         public Dictionary<int, TaxRateInfo> Rates { get; } = new();
         public HashSet<int> ManualTaxLines { get; } = new();
+        /// <summary>2026-12-30 — líneas de orden a las que un período de exención de producto les quitó parte de la tasa (el envío no sigue su porcentaje).</summary>
+        public HashSet<int> PeriodPartialTaxLines { get; } = new();
     }
 
     /// <summary>Todo lo que hace falta para la lista y el archivo, en pocas consultas. query = las facturas (o, si es null, las ya leídas en invoices).</summary>
@@ -385,6 +387,7 @@ public sealed partial class QuickBooksService(TeikemDbContext db, ITenantContext
         {
             pkg.LineOrder[l.SalesOrderLineId] = l.SalesOrderId;
             if (l.TaxReason == TaxReasons.ManualOverride) pkg.ManualTaxLines.Add(l.SalesOrderLineId);   // Lote 259: su IVU no se reparte por componente
+            else if (l.TaxReason == TaxReasons.ExemptProductPeriodPartial) pkg.PeriodPartialTaxLines.Add(l.SalesOrderLineId);
         }
         // Lote 259: las tasas (con sus componentes) de las líneas, solo si hay mapa por componente
         var rateIds = pkg.TaxItems.Count == 0 ? new List<int>() : lines.Where(l => l.TaxRateId != null).Select(l => l.TaxRateId!.Value).Distinct().ToList();
@@ -602,7 +605,7 @@ public sealed partial class QuickBooksService(TeikemDbContext db, ITenantContext
     private static QuickBooksTaxSplit TaxSplitOf(Package pkg, Invoice i)
         => QuickBooksTaxSplitRules.Split(i.TaxAmount,
             i.Lines.Select(l => new QuickBooksTaxSource(l.TaxRateId, l.TaxRatePct ?? 0m, l.TaxAmount, IsShipping(pkg, l),
-                l.SalesOrderLineId is int sl && pkg.ManualTaxLines.Contains(sl))).ToList(),
+                l.SalesOrderLineId is int sl && pkg.ManualTaxLines.Contains(sl), l.SalesOrderLineId is int pl && pkg.PeriodPartialTaxLines.Contains(pl))).ToList(),
             pkg.Rates, pkg.TaxItems, pkg.Accounts.TaxItem);
 
     private static string? TermsOf(Package pkg, int clientId)

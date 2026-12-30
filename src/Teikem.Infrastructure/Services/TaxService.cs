@@ -22,6 +22,8 @@ namespace Teikem.Infrastructure.Services;
 /// - Cálculo (<see cref="CalculateAsync"/>): lo usan, o lo usarán, las órdenes de venta y la facturación; también sirve de simulador.
 /// - Lote 248: la exención del cliente queda atada al documento que la respalda (su vigencia y su número son los del documento) y hay exención de producto por
 ///   temporada (TaxExemptionPeriod, motivo EXEMPT_PRODUCT_PERIOD), que gana a la exención del cliente en su línea. El constructor no cambia.
+/// - 2026-12-30: el período puede eximir solo parte de la tasa (TaxScope = COMPONENTS, p. ej. el estatal): por línea, se suma a la exención parcial del cliente
+///   (motivo EXEMPT_PRODUCT_PERIOD_PARTIAL, o EXEMPT_PRODUCT_PERIOD si entre los dos cubren toda la tasa).
 /// </summary>
 public sealed class TaxService(TeikemDbContext db, ITenantContext tenant, ITenantClock clock, ILookupCache lookups)
 {
@@ -479,7 +481,7 @@ public sealed class TaxService(TeikemDbContext db, ITenantContext tenant, ITenan
         IReadOnlyDictionary<int, int?> parentOf = periods.Any(p => p.CategoryIds.Count > 0)
             ? await db.Set<ProductCategory>().AsNoTracking().Select(c => new { c.ProductCategoryId, c.ParentId }).ToDictionaryAsync(c => c.ProductCategoryId, c => c.ParentId, ct)
             : new Dictionary<int, int?>();
-        var periodNames = new List<string?>();
+        var linePeriods = new List<TaxPeriodExemption>();   // lo que los períodos eximen en cada línea (None = nada)
 
         var inputs = new List<TaxLineInput>();
         var n = 0;
@@ -489,21 +491,19 @@ public sealed class TaxService(TeikemDbContext db, ITenantContext tenant, ITenan
             var key = string.IsNullOrWhiteSpace(l.Key) ? n.ToString() : l.Key.Trim();
             if (l.Amount is not decimal amount || amount < 0) throw new ValidationException("lines", TaxRules.AmountInvalid);
             TaxTreatment t;
-            string? periodName = null;
+            var period = TaxPeriodExemption.None;
             if (l.ProductId is int pid)
             {
                 if (!products.TryGetValue(pid, out var product)) throw new NotFoundException("Producto");
                 var cat = product.TaxCategoryLookupId is int cid ? categoryCodes[cid] : TaxCategories.Taxable;
                 t = cat switch { TaxCategories.Exempt => TaxTreatment.ExemptProduct, TaxCategories.ZeroRate => TaxTreatment.ZeroRate, _ => TaxTreatment.Taxable };
-                // Lote 248: el producto gravable o de tasa cero que cubre un período de temporada sale exento ANTES de mirar la exención del cliente
+                // Lote 248: el producto gravable o de tasa cero que cubre un período que exime TODO sale exento ANTES de mirar la exención del cliente.
+                // 2026-12-30: el que exime solo algunos componentes cuenta en el gravable (se une con la exención parcial del cliente); el de tasa cero queda igual
                 if ((t is TaxTreatment.Taxable or TaxTreatment.ZeroRate) && periods.Count > 0)
                 {
-                    var covering = TaxExemptionPeriodRules.Covering(periods, pid, product.ProductCategoryId, parentOf);
-                    if (covering.Count > 0)
-                    {
-                        t = TaxTreatment.ExemptProductPeriod;
-                        periodName = TaxExemptionPeriodRules.FirstName(covering);
-                    }
+                    period = TaxExemptionPeriodRules.ExemptionFor(periods, pid, product.ProductCategoryId, parentOf);
+                    if (period.Full) t = TaxTreatment.ExemptProductPeriod;
+                    else if (t != TaxTreatment.Taxable) period = TaxPeriodExemption.None;
                 }
             }
             else if (!string.IsNullOrWhiteSpace(l.ChargeType))
@@ -516,8 +516,8 @@ public sealed class TaxService(TeikemDbContext db, ITenantContext tenant, ITenan
             else throw new ValidationException("lines", "Cada línea necesita un producto o un tipo de cargo.");
             // Un cliente con exención vigente no paga impuesto en nada que, de otro modo, lo pagaría.
             if (valid is not null && (t == TaxTreatment.Taxable || t == TaxTreatment.ZeroRate)) t = TaxTreatment.ExemptClient;
-            inputs.Add(new TaxLineInput(key, Math.Round(amount, 4), t));
-            periodNames.Add(periodName);
+            inputs.Add(new TaxLineInput(key, Math.Round(amount, 4), t, period.ComponentCodes));
+            linePeriods.Add(period);
         }
 
         // tasa vigente (solo si alguna línea la necesita)
@@ -535,6 +535,11 @@ public sealed class TaxService(TeikemDbContext db, ITenantContext tenant, ITenan
         if (rate is not null)
             foreach (var code in TaxRules.UnknownComponents(rate, partial.Keys).OrderBy(c => c, StringComparer.Ordinal))
                 warnings.Add(string.Format(TaxRules.ExemptionComponentNotInRateFormat, partial[code], code));
+        // 2026-12-30: lo mismo con el período que de verdad se miró en alguna línea gravable
+        if (rate is not null)
+            foreach (var p in linePeriods.Where((x, i) => !x.Full && inputs[i].Treatment == TaxTreatment.Taxable).SelectMany(x => x.Periods).DistinctBy(p => p.Id).OrderBy(p => p.ValidFrom).ThenBy(p => p.Id))
+                foreach (var code in TaxRules.UnknownComponents(rate, p.ComponentCodes ?? Array.Empty<string>()))
+                    warnings.Add(string.Format(TaxExemptionPeriodRules.ComponentNotInRateFormat, p.Name, code));
         var applied = TaxRules.ExemptCodesOf(rate, partial.Keys.ToList());
         // el certificado (o certificados) de los componentes que de verdad se dejaron de cobrar
         var partialCertificates = rate is null || applied.Count == 0 ? null
@@ -542,16 +547,22 @@ public sealed class TaxService(TeikemDbContext db, ITenantContext tenant, ITenan
         if (string.IsNullOrEmpty(partialCertificates)) partialCertificates = null;
 
         var result = TaxRules.Calculate(inputs, rate, setting.PricesIncludeTax, setting.RoundingMode, applied.ToList());
-        TaxCalcComponentDto Component(TaxComponentAmount c) => c.IsExempt
-            ? new TaxCalcComponentDto(c.Code, c.Name, c.Percent, c.Amount, TaxReasons.ExemptClientPartial, partial.GetValueOrDefault(c.Code))
-            : new TaxCalcComponentDto(c.Code, c.Name, c.Percent, c.Amount);
+        // un componente exento: por el certificado del cliente si lo cubre; si no, por un período
+        TaxCalcComponentDto Component(TaxComponentAmount c) => !c.IsExempt ? new TaxCalcComponentDto(c.Code, c.Name, c.Percent, c.Amount)
+            : applied.Contains(c.Code) ? new TaxCalcComponentDto(c.Code, c.Name, c.Percent, c.Amount, TaxReasons.ExemptClientPartial, partial.GetValueOrDefault(c.Code))
+            : new TaxCalcComponentDto(c.Code, c.Name, c.Percent, c.Amount, TaxReasons.ExemptProductPeriodPartial);
+        // el nombre del período que se muestra: de los que quitaron algo en la línea, el que empieza primero
+        string? PeriodName(TaxLineResult l, int i) => l.Reason is TaxReasons.ExemptProductPeriod or TaxReasons.ExemptProductPeriodPartial
+            ? TaxExemptionPeriodRules.FirstName(TaxExemptionPeriodRules.Contributing(linePeriods[i].Periods, rate)) : null;
         return new TaxCalcDto(date, rate?.Code, rate?.Percent ?? 0m, setting.PricesIncludeTax, setting.RoundingMode,
             result.Lines.Select((l, i) => new TaxCalcLineDto(l.Key, l.Amount, l.Net, l.TaxAmount, l.Total, l.Reason, l.IsTaxExempt, l.TaxRateId, l.TaxRatePct,
                 // exento por una exención total → su certificado; exención parcial (o parciales que suman toda la tasa) → los certificados que aplicaron
                 l.Reason == TaxReasons.ExemptClient ? valid?.CertificateNumber ?? partialCertificates
-                    : l.Reason == TaxReasons.ExemptClientPartial ? partialCertificates : null,
+                    // 2026-12-30: también cuando la exención parcial del cliente se sumó a un período que exime solo una parte
+                    : l.Reason is TaxReasons.ExemptClientPartial or TaxReasons.ExemptProductPeriodPartial
+                      || (l.Reason == TaxReasons.ExemptProductPeriod && !linePeriods[i].Full) ? partialCertificates : null,
                 l.Components.Select(Component).ToList(),
-                l.Reason == TaxReasons.ExemptProductPeriod ? periodNames[i] : null)).ToList(),
+                PeriodName(l, i))).ToList(),
             result.Subtotal, result.TaxAmount, result.Total,
             result.Components.Select(Component).ToList(), warnings);
     }
@@ -563,7 +574,7 @@ public sealed class TaxService(TeikemDbContext db, ITenantContext tenant, ITenan
     private async Task<IReadOnlyList<TaxPeriodInfo>> PeriodsInEffectAsync(DateOnly date, IReadOnlyCollection<int> productIds, CancellationToken ct)
     {
         var rows = await db.Set<TaxExemptionPeriod>().AsNoTracking().Where(p => p.IsActive && p.ValidFrom <= date && p.ValidTo >= date)
-            .Select(p => new { p.TaxExemptionPeriodId, p.Name, p.ValidFrom, p.ValidTo, p.Scope }).ToListAsync(ct);
+            .Select(p => new { p.TaxExemptionPeriodId, p.Name, p.ValidFrom, p.ValidTo, p.Scope, p.TaxScope, p.ComponentCodes }).ToListAsync(ct);
         if (rows.Count == 0) return Array.Empty<TaxPeriodInfo>();
         var ids = rows.Select(r => r.TaxExemptionPeriodId).ToList();
         var products = await db.Set<TaxExemptionPeriodProduct>().AsNoTracking()
@@ -574,7 +585,8 @@ public sealed class TaxService(TeikemDbContext db, ITenantContext tenant, ITenan
             .Select(x => new { x.TaxExemptionPeriodId, x.ProductCategoryId }).ToListAsync(ct);
         return rows.Select(r => new TaxPeriodInfo(r.TaxExemptionPeriodId, r.Name, r.ValidFrom, r.ValidTo, r.Scope,
                 products.Where(x => x.TaxExemptionPeriodId == r.TaxExemptionPeriodId).Select(x => x.ProductId).ToHashSet(),
-                categories.Where(x => x.TaxExemptionPeriodId == r.TaxExemptionPeriodId).Select(x => x.ProductCategoryId).ToHashSet()))
+                categories.Where(x => x.TaxExemptionPeriodId == r.TaxExemptionPeriodId).Select(x => x.ProductCategoryId).ToHashSet(),
+                r.TaxScope, TaxRules.SplitComponentCodes(r.ComponentCodes)))
             .ToList();
     }
 }

@@ -9,14 +9,21 @@ namespace Teikem.Infrastructure.Tax;
 /// </summary>
 public enum TaxTreatment { Taxable, ZeroRate, ExemptProduct, ExemptClient, NotTaxableCharge, ExemptProductPeriod }
 
-public sealed record TaxLineInput(string Key, decimal Amount, TaxTreatment Treatment);
+/// <summary>
+/// Una línea a calcular. ExemptComponents (2026-12-30): los códigos de componente que eximen los PERÍODOS que cubren el producto de ESTA línea (null = ninguno); se unen
+/// con los del cliente, que valen para todo el documento.
+/// </summary>
+public sealed record TaxLineInput(string Key, decimal Amount, TaxTreatment Treatment, IReadOnlyCollection<string>? ExemptComponents = null);
 
 /// <summary>Una tasa ya resuelta para la fecha: porcentaje total y sus componentes (cuya suma es el porcentaje).</summary>
 public sealed record TaxRateInfo(int TaxRateId, string Code, string Name, decimal Percent, IReadOnlyList<TaxComponentInfo> Components);
 
 public sealed record TaxComponentInfo(string Code, string Name, decimal Percent);
 
-/// <summary>IsExempt (Lote 237): la exención del cliente cubre este componente; Amount = 0 y Percent = el porcentaje del componente en la tasa.</summary>
+/// <summary>
+/// IsExempt (Lote 237): la exención del cliente (o, desde 2026-12-30, un período) cubre este componente; Amount = 0 y Percent = el porcentaje del componente en la tasa.
+/// En el desglose del DOCUMENTO, solo si está exento en todas sus líneas gravables.
+/// </summary>
 public sealed record TaxComponentAmount(string Code, string Name, decimal Percent, decimal Amount, bool IsExempt = false);
 
 public sealed record TaxLineResult(string Key, decimal Amount, decimal Net, decimal TaxAmount, decimal Total, string Reason, bool IsTaxExempt,
@@ -46,6 +53,9 @@ public sealed record TaxExemptionOutcome(TaxExemptionInfo? Full, IReadOnlyDictio
 /// - Lote 237 — exención PARCIAL del cliente (exemptComponents): a la línea gravable se le aplica la tasa SIN los componentes exentos (11.5 % → 10.5 %);
 ///   la línea sale con motivo EXEMPT_CLIENT_PARTIAL, su copia (TaxRatePct) es el porcentaje realmente cobrado y el componente exento va en 0 (IsExempt).
 ///   Un código que la tasa no tiene, o un componente de 0 %, no cambia nada. Si los componentes exentos son TODA la tasa, la línea queda como EXEMPT_CLIENT.
+/// - 2026-12-30 — período de exención que exime solo parte de la tasa (TaxLineInput.ExemptComponents, POR LÍNEA): se une con lo del cliente. Unión = toda la tasa → exenta;
+///   parte → paga el resto. Si algún período aportó, el motivo es EXEMPT_PRODUCT_PERIOD / EXEMPT_PRODUCT_PERIOD_PARTIAL; si solo fue el cliente, los suyos.
+///   Con redondeo DOCUMENT el impuesto se reparte por grupo de líneas con los mismos exentos y se redondea con residuo mayor: los componentes suman exactamente el impuesto.
 /// </summary>
 public static class TaxRules
 {
@@ -57,22 +67,33 @@ public static class TaxRules
     {
         var byLine = roundingMode != TaxRoundingModes.Document;
         var lineDecimals = byLine ? LineDecimals : DocumentLineDecimals;
-        var pct = rate?.Percent ?? 0m;
-        var exempt = ExemptCodesOf(rate, exemptComponents);
-        var exemptPct = rate is null ? 0m : rate.Components.Where(c => exempt.Contains(c.Code)).Sum(c => c.Percent);
-        var effectivePct = Math.Max(0m, pct - exemptPct);
-        var partial = exemptPct > 0m && effectivePct > 0m;      // se cobra una parte de la tasa
-        var allExempt = exemptPct > 0m && effectivePct <= 0m;   // los componentes exentos son toda la tasa: exención completa
+        var clientExempt = ExemptCodesOf(rate, exemptComponents);
         var results = new List<TaxLineResult>();
+        // las líneas a las que se les aplica la tasa (toda o en parte), con sus componentes exentos y su impuesto sin redondear: el desglose del documento sale de aquí
+        var charged = new List<(IReadOnlySet<string> Exempt, decimal Raw)>();
+        var anyPartial = false;
         decimal rawSum = 0m;
 
         foreach (var l in lines)
         {
-            var treatment = allExempt && l.Treatment == TaxTreatment.Taxable ? TaxTreatment.ExemptClient : l.Treatment;
-            var taxed = treatment is TaxTreatment.Taxable or TaxTreatment.ZeroRate;
-            var linePct = treatment == TaxTreatment.Taxable ? effectivePct : 0m;
+            var treatment = l.Treatment;
+            var exempt = clientExempt;
+            var linePct = 0m;
+            var partial = false;
+            var byPeriod = false;
+            if (treatment == TaxTreatment.Taxable)
+            {
+                var fromPeriods = ChargedCodesOf(rate, l.ExemptComponents);
+                byPeriod = fromPeriods.Count > 0;
+                if (byPeriod) exempt = fromPeriods.Union(clientExempt).ToHashSet(StringComparer.OrdinalIgnoreCase);
+                var exemptPct = rate is null ? 0m : rate.Components.Where(c => exempt.Contains(c.Code)).Sum(c => c.Percent);
+                linePct = Math.Max(0m, (rate?.Percent ?? 0m) - exemptPct);
+                partial = exemptPct > 0m && linePct > 0m;      // se cobra una parte de la tasa
+                if (exemptPct > 0m && linePct <= 0m)           // los componentes exentos son toda la tasa: exención completa
+                    treatment = byPeriod ? TaxTreatment.ExemptProductPeriod : TaxTreatment.ExemptClient;
+            }
             decimal raw = 0m;
-            if (taxed && linePct > 0)
+            if (linePct > 0)
                 raw = pricesIncludeTax ? l.Amount - l.Amount / (1m + linePct / 100m) : l.Amount * linePct / 100m;
             var tax = Math.Round(raw, lineDecimals, MidpointRounding.AwayFromZero);
             rawSum += raw;
@@ -82,7 +103,11 @@ public static class TaxRules
             var comps = rate is not null && treatment == TaxTreatment.Taxable && (tax > 0 || partial)
                 ? Allocate(tax, rate, lineDecimals, exempt)
                 : Array.Empty<TaxComponentAmount>();
-            var reason = treatment == TaxTreatment.Taxable && partial ? TaxReasons.ExemptClientPartial : ReasonOf(treatment);
+            var reason = treatment == TaxTreatment.Taxable && partial
+                ? byPeriod ? TaxReasons.ExemptProductPeriodPartial : TaxReasons.ExemptClientPartial
+                : ReasonOf(treatment);
+            if (treatment == TaxTreatment.Taxable) charged.Add((exempt, raw));
+            anyPartial |= partial;
             results.Add(new TaxLineResult(l.Key, l.Amount, net, tax, total, reason,
                 IsTaxExempt(treatment),
                 treatment == TaxTreatment.Taxable ? rate?.TaxRateId : null, linePct, comps));
@@ -94,12 +119,52 @@ public static class TaxRules
         var grand = pricesIncludeTax ? sumAmount : subtotal + docTax;
 
         IReadOnlyList<TaxComponentAmount> docComponents;
-        var showPartial = partial && results.Any(r => r.Reason == TaxReasons.ExemptClientPartial);
-        if (rate is null || (docTax <= 0 && !showPartial)) docComponents = Array.Empty<TaxComponentAmount>();
-        else if (byLine) docComponents = SumComponents(results, rate, exempt);
-        else docComponents = Allocate(docTax, rate, LineDecimals, exempt);
+        if (rate is null || (docTax <= 0 && !anyPartial)) docComponents = Array.Empty<TaxComponentAmount>();
+        else
+        {
+            // grupos de líneas con los mismos componentes exentos; en el documento un componente está exento solo si lo está en todos
+            var groups = charged.GroupBy(c => c.Exempt, ExemptSetComparer)
+                .Select(g => (Exempt: g.Key, Raw: g.Sum(x => x.Raw))).ToList();
+            var exemptInAll = rate.Components.Where(c => groups.All(g => g.Exempt.Contains(c.Code))).Select(c => c.Code).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            if (byLine) docComponents = SumComponents(results, rate, exemptInAll);
+            else if (groups.Count <= 1) docComponents = Allocate(docTax, rate, LineDecimals, exemptInAll);
+            else docComponents = AllocateGroups(groups, docTax, rate, exemptInAll);
+        }
 
         return new TaxDocumentResult(results, subtotal, docTax, grand, docComponents);
+    }
+
+    private static readonly IEqualityComparer<IReadOnlySet<string>> ExemptSetComparer = EqualityComparer<IReadOnlySet<string>>.Create(
+        (a, b) => ReferenceEquals(a, b) || (a is not null && b is not null && a.SetEquals(b)), s => s.Count);
+
+    /// <summary>
+    /// 2026-12-30 — impuesto del documento (redondeado UNA vez) por componente cuando hay líneas con distintos componentes exentos: el impuesto sin redondear de cada grupo se
+    /// reparte entre los componentes que ese grupo paga, se suma por componente y se redondea con residuo mayor. La suma es exactamente el impuesto del documento.
+    /// </summary>
+    private static IReadOnlyList<TaxComponentAmount> AllocateGroups(IReadOnlyList<(IReadOnlySet<string> Exempt, decimal Raw)> groups, decimal docTax, TaxRateInfo rate,
+        IReadOnlySet<string> exemptInAll)
+    {
+        if (rate.Components.Count == 0 || rate.Percent <= 0) return Array.Empty<TaxComponentAmount>();
+        var raw = new decimal[rate.Components.Count];
+        foreach (var (exempt, tax) in groups)
+        {
+            var chargedPct = rate.Components.Where(c => !exempt.Contains(c.Code)).Sum(c => c.Percent);
+            if (chargedPct <= 0m) continue;
+            for (var i = 0; i < raw.Length; i++)
+                if (!exempt.Contains(rate.Components[i].Code)) raw[i] += tax * rate.Components[i].Percent / chargedPct;
+        }
+        var amounts = TaxBreakdownRules.LargestRemainder(raw, docTax, LineDecimals);
+        return rate.Components.Select((c, i) => new TaxComponentAmount(c.Code, c.Name, c.Percent, amounts[i], exemptInAll.Contains(c.Code))).ToList();
+    }
+
+    /// <summary>De unos códigos exentos, los que la tasa cobra de verdad (los tiene y su porcentaje es mayor que 0). Los demás no cambian nada.</summary>
+    public static IReadOnlySet<string> ChargedCodesOf(TaxRateInfo? rate, IReadOnlyCollection<string>? codes)
+    {
+        var set = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        if (rate is null || codes is null || codes.Count == 0) return set;
+        foreach (var c in rate.Components)
+            if (c.Percent > 0m && codes.Contains(c.Code, StringComparer.OrdinalIgnoreCase)) set.Add(c.Code);
+        return set;
     }
 
     /// <summary>De los códigos exentos del cliente, los que la tasa SÍ tiene (sin distinguir mayúsculas). Los demás no afectan.</summary>

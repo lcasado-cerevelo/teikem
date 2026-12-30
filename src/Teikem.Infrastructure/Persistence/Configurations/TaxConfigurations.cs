@@ -101,6 +101,8 @@ public sealed class TaxExemptionPeriodConfiguration : IEntityTypeConfiguration<T
         b.Property(p => p.ValidFrom).HasColumnType("date");
         b.Property(p => p.ValidTo).HasColumnType("date");
         b.Property(p => p.Scope).HasMaxLength(20).IsRequired();
+        b.Property(p => p.TaxScope).HasMaxLength(20).IsRequired();       // 2026-12-30: todo el impuesto o solo algunos componentes
+        b.Property(p => p.ComponentCodes).HasMaxLength(310);
         b.Property(p => p.RowVersion).IsRowVersion();
         b.HasMany(p => p.Products).WithOne().HasForeignKey(x => x.TaxExemptionPeriodId);
         b.HasMany(p => p.Categories).WithOne().HasForeignKey(x => x.TaxExemptionPeriodId);

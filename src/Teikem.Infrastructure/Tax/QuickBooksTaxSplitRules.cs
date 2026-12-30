@@ -4,9 +4,10 @@ namespace Teikem.Infrastructure.Tax;
 
 /// <summary>
 /// Lote 259 — una línea de la factura tal como se guardó, para repartir su IVU: su tasa (copia), el porcentaje realmente cobrado, el IVU guardado, si es el cargo de envío
-/// (que no guarda tasa) y si su IVU es MANUAL (TaxReason MANUAL_OVERRIDE de la línea de la orden de venta).
+/// (que no guarda tasa) y si su IVU es MANUAL (TaxReason MANUAL_OVERRIDE de la línea de la orden de venta). IsPeriodPartial (2026-12-30) = un período de exención de
+/// producto le quitó parte de la tasa (EXEMPT_PRODUCT_PERIOD_PARTIAL): la línea se reparte igual, pero el envío no sigue su porcentaje.
 /// </summary>
-public sealed record QuickBooksTaxSource(int? TaxRateId, decimal TaxRatePct, decimal TaxAmount, bool IsShipping = false, bool IsManual = false);
+public sealed record QuickBooksTaxSource(int? TaxRateId, decimal TaxRatePct, decimal TaxAmount, bool IsShipping = false, bool IsManual = false, bool IsPeriodPartial = false);
 
 /// <summary>
 /// Lote 259 — el IVU de una factura repartido por ítem de impuesto de QuickBooks. Lines suma EXACTAMENTE el IVU de la factura (a centavos); HasUnsplit = una parte del IVU
@@ -23,6 +24,7 @@ public sealed record QuickBooksTaxSplit(IReadOnlyList<QuickBooksTaxLine> Lines, 
 ///   inexistente o mayor que la tasa → sin desglose.
 /// - IVU manual de la línea, línea sin tasa o tasa sin componentes → sin desglose (todo con el ítem de siempre).
 /// - El IVU del envío (la línea del envío no guarda tasa) se suma al grupo SOLO si las líneas de producto con IVU usan un único (tasa, porcentaje) repartible; si no, sin desglose.
+///   2026-12-30 — tampoco si ese porcentaje es el que dejó un período de exención de producto (el envío paga su IVU completo).
 /// - Cada componente va a SU ítem (componentes con el mismo ítem se suman); un componente sin ítem en el mapa va al ítem de siempre.
 /// - Se reparte a 6 decimales y se redondea a centavos con RESIDUO MAYOR sobre el IVU de la factura: no se pierde ni se inventa un centavo (los centavos que sobran van a
 ///   los ítems de mayor residuo).
@@ -65,7 +67,8 @@ public static class QuickBooksTaxSplitRules
         var productGroups = taxed.Where(l => !l.IsShipping && !l.IsManual).Select(l => (l.TaxRateId, l.TaxRatePct)).Distinct().Count();
         if (shippingTax != 0m)
         {
-            if (groups.Count == 1 && productGroups == 1) groups[0] = (groups[0].Key, groups[0].Tax + shippingTax);
+            var periodPartial = taxed.Any(l => !l.IsShipping && !l.IsManual && l.IsPeriodPartial);
+            if (groups.Count == 1 && productGroups == 1 && !periodPartial) groups[0] = (groups[0].Key, groups[0].Tax + shippingTax);
             else Unsplit(shippingTax);
         }
 

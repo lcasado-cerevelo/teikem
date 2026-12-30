@@ -70,10 +70,15 @@ public sealed record TaxCalcRequest(int? ClientId = null, DateOnly? Date = null,
 /// <summary>
 /// Un componente de la tasa en el resultado. Lote 237 — si la exención del cliente lo cubre: Amount = 0, ExemptReason = EXEMPT_CLIENT_PARTIAL y
 /// ExemptionCertificate = el certificado que lo exime (Percent sigue siendo el porcentaje del componente en la tasa).
+/// 2026-12-30 — si lo exime un período de exención por temporada: Amount = 0, ExemptReason = EXEMPT_PRODUCT_PERIOD_PARTIAL y sin certificado (el nombre del período va en
+/// la línea). Si lo cubren los dos, manda el certificado del cliente. En el desglose del documento solo está exento el que lo está en todas las líneas gravables.
 /// </summary>
 public sealed record TaxCalcComponentDto(string Code, string Name, decimal Percent, decimal Amount, string? ExemptReason = null, string? ExemptionCertificate = null);
 
-/// <summary>Lote 248 — ExemptionPeriod: el nombre del período de exención por temporada que eximió la línea (Reason = EXEMPT_PRODUCT_PERIOD); si no, null.</summary>
+/// <summary>
+/// Lote 248 — ExemptionPeriod: el nombre del período de exención por temporada que eximió la línea (Reason = EXEMPT_PRODUCT_PERIOD, o EXEMPT_PRODUCT_PERIOD_PARTIAL si
+/// solo eximió una parte de la tasa: TaxRatePct = lo que se cobró); si no, null. Con varios, el que empieza primero.
+/// </summary>
 public sealed record TaxCalcLineDto(string Key, decimal Amount, decimal Net, decimal TaxAmount, decimal Total, string Reason, bool IsTaxExempt,
     int? TaxRateId, decimal TaxRatePct, string? ExemptionCertificate, IReadOnlyList<TaxCalcComponentDto> Components, string? ExemptionPeriod = null);
 

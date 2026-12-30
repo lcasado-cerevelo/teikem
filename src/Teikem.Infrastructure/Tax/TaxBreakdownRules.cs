@@ -1,7 +1,10 @@
 namespace Teikem.Infrastructure.Tax;
 
-/// <summary>Una línea de un documento tal como se guardó: su tasa (copia), el porcentaje realmente cobrado, el impuesto guardado y si es exenta.</summary>
-public sealed record TaxBreakdownLine(int? TaxRateId, decimal TaxRatePct, decimal TaxAmount, bool IsTaxExempt);
+/// <summary>
+/// Una línea de un documento tal como se guardó: su tasa (copia), el porcentaje realmente cobrado, el impuesto guardado y si es exenta. IsPeriodPartial (2026-12-30) = un
+/// período de exención de PRODUCTO le quitó parte de la tasa (TaxReason EXEMPT_PRODUCT_PERIOD_PARTIAL): su porcentaje no sirve para el envío, que paga su IVU completo.
+/// </summary>
+public sealed record TaxBreakdownLine(int? TaxRateId, decimal TaxRatePct, decimal TaxAmount, bool IsTaxExempt, bool IsPeriodPartial = false);
 
 /// <summary>Qué representa un renglón del desglose.</summary>
 public enum TaxBreakdownKind
@@ -31,6 +34,7 @@ public sealed record TaxBreakdownRow(TaxBreakdownKind Kind, string Name, decimal
 ///   exentos en el grupo). Ambiguo o inexistente → renglón «IVU (sin desglose)».
 /// - Tasa sin componentes (o línea sin tasa) → renglón «IVU».
 /// - El IVU del envío se suma al grupo SOLO si toda la orden usa una sola tasa; si hay varias (o ninguna), va en su renglón «IVU del envío».
+///   2026-12-30 — tampoco se suma si un período de exención de producto le quitó parte de la tasa a las líneas: el envío no lleva esa exención.
 /// - Cada grupo se reparte a 6 decimales, se suma por componente (por nombre) y se redondea a los decimales de la moneda con RESIDUO
 ///   MAYOR A NIVEL DE ORDEN: la suma mostrada es exactamente el impuesto de las líneas más el del envío.
 /// </summary>
@@ -70,7 +74,7 @@ public static class TaxBreakdownRules
             .GroupBy(l => (l.TaxRateId, l.TaxRatePct))
             .Select(g => (Key: g.Key, Tax: g.Sum(l => l.TaxAmount)))
             .ToList();
-        var shippingInGroup = groups.Count == 1 && shippingTax != 0m;
+        var shippingInGroup = groups.Count == 1 && shippingTax != 0m && !lines.Any(l => l.TaxAmount != 0m && l.IsPeriodPartial);
         if (shippingInGroup) groups[0] = (groups[0].Key, groups[0].Tax + shippingTax);
 
         // acumuladores en orden de aparición: (Kind, Name) → monto a 6 decimales, porcentaje y exención
