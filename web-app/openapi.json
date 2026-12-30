@@ -79826,6 +79826,14 @@
           },
           "isTaxExempt": {
             "type": "boolean"
+          },
+          "lineAmount": {
+            "type": "number",
+            "format": "double"
+          },
+          "discountAmount": {
+            "type": "number",
+            "format": "double"
           }
         },
         "additionalProperties": false
@@ -88513,6 +88521,10 @@
               "type": "string"
             },
             "nullable": true
+          },
+          "discountAmount": {
+            "type": "number",
+            "format": "double"
           }
         },
         "additionalProperties": false
@@ -88604,6 +88616,14 @@
             "type": "integer",
             "format": "int32",
             "nullable": true
+          },
+          "lineAmount": {
+            "type": "number",
+            "format": "double"
+          },
+          "discountAmount": {
+            "type": "number",
+            "format": "double"
           }
         },
         "additionalProperties": false
@@ -93100,6 +93120,29 @@
           "categoryPath": {
             "type": "string",
             "nullable": true
+          },
+          "packQty": {
+            "type": "number",
+            "format": "double",
+            "nullable": true
+          },
+          "packPrice": {
+            "type": "number",
+            "format": "double",
+            "nullable": true
+          },
+          "packOnly": {
+            "type": "boolean"
+          },
+          "packRegularPrice": {
+            "type": "number",
+            "format": "double",
+            "nullable": true
+          },
+          "packDiscountPct": {
+            "type": "number",
+            "format": "double",
+            "nullable": true
           }
         },
         "additionalProperties": false
@@ -93122,6 +93165,24 @@
           },
           "highlight": {
             "type": "string",
+            "nullable": true
+          },
+          "packQty": {
+            "type": "number",
+            "format": "double",
+            "nullable": true
+          },
+          "packPrice": {
+            "type": "number",
+            "format": "double",
+            "nullable": true
+          },
+          "packOnly": {
+            "type": "boolean",
+            "nullable": true
+          },
+          "clearPack": {
+            "type": "boolean",
             "nullable": true
           }
         },
@@ -93150,6 +93211,24 @@
           },
           "highlight": {
             "type": "string",
+            "nullable": true
+          },
+          "packQty": {
+            "type": "number",
+            "format": "double",
+            "nullable": true
+          },
+          "packPrice": {
+            "type": "number",
+            "format": "double",
+            "nullable": true
+          },
+          "packOnly": {
+            "type": "boolean",
+            "nullable": true
+          },
+          "clearPack": {
+            "type": "boolean",
             "nullable": true
           }
         },
@@ -94324,6 +94403,34 @@
               "$ref": "#/components/schemas/OfferOwnPriceOwnerDto"
             },
             "nullable": true
+          },
+          "lists": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OfferWarningListDto"
+            },
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "OfferWarningListDto": {
+        "type": "object",
+        "properties": {
+          "priceListPublicId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string",
+            "nullable": true
+          },
+          "isGeneral": {
+            "type": "boolean"
+          },
+          "price": {
+            "type": "number",
+            "format": "double"
           }
         },
         "additionalProperties": false
@@ -97879,6 +97986,10 @@
               "$ref": "#/components/schemas/PortalInvoicePaymentDto"
             },
             "nullable": true
+          },
+          "discountAmount": {
+            "type": "number",
+            "format": "double"
           }
         },
         "additionalProperties": false
@@ -97909,6 +98020,14 @@
           "orderNumber": {
             "type": "string",
             "nullable": true
+          },
+          "lineAmount": {
+            "type": "number",
+            "format": "double"
+          },
+          "discountAmount": {
+            "type": "number",
+            "format": "double"
           }
         },
         "additionalProperties": false
@@ -99086,6 +99205,10 @@
               "$ref": "#/components/schemas/PortalSalesOrderInvoiceRefDto"
             },
             "nullable": true
+          },
+          "discountAmount": {
+            "type": "number",
+            "format": "double"
           }
         },
         "additionalProperties": false
@@ -99169,6 +99292,14 @@
             "format": "double"
           },
           "taxAmount": {
+            "type": "number",
+            "format": "double"
+          },
+          "lineAmount": {
+            "type": "number",
+            "format": "double"
+          },
+          "discountAmount": {
             "type": "number",
             "format": "double"
           }
@@ -103549,6 +103680,14 @@
               "$ref": "#/components/schemas/QuickBooksTaxComponentItemDto"
             },
             "nullable": true
+          },
+          "discountItem": {
+            "type": "string",
+            "nullable": true
+          },
+          "discountAccount": {
+            "type": "string",
+            "nullable": true
           }
         },
         "additionalProperties": false
@@ -103602,6 +103741,14 @@
               "type": "string",
               "nullable": true
             },
+            "nullable": true
+          },
+          "discountItem": {
+            "type": "string",
+            "nullable": true
+          },
+          "discountAccount": {
+            "type": "string",
             "nullable": true
           }
         },
@@ -108636,6 +108783,14 @@
             "type": "number",
             "format": "double",
             "nullable": true
+          },
+          "packPrice": {
+            "type": "number",
+            "format": "double",
+            "nullable": true
+          },
+          "packOnly": {
+            "type": "boolean"
           }
         },
         "additionalProperties": false
@@ -108908,6 +109063,20 @@
           },
           "isKit": {
             "type": "boolean"
+          },
+          "discountAmount": {
+            "type": "number",
+            "format": "double"
+          },
+          "packQty": {
+            "type": "number",
+            "format": "double",
+            "nullable": true
+          },
+          "packPrice": {
+            "type": "number",
+            "format": "double",
+            "nullable": true
           }
         },
         "additionalProperties": false
@@ -109102,6 +109271,20 @@
           },
           "isRemoved": {
             "type": "boolean"
+          },
+          "discountAmount": {
+            "type": "number",
+            "format": "double"
+          },
+          "packQty": {
+            "type": "number",
+            "format": "double",
+            "nullable": true
+          },
+          "packPrice": {
+            "type": "number",
+            "format": "double",
+            "nullable": true
           }
         },
         "additionalProperties": false
@@ -110381,6 +110564,14 @@
             "type": "number",
             "format": "double",
             "nullable": true
+          },
+          "lineAmount": {
+            "type": "number",
+            "format": "double"
+          },
+          "discountAmount": {
+            "type": "number",
+            "format": "double"
           }
         },
         "additionalProperties": false
@@ -111895,6 +112086,19 @@
             "type": "number",
             "format": "double",
             "nullable": true
+          },
+          "packQty": {
+            "type": "number",
+            "format": "double",
+            "nullable": true
+          },
+          "packPrice": {
+            "type": "number",
+            "format": "double",
+            "nullable": true
+          },
+          "packOnly": {
+            "type": "boolean"
           }
         },
         "additionalProperties": false
@@ -112076,6 +112280,16 @@
             "nullable": true
           },
           "pendingQuantity": {
+            "type": "number",
+            "format": "double",
+            "nullable": true
+          },
+          "expectedPackQty": {
+            "type": "number",
+            "format": "double",
+            "nullable": true
+          },
+          "expectedPackPrice": {
             "type": "number",
             "format": "double",
             "nullable": true
@@ -113254,6 +113468,10 @@
           "overdue": {
             "$ref": "#/components/schemas/SalesOverdueDto"
           },
+          "discountAmount": {
+            "type": "number",
+            "format": "double"
+          },
           "awaitingAuthorization": {
             "type": "boolean"
           },
@@ -113629,6 +113847,24 @@
           "pendingConfirmAmount": {
             "type": "number",
             "format": "double"
+          },
+          "lineAmount": {
+            "type": "number",
+            "format": "double"
+          },
+          "discountAmount": {
+            "type": "number",
+            "format": "double"
+          },
+          "packQty": {
+            "type": "number",
+            "format": "double",
+            "nullable": true
+          },
+          "packPrice": {
+            "type": "number",
+            "format": "double",
+            "nullable": true
           }
         },
         "additionalProperties": false
@@ -114239,6 +114475,20 @@
             "type": "boolean"
           },
           "packQty": {
+            "type": "number",
+            "format": "double",
+            "nullable": true
+          },
+          "discountAmount": {
+            "type": "number",
+            "format": "double"
+          },
+          "offerPackQty": {
+            "type": "number",
+            "format": "double",
+            "nullable": true
+          },
+          "offerPackPrice": {
             "type": "number",
             "format": "double",
             "nullable": true
@@ -120873,6 +121123,14 @@
             "type": "number",
             "format": "double",
             "nullable": true
+          },
+          "packPrice": {
+            "type": "number",
+            "format": "double",
+            "nullable": true
+          },
+          "packOnly": {
+            "type": "boolean"
           }
         },
         "additionalProperties": false
@@ -121004,6 +121262,14 @@
             "type": "number",
             "format": "double",
             "nullable": true
+          },
+          "packPrice": {
+            "type": "number",
+            "format": "double",
+            "nullable": true
+          },
+          "packOnly": {
+            "type": "boolean"
           }
         },
         "additionalProperties": false

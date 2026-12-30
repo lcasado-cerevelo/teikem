@@ -55769,6 +55769,10 @@ export interface components {
             /** Format: double */
             taxAmount?: number;
             isTaxExempt?: boolean;
+            /** Format: double */
+            lineAmount?: number;
+            /** Format: double */
+            discountAmount?: number;
         };
         CreditNoteLineRequest: {
             /** Format: int32 */
@@ -58629,6 +58633,8 @@ export interface components {
             /** Format: double */
             credited?: number;
             complements?: string[] | null;
+            /** Format: double */
+            discountAmount?: number;
         };
         InvoiceLineAdjustRequest: {
             /** Format: double */
@@ -58662,6 +58668,10 @@ export interface components {
             transportOrderNumber?: string | null;
             /** Format: int32 */
             rateComponentId?: number | null;
+            /** Format: double */
+            lineAmount?: number;
+            /** Format: double */
+            discountAmount?: number;
         };
         InvoiceListItemDto: {
             /** Format: uuid */
@@ -60113,6 +60123,15 @@ export interface components {
             departmentId?: number | null;
             departmentName?: string | null;
             categoryPath?: string | null;
+            /** Format: double */
+            packQty?: number | null;
+            /** Format: double */
+            packPrice?: number | null;
+            packOnly?: boolean;
+            /** Format: double */
+            packRegularPrice?: number | null;
+            /** Format: double */
+            packDiscountPct?: number | null;
         };
         OfferItemPriceRequest: {
             /** Format: double */
@@ -60120,6 +60139,12 @@ export interface components {
             priceText?: string | null;
             finePrint?: string | null;
             highlight?: string | null;
+            /** Format: double */
+            packQty?: number | null;
+            /** Format: double */
+            packPrice?: number | null;
+            packOnly?: boolean | null;
+            clearPack?: boolean | null;
         };
         OfferItemRequest: {
             /** Format: uuid */
@@ -60129,6 +60154,12 @@ export interface components {
             priceText?: string | null;
             finePrint?: string | null;
             highlight?: string | null;
+            /** Format: double */
+            packQty?: number | null;
+            /** Format: double */
+            packPrice?: number | null;
+            packOnly?: boolean | null;
+            clearPack?: boolean | null;
         };
         OfferItemsRequest: {
             items?: components["schemas"]["OfferItemRequest"][] | null;
@@ -60533,6 +60564,15 @@ export interface components {
             /** Format: double */
             otherPrice?: number | null;
             ownPriceOwners?: components["schemas"]["OfferOwnPriceOwnerDto"][] | null;
+            lists?: components["schemas"]["OfferWarningListDto"][] | null;
+        };
+        OfferWarningListDto: {
+            /** Format: uuid */
+            priceListPublicId?: string;
+            name?: string | null;
+            isGeneral?: boolean;
+            /** Format: double */
+            price?: number;
         };
         OnboardingCodeRequest: {
             code?: string | null;
@@ -61694,6 +61734,8 @@ export interface components {
             balance?: number;
             lines?: components["schemas"]["PortalInvoiceLineDto"][] | null;
             payments?: components["schemas"]["PortalInvoicePaymentDto"][] | null;
+            /** Format: double */
+            discountAmount?: number;
         };
         PortalInvoiceLineDto: {
             description?: string | null;
@@ -61706,6 +61748,10 @@ export interface components {
             /** Format: double */
             taxAmount?: number;
             orderNumber?: string | null;
+            /** Format: double */
+            lineAmount?: number;
+            /** Format: double */
+            discountAmount?: number;
         };
         PortalInvoiceListItemDto: {
             /** Format: uuid */
@@ -62079,6 +62125,8 @@ export interface components {
             lines?: components["schemas"]["PortalSalesOrderLineDto"][] | null;
             timeline?: components["schemas"]["PortalSalesOrderEventDto"][] | null;
             invoices?: components["schemas"]["PortalSalesOrderInvoiceRefDto"][] | null;
+            /** Format: double */
+            discountAmount?: number;
         };
         PortalSalesOrderEventDto: {
             status?: string | null;
@@ -62111,6 +62159,10 @@ export interface components {
             lineSubtotal?: number;
             /** Format: double */
             taxAmount?: number;
+            /** Format: double */
+            lineAmount?: number;
+            /** Format: double */
+            discountAmount?: number;
         };
         PortalSalesOrderListItemDto: {
             /** Format: uuid */
@@ -63555,6 +63607,8 @@ export interface components {
             terms?: components["schemas"]["QuickBooksTermMapDto"][] | null;
             purchaseOrderAccount?: string | null;
             taxComponentItems?: components["schemas"]["QuickBooksTaxComponentItemDto"][] | null;
+            discountItem?: string | null;
+            discountAccount?: string | null;
         };
         QuickBooksSettingsRequest: {
             receivableAccount?: string | null;
@@ -63571,6 +63625,8 @@ export interface components {
             taxComponentItems?: {
                 [key: string]: string | null;
             } | null;
+            discountItem?: string | null;
+            discountAccount?: string | null;
         };
         QuickBooksTaxComponentItemDto: {
             code?: string | null;
@@ -65237,6 +65293,9 @@ export interface components {
             minPrice?: number | null;
             /** Format: double */
             salePackQty?: number | null;
+            /** Format: double */
+            packPrice?: number | null;
+            packOnly?: boolean;
         };
         SalesChangeBatchDto: {
             /** Format: uuid */
@@ -65325,6 +65384,12 @@ export interface components {
             taxRatePct?: number;
             hasTaxOverride?: boolean;
             isKit?: boolean;
+            /** Format: double */
+            discountAmount?: number;
+            /** Format: double */
+            packQty?: number | null;
+            /** Format: double */
+            packPrice?: number | null;
         };
         SalesChangePendingPageDto: {
             items?: components["schemas"]["SalesOrderChangeListItemDto"][] | null;
@@ -65397,6 +65462,12 @@ export interface components {
             /** Format: double */
             taxComputedAmount?: number | null;
             isRemoved?: boolean;
+            /** Format: double */
+            discountAmount?: number;
+            /** Format: double */
+            packQty?: number | null;
+            /** Format: double */
+            packPrice?: number | null;
         };
         SalesChangeSnapshotTermsDto: {
             paymentMethod?: string | null;
@@ -65801,6 +65872,10 @@ export interface components {
             dispatchPackUomName?: string | null;
             /** Format: double */
             dispatchPackQty?: number | null;
+            /** Format: double */
+            lineAmount?: number;
+            /** Format: double */
+            discountAmount?: number;
         };
         SalesDispatchDocumentLotDto: {
             sku?: string | null;
@@ -66360,6 +66435,11 @@ export interface components {
             sellByPack?: boolean;
             /** Format: double */
             salePackQty?: number | null;
+            /** Format: double */
+            packQty?: number | null;
+            /** Format: double */
+            packPrice?: number | null;
+            packOnly?: boolean;
         };
         SalesLineShareDto: {
             line?: string | null;
@@ -66427,6 +66507,10 @@ export interface components {
             expectedUnitPrice?: number | null;
             /** Format: double */
             pendingQuantity?: number | null;
+            /** Format: double */
+            expectedPackQty?: number | null;
+            /** Format: double */
+            expectedPackPrice?: number | null;
         };
         SalesOfflineMetaDto: {
             /** Format: date-time */
@@ -66809,6 +66893,8 @@ export interface components {
             changeCount?: number;
             rowVersion?: string | null;
             overdue?: components["schemas"]["SalesOverdueDto"];
+            /** Format: double */
+            discountAmount?: number;
             awaitingAuthorization?: boolean;
             authorization?: components["schemas"]["SalesOrderAuthStateDto"];
             awaitingPaymentTermAuthorization?: boolean;
@@ -66940,6 +67026,14 @@ export interface components {
             qtyPendingConfirm?: number;
             /** Format: double */
             pendingConfirmAmount?: number;
+            /** Format: double */
+            lineAmount?: number;
+            /** Format: double */
+            discountAmount?: number;
+            /** Format: double */
+            packQty?: number | null;
+            /** Format: double */
+            packPrice?: number | null;
         };
         SalesOrderLineModifyRequest: {
             /** Format: double */
@@ -67142,6 +67236,12 @@ export interface components {
             isKit?: boolean;
             /** Format: double */
             packQty?: number | null;
+            /** Format: double */
+            discountAmount?: number;
+            /** Format: double */
+            offerPackQty?: number | null;
+            /** Format: double */
+            offerPackPrice?: number | null;
         };
         SalesOwnOrderOptionsDto: {
             /** Format: uuid */
@@ -69352,6 +69452,9 @@ export interface components {
             sellByPack?: boolean;
             /** Format: double */
             salePackQty?: number | null;
+            /** Format: double */
+            packPrice?: number | null;
+            packOnly?: boolean;
         };
         SyncSalesPriceDtoSyncPage: {
             items?: components["schemas"]["SyncSalesPriceDto"][] | null;
@@ -69398,6 +69501,9 @@ export interface components {
             sellByPack?: boolean;
             /** Format: double */
             salePackQty?: number | null;
+            /** Format: double */
+            packPrice?: number | null;
+            packOnly?: boolean;
         };
         SyncSalesProductDtoSyncPage: {
             items?: components["schemas"]["SyncSalesProductDto"][] | null;
