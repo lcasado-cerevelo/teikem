@@ -380,12 +380,14 @@ public sealed partial class SalesOrderService
                         if (decision == SalesPriceDecision.NeedsPermission && !await permissions.HasPermissionAsync(PermissionCatalog.SalesPrice, ct2)) throw new ForbiddenException(SalesRules.PriceNeedsPermission);
                         line.UnitPrice = price;
                         SetPriceOrigin(line, PriceOriginRules.Copy(resolvedToday, chainId));
-                        PackPriceRules.Apply(line, PackPriceRules.PackFor(price, resolvedToday, null));   // 2026-12-30: un precio escrito a mano no lleva precio por paquete
+                        var (pack, packOnly) = PackPriceRules.OfferPackFor(price, resolvedToday, null);
+                        PackPriceRules.Apply(line, pack, packOnly);   // 2026-12-30: un precio escrito a mano no lleva precio por paquete
                     }
                     if (req.Quantity is decimal newQty && newQty != line.QtyOrdered)
                     {
-                        // 2026-12-15 (requerimiento 6): «Se vende solo por paquete» = múltiplos de su paquete de venta (2026-12-30: el del precio de hoy)
-                        if (SalesPackRules.ValidateMultiple(newQty, resolvedToday!.SellByPack, resolvedToday.SalePackQty, lineProduct!.Sku) is string packError) throw new Exceptions.ValidationException("quantity", packError);
+                        // 2026-12-15 (requerimiento 6): «Se vende solo por paquete» = múltiplos de su paquete de venta (2026-12-30: el de su copia «solo por paquete» o, sin ella, el del precio de hoy)
+                        var salePack = PackPriceRules.LineSalePackQty(line.PackOnly, line.PackQty, resolvedToday);
+                        if (SalesPackRules.ValidateMultiple(newQty, salePack > 0m, salePack, lineProduct!.Sku) is string packError) throw new Exceptions.ValidationException("quantity", packError);
                         if (newQty > line.QtyOrdered) await IncreaseAsync(order, line, newQty - line.QtyOrdered, allowBackorder, ct2);
                         else await DecreaseAsync(order, line, line.QtyOrdered - newQty, ct2);
                         line.QtyOrdered = newQty;

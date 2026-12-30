@@ -34,7 +34,7 @@ public sealed partial class SalesOrderService(TeikemDbContext db, ITenantContext
     /// </remarks>
     /// <remarks>2026-12-15 (requerimiento 9): Quantity = lo CONFIRMADO de la línea (lo que reserva, se factura y suma); Pending = lo que queda «por confirmar».</remarks>
     internal sealed record PlannedLine(Product Product, decimal Quantity, decimal UnitPrice, int? LotId, IReadOnlyList<(int ProductId, decimal Quantity)>? Components = null, bool CustomComponents = false,
-        IReadOnlyDictionary<int, int>? Substituted = null, ResolvedPrice? Resolved = null, int? ChainId = null, decimal Pending = 0m, PackPrice? Pack = null)
+        IReadOnlyDictionary<int, int>? Substituted = null, ResolvedPrice? Resolved = null, int? ChainId = null, decimal Pending = 0m, PackPrice? Pack = null, bool PackOnly = false)
     {
         /// <summary>2026-12-30: el descuento por paquete de la línea (Pack = la copia del paquete de la oferta con que se calcula; null = sin precio por paquete).</summary>
         public decimal Discount => PackPriceRules.Discount(Quantity, UnitPrice, Pack);
@@ -250,7 +250,7 @@ public sealed partial class SalesOrderService(TeikemDbContext db, ITenantContext
         int? consigneeId = req.ConsigneePublicId is null ? null : await ResolveConsigneeAsync(req.ConsigneePublicId, ct);
         // Lote 221: el precio de cada línea se resuelve hoy para el cliente (lista del cliente > lista general > producto); el que la línea ya tenía no se vuelve a autorizar
         var previousPrices = req.Lines is null ? null : (await db.Set<SalesOrderLine>().AsNoTracking().Where(l => l.SalesOrderId == peek.SalesOrderId)
-            .ToListAsync(ct)).GroupBy(l => l.ProductId).ToDictionary(g => g.Key, g => KeptPrice.Of(g.First()));   // 2026-12-30: con la copia de su paquete
+            .ToListAsync(ct)).GroupBy(l => l.ProductId).ToDictionary(g => g.Key, g => clientId == peek.ClientId ? KeptPrice.Of(g.First()) : new KeptPrice(g.First().UnitPrice));   // 2026-12-30: con la copia de su paquete (la oferta del cliente anterior no es del nuevo)
         var planned = req.Lines is null ? null : await PlanLinesAsync(req.Lines, clientId, clock.Today, previousPrices, ct, SalesDraftStepRules.LinesOptional(step));
         var priced = planned is null ? null : await PriceAsync(planned, clientId, peek.RequestedDate, ct);
         if (step is not null)
@@ -315,7 +315,7 @@ public sealed partial class SalesOrderService(TeikemDbContext db, ITenantContext
                 var newFloors = changed ? await PriceListQueries.FloorsAsync(db, clientId, clock.Today, lineProductIds, ct2) : new Dictionary<int, decimal>();
                 bool? canPriceNew = null;
                 var kept = new Dictionary<int, decimal>();
-                var packs = new Dictionary<int, PackPrice?>();   // 2026-12-30: el paquete de la oferta de cada línea (el del cliente nuevo; con el mismo cliente, la copia que tenía)
+                var packs = new Dictionary<int, OfferPack>();   // 2026-12-30: el paquete de la oferta de cada línea (el del cliente nuevo; con el mismo cliente, la copia que tenía)
                 foreach (var l in order.Lines)
                 {
                     var keep = PriceListRules.RepriceOnClientChange(l.UnitPrice, oldPrices[l.ProductId].Price, newPrices[l.ProductId].Price);
@@ -328,12 +328,12 @@ public sealed partial class SalesOrderService(TeikemDbContext db, ITenantContext
                         if (d == SalesPriceDecision.BelowMinimum || (d == SalesPriceDecision.NeedsPermission && wasAdjusted && canPriceNew != true)) keep = np;
                     }
                     kept[l.SalesOrderLineId] = keep;
-                    packs[l.SalesOrderLineId] = PackPriceRules.PackFor(keep, newPrices[l.ProductId], changed ? null : KeptPrice.Of(l));
+                    packs[l.SalesOrderLineId] = PackPriceRules.OfferPackFor(keep, newPrices[l.ProductId], changed ? null : KeptPrice.Of(l));
                 }
                 var again = await PriceAsync(order.Lines.OrderBy(l => l.LineNo).Select(l => new PlannedLine(lineProducts.First(p => p.ProductId == l.ProductId), l.QtyOrdered,
                         kept[l.SalesOrderLineId], l.LotId,
                         l.Components.Count == 0 ? null : SnapshotOf(l.Components), Substituted: SubstitutedOf(l.Components),
-                        Resolved: newPrices[l.ProductId], ChainId: newChain, Pending: l.QtyPendingConfirm, Pack: packs[l.SalesOrderLineId])).ToList(),   // 2026-12-15: lo por confirmar se conserva
+                        Resolved: newPrices[l.ProductId], ChainId: newChain, Pending: l.QtyPendingConfirm, Pack: packs[l.SalesOrderLineId].Pack, PackOnly: packs[l.SalesOrderLineId].PackOnly)).ToList(),   // 2026-12-15: lo por confirmar se conserva
                     clientId, order.RequestedDate, ct2);
                 db.Set<SalesOrderLineComponent>().RemoveRange(order.Lines.SelectMany(l => l.Components));
                 db.Set<SalesOrderLine>().RemoveRange(order.Lines);
@@ -409,7 +409,8 @@ public sealed partial class SalesOrderService(TeikemDbContext db, ITenantContext
     /// Valida las líneas (producto propio y activo, sin repetir, cantidad, precio) y resuelve el precio por omisión; el cambio de precio exige sales.price.
     /// Lote 221: el precio por omisión sale de la lista vigente del cliente, si no de la general y si no del precio de venta del producto (PriceListRules.Resolve); un
     /// precio distinto exige sales.price salvo que sea el que la línea ya tenía en el borrador (previousPrices). Una oferta fuera de vigencia no se vende.
-    /// 2026-12-30: si el precio es el de la oferta que ganó, la línea lleva su paquete (PackPriceRules.PackFor); con un precio escrito a mano, no.
+    /// 2026-12-30: si el precio es el de la oferta que ganó, la línea lleva su paquete (PackPriceRules.OfferPackFor); con un precio escrito a mano, no. Lo que se CONFIRMA
+    /// (KeptPrice.Confirmed) ya se vendió: lleva la copia de su línea y su regla de paquete la revisó ConfirmPendingAsync.
     /// </summary>
     private async Task<List<PlannedLine>> PlanLinesAsync(IReadOnlyList<SalesOrderLineRequest>? lines, int clientId, DateOnly date, IReadOnlyDictionary<int, KeptPrice>? previousPrices,
         CancellationToken ct, bool allowEmpty = false)
@@ -449,7 +450,8 @@ public sealed partial class SalesOrderService(TeikemDbContext db, ITenantContext
             // 2026-12-15 (requerimiento 6): «Se vende solo por paquete» = múltiplos de su paquete de venta (también el kit que la tenga; sus piezas no). 2026-12-30: la regla
             // sale de donde sale el precio para ESE cliente (lista que ganó o ficha; con un precio a mano, la del que se habría cobrado)
             var rule = resolved[product.ProductId];
-            if (SalesPackRules.ValidateMultiple(l.Quantity!.Value, rule.SellByPack, rule.SalePackQty, product.Sku) is string packError)
+            var keptPrice = previousPrices?.GetValueOrDefault(product.ProductId);
+            if (keptPrice?.Confirmed != true && SalesPackRules.ValidateMultiple(l.Quantity!.Value, rule.SellByPack, rule.SalePackQty, product.Sku) is string packError)
                 throw new ValidationException($"lines[{i}].quantity", packError);
             // 2026-12-15 (requerimiento 9): lo que queda «por confirmar» (por omisión nada); también en múltiplos del paquete, así lo confirmado también lo es
             var pending = l.PendingQuantity ?? 0m;
@@ -467,7 +469,7 @@ public sealed partial class SalesOrderService(TeikemDbContext db, ITenantContext
                 // escribir un precio distinto del de lista exige el permiso; 2026-12-15 (requerimiento 7): salvo el ajuste del vendedor (hacia abajo, hasta el
                 // mínimo de la combinación producto + cliente), y nunca por debajo del mínimo (tampoco con sales.price)
                 var floor = floors.TryGetValue(product.ProductId, out var fl) ? fl : (decimal?)null;
-                var decision = SalesPriceFloorRules.Decide(given, listPrice, previousPrices?.GetValueOrDefault(product.ProductId)?.UnitPrice, floor);
+                var decision = SalesPriceFloorRules.Decide(given, listPrice, keptPrice?.UnitPrice, floor);
                 if (decision == SalesPriceDecision.BelowMinimum)
                     throw new ValidationException($"lines[{i}].unitPrice", SalesPriceFloorRules.BelowMinimum(product.Sku, floor!.Value));
                 if (decision == SalesPriceDecision.NeedsPermission)
@@ -491,8 +493,9 @@ public sealed partial class SalesOrderService(TeikemDbContext db, ITenantContext
                 (components, substituted) = await KitSnapshotAsync(product, l.Components, i, ct);
             }
             else if (l.Components is { Count: > 0 }) throw new ValidationException($"lines[{i}].components", KitRules.NotAKit(product.Sku));
+            var pack = PackPriceRules.OfferPackFor(price, rule, keptPrice);
             result.Add(new PlannedLine(product, SalesPendingConfirmRules.Confirmed(l.Quantity!.Value, pending), price, l.LotId, components, l.Components is { Count: > 0 }, substituted,
-                resolved[product.ProductId], chainId, pending, PackPriceRules.PackFor(price, rule, previousPrices?.GetValueOrDefault(product.ProductId))));
+                resolved[product.ProductId], chainId, pending, pack.Pack, pack.PackOnly));
         }
         return result;
     }
@@ -578,7 +581,7 @@ public sealed partial class SalesOrderService(TeikemDbContext db, ITenantContext
                 TaxRateId = p.TaxRateId, TaxRatePct = p.TaxRatePct, TaxAmount = p.TaxAmount, IsTaxExempt = p.IsExempt, TaxReason = p.Reason,
                 QtyPendingConfirm = p.Line.Pending,   // 2026-12-15 (requerimiento 9)
             };
-            PackPriceRules.Apply(line, p.Line.Pack);   // 2026-12-30: la copia del paquete de la oferta y el descuento del renglón
+            PackPriceRules.Apply(line, p.Line.Pack, p.Line.PackOnly);   // 2026-12-30: la copia del paquete de la oferta y el descuento del renglón
             // Lote 247: la copia del origen del precio (UnitPrice sigue siendo el que dio el usuario; distinto de ResolvedUnitPrice = precio manual con sales.price)
             if (p.Line.Resolved is { } resolved) SetPriceOrigin(line, PriceOriginRules.Copy(resolved, p.Line.ChainId));
             foreach (var c in p.Line.Components ?? Array.Empty<(int ProductId, decimal Quantity)>())

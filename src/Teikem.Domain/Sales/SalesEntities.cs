@@ -211,6 +211,8 @@ public class SalesOrderLine : ITenantScoped
     /// <summary>COPIA del paquete de la oferta con que se calculó (unidades y precio total): la oferta puede cambiar o vencer. NULL = sin precio por paquete.</summary>
     public decimal? PackQty { get; set; }
     public decimal? PackPrice { get; set; }
+    /// <summary>La copia era «solo por paquete»: mientras la línea conserve ese precio, su cantidad se modifica en múltiplos de PackQty aunque la oferta haya terminado.</summary>
+    public bool PackOnly { get; set; }
 
     /// <summary>Lote 69: si la línea es de un kit, la FOTO de sus componentes al guardar el borrador (cantidad por kit). Vacío = producto normal.</summary>
     public List<SalesOrderLineComponent> Components { get; set; } = new();

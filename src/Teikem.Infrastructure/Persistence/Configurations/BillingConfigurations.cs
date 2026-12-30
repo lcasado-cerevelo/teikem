@@ -33,6 +33,7 @@ public sealed class InvoiceConfiguration : IEntityTypeConfiguration<Invoice>
         b.Property(i => i.Subtotal).HasColumnType("decimal(18,4)");
         b.Property(i => i.TaxAmount).HasColumnType("decimal(18,4)");
         b.Property(i => i.Notes).HasMaxLength(500);
+        b.Property(i => i.QuickBooksDiscountItem).HasMaxLength(31);   // 2026-12-30
         b.Property(i => i.CollectionState).HasMaxLength(20);   // Lote 257 (CHECK CK_Invoice_CollectionState en el SQL)
         b.Property(i => i.RowVersion).IsRowVersion();
         b.HasMany(i => i.Lines).WithOne().HasForeignKey(l => l.InvoiceId);
@@ -52,7 +53,8 @@ public sealed class InvoiceLineConfiguration : IEntityTypeConfiguration<InvoiceL
         b.Property(l => l.Quantity).HasColumnType("decimal(14,3)");
         b.Property(l => l.UnitAmount).HasColumnType("decimal(18,4)");
         b.Property(l => l.OriginalUnitAmount).HasColumnType("decimal(18,4)");
-        b.Property(l => l.DiscountAmount).HasColumnType("decimal(18,2)");   // 2026-12-30: descuento por paquete (CK_InvoiceLine_Discount en el SQL)
+        b.Property(l => l.DiscountAmount).HasColumnType("decimal(18,4)");   // 2026-12-30: descuento por paquete (CK_InvoiceLine_Discount en el SQL)
+        b.Property(l => l.OriginalDiscountAmount).HasColumnType("decimal(18,4)");
         b.Property(l => l.TaxRatePct).HasColumnType("decimal(9,4)");
         b.Property(l => l.TaxAmount).HasColumnType("decimal(18,4)");
         b.Property(l => l.AdjustmentNote).HasMaxLength(250);

@@ -257,7 +257,7 @@ public sealed class BillingService(TeikemDbContext db, ITenantContext tenant, St
                 if (PackPrice.Of(line.PackQty, line.PackPrice) is { } pack && line.DiscountAmount > 0m)
                 {
                     var before = packBilled.GetValueOrDefault(e.LineId) ?? PackBilled.None;
-                    discount = PackPriceRules.InvoiceDiscount(line.UnitPrice, pack, before.KeptQty, before.DiscountLeft, qty,
+                    discount = PackPriceRules.InvoiceDiscount(line.UnitPrice, pack, before.KeptQty, before.AgreedLeft, qty,
                         BillingRules.BillableOnRequest(line.QtyOrdered, line.QtyReserved, line.QtyShipped, line.QtyReturned, line.QtyInvoiced, line.IsClosed));
                     tax = BillingRules.TaxPortionByNet(line.TaxAmount, PackPriceRules.NetAmount(line.QtyOrdered, line.UnitPrice, line.DiscountAmount),
                         BillingRules.LineNet(qty, line.UnitPrice, discount), qty, unbilled, taxed);
@@ -691,7 +691,7 @@ public sealed class BillingService(TeikemDbContext db, ITenantContext tenant, St
 
     // ================================================================ ajustar una línea y anular una factura
 
-    /// <summary>Ajuste manual del monto unitario de una línea (solo mientras la corrida está generada o revisada): conserva el calculado, exige el motivo y recalcula el impuesto de la línea y los totales. 2026-12-30: el descuento por paquete que ya llevaba el renglón se conserva (como mucho, hasta dejarlo en 0).</summary>
+    /// <summary>Ajuste manual del monto unitario de una línea (solo mientras la corrida está generada o revisada): conserva el calculado, exige el motivo y recalcula el impuesto de la línea y los totales. 2026-12-30: el descuento por paquete calculado se conserva (como mucho, hasta dejarla en 0): se saca siempre del original, así bajar el monto y volverlo a subir la deja como estaba.</summary>
     public async Task<InvoiceDto> AdjustLineAsync(Guid invoicePublicId, int lineId, InvoiceLineAdjustRequest? req, CancellationToken ct)
     {
         if (req is null) throw new ValidationException("body", "El cuerpo de la solicitud es obligatorio.");
@@ -711,7 +711,9 @@ public sealed class BillingService(TeikemDbContext db, ITenantContext tenant, St
             if (amount == line.UnitAmount) throw new StatusRuleException(BillingRules.AdjustSameAmount);
             line.OriginalUnitAmount ??= line.UnitAmount;
             line.UnitAmount = amount;
-            line.DiscountAmount = Math.Min(line.DiscountAmount, Math.Round(line.Quantity * amount, 2, MidpointRounding.ToZero));
+            var calculated = line.OriginalDiscountAmount ?? line.DiscountAmount;
+            line.DiscountAmount = PackPriceRules.AdjustedDiscount(calculated, line.Quantity, amount);
+            line.OriginalDiscountAmount = line.DiscountAmount == calculated ? null : calculated;
             line.AdjustmentNote = note;
             line.TaxAmount = line.IsTaxExempt || line.TaxRatePct is null ? 0m : BillingRules.Money(BillingRules.LineNet(line) * line.TaxRatePct.Value / 100m);
             Recalculate(inv);

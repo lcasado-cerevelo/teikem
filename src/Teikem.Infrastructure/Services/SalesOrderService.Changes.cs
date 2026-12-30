@@ -323,13 +323,17 @@ public sealed partial class SalesOrderService
 
     private static string? Norm(string? kind) => kind?.Trim().ToUpperInvariant();
 
+    /// <summary>2026-12-30: las líneas a las que esta modificación les cambia el precio: dejan la copia de su paquete y su cantidad va con la regla del precio de hoy.</summary>
+    private static HashSet<int> RepricedLines(IEnumerable<ChangeOp> ops, Func<int, decimal?> priceOf)
+        => ops.Where(o => Norm(o.Kind) == ChangeOpKinds.Price && o.LineId is int id && o.UnitPrice is decimal p && priceOf(id) is decimal now && now != p).Select(o => o.LineId!.Value).ToHashSet();
+
     // ---------------------------------------------------------------- proyección (no escribe)
 
     private sealed class ProjLine
     {
         public int LineId; public int LineNo; public int ProductId; public decimal Qty; public decimal Price; public decimal? Resolved; public string? Source;
         public decimal? ManualPct; public bool Closed; public decimal Reserved; public decimal Back; public decimal Shipped; public decimal Invoiced; public decimal Returned;
-        public int? LotId; public PackPrice? Pack;
+        public int? LotId; public PackPrice? Pack; public bool PackOnly;
         public decimal Discount => PackPriceRules.Discount(Qty, Price, Pack);   // 2026-12-30: descuento por paquete con la copia de la línea
         public bool Removed => Qty == 0m && Closed;
     }
@@ -348,7 +352,7 @@ public sealed partial class SalesOrderService
             LineId = l.SalesOrderLineId, LineNo = l.LineNo, ProductId = l.ProductId, Qty = l.QtyOrdered, Price = l.UnitPrice, Resolved = l.ResolvedUnitPrice,
             Source = l.PriceSource, ManualPct = l.TaxReason == Teikem.Domain.Tax.TaxReasons.ManualOverride ? l.TaxRatePct : null, Closed = l.IsClosed,
             Reserved = l.QtyReserved, Back = l.QtyBackordered, Shipped = l.QtyShipped, Invoiced = l.QtyInvoiced, Returned = l.QtyReturned, LotId = l.LotId,
-            Pack = PackPrice.Of(l.PackQty, l.PackPrice),
+            Pack = PackPrice.Of(l.PackQty, l.PackPrice), PackOnly = l.PackOnly,
         }).ToList();
         var ops = (input.Ops ?? Array.Empty<ChangeOp>()).Where(o => o is not null).ToList();
 
@@ -360,6 +364,7 @@ public sealed partial class SalesOrderService
         var resolved = await PriceListQueries.ResolveAsync(db, products.Values, order.ClientId, chainId, clock.Today, ct);
         var floors = await PriceListQueries.FloorsAsync(db, order.ClientId, clock.Today, allIds, ct);   // 2026-12-15 (requerimiento 7)
         var nextNo = rows.Count == 0 ? 0 : rows.Max(r => r.LineNo);
+        var repriced = RepricedLines(ops, id => rows.FirstOrDefault(r => r.LineId == id)?.Price);
 
         foreach (var op in ops)
         {
@@ -369,8 +374,10 @@ public sealed partial class SalesOrderService
             {
                 case ChangeOpKinds.Qty when row is not null && op.Quantity is decimal q:
                     // 2026-12-15 (requerimiento 6): la cantidad nueva de un producto «solo por paquete» va en múltiplos (la vista previa lo muestra como bloqueo)
-                    if (q != row.Qty && products.TryGetValue(row.ProductId, out var qp) && resolved.TryGetValue(row.ProductId, out var qr)
-                        && SalesPackRules.ValidateMultiple(q, qr.SellByPack, qr.SalePackQty, qp.Sku) is string qpe)   // 2026-12-30: la regla del precio de hoy
+                    // 2026-12-30: la de su copia «solo por paquete» (si conserva el precio) o la del precio de hoy
+                    if (q != row.Qty && products.TryGetValue(row.ProductId, out var qp)
+                        && PackPriceRules.LineSalePackQty(row.PackOnly && !repriced.Contains(row.LineId), row.Pack?.Qty, resolved.GetValueOrDefault(row.ProductId)) is decimal salePack
+                        && SalesPackRules.ValidateMultiple(q, salePack > 0m, salePack, qp.Sku) is string qpe)
                         throw new ValidationException("quantity", qpe);
                     row.Qty = q;
                     break;
@@ -382,7 +389,7 @@ public sealed partial class SalesOrderService
                     if (products.TryGetValue(row.ProductId, out var pp)) EnsureNotBelowFloor(price, row.Price, resolved.GetValueOrDefault(row.ProductId), floors, pp);   // 2026-12-15
                     row.Price = price;
                     if (resolved.TryGetValue(row.ProductId, out var rp)) (row.Resolved, row.Source) = (rp.Price, rp.Source);
-                    row.Pack = PackPriceRules.PackFor(price, rp, null);   // 2026-12-30: el de la oferta solo si el precio es el suyo
+                    (row.Pack, row.PackOnly) = PackPriceRules.OfferPackFor(price, rp, null);   // 2026-12-30: el de la oferta solo si el precio es el suyo
                     break;
                 case ChangeOpKinds.Tax when row is not null && op.TaxPct is decimal pct:
                     row.ManualPct = pct;
@@ -397,12 +404,12 @@ public sealed partial class SalesOrderService
                     if (r is not null && SalesPackRules.ValidateMultiple(aq, r.SellByPack, r.SalePackQty, product.Sku) is string ape) throw new ValidationException("quantity", ape);   // 2026-12-15
                     var price = op.UnitPrice ?? r?.Price ?? throw new ValidationException("ops", SalesRules.NoPrice(product.Sku));
                     if (op.UnitPrice is decimal given) EnsureNotBelowFloor(given, r?.Price ?? given, r, floors, product);   // 2026-12-15 (requerimiento 7)
-                    var pack = PackPriceRules.PackFor(price, r, null);
+                    var (pack, packOnly) = PackPriceRules.OfferPackFor(price, r, null);
                     var removed = rows.Where(x => x.ProductId == pid && x.Removed).OrderBy(x => x.LineNo).FirstOrDefault();
                     if (removed is not null)
-                        (removed.Qty, removed.Closed, removed.Price, removed.Resolved, removed.Source, removed.ManualPct, removed.Pack) = (aq, false, price, r?.Price, r?.Source, null, pack);
+                        (removed.Qty, removed.Closed, removed.Price, removed.Resolved, removed.Source, removed.ManualPct, removed.Pack, removed.PackOnly) = (aq, false, price, r?.Price, r?.Source, null, pack, packOnly);
                     else
-                        rows.Add(new ProjLine { LineId = 0, LineNo = ++nextNo, ProductId = pid, Qty = aq, Price = price, Resolved = r?.Price, Source = r?.Source, Pack = pack });
+                        rows.Add(new ProjLine { LineId = 0, LineNo = ++nextNo, ProductId = pid, Qty = aq, Price = price, Resolved = r?.Price, Source = r?.Source, Pack = pack, PackOnly = packOnly });
                     break;
                 }
             }
@@ -559,7 +566,9 @@ public sealed partial class SalesOrderService
             ClearManualTax(line);
         }
         var qtyOps = ops.Where(o => o.Kind == ChangeOpKinds.Qty).Select(o => (Op: o, Line: LineOf(o))).ToList();
-        // 2026-12-15 (requerimiento 6): la regla de paquete de las líneas que cambian de cantidad. 2026-12-30: sale del precio de hoy para el cliente de la orden
+        // 2026-12-15 (requerimiento 6): la regla de paquete de las líneas que cambian de cantidad. 2026-12-30: la de su copia «solo por paquete» (si la línea conserva ese precio) o la
+        // del precio de hoy para el cliente de la orden
+        var repriced = RepricedLines(ops, id => order.Lines.FirstOrDefault(l => l.SalesOrderLineId == id)?.UnitPrice);
         var changedIds = qtyOps.Where(x => x.Op.Quantity != x.Line.QtyOrdered).Select(x => x.Line.ProductId).ToHashSet();
         var saleRules = changedIds.Count == 0 ? new Dictionary<int, ResolvedPrice>()
             : await PriceListQueries.ResolveAsync(db, lineProducts.Where(p => changedIds.Contains(p.ProductId)), order.ClientId, clock.Today, ct);
@@ -569,7 +578,9 @@ public sealed partial class SalesOrderService
             var q = op.Quantity!.Value;
             if (line.Components.Count > 0 && decimal.Truncate(q) != q) throw new ValidationException("quantity", SalesRules.KitQuantityWhole(Sku(line)));
             // 2026-12-15 (requerimiento 6): solo si la cantidad cambia (una línea que no se toca no se vuelve a revisar)
-            if (q != line.QtyOrdered && saleRules.TryGetValue(line.ProductId, out var pk) && SalesPackRules.ValidateMultiple(q, pk.SellByPack, pk.SalePackQty, Sku(line)) is string pke)
+            if (q != line.QtyOrdered
+                && PackPriceRules.LineSalePackQty(line.PackOnly && !repriced.Contains(line.SalesOrderLineId), line.PackQty, saleRules.GetValueOrDefault(line.ProductId)) is decimal salePack
+                && SalesPackRules.ValidateMultiple(q, salePack > 0m, salePack, Sku(line)) is string pke)
                 throw new ValidationException("quantity", pke);
             if (q >= line.QtyOrdered) continue;
             if (line.IsClosed) throw new StatusRuleException(SalesChangeRules.LineClosed(line.LineNo, Sku(line)));
@@ -611,7 +622,8 @@ public sealed partial class SalesOrderService
                 }
                 line.UnitPrice = price;
                 SetPriceOrigin(line, PriceOriginRules.Copy(today, chainId));
-                PackPriceRules.Apply(line, PackPriceRules.PackFor(price, today, null));   // 2026-12-30: un precio escrito a mano no lleva precio por paquete
+                var (pack, packOnly) = PackPriceRules.OfferPackFor(price, today, null);
+                PackPriceRules.Apply(line, pack, packOnly);   // 2026-12-30: un precio escrito a mano no lleva precio por paquete
             }
         }
 
@@ -702,7 +714,7 @@ public sealed partial class SalesOrderService
                 (removed.QtyOrdered, removed.IsClosed, removed.UnitPrice, removed.QtyBackordered) = (p.Quantity, false, p.UnitPrice, 0m);
                 removed.LotId = p.LotId ?? removed.LotId;
                 if (p.Resolved is { } r) SetPriceOrigin(removed, PriceOriginRules.Copy(r, p.ChainId));
-                PackPriceRules.Apply(removed, p.Pack);   // 2026-12-30
+                PackPriceRules.Apply(removed, p.Pack, p.PackOnly);   // 2026-12-30
                 ClearManualTax(removed);
                 toReserve.Add((removed, p.Quantity));
                 continue;
@@ -712,7 +724,7 @@ public sealed partial class SalesOrderService
                 TenantId = order.TenantId, SalesOrderId = order.SalesOrderId, LineNo = ++nextNo, ProductId = pid, LotId = p.LotId, QtyOrdered = p.Quantity, UnitPrice = p.UnitPrice,
             };
             if (p.Resolved is { } resolved) SetPriceOrigin(line, PriceOriginRules.Copy(resolved, p.ChainId));
-            PackPriceRules.Apply(line, p.Pack);   // 2026-12-30
+            PackPriceRules.Apply(line, p.Pack, p.PackOnly);   // 2026-12-30
             foreach (var c in p.Components ?? Array.Empty<(int ProductId, decimal Quantity)>())
                 line.Components.Add(new SalesOrderLineComponent { TenantId = order.TenantId, ComponentProductId = c.ProductId, Quantity = c.Quantity,
                     SubstitutedProductId = p.Substituted is not null && p.Substituted.TryGetValue(c.ProductId, out var original) ? original : null });

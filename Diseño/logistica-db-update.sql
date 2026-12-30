@@ -10965,7 +10965,10 @@ GO
    - dbo.Product.StoragePackUomLookupId / StoragePackQty (ALMACENAJE: conteo y equivalente del disponible) y DispatchPackUomLookupId / DispatchPackQty (DESPACHO):
      opcionales, cada par «ambos o ninguno» con cantidad mayor que 0 (CK_Product_StoragePack y CK_Product_DispatchPack, como CK_Product_Pack). Son independientes:
      vacío = por unidad base.
-   - El empaque que ya tenía cada producto se copia a los dos pares nuevos SOLO al crear sus columnas: correr esto otra vez no pisa lo que alguien haya vaciado o cambiado.
+   - El empaque que ya tenía cada producto se copia a los dos pares nuevos SOLO al crear sus columnas: correr esto otra vez no pisa lo que alguien haya vaciado o cambiado. Un
+     producto con la unidad y sin cantidad válida (escrito directo en la base; CK_Product_Pack lo deja pasar con PackQty NULL) no se copia.
+   - Se aplica SOLO con db-update (o db-init), que corre el archivo entero en UNA transacción: el ALTER y su paso de datos van juntos. A mano, lote por lote, un fallo a la mitad
+     dejaría la columna creada sin sus datos, y volver a correrlo ya no los pasaría.
    - El inventario sigue SIEMPRE en unidad base. Sin permisos nuevos (se edita con el producto: inventory.manage). Solo agrega. Idempotente.
    ---------------------------------------------------------------------------- */
 IF COL_LENGTH(N'dbo.Product', N'StoragePackUomLookupId') IS NULL
@@ -10974,7 +10977,7 @@ BEGIN
         StoragePackUomLookupId INT NULL CONSTRAINT FK_Product_StoragePackUom REFERENCES dbo.LookupCode(LookupCodeId),   -- Entity='UnitOfMeasure'
         StoragePackQty         DECIMAL(16,3) NULL;   -- unidades base por empaque
     -- por EXEC: las columnas nacen en este mismo lote
-    EXEC(N'UPDATE dbo.Product SET StoragePackUomLookupId = PackUomLookupId, StoragePackQty = PackQty WHERE PackUomLookupId IS NOT NULL;');
+    EXEC(N'UPDATE dbo.Product SET StoragePackUomLookupId = PackUomLookupId, StoragePackQty = PackQty WHERE PackUomLookupId IS NOT NULL AND PackQty > 0;');
 END
 GO
 IF COL_LENGTH(N'dbo.Product', N'DispatchPackUomLookupId') IS NULL
@@ -10982,7 +10985,7 @@ BEGIN
     ALTER TABLE dbo.Product ADD
         DispatchPackUomLookupId INT NULL CONSTRAINT FK_Product_DispatchPackUom REFERENCES dbo.LookupCode(LookupCodeId),   -- Entity='UnitOfMeasure'
         DispatchPackQty         DECIMAL(16,3) NULL;
-    EXEC(N'UPDATE dbo.Product SET DispatchPackUomLookupId = PackUomLookupId, DispatchPackQty = PackQty WHERE PackUomLookupId IS NOT NULL;');
+    EXEC(N'UPDATE dbo.Product SET DispatchPackUomLookupId = PackUomLookupId, DispatchPackQty = PackQty WHERE PackUomLookupId IS NOT NULL AND PackQty > 0;');
 END
 GO
 IF OBJECT_ID(N'dbo.CK_Product_StoragePack', N'C') IS NULL
@@ -11026,6 +11029,8 @@ GO
    - dbo.Client.PricePolicy y dbo.ClientChain.PricePolicy (NVARCHAR(10), DEFAULT 'LOWEST'): 'LOWEST' = el precio más bajo que aplique (como siempre: así quedan todos);
      'OWN' = lo que está en SU lista vigente va a ese precio aunque haya otro más bajo o una oferta.
    - Sin permisos nuevos (inventory.manage, sales.pricelist, clients.update y sales.chain, los de siempre). Idempotente: correr esto otra vez no pisa lo que se haya cambiado.
+   - Se aplica SOLO con db-update (o db-init), que corre el archivo entero en UNA transacción: el ALTER y su paso de datos van juntos. A mano, lote por lote, un fallo a la mitad
+     dejaría la columna creada sin sus datos, y volver a correrlo ya no los pasaría.
    ---------------------------------------------------------------------------- */
 IF COL_LENGTH(N'dbo.Product', N'SalePackQty') IS NULL
 BEGIN
@@ -11071,13 +11076,20 @@ GO
    descuento en dinero del renglón completo: neto = cantidad × precio − descuento. El IVU y todo total salen del neto.
    - dbo.OfferItem.PackQty (DECIMAL(18,3)) y PackPrice (DECIMAL(18,4), el precio TOTAL del paquete): los dos o ninguno, > 0 (CK_OfferItem_Pack). PackOnly (BIT, DEFAULT 0): solo por
      paquete; exige el paquete (CK_OfferItem_PackOnly). El % de descuento no se guarda.
-     PASO DE DATOS, una sola vez (al crear las columnas): los renglones ACTIVOS de una oferta vigente o futura (también en borrador o desactivada: se puede reactivar) cuyo producto tiene «Se vende solo por paquete» en su ficha quedan con
-     PackQty = SalePackQty, PackPrice = ROUND(Price × SalePackQty, 2) y PackOnly = 1: ahora la forma de venta la dice la oferta que gana y, sin esto, se venderían sueltos.
-     Siguen en los mismos múltiplos y al mismo precio (paquete sin descuento). Un renglón a precio 0 no lleva paquete.
-   - dbo.SalesOrderLine.DiscountAmount (DECIMAL(18,2), DEFAULT 0, ≥ 0) y la COPIA del paquete con que se calculó (PackQty / PackPrice, NULL sin él): la oferta puede cambiar o vencer.
-   - dbo.InvoiceLine.DiscountAmount y dbo.CreditNoteLine.DiscountAmount (DECIMAL(18,2), DEFAULT 0, ≥ 0). dbo.InvoiceLine.LineTotal (calculada) pasa a restar el descuento.
+     PASO DE DATOS, una sola vez (al crear las columnas): los renglones ACTIVOS de TODAS las ofertas (también en borrador, desactivadas o vencidas: se pueden reactivar o extender)
+     cuyo producto tiene «Se vende solo por paquete» en su ficha quedan con PackQty = SalePackQty, PackPrice = Price × SalePackQty (a 4 decimales, sin redondear al centavo) y
+     PackOnly = 1: ahora la forma de venta la dice la oferta que gana y, sin esto, se venderían sueltos. Siguen en los mismos múltiplos y al mismo precio (paquete sin descuento:
+     PackPriceRules.NoSaving). Un renglón a precio 0 no lleva paquete.
+   - dbo.SalesOrderLine.DiscountAmount (DECIMAL(18,2), DEFAULT 0, ≥ 0) y la COPIA del paquete con que se calculó (PackQty / PackPrice, NULL sin él; PackOnly, BIT DEFAULT 0 = era «solo
+     por paquete»: sus modificaciones van en múltiplos de la copia): la oferta puede cambiar o vencer.
+   - dbo.InvoiceLine.DiscountAmount y dbo.CreditNoteLine.DiscountAmount (DECIMAL(18,4), como el importe: con precios de 3 o 4 decimales, a 2 las facturas parciales no sumarían el
+     neto del renglón; DEFAULT 0, ≥ 0). dbo.InvoiceLine.LineTotal (calculada) pasa a restar el descuento. dbo.InvoiceLine.OriginalDiscountAmount (NULL = no se recortó): el
+     descuento calculado, cuando al ajustar el monto a mano no cupo entero.
+   - dbo.Invoice.QuickBooksDiscountItem (NVARCHAR(31), NULL): con qué nombre de ítem salió su descuento a QuickBooks (para crear el nuevo si en Ajustes lo cambian).
    - dbo.Tenant.QuickBooksDiscountItem y QuickBooksDiscountAccount (NULL = «Discount» y la cuenta de ventas): con qué sale el descuento en el archivo de QuickBooks.
    - Todo lo que ya existe queda con descuento 0: ningún total cambia. Sin permisos nuevos (sales.pricelist, admin.tenant). Idempotente: correrlo otra vez no pisa nada.
+   - Se aplica SOLO con db-update (o db-init), que corre el archivo entero en UNA transacción: el ALTER y su paso de datos van juntos. A mano, lote por lote, un fallo a la mitad
+     dejaría la columna creada sin sus datos, y volver a correrlo ya no los pasaría.
    ---------------------------------------------------------------------------- */
 IF COL_LENGTH(N'dbo.OfferItem', N'PackQty') IS NULL
 BEGIN
@@ -11085,13 +11097,11 @@ BEGIN
         PackQty   DECIMAL(18,3) NULL,   -- unidades base por paquete
         PackPrice DECIMAL(18,4) NULL,   -- el total del paquete, no por unidad
         PackOnly  BIT NOT NULL CONSTRAINT DF_OfferItem_PackOnly DEFAULT 0;
-    -- por EXEC: las columnas nacen en este mismo lote. «Vigente o futura» con un día de margen: la fecha de la base es UTC y la de la compañía puede ir un día atrás
-    EXEC(N'UPDATE i SET PackQty = p.SalePackQty, PackPrice = ROUND(i.Price * p.SalePackQty, 2), PackOnly = 1
+    -- por EXEC: las columnas nacen en este mismo lote
+    EXEC(N'UPDATE i SET PackQty = p.SalePackQty, PackPrice = ROUND(i.Price * p.SalePackQty, 4), PackOnly = 1
            FROM dbo.OfferItem i
-           JOIN dbo.Offer o ON o.OfferId = i.OfferId
            JOIN dbo.Product p ON p.ProductId = i.ProductId
-           WHERE i.IsActive = 1 AND (o.ValidTo IS NULL OR o.ValidTo >= DATEADD(DAY, -1, CAST(SYSUTCDATETIME() AS DATE)))
-             AND p.SellByPack = 1 AND p.SalePackQty > 0 AND ROUND(i.Price * p.SalePackQty, 2) > 0;');
+           WHERE i.IsActive = 1 AND p.SellByPack = 1 AND p.SalePackQty > 0 AND ROUND(i.Price * p.SalePackQty, 4) > 0;');
 END
 GO
 IF OBJECT_ID(N'dbo.CK_OfferItem_Pack', N'C') IS NULL
@@ -11106,6 +11116,9 @@ IF COL_LENGTH(N'dbo.SalesOrderLine', N'DiscountAmount') IS NULL
         PackQty        DECIMAL(18,3) NULL,
         PackPrice      DECIMAL(18,4) NULL;
 GO
+IF COL_LENGTH(N'dbo.SalesOrderLine', N'PackOnly') IS NULL
+    ALTER TABLE dbo.SalesOrderLine ADD PackOnly BIT NOT NULL CONSTRAINT DF_SalesOrderLine_PackOnly DEFAULT 0;
+GO
 IF OBJECT_ID(N'dbo.CK_SalesOrderLine_Discount', N'C') IS NULL
     ALTER TABLE dbo.SalesOrderLine ADD CONSTRAINT CK_SalesOrderLine_Discount CHECK (DiscountAmount >= 0);
 GO
@@ -11113,7 +11126,19 @@ IF OBJECT_ID(N'dbo.CK_SalesOrderLine_Pack', N'C') IS NULL
     ALTER TABLE dbo.SalesOrderLine ADD CONSTRAINT CK_SalesOrderLine_Pack CHECK ((PackQty IS NULL AND PackPrice IS NULL AND DiscountAmount = 0) OR (PackQty IS NOT NULL AND PackPrice IS NOT NULL AND PackQty > 0 AND PackPrice > 0));
 GO
 IF COL_LENGTH(N'dbo.InvoiceLine', N'DiscountAmount') IS NULL
-    ALTER TABLE dbo.InvoiceLine ADD DiscountAmount DECIMAL(18,2) NOT NULL CONSTRAINT DF_InvoiceLine_DiscountAmount DEFAULT 0;
+    ALTER TABLE dbo.InvoiceLine ADD DiscountAmount DECIMAL(18,4) NOT NULL CONSTRAINT DF_InvoiceLine_DiscountAmount DEFAULT 0;
+GO
+-- una base que corrió la primera versión de esta sección la tiene en DECIMAL(18,2): se amplía conservando el dato, el NOT NULL y su DEFAULT. El CHECK y LineTotal dependen de la
+-- columna: se quitan aquí y los lotes que siguen los vuelven a crear
+IF EXISTS (SELECT 1 FROM sys.columns WHERE object_id = OBJECT_ID(N'dbo.InvoiceLine') AND name = N'DiscountAmount' AND scale = 2)
+BEGIN
+    IF OBJECT_ID(N'dbo.CK_InvoiceLine_Discount', N'C') IS NOT NULL ALTER TABLE dbo.InvoiceLine DROP CONSTRAINT CK_InvoiceLine_Discount;
+    IF COL_LENGTH(N'dbo.InvoiceLine', N'LineTotal') IS NOT NULL ALTER TABLE dbo.InvoiceLine DROP COLUMN LineTotal;
+    ALTER TABLE dbo.InvoiceLine ALTER COLUMN DiscountAmount DECIMAL(18,4) NOT NULL;
+END
+GO
+IF COL_LENGTH(N'dbo.InvoiceLine', N'OriginalDiscountAmount') IS NULL
+    ALTER TABLE dbo.InvoiceLine ADD OriginalDiscountAmount DECIMAL(18,4) NULL;
 GO
 IF OBJECT_ID(N'dbo.CK_InvoiceLine_Discount', N'C') IS NULL
     ALTER TABLE dbo.InvoiceLine ADD CONSTRAINT CK_InvoiceLine_Discount CHECK (DiscountAmount >= 0);
@@ -11126,7 +11151,14 @@ IF COL_LENGTH(N'dbo.InvoiceLine', N'LineTotal') IS NULL
     ALTER TABLE dbo.InvoiceLine ADD LineTotal AS (Quantity * UnitAmount - DiscountAmount) PERSISTED;
 GO
 IF COL_LENGTH(N'dbo.CreditNoteLine', N'DiscountAmount') IS NULL
-    ALTER TABLE dbo.CreditNoteLine ADD DiscountAmount DECIMAL(18,2) NOT NULL CONSTRAINT DF_CreditNoteLine_DiscountAmount DEFAULT 0;
+    ALTER TABLE dbo.CreditNoteLine ADD DiscountAmount DECIMAL(18,4) NOT NULL CONSTRAINT DF_CreditNoteLine_DiscountAmount DEFAULT 0;
+GO
+-- igual que en InvoiceLine: de DECIMAL(18,2) a (18,4) si viene de la primera versión de esta sección
+IF EXISTS (SELECT 1 FROM sys.columns WHERE object_id = OBJECT_ID(N'dbo.CreditNoteLine') AND name = N'DiscountAmount' AND scale = 2)
+BEGIN
+    IF OBJECT_ID(N'dbo.CK_CreditNoteLine_Discount', N'C') IS NOT NULL ALTER TABLE dbo.CreditNoteLine DROP CONSTRAINT CK_CreditNoteLine_Discount;
+    ALTER TABLE dbo.CreditNoteLine ALTER COLUMN DiscountAmount DECIMAL(18,4) NOT NULL;
+END
 GO
 IF OBJECT_ID(N'dbo.CK_CreditNoteLine_Discount', N'C') IS NULL
     ALTER TABLE dbo.CreditNoteLine ADD CONSTRAINT CK_CreditNoteLine_Discount CHECK (DiscountAmount >= 0);
@@ -11136,4 +11168,7 @@ IF COL_LENGTH(N'dbo.Tenant', N'QuickBooksDiscountItem') IS NULL
 GO
 IF COL_LENGTH(N'dbo.Tenant', N'QuickBooksDiscountAccount') IS NULL
     ALTER TABLE dbo.Tenant ADD QuickBooksDiscountAccount NVARCHAR(159) NULL;
+GO
+IF COL_LENGTH(N'dbo.Invoice', N'QuickBooksDiscountItem') IS NULL
+    ALTER TABLE dbo.Invoice ADD QuickBooksDiscountItem NVARCHAR(31) NULL;
 GO

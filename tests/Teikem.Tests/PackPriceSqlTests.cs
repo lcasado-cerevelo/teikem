@@ -138,7 +138,7 @@ public sealed class PackPriceSqlTests(RealOrdersFixture fx) : IClassFixture<Real
     [SqlServerFact]
     public async Task O17_what_was_there_keeps_its_totals_and_the_offers_of_products_sold_by_pack_keep_their_multiples_and_price()
     {
-        var w = await WorldAsync("actualización", products: 4);
+        var w = await WorldAsync("actualización", products: 5);
         await ReceivingAsync(w);
         // documentos de antes: pedido, factura y nota de crédito sin descuento
         var order = await RequestAsync(w, (await DraftAsync(w, 7m)).PublicId);
@@ -147,9 +147,10 @@ public sealed class PackPriceSqlTests(RealOrdersFixture fx) : IClassFixture<Real
         await ReturnAsync(w, order, 2m, approve: true);
         var totals = await TotalsAsync(w);
 
-        // MED-1 y MED-2 se venden solo por paquete de 6 en su ficha; MED-3, suelto. Oferta vigente (1, 3 y, quitado, 2), futura (2), desactivada (1) y vencida (1); MED-4 a $0
-        await w.ExecAsync($"UPDATE dbo.Product SET SellByPack = 1, SalePackQty = 6 WHERE ProductId IN ({w.Products[0].Id}, {w.Products[1].Id}, {w.Products[3].Id})");
-        await OfferAsync(w, Item(w, 0, 1.9999m, null, null), Item(w, 2, 3m, null, null), Item(w, 1, 4m, null, null), Item(w, 3, 0m, null, null));
+        // MED-1 y MED-2 se venden solo por paquete de 6 en su ficha; MED-3, suelto. Oferta vigente (1, 3 y, quitado, 2), futura (2), desactivada (1) y vencida (1: se puede extender);
+        // MED-4 a $0 y MED-5 de 12 en 12 a $0.8334 (12 × $0.8334 = $10.0008)
+        await w.ExecAsync($"UPDATE dbo.Product SET SellByPack = 1, SalePackQty = 6 WHERE ProductId IN ({w.Products[0].Id}, {w.Products[1].Id}, {w.Products[3].Id}); UPDATE dbo.Product SET SellByPack = 1, SalePackQty = 12 WHERE ProductId = {w.Products[4].Id}");
+        await OfferAsync(w, Item(w, 0, 1.9999m, null, null), Item(w, 2, 3m, null, null), Item(w, 1, 4m, null, null), Item(w, 3, 0m, null, null), Item(w, 4, 0.8334m, null, null));
         await OfferAsync(w, Item(w, 1, 1.50m, null, null));
         await OfferAsync(w, Item(w, 0, 1.75m, null, null));
         await OfferAsync(w, Item(w, 0, 1.25m, null, null));
@@ -165,11 +166,12 @@ public sealed class PackPriceSqlTests(RealOrdersFixture fx) : IClassFixture<Real
         await w.ExecAsync("""
             ALTER TABLE dbo.OfferItem DROP CONSTRAINT CK_OfferItem_Pack, CK_OfferItem_PackOnly, DF_OfferItem_PackOnly;
             ALTER TABLE dbo.OfferItem DROP COLUMN PackQty, PackPrice, PackOnly;
-            ALTER TABLE dbo.SalesOrderLine DROP CONSTRAINT CK_SalesOrderLine_Discount, CK_SalesOrderLine_Pack, DF_SalesOrderLine_DiscountAmount;
-            ALTER TABLE dbo.SalesOrderLine DROP COLUMN DiscountAmount, PackQty, PackPrice;
+            ALTER TABLE dbo.SalesOrderLine DROP CONSTRAINT CK_SalesOrderLine_Discount, CK_SalesOrderLine_Pack, DF_SalesOrderLine_DiscountAmount, DF_SalesOrderLine_PackOnly;
+            ALTER TABLE dbo.SalesOrderLine DROP COLUMN DiscountAmount, PackQty, PackPrice, PackOnly;
             ALTER TABLE dbo.InvoiceLine DROP COLUMN LineTotal;
             ALTER TABLE dbo.InvoiceLine DROP CONSTRAINT CK_InvoiceLine_Discount, DF_InvoiceLine_DiscountAmount;
-            ALTER TABLE dbo.InvoiceLine DROP COLUMN DiscountAmount;
+            ALTER TABLE dbo.InvoiceLine DROP COLUMN DiscountAmount, OriginalDiscountAmount;
+            ALTER TABLE dbo.Invoice DROP COLUMN QuickBooksDiscountItem;
             ALTER TABLE dbo.CreditNoteLine DROP CONSTRAINT CK_CreditNoteLine_Discount, DF_CreditNoteLine_DiscountAmount;
             ALTER TABLE dbo.CreditNoteLine DROP COLUMN DiscountAmount;
             ALTER TABLE dbo.Tenant DROP COLUMN QuickBooksDiscountItem, QuickBooksDiscountAccount;
@@ -177,15 +179,20 @@ public sealed class PackPriceSqlTests(RealOrdersFixture fx) : IClassFixture<Real
         await w.ExecAsync("ALTER TABLE dbo.InvoiceLine ADD LineTotal AS (Quantity * UnitAmount) PERSISTED;");
 
         await RunSectionAsync(w);
-        const string migrated = "MED-1=1.9999/6/12/1 MED-3=3///0 MED-2=4///0 MED-4=0///0 MED-2=1.5/6/9/1 MED-1=1.75/6/10.5/1 MED-1=1.25///0";
+        const string migrated = "MED-1=1.9999/6/11.9994/1 MED-3=3///0 MED-2=4///0 MED-4=0///0 MED-5=0.8334/12/10.0008/1 MED-2=1.5/6/9/1 MED-1=1.75/6/10.5/1 MED-1=1.25/6/7.5/1";
         Assert.Equal(migrated, await ItemsAsync(w));
         Assert.Equal(totals, await TotalsAsync(w));   // ningún total cambió
         Assert.Equal(0m, await w.ScalarAsync<decimal>("SELECT (SELECT SUM(DiscountAmount) FROM dbo.SalesOrderLine) + (SELECT SUM(DiscountAmount) FROM dbo.InvoiceLine) + (SELECT SUM(DiscountAmount) FROM dbo.CreditNoteLine)"));
 
-        // se siguen pidiendo en los mismos múltiplos y al mismo precio (6 × $1.9999 redondea a $12.00: sin descuento, el importe es el de siempre)
+        // se siguen pidiendo en los mismos múltiplos y al mismo precio (paquete sin descuento: el importe es el de siempre, también en 10 paquetes de $10.0008)
         var ex = await Assert.ThrowsAsync<ValidationException>(() => DraftAsync(w, 7m));
         Assert.Equal(SalesPackRules.NotMultiple("MED-1", 6m), Assert.Single(ex.Errors!["lines[0].quantity"]));
         Assert.Equal((11.9994m, 0m, 11.9994m), Money((await DraftAsync(w, 6m)).Lines[0]));
+        var ten = Order(w, 1m) with { Lines = new[] { new SalesOrderLineRequest(w.Products[4].PublicId, 120m) } };
+        Assert.Equal((100.008m, 0m, 100.008m), Money((await w.ScopedAsync(s => s.Get<SalesOrderService>().CreateAsync(ten, default))).Lines[0]));
+        // la vencida se puede extender: sigue siendo solo por paquete
+        await w.ExecAsync($"UPDATE dbo.Offer SET ValidTo = NULL WHERE TenantId = {w.TenantId} AND ValidTo = '2026-01-31'");
+        Assert.Equal((7.50m, true), (await DraftAsync(w, 6m)) is var ext ? (ext.Subtotal, ext.LinePrices![0].PackOnly) : default);
 
         // correrla otra vez no pisa lo que alguien haya cambiado después
         await w.ExecAsync($"UPDATE dbo.OfferItem SET PackQty = NULL, PackPrice = NULL, PackOnly = 0 WHERE TenantId = {w.TenantId} AND Price = 1.5");
@@ -203,6 +210,48 @@ public sealed class PackPriceSqlTests(RealOrdersFixture fx) : IClassFixture<Real
                      ("UPDATE dbo.InvoiceLine SET DiscountAmount = -1", "CK_InvoiceLine_Discount"), ("UPDATE dbo.CreditNoteLine SET DiscountAmount = -1", "CK_CreditNoteLine_Discount"),
                  })
             Assert.Contains(constraint, (await Assert.ThrowsAsync<SqlException>(() => w.ExecAsync(sql))).Message);
+    }
+
+    [SqlServerFact]
+    public async Task A_base_that_ran_the_first_version_of_the_section_gets_the_four_decimals_without_losing_anything()
+    {
+        var w = await WorldAsync("primera versión");
+        await ReceivingAsync(w);
+        await OfferAsync(w, Item(w, 0, 2m));
+        var order = await RequestAsync(w, (await DraftAsync(w, 7m)).PublicId);
+        await w.DispatchAsync(order.PublicId, order.Lines[0].Id, 7m);
+        await BillAsync(w);
+        foreach (var _ in new[] { 1, 2 }) await ReturnAsync(w, order, 1m, approve: true);
+        Task<string> Discounts() => w.ScalarAsync<string>($"""
+            SELECT CONCAT((SELECT STRING_AGG(CAST(l.DiscountAmount AS FLOAT), ' ') FROM dbo.InvoiceLine l JOIN dbo.Invoice i ON i.InvoiceId = l.InvoiceId WHERE i.TenantId = {w.TenantId}), ' | ',
+                (SELECT STRING_AGG(CAST(l.DiscountAmount AS FLOAT), ' ') WITHIN GROUP (ORDER BY l.CreditNoteLineId) FROM dbo.CreditNoteLine l JOIN dbo.CreditNote n ON n.CreditNoteId = l.CreditNoteId WHERE n.TenantId = {w.TenantId}))
+            """);
+        Task<string> Shape() => w.ScalarAsync<string>("""
+            SELECT STRING_AGG(CONCAT(OBJECT_NAME(c.object_id), ' ', c.precision, ',', c.scale, ' ', c.is_nullable, ' ', d.name, ' ', k.name), ' | ') WITHIN GROUP (ORDER BY OBJECT_NAME(c.object_id))
+            FROM sys.columns c LEFT JOIN sys.default_constraints d ON d.object_id = c.default_object_id LEFT JOIN sys.check_constraints k ON k.parent_object_id = c.object_id AND k.name LIKE '%Line_Discount'
+            WHERE c.name = 'DiscountAmount' AND OBJECT_NAME(c.object_id) IN ('InvoiceLine', 'CreditNoteLine')
+            """);
+        var (totals, discounts, shape) = (await TotalsAsync(w), await Discounts(), await Shape());
+        Assert.Equal(("2 | 0 1", "CreditNoteLine 18,4 0 DF_CreditNoteLine_DiscountAmount CK_CreditNoteLine_Discount | InvoiceLine 18,4 0 DF_InvoiceLine_DiscountAmount CK_InvoiceLine_Discount"), (discounts, shape));
+
+        // como la dejó la primera versión: las dos columnas en DECIMAL(18,2)
+        await w.ExecAsync("""
+            ALTER TABLE dbo.InvoiceLine DROP COLUMN LineTotal;
+            ALTER TABLE dbo.InvoiceLine DROP CONSTRAINT CK_InvoiceLine_Discount;
+            ALTER TABLE dbo.InvoiceLine ALTER COLUMN DiscountAmount DECIMAL(18,2) NOT NULL;
+            ALTER TABLE dbo.InvoiceLine ADD CONSTRAINT CK_InvoiceLine_Discount CHECK (DiscountAmount >= 0);
+            ALTER TABLE dbo.CreditNoteLine DROP CONSTRAINT CK_CreditNoteLine_Discount;
+            ALTER TABLE dbo.CreditNoteLine ALTER COLUMN DiscountAmount DECIMAL(18,2) NOT NULL;
+            ALTER TABLE dbo.CreditNoteLine ADD CONSTRAINT CK_CreditNoteLine_Discount CHECK (DiscountAmount >= 0);
+            """);
+        await w.ExecAsync("ALTER TABLE dbo.InvoiceLine ADD LineTotal AS (Quantity * UnitAmount - DiscountAmount) PERSISTED;");
+        Assert.Contains("18,2", await Shape());
+
+        foreach (var _ in new[] { 1, 2 })
+        {
+            await RunSectionAsync(w);
+            Assert.Equal((totals, discounts, shape), (await TotalsAsync(w), await Discounts(), await Shape()));
+        }
     }
 
     // ---------------------------------------------------------------- la ficha de la oferta

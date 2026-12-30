@@ -64,7 +64,7 @@ public sealed partial class SalesOrderService
         {
             var p = products.GetValueOrDefault(l.ProductId);
             return new SalesOwnLineDto(l.SalesOrderLineId, l.LineNo, p?.Sku ?? string.Empty, p?.Name ?? string.Empty, l.QtyOrdered, l.UnitPrice, kitLines.Contains(l.SalesOrderLineId),
-                resolved.GetValueOrDefault(l.ProductId)?.SalePackQty, l.DiscountAmount, l.PackQty, l.PackPrice);
+                PackPriceRules.LineSalePackQty(l.PackOnly, l.PackQty, resolved.GetValueOrDefault(l.ProductId)), l.DiscountAmount, l.PackQty, l.PackPrice);
         }).ToList();
         return new SalesOwnOrderOptionsDto(order.PublicId, order.Number, facts.StatusCode, facts.IsOwner, d.Delete, d.Modify, d.DeleteBlockedReason, d.ModifyBlockedReason,
             order.AuthorizedByName, lines, order.RowVersion is { Length: > 0 } rv ? Convert.ToBase64String(rv) : null);

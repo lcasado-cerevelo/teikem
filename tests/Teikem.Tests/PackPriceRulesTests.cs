@@ -160,6 +160,13 @@ public sealed class PackPriceRulesTests
         var changed = Resolve(Array.Empty<PriceListView>(), new[] { Offer(2.20m, new PackPrice(3m, 6m)) });
         Assert.Equal(Three, PackPriceRules.PackFor(2m, changed, new KeptPrice(2m, Three)));                     // O15: la oferta cambió y la línea conserva lo suyo
         Assert.Null(PackPriceRules.PackFor(1.80m, changed, new KeptPrice(2m, Three)));
+        // al CONFIRMAR lo pendiente gana la copia aunque hoy los mismos $2.00 salgan de la lista; y una línea que no llevaba paquete tampoco lo gana ahora
+        var list = Resolve(new[] { List(2m) }, Array.Empty<OfferView>());
+        Assert.Equal(new OfferPack(Three, true), PackPriceRules.OfferPackFor(2m, list, new KeptPrice(2m, Three, true, Confirmed: true)));
+        Assert.Null(PackPriceRules.PackFor(2m, offer, new KeptPrice(2m, Confirmed: true)));
+        // la copia «solo por paquete» manda en los múltiplos de la línea; sin ella, el precio de hoy
+        Assert.Equal((3m, 6m, null), (PackPriceRules.LineSalePackQty(true, 3m, list), PackPriceRules.LineSalePackQty(false, 3m, Resolve(new[] { List(2m, 6m) }, Array.Empty<OfferView>())),
+            PackPriceRules.LineSalePackQty(false, 3m, list)));
 
         var line = new SalesOrderLine { QtyOrdered = 7m, UnitPrice = 2m };
         PackPriceRules.Apply(line, Three);
@@ -178,40 +185,41 @@ public sealed class PackPriceRulesTests
     /// <summary>Un renglón de la orden con sus líneas de factura y lo acreditado de cada una: lo mismo que lleva la base, con las mismas llamadas que hacen los servicios.</summary>
     private sealed class Ledger(decimal total, decimal unit, PackPrice? pack)
     {
-        private sealed class Line { public decimal Qty, Discount, Credited, CreditedDiscount; public decimal Kept => Qty - Credited; public decimal Left => Discount - CreditedDiscount; }
-        private readonly List<Line> _lines = new();
+        private readonly List<(PackReturnLine Line, decimal Qty, decimal Net)> _lines = new();
+        private int _next;
         public decimal Invoiced => _lines.Sum(l => l.Qty);
-        public decimal Kept => _lines.Sum(l => l.Kept);
-        public decimal Charged { get; private set; }
+        public decimal Kept => _lines.Sum(l => l.Line.KeptQty);
+        public decimal Charged => _lines.Sum(l => l.Net);
         public decimal Credited { get; private set; }
+        public IReadOnlyList<PackReturnLine> Lines => _lines.Select(l => l.Line).ToList();
 
         public decimal Invoice(decimal qty)
         {
-            var d = PackPriceRules.InvoiceDiscount(unit, pack, Kept, _lines.Sum(l => l.Left), qty, total - Invoiced);
-            _lines.Add(new Line { Qty = qty, Discount = d });
+            var d = PackPriceRules.InvoiceDiscount(unit, pack, Kept, Lines.Sum(l => l.AgreedLeft), qty, total - Invoiced);
             var net = BillingRules.LineNet(qty, unit, d);
-            Charged += net;
+            _lines.Add((new PackReturnLine(++_next, unit, qty, d, net), qty, net));
             return net;
         }
 
-        /// <summary>De la última factura a la primera, como SalesReturnService.CreditAsync.</summary>
-        public decimal Return(decimal qty, decimal cent = 0m)
+        /// <summary>Anula una factura sin nada acreditado: sus unidades se pueden volver a facturar.</summary>
+        public void Void(int index) { if (_lines[index].Line.KeptQty == _lines[index].Qty) _lines.RemoveAt(index); }
+
+        /// <summary>La nota de una línea, con el tope del servicio: nunca más de lo que queda de la línea (sin centavo de tolerancia) ni negativa.</summary>
+        public decimal Credit(int id, decimal qty)
         {
-            var credit = 0m;
-            foreach (var l in Enumerable.Reverse(_lines))
-            {
-                var take = Math.Min(qty, l.Kept);
-                if (take <= 0m) continue;
-                var d = PackPriceRules.CreditDiscount(take, unit, unit, pack, _lines.Sum(x => x.Left), Kept - take, l.Left, l.Kept - take);
-                (l.Credited, l.CreditedDiscount, qty) = (l.Credited + take, l.CreditedDiscount + d, qty - take);
-                var net = CreditNoteRules.LineSubtotal(take, unit, d);
-                Assert.True(net >= 0m, "un crédito nunca es negativo");
-                Assert.True(l.Left >= 0m && BillingRules.LineNet(l.Kept, unit, l.Left) >= -cent, "nunca se acredita más de lo que costó la línea de la factura");
-                credit += net;
-            }
-            Credited += credit;
-            return credit;
+            var at = _lines.FindIndex(l => l.Line.Id == id);
+            var (line, billed, was) = _lines[at];
+            var d = PackPriceRules.CreditDiscount(qty, unit, pack, Lines.Sum(l => l.AgreedLeft), Kept - qty, line);
+            var net = CreditNoteRules.LineSubtotal(qty, unit, d);
+            Assert.True(net >= 0m, "un crédito nunca es negativo");
+            Assert.True(net <= CreditNoteRules.Creditable(line.NetLeft, 0m), "ninguna devolución se bloquea por «acreditar más de lo facturado»");
+            _lines[at] = (line with { KeptQty = line.KeptQty - qty, DiscountLeft = line.DiscountLeft - d, NetLeft = line.NetLeft - net }, billed, was);
+            Credited += net;
+            return net;
         }
+
+        /// <summary>Como SalesReturnService.CreditAsync: las líneas y el orden los da PlanReturn.</summary>
+        public decimal Return(decimal qty) => PackPriceRules.PlanReturn(Lines, qty, unit, pack).Takes.Sum(t => Credit(t.Id, t.Qty));
     }
 
     [Fact]
@@ -246,9 +254,10 @@ public sealed class PackPriceRulesTests
         var rnd = new Random(20261230);
         for (var round = 0; round < 4000; round++)
         {
-            var unit = rnd.Next(1, 2000) / 100m;
-            var scale = rnd.Next(4) == 0 ? 0.5m : 1m;                                     // a veces cantidades y paquetes con medias unidades…
-            var cent = scale == 1m ? 0m : 0.01m;                                          // …que dan medios centavos de importe: ahí el descuento (2 decimales) puede dejar medio centavo en cada documento; con enteras, exacto
+            var unit = (round % 3) switch { 0 => rnd.Next(1, 2000) / 100m, 1 => rnd.Next(1, 20000) / 1000m, _ => rnd.Next(1, 200000) / 10000m };   // precios de 2, 3 y 4 decimales
+            var scale = rnd.Next(4) == 0 ? 0.5m : 1m;                                     // a veces cantidades y paquetes con medias unidades
+            // con precios de centavos y cantidades enteras, exacto; con fracciones de centavo el descuento del RENGLÓN va al centavo (hasta medio en cada cuenta)
+            var cent = scale == 1m && round % 3 == 0 ? 0m : 0.011m;
             var n = rnd.Next(1, 13) * scale;
             var regular = PackPriceRules.RegularPrice(unit, n);
             var price = Math.Max(0.01m, Math.Round(regular * rnd.Next(1, 101) / 100m, 2));
@@ -261,20 +270,107 @@ public sealed class PackPriceRulesTests
             var l = new Ledger(total, unit, pack);
             for (var i = 0; i < 40; i++)
             {
-                if (scale != 1m) cent += 0.005m;
                 var left = total - l.Invoiced;
                 if (left > 0m && rnd.Next(2) == 0) Assert.True(l.Invoice(rnd.Next(1, (int)(left / scale) + 1) * scale) >= 0m, "una factura nunca es negativa");
-                else if (l.Kept > 0m) l.Return(rnd.Next(1, (int)(l.Kept / scale) + 1) * scale, cent);
+                else if (l.Kept > 0m) l.Return(rnd.Next(1, (int)(l.Kept / scale) + 1) * scale);
                 var balance = l.Charged - l.Credited;
                 var cost = PackPriceRules.Net(l.Kept, unit, pack);
                 if (monotone) Assert.InRange(balance - cost, -cent, cent);
-                Assert.InRange(balance, -cent, l.Kept * unit + cent);   // siempre: ni negativo ni más que a precio suelto
-                if (l.Kept == 0m) Assert.InRange(balance, -cent, cent);
+                Assert.InRange(balance, -Tiny, l.Kept * unit + Tiny);   // siempre: ni negativo ni más que a precio suelto
+                if (l.Kept == 0m) Assert.InRange(balance, -Tiny, Tiny);
             }
             var whole = new Ledger(total, unit, pack);
             while (whole.Invoiced < total) whole.Invoice(rnd.Next(1, (int)((total - whole.Invoiced) / scale) + 1) * scale);
-            Assert.InRange(whole.Charged - PackPriceRules.Net(total, unit, pack), scale == 1m ? 0m : -0.005m * total / scale, scale == 1m ? 0m : 0.005m * total / scale);
+            Assert.InRange(whole.Charged - PackPriceRules.Net(total, unit, pack), -Tiny, Tiny);   // las facturas suman el neto del renglón
+            whole.Return(total);
+            Assert.InRange(whole.Charged - whole.Credited, -Tiny, Tiny);
         }
+    }
+
+    /// <summary>Cada importe va a 4 decimales: con medias unidades y precios de 4 decimales una suma de hasta ~100 documentos puede diferir en esto (muy por debajo de un centavo).</summary>
+    private const decimal Tiny = 0.003m;
+
+    [Fact]
+    public void Property_after_voiding_an_invoice_in_the_middle_every_return_is_still_exact()
+    {
+        var rnd = new Random(1230);
+        for (var round = 0; round < 3000; round++)
+        {
+            var n = rnd.Next(2, 7);
+            var unit = rnd.Next(10, 500) / 100m;
+            var pack = new PackPrice(n, Math.Max(unit * (n - 1), Math.Round(unit * n * rnd.Next(50, 101) / 100m, 2)));   // llevar uno más nunca abarata la cuenta
+            var total = rnd.Next(2, 40);
+            var l = new Ledger(total, unit, pack);
+            for (var i = 0; i < 30; i++)
+            {
+                var left = total - l.Invoiced;
+                if (left > 0m && rnd.Next(2) == 0) l.Invoice(rnd.Next(1, (int)left + 1));
+                else if (l.Kept > 0m && l.Credited == 0m && rnd.Next(2) == 0) { l.Void(rnd.Next(l.Lines.Count)); continue; }   // el saldo se vuelve a cuadrar al facturar lo que se anuló
+                else if (l.Kept > 0m && left == 0m) l.Return(rnd.Next(1, (int)l.Kept + 1));
+                if (total == l.Invoiced) Assert.Equal(PackPriceRules.Net(l.Kept, unit, pack), l.Charged - l.Credited);
+            }
+        }
+    }
+
+    [Fact]
+    public void Prices_with_three_and_four_decimals_add_up_and_no_return_is_blocked()
+    {
+        // $1.125 y 50 por $53.44: 48 cuestan ya el renglón entero, las 2 últimas nada, y devolver una (se queda con 49 sueltas, $55.13) no acredita
+        var l = new Ledger(50m, 1.125m, new PackPrice(50m, 53.44m));
+        Assert.Equal((53.44m, 0m, 0m), (l.Invoice(48m), l.Invoice(2m), l.Return(1m)));
+        Assert.Equal(53.44m, l.Return(49m));
+        // $0.0875 y 100 por $7.88: las facturas de 91 y 9 suman exactamente $7.88
+        l = new Ledger(100m, 0.0875m, new PackPrice(100m, 7.88m));
+        Assert.Equal((7.88m, 0m), (l.Invoice(91m), l.Invoice(9m)));
+        l = new Ledger(100m, 0.0875m, new PackPrice(100m, 7.88m));
+        Assert.Equal(7.88m, Enumerable.Range(0, 10).Sum(_ => l.Invoice(10m)));
+    }
+
+    [Fact]
+    public void A_pack_that_does_not_save_never_gives_a_discount()
+    {
+        // 12 × $0.8334 = $10.0008: lo que pasó la actualización y lo que se escribe a mano al centavo ($10.00) son «a su precio normal»
+        foreach (var price in new[] { 10.0008m, 10.00m })
+            foreach (var q in new[] { 12m, 120m, 12_000m, 1_200_000m })
+            {
+                var pack = new PackPrice(12m, price);
+                Assert.Equal((0m, q * 0.8334m, 0m, 0m), (PackPriceRules.Discount(q, 0.8334m, pack), PackPriceRules.Cost(q, 0.8334m, pack), PackPriceRules.PercentOf(0.8334m, pack),
+                    PackPriceRules.InvoiceDiscount(0.8334m, pack, 0m, 0m, q - 1m, q)));
+            }
+        Assert.Equal(0.10m, PackPriceRules.Discount(108m, 0.8334m, new PackPrice(12m, 9.99m)));   // $9.99 sí rebaja (9 paquetes × $0.0108 = $0.0972 → $0.10)
+        // hacia arriba (6 × $1.9999 = $11.9994, que al centavo es $12.00) y con más de 4 decimales (2.5 × $0.3333 = $0.83325)
+        Assert.Equal((0m, 0m), (PackPriceRules.Discount(6_000m, 1.9999m, new PackPrice(6m, 11.9994m)), PackPriceRules.Discount(6_000m, 1.9999m, new PackPrice(6m, 12m))));
+        Assert.Equal((0m, 0m), (PackPriceRules.Discount(25_000m, 0.3333m, new PackPrice(2.5m, 0.8333m)), PackPriceRules.Discount(25_000m, 0.3333m, new PackPrice(2.5m, 0.83m))));
+        // y al cambiarle el precio por unidad, el del paquete lo sigue; sin tocarlo se queda como está
+        var migrated = new OfferPack(new PackPrice(12m, 10.0008m), true);
+        Assert.Equal(new OfferPack(new PackPrice(12m, 10.80m), true), Final(migrated, was: 0.8334m, unit: 0.90m).Value);
+        Assert.Equal(new OfferPack(new PackPrice(12m, 10.0008m), false), Final(migrated, was: 0.8334m, unit: 0.8334m, only: false).Value);
+    }
+
+    [Fact]
+    public void A_manual_amount_never_loses_the_calculated_discount()
+    {
+        Assert.Equal((0.80m, 1m, 0m), (PackPriceRules.AdjustedDiscount(1m, 4m, 0.20m), PackPriceRules.AdjustedDiscount(1m, 4m, 2m), PackPriceRules.AdjustedDiscount(1m, 4m, 0m)));
+        // las 4 de cortesía llevaban $1.00: las 3 siguientes cuestan $5.00, y devolver de ellas sigue la cuenta de siempre
+        Assert.Equal(1m, PackPriceRules.InvoiceDiscount(2m, Three, 4m, 1m, 3m, 3m));
+        var lines = new[] { new PackReturnLine(1, 0m, 4m, 0m, 0m, 0.25m), new PackReturnLine(2, 2m, 3m, 1m, 5m) };
+        Assert.Equal(0m, PackPriceRules.CreditDiscount(1m, 2m, Three, lines.Sum(x => x.AgreedLeft), 6m, lines[1]));   // de 7 a 6: $2.00
+        Assert.Equal(1m, PackPriceRules.CreditDiscount(1m, 2m, Three, 2m, 5m, lines[1] with { KeptQty = 2m, NetLeft = 3m }));   // de 6 a 5: $1.00
+    }
+
+    [Fact]
+    public void The_return_comes_from_the_invoice_that_has_the_discount()
+    {
+        // 2 a $4.00 y la tercera a $1.00: devolver una son $1.00 y sale de la segunda factura; en la primera serían $2.00
+        var lines = new[] { new PackReturnLine(1, 2m, 2m, 0m, 4m), new PackReturnLine(2, 2m, 1m, 1m, 1m) };
+        Assert.Equal((2, 1m), Assert.Single(PackPriceRules.PlanReturn(lines, 1m, 2m, Three).Takes));
+        Assert.Equal(2, PackPriceRules.BetterReturnLine(lines, 1, 1m, 2m, Three));
+        Assert.Null(PackPriceRules.BetterReturnLine(lines, 2, 1m, 2m, Three));
+        Assert.Null(PackPriceRules.BetterReturnLine(new[] { lines[0], lines[1] with { KeptQty = 0m, DiscountLeft = 0m, NetLeft = 0m } }, 1, 1m, 2m, Three));   // acreditada esa, ya se puede
+        // el descuento está en la PRIMERA (se anuló y se rehízo la otra): también se encuentra
+        lines = new[] { new PackReturnLine(1, 2m, 1m, 1m, 1m), new PackReturnLine(2, 2m, 2m, 0m, 4m) };
+        Assert.Equal((1, 1m), Assert.Single(PackPriceRules.PlanReturn(lines, 1m, 2m, Three).Takes));
+        Assert.Equal(1, PackPriceRules.BetterReturnLine(lines, 2, 1m, 2m, Three));
     }
 
     [Fact]
@@ -319,6 +415,17 @@ public sealed class PackPriceRulesTests
         Assert.StartsWith(R("!INVITEM", "NAME", "INVITEMTYPE", "DESC", "PURCHASEDESC", "ACCNT", "ASSETACCNT", "COGSACCNT", "PRICE", "COST", "TAXABLE")
             + R("INVITEM", "Dto. paquete", "DISC", "Dto. paquete", "", "Descuentos:Ventas", "", "", "", "", "Y") + Headers, file);
         Assert.Contains(R("SPL", "", "INVOICE", "12/30/2026", "Descuentos:Ventas", "", "2.00", "FAC-00001", "Guantes", "N", "", "-2.00", "Dto. paquete", "Y", ""), file);
+    }
+
+    [Fact]
+    public void O20_a_discount_with_fractions_of_a_cent_keeps_the_file_balanced()
+    {
+        static decimal[] Amounts(decimal qty, decimal unit, decimal discount) => QuickBooksIifWriter.Detail(new QuickBooksInvoice("F", Day, null, "C", null, null,
+            new[] { new QuickBooksInvoiceLine("MED-1", "Guantes", qty, unit, false, null, discount) }, 0m)).Select(r => r.Amount).ToArray();
+        Assert.Equal(new[] { 7.96m, -0.08m }, Amounts(91m, 0.0875m, 0.0825m));
+        Assert.Equal(new[] { 0.79m, -0.79m }, Amounts(9m, 0.0875m, 0.7875m));
+        Assert.Equal(new[] { 0.13m, -0.13m }, Amounts(1m, 0.125m, 0.125m));
+        Assert.Equal(new[] { 14m }, Amounts(7m, 2m, 0.004m));   // no llega a un centavo: sin renglón de descuento
     }
 
     [Fact]
@@ -388,6 +495,8 @@ public sealed class PackPriceRulesTests
         void En(string es, string en) => Assert.Equal(en, localizer.Localize(es, "en"));
         En(PackPriceRules.PackPriceTooHigh(7m, 3m, 6m), "The pack price ($7.00) cannot be higher than the price of its 3 loose units ($6.00).");
         En(PackPriceRules.KitWithoutPack("K-1"), "Kit K-1 cannot have a pack price: in an offer a kit is sold by unit only.");
+        En(CreditNoteRules.DraftInvoiceFirst("MED-1", "FAC-2"), "Issue or cancel draft invoice FAC-2 before crediting the return: \"MED-1\" has a pack discount and part of it is on that invoice.");
+        En(CreditNoteRules.CreditOtherInvoiceFirst("MED-1", "FAC-2"), "Credit the return on invoice FAC-2 first: \"MED-1\" has a pack discount and the one lost with the return is on that invoice.");
         En(PackPriceRules.PackOnlyNeedsPack, "To sell by pack only, specify the units and the price of the pack.");
         En(OfferRules.PackLosesToListMessage("MED-1", 2m, Three, new[] { ("General", 1.90m) }),
             "The unit price of MED-1 in the offer ($2.00) does not beat the one on: General ($1.90). With those lists the list price is charged and the pack of 3 for $5.00 does not apply, even though it comes to $1.6667 per unit.");

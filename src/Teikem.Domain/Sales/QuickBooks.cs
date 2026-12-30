@@ -119,7 +119,10 @@ public static class QuickBooksRules
     }
 
     /// <summary>Monto de una línea: cantidad × precio a 2 decimales (lo que QuickBooks asienta).</summary>
-    public static decimal LineAmount(decimal quantity, decimal unitPrice) => Math.Round(quantity * unitPrice, 2, MidpointRounding.AwayFromZero);
+    public static decimal LineAmount(decimal quantity, decimal unitPrice) => NetAmount(quantity, unitPrice, 0m);
+
+    /// <summary>2026-12-30: el neto de una línea a 2 decimales: cantidad × precio − su descuento por paquete (que puede traer 4 decimales), redondeado UNA vez.</summary>
+    public static decimal NetAmount(decimal quantity, decimal unitPrice, decimal discount) => Math.Round(quantity * unitPrice - discount, 2, MidpointRounding.AwayFromZero);
 }
 
 /// <summary>
@@ -334,11 +337,13 @@ public static class QuickBooksIifWriter
             if (line.Parts is not { Count: > 0 } parts)
             {
                 rows.Add(new(line.ItemName, line.Description, line.Quantity, line.UnitPrice, amount, line.Taxable));
-                if (line.Discount != 0m) rows.Add(new(discountItem, line.Description, 0m, -line.Discount, -line.Discount, line.Taxable, IsDiscount: true));
+                // a centavos: lo que va del importe al neto (si no llega a un centavo, no hay renglón de descuento)
+                var discount = amount - QuickBooksRules.NetAmount(line.Quantity, line.UnitPrice, line.Discount);
+                if (discount != 0m) rows.Add(new(discountItem, line.Description, 0m, -discount, -discount, line.Taxable, IsDiscount: true));
                 continue;
             }
             // un kit no lleva precio por paquete; si algún día trajera un descuento, se reparte ya restado (el total del archivo sigue siendo el de la factura)
-            var shares = QuickBooksRules.Prorate(amount - line.Discount, parts.Select(p => p.QuantityPerKit * (p.ListPrice ?? 0m)).ToList());
+            var shares = QuickBooksRules.Prorate(QuickBooksRules.NetAmount(line.Quantity, line.UnitPrice, line.Discount), parts.Select(p => p.QuantityPerKit * (p.ListPrice ?? 0m)).ToList());
             for (var i = 0; i < parts.Count; i++)
             {
                 var qty = line.Quantity * parts[i].QuantityPerKit;

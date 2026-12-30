@@ -126,7 +126,7 @@ public sealed class SalesAnalysisLineReader(TeikemDbContext db, ITenantClock clo
         foreach (var r in rows)
         {
             var client = clients.GetValueOrDefault(r.ClientId) ?? string.Empty;
-            var amount = QuickBooksRules.LineAmount(r.Quantity, r.UnitAmount) - r.DiscountAmount;   // 2026-12-30: el neto (descuento por paquete)
+            var amount = QuickBooksRules.NetAmount(r.Quantity, r.UnitAmount, r.DiscountAmount);   // 2026-12-30: el neto (descuento por paquete)
             var orderId = r.SalesOrderId ?? (r.SalesOrderLineId is int sl && orderOf.TryGetValue(sl, out var o) ? o : null);
             Expand(lines, r.Date, SalesAnalysisCodes.SourceInvoice, "Invoice", r.InvoiceNumber, r.ClientId, client, r.ProductId, r.SalesOrderLineId,
                 r.SalesOrderId != null, r.Description, r.Quantity, r.UnitAmount, amount, products, parts, orderId);
@@ -162,7 +162,7 @@ public sealed class SalesAnalysisLineReader(TeikemDbContext db, ITenantClock clo
             var productId = r.ProductId ?? inv.ProductId;
             var isSalesLine = inv.SoLine != null || inv.Shipping;
             if (productId is null && !isSalesLine) continue;   // concepto libre (transporte, almacén…): no es venta
-            var amount = -(QuickBooksRules.LineAmount(r.Quantity, r.UnitAmount) - r.DiscountAmount);
+            var amount = -QuickBooksRules.NetAmount(r.Quantity, r.UnitAmount, r.DiscountAmount);
             var orderId = inv.OrderId ?? (inv.SoLine is int sl && orderOf.TryGetValue(sl, out var o) ? o : null);
             Expand(lines, clock.DayOf(r.At), SalesAnalysisCodes.SourceCredit, "Credit Memo", r.CreditNumber, r.ClientId, clients.GetValueOrDefault(r.ClientId) ?? string.Empty,
                 productId, inv.SoLine, inv.Shipping && productId is null, r.Description, -r.Quantity, r.UnitAmount, amount, products, parts, orderId);

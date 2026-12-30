@@ -69,9 +69,14 @@ public sealed partial class SalesOrderService
                     if (line.QtyPendingConfirm <= 0m) throw new ConflictException(SalesPendingConfirmRules.NothingPending(line.LineNo, product.Sku));
                     var (qty, error) = SalesPendingConfirmRules.Take(req.Quantity, line.QtyPendingConfirm, product.Sku);
                     if (error is not null) throw new ValidationException("quantity", error);
-                    // 2026-12-30: la regla de paquete es la del precio de hoy para el cliente de la orden
-                    var today = (await PriceListQueries.ResolveAsync(db, new[] { product }, order.ClientId, clock.Today, ct2))[product.ProductId];
-                    if (SalesPackRules.ValidateMultiple(qty, today.SellByPack, today.SalePackQty, product.Sku) is string packError) throw new ValidationException("quantity", packError);
+                    // 2026-12-30: confirmar TODO lo pendiente siempre se puede (ya se vendió así); una parte va en múltiplos: los de la copia «solo por paquete» de la línea o, sin
+                    // ella, los del precio de hoy para el cliente de la orden
+                    if (qty != line.QtyPendingConfirm)
+                    {
+                        var today = (await PriceListQueries.ResolveAsync(db, new[] { product }, order.ClientId, clock.Today, ct2))[product.ProductId];
+                        var salePack = PackPriceRules.LineSalePackQty(line.PackOnly, line.PackQty, today);
+                        if (SalesPackRules.ValidateMultiple(qty, salePack > 0m, salePack, product.Sku) is string packError) throw new ValidationException("quantity", packError);
+                    }
                     if (qty != decimal.Truncate(qty) && await db.Set<SalesOrderLineComponent>().AsNoTracking().AnyAsync(c => c.SalesOrderLineId == line.SalesOrderLineId, ct2))
                         throw new ValidationException("quantity", SalesRules.KitQuantityWhole(product.Sku));
                     var user = await CurrentUserNameAsync(ct2);
@@ -81,7 +86,7 @@ public sealed partial class SalesOrderService
                         // ya se recolectó o facturó algo: lo confirmado va en una orden interna de adición (nace solicitada: reserva, backorder y crédito con sus reglas)
                         var additionId = await CreateAdditionCoreAsync(order, new[] { new SalesOrderLineRequest(product.PublicId, qty, line.UnitPrice, line.LotId) },
                             SalesPendingConfirmRules.AdditionNotes(line.LineNo, product.Sku), allowBackorder, overrideCredit, ct2,
-                            keptPrices: new Dictionary<int, KeptPrice> { [line.ProductId] = KeptPrice.Of(line) });   // 2026-12-30: con la copia de su paquete
+                            keptPrices: new Dictionary<int, KeptPrice> { [line.ProductId] = KeptPrice.Of(line) with { Confirmed = true } });   // 2026-12-30: con la copia de su paquete
                         var number = await db.Set<SalesOrder>().AsNoTracking().Where(o => o.PublicId == additionId).Select(o => o.Number).FirstAsync(ct2);
                         line.QtyPendingConfirm -= qty;
                         order.PendingConfirmQty = order.Lines.Sum(l => l.QtyPendingConfirm);

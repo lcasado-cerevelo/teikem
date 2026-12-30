@@ -103,6 +103,11 @@ public class Invoice : ITenantScoped, IHasStatus
     public int? QuickBooksBy { get; set; }
     /// <summary>La última vez (UTC) que la factura salió en un archivo IIF (aviso «N de estas ya salieron el …»). No la marca: sigue por pasar hasta que la confirmen.</summary>
     public DateTime? QuickBooksExportedAt { get; set; }
+    /// <summary>
+    /// 2026-12-30: el nombre del ítem de descuento con que la factura salió en su último archivo (o el configurado al marcarla a mano). NULL = sin descuento por paquete. Con la factura
+    /// marcada «en QuickBooks» dice qué ítem ya existe allá: si en Ajustes le cambian el nombre, el archivo siguiente crea el nuevo.
+    /// </summary>
+    public string? QuickBooksDiscountItem { get; set; }
     // --- Lote 257: cobro según QuickBooks (el reporte «Facturas abiertas» confirmado) ---
     /// <summary>
     /// 'OPEN' (abierta en el último reporte) | 'PAID_QB' (cobrada según QuickBooks, confirmada por una persona) | 'TO_CONFIRM' (estaba en QuickBooks antes del corte y no
@@ -132,6 +137,11 @@ public class InvoiceLine
     public decimal UnitAmount { get; set; }
     /// <summary>2026-12-30: el descuento por paquete del renglón completo (≥ 0; PackPriceRules.InvoiceDiscount). Neto = Quantity × UnitAmount − DiscountAmount.</summary>
     public decimal DiscountAmount { get; set; }
+    /// <summary>
+    /// 2026-12-30: el descuento como se calculó al generar, si al ajustar el monto a mano no cupo entero; NULL = DiscountAmount es el calculado. De aquí se vuelve a sacar en cada ajuste y
+    /// es el que cuenta la factura siguiente del mismo renglón.
+    /// </summary>
+    public decimal? OriginalDiscountAmount { get; set; }
     public int? RateComponentId { get; set; }
     public int? TaxRateId { get; set; }
     public decimal? TaxRatePct { get; set; }

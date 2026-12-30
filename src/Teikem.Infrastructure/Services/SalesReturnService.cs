@@ -10,6 +10,7 @@ using Teikem.Infrastructure.Contracts;
 using Teikem.Infrastructure.Exceptions;
 using Teikem.Infrastructure.Orders;
 using Teikem.Infrastructure.Persistence;
+using Teikem.Infrastructure.Wms;
 using Teikem.Domain.Numbering;
 
 namespace Teikem.Infrastructure.Services;
@@ -352,7 +353,8 @@ public sealed class SalesReturnService(TeikemDbContext db, ITenantContext tenant
     /// Crea las notas de crédito en borrador de lo recibido que sí se facturó (una por factura emitida, vencida o pagada; la devolución pasa a ACREDITADA). Lo recibido que no se había facturado
     /// simplemente deja de ser facturable (QtyReturned). Se acredita al monto unitario de la línea facturada.
     /// 2026-12-30: de cada línea de factura se toma solo lo que no se había acreditado ya (antes, la segunda devolución volvía a tomar la primera factura aunque ya no le quedara
-    /// nada). Un renglón con descuento por paquete se devuelve de la ÚLTIMA factura a la primera, al revés de como se cobró: así cada crédito sale de «lo que se queda».
+    /// nada). Un renglón con descuento por paquete se devuelve de la ÚLTIMA factura a la primera, al revés de como se cobró (o de la que lleve el descuento que se pierde:
+    /// PackPriceRules.PlanReturn): así cada crédito sale de «lo que se queda». Si una factura en BORRADOR tiene parte de ese renglón, 422: primero se emite o se cancela.
     /// </summary>
     public async Task<SalesReturnDto> CreditAsync(Guid publicId, CancellationToken ct)
     {
@@ -362,13 +364,17 @@ public sealed class SalesReturnService(TeikemDbContext db, ITenantContext tenant
             if ((await StatusMapAsync(ct2))[r.StatusCodeId].Code != SalesReturnStatuses.Received) throw new StatusRuleException(SalesReturnRules.CreditNeedsReceived);
             var voidId = await db.StatusCodes.AsNoTracking().Where(s => s.Entity == BillingCodes.InvoiceStatusDomain && s.InternalCode == InvoiceStatuses.Void).Select(s => s.StatusCodeId).FirstAsync(ct2);
             var draftId = await db.StatusCodes.AsNoTracking().Where(s => s.Entity == BillingCodes.InvoiceStatusDomain && s.InternalCode == InvoiceStatuses.Draft).Select(s => s.StatusCodeId).FirstAsync(ct2);
-            var orderLines = await db.Set<SalesOrderLine>().AsTracking().Where(l => r.Lines.Select(x => x.SalesOrderLineId).Contains(l.SalesOrderLineId)).ToDictionaryAsync(l => l.SalesOrderLineId, ct2);
+            // 2026-12-30: se bloquean las líneas de la orden: dos devoluciones a la vez no calculan con la misma foto ni se pisan lo acreditado (QtyCredited)
+            var orderLines = new Dictionary<int, SalesOrderLine>();
+            foreach (var id in r.Lines.Select(l => l.SalesOrderLineId).Distinct().OrderBy(i => i)) orderLines[id] = await db.LockSalesOrderLineAsync(id, ct2);
 
             // lo que se acredita por factura: (línea de factura → cantidad)
             var byInvoice = new Dictionary<int, List<(int InvoiceLineId, decimal Qty)>>();
+            var invoiceOrder = new List<int>();
             var creditedByLine = new Dictionary<int, decimal>();
             var billed = await PackBillingQueries.LoadAsync(db, r.Lines.Select(l => l.SalesOrderLineId).ToList(), voidId, ct2);
-            foreach (var line in r.Lines)
+            // primero los renglones con descuento por paquete: las notas se crean en el orden de su reparto (el crédito de cada factura depende de lo que ya se acreditó en las anteriores)
+            foreach (var line in r.Lines.OrderByDescending(l => billed.GetValueOrDefault(l.SalesOrderLineId)?.HasDiscount == true))
             {
                 var toCredit = Math.Round(line.QtyReceived - line.QtyCredited, 3);
                 if (toCredit <= 0m) continue;
@@ -378,14 +384,26 @@ public sealed class SalesReturnService(TeikemDbContext db, ITenantContext tenant
                                       orderby il.InvoiceLineId
                                       select new { il.InvoiceLineId, il.InvoiceId, il.Quantity }).ToListAsync(ct2);
                 var remaining = toCredit;
-                var lines = (billed.GetValueOrDefault(line.SalesOrderLineId) ?? PackBilled.None).Lines;
-                if (lines.Any(l => l.Discount > 0m)) invoiced.Reverse();
+                var paid = billed.GetValueOrDefault(line.SalesOrderLineId) ?? PackBilled.None;
+                var lines = paid.Lines.Select(l => l.ToReturnLine()).ToList();
+                IReadOnlyList<(int Id, decimal Qty)>? plan = null;
+                if (paid.HasDiscount)
+                {
+                    var orderLine = orderLines[line.SalesOrderLineId];
+                    if (paid.DraftWithDiscount is string draft)
+                    {
+                        var sku = await db.Set<Product>().AsNoTracking().Where(p => p.ProductId == orderLine.ProductId).Select(p => p.Sku).FirstAsync(ct2);
+                        throw new StatusRuleException(CreditNoteRules.DraftInvoiceFirst(sku, draft));
+                    }
+                    plan = PackPriceRules.PlanReturn(lines, toCredit, orderLine.UnitPrice, PackPrice.Of(orderLine.PackQty, orderLine.PackPrice)).Takes;
+                    invoiced = plan.Select(t => invoiced.First(il => il.InvoiceLineId == t.Id)).ToList();
+                }
                 foreach (var il in invoiced)
                 {
                     if (remaining <= 0m) break;
-                    var take = Math.Min(remaining, lines.First(l => l.InvoiceLineId == il.InvoiceLineId).KeptQty);
+                    var take = Math.Min(remaining, plan?.First(t => t.Id == il.InvoiceLineId).Qty ?? lines.First(l => l.Id == il.InvoiceLineId).KeptQty);
                     if (take <= 0m) continue;
-                    if (!byInvoice.TryGetValue(il.InvoiceId, out var list)) byInvoice[il.InvoiceId] = list = new List<(int, decimal)>();
+                    if (!byInvoice.TryGetValue(il.InvoiceId, out var list)) { byInvoice[il.InvoiceId] = list = new List<(int, decimal)>(); invoiceOrder.Add(il.InvoiceId); }
                     list.Add((il.InvoiceLineId, take));
                     creditedByLine[line.SalesReturnLineId] = creditedByLine.GetValueOrDefault(line.SalesReturnLineId) + take;
                     remaining -= take;
@@ -393,12 +411,14 @@ public sealed class SalesReturnService(TeikemDbContext db, ITenantContext tenant
             }
             if (byInvoice.Count == 0) throw new StatusRuleException(SalesReturnRules.NothingToCredit);
             var returnId = r.SalesReturnId;
+            var byPack = billed.Values.Any(b => b.HasDiscount);
 
-            foreach (var (invoiceId, list) in byInvoice.OrderBy(kv => kv.Key))
+            foreach (var invoiceId in byInvoice.Keys.OrderBy(id => byPack ? invoiceOrder.IndexOf(id) : id))
             {
+                var list = byInvoice[invoiceId];
                 var invoicePublicId = await db.Set<Invoice>().AsNoTracking().Where(i => i.InvoiceId == invoiceId).Select(i => i.PublicId).FirstAsync(ct2);
                 var note = await credits.CreateAsync(new CreditNoteRequest(InvoicePublicId: invoicePublicId, Reason: CreditReasons.Return, Note: $"Devolución {r.Number}",
-                    Lines: list.Select(x => new CreditNoteLineRequest(InvoiceLineId: x.InvoiceLineId, Quantity: x.Qty)).ToList()), ct2);
+                    Lines: list.Select(x => new CreditNoteLineRequest(InvoiceLineId: x.InvoiceLineId, Quantity: x.Qty)).ToList()), byPack, ct2);
                 // se guarda en el acto: el servicio de notas puede limpiar lo rastreado (en una transacción anidada de pruebas) y lo anotado después se perdería
                 var tracked = await db.CreditNotes.AsTracking().FirstAsync(n => n.PublicId == note.PublicId, ct2);
                 tracked.SalesReturnId = returnId;

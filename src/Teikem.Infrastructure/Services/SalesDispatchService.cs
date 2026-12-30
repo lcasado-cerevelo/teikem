@@ -306,11 +306,13 @@ public sealed class SalesDispatchService(TeikemDbContext db, ITenantContext tena
                     .ToList();
                 // 2026-12-30: el importe, su descuento por paquete y el neto (lo que suma el subtotal y sobre lo que va el IVU)
                 var lineAmount = SalesDispatchDocumentRules.LineAmount(qty, l.UnitPrice, decimals);
-                var discount = SalesDispatchDocumentRules.LineDiscount(l, qty);
-                var amount = lineAmount - discount;
+                var exact = SalesDispatchDocumentRules.LineDiscount(l, qty);
+                var amount = Math.Round(PackPriceRules.NetAmount(qty, l.UnitPrice, exact), decimals, MidpointRounding.AwayFromZero);
+                if (exact == 0m) amount = lineAmount;
+                var discount = lineAmount - amount;   // en el papel todo va a los decimales de la moneda y la resta cuadra
                 var lineNet = PackPriceRules.NetAmount(l.QtyOrdered, l.UnitPrice, l.DiscountAmount);
                 var lineTax = SalesDispatchDocumentRules.LineTax(l.TaxAmount, l.QtyOrdered, qty, l.IsTaxExempt, decimals,
-                    l.DiscountAmount > 0m && lineNet > 0m ? PackPriceRules.NetAmount(qty, l.UnitPrice, discount) / lineNet : null);
+                    l.DiscountAmount > 0m && lineNet > 0m ? PackPriceRules.NetAmount(qty, l.UnitPrice, exact) / lineNet : null);
                 taxLines.Add(new TaxBreakdownLine(l.TaxRateId, l.TaxRatePct, lineTax, l.IsTaxExempt, l.TaxReason == Teikem.Domain.Tax.TaxReasons.ExemptProductPeriodPartial));
                 var p = products.GetValueOrDefault(l.ProductId);
                 docLines.Add(new SalesDispatchDocumentLineDto(l.LineNo, p?.Sku ?? string.Empty, p?.Name ?? string.Empty, lineLots, qty, l.UnitPrice, amount, lineTax, l.IsTaxExempt,

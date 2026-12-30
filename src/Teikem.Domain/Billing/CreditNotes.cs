@@ -142,6 +142,14 @@ public static class CreditNoteRules
     public static string ExceedsCreditable(string description, decimal creditable)
         => $"No se puede acreditar más de lo facturado: de «{description}» quedan {creditable:0.00} por acreditar.";
 
+    /// <summary>2026-12-30 (422): el renglón lleva descuento por paquete y una factura en borrador tiene parte de él: hasta que se emita o se cancele no se sabe cuánto acreditar.</summary>
+    public static string DraftInvoiceFirst(string description, string invoiceNumber)
+        => $"Emita o cancele la factura en borrador {invoiceNumber} antes de acreditar la devolución: «{description}» lleva descuento por paquete y parte de él está en esa factura.";
+
+    /// <summary>2026-12-30 (422): el descuento por paquete del renglón está en otra factura: acreditando esta el crédito saldría mal.</summary>
+    public static string CreditOtherInvoiceFirst(string description, string invoiceNumber)
+        => $"Acredite primero la devolución en la factura {invoiceNumber}: «{description}» lleva descuento por paquete y es en esa factura donde está el que se pierde al devolver.";
+
     public static string ExceedsNoteBalance(decimal amount, decimal balance) => $"El monto ({amount:0.00}) es mayor que el saldo de la nota ({balance:0.00}).";
     public static string ExceedsInvoiceBalance(decimal amount, decimal balance) => $"El monto ({amount:0.00}) es mayor que el saldo de la factura ({balance:0.00}).";
 

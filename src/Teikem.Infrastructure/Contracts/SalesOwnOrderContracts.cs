@@ -5,7 +5,7 @@ namespace Teikem.Infrastructure.Contracts;
 // resultado. Cambiar una orden solicitada usa el mismo SalesOrderChangeRequest de la modificación (Lote 249).
 // ============================================================================================================================================================
 
-/// <summary>Una línea viva de la orden para la pantalla de cambio: su paquete de venta si al precio de hoy de ese cliente se vende SOLO por paquete (null = cualquier cantidad).</summary>
+/// <summary>Una línea viva de la orden para la pantalla de cambio: su paquete de venta si se vende SOLO por paquete: el de la oferta con que se vendió (su copia) o el del precio de hoy de ese cliente (null = cualquier cantidad).</summary>
 public sealed record SalesOwnLineDto(int LineId, int LineNo, string Sku, string Name, decimal QtyOrdered, decimal UnitPrice, bool IsKit, decimal? PackQty,
     // 2026-12-30: el descuento por paquete que lleva la línea y la copia del paquete de la oferta con que se recalcula al cambiar la cantidad (null = sin precio por paquete)
     decimal DiscountAmount = 0m, decimal? OfferPackQty = null, decimal? OfferPackPrice = null);

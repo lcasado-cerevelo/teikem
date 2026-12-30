@@ -115,7 +115,8 @@ public sealed partial class QuickBooksService(TeikemDbContext db, ITenantContext
 
         var now = clock.UtcNow;
         var ids = pkg.Invoices.Select(i => i.InvoiceId).ToList();
-        foreach (var inv in await db.Invoices.AsTracking().Where(i => ids.Contains(i.InvoiceId)).ToListAsync(ct)) inv.QuickBooksExportedAt = now;
+        foreach (var inv in await db.Invoices.AsTracking().Include(i => i.Lines).Where(i => ids.Contains(i.InvoiceId)).ToListAsync(ct))
+            (inv.QuickBooksExportedAt, inv.QuickBooksDiscountItem) = (now, HasDiscount(inv) ? pkg.Accounts.DiscountItem : null);   // 2026-12-30: con qué nombre salió el descuento
         await db.SaveChangesAsync(ct);
 
         var local = TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(now, DateTimeKind.Utc), clock.Zone);
@@ -125,12 +126,13 @@ public sealed partial class QuickBooksService(TeikemDbContext db, ITenantContext
     }
 
     /// <summary>
-    /// 2026-12-30 — ¿el archivo crea el ítem de Descuento? Solo si alguna de estas facturas lleva descuento por paquete y ninguna con descuento está ya marcada «en QuickBooks» (si la hay,
-    /// el ítem ya existe allá). Es la misma idea que los productos nuevos, sin una marca aparte.
+    /// 2026-12-30 — ¿el archivo crea el ítem de Descuento? Solo si alguna de estas facturas lleva descuento por paquete y ninguna ya marcada «en QuickBooks» salió con ese MISMO nombre de
+    /// ítem (si la hay, ya existe allá). Si en Ajustes le cambian el nombre, el archivo siguiente crea el nuevo.
     /// </summary>
     private async Task<bool> IsNewDiscountItemAsync(Package pkg, CancellationToken ct)
-        => pkg.Invoices.Any(i => i.Lines.Any(l => l.DiscountAmount > 0m))
-           && !await db.Invoices.AsNoTracking().AnyAsync(i => i.QuickBooksAt != null && i.Lines.Any(l => l.DiscountAmount > 0m), ct);
+        => pkg.Invoices.Any(HasDiscount) && !await db.Invoices.AsNoTracking().AnyAsync(i => i.QuickBooksAt != null && i.QuickBooksDiscountItem == pkg.Accounts.DiscountItem, ct);
+
+    private static bool HasDiscount(Invoice i) => i.Lines.Any(l => QuickBooksRules.LineAmount(l.Quantity, l.UnitAmount) != QuickBooksRules.NetAmount(l.Quantity, l.UnitAmount, l.DiscountAmount));
 
     /// <summary>Marcar a mano (sales.quickbooks.mark): las indicadas o todas las por pasar. Las ya marcadas no cambian (ni quién ni cuándo).</summary>
     public async Task<QuickBooksMarkResultDto> MarkAsync(QuickBooksMarkRequest? req, CancellationToken ct)
@@ -173,6 +175,7 @@ public sealed partial class QuickBooksService(TeikemDbContext db, ITenantContext
         foreach (var inv in fresh) (inv.QuickBooksAt, inv.QuickBooksBy) = (now, tenant.UserId);
         // los clientes y productos de esas facturas quedan como ya mandados (fueran en el archivo o tecleados a mano)
         var pkg = await LoadAsync(null, ct, fresh);
+        foreach (var inv in fresh.Where(HasDiscount)) inv.QuickBooksDiscountItem ??= pkg.Accounts.DiscountItem;   // 2026-12-30: marcada a mano, sin archivo: el nombre de Ajustes
         var clientIds = pkg.Clients.Keys.ToList();
         var productIds = ItemProducts(pkg).Select(p => p.ProductId).ToList();
         var clients = clientIds.Count == 0 ? new List<Client>()

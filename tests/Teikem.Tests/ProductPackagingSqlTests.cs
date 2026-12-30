@@ -62,10 +62,18 @@ public sealed class ProductPackagingSqlTests(RealOrdersFixture fx) : IClassFixtu
             ALTER TABLE dbo.Product DROP COLUMN StoragePackUomLookupId, StoragePackQty, DispatchPackUomLookupId, DispatchPackQty;
             """);
         await w.ExecAsync($"UPDATE dbo.Product SET PackUomLookupId = (SELECT LookupCodeId FROM dbo.LookupCode WHERE Entity = 'UnitOfMeasure' AND InternalCode = 'BOX'), PackQty = 12 WHERE ProductId = {with.Id}");
+        // escrito directo en la base: la unidad sin cantidad (CK_Product_Pack lo deja pasar); no se copia y no tumba la actualización
+        var broken = await w.ScalarAsync<int>($"""
+            INSERT dbo.Product (TenantId, Sku, Name, BaseUomLookupId, TrackingTypeLookupId, PackUomLookupId, PackQty)
+            SELECT TenantId, N'ROTO', N'Unidad sin cantidad', BaseUomLookupId, TrackingTypeLookupId, (SELECT LookupCodeId FROM dbo.LookupCode WHERE Entity = 'UnitOfMeasure' AND InternalCode = 'BOX'), NULL
+            FROM dbo.Product WHERE ProductId = {with.Id};
+            SELECT CAST(SCOPE_IDENTITY() AS INT);
+            """);
 
         await RunSectionAsync(w);
         Assert.Equal("BOX 12|BOX 12|BOX 12", await PacksAsync(w, with.Id));   // E11
         Assert.Equal("- |- |- ", await PacksAsync(w, without.Id));             // E12
+        Assert.Equal("BOX |- |- ", await PacksAsync(w, broken));
 
         // E13: vaciar Storage a propósito y volver a correr la sección
         var cleared = await w.ScopedAsync(s => s.Get<ProductService>().UpdateAsync(with.PublicId, new ProductPatchRequest(ClearStoragePack: true), default));
