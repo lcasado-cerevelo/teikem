@@ -1,0 +1,3 @@
+/* IVU de un renglón: monto y, debajo, el porcentaje cobrado; se alinea como su celda (derecha en la tabla, izquierda en la tarjeta). Prefijo propio `taxl-`. */
+.taxl-amount { display: inline-block; min-width: 0; }
+.taxl-amount small { display: block; color: var(--muted); font-size: 12px; white-space: nowrap; }

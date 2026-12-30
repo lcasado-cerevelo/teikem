@@ -32,11 +32,18 @@ function useFieldValue() {
       if (field === 'isConsignment') return t(value === 'true' ? 'salesChanges.yes' : 'salesChanges.no')
       if (field === 'paymentMethod') return (methods.data ?? []).find((m) => m.code === value)?.label ?? value
       if (field === 'paymentTerm') return (terms.data ?? []).find((m) => m.code === value)?.label ?? value
-      if (field === 'taxReason') return value === 'MANUAL_OVERRIDE' ? t('salesChanges.taxManual') : value
+      if (field === 'taxReason') return value === 'MANUAL_OVERRIDE' ? t('salesChanges.taxManual') : reasonLabel(t, value)
       return value
     },
     [t, f, methods.data, terms.data],
   )
+}
+
+/** El motivo del IVU con las etiquetas de Impuestos (un código que no se conoce sale tal cual). */
+function reasonLabel(t: ReturnType<typeof useT>, reason: string): string {
+  const key = `tax.reasons.${reason}`
+  const text = t(key)
+  return text === key ? reason : text
 }
 
 function fieldLabel(t: ReturnType<typeof useT>, field: string | null | undefined): string {

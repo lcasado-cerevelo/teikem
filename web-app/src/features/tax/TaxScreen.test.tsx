@@ -14,6 +14,7 @@ const mock = vi.hoisted(() => ({
   requests: [] as { method: string; path: string; search: string; body: unknown }[],
   failPost: false,
   partial: false,
+  calc: null as null | Record<string, unknown>,
 }))
 
 vi.mock('../../kernel/api/client', async (importOriginal) => {
@@ -39,6 +40,7 @@ vi.mock('../../kernel/api/client', async (importOriginal) => {
     if (req.method === 'PATCH' && p === '/api/v1/tax/exemptions/3') return json({ ...EXEMPTIONS[0], scope: body.scope, componentCodes: body.componentCodes })
     if (req.method === 'POST' && p === '/api/v1/tax/exemptions/3/deactivate') return json({ ...EXEMPTIONS[0], isActive: false, status: 'INACTIVE' })
     if (req.method === 'POST' && p === '/api/v1/tax/calculate') {
+      if (mock.calc) return json(mock.calc)
       return json({
         date: '2026-10-15', rateCode: 'IVU', ratePercent: 11.5, pricesIncludeTax: false, roundingMode: 'LINE',
         lines: [{ key: '1', amount: 100, net: 100, taxAmount: 11.5, total: 111.5, reason: 'TAXABLE', isTaxExempt: false, taxRateId: 1, taxRatePct: 11.5, components: [] }],
@@ -243,5 +245,23 @@ describe('TaxScreen', () => {
     expect(screen.getByText(/exención vencida/)).toBeInTheDocument()
     expect(screen.getByText('Gravable', { selector: '.chip, span' })).toBeInTheDocument()
     expect(sent('POST', '/api/v1/tax/calculate')[0].body).toEqual({ clientId: null, lines: [{ key: '1', chargeType: 'PRODUCT_SALE', amount: 100 }] })
+  })
+
+  it('simulador: una línea en un período que exime solo una parte dice el motivo, lo cobrado y el período; el componente sale exento sin certificado', async () => {
+    mock.calc = {
+      date: '2026-10-15', rateCode: 'IVU', ratePercent: 11.5, pricesIncludeTax: false, roundingMode: 'LINE',
+      lines: [{ key: '1', amount: 100, net: 100, taxAmount: 1, total: 101, reason: 'EXEMPT_PRODUCT_PERIOD_PARTIAL', isTaxExempt: false, taxRateId: 1, taxRatePct: 1, exemptionPeriod: 'Huracán 2026', components: [] }],
+      subtotal: 100, taxAmount: 1, total: 101, warnings: [],
+      components: [{ code: 'STATE', name: 'Estatal', percent: 10.5, amount: 0, exemptReason: 'EXEMPT_PRODUCT_PERIOD_PARTIAL' }, { code: 'CITY', name: 'Municipal', percent: 1, amount: 1 }],
+    }
+    const user = userEvent.setup()
+    wrap()
+    await user.click(await screen.findByRole('tab', { name: 'Simulador' }))
+    await user.click(await screen.findByRole('button', { name: 'Calcular' }))
+    expect(await screen.findByText('Exención temporal parcial')).toBeInTheDocument()
+    expect(screen.getByText('Se cobró el 1 %')).toBeInTheDocument()
+    expect(screen.getByText('Período: Huracán 2026')).toBeInTheDocument()
+    expect(screen.getByText('Estatal: exento (período de exención) · Municipal: $1.00')).toBeInTheDocument()
+    mock.calc = null
   })
 })

@@ -12,6 +12,7 @@ import { Chip, type ChipTone, type DataColumn, DataTable, Modal, Panel, Spinner,
 import { IconCheckCircle, IconEdit, IconPower } from '../../kernel/ui/actionIcons'
 import { useClientDocuments } from '../clients/clientSalesApi'
 import { ExemptionCaptureModal } from './ExemptionCaptureModal'
+import { ComponentChecks } from './ComponentChecks'
 import { useComponentOptions } from './useComponentOptions'
 import { IconDoc } from '../../kernel/ui/screenIcons'
 import { componentNames, scopeBody, scopeOf, type ExemptionDraft, type ExemptionScope } from './taxRules'
@@ -28,7 +29,6 @@ function ExemptionModal({ exemption, onClose }: { exemption: TaxExemptionDto; on
   const f = useFormat()
   const scopeName = useId()
   const { updateExemption } = useTaxMutations()
-  const options = useComponentOptions(exemption.componentCodes ?? NO_CODES)
   const [draft, setDraft] = useState<ExemptionDraft>({
     clientId: exemption.clientId ?? null,
     type: exemption.exemptionType ?? '',
@@ -39,7 +39,6 @@ function ExemptionModal({ exemption, onClose }: { exemption: TaxExemptionDto; on
     scope: scopeOf(exemption.scope),
     components: [...(exemption.componentCodes ?? [])],
   })
-  const toggleComponent = (code: string, on: boolean) => setDraft((d) => ({ ...d, components: on ? [...d.components.filter((c) => c !== code), code] : d.components.filter((c) => c !== code) }))
   const [error, setError] = useState<string | null>(null)
   const set = (patch: Partial<ExemptionDraft>) => setDraft((d) => ({ ...d, ...patch }))
   const busy = updateExemption.isPending
@@ -96,20 +95,7 @@ function ExemptionModal({ exemption, onClose }: { exemption: TaxExemptionDto; on
               </label>
             ))}
           </div>
-          {draft.scope === 'COMPONENTS' ? (
-            options.length === 0 ? (
-              <p className="help" role="status">{t('tax.exemptions.noComponents')}</p>
-            ) : (
-              <div className="tax-scope-options" role="group" aria-label={t('tax.exemptions.components')}>
-                {options.map((o) => (
-                  <label key={o.code} className="tax-check">
-                    <input type="checkbox" checked={draft.components.includes(o.code)} onChange={(e) => toggleComponent(o.code, e.target.checked)} />
-                    <span>{o.percent === null ? t('tax.exemptions.componentNotInRate', { name: o.name }) : t('tax.exemptions.componentOption', { name: o.name, pct: f.number(o.percent, { maximumFractionDigits: 4 }) })}</span>
-                  </label>
-                ))}
-              </div>
-            )
-          ) : null}
+          {draft.scope === 'COMPONENTS' && <ComponentChecks value={draft.components} onChange={(components) => set({ components })} keep={exemption.componentCodes ?? NO_CODES} />}
           <p className="help">{t(draft.scope === 'COMPONENTS' ? 'tax.exemptions.scopeHelpComponents' : 'tax.exemptions.scopeHelpAll')}</p>
         </fieldset>
         <div className="f">

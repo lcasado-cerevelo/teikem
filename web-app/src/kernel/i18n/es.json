@@ -11797,6 +11797,7 @@
       "EXEMPT": "Exento",
       "ZERO_RATE": "Tasa cero"
     },
+    "linePct": "{pct} %",
     "reasons": {
       "TAXABLE": "Gravable",
       "ZERO_RATE": "Tasa cero",
@@ -11804,6 +11805,7 @@
       "EXEMPT_CLIENT": "Cliente exento",
       "EXEMPT_PRODUCT_PERIOD": "Período de exención del producto",
       "EXEMPT_CLIENT_PARTIAL": "Cliente exento en parte",
+      "EXEMPT_PRODUCT_PERIOD_PARTIAL": "Exención temporal parcial",
       "NOT_TAXABLE_CHARGE": "Cargo no gravable"
     },
     "rates": {
@@ -11960,6 +11962,9 @@
       "certificate": "Certificado {n}",
       "partialPct": "Se cobró el {pct} %",
       "componentExempt": "{name}: exento (certificado {n})",
+      "componentExemptPeriod": "{name}: exento (período de exención)",
+      "period": "Período: {name}",
+      "product": "Producto de la línea {n} (opcional)",
       "totals": "Totales",
       "colLine": "Línea",
       "colReason": "Motivo",
@@ -12005,7 +12010,7 @@
     },
     "periods": {
       "panel": "Exención por temporada",
-      "help": "Un decreto que exime del IVU a todos los productos, o solo a categorías y productos escogidos, entre dos fechas. Las líneas cubiertas salen con el motivo «Exención de producto por temporada» y la exención del cliente no se les suma.",
+      "help": "Un decreto que exime del IVU (todo, o solo el estatal o el municipal) a todos los productos, o a categorías y productos escogidos, entre dos fechas. Las líneas cubiertas llevan el motivo y el nombre del período. Si el período exime solo una parte, la exención parcial del cliente se suma.",
       "new": "Nuevo período",
       "edit": "Editar período",
       "save": "Guardar período",
@@ -12018,6 +12023,13 @@
       "name": "Nombre",
       "reason": "Motivo",
       "reasonHelp": "Por ejemplo, la orden administrativa que la decreta.",
+      "taxScope": "Qué se exime",
+      "taxScopes": {
+        "ALL": "Todo el IVU",
+        "COMPONENTS": "Solo estos componentes"
+      },
+      "taxScopeHelpAll": "Los productos cubiertos no pagan IVU.",
+      "taxScopeHelpComponents": "Solo se deja de cobrar lo marcado; el resto de la tasa se cobra. Ejemplo: con el estatal exento (Estatal 10.5 % + Municipal 1 %) se cobra el 1 %.",
       "scope": "Productos",
       "scopes": {
         "ALL": "Todos los productos",
@@ -12046,6 +12058,7 @@
         "from": "Escriba desde qué fecha rige la exención.",
         "to": "Escriba hasta qué fecha rige la exención.",
         "dates": "La fecha final no puede ser anterior a la inicial.",
+        "components": "Marque al menos un componente del impuesto que el período exime.",
         "selection": "Escoja al menos una categoría o un producto."
       }
     }

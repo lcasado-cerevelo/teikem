@@ -1,6 +1,6 @@
 // Impuestos → Exención por temporada (Lote 248): un decreto que exime del IVU a todos los productos o a categorías y productos escogidos entre dos fechas
-// (p. ej. después de un huracán). Las líneas cubiertas salen con el motivo «Exención de producto por temporada» y el nombre del período; la exención del
-// cliente no se le suma. Programado = se edita todo; ya empezado = solo la fecha final o darlo de baja; terminado = solo consulta. Nunca se borra: se da de baja.
+// (p. ej. después de un huracán). Las líneas cubiertas llevan el nombre del período. «Qué se exime»: todo el IVU o solo algunos
+// componentes de la tasa (p. ej. el estatal; el resto se cobra). Programado = se edita todo; ya empezado = solo la fecha final o darlo de baja; terminado = solo consulta. Nunca se borra: se da de baja.
 import { useMemo, useState } from 'react'
 import { applyProblemDetails } from '../../kernel/api/problem'
 import { useFormat } from '../../kernel/format'
@@ -9,12 +9,15 @@ import { CategoryProductPicker, Chip, type ChipTone, type DataColumn, DataTable,
 import { IconCheckCircle, IconEdit, IconPower } from '../../kernel/ui/actionIcons'
 import { IconClock } from '../../kernel/ui/screenIcons'
 import { useProductCategories } from '../warehouse/api'
+import { ComponentChecks } from './ComponentChecks'
 import { useExemptionPeriods, useTaxMutations, type TaxExemptionPeriodDto } from './taxApi'
-import { periodEditable, periodError, type PeriodDraft, type PeriodScope } from './taxRules'
+import { componentNames, periodEditable, periodError, scopeOf, taxScopeBody, type ExemptionScope, type PeriodDraft, type PeriodScope } from './taxRules'
+import { useComponentOptions } from './useComponentOptions'
 
 const STATE_TONE: Record<string, ChipTone> = { ACTIVE: 'deliv', SCHEDULED: 'warn', ENDED: 'neutral', INACTIVE: 'neutral' }
 const NO_ROWS: TaxExemptionPeriodDto[] = []
 const SCOPES: PeriodScope[] = ['ALL', 'SELECTED']
+const TAX_SCOPES: ExemptionScope[] = ['ALL', 'COMPONENTS']
 
 interface PickedProduct {
   publicId: string
@@ -33,6 +36,8 @@ function PeriodModal({ period, onClose }: { period: TaxExemptionPeriodDto | null
     reason: period?.reason ?? '',
     from: period?.validFrom ?? '',
     to: period?.validTo ?? '',
+    taxScope: scopeOf(period?.taxScope),
+    components: [...(period?.componentCodes ?? [])],
     scope: period?.scope === 'SELECTED' ? 'SELECTED' : 'ALL',
     productPublicIds: (period?.products ?? []).map((p) => p.productPublicId ?? ''),
     categoryIds: (period?.categories ?? []).map((c) => c.categoryId ?? 0),
@@ -40,7 +45,11 @@ function PeriodModal({ period, onClose }: { period: TaxExemptionPeriodDto | null
   const [productNames, setProductNames] = useState<Record<string, string>>(() => Object.fromEntries((period?.products ?? []).map((p) => [p.productPublicId ?? '', [p.sku, p.name].filter(Boolean).join(' · ')])))
   const [error, setError] = useState<string | null>(null)
   const busy = createPeriod.isPending || updatePeriod.isPending
-  const set = (patch: Partial<PeriodDraft>) => setDraft((d) => ({ ...d, ...patch }))
+  // al corregir algo, el mensaje del intento anterior deja de ser cierto
+  const set = (patch: Partial<PeriodDraft>) => {
+    setError(null)
+    setDraft((d) => ({ ...d, ...patch }))
+  }
   const categoryName = (id: number) => (categories.data ?? []).find((c) => c.id === id)?.path || (categories.data ?? []).find((c) => c.id === id)?.name || (period?.categories ?? []).find((c) => c.categoryId === id)?.name || String(id)
   const picked: PickedProduct[] = draft.productPublicIds.map((id) => ({ publicId: id, label: productNames[id] ?? id }))
 
@@ -54,10 +63,10 @@ function PeriodModal({ period, onClose }: { period: TaxExemptionPeriodDto | null
       } else if (editing) {
         await updatePeriod.mutateAsync({
           publicId: period.publicId!,
-          body: { name: draft.name, reason: draft.reason, validFrom: draft.from, validTo: draft.to, scope: draft.scope, productPublicIds: draft.scope === 'SELECTED' ? draft.productPublicIds : [], categoryIds: draft.scope === 'SELECTED' ? draft.categoryIds : [], rowVersion: period.rowVersion },
+          body: { name: draft.name, reason: draft.reason, validFrom: draft.from, validTo: draft.to, ...taxScopeBody(draft), scope: draft.scope, productPublicIds: draft.scope === 'SELECTED' ? draft.productPublicIds : [], categoryIds: draft.scope === 'SELECTED' ? draft.categoryIds : [], rowVersion: period.rowVersion },
         })
       } else {
-        await createPeriod.mutateAsync({ name: draft.name, reason: draft.reason, validFrom: draft.from, validTo: draft.to, scope: draft.scope, productPublicIds: draft.scope === 'SELECTED' ? draft.productPublicIds : undefined, categoryIds: draft.scope === 'SELECTED' ? draft.categoryIds : undefined })
+        await createPeriod.mutateAsync({ name: draft.name, reason: draft.reason, validFrom: draft.from, validTo: draft.to, ...taxScopeBody(draft), scope: draft.scope, productPublicIds: draft.scope === 'SELECTED' ? draft.productPublicIds : undefined, categoryIds: draft.scope === 'SELECTED' ? draft.categoryIds : undefined })
       }
       toast.success(t(editing ? 'tax.periods.updated' : 'tax.periods.created'))
       onClose()
@@ -101,6 +110,19 @@ function PeriodModal({ period, onClose }: { period: TaxExemptionPeriodDto | null
             <DateField id="txp-to" value={draft.to} onChange={(v) => set({ to: v })} disabled={editable === 'NONE'} />
           </div>
         </div>
+        <fieldset className="tax-comps tax-scope" disabled={locked}>
+          <legend>{t('tax.periods.taxScope')}</legend>
+          <div className="tax-scope-options" role="radiogroup" aria-label={t('tax.periods.taxScope')}>
+            {TAX_SCOPES.map((s) => (
+              <label key={s} className="tax-check">
+                <input type="radio" name="txp-tax-scope" value={s} checked={draft.taxScope === s} onChange={() => set({ taxScope: s })} />
+                <span>{t(`tax.periods.taxScopes.${s}`)}</span>
+              </label>
+            ))}
+          </div>
+          {draft.taxScope === 'COMPONENTS' && <ComponentChecks value={draft.components} onChange={(components) => set({ components })} keep={period?.componentCodes ?? undefined} />}
+          <p className="help">{t(draft.taxScope === 'COMPONENTS' ? 'tax.periods.taxScopeHelpComponents' : 'tax.periods.taxScopeHelpAll')}</p>
+        </fieldset>
         <fieldset className="tax-comps tax-scope" disabled={locked}>
           <legend>{t('tax.periods.scope')}</legend>
           <div className="tax-scope-options" role="radiogroup" aria-label={t('tax.periods.scope')}>
@@ -159,6 +181,7 @@ export function ExemptionPeriodsTab() {
   const f = useFormat()
   const [showInactive, setShowInactive] = useState(false)
   const list = useExemptionPeriods(showInactive)
+  const options = useComponentOptions()
   const { setPeriodActive } = useTaxMutations()
   const [modal, setModal] = useState<TaxExemptionPeriodDto | 'new' | null>(null)
 
@@ -170,6 +193,7 @@ export function ExemptionPeriodsTab() {
       toast.error(applyProblemDetails(err).title)
     }
   }
+  const taxScopeText = (p: TaxExemptionPeriodDto) => (scopeOf(p.taxScope) === 'COMPONENTS' ? t('tax.exemptions.scopeOnly', { names: componentNames(p.componentCodes, options) }) : t('tax.periods.taxScopes.ALL'))
   const scopeText = (p: TaxExemptionPeriodDto) => (p.scope === 'SELECTED' ? t('tax.periods.scopeCount', { products: p.products?.length ?? 0, categories: p.categories?.length ?? 0 }) : t('tax.periods.scopes.ALL'))
 
   const columns = useMemo<DataColumn<TaxExemptionPeriodDto>[]>(
@@ -178,11 +202,12 @@ export function ExemptionPeriodsTab() {
       { id: 'reason', header: t('tax.periods.reason'), cell: (p) => <span className="txp-reason" title={p.reason ?? undefined}>{p.reason}</span>, sortValue: (p) => p.reason ?? '', exportValue: (p) => p.reason ?? '' },
       { id: 'from', header: t('tax.exemptions.from'), cell: (p) => f.date(p.validFrom), exportValue: (p) => p.validFrom ?? '', sortValue: (p) => p.validFrom ?? '' },
       { id: 'to', header: t('tax.exemptions.to'), cell: (p) => f.date(p.validTo), exportValue: (p) => p.validTo ?? '', sortValue: (p) => p.validTo ?? '' },
+      { id: 'taxScope', header: t('tax.periods.taxScope'), cell: taxScopeText, exportValue: taxScopeText, sortValue: taxScopeText },
       { id: 'scope', header: t('tax.periods.scope'), cell: scopeText, exportValue: scopeText, sortValue: scopeText },
       { id: 'state', header: t('tax.exemptions.status'), cell: (p) => <Chip tone={STATE_TONE[p.state ?? 'INACTIVE']}>{t(`tax.periods.states.${p.state}`)}</Chip>, exportValue: (p) => t(`tax.periods.states.${p.state}`), sortValue: (p) => p.state ?? '' },
     ],
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [t, f],
+    [t, f, options],
   )
 
   return (

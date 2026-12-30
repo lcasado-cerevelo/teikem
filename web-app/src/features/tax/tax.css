@@ -5,11 +5,14 @@
 .tax-comps legend { padding: 0 6px; font-weight: 600; }
 .tax-comp, .tax-line { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) minmax(0, 1fr) auto; gap: 8px; align-items: end; }
 .tax-line { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) auto; }
+.txs-product { grid-column: 1 / -1; min-width: 0; }
 .tax-comps-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
 /* Lote 237: alcance de la exención (radios) y casillas de los componentes; se envuelven en 360 px */
 .tax-scope-options { display: flex; flex-wrap: wrap; gap: 8px 18px; }
 .tax-check { display: inline-flex; align-items: center; gap: 8px; min-height: 32px; min-width: 0; cursor: pointer; }
 .tax-check input { flex: none; width: 18px; height: 18px; margin: 0; accent-color: var(--brand, #1f6feb); }
+/* en el tema oscuro, las casillas y los radios sin marcar con el fondo oscuro del navegador (salían blancos) */
+:root:not([data-theme='light']) .tax-check input { color-scheme: dark; }
 .tax-check span { min-width: 0; overflow-wrap: anywhere; }
 .tax-filters { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin-bottom: 10px; }
 .tax-result h3 { margin: 0 0 4px; font-size: 1rem; }
@@ -21,6 +24,12 @@
   .tax-comp { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
   .tax-comp > .btn { grid-column: 2; justify-self: end; }
   .tax-table { display: block; overflow-x: auto; }
+  /* resultado del simulador: los montos en un renglón y el motivo debajo, para que el impuesto y el total se vean sin desplazar */
+  .txs-table { overflow-x: visible; font-size: 13px; }
+  .txs-table thead, .txs-table tbody, .txs-table tfoot { display: block; }
+  .txs-table tr { display: grid; grid-template-columns: 62px repeat(3, minmax(0, 1fr)); border-bottom: 1px solid var(--line-2); }
+  .txs-table tr > * { border: 0; padding: 6px 4px; overflow-wrap: anywhere; }
+  .txs-table thead tr > :nth-child(2), .txs-table tbody tr > :nth-child(2) { order: 1; grid-column: 1 / -1; padding-top: 0; }
 }
 /* listas sueltas (filtro y categoría dentro de la tabla): la misma apariencia que los campos del kit */
 .tax-filters select, .tax-screen table select { min-height: 34px; padding: 4px 10px; border: 1px solid var(--line-2); border-radius: 8px; background: var(--panel); color: inherit; font: inherit; }
@@ -36,6 +45,8 @@
 .txp-lock { margin: 0; padding: 8px 10px; border-left: 3px solid var(--warn); background: var(--warnbg); color: var(--text); border-radius: 6px; font-weight: 600; }
 .txp-picked { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
 .txp-picked li { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0; }
-.txp-picked li > span { min-width: 0; overflow-wrap: anywhere; flex: 1 1 140px; }
+/* la etiqueta mide lo suyo; el nombre ocupa el resto */
+.txp-picked li > .chip { flex: none; }
+.txp-picked li > span:not(.chip) { min-width: 0; overflow-wrap: anywhere; flex: 1 1 140px; }
 .txp-reason { display: inline-block; max-width: 280px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; }
 .txp-inactive { margin: 8px 0; }

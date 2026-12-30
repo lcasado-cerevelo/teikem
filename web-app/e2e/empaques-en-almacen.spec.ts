@@ -39,7 +39,7 @@ test.beforeAll(async ({ request }) => {
   const client = await createClient(request, headers, ctx.client)
 
   const product = async (n: number, name: string, packs: Json) => {
-    const p = await post<Schemas['ProductDetailDto']>('/api/v1/products', { sku: sku(n), name: `${name} ${SUFFIX}`, purchaseCost: 1, ...packs }, `producto E${n}`)
+    const p = await post<Schemas['ProductDetailDto']>('/api/v1/products', { sku: sku(n), name: `${name} ${SUFFIX}`, purchaseCost: 1, salePrice: 2, ...packs }, `producto E${n}`)
     return p.product!
   }
   const p19 = await product(19, 'Guantes', { packUom: 'BOX', packQty: 12, clearStoragePack: true, dispatchPackUom: 'BOX', dispatchPackQty: 12 })

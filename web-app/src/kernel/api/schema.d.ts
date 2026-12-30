@@ -69590,6 +69590,8 @@ export interface components {
             products?: components["schemas"]["TaxExemptionPeriodProductDto"][] | null;
             categories?: components["schemas"]["TaxExemptionPeriodCategoryDto"][] | null;
             rowVersion?: string | null;
+            taxScope?: string | null;
+            componentCodes?: string[] | null;
         };
         TaxExemptionPeriodPatchRequest: {
             name?: string | null;
@@ -69602,6 +69604,8 @@ export interface components {
             productPublicIds?: string[] | null;
             categoryIds?: number[] | null;
             rowVersion?: string | null;
+            taxScope?: string | null;
+            componentCodes?: string[] | null;
         };
         TaxExemptionPeriodProductDto: {
             /** Format: uuid */
@@ -69621,6 +69625,8 @@ export interface components {
             scope?: string | null;
             productPublicIds?: string[] | null;
             categoryIds?: number[] | null;
+            taxScope?: string | null;
+            componentCodes?: string[] | null;
         };
         TaxExemptionRequest: {
             /** Format: int32 */

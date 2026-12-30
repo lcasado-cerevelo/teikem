@@ -121603,6 +121603,17 @@
           "rowVersion": {
             "type": "string",
             "nullable": true
+          },
+          "taxScope": {
+            "type": "string",
+            "nullable": true
+          },
+          "componentCodes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "nullable": true
           }
         },
         "additionalProperties": false
@@ -121650,6 +121661,17 @@
           },
           "rowVersion": {
             "type": "string",
+            "nullable": true
+          },
+          "taxScope": {
+            "type": "string",
+            "nullable": true
+          },
+          "componentCodes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
             "nullable": true
           }
         },
@@ -121715,6 +121737,17 @@
             "items": {
               "type": "integer",
               "format": "int32"
+            },
+            "nullable": true
+          },
+          "taxScope": {
+            "type": "string",
+            "nullable": true
+          },
+          "componentCodes": {
+            "type": "array",
+            "items": {
+              "type": "string"
             },
             "nullable": true
           }

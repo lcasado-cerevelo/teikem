@@ -29,6 +29,7 @@ import { CreditEditor, CreditNoteModal, CreditNotesTab } from './CreditParts'
 import { ConsignmentTab } from './ConsignmentTab'
 import { ExportSection } from './ExportParts'
 import './billing.css'
+import { TaxAmount } from '../tax/TaxLineParts'
 import '../tax/tax.css'
 
 type TabKey = 'runs' | 'invoices' | 'collections' | 'credits' | 'consignment' | 'settings'
@@ -386,7 +387,7 @@ function InvoiceModal({ publicId, onClose, onCredit }: { publicId: string; onClo
       { id: 'qty', header: t('billing.col.qty'), cell: (l) => f.number(l.quantity ?? 0), sortValue: (l) => l.quantity ?? 0, align: 'end' },
       { id: 'unit', header: t('billing.col.unit'), cell: (l) => f.money(l.unitAmount ?? 0), sortValue: (l) => l.unitAmount ?? 0, align: 'end' },
       { id: 'sub', header: t('billing.col.subtotal'), cell: (l) => f.money(l.lineSubtotal ?? 0), sortValue: (l) => l.lineSubtotal ?? 0, align: 'end' },
-      { id: 'tax', header: t('billing.col.tax'), cell: (l) => (l.isTaxExempt ? t('billing.exempt') : f.money(l.taxAmount ?? 0)), sortValue: (l) => l.taxAmount ?? 0, align: 'end' },
+      { id: 'tax', header: t('billing.col.tax'), cell: (l) => (l.isTaxExempt ? t('billing.exempt') : <TaxAmount amount={l.taxAmount} pct={l.taxRatePct} />), exportValue: (l) => l.taxAmount ?? 0, sortValue: (l) => l.taxAmount ?? 0, align: 'end' },
     ],
     [t, f],
   )

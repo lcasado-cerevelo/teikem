@@ -9,7 +9,7 @@ import { useT } from '../../kernel/i18n'
 import { ClientPicker, DateField, Modal, toast } from '../../kernel/ui'
 import { useCaptureExemption, useClientDocumentTypes } from '../clients/documentsApi'
 import type { ClientDocumentDto } from '../clients/clientSalesApi'
-import { useComponentOptions } from './useComponentOptions'
+import { ComponentChecks } from './ComponentChecks'
 import { captureError, scopeBody, scopeOf, type ExemptionScope } from './taxRules'
 
 const SCOPES: ExemptionScope[] = ['ALL', 'COMPONENTS']
@@ -47,11 +47,8 @@ export function ExemptionCaptureModal({ clientPublicId, clientName, document, re
   const [notes, setNotes] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [details, setDetails] = useState<string[]>([])
-  const options = useComponentOptions(renewComponents ?? NO_CODES)
   const existing = document != null
   const busy = capture.isPending
-
-  const toggle = (code: string, on: boolean) => setComponents((c) => (on ? [...c.filter((x) => x !== code), code] : c.filter((x) => x !== code)))
 
   const save = async () => {
     setError(null)
@@ -143,20 +140,7 @@ export function ExemptionCaptureModal({ clientPublicId, clientName, document, re
               </label>
             ))}
           </div>
-          {scope === 'COMPONENTS' ? (
-            options.length === 0 ? (
-              <p className="help" role="status">{t('tax.exemptions.noComponents')}</p>
-            ) : (
-              <div className="tax-scope-options" role="group" aria-label={t('tax.exemptions.components')}>
-                {options.map((o) => (
-                  <label key={o.code} className="tax-check">
-                    <input type="checkbox" checked={components.includes(o.code)} onChange={(e) => toggle(o.code, e.target.checked)} />
-                    <span>{o.percent === null ? t('tax.exemptions.componentNotInRate', { name: o.name }) : t('tax.exemptions.componentOption', { name: o.name, pct: f.number(o.percent, { maximumFractionDigits: 4 }) })}</span>
-                  </label>
-                ))}
-              </div>
-            )
-          ) : null}
+          {scope === 'COMPONENTS' && <ComponentChecks value={components} onChange={setComponents} keep={renewComponents ?? NO_CODES} />}
           <p className="help">{t(scope === 'COMPONENTS' ? 'tax.capture.scopeHelpComponents' : 'tax.capture.scopeHelpAll')}</p>
         </fieldset>
         <div className="f">

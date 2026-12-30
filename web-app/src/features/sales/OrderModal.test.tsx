@@ -341,6 +341,21 @@ describe('OrderModal — Lote 222', () => {
     expect(within(dialog).getByText(/Lista: \$14\.00/)).toBeInTheDocument()
   })
 
+  it('exención temporal parcial: el renglón muestra la etiqueta del motivo y el porcentaje cobrado; el de fuera, su tasa completa sin etiqueta', async () => {
+    REQUESTED_ORDER = {
+      ...BASE, publicId: REQ, number: 'OV-00002', status: 'REQUESTED', statusLabel: 'Solicitada', terms: TERMS,
+      lines: [{ ...LINE, taxRatePct: 1, taxAmount: 0.5, taxReason: 'EXEMPT_PRODUCT_PERIOD_PARTIAL' }, { ...LINE, id: 11, lineNo: 2, sku: 'FUERA', taxReason: 'TAXABLE' }],
+    }
+    wrap(REQ)
+    const dialog = await screen.findByRole('dialog', { name: /Orden OV-00002/ })
+    const inside = (await within(dialog).findByText('MED')).closest('tr') as HTMLElement
+    expect(within(inside).getByText('Exención temporal parcial')).toBeInTheDocument()
+    expect(within(inside).getByText('1 %')).toBeInTheDocument()
+    const outside = within(dialog).getByText('FUERA').closest('tr') as HTMLElement
+    expect(within(outside).getByText('11.5 %')).toBeInTheDocument()
+    expect(within(outside).queryByText('Exención temporal parcial')).not.toBeInTheDocument()
+  })
+
   it('lote 247: el borrador muestra junto a la línea el aviso «precio especial más caro que la lista general» (catálogo del cliente y lo guardado), como el pedido guiado', async () => {
     const ABOVE = 'El precio especial «Precio especial — Farmacia Central (desde el 26/10/2026, sin fecha de fin)» pone MED a $15.00, más caro que la lista general ($14.00): se aplica el de la lista general. Corrija el precio especial.'
     const SAVED = 'Precio especial más caro que la lista general: MED a $15.00 y en la lista general a $14.00. Se cobra el más bajo; corrija el precio especial.'

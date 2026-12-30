@@ -18,6 +18,7 @@ import { ChangeHistoryPanel, OrderInvoices } from './changes/ChangeHistoryPanel'
 import { ModifyOrderModal } from './changes/ModifyOrderModal'
 import { PendingApprovalBanner } from './changes/PendingApprovalBanner'
 import { useEditOptions } from './changes/changesApi'
+import { TaxAmount, TaxReasonChip } from '../tax/TaxLineParts'
 import { PackModal } from '../warehouse/PackModal'
 import { PackCapture, PackEquivalent } from '../warehouse/PackQuantity'
 import { ProductPicker, WarehousePicker } from '../warehouse/pickers'
@@ -762,7 +763,7 @@ function OrderView({ order, onClose, onReturn, onOpenOrder }: { order: SalesOrde
 
   const columns = useMemo<DataColumn<SalesOrderLineDto>[]>(
     () => [
-      { id: 'product', header: t('sales.col.product'), cell: (l) => (<><b className={l.isRemoved ? 'soc-struck' : undefined}>{l.sku}</b>{l.isRemoved && <> <Chip tone="neutral">{t('salesChanges.line.removed')}</Chip></>}{l.taxReason === 'MANUAL_OVERRIDE' && <> <Chip tone="cod" title={l.taxOverrideNote ?? undefined}>{t('salesChanges.taxManual')}</Chip></>}<div className="help">{l.productName}</div></>), exportValue: (l) => l.sku ?? '', sortValue: (l) => l.sku ?? '', card: 'title' },
+      { id: 'product', header: t('sales.col.product'), cell: (l) => (<><b className={l.isRemoved ? 'soc-struck' : undefined}>{l.sku}</b>{l.isRemoved && <> <Chip tone="neutral">{t('salesChanges.line.removed')}</Chip></>}{l.taxReason === 'MANUAL_OVERRIDE' && <> <Chip tone="cod" title={l.taxOverrideNote ?? undefined}>{t('salesChanges.taxManual')}</Chip></>} <TaxReasonChip reason={l.taxReason} /><div className="help">{l.productName}</div></>), exportValue: (l) => l.sku ?? '', sortValue: (l) => l.sku ?? '', card: 'title' },
       { id: 'ordered', header: t('sales.col.ordered'), cell: (l) => f.number(l.qtyOrdered ?? 0), sortValue: (l) => l.qtyOrdered ?? 0, align: 'end' },
       { id: 'reserved', header: t('sales.col.reserved'), cell: (l) => f.number(l.qtyReserved ?? 0), sortValue: (l) => l.qtyReserved ?? 0, align: 'end' },
       {
@@ -778,7 +779,7 @@ function OrderView({ order, onClose, onReturn, onOpenOrder }: { order: SalesOrde
       {
         id: 'tax',
         header: t('sales.col.tax'),
-        cell: (l) => (l.isTaxExempt ? t('sales.col.exempt') : f.money(l.taxAmount ?? 0)),
+        cell: (l) => (l.isTaxExempt ? t('sales.col.exempt') : <TaxAmount amount={l.taxAmount} pct={l.taxRatePct} />),
         exportValue: (l) => l.taxAmount ?? 0,
         sortValue: (l) => l.taxAmount ?? 0,
         align: 'end',

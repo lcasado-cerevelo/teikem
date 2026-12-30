@@ -11797,6 +11797,7 @@
       "EXEMPT": "Exempt",
       "ZERO_RATE": "Zero rate"
     },
+    "linePct": "{pct}%",
     "reasons": {
       "TAXABLE": "Taxable",
       "ZERO_RATE": "Zero rate",
@@ -11804,6 +11805,7 @@
       "EXEMPT_CLIENT": "Exempt client",
       "EXEMPT_PRODUCT_PERIOD": "Product exemption period",
       "EXEMPT_CLIENT_PARTIAL": "Partially exempt client",
+      "EXEMPT_PRODUCT_PERIOD_PARTIAL": "Temporary partial exemption",
       "NOT_TAXABLE_CHARGE": "Non-taxable charge"
     },
     "rates": {
@@ -11960,6 +11962,9 @@
       "certificate": "Certificate {n}",
       "partialPct": "{pct}% was charged",
       "componentExempt": "{name}: exempt (certificate {n})",
+      "componentExemptPeriod": "{name}: exempt (exemption period)",
+      "period": "Period: {name}",
+      "product": "Line {n} product (optional)",
       "totals": "Totals",
       "colLine": "Line",
       "colReason": "Reason",
@@ -12005,7 +12010,7 @@
     },
     "periods": {
       "panel": "Seasonal exemption",
-      "help": "A decree that exempts all products, or only chosen categories and products, from IVU between two dates. Covered lines carry the reason «Seasonal product exemption» and the client's exemption is not added on top.",
+      "help": "A decree that exempts all products, or chosen categories and products, from sales tax (all of it, or only the state or municipal part) between two dates. Covered lines carry the reason and the name of the period. If the period exempts only a part, the client's partial exemption is added to it.",
       "new": "New period",
       "edit": "Edit period",
       "save": "Save period",
@@ -12018,6 +12023,13 @@
       "name": "Name",
       "reason": "Reason",
       "reasonHelp": "For example, the administrative order that decrees it.",
+      "taxScope": "What is exempt",
+      "taxScopes": {
+        "ALL": "All sales tax",
+        "COMPONENTS": "Only these components"
+      },
+      "taxScopeHelpAll": "Covered products pay no sales tax.",
+      "taxScopeHelpComponents": "Only what is checked stops being charged; the rest of the rate is charged. Example: with the state part exempt (State 10.5% + Municipal 1%), 1% is charged.",
       "scope": "Products",
       "scopes": {
         "ALL": "All products",
@@ -12046,6 +12058,7 @@
         "from": "Enter the date the exemption starts.",
         "to": "Enter the date the exemption ends.",
         "dates": "The end date cannot be before the start date.",
+        "components": "Check at least one tax component the period exempts.",
         "selection": "Choose at least one category or product."
       }
     }

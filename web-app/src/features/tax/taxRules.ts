@@ -169,12 +169,16 @@ export interface PeriodDraft {
   reason: string
   from: string
   to: string
+  /** Qué se exime: todo el impuesto o solo algunos componentes de la tasa (p. ej. el estatal). */
+  taxScope: ExemptionScope
+  components: string[]
+  /** Qué productos cubre. */
   scope: PeriodScope
   productPublicIds: string[]
   categoryIds: number[]
 }
 
-export type PeriodErrorKey = 'name' | 'reason' | 'from' | 'to' | 'dates' | 'selection'
+export type PeriodErrorKey = 'name' | 'reason' | 'from' | 'to' | 'dates' | 'components' | 'selection'
 
 export function periodError(d: PeriodDraft): PeriodErrorKey | null {
   if (!d.name.trim()) return 'name'
@@ -182,6 +186,7 @@ export function periodError(d: PeriodDraft): PeriodErrorKey | null {
   if (!d.from) return 'from'
   if (!d.to) return 'to'
   if (d.to < d.from) return 'dates'
+  if (d.taxScope === 'COMPONENTS' && d.components.length === 0) return 'components'
   if (d.scope === 'SELECTED' && d.productPublicIds.length === 0 && d.categoryIds.length === 0) return 'selection'
   return null
 }
@@ -191,4 +196,19 @@ export function periodEditable(state: string | null | undefined): 'ALL' | 'END_D
   if (state === 'SCHEDULED') return 'ALL'
   if (state === 'ACTIVE') return 'END_DATE'
   return 'NONE'
+}
+
+/** «Qué se exime» como lo espera el API del período: con «todo el IVU» no van componentes. */
+export function taxScopeBody(d: Pick<PeriodDraft, 'taxScope' | 'components'>): { taxScope: ExemptionScope; componentCodes: string[] } {
+  return { taxScope: d.taxScope, componentCodes: d.taxScope === 'COMPONENTS' ? [...d.components].sort() : [] }
+}
+
+/** Motivos en que se cobró solo una parte de la tasa: la pantalla dice el porcentaje cobrado. */
+export function isPartialReason(reason: string | null | undefined): boolean {
+  return reason === 'EXEMPT_CLIENT_PARTIAL' || reason === 'EXEMPT_PRODUCT_PERIOD_PARTIAL'
+}
+
+/** Motivos que un renglón de un documento muestra con su etiqueta (los demás se explican solos: gravable, producto o cliente exento). */
+export function showsTaxReason(reason: string | null | undefined): boolean {
+  return isPartialReason(reason) || reason === 'EXEMPT_PRODUCT_PERIOD'
 }
