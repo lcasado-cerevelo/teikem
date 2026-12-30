@@ -54034,6 +54034,7 @@ export interface components {
             /** Format: date-time */
             updatedAtUtc?: string | null;
             rowVersion?: string | null;
+            pricePolicy?: string | null;
         };
         ClientChainListItemDto: {
             /** Format: uuid */
@@ -54043,6 +54044,7 @@ export interface components {
             isActive?: boolean;
             /** Format: int32 */
             clientCount?: number;
+            pricePolicy?: string | null;
         };
         ClientChainMembershipDto: {
             /** Format: uuid */
@@ -54075,6 +54077,7 @@ export interface components {
             notes?: string | null;
             clearNotes?: boolean;
             rowVersion?: string | null;
+            pricePolicy?: string | null;
         };
         ClientChainSalesClientDto: {
             /** Format: uuid */
@@ -54342,6 +54345,7 @@ export interface components {
             forcedDispatchZoneCode?: string | null;
             forcedDispatchZoneName?: string | null;
             forcedDispatchZoneIsActive?: boolean;
+            pricePolicy?: string | null;
         };
         ClientDocumentDto: {
             /** Format: uuid */
@@ -54607,6 +54611,7 @@ export interface components {
             noticeLang?: string | null;
             overdueGuard?: string | null;
             forcedDispatchZoneCode?: string | null;
+            pricePolicy?: string | null;
             clearForcedDispatchZone?: boolean | null;
         };
         ClientPurchaseFrequencyDto: {
@@ -56145,6 +56150,9 @@ export interface components {
             wasCorrected?: boolean;
             binIsProvisional?: boolean;
             checkState?: string | null;
+            storagePackUomName?: string | null;
+            /** Format: double */
+            storagePackQty?: number | null;
         };
         CycleCountPageDto: {
             /** Format: int32 */
@@ -57691,6 +57699,9 @@ export interface components {
             /** Format: double */
             qtyShipped?: number;
             isClosed?: boolean;
+            dispatchPackUomName?: string | null;
+            /** Format: double */
+            dispatchPackQty?: number | null;
         };
         ExitNoticeLineModifyRequest: {
             /** Format: double */
@@ -60210,6 +60221,14 @@ export interface components {
             /** Format: int32 */
             chainCount?: number;
         };
+        OfferOwnPriceOwnerDto: {
+            ownerKind?: string | null;
+            /** Format: uuid */
+            ownerPublicId?: string;
+            ownerName?: string | null;
+            /** Format: double */
+            price?: number;
+        };
         OfferRequest: {
             name?: string | null;
             /** Format: date */
@@ -60513,6 +60532,7 @@ export interface components {
             otherOfferName?: string | null;
             /** Format: double */
             otherPrice?: number | null;
+            ownPriceOwners?: components["schemas"]["OfferOwnPriceOwnerDto"][] | null;
         };
         OnboardingCodeRequest: {
             code?: string | null;
@@ -61119,6 +61139,9 @@ export interface components {
             issueTxnId?: number;
             /** Format: int64 */
             reversalTxnId?: number | null;
+            dispatchPackUomName?: string | null;
+            /** Format: double */
+            dispatchPackQty?: number | null;
         };
         PickBatchLineRequest: {
             /** Format: uuid */
@@ -61204,6 +61227,9 @@ export interface components {
             trackingTypeCode?: string | null;
             /** Format: uuid */
             ownerClientPublicId?: string | null;
+            dispatchPackUomName?: string | null;
+            /** Format: double */
+            dispatchPackQty?: number | null;
         };
         PickDocumentLocationDto: {
             /** Format: int32 */
@@ -61305,6 +61331,9 @@ export interface components {
             /** Format: int32 */
             lotId?: number | null;
             lotNumber?: string | null;
+            dispatchPackUomName?: string | null;
+            /** Format: double */
+            dispatchPackQty?: number | null;
         };
         PickGroupPackResultDto: {
             group?: components["schemas"]["PickGroupDto"];
@@ -62302,16 +62331,25 @@ export interface components {
             effectiveImagePublicId?: string | null;
             /** Format: double */
             generalListPrice?: number | null;
+            sellByPack?: boolean;
+            /** Format: double */
+            salePackQty?: number | null;
         };
         PriceListItemPriceRequest: {
             /** Format: double */
             price?: number | null;
+            sellByPack?: boolean | null;
+            /** Format: double */
+            salePackQty?: number | null;
         };
         PriceListItemRequest: {
             /** Format: uuid */
             productPublicId?: string | null;
             /** Format: double */
             price?: number | null;
+            sellByPack?: boolean | null;
+            /** Format: double */
+            salePackQty?: number | null;
         };
         PriceListItemsRequest: {
             items?: components["schemas"]["PriceListItemRequest"][] | null;
@@ -62523,6 +62561,8 @@ export interface components {
             /** Format: double */
             dispatchPackQty?: number | null;
             clearDispatchPack?: boolean | null;
+            /** Format: double */
+            salePackQty?: number | null;
         };
         ProductDetailDto: {
             product?: components["schemas"]["ProductListItemDto"];
@@ -62628,6 +62668,8 @@ export interface components {
             dispatchPackUomName?: string | null;
             /** Format: double */
             dispatchPackQty?: number | null;
+            /** Format: double */
+            salePackQty?: number | null;
         };
         ProductMeasuresDto: {
             /** Format: double */
@@ -62830,6 +62872,8 @@ export interface components {
             /** Format: double */
             dispatchPackQty?: number | null;
             clearDispatchPack?: boolean | null;
+            /** Format: double */
+            salePackQty?: number | null;
         } & {
             [key: string]: unknown;
         };
@@ -63899,6 +63943,9 @@ export interface components {
             documentExpectedQty?: number | null;
             /** Format: int32 */
             splitCount?: number;
+            packUomName?: string | null;
+            /** Format: double */
+            packQty?: number | null;
         };
         ReceiptLineRequest: {
             /** Format: uuid */
@@ -65188,6 +65235,8 @@ export interface components {
             priceAdjustable?: boolean;
             /** Format: double */
             minPrice?: number | null;
+            /** Format: double */
+            salePackQty?: number | null;
         };
         SalesChangeBatchDto: {
             /** Format: uuid */
@@ -65747,6 +65796,11 @@ export interface components {
             /** Format: double */
             taxAmount?: number;
             isTaxExempt?: boolean;
+            /** Format: uuid */
+            productPublicId?: string | null;
+            dispatchPackUomName?: string | null;
+            /** Format: double */
+            dispatchPackQty?: number | null;
         };
         SalesDispatchDocumentLotDto: {
             sku?: string | null;
@@ -66303,6 +66357,9 @@ export interface components {
             /** Format: uuid */
             chainPublicId?: string | null;
             chainName?: string | null;
+            sellByPack?: boolean;
+            /** Format: double */
+            salePackQty?: number | null;
         };
         SalesLineShareDto: {
             line?: string | null;
@@ -68473,6 +68530,9 @@ export interface components {
             allowSellerAdjust?: boolean | null;
             /** Format: double */
             minPrice?: number | null;
+            sellByPack?: boolean | null;
+            /** Format: double */
+            salePackQty?: number | null;
         };
         SpecialPriceRequest: {
             /** Format: uuid */
@@ -68486,6 +68546,9 @@ export interface components {
             allowSellerAdjust?: boolean | null;
             /** Format: double */
             minPrice?: number | null;
+            sellByPack?: boolean | null;
+            /** Format: double */
+            salePackQty?: number | null;
         };
         SpecialPriceRowDto: {
             /** Format: int32 */
@@ -68520,6 +68583,9 @@ export interface components {
             allowSellerAdjust?: boolean;
             /** Format: double */
             minPrice?: number | null;
+            sellByPack?: boolean;
+            /** Format: double */
+            salePackQty?: number | null;
         };
         SpecialPricesDto: {
             ownerKind?: string | null;
@@ -69281,6 +69347,11 @@ export interface components {
             priceAdjustable?: boolean;
             /** Format: double */
             minPrice?: number | null;
+            /** Format: double */
+            packQty?: number | null;
+            sellByPack?: boolean;
+            /** Format: double */
+            salePackQty?: number | null;
         };
         SyncSalesPriceDtoSyncPage: {
             items?: components["schemas"]["SyncSalesPriceDto"][] | null;
@@ -69325,6 +69396,8 @@ export interface components {
             /** Format: double */
             packQty?: number | null;
             sellByPack?: boolean;
+            /** Format: double */
+            salePackQty?: number | null;
         };
         SyncSalesProductDtoSyncPage: {
             items?: components["schemas"]["SyncSalesProductDto"][] | null;

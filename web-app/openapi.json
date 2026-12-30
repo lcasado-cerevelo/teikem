@@ -74619,6 +74619,10 @@
           "rowVersion": {
             "type": "string",
             "nullable": true
+          },
+          "pricePolicy": {
+            "type": "string",
+            "nullable": true
           }
         },
         "additionalProperties": false
@@ -74644,6 +74648,10 @@
           "clientCount": {
             "type": "integer",
             "format": "int32"
+          },
+          "pricePolicy": {
+            "type": "string",
+            "nullable": true
           }
         },
         "additionalProperties": false
@@ -74735,6 +74743,10 @@
             "type": "boolean"
           },
           "rowVersion": {
+            "type": "string",
+            "nullable": true
+          },
+          "pricePolicy": {
             "type": "string",
             "nullable": true
           }
@@ -75562,6 +75574,10 @@
           },
           "forcedDispatchZoneIsActive": {
             "type": "boolean"
+          },
+          "pricePolicy": {
+            "type": "string",
+            "nullable": true
           }
         },
         "additionalProperties": false
@@ -76394,6 +76410,10 @@
             "nullable": true
           },
           "forcedDispatchZoneCode": {
+            "type": "string",
+            "nullable": true
+          },
+          "pricePolicy": {
             "type": "string",
             "nullable": true
           },
@@ -80933,6 +80953,15 @@
           },
           "checkState": {
             "type": "string",
+            "nullable": true
+          },
+          "storagePackUomName": {
+            "type": "string",
+            "nullable": true
+          },
+          "storagePackQty": {
+            "type": "number",
+            "format": "double",
             "nullable": true
           }
         },
@@ -85566,6 +85595,15 @@
           },
           "isClosed": {
             "type": "boolean"
+          },
+          "dispatchPackUomName": {
+            "type": "string",
+            "nullable": true
+          },
+          "dispatchPackQty": {
+            "type": "number",
+            "format": "double",
+            "nullable": true
           }
         },
         "additionalProperties": false
@@ -93398,6 +93436,28 @@
         },
         "additionalProperties": false
       },
+      "OfferOwnPriceOwnerDto": {
+        "type": "object",
+        "properties": {
+          "ownerKind": {
+            "type": "string",
+            "nullable": true
+          },
+          "ownerPublicId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "ownerName": {
+            "type": "string",
+            "nullable": true
+          },
+          "price": {
+            "type": "number",
+            "format": "double"
+          }
+        },
+        "additionalProperties": false
+      },
       "OfferRequest": {
         "type": "object",
         "properties": {
@@ -94256,6 +94316,13 @@
           "otherPrice": {
             "type": "number",
             "format": "double",
+            "nullable": true
+          },
+          "ownPriceOwners": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OfferOwnPriceOwnerDto"
+            },
             "nullable": true
           }
         },
@@ -96151,6 +96218,15 @@
             "type": "integer",
             "format": "int64",
             "nullable": true
+          },
+          "dispatchPackUomName": {
+            "type": "string",
+            "nullable": true
+          },
+          "dispatchPackQty": {
+            "type": "number",
+            "format": "double",
+            "nullable": true
           }
         },
         "additionalProperties": false
@@ -96408,6 +96484,15 @@
           "ownerClientPublicId": {
             "type": "string",
             "format": "uuid",
+            "nullable": true
+          },
+          "dispatchPackUomName": {
+            "type": "string",
+            "nullable": true
+          },
+          "dispatchPackQty": {
+            "type": "number",
+            "format": "double",
             "nullable": true
           }
         },
@@ -96710,6 +96795,15 @@
           },
           "lotNumber": {
             "type": "string",
+            "nullable": true
+          },
+          "dispatchPackUomName": {
+            "type": "string",
+            "nullable": true
+          },
+          "dispatchPackQty": {
+            "type": "number",
+            "format": "double",
             "nullable": true
           }
         },
@@ -99738,6 +99832,14 @@
             "type": "number",
             "format": "double",
             "nullable": true
+          },
+          "sellByPack": {
+            "type": "boolean"
+          },
+          "salePackQty": {
+            "type": "number",
+            "format": "double",
+            "nullable": true
           }
         },
         "additionalProperties": false
@@ -99746,6 +99848,15 @@
         "type": "object",
         "properties": {
           "price": {
+            "type": "number",
+            "format": "double",
+            "nullable": true
+          },
+          "sellByPack": {
+            "type": "boolean",
+            "nullable": true
+          },
+          "salePackQty": {
             "type": "number",
             "format": "double",
             "nullable": true
@@ -99762,6 +99873,15 @@
             "nullable": true
           },
           "price": {
+            "type": "number",
+            "format": "double",
+            "nullable": true
+          },
+          "sellByPack": {
+            "type": "boolean",
+            "nullable": true
+          },
+          "salePackQty": {
             "type": "number",
             "format": "double",
             "nullable": true
@@ -100411,6 +100531,11 @@
           "clearDispatchPack": {
             "type": "boolean",
             "nullable": true
+          },
+          "salePackQty": {
+            "type": "number",
+            "format": "double",
+            "nullable": true
           }
         },
         "additionalProperties": false
@@ -100725,6 +100850,11 @@
             "nullable": true
           },
           "dispatchPackQty": {
+            "type": "number",
+            "format": "double",
+            "nullable": true
+          },
+          "salePackQty": {
             "type": "number",
             "format": "double",
             "nullable": true
@@ -101314,6 +101444,11 @@
           },
           "clearDispatchPack": {
             "type": "boolean",
+            "nullable": true
+          },
+          "salePackQty": {
+            "type": "number",
+            "format": "double",
             "nullable": true
           }
         },
@@ -104589,6 +104724,15 @@
           "splitCount": {
             "type": "integer",
             "format": "int32"
+          },
+          "packUomName": {
+            "type": "string",
+            "nullable": true
+          },
+          "packQty": {
+            "type": "number",
+            "format": "double",
+            "nullable": true
           }
         },
         "additionalProperties": false
@@ -108487,6 +108631,11 @@
             "type": "number",
             "format": "double",
             "nullable": true
+          },
+          "salePackQty": {
+            "type": "number",
+            "format": "double",
+            "nullable": true
           }
         },
         "additionalProperties": false
@@ -110218,6 +110367,20 @@
           },
           "isTaxExempt": {
             "type": "boolean"
+          },
+          "productPublicId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "dispatchPackUomName": {
+            "type": "string",
+            "nullable": true
+          },
+          "dispatchPackQty": {
+            "type": "number",
+            "format": "double",
+            "nullable": true
           }
         },
         "additionalProperties": false
@@ -111723,6 +111886,14 @@
           },
           "chainName": {
             "type": "string",
+            "nullable": true
+          },
+          "sellByPack": {
+            "type": "boolean"
+          },
+          "salePackQty": {
+            "type": "number",
+            "format": "double",
             "nullable": true
           }
         },
@@ -118261,6 +118432,15 @@
             "type": "number",
             "format": "double",
             "nullable": true
+          },
+          "sellByPack": {
+            "type": "boolean",
+            "nullable": true
+          },
+          "salePackQty": {
+            "type": "number",
+            "format": "double",
+            "nullable": true
           }
         },
         "additionalProperties": false
@@ -118293,6 +118473,15 @@
             "nullable": true
           },
           "minPrice": {
+            "type": "number",
+            "format": "double",
+            "nullable": true
+          },
+          "sellByPack": {
+            "type": "boolean",
+            "nullable": true
+          },
+          "salePackQty": {
             "type": "number",
             "format": "double",
             "nullable": true
@@ -118385,6 +118574,14 @@
             "type": "boolean"
           },
           "minPrice": {
+            "type": "number",
+            "format": "double",
+            "nullable": true
+          },
+          "sellByPack": {
+            "type": "boolean"
+          },
+          "salePackQty": {
             "type": "number",
             "format": "double",
             "nullable": true
@@ -120663,6 +120860,19 @@
             "type": "number",
             "format": "double",
             "nullable": true
+          },
+          "packQty": {
+            "type": "number",
+            "format": "double",
+            "nullable": true
+          },
+          "sellByPack": {
+            "type": "boolean"
+          },
+          "salePackQty": {
+            "type": "number",
+            "format": "double",
+            "nullable": true
           }
         },
         "additionalProperties": false
@@ -120789,6 +120999,11 @@
           },
           "sellByPack": {
             "type": "boolean"
+          },
+          "salePackQty": {
+            "type": "number",
+            "format": "double",
+            "nullable": true
           }
         },
         "additionalProperties": false
