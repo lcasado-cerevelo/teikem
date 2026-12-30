@@ -15192,7 +15192,7 @@ Chapter [18 — Sales orders](18-ordenes-de-venta.md#30-confirming-the-order-sub
 
 **Why does it ask me for the password and the MFA on every order?**
 <!-- kemi:staff -->
-Because the company is in the “Always password and MFA” mode (`ALWAYS`), which is the usual one and the one every company has if nobody changes it. The company administrator (permission `admin.tenant`) can change it in System → Security and audit → Sessions and MFA → “Order submission confirmation”: with “Once per window” (`WINDOW`) the first order asks for the password and MFA and the following ones, while the company's reauthentication window lasts (15, 30 or 60 minutes), ask for nothing; with “From the preferred network, only the password” (`TRUSTED_NETWORK`) from the office or the warehouse that are in the preferred IPs only the password is asked. In the app, the fingerprint or face are still valid as always.
+Since Batch 278 (2026-12-30) this happens only in the phone app: the web no longer asks for a password when sending. Because the company is in the “Always password and MFA” mode (`ALWAYS`), which is the usual one and the one every company has if nobody changes it. The company administrator (permission `admin.tenant`) can change it in System → Security and audit → Sessions and MFA → “Order submission confirmation”: with “Once per window” (`WINDOW`) the first order asks for the password and MFA and the following ones, while the company's reauthentication window lasts (15, 30 or 60 minutes), ask for nothing; with “From the preferred network, only the password” (`TRUSTED_NETWORK`) from the office or the warehouse that are in the preferred IPs only the password is asked. In the app, the fingerprint or face are still valid as always.
 
 **What does «The company does not allow confirming the submission with the session's verification.» (400) mean?**
 <!-- kemi:staff -->
@@ -15774,7 +15774,7 @@ Yes. The password-only submission does not leave the session verified (there was
 
 **Why does the browser no longer offer to save or fill the password when I submit the order?**
 <!-- kemi:staff -->
-On purpose (Batch 271): the submission confirmation password proves you are at the screen; if the browser filled it, anyone with the open session could submit orders. Type it every time. Signing in does not change.
+Since Batch 278 (2026-12-30) the web no longer asks for a password when sending the order; what follows applies to the signature used to edit another seller's order. On purpose (Batch 271): the submission confirmation password proves you are at the screen; if the browser filled it, anyone with the open session could submit orders. Type it every time. Signing in does not change.
 
 **The sales supervisor can now create orders and take them offline. Who gave it?**
 <!-- kemi:staff -->
@@ -16902,3 +16902,151 @@ No. Each invoice carries the discount of the packs completed with it; together t
 **I returned one unit and was credited less than it costs. Why?**
 
 Because returning it broke a pack and that pack lost its discount. You are credited what you paid minus what the units you keep cost. If you have doubts about the amount, write to the company through **Messages**.
+
+## Batch 278 — Other sellers' orders, password on the sale and the phone key (2026-12-30)
+
+Chapters [18 §36](18-ordenes-de-venta.md#36-other-sellers-orders-the-permission-and-the-password-signature-batch-278-2026-12-30), [18 §30](18-ordenes-de-venta.md#30-confirming-the-order-submission-always-with-the-session-window-or-from-the-preferred-network-batch-261) and [75 §14](75-ventas-sin-conexion.md#14-the-phone-key-offline-orders-that-upload-and-are-requested-on-their-own-batch-278-2026-12-30); screens in [L278](frontend/l278-orden-de-otro-vendedor-y-llave-del-telefono.md).
+
+**Who can change another seller's order?**
+
+Only whoever has the `sales.editothers` permission (“Edit other sellers' orders”), and by signing that order with their own password. By default the Sales office and the Company admin have it. The Sales supervisor does not: the administrator can add it in System → Roles.
+
+**I am a supervisor and I can no longer modify my sellers' orders. Why?**
+
+It is the Batch 278 change: the supervisor sees every order, but only changes their own. If the company wants them to change them, the administrator adds `sales.editothers` to the supervisor's role; from then on they will sign with their password on each order.
+
+**“Only someone allowed to edit other sellers' orders can do this.” (403, `sales_edit_others_forbidden`)**
+
+You see the order, but it is another seller's and your role does not have `sales.editothers`. Ask the seller who owns the order or the sales office to make the change, or ask the administrator for that permission.
+
+**“Sign with your password to edit another seller's order.” (403, `edit_signature_required`)**
+
+You have the permission, but there is no valid signature for that order: you never signed it or the 15 minutes passed. On the web the “Sign to edit…” window opens by itself; type your password and the action is repeated. The same text comes as a 400 in `password` if you sign with an empty password.
+
+**“Incorrect password.” (400, `password`) when signing or registering the phone**
+
+The password is not the one of your Teikem account. Type it again (the eye shows it). Each wrong attempt counts toward the account lockout, as when signing in.
+
+**“Invalid MFA code.” (400, `mfaCode`) when signing or registering the phone**
+
+The company requires MFA and the code is missing or is not the current one. Type the code your authenticator app shows now.
+
+**“Sales order not found.” (404) when opening or changing an order I know exists**
+
+You only see your own orders (you do not have `sales.viewall`) and that one is another seller's. It is not an error: ask the office or the order's owner to make the change.
+
+**How long does the signature last and what is it for?**
+
+15 minutes, for that order and for you. Another order is signed separately and another person signs on their own. The time is not configurable.
+
+**I signed the order and it still does not let me cancel it.**
+
+The signature gives no permissions. Cancelling needs `sales.cancel`, which the Sales office does not have by default. The administrator adds it to the role if the office must cancel.
+
+**Is it recorded who changed another seller's order?**
+
+Yes. Each signature is kept in the audit log and in the security activity, and each change made with it says in the order's audit log “{person} changed it by signing with their password (another seller's order).”.
+
+**The web no longer asks me for the password when sending an order. Is it an error?**
+
+No. Since Batch 278 the web asks for no password to request or to send, neither in the form nor in the guided order. The phone app does confirm (fingerprint or password), according to the company's “Order submission confirmation” policy.
+
+**What is “Order submission confirmation” in Sessions and MFA for now?**
+
+It decides what the phone app asks for when sending an order. On the web it no longer changes anything.
+
+**“This client requires the name and signature of the person authorizing the order.” (400, `signature`)**
+
+The client requires the drawn signature. Type the name of whoever authorizes and draw the signature: in step 4 of the guided order or, since Batch 278, also in the form (“Signature of who authorizes *”). It is required on both paths.
+
+**What is “register this phone to sign orders”?**
+
+It is a step the seller does once, with their password, in Profile → “This phone”. From then on, the orders saved offline are signed on the phone with their fingerprint (or with an app PIN) and upload and are requested on their own when there is signal, without opening “Pending to send”.
+
+**My phone has no fingerprint or lock. Can I register it?**
+
+Yes. The app asks you to choose an app PIN of 4 to 6 digits, numbers only. That PIN is asked for when saving each order. It is not the phone's PIN or your Teikem password.
+
+**“The PIN must have 4 to 6 digits.” / “The PIN only takes numbers.” / “The two PINs do not match.”**
+
+They are the app's notices when choosing the PIN. Type 4 to 6 numbers and repeat them the same in “Repeat the PIN”.
+
+**“Wrong PIN. You have N attempt(s) left.”**
+
+That is not the app PIN. You have 5 attempts in a row; a correct PIN sets the counter back to zero. If you do not remember it, use “Change PIN” in Profile → “This phone” (it asks for your password, not the previous PIN).
+
+**“You got the PIN wrong 5 times: this phone's registration was erased.”**
+
+The phone stopped signing orders. The order was not lost: tap “Save to send” again and confirm it later in “Pending to send”. To have them upload on their own again, register the phone again in Profile, with your password.
+
+**“Enter your password to register the phone.” (400, `password`)**
+
+The registration arrived without a password. Type it. In the app the equivalent notice is “Enter your password.”.
+
+**“No signal: registering the phone needs a connection.”**
+
+The registration talks to the server. Register it where there is signal; meanwhile the orders are saved and confirmed in “Pending to send”, as before.
+
+**“The fingerprint was not confirmed: the phone was not registered.”**
+
+The fingerprint was cancelled or failed when registering. Tap “Register” again and use the fingerprint.
+
+**“The key could not be saved on this phone. Try again.” / “The phone could not be registered. Try again.”**
+
+The phone's secure storage or the call to the server failed. Try again with good signal. If it happens again, tell support the phone's make and model.
+
+**“This phone's key is no longer valid: register it again or confirm the order with your password or fingerprint.” (`device_key_revoked`)**
+
+The phone's registration was removed: the password was changed or reset, someone removed it in the user record, the account was deactivated or the person left the company. The order was not lost: tap “Confirm and send”, and register the phone again for the next ones.
+
+**“This phone is not registered to sign your orders: register it or confirm the order with your password or fingerprint.” (`device_key_not_registered`)**
+
+The server has no registration of that phone for you in that company. Register the phone, or send the order with “Confirm and send”.
+
+**“The phone's signature does not match this order: confirm it with your password or fingerprint.” (`device_signature_invalid`)**
+
+What was signed does not match what was saved on the order on the server. Tap “Confirm and send”. If it happens with every order from one phone, remove the registration and register it again, and tell support.
+
+**“Confirm sending this order with your password or fingerprint.” (`confirmation_required`)**
+
+That order went unsigned in an automatic upload. Tap “Confirm and send”, or “Sign N order(s) so they upload on their own”.
+
+**“The phone's public key is not valid: ECDSA P-256 is expected (SPKI in base64).” (400, `publicKey`)**
+
+It is a technical error of the registration; the app should not cause it. Update the app and try again; if it continues, tell support. The same goes for “Enter the phone identifier (up to 100 characters).” (`deviceId`), “Enter the phone name (up to 100 characters).” (`deviceName`) and “The key protection must be BIOMETRIC or PIN.” (`protection`), all 400.
+
+**“The phone was registered from somewhere else at the same time: try again.” (409)**
+
+Two registrations of the same phone arrived at once. Wait a moment and tap “Register” again.
+
+**“Phone key not found.” (404)**
+
+Someone tried to remove a phone that was already removed or that does not belong to that person. Refresh the screen: most likely it is no longer on the list.
+
+**Does the phone's signature expire?**
+
+No. An order signed without signal is requested when the phone has signal again, even if days pass, as long as the registration is still active. If the order is edited, it has to be signed again.
+
+**I closed the app and the signed order did not upload. Why?**
+
+With the app fully closed the upload depends on the phone: on Android the system runs it every 15 minutes or more (and battery saving can hold it back); on iPhone it may not run. Open the app where there is signal: on opening it uploads and is requested on its own. The app also needs its session alive; if it expired, sign in again.
+
+**What exactly does the phone's signature cover?**
+
+The order's client, products and quantities (also what is “pending confirmation”). It does not cover the payment method, the delivery, the notes or the prices: the server validates them as always when it receives the order.
+
+**A seller's phone was lost. What do I do?**
+
+Remove it in System → Roles and users → Edit the user → “Phones that sign orders” → Remove. Changing the person's password also removes all their phones. While it stays on the list, whoever has the phone and passes the fingerprint or knows the PIN can send orders in that person's name.
+
+**How do I know an order uploaded on its own with the phone's signature?**
+
+The order's history says “Requested with the signature of the phone {phone name}.” and the seller gets the “Order {number} sent” notice.
+
+**Has this been tested on real phones yet?**
+
+Not yet. The server, the app's rules and the screens with a simulated server were tested. The test on an iPhone and on an Android is still pending: the registration, the fingerprint, the secure storage and the upload with the app closed.
+
+**In “Seller route”, the “Workdays” table no longer shows Clients, Locations or Travel.**
+
+On medium screens (a laptop) the table is shown compact so that it fits: the time goes under the date and the route under the seller, and those three values are seen when you open the workday. On a wide screen all the columns appear and **Export** always carries them ([68 §4.3](68-ruta-del-vendedor.md#43-workdays-table)).

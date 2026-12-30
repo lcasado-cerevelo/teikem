@@ -365,6 +365,10 @@ Validaciones:
 Dos mecánicas distintas para dar permisos: **por rol** (afecta a todos los que tengan ese rol) vs. **permiso
 extra por usuario** (excepción puntual, solo para esa persona). Revisar siempre ambos al auditar accesos.
 
+**Teléfonos que firman pedidos (Lote 278, 2026-12-30).** La ficha del usuario (Sistema → Roles y usuarios → Usuarios → Editar) tiene el bloque **«Teléfonos que firman pedidos»**: los teléfonos que esa persona registró en la app del vendedor para que sus pedidos sin conexión suban firmados a su nombre. Quien tiene `admin.users` (con el módulo Órdenes de venta) los ve y los quita con **Quitar** (`GET` y `DELETE /api/v1/users/{userId}/sales-device-keys`); registrarlos, solo desde el teléfono. **Cambiar o restablecer la contraseña de la persona, desactivar su cuenta o sacarla de la compañía quita sus teléfonos automáticamente.** Si un teléfono se pierde, quítelo aquí. Detalle en [75 §14](75-ventas-sin-conexion.md#14-la-llave-del-teléfono-pedidos-sin-conexión-que-suben-y-se-solicitan-solos-lote-278-2026-12-30).
+
+**Permiso nuevo `sales.editothers` — «Editar órdenes de otro vendedor» (Lote 278).** Categoría Facturación. Lo traen las plantillas **Oficina de ventas** y **Admin de compañía**; el **Supervisor de ventas no** (se le puede agregar en Roles). Trae implícito `sales.viewall`. Quien lo tiene firma con su contraseña antes de cambiar la orden de otro vendedor: [18 §36](18-ordenes-de-venta.md#36-órdenes-de-otro-vendedor-el-permiso-y-la-firma-con-contraseña-lote-278-2026-12-30).
+
 ### 3.4 Membresía y sus estatus
 
 Cada usuario tiene, por tenant, una membresía con estatus `ACTIVE`, `SUSPENDED` o `INVITED`. Solo con

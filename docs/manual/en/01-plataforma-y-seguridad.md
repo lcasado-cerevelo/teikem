@@ -365,6 +365,10 @@ Validations:
 Two different mechanics for granting permissions: **by role** (affects everyone who has that role) vs. **extra
 permission per user** (specific exception, only for that person). Always review both when auditing access.
 
+**Phones that sign orders (Batch 278, 2026-12-30).** The user record (System → Roles and users → Users → Edit) has the **“Phones that sign orders”** block: the phones that person registered in the seller's app so that their offline orders upload signed in their name. Whoever has `admin.users` (with the Sales orders module) sees them and removes them with **Remove** (`GET` and `DELETE /api/v1/users/{userId}/sales-device-keys`); registering them is done only from the phone. **Changing or resetting the person's password, deactivating their account or removing them from the company removes their phones automatically.** If a phone is lost, remove it here. Detail in [75 §14](75-ventas-sin-conexion.md#14-the-phone-key-offline-orders-that-upload-and-are-requested-on-their-own-batch-278-2026-12-30).
+
+**New permission `sales.editothers` — “Edit other sellers' orders” (Batch 278).** Billing category. The **Sales office** and **Company admin** templates have it; the **Sales supervisor does not** (it can be added in Roles). It implies `sales.viewall`. Whoever has it signs with their password before changing another seller's order: [18 §36](18-ordenes-de-venta.md#36-other-sellers-orders-the-permission-and-the-password-signature-batch-278-2026-12-30).
+
 ### 3.4 Membership and its statuses
 
 Each user has, per tenant, a membership with status `ACTIVE`, `SUSPENDED` or `INVITED`. Only with

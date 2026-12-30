@@ -68,7 +68,7 @@ The app downloads everything every time (not “only what changed”): the portf
 ```
 
 - From **1 to 20** orders per upload; they are processed in the order they were taken, **each on its own** (the error of one does not stop the others).
-- `auth` only with **SUBMIT**, **only once** for all the orders of the upload, with the Batch 261 rules (password and MFA code, password only from the trusted network, or `SESSION` in WINDOW mode). The password is never stored on the phone.
+- `auth` only with **SUBMIT**, **only once** for all the orders of the upload, with the Batch 261 rules (password and MFA code, password only from the trusted network, or `SESSION` in WINDOW mode). The password is never stored on the phone. **Batch 278:** an order can also carry `deviceSignature` (the registered phone's signature); that order is requested **without** `auth` ([section 14](#14-the-phone-key-offline-orders-that-upload-and-are-requested-on-their-own-batch-278-2026-12-30)).
 - `expectedUnitPrice` = the price the phone showed; it is used to warn if it changed (section 6). `unitPrice` only with `sales.price`.
 - `serverUpdatedAtUtc` = the order time the phone last saw (each result returns it); it is used to know whether the office changed it.
 - `localConfirmation` = what the phone asked for when saving the order (`BIOMETRIC` or `NONE`); it stays in the security log.
@@ -509,7 +509,7 @@ Without the notifications permission the background sync still tries, but no not
 
 **What it does NOT do**:
 
-- It **never requests** the order (SUBMIT): requesting needs the seller's confirmation (session, fingerprint or password, Batch 261). Even if the company is in WINDOW mode with the session verified, in the background it does **not** request; in the foreground it does (section 11.3).
+- It **never requests** the order (SUBMIT): requesting needs the seller's confirmation (session, fingerprint or password, Batch 261). Even if the company is in WINDOW mode with the session verified, in the background it does **not** request; in the foreground it does (section 11.3). **Exception (Batch 278):** orders **signed with the phone key** are requested in the background, because the signature is the seller's confirmation ([section 14](#14-the-phone-key-offline-orders-that-upload-and-are-requested-on-their-own-batch-278-2026-12-30)).
 - It does not ask for fingerprint or password, does not download the portfolio or prices, and does not log out (if the server rejects the session, it does nothing and the app decides when it opens).
 - It does not run without network, without a seller session, or when there is nothing to upload (the task is registered only while there are orders to upload and the app unregisters it on opening when there are none).
 
@@ -554,7 +554,7 @@ That is why the phone **also** schedules the local reminder (12.3): that one rin
 | Every 15 minutes with the app in the foreground | Uploads what is due, respecting the wait |
 | “Save to send” and after fixing, with signal | Uploads that order so the server checks it |
 | “Sync” | One confirmation for all ready orders (SUBMIT, section 11.4) |
-| With the app closed | Whatever the system allows: background task, **CHECK only** (section 12.2) |
+| With the app closed | Whatever the system allows: background task, **CHECK only** (section 12.2); since Batch 278, orders signed with the phone are requested (section 14) |
 
 The wait between automatic attempts is that of Batch 268 (30 s, 1, 2, 5, 15 and 30 minutes); when the signal comes back it starts over.
 
@@ -576,7 +576,7 @@ In the “Pending to send” box:
 1. During the day, take orders as usual; with signal they upload by themselves.
 2. If **“You have N unsent orders”** rings, open the app **where there is signal** (nothing else is needed: when opened they upload by themselves in CHECK).
 3. If **“An order needs your attention”** rings, tap it and fix it (section 11.6).
-4. **Before ending the day**: open the app with signal, go to “Pending to send”, tap **“Sync”** and confirm once to **request** the ones that say “Needs confirmation”. The background never requests.
+4. **Before ending the day**: open the app with signal, go to “Pending to send”, tap **“Sync”** and confirm once to **request** the ones that say “Needs confirmation”. The background never requests. Orders signed with the registered phone (Batch 278) do not need this step: they upload and are requested on their own, but it is worth opening the app with signal to check that they went out.
 
 ### 12.8 App messages (Batch 270)
 
@@ -630,3 +630,174 @@ The ones on the price per client replace those of the product: each client sees 
 **When the app is updated**, the downloaded catalog is downloaded in full again (the version of the stored catalog changed), so that it brings the packs.
 
 **What was tested.** The app's math against the server's, through its rules (same net online and offline). **It was not tested on a phone or an emulator**: the real sync is still to be tested.
+
+## 14. The phone key: offline orders that upload and are requested on their own (Batch 278, 2026-12-30)
+
+Batch 278 (2026-12-30), Luis's request: orders taken without signal should **upload on their own**, without the seller having to open the app and tap “Sync”. Until now they uploaded as drafts and **requesting** them needed the seller's confirmation in “Pending to send” (section 11.4).
+
+**In one sentence:** the seller **registers their phone once** with their password; from then on, every order saved offline is **signed on the phone** with their fingerprint (or with an app PIN if the phone has no fingerprint), and the server accepts that signature as the confirmation: the order **uploads and is requested on its own** when there is signal.
+
+### 14.1 Who can
+
+| What | Permission | Module |
+|---|---|---|
+| Register the phone, view and remove your own phones | `sales.create` **and** `sales.offline` | `SALES_ORDERS` |
+| View and remove the phones of another person of the company (user record on the web) | `admin.users` | `SALES_ORDERS` |
+
+There are no new permissions. Registration is **per company**: whoever takes offline orders in two companies registers the phone in both, with the same password and in a single step.
+
+### 14.2 Registering the phone (once)
+
+- **Where**: **Profile → “This phone” → “Register this phone”**. The app also offers it a few seconds after signing in, with signal, if the registration is missing: **“Register this phone to sign orders”**, with **“Not now”** (it does not offer it again for 7 days) and **“Register”**. “Pending to send” reminds you: “Register this phone so your orders upload on their own, without confirming here.”
+- **What it asks for**: the **password** you sign in to Teikem with (and the MFA code, if the company or the membership require it). It needs **signal**.
+- **Phone with fingerprint or face**: “It is protected with this phone's fingerprint or face: you will be asked for it when you save each order.” Before registering, the app asks for the fingerprint once to check that it works.
+- **Phone without fingerprint or face**: “This phone has no fingerprint or face set up: choose an app PIN of 4 to 6 digits. You will be asked for it when you save each order.” The PIN is typed twice. It belongs **only to this app and this phone**: it is not the phone's PIN or the Teikem password.
+- **When it finishes**: “Done: this phone now signs your orders. The ones you save offline will upload on their own.”
+
+![The offer after signing in: “Register this phone to sign orders”](frontend/img/l278-app-oferta.png)
+
+![Registering a phone with fingerprint: only the password](frontend/img/l278-app-registro-huella.png)
+
+![Registering a phone without fingerprint: the password and the app PIN, twice](frontend/img/l278-app-registro-pin.png)
+
+**What is stored and where.** The phone creates a **key** with two parts. The private part stays in the phone's secure storage (Keychain on iPhone, Keystore on Android) and **never leaves it**; the public part goes to the server. The password **is not stored**. Of the PIN only a derived value is kept, which does not let anyone read it.
+
+### 14.3 Taking an offline order with the phone registered
+
+1. The order is taken as always (section 10.4).
+2. On tapping **“Save to send”**, the app asks for the **fingerprint** (or face) or opens **“Sign the order with your PIN”**.
+3. The order is left **“Signed with this phone”**: “It uploads and is requested on its own when there is signal; there is no need to open "Pending to send". If you edit it, you will be asked to sign it again.”
+4. When there is signal, the app uploads it and the server **requests** it: it reserves, sends the order email only once and leaves in the history “Requested with the signature of the phone {phone name}.”. The phone notifies **“Order {number} sent”** — “{client}: it was requested on its own with this phone's signature.”
+
+- **The signature does not expire.** An order signed on Monday without signal is requested on Wednesday, when the phone has signal again, as long as the key is still registered.
+- **If the order is edited**, the signature stops being valid and the app asks you to sign again.
+- **Unsigned orders** (taken before registering the phone, or the fingerprint was not confirmed): “Pending to send” shows **“Sign N order(s) so they upload on their own”**. They can also be requested as before, with “Sync” and one confirmation.
+- **The server still decides everything else.** A signed order that lacks stock, credit, the client's drawn signature or has a price that went up is left “Needs attention”, just like an unsigned one (section 11.6).
+
+![“Sign the order with your PIN”](frontend/img/l278-app-pin-firmar.png)
+
+![Wrong PIN: “Wrong PIN. You have 4 attempt(s) left.”](frontend/img/l278-app-pin-incorrecto.png)
+
+![“Pending to send” after it uploaded on its own: “Sent · OV-…”](frontend/img/l278-app-pendientes-enviado.png)
+
+![An unsigned order: “Sign 1 order(s) so they upload on their own”](frontend/img/l278-app-pendientes-sin-firmar.png)
+
+### 14.4 The PIN, “Change PIN” and “Remove registration”
+
+- **5 wrong PINs in a row erase the registration**: “You got the PIN wrong 5 times: this phone's registration was erased. Tap "Save to send" again: the order will be saved and confirmed in "Pending to send". To have them upload on their own again, register the phone in Profile.” The order **is not lost**. A correct PIN sets the counter back to zero.
+- **“Change PIN”** (Profile → “This phone”): it asks for the password and the new PIN. “Orders already signed remain valid.”
+- **“Remove registration”**: “This phone will stop signing orders: the pending ones will have to be confirmed in "Pending to send".” Without signal it is removed on the phone and, on the server, as soon as there is signal.
+- **I forgot the PIN**: it cannot be recovered, but “Change PIN” asks for the password, not the previous PIN. If you already got it wrong 5 times, register the phone again.
+
+![Profile → “This phone”, registered with fingerprint](frontend/img/l278-app-panel-huella.png)
+
+![Profile → “This phone”, registered with PIN: “Change PIN” and “Remove registration”](frontend/img/l278-app-panel-pin.png)
+
+### 14.5 When the registration stops being valid
+
+The registration **does not expire**. It stops being valid when:
+
+| What happens | Who | What the seller sees |
+|---|---|---|
+| The person's **password** is changed or reset | Automatic (all their phones, in all their companies) | Their pending signed orders do not go in: “This phone's key is no longer valid” |
+| The person's account is **deactivated** | Automatic (all their companies) | Same |
+| The person **stops being an active member** of the company | Automatic (that company only) | Same |
+| “Remove registration” on the phone | The seller | The phone stops signing |
+| “Remove” in the user record (web) | Whoever has `admin.users` | Same as when the password changes |
+| The same phone is registered again | The seller | The previous registration is replaced |
+| 5 wrong PINs in a row | The phone | Section 14.4 |
+
+The server never deletes the registration: it marks it as removed, with the reason and the date, and it stays in the audit log (entity “Phone registered to sign orders”) and in the security activity (`sales_device_key_registered`, `sales_device_key_revoked`).
+
+**On the web — “Phones that sign orders”.** System → Roles and users → Users → **Edit** the person. The block lists each phone with its name, the protection (**Fingerprint** or **PIN**) and “Since {date}”, with the **Remove** button. With no phones it says “No registered phones.”. A phone can only be registered **from the phone**. It is shown with `admin.users` and the Sales orders module.
+
+![The user record on the web with its registered phone and “Remove”](frontend/img/l278-web-telefonos.png)
+
+### 14.6 When the server does not accept the signature
+
+The order **is not lost**: it stays as a draft “Needs confirmation” and the app says “The server did not accept this phone's signature, so the order did not upload on its own. Confirm it with your password or fingerprint to send it.” with **“Confirm and send”** and, if needed, **“Register this phone”**.
+
+| Code | Server message | What to do |
+|---|---|---|
+| `device_signature_invalid` | “The phone's signature does not match this order: confirm it with your password or fingerprint.” | “Confirm and send” |
+| `device_key_revoked` | “This phone's key is no longer valid: register it again or confirm the order with your password or fingerprint.” | Register the phone again (it happens when the password changes or the office removed the registration) or “Confirm and send” |
+| `device_key_not_registered` | “This phone is not registered to sign your orders: register it or confirm the order with your password or fingerprint.” | Register the phone or “Confirm and send” |
+| `confirmation_required` | “Confirm sending this order with your password or fingerprint.” | “Confirm and send” (the order went unsigned in an upload without confirmation) |
+
+![“Pending to send”: the order the server did not accept, with the reason](frontend/img/l278-app-rechazo-lista.png)
+
+![The detail: “Confirm and send” or “Register this phone”](frontend/img/l278-app-rechazo-hoja.png)
+
+### 14.7 Limits you need to know
+
+1. **With the app fully closed, the upload is not guaranteed.** It is done by the background task of section 12.2: on Android the system runs it every 15 minutes or more, and battery saving can hold it back; on iPhone the system decides whether and when to run it, and may not run it. **With the app open, or on opening it with signal, it always uploads.** The “You have N unsent orders” reminder still sounds.
+2. **The app's session must be alive.** The key does not expire, but the app needs its session to talk to the server. If the session expired or was closed, the orders wait on the phone until the seller signs in again.
+3. **The signature covers the client, the products and the quantities** (also what is “pending confirmation”), plus the company, the person and the order's revision. **It does not cover** the payment method, the delivery, the notes or the prices: that data travels with the order and the server validates it as always, but it is not part of what is signed.
+4. **If the phone is lost or changes hands, it must be removed from the list** (user record on the web, or change the person's password). While it stays on the list, whoever has the phone and passes the fingerprint or knows the PIN can send orders in that person's name.
+5. **The server cannot check how the phone protects its key.** “Fingerprint” or “PIN” is what the phone declares when it registers.
+6. **None of this has been tested on a real phone yet.** The server, the app's rules and the screens in a visual walkthrough with a simulated server were tested. Still to be tested on iPhone and on Android: the registration, the fingerprint, the secure storage and the background upload.
+
+### 14.8 How to use it (API)
+
+| Action | Call | Permission |
+|---|---|---|
+| Register the phone | `POST /api/v1/sales-orders/device-keys` `{ "password": "…", "mfaCode": "123456", "deviceId": "…", "deviceName": "…", "publicKey": "…", "protection": "BIOMETRIC" }` → 200 `{ publicId, deviceId, deviceName, protection, createdAtUtc }` | `sales.create` and `sales.offline` |
+| My active phones | `GET /api/v1/sales-orders/device-keys` | `sales.create` and `sales.offline` |
+| Remove one of mine | `DELETE /api/v1/sales-orders/device-keys/{publicId}` → 204 | `sales.create` and `sales.offline` |
+| A user's phones | `GET /api/v1/users/{userId}/sales-device-keys` | `admin.users` |
+| Remove a user's phone | `DELETE /api/v1/users/{userId}/sales-device-keys/{publicId}` → 204 | `admin.users` |
+| Upload a signed order | `POST /api/v1/sync/sales/orders` with `deviceSignature: { deviceId, signedAtUtc, signature }` on the order | `sales.create` and `sales.offline` |
+
+- `publicKey`: ECDSA P-256, SPKI in base64. `protection`: `BIOMETRIC` or `PIN`. Registering the same `deviceId` again removes the previous registration.
+- With a valid signature the order is requested in SUBMIT mode without `auth`; in CHECK mode the signature is ignored. The order is left with `submittedWithAuth = DEVICE_KEY`.
+- Resending an order that was already requested answers `ACCEPTED` without duplicating it. An upload with a wrong `auth` fails as a whole, as before.
+- The signature is ECDSA P-256 with SHA-256, IEEE P1363 format (64 bytes) in base64, over this text (one `line:` line per product, in the order's sequence; quantities with three decimals). The server builds the text with **what was saved** on the order, not with what arrived in the request:
+
+```
+TEIKEM-SALES-ORDER-V1
+tenant:{company id}
+user:{person id}
+order:{clientOrderKey}
+revision:{revision}
+client:{clientPublicId}
+line:{productPublicId}:{quantity}:{pending confirmation}
+signedAt:{signedAtUtc}
+```
+
+### 14.9 Messages and HTTP codes
+
+| Situation | Exact message | HTTP |
+|---|---|---|
+| Registering without a password | `Enter your password to register the phone.` | 400 (`password`) |
+| Registering with the wrong password (counts toward the account lockout) | `Incorrect password.` | 400 (`password`) |
+| Registering with the wrong MFA code or without it (when it is asked) | `Invalid MFA code.` | 400 (`mfaCode`) |
+| No phone identifier, or longer than 100 characters | `Enter the phone identifier (up to 100 characters).` | 400 (`deviceId`) |
+| No phone name, or longer than 100 characters | `Enter the phone name (up to 100 characters).` | 400 (`deviceName`) |
+| The public key is not valid | `The phone's public key is not valid: ECDSA P-256 is expected (SPKI in base64).` | 400 (`publicKey`) |
+| Unknown protection | `The key protection must be BIOMETRIC or PIN.` | 400 (`protection`) |
+| Two registrations of the same phone at once | `The phone was registered from somewhere else at the same time: try again.` | 409 |
+| Removing a phone that does not exist, is not yours or was already removed | `Phone key not found.` | 404 |
+
+App messages (on the phone, no HTTP code):
+
+| Message | When |
+|---|---|
+| “Enter your password.” | Registering or changing the PIN without typing the password |
+| “The PIN must have 4 to 6 digits.” / “The PIN only takes numbers.” / “The two PINs do not match.” | When choosing the PIN |
+| “The fingerprint was not confirmed: the phone was not registered.” | The fingerprint was cancelled when registering |
+| “No signal: registering the phone needs a connection.” | Registering without signal |
+| “The key could not be saved on this phone. Try again.” | The phone's secure storage failed |
+| “The phone could not be registered. Try again.” | Another error when registering |
+| “Wrong PIN. You have N attempt(s) left.” | Wrong PIN when signing |
+| “You got the PIN wrong 5 times: this phone's registration was erased. …” | Fifth wrong PIN in a row |
+| “It is not registered in one of your companies yet: orders for those companies are confirmed in "Pending to send".” | Profile, with the phone registered only in some companies (“Register in the missing companies”) |
+| “Registration removed: this phone no longer signs orders.” / “Registration removed on the phone; it will be removed on the server as soon as there is signal.” | After “Remove registration” |
+
+### 14.10 Frequent cases
+
+- **I registered the phone and an order is still “Needs confirmation”**: it was saved before registering, or the fingerprint was not confirmed. Tap “Sign N order(s) so they upload on their own”.
+- **I changed my password and the orders stopped uploading on their own**: changing the password removes all your phones. Register it again; the pending orders are confirmed with “Confirm and send”.
+- **I had a fingerprint on the phone and removed it**: the phone can no longer sign. The order is saved unsigned and the app offers to register again (it will use a PIN).
+- **I changed phones**: register the new one and ask for the old one to be removed from your record.
+- **Another person signed in to the app on my phone**: the registration belongs to one person. For them the phone counts as not registered, and if they register it, it replaces yours.
+- **For support.** Table `SalesDeviceKey` (one active per company, person and phone: `UX_SalesDeviceKey_Active`; `RevokedReason`: `REPLACED`, `USER`, `ADMIN`, `PASSWORD_CHANGED`, `USER_DISABLED`, `MEMBERSHIP`). Rules in `SalesDeviceKeyRules`; the signature check in `SalesOfflinePushService`.

@@ -86,7 +86,7 @@ Los valores de seguridad de la compañía (`GET`/`PUT /api/v1/tenant/settings`, 
 | **Ventana de reautenticación (AAL2)** | las acciones sensibles piden la contraseña de nuevo si la última verificación es más vieja | 15, 30 o 60 minutos (si el valor guardado es otro, también aparece) |
 | **Duración de la sesión (horas)** | cuánto dura una sesión sin volver a pedir la contraseña; se renueva mientras se use. **Se escribe en horas y admite decimales** (2026-10-12): `0.25` = 15 minutos, `0.5` = 30 minutos, `24` = 1 día | 0.02 (1 minuto) a 8760 (365 días) |
 | **Duración de la sesión del aparato (horas)** | lo mismo para los aparatos de almacén (aparato + PIN), también en horas con decimales | 0.02 a 8760 |
-| **Confirmación del envío del pedido** (Lote 261, `salesSubmitReauthMode`) | qué se pide al vendedor en «Enviar pedido» de una orden de venta: **Siempre contraseña y MFA** (`ALWAYS`, por omisión, como hasta ahora); **Una vez por ventana** (`WINDOW`: el primer envío pide contraseña y MFA y los siguientes, dentro de la ventana de reautenticación de arriba, no piden nada); **Desde la red preferida, solo la contraseña** (`TRUSTED_NETWORK`: desde una IP de §2.3 no se pide el código; fuera de ella, como siempre). Si la red preferida está apagada en el servidor (`trustedNetworkEnabled = false`), `TRUSTED_NETWORK` se guarda pero se comporta como `ALWAYS` y la pantalla lo avisa. Detalle en [18 §30](../18-ordenes-de-venta.md#30-confirmar-el-envío-del-pedido-siempre-con-la-ventana-de-la-sesión-o-desde-la-red-preferida-lote-261) | `ALWAYS`, `WINDOW` o `TRUSTED_NETWORK` |
+| **Confirmación del envío del pedido** (Lote 261, `salesSubmitReauthMode`) | qué se pide al vendedor al enviar un pedido **desde la app del teléfono** (desde el Lote 278, en la web no se pide contraseña para enviarlo): **Siempre contraseña y MFA** (`ALWAYS`, por omisión, como hasta ahora); **Una vez por ventana** (`WINDOW`: el primer envío pide contraseña y MFA y los siguientes, dentro de la ventana de reautenticación de arriba, no piden nada); **Desde la red preferida, solo la contraseña** (`TRUSTED_NETWORK`: desde una IP de §2.3 no se pide el código; fuera de ella, como siempre). Si la red preferida está apagada en el servidor (`trustedNetworkEnabled = false`), `TRUSTED_NETWORK` se guarda pero se comporta como `ALWAYS` y la pantalla lo avisa. Detalle en [18 §30](../18-ordenes-de-venta.md#30-confirmar-el-envío-del-pedido-siempre-con-la-ventana-de-la-sesión-o-desde-la-red-preferida-lote-261) | `ALWAYS`, `WINDOW` o `TRUSTED_NETWORK` |
 
 - **Guardar política** / **Descartar** (solo con cambios; "Hay cambios sin guardar."). Al guardar: aviso "Política guardada".
 - La duración nueva vale para las sesiones que se abran o renueven desde ese momento; las abiertas siguen con la que tenían.
@@ -104,6 +104,7 @@ Los valores de seguridad de la compañía (`GET`/`PUT /api/v1/tenant/settings`, 
 - **Una vez por ventana**: «El primer pedido pide la contraseña y el MFA; los siguientes, dentro de la ventana de reautenticación (N minutos), se envían sin pedir nada. Riesgo: en una computadora desatendida, cualquiera puede enviar pedidos a nombre del vendedor mientras dure la ventana.» (N son los minutos escogidos arriba, aunque todavía no se hayan guardado).
 - **Desde la red preferida, solo la contraseña**: «Desde las IPs preferidas de la compañía no se pide el código de MFA al enviar pedidos; la contraseña sí. Fuera de esas IPs, como «Siempre».» Con esta opción marcada la pantalla avisa «La función de redes de confianza está apagada en el servidor: esta opción se comporta como “Siempre”.» (si `trustedNetworkEnabled` es falso) y, si no hay IPs preferidas activas, «Todavía no hay IPs preferidas cargadas…» con el enlace **Ir a IPs preferidas**, que lleva al panel de §2.3.
 - Sin `admin.tenant` las opciones se ven apagadas. El 400 del servidor queda debajo de las opciones.
+- **Desde el Lote 278** la ayuda del ajuste dice: «Qué se le pide al vendedor al enviar un pedido desde la app del teléfono. En la web no se pide contraseña para enviarlo.» El ajuste ya no cambia nada en la web.
 
 ![Política de MFA de la compañía con «Confirmación del envío del pedido» en «Una vez por ventana»](img/l261-web-politica.png)
 
@@ -144,6 +145,17 @@ Debajo de la política de MFA hay un panel **IPs preferidas (red de confianza)**
 | Máximo de entradas | entero ≥ 0 o vacío | 409 "Esta compañía llegó a su máximo de N entradas." al agregar |
 | Confirmación «solo red interna» | obligatoria al crear y al cambiar la IP | "Confirme que esta IP corresponde solo a la red interna…" |
 | Vence | fecha futura | "La fecha de vencimiento debe ser futura." |
+
+### 2.4 Teléfonos que firman pedidos y la firma de edición (Lote 278)
+
+Dos novedades de seguridad de ventas del Lote 278 (2026-12-30):
+
+- **Teléfonos que firman pedidos.** En **Sistema → Roles y usuarios → Usuarios → Editar**, el bloque «Teléfonos que firman pedidos» lista los teléfonos que la persona registró para que sus pedidos sin conexión suban firmados solos: nombre, protección (**Huella** o **PIN**) y «Desde {fecha}». **Quitar** pide confirmar: «Los pedidos que ese teléfono suba sin conexión ya no entrarán firmados: la persona tendrá que confirmarlos con su contraseña o su huella, o registrar el teléfono otra vez.» y avisa «Teléfono {nombre} quitado.». Se ve con `admin.users` y el módulo Órdenes de venta. Cambiar la contraseña de la persona, desactivarla o sacarla de la compañía quita sus teléfonos sin que nadie lo haga a mano.
+- **Firma para editar la orden de otro vendedor.** Cada firma queda en **Actividad** (tipo REAUTH, `stage = sales_edit_signature`, con la orden y hasta cuándo vale). El registro y la baja de un teléfono quedan como `sales_device_key_registered` y `sales_device_key_revoked`.
+
+Detalle en [18 §36](../18-ordenes-de-venta.md#36-órdenes-de-otro-vendedor-el-permiso-y-la-firma-con-contraseña-lote-278-2026-12-30) y [75 §14](../75-ventas-sin-conexion.md#14-la-llave-del-teléfono-pedidos-sin-conexión-que-suben-y-se-solicitan-solos-lote-278-2026-12-30); pantallas en [L278](l278-orden-de-otro-vendedor-y-llave-del-telefono.md).
+
+![La ficha del usuario con «Teléfonos que firman pedidos»](img/l278-web-telefonos.png)
 
 ## 3. En el celular (360 px)
 

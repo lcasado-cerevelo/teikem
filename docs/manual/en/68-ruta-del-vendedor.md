@@ -178,6 +178,17 @@ One row per workday the seller opened. Tap a row (or the arrow) to open its deta
 | Orders | How many sales orders the seller captured that day |
 | Total sold | The total of those orders |
 
+**The table adapts to the screen width (Batch 278, 2026-12-30).** With all its columns the table needs about 1,320 px and on a laptop it ran off the screen. It now has three shapes, depending on the panel width:
+
+| Shape | When | What you see |
+|---|---|---|
+| **Full** | Panel of 1,400 px or more | All the columns above |
+| **Compact** | Panel of 860 to 1,399 px (a laptop) | The start and end time go **under the date** and the route **under the seller**. **Clients**, **Locations updated** and **Travel** are not in the table: you see them when you open the workday |
+| **Cards** | Panel under 860 px (phone) | One card per workday, with all the data |
+
+- **Export** always carries every column, in any of the three shapes.
+- The **visits** table in the workday detail (section 4.4) does the same: in the compact shape, the chain and the route go under the client, the duration source under the duration, the minutes since the previous one under the kilometers and the order numbers under the order count.
+
 ### 4.4 Workday detail
 
 ![The workday detail, with the map and the visits](frontend/img/l256-web-detalle.png)

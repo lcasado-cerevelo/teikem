@@ -10,6 +10,7 @@ The full design is in `Diseño/logistica-funcionalidades-maestro.md`, section 13
 - Permissions (Orders category):
   - **`sales.view`** — view orders. Held by the Company admin, the **Sales** role and the Warehouse operator.
   - **`sales.viewall`** — view the orders of **all** sellers (2026-12-15); without it, only their own (section 32). Held by every role that sees sales except **Sales**.
+  - **`sales.editothers`** — edit, request or cancel **another seller's** order, signing with your own password (Batch 278; section 36). Held by the **Sales office** and the **Company admin**; the Sales supervisor does not have it.
   - **`sales.create`** — create and edit the draft (and, in the next batch, request). Company admin and Sales role.
   - **`sales.cancel`** — cancel. Company admin and Sales role.
   - **`sales.price`** — write a price other than the product's sale price. **Only the Company admin**; the administrator assigns it to whoever they want.
@@ -721,6 +722,8 @@ Luis's decision (2026-11-10). It applies to the **New order** window, the **guid
 
 <!-- kemi:staff -->
 
+**Since Batch 278 (2026-12-30) this section applies to the phone app.** On the **web** no password is asked any more to request or to send an order, neither in the form nor in the guided order (Luis's decision: on the web the client is not there to sign, and whoever uses the web from the phone to avoid confirming loses the client's signature). The modes below decide what the **seller's app** asks for. What changed on the web is in “On screen (web)”, further down, and in [section 36](#36-other-sellers-orders-the-permission-and-the-password-signature-batch-278-2026-12-30).
+
 **What it is.** Since Batch 223, **“Submit order”** of the guided order ([48 §4](48-pedido-guiado.md#4-how-to-use-it-api)) confirms who submits: on the web with the **password** and, if the person has MFA, the **code**; in the app with **fingerprint or face** (valid only if the session has a recent verification). Until now that was asked **on every order**. Now the company chooses how it is confirmed, with the setting **“Order submission confirmation”** of its security policy (System → Security and audit → Sessions and MFA, [F10 §2.2](frontend/f10-seguridad-y-auditoria.md#22-tenant-mfa-policy)). It is changed by whoever has **`admin.tenant`**; nobody sees changes if it is not configured (the default value is the usual one).
 
 | Mode (`salesSubmitReauthMode`) | What is asked when submitting | Who it suits |
@@ -759,23 +762,20 @@ Luis's decision (2026-11-10). It applies to the **New order** window, the **guid
 | Wrong or missing MFA code (when it is asked) | `Invalid MFA code.` | 400 (`mfaCode`) |
 | Unknown method (e.g. `PIN`) | `Reauthentication must be BIOMETRIC or PASSWORD.` | 400 (`authMethod`) |
 
-**On screen (web).** When the guided order reaches the “Authorization” step the screen queries `submit-auth` (also when the session or the client changes) and asks only for what is needed:
-- **`ALWAYS`**: as usual, the “Confirm with your password” window (and the “Verification code (MFA)” if `requiresMfaCode`).
-- **`WINDOW` with the session verified**: the step shows “Verified until HH:MM: the order is sent without asking for your password.” and “Send order” sends it with `SESSION`, without opening any window. If the server no longer accepts it (403 `aal2_required`: the window expired; 400 in `authMethod`: the company changed the mode) the screen opens the password window by itself with the notice “Your session verification is no longer valid: confirm the submission with your password.” and retries with `PASSWORD` (the general re-authentication window does not open). If inventory or credit falls short, the usual dialog repeats the submission with `SESSION`.
-- **`TRUSTED_NETWORK` from the preferred network**: the window asks only for the password, without the code field, and says “You are on one of the company's trusted networks: the code is not requested.”. Outside the network, same as `ALWAYS`.
-- If `submit-auth` does not answer or fails, the screen asks for the usual: it never blocks the submission because of that query.
-- The order view (Sales orders) adds the **“Submission confirmation”** row: “Confirmed with password”, “Confirmed with fingerprint” or “Confirmed with the session verification” (without `submittedWithAuth`, it is not shown).
+**On screen (web), since Batch 278.** The web **asks for no password** when sending:
+- **Guided order**: “Send order” sends the order with `{ "authMethod": "WEB" }`, without opening any window. Under the summary it says: “Send order” checks stock and credit and reserves. The “Confirm with your password” window and the “Verified until HH:MM” notice no longer exist.
+- **Form** (“Request…”): as always, without a password (`POST /sales-orders/{id}/request`).
+- **`WEB` confirms nothing**: it is the same path as “Request”. The order is left **without** `submittedWithAuth` and the order view **does not show** the “Submission confirmation” row. The server cannot know where it is being called from: anyone with `sales.create` can send `WEB`, just as they can call `/request`.
+- **The client's drawn signature does not change**: if the client requires it, it is needed on both paths (section 36.5).
+- The order view still shows **“Submission confirmation”** on orders sent from the app: “Confirmed with password”, “Confirmed with fingerprint” or “Confirmed with the session verification”. An order that uploaded on its own with the phone's signature (`DEVICE_KEY`, [75 §14](75-ventas-sin-conexion.md#14-the-phone-key-offline-orders-that-upload-and-are-requested-on-their-own-batch-278-2026-12-30)) does not show that row: it is recognized by the history comment “Requested with the signature of the phone {phone name}.”.
 
-![Guided order in “Once per window” mode: “Verified until HH:MM” and the order goes out without asking for the password](frontend/img/l261-web-enviar-ventana.png)
-
-![The usual password window (“Always” mode, or “From the preferred network” outside the network)](frontend/img/l261-web-enviar-siempre.png)
-
-![The order view: “Submission confirmation — Confirmed with the session verification”](frontend/img/l261-web-orden-sesion.png)
+![Step 4 of the guided order: “Send order” checks stock and credit and reserves, without asking for a password](frontend/img/l278-web-enviar.png)
 
 **For support.**
 - “It asks me for the password and the MFA on every order”: the company is in `ALWAYS` (the usual). The administrator can choose `WINDOW` or `TRUSTED_NETWORK` in the security policy.
 - “I am at the office and it keeps asking me for the code”: check that the mode is `TRUSTED_NETWORK`, that the feature is on in the server (the preferred IPs panel says so), that your IP is in the list (the panel shows “Your current IP”) and that the person does not have “always MFA”.
-- `WINDOW` on a shared computer: while the window lasts, anyone in front of that open session can submit orders in that person's name. Sign out when leaving the computer.
+- “The web no longer asks me for the password when sending”: that is what Batch 278 decided. The company's policy applies in the phone app.
+- On a shared computer, anyone in front of an open session can send orders in that person's name. Sign out when leaving the computer.
 
 ### 30.1 With MFA off in the company: only the password (Batch 271)
 
@@ -792,9 +792,9 @@ Luis's decision (2026-11-10). It applies to the **New order** window, the **guid
 - The password-only submission does **not** leave the session verified (there was no code): biometrics, `SESSION` in `WINDOW` mode and sensitive actions still ask for a full verification. In `WINDOW`, a person with MFA enrolled in a company without MFA types the password on every order.
 - The security log records it with `mfaSkipped = "company_policy"`.
 
-![A seller with MFA enrolled in a company that does not require MFA: the window asks only for the password](frontend/img/l271-web-enviar-solo-contrasena.png)
+- Since Batch 278 this rule is seen in the **phone app**, in the signature to edit another seller's order (section 36) and when registering the phone: the web no longer asks for a password when sending.
 
-- **The browser and the phone do not save this password**: the confirmation field is not autofilled and does not offer to be saved (on the web `autoComplete="new-password"` and a neutral name; in the app, without the system autofill).
+- **The browser and the phone do not save this password** (nor the edit signature's): the confirmation field is not autofilled and does not offer to be saved (on the web `autoComplete="new-password"` and a neutral name; in the app, without the system autofill).
 
 ## 31. Orders taken offline in the seller's app (Batches 266 to 268)
 
@@ -802,6 +802,7 @@ With `sales.create` and `sales.offline`, the seller takes the order on the phone
 
 - When the signal comes back, the order arrives as a **draft** (CHECK mode: no reservation, no email), with the person who took it as its creator; the office can already see it.
 - When the seller confirms with “Sync” (one confirmation for all their ready orders), the order is **requested** like any other: it reserves, the order email is sent only once and the order view says how it was confirmed (section 30).
+- **With the phone registered (Batch 278)**, the order the seller signed on the phone with their fingerprint or PIN **is requested on its own** as soon as it uploads, without “Sync”. The order's history says “Requested with the signature of the phone {phone name}.” ([75 §14](75-ventas-sin-conexion.md#14-the-phone-key-offline-orders-that-upload-and-are-requested-on-their-own-batch-278-2026-12-30)).
 - **If the office changes that draft**, the phone **does not overwrite it**: the seller sees “The office changed the order” and chooses to use the office's version or discard their order (D12). If the office **cancels** it, the seller can only discard it.
 - If the seller **discards** an order that was already uploaded as a draft, the draft is **cancelled** with the comment “Discarded by the seller from the app” (D15); one already requested is not cancelled from the app.
 - Repeating the upload (signal that drops) **never duplicates** the order: the order key (`ClientOrderKey`) is unique per company.
@@ -812,7 +813,7 @@ With `sales.create` and `sales.offline`, the seller takes the order on the phone
 
 **What it does (Luis's request, pending since 2026-12-11).** Whoever has the **seller** role (`Sales`) sees **only their own orders** in Sales orders; the office, the supervisor, the warehouse and the administrator still see everyone's. The new permission **`sales.viewall` — “View the sales of all sellers”** decides it (Billing category, next to `sales.view`; with it you can enter Sales even without `sales.view` on its own). The server does the restricting: hiding something on the screen is not enough.
 
-**Whose order it is.** An order belongs to a person if **they are the order's seller** (the “Seller” field: in a draft, the one chosen; in a requested order, the one saved when it was requested) **or if they entered it** (created it on the web, in the app or offline). If one person entered it and the seller is another, **both see it**. A draft without a chosen seller belongs only to whoever entered it until it is requested; a “No seller” order entered by the office belongs to no seller.
+**Whose order it is.** An order belongs to a person if **they are the order's seller** (the “Seller” field: in a draft, the one chosen; in a requested order, the one saved when it was requested) **or if they entered it** (created it on the web, in the app or offline) **or requested it**. If one person entered it and the seller is another, **both see it**. A draft without a chosen seller belongs only to whoever entered it until it is requested; a “No seller” order entered by the office belongs to no seller.
 
 **Who has it.** The **Sales office** (`SalesOffice`), **Sales supervisor** (`SalesSupervisor`), **Warehouse operator** (`WarehouseOperator`) and **Company admin** (`TenantAdmin`) templates bring it; the **Sales** (`Sales`) template does not. In companies that already existed, the database update gave it **only once** to every active role that already had `sales.view` (or is named like those templates), **except roles named `Sales`**: so nobody else stopped seeing orders they already saw. A custom seller role with another name received it too: if it should see only its own, the administrator removes `sales.viewall` in System → Roles. A permission given directly to the person (not through a role) was not touched.
 
@@ -833,6 +834,8 @@ With the permission everything is as before and the **“Seller”** filter lets
 ![The seller sees only her order and the “Seller” filter fixed to her name](frontend/img/ventas-solo-del-vendedor-vendedor.png)
 
 ![The office sees everyone's orders and can choose the seller](frontend/img/ventas-solo-del-vendedor-oficina.png)
+
+**Seeing is not editing (Batch 278).** Whoever sees another seller's order can only **change** it with the `sales.editothers` permission and by signing with their password: section 36. The `sales.editothers` permission brings `sales.viewall` with it.
 
 **What does not change.** Warehouse, dispatch, packing, billing, QuickBooks and notices read orders with their own permission and still see all of the company's. The **Pending authorization** tab already showed the seller only their own (Batch 258). In the seller app, “My orders” was already only theirs.
 
@@ -991,3 +994,92 @@ The order carries `discountAmount` (the sum of its lines); `subtotal` already ha
 **Earlier orders.** They were left with discount 0: their totals are the same as before.
 
 **For support.** Columns `SalesOrderLine.DiscountAmount`, `PackQty`, `PackPrice` and `PackOnly` (`CK_SalesOrderLine_Discount`, `CK_SalesOrderLine_Pack`). Rules in `PackPriceRules` (`Discount`, `Net`, `OfferPackFor`, `LineSalePackQty`). The order discount goes to 2 decimals.
+
+## 36. Other sellers' orders: the permission and the password signature (Batch 278, 2026-12-30)
+
+<!-- kemi:staff -->
+
+**What changed (Luis's request).** Before, anyone who knew the identifier of someone else's draft could modify it and request it. Now **another seller's** order can only be edited, requested or cancelled by whoever has the new permission **`sales.editothers` — “Edit other sellers' orders”**, and **by signing that order with their own password**. The signature is kept in the audit log. Screens in [L278](frontend/l278-orden-de-otro-vendedor-y-llave-del-telefono.md).
+
+### 36.1 Who can
+
+| Who | What they can do with another seller's order |
+|---|---|
+| **Seller** (`Sales`, without `sales.viewall`) | Does not see it: **404** `Sales order not found.` |
+| Whoever sees it (`sales.viewall`) **without** `sales.editothers` (by default, the **Sales supervisor** and the Warehouse operator) | Sees it read-only. On trying to change it: **403** `sales_edit_others_forbidden` |
+| Whoever has **`sales.editothers`** (by default, the **Sales office** and the **Company admin**) | Changes it **after signing** with their password. Without a valid signature: **403** `edit_signature_required` |
+
+- The permission is in the Billing category, next to `sales.viewall`, and **implies `sales.viewall`**: whoever edits other people's orders sees them all.
+- **The sales supervisor does not have it.** If the company wants the supervisor to edit their sellers' orders, the administrator adds it to the role in System → Roles.
+- The database update gave it **only once** to the active roles named `SalesOffice` and `TenantAdmin` of each company. Nobody else received it and nothing was removed.
+- **The permission does not replace the others.** Signing lets you past the “someone else's order” rule, but each action still needs its usual permission. The Sales office **does not have `sales.cancel`**: even after signing, it cannot cancel another seller's order (or its own) until it is given that permission.
+- The platform administrator, API keys (integrations) and system processes do not go through this rule.
+
+### 36.2 When an order is “another seller's”
+
+An order is another seller's when **it has a person as owner and you are none of them**. The owners are: the order's **seller**, whoever **entered** it and whoever **requested** it (the same rule as section 32). An order created by an integration (an API key) has no person as owner until a seller is set on it: it does not count as “another seller's”.
+
+The order says so in three fields of `GET /api/v1/sales-orders/{id}` and of the write responses:
+
+| Field | What it says |
+|---|---|
+| `isOtherSellersOrder` | The order is another seller's for whoever asks |
+| `canEditOthers` | Whoever asks has `sales.editothers` |
+| `editSignatureValidUntilUtc` | Until when their signature for this order is valid (empty = no valid signature) |
+
+### 36.3 The signature
+
+`POST /api/v1/sales-orders/{id}/edit-signature` with `{ "password": "…", "mfaCode": "123456" }`. It answers **200** with `{ "expiresAtUtc": "…" }`.
+
+- **It is valid for 15 minutes, for that order and for that person.** It does not work for another order and another person does not inherit it. The time is fixed: it is not configured per company.
+- It is the password the person signs in to Teikem with. The **MFA code** is asked only if the company or the person's membership require MFA (the same rule as section 30.1; `requiresMfaCode` of `GET /sales-orders/submit-auth` says so).
+- A wrong password **counts toward the account lockout**, as when signing in.
+- Before asking for the password the server checks that the person sees the order and has the permission: no attempt is spent on an order they could not sign.
+- **What is written down.** Each signature is its own record (who, when and until when; entity “Signature to edit another seller's order” in the audit log) and a security event (Security and audit → Activity, type REAUTH, `stage = sales_edit_signature`). Each change made with the signature leaves in the order's audit log the reason “{person} changed it by signing with their password (another seller's order).”.
+
+### 36.4 Which actions need the signature
+
+All the ones that change the order: editing the draft and its lines, **requesting** (`/request`) and **sending** (`/submit`), the client's signature, deleting the draft, **cancelling**, requesting authorization for overdue invoices and withdrawing someone else's request, the preview and saving of a **modification** and its attachments, **additions**, confirming or discarding what is “pending confirmation”, and the order's **attachments, contacts and custom fields**.
+
+The reads that only serve for editing (`edit-options`, `changes`, `changes/{c}`, `own-options`) and the status history answer **404** to whoever does not see the order.
+
+**They do not need the signature**: the tasks of those who legitimately are not the owner: approving or rejecting a modification or an authorization, the warehouse, backorders, dispatch, billing and rejecting a prospect client.
+
+| Situation | Exact message | HTTP |
+|---|---|---|
+| Does not see the order (seller without `sales.viewall`) | `Sales order not found.` | 404 |
+| Sees it, but does not have `sales.editothers` | `Only someone allowed to edit other sellers' orders can do this.` | 403 (`sales_edit_others_forbidden`) |
+| Has the permission, but there is no valid signature (never signed or the 15 minutes passed) | `Sign with your password to edit another seller's order.` | 403 (`edit_signature_required`) |
+| Signing without typing the password | `Sign with your password to edit another seller's order.` | 400 (`password`) |
+| Signing with the wrong password | `Incorrect password.` | 400 (`password`) |
+| Signing with the wrong MFA code or without it (when it is asked) | `Invalid MFA code.` | 400 (`mfaCode`) |
+| Signing without the permission | `Only someone allowed to edit other sellers' orders can do this.` | 403 (`sales_edit_others_forbidden`) |
+
+### 36.5 On screen (web)
+
+In the order view, in the draft window and in the guided order a notice appears at the top, depending on the case:
+
+- **Without the permission** (gray): “This order belongs to {seller}: you can view it but not change it. Only someone allowed to edit other sellers' orders can do this.” The order is shown without edit buttons (no Modify, no Cancel, no additions, no confirming what is pending) and the draft does not open for editing.
+- **With the permission, not signed** (amber): “This order belongs to {seller}. To change it, sign with your password.” with the **Sign** button.
+- **Signed** (green): “This order belongs to {seller}. Signature valid until {time}”.
+
+There is no need to press **Sign** first: on saving, requesting, modifying, cancelling or adding an addition, the screen opens the **“Sign to edit {number}”** window by itself (Password, the MFA code if it is asked, and the help “It is the password you use to sign in to Teikem. The signature lasts a few minutes, only for this order, and is recorded under your name.”) and, once signed, **carries on with what you were doing**: what you typed is not lost. If the signature expires midway, the window comes up again and the action is repeated. **Cancel** leaves everything as it was.
+
+![Another seller's draft seen by the office: the amber notice with “Sign”](frontend/img/l278-web-aviso.png)
+
+![The “Sign to edit OV-…” window with the wrong-password error](frontend/img/l278-web-firma.png)
+
+![The supervisor (without the permission) sees the order read-only, with the explanation](frontend/img/l278-web-bloqueada.png)
+
+**The client's drawn signature in the form.** When the client requires the name and signature of whoever authorizes the order, the **form** (“New order” or opening a draft) now lets you **draw it**, like step 4 of the guided order: “Signature of who authorizes *” with **Clear signature**. Before, it could only be done in the guided order and the office could not request those orders from the form. The box appears only if the client requires it or if the order already has a signature. Without the name or the signature, “Request…” warns before calling the server; the server answers as always: `This client requires the name and signature of the person authorizing the order.` (400 in `signature`).
+
+![The form with the drawn signature of a client that requires it](frontend/img/l278-web-clasico.png)
+
+### 36.6 Frequent cases and support
+
+- *“I am a supervisor and I can no longer modify my seller's order”*: it is the Batch 278 change. The supervisor sees every order, but only changes their own. If they must be able to, the administrator adds `sales.editothers` to their role; from then on they will sign with their password.
+- *“I am in the office, I signed and it still does not let me cancel”*: the `sales.cancel` permission is missing; the Sales office does not have it. The signature gives no permissions.
+- *“It asked me to sign again”*: the 15 minutes passed, or it is another order. Each order is signed separately.
+- *“I signed and a colleague wants to continue on my computer”*: the signature belongs to the person. With another session you have to sign again.
+- *“The order is mine and it asks me for nothing”*: that is normal. An order with no person as owner does not ask for it either.
+- **For support.** Table `SalesOrderEditSignature` (one row per signature; it is not edited). Rules in `SalesOrderAccess` and `SalesEditSignatureRules` (`ValidMinutes = 15`). The approver of a modification does not go through `EnsureCanEditAsync`.

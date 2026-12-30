@@ -10,6 +10,7 @@ El diseño completo está en `Diseño/logistica-funcionalidades-maestro.md`, sec
 - Permisos (categoría Órdenes):
   - **`sales.view`** — ver órdenes. Lo tienen el Admin de compañía, el rol **Ventas** y el Operador de almacén.
   - **`sales.viewall`** — ver las órdenes de **todos** los vendedores (2026-12-15); sin él, solo las suyas (sección 32). Lo tienen todos los roles que ven ventas menos **Ventas**.
+  - **`sales.editothers`** — editar, solicitar o cancelar la orden de **otro vendedor**, firmando con la contraseña propia (Lote 278; sección 36). Lo tienen la **Oficina de ventas** y el **Admin de compañía**; el Supervisor de ventas no.
   - **`sales.create`** — crear y editar el borrador (y, en el lote siguiente, solicitar). Admin de compañía y rol Ventas.
   - **`sales.cancel`** — cancelar. Admin de compañía y rol Ventas.
   - **`sales.price`** — escribir un precio distinto del precio de venta del producto. **Solo el Admin de compañía**; el administrador se lo asigna a quien quiera.
@@ -719,6 +720,8 @@ Decisión de Luis (2026-11-10). Aplica a la ventana **Nueva orden**, al **pedido
 
 <!-- kemi:staff -->
 
+**Desde el Lote 278 (2026-12-30) esta sección vale para la app del teléfono.** En la **web** ya no se pide contraseña para solicitar ni para enviar un pedido, ni en el formulario ni en el pedido guiado (decisión de Luis: en la web el cliente no está delante para firmar, y quien use la web desde el teléfono para no confirmar pierde la firma del cliente). Los modos de abajo deciden qué pide la **app del vendedor**. Lo que cambió en la web está en «En pantalla (web)», más abajo, y en la [sección 36](#36-órdenes-de-otro-vendedor-el-permiso-y-la-firma-con-contraseña-lote-278-2026-12-30).
+
 **Qué es.** Desde el Lote 223, **«Enviar pedido»** del pedido guiado ([48 §4](48-pedido-guiado.md#4-cómo-se-usa-api)) confirma quién envía: en la web con la **contraseña** y, si la persona tiene MFA, el **código**; en la app con **huella o rostro** (vale solo si la sesión tiene una verificación reciente). Hasta ahora eso se pedía **en cada pedido**. Ahora la compañía escoge cómo se confirma, con el ajuste **«Confirmación del envío del pedido»** de su política de seguridad (Sistema → Seguridad y auditoría → Sesiones y MFA, [F10 §2.2](frontend/f10-seguridad-y-auditoria.md#22-política-de-mfa-de-la-compañía)). Lo cambia quien tiene **`admin.tenant`**; nadie ve cambios si no se configura (el valor por omisión es el de siempre).
 
 | Modo (`salesSubmitReauthMode`) | Qué se pide al enviar | Para quién conviene |
@@ -757,23 +760,20 @@ Decisión de Luis (2026-11-10). Aplica a la ventana **Nueva orden**, al **pedido
 | Código MFA incorrecto o faltante (cuando se pide) | `Código MFA inválido.` | 400 (`mfaCode`) |
 | Método desconocido (p. ej. `PIN`) | `La reautenticación debe ser BIOMETRIC o PASSWORD.` | 400 (`authMethod`) |
 
-**En pantalla (web).** Al llegar al paso «Autorización» del pedido guiado la pantalla consulta `submit-auth` (también al cambiar de sesión o de cliente) y pide solo lo que hace falta:
-- **`ALWAYS`**: como siempre, la ventana «Confirme con su contraseña» (y el «Código de verificación (MFA)» si `requiresMfaCode`).
-- **`WINDOW` con la sesión verificada**: el paso avisa «Verificado hasta las HH:MM: el pedido se envía sin pedirle la contraseña.» y «Enviar pedido» lo manda con `SESSION`, sin abrir ninguna ventana. Si el servidor ya no lo acepta (403 `aal2_required`: la ventana venció; 400 en `authMethod`: la compañía cambió de modo) la pantalla abre sola la ventana de la contraseña con el aviso «La verificación de la sesión ya no vale: confirme el envío con su contraseña.» y reintenta con `PASSWORD` (no se abre la ventana general de reautenticación). Si falta inventario o crédito, el diálogo de siempre repite el envío con `SESSION`.
-- **`TRUSTED_NETWORK` desde la red preferida**: la ventana pide solo la contraseña, sin el campo del código, y dice «Está en una red de confianza de la compañía: no se pide el código.». Fuera de la red, como `ALWAYS`.
-- Si `submit-auth` no responde o falla, la pantalla pide lo de siempre: nunca bloquea el envío por esa consulta.
-- La ficha de la orden (Órdenes de venta) agrega el renglón **«Confirmación del envío»**: «Confirmado con contraseña», «Confirmado con huella» o «Confirmado con la verificación de la sesión» (sin `submittedWithAuth`, no se pinta).
+**En pantalla (web), desde el Lote 278.** La web **no pide contraseña** al enviar:
+- **Pedido guiado**: «Enviar pedido» manda el pedido con `{ "authMethod": "WEB" }`, sin abrir ninguna ventana. Bajo el resumen dice: «Enviar pedido» valida el inventario y el crédito y reserva. Ya no existen la ventana «Confirme con su contraseña» ni el aviso «Verificado hasta las HH:MM».
+- **Formulario** («Solicitar…»): como siempre, sin contraseña (`POST /sales-orders/{id}/request`).
+- **`WEB` no confirma nada**: es el mismo camino que «Solicitar». La orden queda **sin** `submittedWithAuth` y la ficha **no pinta** el renglón «Confirmación del envío». El servidor no sabe desde dónde le hablan: cualquiera con `sales.create` puede mandar `WEB`, igual que puede llamar a `/request`.
+- **La firma dibujada del cliente no cambia**: si el cliente la exige, hace falta por los dos caminos (sección 36.5).
+- La ficha de la orden sigue mostrando **«Confirmación del envío»** en las órdenes enviadas desde la app: «Confirmado con contraseña», «Confirmado con huella» o «Confirmado con la verificación de la sesión». Una orden que subió sola con la firma del teléfono (`DEVICE_KEY`, [75 §14](75-ventas-sin-conexion.md#14-la-llave-del-teléfono-pedidos-sin-conexión-que-suben-y-se-solicitan-solos-lote-278-2026-12-30)) no pinta ese renglón: se reconoce por el comentario del historial «Solicitada con la firma del teléfono {nombre del teléfono}.».
 
-![Pedido guiado en modo «Una vez por ventana»: «Verificado hasta las HH:MM» y el pedido sale sin pedir la contraseña](frontend/img/l261-web-enviar-ventana.png)
-
-![La ventana de la contraseña de siempre (modo «Siempre», o «Desde la red preferida» fuera de la red)](frontend/img/l261-web-enviar-siempre.png)
-
-![La ficha de la orden: «Confirmación del envío — Confirmado con la verificación de la sesión»](frontend/img/l261-web-orden-sesion.png)
+![Paso 4 del pedido guiado: «Enviar pedido» valida el inventario y el crédito y reserva, sin pedir contraseña](frontend/img/l278-web-enviar.png)
 
 **Para soporte.**
 - «Me pide la contraseña y el MFA en cada pedido»: la compañía está en `ALWAYS` (lo de siempre). El administrador puede escoger `WINDOW` o `TRUSTED_NETWORK` en la política de seguridad.
 - «Estoy en la oficina y me sigue pidiendo el código»: revise que el modo sea `TRUSTED_NETWORK`, que la función esté encendida en el servidor (el panel de IPs preferidas lo dice), que su IP esté en la lista (el panel muestra «Su IP actual») y que la persona no tenga «siempre MFA».
-- `WINDOW` en una computadora compartida: mientras dure la ventana, cualquiera frente a esa sesión abierta puede enviar pedidos a nombre de esa persona. Cierre la sesión al dejar la computadora.
+- «La web ya no me pide la contraseña al enviar»: es lo decidido en el Lote 278. La política de la compañía se aplica en la app del teléfono.
+- En una computadora compartida, cualquiera frente a una sesión abierta puede enviar pedidos a nombre de esa persona. Cierre la sesión al dejar la computadora.
 
 ### 30.1 Con el MFA apagado en la compañía: solo la contraseña (Lote 271)
 
@@ -790,9 +790,9 @@ Decisión de Luis (2026-11-10). Aplica a la ventana **Nueva orden**, al **pedido
 - El envío con solo la contraseña **no** deja la sesión verificada (no hubo código): la huella, `SESSION` del modo `WINDOW` y las acciones sensibles siguen pidiendo una verificación completa. En `WINDOW`, una persona con MFA inscrito en una compañía sin MFA escribe su contraseña en cada pedido.
 - La bitácora de seguridad lo anota con `mfaSkipped = "company_policy"`.
 
-![Una vendedora con MFA inscrito en una compañía que no exige MFA: la ventana pide solo la contraseña](frontend/img/l271-web-enviar-solo-contrasena.png)
+- Desde el Lote 278 esta regla se ve en la **app del teléfono**, en la firma para editar la orden de otro vendedor (sección 36) y al registrar el teléfono: la web ya no pide contraseña al enviar.
 
-- **El navegador y el teléfono no guardan esta contraseña**: el campo de la confirmación no se autocompleta ni ofrece guardarse (en la web `autoComplete="new-password"` y un nombre neutro; en la app, sin autocompletado del sistema).
+- **El navegador y el teléfono no guardan esta contraseña** (tampoco la de la firma de edición): el campo de la confirmación no se autocompleta ni ofrece guardarse (en la web `autoComplete="new-password"` y un nombre neutro; en la app, sin autocompletado del sistema).
 
 ## 31. Pedidos tomados sin conexión en la app del vendedor (Lotes 266 a 268)
 
@@ -800,6 +800,7 @@ Con `sales.create` y `sales.offline`, el vendedor toma el pedido en el teléfono
 
 - Al volver la señal, el pedido llega como **borrador** (modo CHECK: sin reservar ni correo), con la persona que lo tomó como quien lo creó; la oficina ya lo puede ver.
 - Cuando el vendedor confirma con «Sincronizar» (una confirmación para todos sus pedidos listos), la orden se **solicita** como cualquier otra: reserva, el correo de la orden sale una sola vez y la ficha dice cómo se confirmó (sección 30).
+- **Con el teléfono registrado (Lote 278)**, el pedido que el vendedor firmó en el teléfono con su huella o su PIN **se solicita solo** en cuanto sube, sin «Sincronizar». El historial de la orden dice «Solicitada con la firma del teléfono {nombre del teléfono}.» ([75 §14](75-ventas-sin-conexion.md#14-la-llave-del-teléfono-pedidos-sin-conexión-que-suben-y-se-solicitan-solos-lote-278-2026-12-30)).
 - **Si la oficina cambia ese borrador**, el teléfono **no lo pisa**: el vendedor ve «La oficina cambió la orden» y escoge usar la versión de la oficina o descartar su pedido (D12). Si la oficina lo **cancela**, el vendedor solo puede descartarlo.
 - Si el vendedor **descarta** un pedido que ya subió como borrador, el borrador queda **cancelado** con el comentario «Descartado por el vendedor desde la app» (D15); uno ya solicitado no se cancela desde la app.
 - Repetir el envío (señal que se corta) **nunca duplica** la orden: la clave del pedido (`ClientOrderKey`) es única por compañía.
@@ -810,7 +811,7 @@ Con `sales.create` y `sales.offline`, el vendedor toma el pedido en el teléfono
 
 **Qué hace (pedido de Luis, pendiente del 2026-12-11).** Quien tiene el rol de **vendedor** (`Sales`) ve en Órdenes de venta **solo sus órdenes**; la oficina, el supervisor, el almacén y el administrador siguen viendo las de todos. Lo decide el permiso nuevo **`sales.viewall` — «Ver las ventas de todos los vendedores»** (categoría Facturación, junto a `sales.view`; con él se entra a Ventas aunque no se tenga `sales.view` suelto). El servidor es quien acota: no basta con esconder algo en la pantalla.
 
-**De quién es una orden.** Una orden es de una persona si **es el vendedor de la orden** (el campo «Vendedor»: en el borrador, el que se escogió; en una solicitada, el que quedó guardado al solicitarla) **o si ella la capturó** (la creó en la web, en la app o sin conexión). Si la capturó una persona y el vendedor es otra, **la ven las dos**. Un borrador sin vendedor escogido es solo de quien lo capturó hasta que se solicita; una orden «Sin vendedor» que capturó la oficina no es de ningún vendedor.
+**De quién es una orden.** Una orden es de una persona si **es el vendedor de la orden** (el campo «Vendedor»: en el borrador, el que se escogió; en una solicitada, el que quedó guardado al solicitarla) **o si ella la capturó** (la creó en la web, en la app o sin conexión) **o la solicitó**. Si la capturó una persona y el vendedor es otra, **la ven las dos**. Un borrador sin vendedor escogido es solo de quien lo capturó hasta que se solicita; una orden «Sin vendedor» que capturó la oficina no es de ningún vendedor.
 
 **Quién lo tiene.** Las plantillas **Oficina de ventas** (`SalesOffice`), **Supervisor de ventas** (`SalesSupervisor`), **Operador de almacén** (`WarehouseOperator`) y **Admin de compañía** (`TenantAdmin`) lo traen; la plantilla **Ventas** (`Sales`) no. En las compañías que ya existían, la actualización de la base se lo dio **una sola vez** a todo rol activo que ya tenía `sales.view` (o que se llama como esas plantillas), **menos los roles llamados `Sales`**: así nadie más dejó de ver órdenes que ya veía. Un rol propio de vendedores con otro nombre lo recibió también: si debe ver solo lo suyo, el administrador le quita `sales.viewall` en Sistema → Roles. Un permiso dado directo a la persona (no por rol) no se tocó.
 
@@ -831,6 +832,8 @@ Con el permiso todo es como antes y el filtro **«Vendedor»** deja escoger a cu
 ![La vendedora ve solo su orden y el filtro «Vendedor» fijo en su nombre](frontend/img/ventas-solo-del-vendedor-vendedor.png)
 
 ![La oficina ve las órdenes de todos y puede escoger el vendedor](frontend/img/ventas-solo-del-vendedor-oficina.png)
+
+**Ver no es editar (Lote 278).** Quien ve la orden de otro vendedor solo la **cambia** con el permiso `sales.editothers` y firmando con su contraseña: sección 36. El permiso `sales.editothers` trae consigo `sales.viewall`.
 
 **Lo que no cambia.** Almacén, despacho, empaque, facturación, QuickBooks y los avisos leen las órdenes con su propio permiso y siguen viendo todas las de la compañía. La pestaña **Pendientes de autorización** ya mostraba al vendedor solo las suyas (Lote 258). En la app del vendedor, «Mis pedidos» ya era solo lo suyo.
 
@@ -989,3 +992,92 @@ La orden trae `discountAmount` (la suma de sus líneas); `subtotal` ya lo tiene 
 **Órdenes anteriores.** Quedaron con descuento 0: sus totales son los mismos de antes.
 
 **Para soporte.** Columnas `SalesOrderLine.DiscountAmount`, `PackQty`, `PackPrice` y `PackOnly` (`CK_SalesOrderLine_Discount`, `CK_SalesOrderLine_Pack`). Reglas en `PackPriceRules` (`Discount`, `Net`, `OfferPackFor`, `LineSalePackQty`). El descuento del pedido va a 2 decimales.
+
+## 36. Órdenes de otro vendedor: el permiso y la firma con contraseña (Lote 278, 2026-12-30)
+
+<!-- kemi:staff -->
+
+**Qué cambió (pedido de Luis).** Antes, quien conocía el identificador de un borrador ajeno podía modificarlo y solicitarlo. Ahora la orden de **otro vendedor** solo la edita, solicita o cancela quien tiene el permiso nuevo **`sales.editothers` — «Editar órdenes de otro vendedor»**, y **firmando esa orden con su propia contraseña**. La firma queda en la bitácora. Pantallas en [L278](frontend/l278-orden-de-otro-vendedor-y-llave-del-telefono.md).
+
+### 36.1 Quién puede
+
+| Quién | Qué puede con la orden de otro vendedor |
+|---|---|
+| **Vendedor** (`Sales`, sin `sales.viewall`) | No la ve: **404** `Orden de venta no encontrada.` |
+| Quien la ve (`sales.viewall`) **sin** `sales.editothers` (por omisión, el **Supervisor de ventas** y el Operador de almacén) | La ve en solo lectura. Al intentar cambiarla: **403** `sales_edit_others_forbidden` |
+| Quien tiene **`sales.editothers`** (por omisión, la **Oficina de ventas** y el **Admin de compañía**) | La cambia **después de firmar** con su contraseña. Sin firma vigente: **403** `edit_signature_required` |
+
+- El permiso está en la categoría Facturación, junto a `sales.viewall`, y **trae implícito `sales.viewall`**: quien edita órdenes ajenas las ve todas.
+- **El supervisor de ventas no lo trae.** Si la compañía quiere que el supervisor edite órdenes de sus vendedores, el administrador se lo agrega al rol en Sistema → Roles.
+- La actualización de la base lo dio **una sola vez** a los roles activos llamados `SalesOffice` y `TenantAdmin` de cada compañía. No se le dio a nadie más ni se quitó nada.
+- **El permiso no reemplaza a los demás.** Firmar deja pasar la regla de «orden ajena», pero cada acción sigue pidiendo su permiso de siempre. La Oficina de ventas **no trae `sales.cancel`**: aun firmando, no cancela la orden de otro vendedor (ni la suya) hasta que se le dé ese permiso.
+- No pasan por esta regla el administrador de la plataforma, las llaves de API (integraciones) ni los procesos del sistema.
+
+### 36.2 Cuándo una orden es «de otro vendedor»
+
+Una orden es de otro vendedor cuando **tiene una persona dueña y usted no es ninguna de ellas**. Las dueñas son: el **vendedor** de la orden, quien la **capturó** y quien la **solicitó** (la misma regla de la sección 32). La orden que creó una integración (una llave de API) no tiene persona dueña hasta que se le fija un vendedor: no cuenta como «de otro vendedor».
+
+La orden lo dice en tres campos de `GET /api/v1/sales-orders/{id}` y de las respuestas de escritura:
+
+| Campo | Qué dice |
+|---|---|
+| `isOtherSellersOrder` | La orden es de otro vendedor para quien pregunta |
+| `canEditOthers` | Quien pregunta tiene `sales.editothers` |
+| `editSignatureValidUntilUtc` | Hasta cuándo vale su firma para esta orden (vacío = sin firma vigente) |
+
+### 36.3 La firma
+
+`POST /api/v1/sales-orders/{id}/edit-signature` con `{ "password": "…", "mfaCode": "123456" }`. Responde **200** con `{ "expiresAtUtc": "…" }`.
+
+- **Vale 15 minutos, para esa orden y para esa persona.** No sirve para otra orden ni la hereda otra persona. El tiempo es fijo: no se configura por compañía.
+- Es la contraseña con la que la persona entra a Teikem. El **código MFA** se pide solo si la compañía o la membresía de la persona exigen MFA (la misma regla de la sección 30.1; lo dice `requiresMfaCode` de `GET /sales-orders/submit-auth`).
+- Una contraseña equivocada **cuenta para el bloqueo de la cuenta**, como al iniciar sesión.
+- Antes de pedir la contraseña el servidor comprueba que la persona ve la orden y tiene el permiso: no se gasta un intento en una orden que no podría firmar.
+- **Qué queda escrito.** Cada firma es un registro propio (quién, cuándo y hasta cuándo; entidad «Firma para editar la orden de otro vendedor» en la bitácora) y un evento de seguridad (Seguridad y auditoría → Actividad, tipo REAUTH, `stage = sales_edit_signature`). Cada cambio hecho con la firma deja en la bitácora de la orden el motivo «{persona} la cambió firmando con su contraseña (orden de otro vendedor).».
+
+### 36.4 Qué acciones piden la firma
+
+Todas las que cambian la orden: editar el borrador y sus líneas, **solicitar** (`/request`) y **enviar** (`/submit`), la firma del cliente, borrar el borrador, **cancelar**, pedir autorización por vencido y retirar la solicitud de otro, la vista previa y el guardado de una **modificación** y sus adjuntos, las **adiciones**, confirmar o descartar lo «por confirmar», y los **adjuntos, contactos y campos personalizados** de la orden.
+
+Las lecturas que solo sirven para editar (`edit-options`, `changes`, `changes/{c}`, `own-options`) y el historial de estatus responden **404** a quien no ve la orden.
+
+**No piden la firma** las tareas de quien legítimamente no es el dueño: aprobar o rechazar una modificación o una autorización, el almacén, los backorders, el despacho, la facturación y rechazar un cliente prospecto.
+
+| Situación | Mensaje exacto | HTTP |
+|---|---|---|
+| No ve la orden (vendedor sin `sales.viewall`) | `Orden de venta no encontrada.` | 404 |
+| La ve, pero no tiene `sales.editothers` | `Solo quien tiene permiso para editar órdenes de otro vendedor puede hacerlo.` | 403 (`sales_edit_others_forbidden`) |
+| Tiene el permiso, pero no hay firma vigente (nunca firmó o pasaron los 15 minutos) | `Firme con su contraseña para editar la orden de otro vendedor.` | 403 (`edit_signature_required`) |
+| Firmar sin escribir la contraseña | `Firme con su contraseña para editar la orden de otro vendedor.` | 400 (`password`) |
+| Firmar con la contraseña equivocada | `Contraseña incorrecta.` | 400 (`password`) |
+| Firmar con el código MFA equivocado o sin él (cuando se pide) | `Código MFA inválido.` | 400 (`mfaCode`) |
+| Firmar sin el permiso | `Solo quien tiene permiso para editar órdenes de otro vendedor puede hacerlo.` | 403 (`sales_edit_others_forbidden`) |
+
+### 36.5 En pantalla (web)
+
+En la ficha de la orden, en la ventana del borrador y en el pedido guiado sale un aviso arriba, según el caso:
+
+- **Sin el permiso** (gris): «Esta orden es de {vendedor}: puede verla, pero no cambiarla. Solo quien tiene permiso para editar órdenes de otro vendedor puede hacerlo.» La orden se ve sin botones de edición (ni Modificar, ni Cancelar, ni adiciones, ni confirmar lo pendiente) y el borrador no se abre para editar.
+- **Con el permiso, sin firmar** (ámbar): «Esta orden es de {vendedor}. Para cambiarla, firme con su contraseña.» con el botón **Firmar**.
+- **Firmada** (verde): «Esta orden es de {vendedor}. Firma vigente hasta las {hora}».
+
+No hace falta tocar **Firmar** antes: al guardar, solicitar, modificar, cancelar o agregar una adición, la pantalla abre sola la ventana **«Firmar para editar {número}»** (Contraseña, el código MFA si se pide, y la ayuda «Es la contraseña con la que usted entra a Teikem. La firma vale unos minutos, solo para esta orden, y queda registrada a su nombre.») y, al firmar, **sigue con lo que usted estaba haciendo**: lo escrito no se pierde. Si la firma vence a medio camino, la ventana vuelve a salir y la acción se repite. **Cancelar** deja todo como estaba.
+
+![El borrador de otra vendedora visto por la oficina: el aviso ámbar con «Firmar»](frontend/img/l278-web-aviso.png)
+
+![La ventana «Firmar para editar OV-…» con «Contraseña incorrecta.»](frontend/img/l278-web-firma.png)
+
+![El supervisor (sin el permiso) ve la orden en solo lectura, con la explicación](frontend/img/l278-web-bloqueada.png)
+
+**La firma dibujada del cliente en el formulario.** Cuando el cliente exige el nombre y la firma de quien autoriza el pedido, el **formulario** («Nueva orden» o abrir un borrador) ahora deja **dibujarla**, igual que el paso 4 del pedido guiado: «Firma de quien autoriza *» con **Borrar firma**. Antes solo se podía en el pedido guiado y la oficina no podía solicitar esos pedidos desde el formulario. El cuadro sale solo si el cliente la exige o si la orden ya tiene una firma. Sin el nombre o sin la firma, «Solicitar…» avisa antes de llamar al servidor; el servidor responde lo de siempre: `Este cliente exige el nombre y la firma de quien autoriza el pedido.` (400 en `signature`).
+
+![El formulario con la firma dibujada de un cliente que la exige](frontend/img/l278-web-clasico.png)
+
+### 36.6 Casos frecuentes y soporte
+
+- *«Soy supervisor y ya no puedo modificar la orden de mi vendedor»*: es el cambio del Lote 278. El supervisor ve todas las órdenes, pero solo cambia las suyas. Si debe poder, el administrador agrega `sales.editothers` a su rol; desde ahí firmará con su contraseña.
+- *«Soy de la oficina, firmé y aun así no me deja cancelar»*: falta el permiso `sales.cancel`, que la Oficina de ventas no trae. La firma no da permisos.
+- *«Me pidió firmar otra vez»*: pasaron los 15 minutos, o es otra orden. Cada orden se firma por separado.
+- *«Firmé y un compañero quiere seguir en mi computadora»*: la firma es de la persona. Con otra sesión hay que firmar de nuevo.
+- *«La orden es mía y no me pide nada»*: es lo normal. Tampoco la pide la orden que no tiene persona dueña.
+- **Para soporte.** Tabla `SalesOrderEditSignature` (una fila por firma; no se edita). Reglas en `SalesOrderAccess` y `SalesEditSignatureRules` (`ValidMinutes = 15`). El aprobador de una modificación no pasa por `EnsureCanEditAsync`.

@@ -86,7 +86,7 @@ The security values of the company (`GET`/`PUT /api/v1/tenant/settings`, only wh
 | **Reauthentication window (AAL2)** | sensitive actions ask for the password again if the last verification is older | 15, 30 or 60 minutes (if the saved value is another one, it also appears) |
 | **Session lifetime (hours)** | how long a session lasts without asking for the password again; it is renewed while in use. **It is written in hours and accepts decimals** (2026-10-12): `0.25` = 15 minutes, `0.5` = 30 minutes, `24` = 1 day | 0.02 (1 minute) to 8760 (365 days) |
 | **Warehouse device session lifetime (hours)** | the same for warehouse devices (device + PIN), also in hours with decimals | 0.02 to 8760 |
-| **Order submission confirmation** (Batch 261, `salesSubmitReauthMode`) | what the sales rep is asked on “Submit order” of a sales order: **Always password and MFA** (`ALWAYS`, default, as until now); **Once per window** (`WINDOW`: the first submission asks for the password and MFA and the following ones, within the reauthentication window above, ask for nothing); **From the preferred network, only the password** (`TRUSTED_NETWORK`: from an IP of §2.3 the code is not asked; outside it, as always). If the preferred network is off in the server (`trustedNetworkEnabled = false`), `TRUSTED_NETWORK` is saved but behaves like `ALWAYS` and the screen warns about it. Details in [18 §30](../18-ordenes-de-venta.md#30-confirming-the-order-submission-always-with-the-session-window-or-from-the-preferred-network-batch-261) | `ALWAYS`, `WINDOW` or `TRUSTED_NETWORK` |
+| **Order submission confirmation** (Batch 261, `salesSubmitReauthMode`) | what the sales rep is asked when sending an order **from the phone app** (since Batch 278, on the web no password is asked to send it): **Always password and MFA** (`ALWAYS`, default, as until now); **Once per window** (`WINDOW`: the first submission asks for the password and MFA and the following ones, within the reauthentication window above, ask for nothing); **From the preferred network, only the password** (`TRUSTED_NETWORK`: from an IP of §2.3 the code is not asked; outside it, as always). If the preferred network is off in the server (`trustedNetworkEnabled = false`), `TRUSTED_NETWORK` is saved but behaves like `ALWAYS` and the screen warns about it. Details in [18 §30](../18-ordenes-de-venta.md#30-confirming-the-order-submission-always-with-the-session-window-or-from-the-preferred-network-batch-261) | `ALWAYS`, `WINDOW` or `TRUSTED_NETWORK` |
 
 - **Save policy** / **Discard** (only with changes; "There are unsaved changes."). On saving: notice "Policy saved".
 - The new lifetime applies to the sessions opened or renewed from that moment on; the open ones keep the one they had.
@@ -104,6 +104,7 @@ The security values of the company (`GET`/`PUT /api/v1/tenant/settings`, only wh
 - **Once per window**: “The first order asks for the password and MFA; the next ones, within the re-authentication window (N minutes), are sent without asking for anything. Risk: on an unattended computer, anyone can send orders on the salesperson's behalf while the window lasts.” (N is the minutes chosen above, even if not saved yet).
 - **From the preferred network, password only**: “From the company's preferred IPs the MFA code is not requested when sending orders; the password still is. Outside those IPs, same as “Always”.” With this option selected the screen warns “The trusted networks feature is turned off on the server: this option behaves like “Always”.” (if `trustedNetworkEnabled` is false) and, if there are no active preferred IPs, “No preferred IPs have been added yet…” with the **Go to preferred IPs** link, which takes you to the §2.3 panel.
 - Without `admin.tenant` the options are shown disabled. The server's 400 stays below the options.
+- **Since Batch 278** the setting's help says: “What the salesperson is asked for when sending an order from the phone app. On the web no password is requested to send it.” The setting no longer changes anything on the web.
 
 ![Tenant MFA policy with “Order submission confirmation” set to “Once per window”](img/l261-web-politica.png)
 
@@ -144,6 +145,17 @@ Below the MFA policy there is a panel **Preferred IPs (trusted network)** (only 
 | Maximum entries | integer ≥ 0 or empty | 409 "This company reached its maximum of N entries." when adding |
 | “Internal network only” confirmation | required when creating and when changing the IP | "Confirm that this IP belongs only to the internal network…" |
 | Expires | future date | "The expiration date must be in the future." |
+
+### 2.4 Phones that sign orders and the edit signature (Batch 278)
+
+Two sales security changes of Batch 278 (2026-12-30):
+
+- **Phones that sign orders.** In **System → Roles and users → Users → Edit**, the “Phones that sign orders” block lists the phones the person registered so that their offline orders upload signed on their own: name, protection (**Fingerprint** or **PIN**) and “Since {date}”. **Remove** asks to confirm: “Orders that phone uploads offline will no longer arrive signed: the person will have to confirm them with their password or fingerprint, or register the phone again.” and notifies “Phone {name} removed.”. It is shown with `admin.users` and the Sales orders module. Changing the person's password, deactivating them or removing them from the company removes their phones without anyone doing it by hand.
+- **Signature to edit another seller's order.** Each signature is kept in **Activity** (type REAUTH, `stage = sales_edit_signature`, with the order and until when it is valid). Registering and removing a phone are kept as `sales_device_key_registered` and `sales_device_key_revoked`.
+
+Detail in [18 §36](../18-ordenes-de-venta.md#36-other-sellers-orders-the-permission-and-the-password-signature-batch-278-2026-12-30) and [75 §14](../75-ventas-sin-conexion.md#14-the-phone-key-offline-orders-that-upload-and-are-requested-on-their-own-batch-278-2026-12-30); screens in [L278](l278-orden-de-otro-vendedor-y-llave-del-telefono.md).
+
+![The user record with “Phones that sign orders”](img/l278-web-telefonos.png)
 
 ## 3. On the phone (360 px)
 

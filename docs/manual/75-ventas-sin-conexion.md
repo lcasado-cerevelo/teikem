@@ -68,7 +68,7 @@ La app baja todo cada vez (no «solo lo que cambió»): la cartera, los precios 
 ```
 
 - De **1 a 20** pedidos por envío; se procesan en el orden en que se tomaron, **cada uno por su cuenta** (el error de uno no detiene a los demás).
-- `auth` solo con **SUBMIT**, **una sola vez** para todos los pedidos del envío, con las reglas del Lote 261 (contraseña y código MFA, solo contraseña desde la red de confianza, o `SESSION` en el modo WINDOW). La contraseña nunca se guarda en el teléfono.
+- `auth` solo con **SUBMIT**, **una sola vez** para todos los pedidos del envío, con las reglas del Lote 261 (contraseña y código MFA, solo contraseña desde la red de confianza, o `SESSION` en el modo WINDOW). La contraseña nunca se guarda en el teléfono. **Lote 278:** un pedido puede traer además `deviceSignature` (la firma del teléfono registrado); ese pedido se solicita **sin** `auth` ([sección 14](#14-la-llave-del-teléfono-pedidos-sin-conexión-que-suben-y-se-solicitan-solos-lote-278-2026-12-30)).
 - `expectedUnitPrice` = el precio que el teléfono mostró; sirve para avisar si cambió (sección 6). `unitPrice` solo con `sales.price`.
 - `serverUpdatedAtUtc` = la hora de la orden que el teléfono vio la última vez (la devuelve cada resultado); sirve para saber si la oficina la cambió.
 - `localConfirmation` = lo que pidió el teléfono al guardar el pedido (`BIOMETRIC` o `NONE`); queda en la bitácora de seguridad.
@@ -509,7 +509,7 @@ Sin el permiso de notificaciones la sincronización en segundo plano sigue inten
 
 **Qué NO hace**:
 
-- **Nunca solicita** la orden (SUBMIT): solicitar exige la confirmación del vendedor (sesión, huella o contraseña del Lote 261). Aunque la compañía esté en modo WINDOW con la sesión verificada, en segundo plano **no** se solicita; al frente sí (sección 11.3).
+- **Nunca solicita** la orden (SUBMIT): solicitar exige la confirmación del vendedor (sesión, huella o contraseña del Lote 261). Aunque la compañía esté en modo WINDOW con la sesión verificada, en segundo plano **no** se solicita; al frente sí (sección 11.3). **Excepción (Lote 278):** los pedidos **firmados con la llave del teléfono** sí se solicitan en segundo plano, porque la firma es la confirmación del vendedor ([sección 14](#14-la-llave-del-teléfono-pedidos-sin-conexión-que-suben-y-se-solicitan-solos-lote-278-2026-12-30)).
 - No pide huella ni contraseña, no descarga la cartera ni los precios, no cierra la sesión (si el servidor rechaza la sesión, no hace nada y la app decide al abrirse).
 - No corre sin red, sin sesión de vendedor, ni si no hay nada que subir (la tarea se da de alta solo mientras hay pedidos por subir y la app la da de baja al abrirse cuando ya no).
 
@@ -554,7 +554,7 @@ Por eso el teléfono **también** programa el recordatorio local (12.3): ese sí
 | Cada 15 minutos con la app al frente | Sube lo que toque, respetando la espera |
 | «Guardar para enviar» y después de corregir, con señal | Sube ese pedido para que el servidor lo revise |
 | «Sincronizar» | Una confirmación para todos los listos (SUBMIT, sección 11.4) |
-| Con la app cerrada | Lo que deje el sistema: tarea en segundo plano, **solo CHECK** (sección 12.2) |
+| Con la app cerrada | Lo que deje el sistema: tarea en segundo plano, **solo CHECK** (sección 12.2); desde el Lote 278, los pedidos firmados con el teléfono se solicitan (sección 14) |
 
 La espera entre intentos automáticos es la del Lote 268 (30 s, 1, 2, 5, 15 y 30 minutos); al volver la señal empieza de nuevo.
 
@@ -576,7 +576,7 @@ En el recuadro de «Pendientes de enviar»:
 1. Durante el día, toma los pedidos como siempre; con señal se suben solos.
 2. Si suena **«Tienes N pedidos sin enviar»**, abre la app **donde haya señal** (no hace falta hacer nada más: al abrirla se suben solos en CHECK).
 3. Si suena **«Un pedido necesita tu atención»**, tócalo y resuélvelo (sección 11.6).
-4. **Antes de cerrar el día**: abre la app con señal, entra a «Pendientes de enviar», toca **«Sincronizar»** y confirma una vez para **solicitar** los que digan «Falta confirmar». El segundo plano nunca solicita.
+4. **Antes de cerrar el día**: abre la app con señal, entra a «Pendientes de enviar», toca **«Sincronizar»** y confirma una vez para **solicitar** los que digan «Falta confirmar». El segundo plano nunca solicita. Los pedidos firmados con el teléfono registrado (Lote 278) no necesitan este paso: suben y se solicitan solos, pero conviene abrir la app con señal para comprobar que salieron.
 
 ### 12.8 Mensajes de la app (Lote 270)
 
@@ -630,3 +630,174 @@ Los del precio por cliente reemplazan a los del producto: cada cliente ve el paq
 **Al actualizar la app**, el catálogo descargado se baja completo otra vez (la versión del catálogo guardado cambió), para que traiga los paquetes.
 
 **Qué se probó.** La cuenta de la app contra la del servidor, por sus reglas (mismo neto con y sin conexión). **No se probó en un teléfono ni en un emulador**: la sincronización real queda por probar.
+
+## 14. La llave del teléfono: pedidos sin conexión que suben y se solicitan solos (Lote 278, 2026-12-30)
+
+Lote 278 (2026-12-30), pedido de Luis: que los pedidos tomados sin señal **suban solos**, sin que el vendedor tenga que entrar a la app y tocar «Sincronizar». Hasta ahora subían como borrador y **solicitarlos** exigía la confirmación del vendedor en «Pendientes de enviar» (sección 11.4).
+
+**En una frase:** el vendedor **registra su teléfono una vez** con su contraseña; desde ahí, cada pedido que guarda sin conexión lo **firma en el teléfono** con su huella (o con un PIN de la app si el teléfono no tiene huella), y el servidor acepta esa firma como la confirmación: el pedido **sube y se solicita solo** cuando hay señal.
+
+### 14.1 Quién puede
+
+| Qué | Permiso | Módulo |
+|---|---|---|
+| Registrar el teléfono, ver y quitar los teléfonos propios | `sales.create` **y** `sales.offline` | `SALES_ORDERS` |
+| Ver y quitar los teléfonos de otra persona de la compañía (ficha del usuario en la web) | `admin.users` | `SALES_ORDERS` |
+
+No hay permisos nuevos. El registro es **por compañía**: quien toma pedidos sin conexión en dos compañías registra el teléfono en las dos, con la misma contraseña y en un solo paso.
+
+### 14.2 Registrar el teléfono (una vez)
+
+- **Dónde**: **Perfil → «Este teléfono» → «Registrar este teléfono»**. También lo ofrece la app unos segundos después de entrar, con señal, si falta el registro: **«Registrar este teléfono para firmar pedidos»**, con **«Ahora no»** (no vuelve a ofrecerlo en 7 días) y **«Registrar»**. «Pendientes de enviar» lo recuerda: «Registra este teléfono para que tus pedidos suban solos, sin confirmar aquí.»
+- **Qué pide**: la **contraseña** con la que se entra a Teikem (y el código MFA, si la compañía o la membresía lo exigen). Hace falta **señal**.
+- **Teléfono con huella o rostro**: «Se protege con la huella o el rostro de este teléfono: se te pedirá al guardar cada pedido.» Antes de registrar, la app pide la huella una vez para comprobar que funciona.
+- **Teléfono sin huella ni rostro**: «Este teléfono no tiene huella ni rostro configurados: elige un PIN de la app de 4 a 6 dígitos. Se te pedirá al guardar cada pedido.» El PIN se escribe dos veces. Es **solo de esta app y de este teléfono**: no es el PIN del teléfono ni la contraseña de Teikem.
+- **Al terminar**: «Listo: este teléfono ya firma tus pedidos. Los que guardes sin conexión subirán solos.»
+
+![La oferta después de entrar: «Registrar este teléfono para firmar pedidos»](frontend/img/l278-app-oferta.png)
+
+![Registrar un teléfono con huella: solo la contraseña](frontend/img/l278-app-registro-huella.png)
+
+![Registrar un teléfono sin huella: la contraseña y el PIN de la app, dos veces](frontend/img/l278-app-registro-pin.png)
+
+**Qué se guarda y dónde.** El teléfono crea una **llave** de dos partes. La parte privada se queda en el almacén seguro del teléfono (Keychain en iPhone, Keystore en Android) y **nunca sale de él**; la parte pública va al servidor. La contraseña **no se guarda**. Del PIN solo se guarda un derivado que no permite leerlo.
+
+### 14.3 Tomar un pedido sin conexión con el teléfono registrado
+
+1. El pedido se toma igual que siempre (sección 10.4).
+2. Al tocar **«Guardar para enviar»**, la app pide la **huella** (o el rostro) o abre **«Firma el pedido con tu PIN»**.
+3. El pedido queda **«Firmado con este teléfono»**: «Sube y se solicita solo cuando haya señal; no hace falta entrar a "Pendientes de enviar". Si lo editas, se te pedirá firmarlo otra vez.»
+4. Cuando hay señal, la app lo sube y el servidor lo **solicita**: reserva, manda el correo de la orden una sola vez y deja en el historial «Solicitada con la firma del teléfono {nombre del teléfono}.». El teléfono avisa **«Pedido {número} enviado»** — «{cliente}: se solicitó solo con la firma de este teléfono.»
+
+- **La firma no caduca.** Un pedido firmado el lunes sin señal se solicita el miércoles, cuando el teléfono vuelva a tener señal, mientras la llave siga registrada.
+- **Si el pedido se edita**, la firma deja de valer y la app pide firmar otra vez.
+- **Pedidos sin firmar** (se tomaron antes de registrar el teléfono, o no se confirmó la huella): en «Pendientes de enviar» sale **«Firmar N pedido(s) para que suban solos»**. También se pueden solicitar como antes, con «Sincronizar» y una confirmación.
+- **El servidor sigue decidiendo todo lo demás.** Un pedido firmado al que le falta inventario, crédito, la firma dibujada del cliente o un precio que subió queda «Requiere atención», igual que uno sin firmar (sección 11.6).
+
+![«Firma el pedido con tu PIN»](frontend/img/l278-app-pin-firmar.png)
+
+![PIN equivocado: «PIN incorrecto. Te quedan 4 intento(s).»](frontend/img/l278-app-pin-incorrecto.png)
+
+![«Pendientes de enviar» después de subir solo: «Enviada · OV-…»](frontend/img/l278-app-pendientes-enviado.png)
+
+![Un pedido sin firmar: «Firmar 1 pedido(s) para que suban solos»](frontend/img/l278-app-pendientes-sin-firmar.png)
+
+### 14.4 El PIN, «Cambiar PIN» y «Quitar registro»
+
+- **5 PIN equivocados seguidos borran el registro**: «Fallaste el PIN 5 veces: el registro de este teléfono se borró. Toca "Guardar para enviar" otra vez: el pedido se guardará y se confirmará en "Pendientes de enviar". Para que vuelvan a subir solos, registra el teléfono en Perfil.» El pedido **no se pierde**. Un PIN correcto pone el contador en cero.
+- **«Cambiar PIN»** (Perfil → «Este teléfono»): pide la contraseña y el PIN nuevo. «Los pedidos ya firmados siguen valiendo.»
+- **«Quitar registro»**: «Este teléfono dejará de firmar pedidos: los que estén pendientes habrá que confirmarlos en "Pendientes de enviar".» Sin señal se quita en el teléfono y, en el servidor, en cuanto haya señal.
+- **Olvidé el PIN**: no se puede recuperar, pero «Cambiar PIN» pide la contraseña, no el PIN anterior. Si ya lo falló 5 veces, registre el teléfono otra vez.
+
+![Perfil → «Este teléfono», registrado con huella](frontend/img/l278-app-panel-huella.png)
+
+![Perfil → «Este teléfono», registrado con PIN: «Cambiar PIN» y «Quitar registro»](frontend/img/l278-app-panel-pin.png)
+
+### 14.5 Cuándo deja de valer el registro
+
+El registro **no caduca**. Deja de valer cuando:
+
+| Qué pasa | Quién | Qué ve el vendedor |
+|---|---|---|
+| Se cambia o se restablece la **contraseña** de la persona | Automático (todos sus teléfonos, en todas sus compañías) | Sus pedidos firmados pendientes no entran: «La llave de este teléfono ya no vale» |
+| Se **desactiva** la cuenta de la persona | Automático (todas sus compañías) | Igual |
+| La persona **deja de ser miembro activo** de la compañía | Automático (solo esa compañía) | Igual |
+| «Quitar registro» en el teléfono | El vendedor | El teléfono deja de firmar |
+| «Quitar» en la ficha del usuario (web) | Quien tiene `admin.users` | Igual que al cambiar la contraseña |
+| El mismo teléfono se registra otra vez | El vendedor | El registro anterior queda reemplazado |
+| 5 PIN equivocados seguidos | El teléfono | Sección 14.4 |
+
+El servidor nunca borra el registro: lo marca como quitado, con el motivo y la fecha, y queda en la bitácora (entidad «Teléfono registrado para firmar pedidos») y en la actividad de seguridad (`sales_device_key_registered`, `sales_device_key_revoked`).
+
+**En la web — «Teléfonos que firman pedidos».** Sistema → Roles y usuarios → Usuarios → **Editar** a la persona. El bloque lista cada teléfono con su nombre, la protección (**Huella** o **PIN**) y «Desde {fecha}», con el botón **Quitar**. Sin teléfonos dice «Ningún teléfono registrado.». Registrar un teléfono solo se puede **desde el teléfono**. Se ve con `admin.users` y el módulo Órdenes de venta.
+
+![La ficha del usuario en la web con su teléfono registrado y «Quitar»](frontend/img/l278-web-telefonos.png)
+
+### 14.6 Cuando el servidor no acepta la firma
+
+El pedido **no se pierde**: queda como borrador «Falta confirmar» y la app dice «El servidor no aceptó la firma de este teléfono, así que el pedido no subió solo. Confírmalo con tu contraseña o tu huella para enviarlo.» con **«Confirmar y enviar»** y, si hace falta, **«Registrar este teléfono»**.
+
+| Código | Mensaje del servidor | Qué hacer |
+|---|---|---|
+| `device_signature_invalid` | «La firma del teléfono no corresponde a este pedido: confírmelo con su contraseña o su huella.» | «Confirmar y enviar» |
+| `device_key_revoked` | «La llave de este teléfono ya no vale: regístrelo otra vez o confirme el pedido con su contraseña o su huella.» | Registrar el teléfono otra vez (pasa al cambiar la contraseña o si la oficina quitó el registro) o «Confirmar y enviar» |
+| `device_key_not_registered` | «Este teléfono no está registrado para firmar sus pedidos: regístrelo o confirme el pedido con su contraseña o su huella.» | Registrar el teléfono o «Confirmar y enviar» |
+| `confirmation_required` | «Confirme el envío de este pedido con su contraseña o su huella.» | «Confirmar y enviar» (el pedido iba sin firma en un envío sin confirmación) |
+
+![«Pendientes de enviar»: el pedido que el servidor no aceptó, con el motivo](frontend/img/l278-app-rechazo-lista.png)
+
+![El detalle: «Confirmar y enviar» o «Registrar este teléfono»](frontend/img/l278-app-rechazo-hoja.png)
+
+### 14.7 Límites que hay que conocer
+
+1. **Con la app totalmente cerrada, la subida no está garantizada.** La hace la tarea en segundo plano de la sección 12.2: en Android el sistema la corre cada 15 minutos o más, y puede frenarla el ahorro de batería; en iPhone el sistema decide si la corre y cuándo, y puede no correrla. **Con la app abierta, o al abrirla con señal, sube siempre.** El recordatorio «Tienes N pedidos sin enviar» sigue sonando.
+2. **Hace falta la sesión de la app viva.** La llave no caduca, pero la app necesita su sesión para hablar con el servidor. Si la sesión venció o se cerró, los pedidos esperan en el teléfono hasta que el vendedor entre otra vez.
+3. **La firma cubre el cliente, los productos y las cantidades** (también lo «por confirmar»), además de la compañía, la persona y la revisión del pedido. **No cubre** la forma de pago, la entrega, las notas ni los precios: esos datos viajan con el pedido y el servidor los valida como siempre, pero no forman parte de lo firmado.
+4. **Si el teléfono se pierde o cambia de manos, hay que quitarlo de la lista** (ficha del usuario en la web, o cambiar la contraseña de la persona). Mientras siga en la lista, quien tenga el teléfono y pase la huella o sepa el PIN puede enviar pedidos a nombre de esa persona.
+5. **El servidor no puede comprobar cómo protege el teléfono su llave.** «Huella» o «PIN» es lo que el teléfono declara al registrarse.
+6. **Nada de esto se ha probado todavía en un teléfono real.** Se probó el servidor, las reglas de la app y las pantallas en un recorrido visual con un servidor simulado. Falta probar en iPhone y en Android el registro, la huella, el almacén seguro y la subida en segundo plano.
+
+### 14.8 Cómo se usa (API)
+
+| Acción | Llamada | Permiso |
+|---|---|---|
+| Registrar el teléfono | `POST /api/v1/sales-orders/device-keys` `{ "password": "…", "mfaCode": "123456", "deviceId": "…", "deviceName": "…", "publicKey": "…", "protection": "BIOMETRIC" }` → 200 `{ publicId, deviceId, deviceName, protection, createdAtUtc }` | `sales.create` y `sales.offline` |
+| Mis teléfonos activos | `GET /api/v1/sales-orders/device-keys` | `sales.create` y `sales.offline` |
+| Quitar uno mío | `DELETE /api/v1/sales-orders/device-keys/{publicId}` → 204 | `sales.create` y `sales.offline` |
+| Teléfonos de un usuario | `GET /api/v1/users/{userId}/sales-device-keys` | `admin.users` |
+| Quitar el teléfono de un usuario | `DELETE /api/v1/users/{userId}/sales-device-keys/{publicId}` → 204 | `admin.users` |
+| Subir un pedido firmado | `POST /api/v1/sync/sales/orders` con `deviceSignature: { deviceId, signedAtUtc, signature }` en el pedido | `sales.create` y `sales.offline` |
+
+- `publicKey`: ECDSA P-256, SPKI en base64. `protection`: `BIOMETRIC` o `PIN`. Registrar otra vez el mismo `deviceId` quita el registro anterior.
+- Con una firma válida el pedido se solicita en modo SUBMIT sin `auth`; en modo CHECK la firma se ignora. La orden queda con `submittedWithAuth = DEVICE_KEY`.
+- Reenviar un pedido ya solicitado responde `ACCEPTED` sin duplicarlo. Un envío con `auth` equivocada falla entero, como antes.
+- La firma es ECDSA P-256 con SHA-256, formato IEEE P1363 (64 bytes) en base64, sobre este texto (una línea `line:` por producto, en el orden del pedido; cantidades con tres decimales). El servidor arma el texto con **lo que quedó guardado** en la orden, no con lo que llegó en la petición:
+
+```
+TEIKEM-SALES-ORDER-V1
+tenant:{id de la compañía}
+user:{id de la persona}
+order:{clientOrderKey}
+revision:{revision}
+client:{clientPublicId}
+line:{productPublicId}:{cantidad}:{por confirmar}
+signedAt:{signedAtUtc}
+```
+
+### 14.9 Mensajes y códigos HTTP
+
+| Situación | Mensaje exacto | HTTP |
+|---|---|---|
+| Registrar sin contraseña | `Escriba su contraseña para registrar el teléfono.` | 400 (`password`) |
+| Registrar con la contraseña equivocada (cuenta para el bloqueo de la cuenta) | `Contraseña incorrecta.` | 400 (`password`) |
+| Registrar con el código MFA equivocado o sin él (cuando se pide) | `Código MFA inválido.` | 400 (`mfaCode`) |
+| Sin identificador del teléfono o de más de 100 caracteres | `Indique el identificador del teléfono (hasta 100 caracteres).` | 400 (`deviceId`) |
+| Sin nombre del teléfono o de más de 100 caracteres | `Indique el nombre del teléfono (hasta 100 caracteres).` | 400 (`deviceName`) |
+| La llave pública no es válida | `La llave pública del teléfono no es válida: se espera ECDSA P-256 (SPKI en base64).` | 400 (`publicKey`) |
+| Protección desconocida | `La protección de la llave debe ser BIOMETRIC o PIN.` | 400 (`protection`) |
+| Dos registros del mismo teléfono a la vez | `El teléfono se registró a la vez desde otra parte: vuelva a intentarlo.` | 409 |
+| Quitar un teléfono que no existe, no es suyo o ya estaba quitado | `Llave del teléfono no encontrada.` | 404 |
+
+Mensajes de la app (en el teléfono, sin código HTTP):
+
+| Mensaje | Cuándo |
+|---|---|
+| «Escribe tu contraseña.» | Registrar o cambiar el PIN sin escribir la contraseña |
+| «El PIN debe tener de 4 a 6 dígitos.» / «El PIN solo lleva números.» / «Los dos PIN no coinciden.» | Al escoger el PIN |
+| «No se confirmó la huella: el teléfono no se registró.» | Se canceló la huella al registrar |
+| «Sin señal: para registrar el teléfono hace falta conexión.» | Registrar sin señal |
+| «No se pudo guardar la llave en este teléfono. Intenta otra vez.» | El almacén seguro del teléfono falló |
+| «No se pudo registrar el teléfono. Intenta otra vez.» | Otro error al registrar |
+| «PIN incorrecto. Te quedan N intento(s).» | PIN equivocado al firmar |
+| «Fallaste el PIN 5 veces: el registro de este teléfono se borró. …» | Quinto PIN equivocado seguido |
+| «Falta registrarlo en alguna de tus compañías: los pedidos de esas compañías se confirman en "Pendientes de enviar".» | Perfil, con el teléfono registrado solo en algunas compañías («Registrar en las compañías que faltan») |
+| «Registro quitado: este teléfono ya no firma pedidos.» / «Registro quitado en el teléfono; en el servidor se quitará en cuanto haya señal.» | Después de «Quitar registro» |
+
+### 14.10 Casos frecuentes
+
+- **Registré el teléfono y un pedido sigue en «Falta confirmar»**: se guardó antes de registrar, o no se confirmó la huella. Toque «Firmar N pedido(s) para que suban solos».
+- **Cambié mi contraseña y los pedidos dejaron de subir solos**: al cambiar la contraseña se quitan todos sus teléfonos. Regístrelo otra vez; los pedidos pendientes se confirman con «Confirmar y enviar».
+- **Tenía huella en el teléfono y la quité**: el teléfono ya no puede firmar. El pedido se guarda sin firma y la app ofrece registrar otra vez (quedará con PIN).
+- **Cambié de teléfono**: registre el nuevo y pida que quiten el viejo de su ficha.
+- **Otra persona entró a la app en mi teléfono**: el registro es de una persona. Para ella el teléfono cuenta como no registrado, y si lo registra reemplaza el suyo.
+- **Para soporte.** Tabla `SalesDeviceKey` (una activa por compañía, persona y teléfono: `UX_SalesDeviceKey_Active`; `RevokedReason`: `REPLACED`, `USER`, `ADMIN`, `PASSWORD_CHANGED`, `USER_DISABLED`, `MEMBERSHIP`). Reglas en `SalesDeviceKeyRules`; la revisión de la firma en `SalesOfflinePushService`.

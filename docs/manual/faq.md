@@ -15036,7 +15036,7 @@ Capítulo [18 — Órdenes de venta](18-ordenes-de-venta.md#30-confirmar-el-env�
 
 **¿Por qué me pide la contraseña y el MFA en cada pedido?**
 <!-- kemi:staff -->
-Porque la compañía está en el modo «Siempre contraseña y MFA» (`ALWAYS`), que es el de siempre y el que trae toda compañía si nadie lo cambia. El administrador de la compañía (permiso `admin.tenant`) puede cambiarlo en Sistema → Seguridad y auditoría → Sesiones y MFA → «Confirmación del envío del pedido»: con «Una vez por ventana» (`WINDOW`) el primer pedido pide contraseña y MFA y los siguientes, mientras dure la ventana de reautenticación de la compañía (15, 30 o 60 minutos), no piden nada; con «Desde la red preferida, solo la contraseña» (`TRUSTED_NETWORK`) desde la oficina o el almacén que estén en las IPs preferidas solo se pide la contraseña. En la app, la huella o el rostro siguen valiendo como siempre.
+Desde el Lote 278 (2026-12-30) esto pasa solo en la app del teléfono: la web ya no pide contraseña al enviar. Porque la compañía está en el modo «Siempre contraseña y MFA» (`ALWAYS`), que es el de siempre y el que trae toda compañía si nadie lo cambia. El administrador de la compañía (permiso `admin.tenant`) puede cambiarlo en Sistema → Seguridad y auditoría → Sesiones y MFA → «Confirmación del envío del pedido»: con «Una vez por ventana» (`WINDOW`) el primer pedido pide contraseña y MFA y los siguientes, mientras dure la ventana de reautenticación de la compañía (15, 30 o 60 minutos), no piden nada; con «Desde la red preferida, solo la contraseña» (`TRUSTED_NETWORK`) desde la oficina o el almacén que estén en las IPs preferidas solo se pide la contraseña. En la app, la huella o el rostro siguen valiendo como siempre.
 
 **¿Qué significa «La compañía no permite confirmar el envío con la verificación de la sesión.» (400)?**
 <!-- kemi:staff -->
@@ -15618,7 +15618,7 @@ Sí. El envío con solo la contraseña no deja la sesión verificada (no hubo c�
 
 **¿Por qué el navegador ya no me ofrece guardar ni rellenar la contraseña al enviar el pedido?**
 <!-- kemi:staff -->
-A propósito (Lote 271): la contraseña de la confirmación del envío es una prueba de que usted está frente a la pantalla; si el navegador la rellenara, cualquiera con la sesión abierta podría enviar pedidos. Escríbala cada vez. El inicio de sesión no cambia.
+Desde el Lote 278 (2026-12-30) la web ya no pide contraseña al enviar el pedido; lo de abajo vale para la firma con que se edita la orden de otro vendedor. A propósito (Lote 271): la contraseña de la confirmación del envío es una prueba de que usted está frente a la pantalla; si el navegador la rellenara, cualquiera con la sesión abierta podría enviar pedidos. Escríbala cada vez. El inicio de sesión no cambia.
 
 **El supervisor de ventas ahora puede crear pedidos y tomarlos sin conexión. ¿Quién se lo dio?**
 <!-- kemi:staff -->
@@ -16746,3 +16746,151 @@ No. Cada factura trae el descuento de los paquetes que se completaron con ella; 
 **Devolví una unidad y me acreditaron menos de lo que cuesta. ¿Por qué?**
 
 Porque al devolverla se rompió un paquete y ese paquete perdió su descuento. Se le acredita lo que pagó menos lo que cuesta lo que usted se queda. Si tiene dudas con el monto, escriba a la compañía por **Mensajes**.
+
+## Lote 278 — Órdenes de otro vendedor, contraseña en la venta y llave del teléfono (2026-12-30)
+
+Capítulos [18 §36](18-ordenes-de-venta.md#36-órdenes-de-otro-vendedor-el-permiso-y-la-firma-con-contraseña-lote-278-2026-12-30), [18 §30](18-ordenes-de-venta.md#30-confirmar-el-envío-del-pedido-siempre-con-la-ventana-de-la-sesión-o-desde-la-red-preferida-lote-261) y [75 §14](75-ventas-sin-conexion.md#14-la-llave-del-teléfono-pedidos-sin-conexión-que-suben-y-se-solicitan-solos-lote-278-2026-12-30); pantallas en [L278](frontend/l278-orden-de-otro-vendedor-y-llave-del-telefono.md).
+
+**¿Quién puede cambiar la orden de otro vendedor?**
+
+Solo quien tiene el permiso `sales.editothers` («Editar órdenes de otro vendedor»), y firmando esa orden con su propia contraseña. Por omisión lo tienen la Oficina de ventas y el Admin de compañía. El Supervisor de ventas no lo trae: el administrador se lo puede agregar en Sistema → Roles.
+
+**Soy supervisor y ya no puedo modificar las órdenes de mis vendedores. ¿Por qué?**
+
+Es el cambio del Lote 278: el supervisor ve todas las órdenes, pero solo cambia las suyas. Si la compañía quiere que las cambie, el administrador agrega `sales.editothers` al rol del supervisor; desde ahí firmará con su contraseña en cada orden.
+
+**«Solo quien tiene permiso para editar órdenes de otro vendedor puede hacerlo.» (403, `sales_edit_others_forbidden`)**
+
+Usted ve la orden, pero es de otro vendedor y su rol no tiene `sales.editothers`. Pida el cambio al vendedor dueño de la orden o a la oficina de ventas, o pida al administrador ese permiso.
+
+**«Firme con su contraseña para editar la orden de otro vendedor.» (403, `edit_signature_required`)**
+
+Usted tiene el permiso, pero no hay una firma vigente para esa orden: nunca la firmó o pasaron los 15 minutos. En la web la ventana «Firmar para editar…» se abre sola; escriba su contraseña y la acción se repite. El mismo texto sale como 400 en `password` si firma con la contraseña vacía.
+
+**«Contraseña incorrecta.» (400, `password`) al firmar o al registrar el teléfono**
+
+La contraseña no es la de su cuenta de Teikem. Escríbala de nuevo (el ojito la muestra). Cada intento equivocado cuenta para el bloqueo de la cuenta, igual que al iniciar sesión.
+
+**«Código MFA inválido.» (400, `mfaCode`) al firmar o al registrar el teléfono**
+
+La compañía exige MFA y el código falta o no es el de este momento. Escriba el código que muestra ahora su aplicación de autenticación.
+
+**«Orden de venta no encontrada.» (404) al abrir o cambiar una orden que sé que existe**
+
+Usted ve solo sus órdenes (no tiene `sales.viewall`) y esa es de otro vendedor. No es un error: pida a la oficina o al dueño de la orden que haga el cambio.
+
+**¿Cuánto dura la firma y para qué sirve?**
+
+15 minutos, para esa orden y para usted. Otra orden se firma aparte y otra persona firma por su cuenta. El tiempo no se configura.
+
+**Firmé la orden y aun así no me deja cancelarla.**
+
+La firma no da permisos. Cancelar pide `sales.cancel`, que la Oficina de ventas no trae por omisión. El administrador se lo agrega al rol si la oficina debe cancelar.
+
+**¿Queda registrado quién cambió la orden de otro vendedor?**
+
+Sí. Cada firma queda en la bitácora y en la actividad de seguridad, y cada cambio hecho con ella dice en la bitácora de la orden «{persona} la cambió firmando con su contraseña (orden de otro vendedor).».
+
+**La web ya no me pide la contraseña al enviar un pedido. ¿Es un error?**
+
+No. Desde el Lote 278 la web no pide contraseña para solicitar ni para enviar, ni en el formulario ni en el pedido guiado. La app del teléfono sí confirma (huella o contraseña), según la política «Confirmación del envío del pedido» de la compañía.
+
+**¿Para qué sirve ahora «Confirmación del envío del pedido» en Sesiones y MFA?**
+
+Decide qué pide la app del teléfono al enviar un pedido. En la web ya no cambia nada.
+
+**«Este cliente exige el nombre y la firma de quien autoriza el pedido.» (400, `signature`)**
+
+El cliente exige la firma dibujada. Escriba el nombre de quien autoriza y dibuje la firma: en el paso 4 del pedido guiado o, desde el Lote 278, también en el formulario («Firma de quien autoriza *»). Se pide por los dos caminos.
+
+**¿Qué es «registrar este teléfono para firmar pedidos»?**
+
+Es un paso que el vendedor hace una vez, con su contraseña, en Perfil → «Este teléfono». Desde ahí, los pedidos que guarde sin conexión se firman en el teléfono con su huella (o con un PIN de la app) y suben y se solicitan solos cuando hay señal, sin entrar a «Pendientes de enviar».
+
+**Mi teléfono no tiene huella ni bloqueo. ¿Puedo registrarlo?**
+
+Sí. La app le pide escoger un PIN de la app de 4 a 6 dígitos, solo números. Ese PIN se pide al guardar cada pedido. No es el PIN del teléfono ni su contraseña de Teikem.
+
+**«El PIN debe tener de 4 a 6 dígitos.» / «El PIN solo lleva números.» / «Los dos PIN no coinciden.»**
+
+Son los avisos de la app al escoger el PIN. Escriba de 4 a 6 números y repítalos igual en «Repite el PIN».
+
+**«PIN incorrecto. Te quedan N intento(s).»**
+
+El PIN de la app no es ese. Tiene 5 intentos seguidos; un PIN correcto pone el contador en cero. Si no lo recuerda, use «Cambiar PIN» en Perfil → «Este teléfono» (pide su contraseña, no el PIN anterior).
+
+**«Fallaste el PIN 5 veces: el registro de este teléfono se borró.»**
+
+El teléfono dejó de firmar pedidos. El pedido no se perdió: toque «Guardar para enviar» otra vez y confírmelo después en «Pendientes de enviar». Para que vuelvan a subir solos, registre el teléfono de nuevo en Perfil, con su contraseña.
+
+**«Escriba su contraseña para registrar el teléfono.» (400, `password`)**
+
+El registro llegó sin contraseña. Escríbala. En la app el aviso equivalente es «Escribe tu contraseña.».
+
+**«Sin señal: para registrar el teléfono hace falta conexión.»**
+
+El registro habla con el servidor. Regístrelo donde haya señal; mientras tanto los pedidos se guardan y se confirman en «Pendientes de enviar», como antes.
+
+**«No se confirmó la huella: el teléfono no se registró.»**
+
+Se canceló o falló la huella al registrar. Vuelva a tocar «Registrar» y ponga la huella.
+
+**«No se pudo guardar la llave en este teléfono. Intenta otra vez.» / «No se pudo registrar el teléfono. Intenta otra vez.»**
+
+Falló el almacén seguro del teléfono o la llamada al servidor. Inténtelo otra vez con buena señal. Si se repite, avise a soporte con la marca y el modelo del teléfono.
+
+**«La llave de este teléfono ya no vale: regístrelo otra vez o confirme el pedido con su contraseña o su huella.» (`device_key_revoked`)**
+
+El registro del teléfono se quitó: cambió o se restableció la contraseña, alguien lo quitó en la ficha del usuario, se desactivó la cuenta o la persona salió de la compañía. El pedido no se perdió: toque «Confirmar y enviar», y registre el teléfono otra vez para los próximos.
+
+**«Este teléfono no está registrado para firmar sus pedidos: regístrelo o confirme el pedido con su contraseña o su huella.» (`device_key_not_registered`)**
+
+El servidor no tiene ningún registro de ese teléfono para usted en esa compañía. Registre el teléfono, o envíe el pedido con «Confirmar y enviar».
+
+**«La firma del teléfono no corresponde a este pedido: confírmelo con su contraseña o su huella.» (`device_signature_invalid`)**
+
+Lo firmado no coincide con lo que quedó guardado en el pedido en el servidor. Toque «Confirmar y enviar». Si pasa con todos los pedidos de un teléfono, quite el registro y regístrelo otra vez, y avise a soporte.
+
+**«Confirme el envío de este pedido con su contraseña o su huella.» (`confirmation_required`)**
+
+Ese pedido iba sin firma en un envío automático. Toque «Confirmar y enviar», o «Firmar N pedido(s) para que suban solos».
+
+**«La llave pública del teléfono no es válida: se espera ECDSA P-256 (SPKI en base64).» (400, `publicKey`)**
+
+Es un error técnico del registro; la app no debería provocarlo. Actualice la app e inténtelo otra vez; si sigue, avise a soporte. Lo mismo con «Indique el identificador del teléfono (hasta 100 caracteres).» (`deviceId`), «Indique el nombre del teléfono (hasta 100 caracteres).» (`deviceName`) y «La protección de la llave debe ser BIOMETRIC o PIN.» (`protection`), todos 400.
+
+**«El teléfono se registró a la vez desde otra parte: vuelva a intentarlo.» (409)**
+
+Dos registros del mismo teléfono llegaron a la vez. Espere un momento y toque «Registrar» otra vez.
+
+**«Llave del teléfono no encontrada.» (404)**
+
+Se quiso quitar un teléfono que ya estaba quitado o que no es de esa persona. Actualice la pantalla: lo más probable es que ya no esté en la lista.
+
+**¿La firma del teléfono caduca?**
+
+No. Un pedido firmado sin señal se solicita cuando el teléfono vuelva a tener señal, aunque pasen días, mientras el registro siga activo. Si el pedido se edita, hay que firmarlo otra vez.
+
+**Cerré la app y el pedido firmado no subió. ¿Por qué?**
+
+Con la app totalmente cerrada la subida depende del teléfono: en Android el sistema la corre cada 15 minutos o más (y el ahorro de batería puede frenarla); en iPhone puede no correr. Abra la app donde haya señal: al abrirla sube y se solicita sola. La app también necesita su sesión viva; si venció, entre otra vez.
+
+**¿Qué cubre exactamente la firma del teléfono?**
+
+El cliente, los productos y las cantidades del pedido (también lo «por confirmar»). No cubre la forma de pago, la entrega, las notas ni los precios: el servidor los valida como siempre al recibir el pedido.
+
+**Se perdió el teléfono de un vendedor. ¿Qué hago?**
+
+Quítelo en Sistema → Roles y usuarios → Editar al usuario → «Teléfonos que firman pedidos» → Quitar. Cambiar la contraseña de la persona también quita todos sus teléfonos. Mientras siga en la lista, quien tenga el teléfono y pase la huella o sepa el PIN puede enviar pedidos a nombre de esa persona.
+
+**¿Cómo sé que una orden subió sola con la firma del teléfono?**
+
+El historial de la orden dice «Solicitada con la firma del teléfono {nombre del teléfono}.» y el vendedor recibe el aviso «Pedido {número} enviado».
+
+**¿Esto ya se probó en teléfonos reales?**
+
+Todavía no. Se probaron el servidor, las reglas de la app y las pantallas con un servidor simulado. Falta la prueba en un iPhone y en un Android: el registro, la huella, el almacén seguro y la subida con la app cerrada.
+
+**En «Ruta del vendedor», la tabla «Jornadas» ya no muestra Clientes, Ubicaciones ni Traslado.**
+
+En pantallas medianas (una laptop) la tabla se muestra compacta para que quepa: la hora va bajo la fecha y la ruta bajo el vendedor, y esos tres datos se ven al abrir la jornada. En una pantalla ancha salen todas las columnas y **Exportar** las lleva siempre ([68 §4.3](68-ruta-del-vendedor.md#43-tabla-jornadas)).

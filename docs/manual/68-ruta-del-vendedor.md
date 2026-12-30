@@ -178,6 +178,17 @@ Una fila por jornada que el vendedor abrió. Tocar una fila (o la flecha) abre s
 | Órdenes | Cuántas órdenes de venta capturó el vendedor ese día |
 | Total vendido | El total de esas órdenes |
 
+**La tabla se acomoda al ancho de la pantalla (Lote 278, 2026-12-30).** Con todas sus columnas la tabla pide unos 1,320 px y en una laptop se salía de la pantalla. Ahora tiene tres formas, según el ancho del panel:
+
+| Forma | Cuándo | Qué se ve |
+|---|---|---|
+| **Completa** | Panel de 1,400 px o más | Todas las columnas de arriba |
+| **Compacta** | Panel de 860 a 1,399 px (una laptop) | La hora de inicio y de fin van **bajo la fecha** y la ruta **bajo el vendedor**. **Clientes**, **Ubicaciones actualizadas** y **Traslado** no salen en la tabla: se ven al abrir la jornada |
+| **Tarjetas** | Panel de menos de 860 px (celular) | Una tarjeta por jornada, con todos los datos |
+
+- **Exportar** lleva siempre todas las columnas, en cualquiera de las tres formas.
+- La tabla de **visitas** del detalle de la jornada (sección 4.4) hace lo mismo: en la forma compacta, la cadena y la ruta van bajo el cliente, el origen de la duración bajo la duración, los minutos desde la anterior bajo los kilómetros y los números de orden bajo la cuenta de órdenes.
+
 ### 4.4 Detalle de una jornada
 
 ![El detalle de una jornada, con el mapa y las visitas](frontend/img/l256-web-detalle.png)
