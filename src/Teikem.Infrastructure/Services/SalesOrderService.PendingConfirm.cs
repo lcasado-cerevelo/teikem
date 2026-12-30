@@ -69,7 +69,9 @@ public sealed partial class SalesOrderService
                     if (line.QtyPendingConfirm <= 0m) throw new ConflictException(SalesPendingConfirmRules.NothingPending(line.LineNo, product.Sku));
                     var (qty, error) = SalesPendingConfirmRules.Take(req.Quantity, line.QtyPendingConfirm, product.Sku);
                     if (error is not null) throw new ValidationException("quantity", error);
-                    if (SalesPackRules.ValidateMultiple(qty, product.SellByPack, product.PackQty, product.Sku) is string packError) throw new ValidationException("quantity", packError);
+                    // 2026-12-30: la regla de paquete es la del precio de hoy para el cliente de la orden
+                    var today = (await PriceListQueries.ResolveAsync(db, new[] { product }, order.ClientId, clock.Today, ct2))[product.ProductId];
+                    if (SalesPackRules.ValidateMultiple(qty, today.SellByPack, today.SalePackQty, product.Sku) is string packError) throw new ValidationException("quantity", packError);
                     if (qty != decimal.Truncate(qty) && await db.Set<SalesOrderLineComponent>().AsNoTracking().AnyAsync(c => c.SalesOrderLineId == line.SalesOrderLineId, ct2))
                         throw new ValidationException("quantity", SalesRules.KitQuantityWhole(product.Sku));
                     var user = await CurrentUserNameAsync(ct2);

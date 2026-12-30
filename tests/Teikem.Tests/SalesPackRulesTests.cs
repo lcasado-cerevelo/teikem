@@ -67,8 +67,9 @@ public sealed class SalesPackRulesTests
         var en = new MessageLocalizer();
         Assert.Equal("The quantity of MED-1 must be a multiple of 6 (pack of 6 units). For example: 6, 12, 18.",
             en.Localize(SalesPackRules.NotMultiple("MED-1", 6m), MessageLocalizer.English));
-        Assert.Equal("To be sold by pack only, the product must have a pack with its units (greater than 0).",
-            en.Localize(ProductRules.SellByPackWithoutPack, MessageLocalizer.English));
+        Assert.Equal("Specify how many units the sale pack contains.", en.Localize(SalesPackRules.SalePackQtyRequired, MessageLocalizer.English));
+        Assert.Equal("Units per sale pack must be a number greater than 0 (up to 3 decimals).", en.Localize(SalesPackRules.SalePackQtyInvalid, MessageLocalizer.English));
+        Assert.Equal("Check \"Sold by pack only\" to specify the units per sale pack.", en.Localize(SalesPackRules.SalePackQtyWithoutRule, MessageLocalizer.English));
         Assert.Equal("Indicate whether it is sold by pack only with YES or NO (also 1 or 0).", en.Localize(ProductRules.SellByPackInvalid, MessageLocalizer.English));
     }
 
@@ -92,22 +93,33 @@ public sealed class SalesPackRulesTests
     }
 
     [Fact]
-    public void Sell_by_pack_needs_a_pack()
+    public void V7_sell_by_pack_needs_its_own_quantity()
     {
-        Assert.Null(ProductRules.SellByPackError(false, null));
-        Assert.Null(ProductRules.SellByPackError(true, 6m));
-        Assert.Equal("Para venderse solo por paquete, el producto debe tener un empaque con sus unidades (mayor que 0).", ProductRules.SellByPackError(true, null));
-        Assert.Equal(ProductRules.SellByPackWithoutPack, ProductRules.SellByPackError(true, 0m));
+        Assert.Equal("Indique cuántas unidades trae el paquete de venta.", SalesPackRules.SalePackQtyError(null));
+        Assert.Equal("Las unidades del paquete de venta deben ser un número mayor que 0 (hasta 3 decimales).", SalesPackRules.SalePackQtyError(0m));
+        foreach (var bad in new[] { -1m, 1.2345m, 10_000_000_000m }) Assert.Equal(SalesPackRules.SalePackQtyInvalid, SalesPackRules.SalePackQtyError(bad));
+        foreach (var ok in new[] { 0.5m, 6m, 12.125m }) Assert.Null(SalesPackRules.SalePackQtyError(ok));
+
+        // encendida sin cantidad o con una que no vale: 400 en salePackQty
+        Assert.Equal((null, ("salePackQty", SalesPackRules.SalePackQtyRequired)), SalesPackRules.FinalRule(null, true, null));
+        Assert.Equal((null, ("salePackQty", SalesPackRules.SalePackQtyInvalid)), SalesPackRules.FinalRule(6m, true, 0m));
+        // la cantidad sola, con el precio suelto: no se pierde en silencio
+        Assert.Equal((null, ("sellByPack", SalesPackRules.SalePackQtyWithoutRule)), SalesPackRules.FinalRule(null, null, 6m));
     }
 
     [Fact]
-    public void Removing_the_pack_turns_sell_by_pack_off_unless_it_is_asked_explicitly()
+    public void The_final_rule_keeps_what_does_not_come_and_an_old_client_uses_the_receiving_pack()
     {
-        Assert.True(ProductRules.FinalSellByPack(true, null, 6m));     // sin cambio
-        Assert.False(ProductRules.FinalSellByPack(true, null, null));  // se quitó el empaque: se apaga sola
-        Assert.True(ProductRules.FinalSellByPack(true, true, null));   // pedirla sin empaque = el error de SellByPackError
-        Assert.False(ProductRules.FinalSellByPack(true, false, 6m));
-        Assert.True(ProductRules.FinalSellByPack(false, true, 6m));
+        Assert.Equal((6m, null), SalesPackRules.FinalRule(6m, null, null));       // sin cambio
+        Assert.Equal((8m, null), SalesPackRules.FinalRule(6m, null, 8m));         // solo la cantidad
+        Assert.Equal((6m, null), SalesPackRules.FinalRule(null, true, 6m));       // se enciende
+        Assert.Equal((null, null), SalesPackRules.FinalRule(6m, false, null));    // se apaga: borra la cantidad
+        Assert.Equal((null, null), SalesPackRules.FinalRule(6m, false, 0m));      // y no revisa lo que mandó
+        // un cliente anterior: sellByPack true sin salePackQty = el empaque de recibo; si ya tenía regla, la suya
+        Assert.Equal((12m, null), SalesPackRules.FinalRule(null, true, null, fallback: 12m));
+        Assert.Equal((6m, null), SalesPackRules.FinalRule(6m, true, null, fallback: 12m));
+        Assert.Equal((4m, null), SalesPackRules.FinalRule(null, true, 4m, fallback: 12m));
+        Assert.Equal((null, null), SalesPackRules.FinalRule(null, null, null, fallback: 12m));   // tener empaque no enciende nada
     }
 
     [Theory]
@@ -134,6 +146,7 @@ public sealed class SalesPackRulesTests
     {
         Assert.Contains(ProductImportFields.SellByPack, ProductImportFields.All);
         Assert.Equal("sellByPack", ProductImportFields.Canonical("SELLBYPACK"));
+        Assert.Contains(ProductImportFields.SalePackQty, ProductImportFields.All);
     }
 
     [Fact]

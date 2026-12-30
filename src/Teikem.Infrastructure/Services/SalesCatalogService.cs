@@ -157,8 +157,9 @@ public sealed class SalesCatalogService(TeikemDbContext db, ITenantClock clock, 
                 r.Price, r.Source, info?.PublicId, info?.Name, p.SalePrice, fileId is int f && images.TryGetValue(f, out var g) ? g : null,
                 shown is { } s1 && offerPublic.TryGetValue(s1.Offer.OfferId, out var op) ? op : null, shown?.Offer.Name, shown?.Offer.ValidFrom, shown?.Offer.ValidTo,
                 shown?.Item.Price, p.IsOfferKit, notices is { Count: > 0 } ? notices : null, byChain?.PublicId, byChain?.Name,
-                PackQty: ProductPacks.OrderPackQty(p), SellByPack: p.SellByPack && p.PackQty > 0m,   // 2026-12-15 (requerimiento 6)
-                PriceAdjustable: SalesPriceFloorRules.IsAdjustable(pricing.FloorOf(p.ProductId), r.Price), MinPrice: pricing.FloorOf(p.ProductId));   // requerimiento 7
+                PackQty: SalesPackRules.CatalogPackQty(r.SalePackQty, p.DispatchPackQty), SellByPack: r.SellByPack,   // 2026-12-15 (requerimiento 6); 2026-12-30: la regla del precio resuelto
+                PriceAdjustable: SalesPriceFloorRules.IsAdjustable(pricing.FloorOf(p.ProductId), r.Price), MinPrice: pricing.FloorOf(p.ProductId),   // requerimiento 7
+                SalePackQty: r.SalePackQty);
         }
 
         var brands = products
@@ -183,7 +184,8 @@ public sealed class SalesCatalogService(TeikemDbContext db, ITenantClock clock, 
     /// <summary>
     /// Lote 266 — la resolución de precios de un cliente (null = sin cliente) a la fecha: los productos que se le venden (los vendibles menos los kits de oferta que no
     /// están en una oferta publicada y vigente para él o su cadena), su cadena activa, las listas y ofertas que le aplican, el precio resuelto de cada producto
-    /// (OfferRules.Resolve) y la oferta que «presenta» a cada producto (la más barata que lo trae, aunque gane el negociado). Es EXACTAMENTE lo que usa CatalogAsync.
+    /// (OfferRules.Resolve) y la oferta que «presenta» a cada producto (la más barata que lo trae, aunque gane el negociado; ninguna si el cliente paga su «precio propio»).
+    /// Es EXACTAMENTE lo que usa CatalogAsync.
     /// </summary>
     /// <remarks>2026-12-15 (requerimiento 7): Floors = el precio mínimo de los productos con «Permitir ajuste del vendedor» para ese cliente (vacío sin cliente).</remarks>
     internal sealed record ClientPricing(IReadOnlyList<Product> Products, int? ChainId, IReadOnlyList<PriceListView> Lists, IReadOnlyList<OfferView> Offers,
@@ -210,11 +212,14 @@ public sealed class SalesCatalogService(TeikemDbContext db, ITenantClock clock, 
         var offers = await PriceListQueries.OffersInEffectAsync(db, clientId, today, null, ct, chainId);
         // Lote 231: un kit de oferta solo se vende mientras esté en alguna oferta publicada y vigente que aplique al cliente (Lote 247: o a su cadena)
         var products = sellable.Where(p => !p.IsOfferKit || OfferKitRules.IsOnSale(p.ProductId, clientId, today, offers, chainId)).ToList();
-        var resolved = products.ToDictionary(p => p.ProductId, p => OfferRules.Resolve(p.ProductId, clientId, today, lists, offers, p.SalePrice, chainId));
-        // la oferta que «presenta» al producto (la más barata que lo trae), aunque gane el negociado
+        var policies = await PriceListQueries.PoliciesAsync(db, clientId, chainId, ct);   // 2026-12-30: «precio propio» del cliente y de su cadena
+        var resolved = products.ToDictionary(p => p.ProductId, p => PriceListQueries.Resolve(p, clientId, today, lists, offers, chainId, policies));
+        // la oferta que «presenta» al producto (la más barata que lo trae), aunque gane el negociado; 2026-12-30: salvo que el precio salga del «precio propio»: a ese cliente la
+        // oferta no le aplica, así que no se le anuncia
+        var ownPriced = resolved.Where(r => r.Value.ByOwnPolicy).Select(r => r.Key).ToHashSet();
         var offerOf = new Dictionary<int, (OfferView Offer, OfferItemView Item)>();
         foreach (var o in offers)
-            foreach (var i in o.Items)
+            foreach (var i in o.Items.Where(i => !ownPriced.Contains(i.ProductId)))
                 if (!offerOf.TryGetValue(i.ProductId, out var cur) || i.Price < cur.Item.Price
                     || (i.Price == cur.Item.Price && (o.ValidFrom > cur.Offer.ValidFrom || (o.ValidFrom == cur.Offer.ValidFrom && o.OfferId > cur.Offer.OfferId))))
                     offerOf[i.ProductId] = (o, i);

@@ -361,16 +361,20 @@ public sealed partial class SalesOrderService
                     if (line.IsClosed) throw new StatusRuleException(SalesRules.LineClosed);
                     if (line.QtyShipped > 0m) throw new StatusRuleException(SalesRules.LineAlreadyShipped);
 
+                    var newPrice = req.UnitPrice is decimal wanted && wanted != line.UnitPrice;
+                    var newQuantity = req.Quantity is decimal wantedQty && wantedQty != line.QtyOrdered;
+                    // el precio de hoy para el cliente de la orden (con su cadena activa): lo usan el cambio de precio y (2026-12-30) la regla de paquete del de cantidad
+                    var lineProduct = newPrice || newQuantity ? await db.Set<Product>().AsNoTracking().FirstAsync(p => p.ProductId == line.ProductId, ct2) : null;
+                    var chainId = lineProduct is null ? null : await Teikem.Infrastructure.Clients.ClientChainQueries.ActiveChainOfClientAsync(db, order.ClientId, ct2);
+                    var resolvedToday = lineProduct is null ? null
+                        : (await PriceListQueries.ResolveAsync(db, new[] { lineProduct }, order.ClientId, chainId, clock.Today, ct2))[lineProduct.ProductId];
                     if (req.UnitPrice is decimal price && price != line.UnitPrice)
                     {
                         // Lote 221: «de lista» = el precio resuelto hoy para el cliente de la orden (lista del cliente > lista general > precio de venta del producto)
                         // Lote 247: con la cadena activa del cliente; la copia del origen se actualiza con la resolución de hoy (ResolvedUnitPrice = el de lista)
-                        var lineProduct = await db.Set<Product>().AsNoTracking().FirstAsync(p => p.ProductId == line.ProductId, ct2);
-                        var chainId = await Teikem.Infrastructure.Clients.ClientChainQueries.ActiveChainOfClientAsync(db, order.ClientId, ct2);
-                        var resolvedToday = (await PriceListQueries.ResolveAsync(db, new[] { lineProduct }, order.ClientId, chainId, clock.Today, ct2))[lineProduct.ProductId];
-                        var listPrice = resolvedToday.Price;
+                        var listPrice = resolvedToday!.Price;
                         // 2026-12-15 (requerimiento 7): el ajuste del vendedor hasta el mínimo de la combinación no pide sales.price; por debajo del mínimo, 400
-                        var floor = (await PriceListQueries.FloorsAsync(db, order.ClientId, clock.Today, new[] { lineProduct.ProductId }, ct2)).TryGetValue(lineProduct.ProductId, out var fl) ? fl : (decimal?)null;
+                        var floor = (await PriceListQueries.FloorsAsync(db, order.ClientId, clock.Today, new[] { lineProduct!.ProductId }, ct2)).TryGetValue(lineProduct.ProductId, out var fl) ? fl : (decimal?)null;
                         var decision = SalesPriceFloorRules.Decide(price, listPrice, null, floor);
                         if (decision == SalesPriceDecision.BelowMinimum) throw new Exceptions.ValidationException("unitPrice", SalesPriceFloorRules.BelowMinimum(lineProduct.Sku, floor!.Value));
                         if (decision == SalesPriceDecision.NeedsPermission && !await permissions.HasPermissionAsync(PermissionCatalog.SalesPrice, ct2)) throw new ForbiddenException(SalesRules.PriceNeedsPermission);
@@ -379,9 +383,8 @@ public sealed partial class SalesOrderService
                     }
                     if (req.Quantity is decimal newQty && newQty != line.QtyOrdered)
                     {
-                        // 2026-12-15 (requerimiento 6): «Se vende solo por paquete» = múltiplos de su empaque
-                        var pack = await db.Set<Product>().AsNoTracking().Where(p => p.ProductId == line.ProductId).Select(p => new { p.Sku, p.SellByPack, p.PackQty }).FirstAsync(ct2);
-                        if (SalesPackRules.ValidateMultiple(newQty, pack.SellByPack, pack.PackQty, pack.Sku) is string packError) throw new Exceptions.ValidationException("quantity", packError);
+                        // 2026-12-15 (requerimiento 6): «Se vende solo por paquete» = múltiplos de su paquete de venta (2026-12-30: el del precio de hoy)
+                        if (SalesPackRules.ValidateMultiple(newQty, resolvedToday!.SellByPack, resolvedToday.SalePackQty, lineProduct!.Sku) is string packError) throw new Exceptions.ValidationException("quantity", packError);
                         if (newQty > line.QtyOrdered) await IncreaseAsync(order, line, newQty - line.QtyOrdered, allowBackorder, ct2);
                         else await DecreaseAsync(order, line, line.QtyOrdered - newQty, ct2);
                         line.QtyOrdered = newQty;

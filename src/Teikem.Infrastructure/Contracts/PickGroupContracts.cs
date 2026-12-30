@@ -13,7 +13,8 @@ public sealed record PickGroupDocumentDto(string Kind, Guid PublicId, string Num
 
 /// <summary>Un movimiento de la maestra: de qué posición salió qué y para cuál documento.</summary>
 public sealed record PickGroupMovementDto(string DocumentKind, string DocumentNumber, string BatchNumber, Guid ProductPublicId, string Sku, string ProductName,
-    decimal Quantity, int BinId, string BinCode, int? LotId, string? LotNumber);
+    decimal Quantity, int BinId, string BinCode, int? LotId, string? LotNumber,
+    string? DispatchPackUomName = null, decimal? DispatchPackQty = null);   // 2026-12-30: el empaque de DESPACHO del producto (null = por unidad)
 
 /// <summary>
 /// La recolección maestra: documentos, movimientos (solo en la ficha), el envío único al empacar y lo que se puede hacer. StatusCode = COLLECTED, PACKED o CANCELLED (dominio PickBatchStatus).

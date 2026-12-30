@@ -51,7 +51,8 @@ public sealed record CycleCountLineDto(int Id, int BinId, string BinCode, string
     bool SystemQtyChanged, decimal? AdjustedQty, long? AdjustmentTxnId, string? Barcode = null,
     decimal? CapturedQty = null, string? CapturedByName = null, int? CapturedByUserId = null, DateTime? CapturedAtUtc = null,
     string? CorrectedByName = null, int? CorrectedByUserId = null, DateTime? CorrectedAtUtc = null, bool WasCorrected = false,
-    bool BinIsProvisional = false, string? CheckState = null);
+    bool BinIsProvisional = false, string? CheckState = null,
+    string? StoragePackUomName = null, decimal? StoragePackQty = null);   // 2026-12-30: el empaque de ALMACENAJE del producto (null = por unidad)
 
 /// <summary>
 /// Ficha del conteo. IsBlind (Lote 8A) = true cuando las cantidades esperadas de las líneas se omitieron (conteo a ciegas).

@@ -20,6 +20,7 @@ public sealed class ClientChainConfiguration : IEntityTypeConfiguration<ClientCh
         b.Property(x => x.PublicId).HasDefaultValueSql("NEWID()").ValueGeneratedOnAdd();
         b.Property(x => x.Name).HasMaxLength(NameMaxLength).IsRequired();
         b.Property(x => x.Notes).HasMaxLength(NotesMaxLength);
+        b.Property(x => x.PricePolicy).HasMaxLength(10).IsRequired();   // 2026-12-30 (DEFAULT 'LOWEST'; CHECK CK_ClientChain_PricePolicy en el SQL)
         b.Property(x => x.RowVersion).IsRowVersion();
         b.HasIndex(x => new { x.TenantId, x.Name }).HasDatabaseName("UX_ClientChain_Name").IsUnique().HasFilter("[IsActive] = 1");
         b.HasIndex(x => x.PublicId).HasDatabaseName("UX_ClientChain_PublicId").IsUnique();

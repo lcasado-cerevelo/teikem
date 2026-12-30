@@ -55,16 +55,16 @@ public sealed partial class SalesOrderService
         // sin las quitadas (pedido 0, cerradas) ni, 2026-12-15 (requerimiento 9), las que están TODAS por confirmar: esas se confirman o descartan aparte
         var live = order.Lines.Where(l => l.QtyOrdered > 0m).OrderBy(l => l.LineNo).ToList();
         var productIds = live.Select(l => l.ProductId).Distinct().ToList();
-        var products = await db.Set<Product>().AsNoTracking().Where(p => productIds.Contains(p.ProductId))
-            .Select(p => new { p.ProductId, p.Sku, p.Name, p.SellByPack, p.PackQty }).ToDictionaryAsync(p => p.ProductId, ct);
+        var products = await db.Set<Product>().AsNoTracking().Where(p => productIds.Contains(p.ProductId)).ToDictionaryAsync(p => p.ProductId, ct);
+        var resolved = await PriceListQueries.ResolveAsync(db, products.Values, order.ClientId, clock.Today, ct);   // 2026-12-30: la regla de paquete va con el precio de hoy
         var liveIds = live.Select(l => l.SalesOrderLineId).ToList();
         var kitLines = await db.Set<SalesOrderLineComponent>().AsNoTracking().Where(c => liveIds.Contains(c.SalesOrderLineId))
             .Select(c => c.SalesOrderLineId).Distinct().ToListAsync(ct);
         var lines = live.Select(l =>
         {
             var p = products.GetValueOrDefault(l.ProductId);
-            var pack = p is { SellByPack: true, PackQty: > 0m } ? p.PackQty : null;
-            return new SalesOwnLineDto(l.SalesOrderLineId, l.LineNo, p?.Sku ?? string.Empty, p?.Name ?? string.Empty, l.QtyOrdered, l.UnitPrice, kitLines.Contains(l.SalesOrderLineId), pack);
+            return new SalesOwnLineDto(l.SalesOrderLineId, l.LineNo, p?.Sku ?? string.Empty, p?.Name ?? string.Empty, l.QtyOrdered, l.UnitPrice, kitLines.Contains(l.SalesOrderLineId),
+                resolved.GetValueOrDefault(l.ProductId)?.SalePackQty);
         }).ToList();
         return new SalesOwnOrderOptionsDto(order.PublicId, order.Number, facts.StatusCode, facts.IsOwner, d.Delete, d.Modify, d.DeleteBlockedReason, d.ModifyBlockedReason,
             order.AuthorizedByName, lines, order.RowVersion is { Length: > 0 } rv ? Convert.ToBase64String(rv) : null);

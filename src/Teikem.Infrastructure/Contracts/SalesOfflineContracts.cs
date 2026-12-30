@@ -57,7 +57,9 @@ public sealed record SyncSalesClientDto(int Id, Guid PublicId, string Code, stri
 public sealed record SyncSalesProductDto(int Id, Guid PublicId, string Sku, string Name, string? Brand, bool IsKit, bool KitAdjustable, bool IsOfferKit, bool SoldToAll,
     decimal? Price, string PriceSource, Guid? PriceListPublicId, bool IsPromotion, Guid? OfferPublicId, string? OfferName, DateOnly? OfferValidFrom, DateOnly? OfferValidTo,
     decimal? OfferPrice, decimal? SalePrice, Guid? ImagePublicId, decimal TaxRatePct, string? Barcode,
-    decimal? PackQty = null, bool SellByPack = false);   // 2026-12-15 (requerimiento 6): el empaque y si se vende solo por paquete (múltiplos de PackQty), como el catálogo en línea
+    // 2026-12-15 (requerimiento 6): si se vende solo por paquete (múltiplos de PackQty), como el catálogo en línea. 2026-12-30: es la regla del precio GENERAL ya resuelto
+    // (la de un cliente = la de su renglón de /prices o, si no tiene, esta); SalePackQty = unidades del paquete de venta (null = suelto); sin regla, PackQty = las de despacho
+    decimal? PackQty = null, bool SellByPack = false, decimal? SalePackQty = null);
 
 /// <summary>
 /// GET /sync/sales/prices — una EXCEPCIÓN de precio de un cliente frente al precio general (lista del cliente, de su cadena, oferta solo para él…), ya resuelta por el
@@ -67,10 +69,13 @@ public sealed record SyncSalesProductDto(int Id, Guid PublicId, string Sku, stri
 /// <remarks>
 /// 2026-12-15 (requerimiento 7): PriceAdjustable / MinPrice como en el catálogo en línea (SalesCatalogItemDto): el producto con «Permitir ajuste del vendedor» para
 /// ese cliente baja SIEMPRE su renglón (aunque el precio sea igual al general), para que la app sepa el mínimo sin conexión.
+/// 2026-12-30: PackQty / SellByPack / SalePackQty = la regla de paquete de ESE precio para ese cliente, con el mismo significado que en SyncSalesProductDto (y la reemplazan);
+/// un producto cuya regla difiere de la general baja su renglón aunque el precio sea el mismo. Una app anterior los ignora y usa la del producto: si no coincide, el servidor
+/// lo rechaza al sincronizar con el mensaje de múltiplos.
 /// </remarks>
 public sealed record SyncSalesPriceDto(Guid ClientPublicId, Guid ProductPublicId, bool Available, decimal? Price, string PriceSource, Guid? PriceListPublicId,
     bool IsPromotion, Guid? OfferPublicId, string? OfferName, DateOnly? OfferValidFrom, DateOnly? OfferValidTo, decimal? OfferPrice,
-    bool PriceAdjustable = false, decimal? MinPrice = null);
+    bool PriceAdjustable = false, decimal? MinPrice = null, decimal? PackQty = null, bool SellByPack = false, decimal? SalePackQty = null);
 
 /// <summary>La confirmación del vendedor para SUBMIT (Lote 261): authMethod PASSWORD | BIOMETRIC | SESSION, la contraseña y el código MFA si hacen falta. Nunca se guarda.</summary>
 public sealed record SalesOfflineAuthRequest(string? AuthMethod = null, string? Password = null, string? MfaCode = null);

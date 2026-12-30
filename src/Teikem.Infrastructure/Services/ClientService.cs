@@ -280,6 +280,7 @@ public sealed class ClientService(TeikemDbContext db, ITenantContext tenant, ILo
         {
             ForcedDispatchZoneCode = forcedZone?.Code, ForcedDispatchZoneName = forcedZone is null ? null : forcedZone.Name ?? forcedZone.Code,   // Lote 263
             ForcedDispatchZoneIsActive = forcedZone?.IsActive ?? false,
+            PricePolicy = Teikem.Domain.Sales.PricePolicyCodes.Parse(client.PricePolicy) ?? Teikem.Domain.Sales.PricePolicyCodes.Lowest,   // 2026-12-30
         };
     }
 
@@ -312,6 +313,9 @@ public sealed class ClientService(TeikemDbContext db, ITenantContext tenant, ILo
         if (req.OverdueGuard is not null)
             client.OverdueGuard = Teikem.Domain.Sales.ReceivableRules.ParseClientMode(req.OverdueGuard)
                 ?? throw new ValidationException("overdueGuard", Teikem.Domain.Sales.ReceivableRules.ClientModeInvalidMessage);
+        // 2026-12-30: qué precio se le da (el más bajo o el de su lista); queda en la bitácora del cliente
+        if (req.PricePolicy is not null)
+            client.PricePolicy = Teikem.Domain.Sales.PricePolicyCodes.Parse(req.PricePolicy) ?? throw new ValidationException("pricePolicy", Teikem.Domain.Sales.PricePolicyCodes.ClientInvalid);
         ApplySalesProfile(client, req);   // Lote 222: SURI, regla de envío y firma de quien autoriza el pedido
         await ApplyForcedDispatchZoneAsync(client, req, ct);   // Lote 263: zona de despacho forzada (queda en la bitácora del cliente)
         // servicio y paquete que la entrada rápida trae puestos (el código tiene que ser de ese catálogo; vacío = los de la compañía)

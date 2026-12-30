@@ -27,7 +27,7 @@ namespace Teikem.Infrastructure.Services;
 public sealed partial class PriceListService
 {
     /// <summary>El dueño de los precios especiales: un cliente o una cadena de la compañía.</summary>
-    private sealed record SpecialOwner(string Kind, int Id, Guid PublicId, string Name, bool IsActive);
+    private sealed record SpecialOwner(string Kind, int Id, Guid PublicId, string Name, bool IsActive, bool OwnPolicy = false);   // OwnPolicy: «precio propio» (2026-12-30)
 
     // ---------------------------------------------------------------- consulta
 
@@ -84,7 +84,8 @@ public sealed partial class PriceListService
         await WriteSpecialAsync(async c =>
         {
             var list = await DedicatedListAsync(owner, from, to, c);
-            PutItem(list, product.ProductId, price, null, adjust);
+            var row = PutItem(list, product.ProductId, price, null, adjust);
+            SetSalePack(row, req.SellByPack, req.SalePackQty);   // 2026-12-30: la regla de paquete de este precio
             await EnsureNoConflictsAsync(list, c);
             await db.SaveGuardedAsync(PriceListRules.Concurrency, c);
         }, ct);
@@ -122,6 +123,7 @@ public sealed partial class PriceListService
             {
                 item.Price = price;
                 (item.AllowSellerAdjust, item.MinPrice) = adjust;
+                SetSalePack(item, req.SellByPack, req.SalePackQty);
                 await EnsureNoConflictsAsync(list, c);
             }
             else
@@ -130,7 +132,9 @@ public sealed partial class PriceListService
                 item.IsActive = false;
                 if (!list.Items.Any(i => i.IsActive)) list.IsActive = false;
                 var target = await DedicatedListAsync(owner, from, to, c);
-                PutItem(target, item.ProductId, price, item.ImageFileId, adjust);
+                var moved = PutItem(target, item.ProductId, price, item.ImageFileId, adjust);
+                (moved.SellByPack, moved.SalePackQty) = (item.SellByPack, item.SalePackQty);   // 2026-12-30: con su regla de paquete…
+                SetSalePack(moved, req.SellByPack, req.SalePackQty);   // …y lo que pida el cambio
                 await EnsureNoConflictsAsync(target, c);
             }
             await db.SaveGuardedAsync(PriceListRules.Concurrency, c);
@@ -174,13 +178,13 @@ public sealed partial class PriceListService
     {
         if (kind == SpecialPriceOwnerKinds.Client)
         {
-            var c = await db.Clients.AsNoTracking().Where(x => x.PublicId == publicId).Select(x => new { x.ClientId, x.PublicId, x.Name, x.IsActive }).FirstOrDefaultAsync(ct)
+            var c = await db.Clients.AsNoTracking().Where(x => x.PublicId == publicId).Select(x => new { x.ClientId, x.PublicId, x.Name, x.IsActive, x.PricePolicy }).FirstOrDefaultAsync(ct)
                     ?? throw new NotFoundException("Cliente");
-            return new SpecialOwner(kind, c.ClientId, c.PublicId, c.Name, c.IsActive);
+            return new SpecialOwner(kind, c.ClientId, c.PublicId, c.Name, c.IsActive, PricePolicyCodes.IsOwn(c.PricePolicy));
         }
-        var ch = await db.Set<ClientChain>().AsNoTracking().Where(x => x.PublicId == publicId).Select(x => new { x.ClientChainId, x.PublicId, x.Name, x.IsActive }).FirstOrDefaultAsync(ct)
+        var ch = await db.Set<ClientChain>().AsNoTracking().Where(x => x.PublicId == publicId).Select(x => new { x.ClientChainId, x.PublicId, x.Name, x.IsActive, x.PricePolicy }).FirstOrDefaultAsync(ct)
                  ?? throw ChainNotFound();
-        return new SpecialOwner(kind, ch.ClientChainId, ch.PublicId, ch.Name, ch.IsActive);
+        return new SpecialOwner(kind, ch.ClientChainId, ch.PublicId, ch.Name, ch.IsActive, PricePolicyCodes.IsOwn(ch.PricePolicy));
     }
 
     /// <summary>Para escribir, el dueño debe estar activo: 422 «El cliente está inactivo…» / «La cadena está desactivada…».</summary>
@@ -249,18 +253,20 @@ public sealed partial class PriceListService
 
     /// <summary>Pone el producto en la dedicada: si ya está (activo), le cambia el precio; si no, agrega el renglón. Respeta el tope de renglones por lista.</summary>
     /// <remarks>2026-12-15 (requerimiento 7): <paramref name="adjust"/> = el ajuste del vendedor y su mínimo (ya validados) que quedan en el renglón.</remarks>
-    private static void PutItem(PriceList list, int productId, decimal price, int? imageFileId, (bool Allow, decimal? Min) adjust)
+    private static PriceListItem PutItem(PriceList list, int productId, decimal price, int? imageFileId, (bool Allow, decimal? Min) adjust)
     {
         var existing = list.Items.FirstOrDefault(i => i.IsActive && i.ProductId == productId);
         if (existing is not null)
         {
             existing.Price = price;
             (existing.AllowSellerAdjust, existing.MinPrice) = adjust;
-            return;
+            return existing;
         }
         if (list.Items.Count(i => i.IsActive) >= PriceListCodes.MaxItems) throw new ValidationException("productPublicId", PriceListRules.TooManyItems);
-        list.Items.Add(new PriceListItem { TenantId = list.TenantId, ProductId = productId, Price = price, ImageFileId = imageFileId, IsActive = true, CreatedAtUtc = DateTime.UtcNow,
-            AllowSellerAdjust = adjust.Allow, MinPrice = adjust.Min });
+        var row = new PriceListItem { TenantId = list.TenantId, ProductId = productId, Price = price, ImageFileId = imageFileId, IsActive = true, CreatedAtUtc = DateTime.UtcNow,
+            AllowSellerAdjust = adjust.Allow, MinPrice = adjust.Min };
+        list.Items.Add(row);
+        return row;
     }
 
     /// <summary>El renglón activo de una dedicada ACTIVA de ESE dueño, con su lista rastreada; si no, 404 «Precio especial no encontrado.».</summary>
@@ -276,14 +282,15 @@ public sealed partial class PriceListService
 
     /// <summary>Un renglón de una dedicada, leído para mostrar.</summary>
     private sealed record SpecialRowData(int ItemId, Guid ListPublicId, int ProductId, decimal Price, DateOnly ValidFrom, DateOnly? ValidTo, bool IsPublished,
-        bool AllowSellerAdjust = false, decimal? MinPrice = null);
+        bool AllowSellerAdjust = false, decimal? MinPrice = null, bool SellByPack = false, decimal? SalePackQty = null);
 
     /// <summary>Los renglones activos de las dedicadas activas del dueño (cliente o cadena).</summary>
     private async Task<List<SpecialRowData>> SpecialRowsAsync(SpecialOwner owner, CancellationToken ct)
         => await (from l in DedicatedOf(owner).AsNoTracking()
                   join i in db.Set<PriceListItem>().AsNoTracking() on l.PriceListId equals i.PriceListId
                   where l.IsActive && i.IsActive
-                  select new SpecialRowData(i.PriceListItemId, l.PublicId, i.ProductId, i.Price, l.ValidFrom, l.ValidTo, l.IsPublished, i.AllowSellerAdjust, i.MinPrice))
+                  select new SpecialRowData(i.PriceListItemId, l.PublicId, i.ProductId, i.Price, l.ValidFrom, l.ValidTo, l.IsPublished, i.AllowSellerAdjust, i.MinPrice,
+                      i.SellByPack, i.SalePackQty))
             .ToListAsync(ct);
 
     /// <summary>
@@ -343,7 +350,7 @@ public sealed partial class PriceListService
                 : null;
             return new SpecialPriceRowDto(r.ItemId, r.ListPublicId, p.PublicId, p.Sku, p.Name, p.Brand, kitTypeId is not null && p.ProductTypeLookupId == kitTypeId, r.Price,
                 r.ValidFrom, r.ValidTo, PriceListRules.StateOf(r.IsPublished, r.ValidFrom, r.ValidTo, today), SpecialPriceRules.DaysToExpire(r.ValidTo, today), g,
-                g is decimal gv && r.Price > gv, p.SalePrice, p.IsActive, ch?.Price, ch?.Source, chName, r.AllowSellerAdjust, r.MinPrice);
+                g is decimal gv && r.Price > gv, p.SalePrice, p.IsActive, ch?.Price, ch?.Source, chName, r.AllowSellerAdjust, r.MinPrice, r.SellByPack, r.SalePackQty);
         }
 
         static List<SpecialPriceRowDto> Ordered(IEnumerable<SpecialPriceRowDto> rows)
@@ -353,7 +360,7 @@ public sealed partial class PriceListService
         var rowDtos = Ordered(own.Where(r => products.ContainsKey(r.ProductId)).Select(ToRow));
         var chainDtos = Ordered(chainRows.Where(r => products.ContainsKey(r.ProductId)).Select(ToRow));
         var warnings = rowDtos.Where(r => r.AboveGeneral && r.State != PriceListStates.Expired)
-            .Select(r => AboveGeneralWarning(r.ProductPublicId, r.Sku, r.Price, r.GeneralListPrice!.Value)).ToList();
+            .Select(r => AboveGeneralWarning(r.ProductPublicId, r.Sku, r.Price, r.GeneralListPrice!.Value, owner.OwnPolicy)).ToList();
         var lists = await ReachingListsAsync(owner, chain?.Id, today, ct);
 
         return new SpecialPricesDto(owner.Kind, owner.PublicId, owner.Name, owner.IsActive, chain?.PublicId, chain?.Name, chainDtos.Count, rowDtos, chainDtos, lists, warnings);

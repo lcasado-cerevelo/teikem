@@ -104,6 +104,8 @@ public sealed class ClientChainSqlTests(NotificationSqlFixture fx) : IClassFixtu
             foreach (var _ in new[] { 1, 2 })
                 foreach (var batch in Batches(Section()))
                     await ExecAsync(c, batch);
+            // la columna que llegó después (2026-12-30, «precio propio» de la cadena): el modelo EF ya la escribe
+            await ExecAsync(c, "IF COL_LENGTH(N'dbo.ClientChain', N'PricePolicy') IS NULL ALTER TABLE dbo.ClientChain ADD PricePolicy NVARCHAR(10) NOT NULL DEFAULT N'LOWEST';");
         }
         finally { Gate.Release(); }
     }

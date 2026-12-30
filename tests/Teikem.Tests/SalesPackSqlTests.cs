@@ -10,7 +10,7 @@ namespace Teikem.Tests;
 
 /// <summary>
 /// 2026-12-15 (requerimiento 6) — venta por paquete contra SQL Server REAL (los tres scripts de producción y el DI real; <see cref="RealOrdersFixture"/>; se omite sin
-/// TEIKEM_TEST_SQLSERVER): la casilla del producto (solo con empaque; quitar el empaque la apaga; el CHECK de la base), el alta del borrador (400 en
+/// TEIKEM_TEST_SQLSERVER): la casilla del producto con su propia cantidad (2026-12-30: ya no depende del empaque; el CHECK de la base), el alta del borrador (400 en
 /// lines[0].quantity con el mensaje exacto, nada escrito), la modificación (QTY y ADD: bloqueo en la vista previa y 400 al registrar), la adición y el catálogo
 /// del pedido (packQty y sellByPack).
 /// </summary>
@@ -27,37 +27,50 @@ public sealed class SalesPackSqlTests(RealOrdersFixture fx)
         Lines: new[] { new SalesOrderLineRequest(w.Products[0].PublicId, qty) }, DeliveryMode: SalesDeliveryModes.Delivery);
 
     [SqlServerFact]
-    public async Task The_checkbox_needs_a_pack_and_removing_the_pack_turns_it_off()
+    public async Task The_checkbox_needs_its_quantity_and_does_not_depend_on_the_pack()
     {
         var w = await fx.NewWorldAsync("Paquete: casilla");
         var products = (Func<RealScope, ProductService>)(s => s.Get<ProductService>());
 
-        // sin empaque no se puede encender (400 en sellByPack) y la base no cambia
+        // sin cantidad ni empaque de recibo no se puede encender (400 en salePackQty) y la base no cambia
         var ex = await Assert.ThrowsAsync<ValidationException>(() => w.ScopedAsync(s => products(s).UpdateAsync(w.Products[0].PublicId, new ProductPatchRequest(SellByPack: true), default)));
-        Assert.Equal(ProductRules.SellByPackWithoutPack, Assert.Single(ex.Errors!["sellByPack"]));
+        Assert.Equal(SalesPackRules.SalePackQtyRequired, Assert.Single(ex.Errors!["salePackQty"]));
         Assert.Equal(0, await w.CountAsync("Product", "SellByPack = 1"));
 
-        // con empaque sí; la ficha y la lista la devuelven
+        // un cliente anterior (sellByPack sin salePackQty) toma las unidades del empaque de recibo; la ficha y la lista la devuelven
         var detail = await PackOfSixAsync(w);
         Assert.True(detail.Product.SellByPack);
-        Assert.Equal(6m, detail.Product.PackQty);
-        Assert.Equal(1, await w.CountAsync("Product", $"ProductId = {w.Products[0].Id} AND SellByPack = 1 AND PackQty = 6"));
+        Assert.Equal((6m, 6m), (detail.Product.PackQty, detail.Product.SalePackQty));
+        Assert.Equal(1, await w.CountAsync("Product", $"ProductId = {w.Products[0].Id} AND SellByPack = 1 AND PackQty = 6 AND SalePackQty = 6"));
 
-        // quitar el empaque la apaga sola
+        // V4: cambiar o quitar el empaque no cambia la regla; apagarla borra su cantidad
+        var bigger = await w.ScopedAsync(s => products(s).UpdateAsync(w.Products[0].PublicId, new ProductPatchRequest(PackQty: 480m), default));
+        Assert.Equal((480m, true, 6m), (bigger.Product.PackQty, bigger.Product.SellByPack, bigger.Product.SalePackQty));
         var cleared = await w.ScopedAsync(s => products(s).UpdateAsync(w.Products[0].PublicId, new ProductPatchRequest(ClearPack: true), default));
-        Assert.False(cleared.Product.SellByPack);
-        Assert.Equal(0, await w.CountAsync("Product", "SellByPack = 1"));
+        Assert.Equal((null, true, 6m), (cleared.Product.PackQty, cleared.Product.SellByPack, cleared.Product.SalePackQty));
+        var off = await w.ScopedAsync(s => products(s).UpdateAsync(w.Products[0].PublicId, new ProductPatchRequest(SellByPack: false), default));
+        Assert.Equal((false, null), (off.Product.SellByPack, off.Product.SalePackQty));
+        Assert.Equal(0, await w.CountAsync("Product", "(SellByPack = 1 OR SalePackQty IS NOT NULL)"));
 
-        // el alta: con empaque se guarda; sin empaque, 400 y nada escrito
+        // el alta: con empaque de recibo o con su propia cantidad se guarda; sin ninguna de las dos, o con una que no vale, 400 y nada escrito
+        var own = await w.ScopedAsync(s => products(s).CreateAsync(new ProductCreateRequest("PAQ-0", "Sin empaque, de 6 en 6", SellByPack: true, SalePackQty: 6m), default));
+        Assert.Equal((null, true, 6m), (own.Product.PackQty, own.Product.SellByPack, own.Product.SalePackQty));
         var created = await w.ScopedAsync(s => products(s).CreateAsync(new ProductCreateRequest("PAQ-1", "Guantes x 12", PackUom: "BOX", PackQty: 12m, SellByPack: true), default));
         Assert.True(created.Product.SellByPack);
         var before = await w.CountAsync("Product");
         var bad = await Assert.ThrowsAsync<ValidationException>(() => w.ScopedAsync(s => products(s).CreateAsync(new ProductCreateRequest("PAQ-2", "Sin empaque", SellByPack: true), default)));
-        Assert.Equal(ProductRules.SellByPackWithoutPack, Assert.Single(bad.Errors!["sellByPack"]));
+        Assert.Equal(SalesPackRules.SalePackQtyRequired, Assert.Single(bad.Errors!["salePackQty"]));
+        foreach (var qty in new[] { 0m, -6m, 1.2345m })
+        {
+            var invalid = await Assert.ThrowsAsync<ValidationException>(() => w.ScopedAsync(s => products(s).CreateAsync(new ProductCreateRequest("PAQ-3", "x", SellByPack: true, SalePackQty: qty), default)));
+            Assert.Equal(SalesPackRules.SalePackQtyInvalid, Assert.Single(invalid.Errors!["salePackQty"]));
+        }
         Assert.Equal(before, await w.CountAsync("Product"));
 
-        // y la base lo defiende con su CHECK (no hay forma de dejarla encendida sin empaque)
+        // y la base lo defiende con su CHECK (no hay forma de dejarla encendida sin cantidad, ni la cantidad sin ella)
         var sql = await Assert.ThrowsAsync<SqlException>(() => w.ExecAsync($"UPDATE dbo.Product SET SellByPack = 1 WHERE ProductId = {w.Products[1].Id}"));
+        Assert.Contains("CK_Product_SellByPack", sql.Message);
+        sql = await Assert.ThrowsAsync<SqlException>(() => w.ExecAsync($"UPDATE dbo.Product SET SalePackQty = 6 WHERE ProductId = {w.Products[1].Id}"));
         Assert.Contains("CK_Product_SellByPack", sql.Message);
     }
 
@@ -125,7 +138,7 @@ public sealed class SalesPackSqlTests(RealOrdersFixture fx)
         var catalog = await w.ScopedAsync(s => s.Get<SalesCatalogService>().CatalogAsync(w.ClientPublicId, default));
         var items = catalog.Brands.SelectMany(b => b.Products).ToList();
         var med1 = items.Single(i => i.ProductPublicId == w.Products[0].PublicId);
-        Assert.Equal((6m, true), (med1.PackQty, med1.SellByPack));
+        Assert.Equal((6m, true, 6m), (med1.PackQty, med1.SellByPack, med1.SalePackQty));
         var med2 = items.Single(i => i.ProductPublicId == w.Products[1].PublicId);
         Assert.Equal(((decimal?)null, false), (med2.PackQty, med2.SellByPack));
     }

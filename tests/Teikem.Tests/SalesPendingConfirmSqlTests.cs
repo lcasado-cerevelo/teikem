@@ -97,7 +97,7 @@ public sealed class SalesPendingConfirmSqlTests(RealOrdersFixture fx)
 
         var above = await Assert.ThrowsAsync<ValidationException>(() => DraftAsync(w, (0, 5m, 6m)));
         Assert.Equal(SalesPendingConfirmRules.PendingAboveQuantity, Assert.Single(above.Errors!["lines[0].pendingQuantity"]));
-        await w.ExecAsync($"UPDATE dbo.Product SET SellByPack = 1, PackQty = 6, PackUomLookupId = BaseUomLookupId WHERE ProductId = {w.Products[0].Id}");
+        await w.ExecAsync($"UPDATE dbo.Product SET SellByPack = 1, SalePackQty = 6 WHERE ProductId = {w.Products[0].Id}");
         var pack = await Assert.ThrowsAsync<ValidationException>(() => DraftAsync(w, (0, 12m, 4m)));   // 12 vale, pero 4 por confirmar no es múltiplo de 6
         Assert.Equal(SalesPackRules.NotMultiple(w.Products[0].Sku, 6m), Assert.Single(pack.Errors!["lines[0].pendingQuantity"]));
     }
@@ -138,7 +138,7 @@ public sealed class SalesPendingConfirmSqlTests(RealOrdersFixture fx)
     public async Task Confirming_respects_the_pack_multiple_and_the_quantity_left()
     {
         var w = await fx.NewWorldAsync("Parcial: múltiplos");
-        await w.ExecAsync($"UPDATE dbo.Product SET SellByPack = 1, PackQty = 6, PackUomLookupId = BaseUomLookupId WHERE ProductId = {w.Products[0].Id}");
+        await w.ExecAsync($"UPDATE dbo.Product SET SellByPack = 1, SalePackQty = 6 WHERE ProductId = {w.Products[0].Id}");
         var order = await RequestedAsync(w, (0, 24m, 12m));
         var line = order.Lines[0].Id;
         var pack = await Assert.ThrowsAsync<ValidationException>(() => ConfirmAsync(w, order.PublicId, line, 4m));

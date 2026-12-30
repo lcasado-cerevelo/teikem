@@ -34,6 +34,7 @@ public sealed class ClientConfiguration : IEntityTypeConfiguration<Client>
         b.Property(c => c.GeoLongitude).HasPrecision(9, 6);
         b.Property(c => c.GeoSource).HasMaxLength(20);
         b.Property(c => c.OverdueGuard).HasMaxLength(10).IsRequired();   // Lote 257 (DEFAULT 'INHERIT'; CHECK CK_Client_OverdueGuard en el SQL)
+        b.Property(c => c.PricePolicy).HasMaxLength(10).IsRequired();   // 2026-12-30 (DEFAULT 'LOWEST'; CHECK CK_Client_PricePolicy en el SQL)
         b.HasOne<Teikem.Domain.Fleet.DispatchZone>().WithMany().HasForeignKey(c => c.ForcedDispatchZoneId).OnDelete(DeleteBehavior.NoAction);   // Lote 263 (FK_Client_ForcedDispatchZone)
         b.Property(c => c.RowVersion).IsRowVersion();
         b.HasIndex(c => new { c.TenantId, c.Code }).IsUnique().HasDatabaseName("UQ_Client_Tenant_Code");

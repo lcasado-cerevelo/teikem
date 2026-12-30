@@ -3,6 +3,7 @@ using Teikem.Domain.Catalogs;
 using Teikem.Domain.Clients;
 using Teikem.Domain.Common;
 using Teikem.Domain.Constants;
+using Teikem.Domain.Sales;
 using Teikem.Domain.Wms;
 using Teikem.Infrastructure.Abstractions;
 using Teikem.Infrastructure.Clients;
@@ -423,8 +424,10 @@ public sealed class ProductService(TeikemDbContext db, ITenantContext tenant, IL
         var dispatchChange = await PackChangeAsync(errors, ProductPackKind.Dispatch, req.DispatchPackUom, req.DispatchPackQty, req.ClearDispatchPack == true, ct);
         var packs = ProductRules.FinalPacks(ProductPacks.None, receivingChange, storageChange, dispatchChange, separatePacks);
         AddPackErrors(errors, packs, uomId, separatePacks);
-        // 2026-12-15 (requerimiento 6): «Se vende solo por paquete» solo con empaque (el de recibo)
-        if (ProductRules.SellByPackError(req.SellByPack == true, packs.Receiving.UomId is null ? null : packs.Receiving.Qty) is string sellByPackError) errors["sellByPack"] = new[] { sellByPackError };
+        // 2026-12-15 (requerimiento 6): «Se vende solo por paquete». 2026-12-30: con SU cantidad (salePackQty), que no depende de los empaques; un cliente del API anterior que
+        // solo manda sellByPack usa las unidades del empaque de recibo
+        var (salePackQty, saleRuleError) = SalesPackRules.FinalRule(null, req.SellByPack, req.SalePackQty, packs.Receiving.UomId is null ? null : packs.Receiving.Qty);
+        if (saleRuleError is { } saleError) errors[saleError.Field] = new[] { saleError.Message };
         if (errors.Count > 0) throw new ValidationException(errors);
 
         // Dueño (cliente 3PL) activo del tenant; NULL = propio. Categoría activa del tenant. Preferidos del tenant.
@@ -461,7 +464,8 @@ public sealed class ProductService(TeikemDbContext db, ITenantContext tenant, IL
             Name = name!,
             ProductCategoryId = categoryId,
             BaseUomLookupId = uomId!.Value,
-            SellByPack = req.SellByPack == true,
+            SellByPack = salePackQty is not null,
+            SalePackQty = salePackQty,
             TrackingTypeLookupId = trackingId!.Value,
             WeightKg = req.WeightKg,
             VolumeM3 = req.VolumeM3,
@@ -662,14 +666,15 @@ public sealed class ProductService(TeikemDbContext db, ITenantContext tenant, IL
             var packErrors = new Dictionary<string, string[]>();
             AddPackErrors(packErrors, packs, uomId ?? product.BaseUomLookupId, separatePacks);
             if (packErrors.Count > 0) throw new ValidationException(packErrors);
-            // 2026-12-15 (requerimiento 6): «Se vende solo por paquete» sobre el estado final (quitar el empaque la apaga si no se pidió encendida)
-            var sellByPackFinal = ProductRules.FinalSellByPack(product.SellByPack, req.SellByPack, packs.Receiving.Qty);
-            if (ProductRules.SellByPackError(sellByPackFinal, packs.Receiving.Qty) is string sellByPackError) throw new ValidationException("sellByPack", sellByPackError);
+            // 2026-12-15 (requerimiento 6): «Se vende solo por paquete» sobre el estado final. 2026-12-30: con su propia cantidad: cambiar o quitar un empaque no la toca; un
+            // cliente del API anterior que la enciende sin salePackQty usa la que ya tenía o, si no, las unidades del empaque de recibo
+            var (salePackQty, saleRuleError) = SalesPackRules.FinalRule(product.SellByPack ? product.SalePackQty : null, req.SellByPack, req.SalePackQty, packs.Receiving.Qty);
+            if (saleRuleError is { } saleError) throw new ValidationException(saleError.Field, saleError.Message);
 
             // 6. Escritura.
             if (name is not null) product.Name = name;
             packs.WriteTo(product);
-            product.SellByPack = sellByPackFinal;
+            (product.SellByPack, product.SalePackQty) = (salePackQty is not null, salePackQty);
             if (trackingId is int tid) product.TrackingTypeLookupId = tid;
             if (uomId is int uid) product.BaseUomLookupId = uid;
             product.ClientId = ownerTarget;
@@ -912,7 +917,7 @@ public sealed class ProductService(TeikemDbContext db, ITenantContext tenant, IL
                 StoragePackUomCode: p.StoragePackUomLookupId is int su ? await CodeAsync(su, ct) : null, StoragePackUomName: p.StoragePackUomLookupId is int sn ? await LabelAsync(sn, ct) : null,
                 StoragePackQty: p.StoragePackQty,
                 DispatchPackUomCode: p.DispatchPackUomLookupId is int du ? await CodeAsync(du, ct) : null, DispatchPackUomName: p.DispatchPackUomLookupId is int dn ? await LabelAsync(dn, ct) : null,
-                DispatchPackQty: p.DispatchPackQty));
+                DispatchPackQty: p.DispatchPackQty, SalePackQty: p.SellByPack ? p.SalePackQty : null));
         }
         return items;
     }

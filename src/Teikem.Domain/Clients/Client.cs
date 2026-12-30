@@ -136,6 +136,13 @@ public class Client : ITenantScoped, ISoftDeletable, IHasStatus, IAuditStamped
     /// </summary>
     public string OverdueGuard { get; set; } = "INHERIT";
 
+    // --- 2026-12-30 (parte 2 de docs/empaques-y-venta-por-paquete-diseno.md, 4.5) ---
+    /// <summary>
+    /// Qué precio se le da: 'LOWEST' (por omisión) = el más bajo que le aplique; 'OWN' = «Precio del cliente»: el producto que está en SU lista vigente va a ese precio aunque
+    /// haya otro más bajo o una oferta (PricePolicyCodes). CHECK CK_Client_PricePolicy en el SQL.
+    /// </summary>
+    public string PricePolicy { get; set; } = Sales.PricePolicyCodes.Lowest;
+
     // --- Lote 263 (despacho por orden) ---
     /// <summary>
     /// Zona de despacho FORZADA del cliente (DispatchZone de la compañía; NULL = la que dé el código postal y el pueblo del consignatario). Gana sobre la resolución por

@@ -9,12 +9,13 @@ namespace Teikem.Infrastructure.Contracts;
 /// <remarks>2026-12-15 (requerimiento 7): AllowSellerAdjust = «Permitir ajuste del vendedor» y MinPrice = su «Precio mínimo» (obligatorio y &gt; 0 con el ajuste, no mayor
 /// que el precio; solo en el precio especial de un cliente). Sin AllowSellerAdjust = sin ajuste.</remarks>
 public sealed record SpecialPriceRequest(Guid? ProductPublicId = null, decimal? Price = null, DateOnly? ValidFrom = null, DateOnly? ValidTo = null,
-    bool? AllowSellerAdjust = null, decimal? MinPrice = null);
+    bool? AllowSellerAdjust = null, decimal? MinPrice = null,
+    bool? SellByPack = null, decimal? SalePackQty = null);   // 2026-12-30: «Se vende solo por paquete» a este precio y sus unidades (como en PriceListItemRequest)
 
 /// <summary>Cambiar un precio especial (lo que no viene no cambia). Cambiar las fechas lo pasa a la lista dedicada de esas fechas; ClearValidTo quita el «hasta».</summary>
 /// <remarks>2026-12-15 (requerimiento 7): AllowSellerAdjust / MinPrice como en el alta (lo que no viene no cambia; quitar el ajuste borra el mínimo).</remarks>
 public sealed record SpecialPricePatchRequest(decimal? Price = null, DateOnly? ValidFrom = null, DateOnly? ValidTo = null, bool? ClearValidTo = null,
-    bool? AllowSellerAdjust = null, decimal? MinPrice = null);
+    bool? AllowSellerAdjust = null, decimal? MinPrice = null, bool? SellByPack = null, decimal? SalePackQty = null);
 
 /// <summary>
 /// Un precio especial (renglón de una lista dedicada). State = DRAFT, SCHEDULED, ACTIVE o EXPIRED; DaysToExpire null = sin «hasta». GeneralListPrice = el de la lista
@@ -24,7 +25,8 @@ public sealed record SpecialPricePatchRequest(decimal? Price = null, DateOnly? V
 public sealed record SpecialPriceRowDto(int ItemId, Guid PriceListPublicId, Guid ProductPublicId, string Sku, string ProductName, string? Brand, bool IsKit, decimal Price,
     DateOnly ValidFrom, DateOnly? ValidTo, string State, int? DaysToExpire, decimal? GeneralListPrice, bool AboveGeneral, decimal? ProductSalePrice, bool ProductIsActive,
     decimal? ChargedPrice = null, string? ChargedSource = null, string? ChargedSourceName = null,
-    bool AllowSellerAdjust = false, decimal? MinPrice = null);   // 2026-12-15 (requerimiento 7): ajuste del vendedor y su precio mínimo
+    bool AllowSellerAdjust = false, decimal? MinPrice = null,   // 2026-12-15 (requerimiento 7): ajuste del vendedor y su precio mínimo
+    bool SellByPack = false, decimal? SalePackQty = null);   // 2026-12-30: la regla de paquete de este precio (null = suelto)
 
 /// <summary>Una lista normal (no dedicada) que alcanza al cliente: por él o por su cadena (MatchedBy = CLIENT o CHAIN).</summary>
 public sealed record SpecialPriceListRefDto(Guid PriceListPublicId, string Name, string State, int ItemCount, string MatchedBy);

@@ -25,6 +25,6 @@ public sealed record PickDocumentLocationDto(int BinId, string BinCode, int? Lot
 /// KitSku = el kit al que pertenece la pieza (null si no es de un kit). Locations = dónde está lo reservado.
 /// </summary>
 public sealed record PickDocumentLineDto(Guid ProductPublicId, string Sku, string ProductName, decimal? Ordered, decimal Reserved, decimal Shipped, string? KitSku, IReadOnlyList<PickDocumentLocationDto> Locations,
-    string? TrackingTypeCode = null, Guid? OwnerClientPublicId = null);
+    string? TrackingTypeCode = null, Guid? OwnerClientPublicId = null, string? DispatchPackUomName = null, decimal? DispatchPackQty = null);   // 2026-12-30: el empaque de DESPACHO del producto (null = por unidad)
 
 public sealed record PickDocumentPageDto(int Total, int Skip, int Take, IReadOnlyList<PickDocumentDto> Items);

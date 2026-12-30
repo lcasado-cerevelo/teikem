@@ -229,12 +229,9 @@ public sealed class ProductPackagingTests
     [Fact]
     public void The_order_catalog_uses_the_sale_rule_or_else_the_dispatch_pack()
     {
-        var p = new Product { PackUomLookupId = Box, PackQty = 24m, DispatchPackUomLookupId = Box, DispatchPackQty = 6m };
-        Assert.Equal(6m, ProductPacks.OrderPackQty(p));   // sin regla de venta: ayuda de captura = despacho
-        p.SellByPack = true;
-        Assert.Equal(24m, ProductPacks.OrderPackQty(p));  // la regla de venta sigue con PackQty hasta la parte 2
-        (p.SellByPack, p.DispatchPackUomLookupId, p.DispatchPackQty) = (false, null, null);
-        Assert.Null(ProductPacks.OrderPackQty(p));
+        Assert.Equal(6m, SalesPackRules.CatalogPackQty(null, 6m));     // sin regla de venta: ayuda de captura = despacho
+        Assert.Equal(4m, SalesPackRules.CatalogPackQty(4m, 480m));     // con ella, las de la regla (parte 2: ya no las del empaque de recibo)
+        Assert.Null(SalesPackRules.CatalogPackQty(null, null));
     }
 
     [Fact]
@@ -250,5 +247,22 @@ public sealed class ProductPackagingTests
         var text = System.Text.Encoding.UTF8.GetString(csv.Content);
         Assert.Contains("BOX de 6 unidades", text);
         Assert.DoesNotContain("24", text.Split('\n').Single(l => l.Contains("FLY-1")));
+    }
+
+    /// <summary>Parte 2: con «Se vende solo por paquete», el shopper dice la cantidad de la regla de VENTA (y no el empaque de despacho).</summary>
+    [Theory]
+    [InlineData(6, "Se vende por barrel de 6 unidades")]      // como el de despacho
+    [InlineData(24, "Se vende por box de 24 unidades")]     // como el de recibo
+    [InlineData(4, "Se vende por paquete de 4 unidades")]   // ningún empaque trae 4
+    public async Task The_offer_flyer_says_the_sale_pack(int salePack, string expected)
+    {
+        await using var x = await PriceWorld.CreateAsync();
+        var p = await x.ProductAsync("FLY-2", 5m);
+        await x.F.Get<ProductService>().UpdateAsync(p.PublicId, new(PackUom: "BOX", PackQty: 24m, DispatchPackUom: "BARREL", DispatchPackQty: 6m, SellByPack: true, SalePackQty: salePack), default);
+        x.F.Db.ChangeTracker.Clear();
+        var o = await x.Offers.CreateAsync(new OfferRequest("Oferta", new DateOnly(2026, 12, 23), new DateOnly(2027, 1, 31)), default);
+        o = await x.Offers.UpsertItemsAsync(o.PublicId, new OfferItemsRequest(new[] { new OfferItemRequest(p.PublicId, 1m) }), default);
+        var csv = await new OfferFlyerService(x.Offers, x.Files, x.F.Db, x.F.Tenant, x.F.Lookups, new MessageLocalizer()).BuildAsync(o.PublicId, new OfferFlyerQuery("csv"), default);
+        Assert.Contains(expected, System.Text.Encoding.UTF8.GetString(csv.Content));
     }
 }

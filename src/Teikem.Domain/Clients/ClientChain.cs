@@ -44,6 +44,11 @@ public class ClientChain : ITenantScoped, ISoftDeletable, IAuditStamped
     public int TenantId { get; set; }
     public string Name { get; set; } = string.Empty;
     public string? Notes { get; set; }
+    /// <summary>
+    /// 2026-12-30: 'LOWEST' (por omisión) o 'OWN' = «Precio de la cadena»: a sus clientes, el producto que está en la lista vigente de la cadena va a ese precio aunque haya otro
+    /// más bajo o una oferta (el «Precio del cliente» de un miembro va antes). PricePolicyCodes; CHECK CK_ClientChain_PricePolicy en el SQL.
+    /// </summary>
+    public string PricePolicy { get; set; } = Sales.PricePolicyCodes.Lowest;
     public bool IsActive { get; set; } = true;
     public DateTime CreatedAtUtc { get; set; }
     public int? CreatedBy { get; set; }

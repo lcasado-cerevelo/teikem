@@ -791,6 +791,50 @@ public sealed class OfferService(TeikemDbContext db, ITenantContext tenant, ITen
             if (general.GetValueOrDefault(i.ProductId) is not decimal g || i.Price <= g || !prods.TryGetValue(i.ProductId, out var p)) continue;
             result.Add(new OfferWarningDto(PriceNoticeCodes.OfferAboveGeneral, OfferRules.AboveGeneralMessage(p.Sku, i.Price, g), p.PublicId, p.Sku, null, null, g));
         }
+        foreach (var byProduct in (await OwnPriceOwnersAsync(offer, mine, productIds, ct)).GroupBy(o => o.ProductId))
+        {
+            if (!prods.TryGetValue(byProduct.Key, out var p)) continue;
+            var owners = byProduct.OrderBy(o => o.Owner.OwnerName, StringComparer.OrdinalIgnoreCase).Select(o => o.Owner).ToList();
+            result.Add(new OfferWarningDto(PriceNoticeCodes.OwnPricePolicy, OfferRules.OwnPricePolicyMessage(p.Sku, owners.Select(o => o.OwnerName).ToList()), p.PublicId, p.Sku,
+                null, null, null, owners));
+        }
+        return result;
+    }
+
+    /// <summary>
+    /// 2026-12-30 (4.5 de docs/empaques-y-venta-por-paquete-diseno.md, caso P10) — a quién NO le aplica la oferta en cada producto: los clientes y cadenas activos en «precio
+    /// propio» (PricePolicy OWN) que la oferta alcanza y que tienen el producto en una lista suya activa, publicada y con fechas que se cruzan con lo que le queda a la oferta.
+    /// Una cadena cuenta también si la oferta nombra a un cliente suyo. Con varias listas, el precio más bajo (el que se cobra).
+    /// </summary>
+    private async Task<List<(int ProductId, OfferOwnPriceOwnerDto Owner)>> OwnPriceOwnersAsync(Offer offer, OfferView mine, IReadOnlyCollection<int> productIds, CancellationToken ct)
+    {
+        var start = offer.ValidFrom > clock.Today ? offer.ValidFrom : clock.Today;
+        if (offer.ValidTo is DateOnly end && end < start) return new();   // ya venció: no aplica a nadie
+        const string own = PricePolicyCodes.Own;
+        var items = from l in db.Set<PriceList>().AsNoTracking()
+                    join i in db.Set<PriceListItem>().AsNoTracking() on l.PriceListId equals i.PriceListId
+                    where l.IsActive && l.IsPublished && !l.AppliesToAll && (l.ValidTo == null || l.ValidTo >= start) && i.IsActive && productIds.Contains(i.ProductId)
+                    select new { l.PriceListId, l.ValidFrom, i.ProductId, i.Price };
+        if (offer.ValidTo is DateOnly to) items = items.Where(x => x.ValidFrom <= to);
+        var clients = await (from x in items
+                             join m in db.Set<PriceListClient>().AsNoTracking() on x.PriceListId equals m.PriceListId
+                             join c in db.Clients.AsNoTracking() on m.ClientId equals c.ClientId
+                             where m.IsActive && c.IsActive && c.PricePolicy == own
+                             select new { x.ProductId, x.Price, Id = c.ClientId, c.PublicId, c.Name }).ToListAsync(ct);
+        var chains = await (from x in items
+                            join m in db.Set<PriceListChain>().AsNoTracking() on x.PriceListId equals m.PriceListId
+                            join c in db.Set<ClientChain>().AsNoTracking() on m.ChainId equals c.ClientChainId
+                            where m.IsActive && c.IsActive && c.PricePolicy == own
+                            select new { x.ProductId, x.Price, Id = c.ClientChainId, c.PublicId, c.Name }).ToListAsync(ct);
+        if (clients.Count == 0 && chains.Count == 0) return new();
+        var chainOf = await ClientChainQueries.ActiveClientChainMapAsync(db, clients.Select(c => c.Id).Concat(mine.ClientIds).Distinct().ToList(), ct);
+        int? ChainOf(int client) => chainOf.TryGetValue(client, out var ch) ? ch : null;
+        var namedChains = mine.Mode == OfferAudienceModes.Include ? mine.ClientIds.Select(ChainOf).OfType<int>().ToHashSet() : new HashSet<int>();
+        var result = new List<(int ProductId, OfferOwnPriceOwnerDto Owner)>();
+        foreach (var g in clients.Where(c => OfferRules.AppliesTo(mine, c.Id, ChainOf(c.Id))).GroupBy(c => (c.ProductId, c.Id)))
+            result.Add((g.Key.ProductId, new OfferOwnPriceOwnerDto(SpecialPriceOwnerKinds.Client, g.First().PublicId, g.First().Name, g.Min(x => x.Price))));
+        foreach (var g in chains.Where(c => OfferRules.AppliesTo(mine, null, c.Id) || namedChains.Contains(c.Id)).GroupBy(c => (c.ProductId, c.Id)))
+            result.Add((g.Key.ProductId, new OfferOwnPriceOwnerDto(SpecialPriceOwnerKinds.Chain, g.First().PublicId, g.First().Name, g.Min(x => x.Price))));
         return result;
     }
 }

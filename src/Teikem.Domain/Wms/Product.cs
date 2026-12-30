@@ -47,10 +47,12 @@ public class Product : ITenantScoped, ISoftDeletable
     public decimal? DispatchPackQty { get; set; }
     /// <summary>
     /// 2026-12-15 (requerimiento 6 del plan de ventas y rutas) — «Se vende solo por paquete»: en una orden de venta la cantidad de este producto (en unidad base)
-    /// tiene que ser múltiplo de <see cref="PackQty"/> (SalesPackRules). Solo puede estar encendida si el producto tiene empaque (PackQty &gt; 0); por omisión false
-    /// (el empaque sigue siendo informativo para todo producto que no la tenga).
+    /// tiene que ser múltiplo de <see cref="SalePackQty"/> (SalesPackRules). 2026-12-30: es la regla del precio de la FICHA (<see cref="SalePrice"/>): vale cuando el precio
+    /// sale de aquí; el que sale de una lista trae la de su renglón (PriceListItem). Ya no depende de ningún empaque del producto.
     /// </summary>
     public bool SellByPack { get; set; }
+    /// <summary>2026-12-30 — unidades base del paquete de VENTA: obligatoria y &gt; 0 con <see cref="SellByPack"/>; NULL sin ella (CK_Product_SellByPack).</summary>
+    public decimal? SalePackQty { get; set; }
     public int TrackingTypeLookupId { get; set; }
     public decimal? WeightKg { get; set; }
     public decimal? VolumeM3 { get; set; }

@@ -16,12 +16,6 @@ public sealed record ProductPacks(ProductPack Receiving, ProductPack Storage, Pr
 
     public static ProductPacks Of(Product p) => new(new(p.PackUomLookupId, p.PackQty), new(p.StoragePackUomLookupId, p.StoragePackQty), new(p.DispatchPackUomLookupId, p.DispatchPackQty));
 
-    /// <summary>
-    /// Las unidades por paquete que ve el catálogo del pedido (con y sin conexión): con «Se vende solo por paquete», las de la regla de venta (PackQty); sin ella es solo ayuda
-    /// de captura y van las del empaque de DESPACHO.
-    /// </summary>
-    public static decimal? OrderPackQty(Product p) => p.SellByPack && p.PackQty > 0m ? p.PackQty : p.DispatchPackQty;
-
     public void WriteTo(Product p)
     {
         (p.PackUomLookupId, p.PackQty) = (Receiving.UomId, Receiving.Qty);

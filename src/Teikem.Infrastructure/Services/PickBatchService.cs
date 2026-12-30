@@ -1003,7 +1003,7 @@ public sealed class PickBatchService(
                            orderby l.PickBatchLineId
                            select new
                            {
-                               Line = l, p.PublicId, p.Sku, p.Name, OwnerClientId = p.ClientId,
+                               Line = l, p.PublicId, p.Sku, p.Name, OwnerClientId = p.ClientId, p.DispatchPackUomLookupId, p.DispatchPackQty,
                                LotNumber = lot == null ? null : lot.LotNumber,
                                SerialNumber = s == null ? null : s.SerialNumber,
                            }).ToListAsync(ct);
@@ -1051,6 +1051,7 @@ public sealed class PickBatchService(
                 .ToDictionary(s => s.SalesOrderId, s => (s.PublicId, s.Number));
 
         var lang = tenant.Lang;
+        var packLabels = await PackLabels.LoadAsync(db, lang, lines.Select(x => x.DispatchPackUomLookupId), ct);   // 2026-12-30
         var linesByBatch = lines.GroupBy(x => x.Line.PickBatchId).ToDictionary(g => g.Key, g => g.ToList());
         foreach (var b in batches)
         {
@@ -1071,7 +1072,7 @@ public sealed class PickBatchService(
             var ownerName = own.Select(x => x.OwnerClientId).FirstOrDefault(x => x != null) is int ownerId ? owners.GetValueOrDefault(ownerId) : null;
             var lineDtos = own.Select(x => new PickBatchLineDto(x.Line.PickBatchLineId, x.PublicId, x.Sku, x.Name, x.Line.Quantity,
                     x.Line.FromBinId, binCodes.GetValueOrDefault(x.Line.FromBinId) ?? string.Empty, x.Line.LotId, x.LotNumber, x.SerialNumber,
-                    x.Line.UnitCost, x.Line.IssueTxnId, x.Line.ReversalTxnId))
+                    x.Line.UnitCost, x.Line.IssueTxnId, x.Line.ReversalTxnId, packLabels.Of(x.DispatchPackUomLookupId), x.DispatchPackQty))
                 .ToList();
 
             result[b.PickBatchId] = new PickBatchDto(

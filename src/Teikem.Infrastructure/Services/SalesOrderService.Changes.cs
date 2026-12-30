@@ -367,7 +367,8 @@ public sealed partial class SalesOrderService
             {
                 case ChangeOpKinds.Qty when row is not null && op.Quantity is decimal q:
                     // 2026-12-15 (requerimiento 6): la cantidad nueva de un producto «solo por paquete» va en múltiplos (la vista previa lo muestra como bloqueo)
-                    if (q != row.Qty && products.TryGetValue(row.ProductId, out var qp) && SalesPackRules.ValidateMultiple(q, qp.SellByPack, qp.PackQty, qp.Sku) is string qpe)
+                    if (q != row.Qty && products.TryGetValue(row.ProductId, out var qp) && resolved.TryGetValue(row.ProductId, out var qr)
+                        && SalesPackRules.ValidateMultiple(q, qr.SellByPack, qr.SalePackQty, qp.Sku) is string qpe)   // 2026-12-30: la regla del precio de hoy
                         throw new ValidationException("quantity", qpe);
                     row.Qty = q;
                     break;
@@ -389,8 +390,8 @@ public sealed partial class SalesOrderService
                 case ChangeOpKinds.Add when op.ProductId is int pid && op.Quantity is decimal aq:
                 {
                     if (!products.TryGetValue(pid, out var product)) throw new NotFoundException("Producto");
-                    if (SalesPackRules.ValidateMultiple(aq, product.SellByPack, product.PackQty, product.Sku) is string ape) throw new ValidationException("quantity", ape);   // 2026-12-15
                     var r = resolved.GetValueOrDefault(pid);
+                    if (r is not null && SalesPackRules.ValidateMultiple(aq, r.SellByPack, r.SalePackQty, product.Sku) is string ape) throw new ValidationException("quantity", ape);   // 2026-12-15
                     var price = op.UnitPrice ?? r?.Price ?? throw new ValidationException("ops", SalesRules.NoPrice(product.Sku));
                     if (op.UnitPrice is decimal given) EnsureNotBelowFloor(given, r?.Price ?? given, r, floors, product);   // 2026-12-15 (requerimiento 7)
                     var removed = rows.Where(x => x.ProductId == pid && x.Removed).OrderBy(x => x.LineNo).FirstOrDefault();
@@ -531,9 +532,8 @@ public sealed partial class SalesOrderService
             await permissions.EnsureAsync(PermissionCatalog.SalesTax, ct);
         }
         var lineProducts = await db.Set<Product>().AsNoTracking().Where(p => order.Lines.Select(l => l.ProductId).Contains(p.ProductId))
-            .Select(p => new { p.ProductId, p.Sku, p.SellByPack, p.PackQty }).ToListAsync(ct);
+            .ToListAsync(ct);
         var skus = lineProducts.ToDictionary(p => p.ProductId, p => p.Sku);
-        var packs = lineProducts.ToDictionary(p => p.ProductId, p => (p.SellByPack, p.PackQty));   // 2026-12-15 (requerimiento 6)
         string Sku(SalesOrderLine l) => skus.GetValueOrDefault(l.ProductId, string.Empty);
         SalesOrderLine LineOf(ChangeOp op)
         {
@@ -555,13 +555,17 @@ public sealed partial class SalesOrderService
             ClearManualTax(line);
         }
         var qtyOps = ops.Where(o => o.Kind == ChangeOpKinds.Qty).Select(o => (Op: o, Line: LineOf(o))).ToList();
+        // 2026-12-15 (requerimiento 6): la regla de paquete de las líneas que cambian de cantidad. 2026-12-30: sale del precio de hoy para el cliente de la orden
+        var changedIds = qtyOps.Where(x => x.Op.Quantity != x.Line.QtyOrdered).Select(x => x.Line.ProductId).ToHashSet();
+        var saleRules = changedIds.Count == 0 ? new Dictionary<int, ResolvedPrice>()
+            : await PriceListQueries.ResolveAsync(db, lineProducts.Where(p => changedIds.Contains(p.ProductId)), order.ClientId, clock.Today, ct);
         foreach (var (op, line) in qtyOps)
         {
             if (SalesRules.QuantityError(op.Quantity) is { } qe) throw new ValidationException("quantity", qe);
             var q = op.Quantity!.Value;
             if (line.Components.Count > 0 && decimal.Truncate(q) != q) throw new ValidationException("quantity", SalesRules.KitQuantityWhole(Sku(line)));
             // 2026-12-15 (requerimiento 6): solo si la cantidad cambia (una línea que no se toca no se vuelve a revisar)
-            if (q != line.QtyOrdered && packs.TryGetValue(line.ProductId, out var pk) && SalesPackRules.ValidateMultiple(q, pk.SellByPack, pk.PackQty, Sku(line)) is string pke)
+            if (q != line.QtyOrdered && saleRules.TryGetValue(line.ProductId, out var pk) && SalesPackRules.ValidateMultiple(q, pk.SellByPack, pk.SalePackQty, Sku(line)) is string pke)
                 throw new ValidationException("quantity", pke);
             if (q >= line.QtyOrdered) continue;
             if (line.IsClosed) throw new StatusRuleException(SalesChangeRules.LineClosed(line.LineNo, Sku(line)));

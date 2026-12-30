@@ -179,7 +179,9 @@ public sealed class PickGroupService(
                            {
                                Line = l, PublicId = p == null ? Guid.Empty : p.PublicId, Sku = p == null ? string.Empty : p.Sku, Name = p == null ? string.Empty : p.Name,
                                LotNumber = lot == null ? null : lot.LotNumber,
+                               DispatchPackUomLookupId = p == null ? null : p.DispatchPackUomLookupId, DispatchPackQty = p == null ? null : p.DispatchPackQty,
                            }).ToListAsync(ct);
+        var packLabels = await PackLabels.LoadAsync(db, tenant.Lang, withMovements ? lines.Select(x => x.DispatchPackUomLookupId) : Array.Empty<int?>(), ct);   // 2026-12-30
         var binIds = lines.Select(x => x.Line.FromBinId).Distinct().ToList();
         var binCodes = await db.Set<WarehouseBin>().AsNoTracking().Where(b => binIds.Contains(b.WarehouseBinId)).ToDictionaryAsync(b => b.WarehouseBinId, b => b.Code, ct);
 
@@ -220,7 +222,8 @@ public sealed class PickGroupService(
                     var b = mine.First(m => m.PickBatchId == x.Line.PickBatchId);
                     var d = Doc(b);
                     return new PickGroupMovementDto(d.Kind, d.Number, b.Number, x.PublicId, x.Sku, x.Name, x.Line.Quantity, x.Line.FromBinId,
-                        binCodes.GetValueOrDefault(x.Line.FromBinId) ?? string.Empty, x.Line.LotId, x.LotNumber);
+                        binCodes.GetValueOrDefault(x.Line.FromBinId) ?? string.Empty, x.Line.LotId, x.LotNumber,
+                        packLabels.Of(x.DispatchPackUomLookupId), x.DispatchPackQty);
                 }).ToList()
                 : new List<PickGroupMovementDto>();
             var total = lines.Where(x => mine.Any(b => b.PickBatchId == x.Line.PickBatchId)).Sum(x => x.Line.Quantity);

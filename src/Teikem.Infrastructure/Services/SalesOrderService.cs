@@ -437,14 +437,16 @@ public sealed partial class SalesOrderService(TeikemDbContext db, ITenantContext
                 throw new StatusRuleException(OfferKitRules.NotOnSale(product.Sku));
             var qtyError = SalesRules.QuantityError(l.Quantity);
             if (qtyError is not null) throw new ValidationException($"lines[{i}].quantity", qtyError);
-            // 2026-12-15 (requerimiento 6): «Se vende solo por paquete» = múltiplos de su empaque (también el kit que la tenga; sus piezas no)
-            if (SalesPackRules.ValidateMultiple(l.Quantity!.Value, product.SellByPack, product.PackQty, product.Sku) is string packError)
+            // 2026-12-15 (requerimiento 6): «Se vende solo por paquete» = múltiplos de su paquete de venta (también el kit que la tenga; sus piezas no). 2026-12-30: la regla
+            // sale de donde sale el precio para ESE cliente (lista que ganó o ficha; con un precio a mano, la del que se habría cobrado)
+            var rule = resolved[product.ProductId];
+            if (SalesPackRules.ValidateMultiple(l.Quantity!.Value, rule.SellByPack, rule.SalePackQty, product.Sku) is string packError)
                 throw new ValidationException($"lines[{i}].quantity", packError);
             // 2026-12-15 (requerimiento 9): lo que queda «por confirmar» (por omisión nada); también en múltiplos del paquete, así lo confirmado también lo es
             var pending = l.PendingQuantity ?? 0m;
             if (SalesPendingConfirmRules.PendingError(l.PendingQuantity, l.Quantity.Value) is string pendingError)
                 throw new ValidationException($"lines[{i}].pendingQuantity", pendingError);
-            if (pending > 0m && SalesPackRules.ValidateMultiple(pending, product.SellByPack, product.PackQty, product.Sku) is string pendingPack)
+            if (pending > 0m && SalesPackRules.ValidateMultiple(pending, rule.SellByPack, rule.SalePackQty, product.Sku) is string pendingPack)
                 throw new ValidationException($"lines[{i}].pendingQuantity", pendingPack);
             var priceError = SalesRules.PriceError(l.UnitPrice);
             if (priceError is not null) throw new ValidationException($"lines[{i}].unitPrice", priceError);

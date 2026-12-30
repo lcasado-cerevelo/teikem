@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Teikem.Domain.Constants;
 using Teikem.Domain.Orders;
+using Teikem.Domain.Sales;
 using Teikem.Domain.Wms;
 using Teikem.Infrastructure.Abstractions;
 using Teikem.Infrastructure.Contracts;
@@ -126,6 +127,7 @@ public sealed class ProductImportRows(TeikemDbContext db, ProductService product
         var minPick = Num(ProductImportFields.MinPickQty);
         var maxPick = Num(ProductImportFields.MaxPickQty);
         var packQty = Num(ProductImportFields.PackQty);
+        var salePackQty = Num(ProductImportFields.SalePackQty);   // 2026-12-30: unidades del paquete de venta
         var storagePackQty = Num(ProductImportFields.StoragePackQty);
         var dispatchPackQty = Num(ProductImportFields.DispatchPackQty);
         // Lote 230: dimensiones y peso con su unidad (la misma regla del alta y la edición: con las tres medidas el volumen se calcula)
@@ -180,7 +182,7 @@ public sealed class ProductImportRows(TeikemDbContext db, ProductService product
             else categoryId = cid;
         }
 
-        // 2026-12-15 (requerimiento 6): «Se vende solo por paquete» (SÍ/NO; vacío = sin cambio al actualizar, no al crear). Que tenga empaque lo revisa el alta/edición.
+        // 2026-12-15 (requerimiento 6): «Se vende solo por paquete» (SÍ/NO; vacío = sin cambio al actualizar, no al crear). Al actualizar, su cantidad la revisa la edición.
         if (!ProductRules.TryYesNo(Get(ProductImportFields.SellByPack), out var sellByPack)) errors[ProductImportFields.SellByPack] = ProductRules.SellByPackInvalid;
 
         var rotation = Get(ProductImportFields.RotationMethod) is { Length: > 0 } rot ? rot : null;
@@ -191,17 +193,18 @@ public sealed class ProductImportRows(TeikemDbContext db, ProductService product
                 Barcode: barcode, PurchaseCost: cost, SalePrice: price, MinQty: minQty, MinPickQty: minPick, MaxPickQty: maxPick, Brand: brand, Model: model,
                 PackUom: packUom, PackQty: packQty, RotationMethod: rotation, CategoryId: categoryId,
                 Length: length, Width: width, Height: height, DimensionUnit: dimensionUnit, Weight: weightInUnit, WeightUnit: weightUnit, SellByPack: sellByPack,
-                StoragePackUom: storagePackUom, StoragePackQty: storagePackQty, ClearStoragePack: separate, DispatchPackUom: dispatchPackUom, DispatchPackQty: dispatchPackQty, ClearDispatchPack: separate);
+                StoragePackUom: storagePackUom, StoragePackQty: storagePackQty, ClearStoragePack: separate, DispatchPackUom: dispatchPackUom, DispatchPackQty: dispatchPackQty, ClearDispatchPack: separate, SalePackQty: salePackQty);
             return new ImportRowCheck(errors, key, name ?? Get(ProductImportFields.Name), new UpdatePayload(productId, patch), IsUpdate: true);
         }
 
         var request = new ProductCreateRequest(sku, name, ownerPublicId, categoryId, uom.Length > 0 ? uom : null, tracking.Length > 0 ? tracking : null, weight, volume, barcode, cost, price,
             null, null, minQty, minPick, maxPick, brand, model, packUom, packQty, rotation,
             length, width, height, dimensionUnit, weightInUnit, weightUnit, SellByPack: sellByPack,
-            StoragePackUom: storagePackUom, StoragePackQty: storagePackQty, ClearStoragePack: separate, DispatchPackUom: dispatchPackUom, DispatchPackQty: dispatchPackQty, ClearDispatchPack: separate);
-        // la revisión no guarda: «solo por paquete» sin empaque se avisa aquí con el mismo mensaje del alta
-        if (sellByPack == true && !errors.ContainsKey(ProductImportFields.PackQty) && ProductRules.SellByPackError(true, packQty) is string sbpError)
-            errors[ProductImportFields.SellByPack] = sbpError;
+            StoragePackUom: storagePackUom, StoragePackQty: storagePackQty, ClearStoragePack: separate, DispatchPackUom: dispatchPackUom, DispatchPackQty: dispatchPackQty, ClearDispatchPack: separate, SalePackQty: salePackQty);
+        // la revisión no guarda: «solo por paquete» sin su cantidad se avisa aquí con el mismo mensaje del alta (2026-12-30: sin salePackQty, la del empaque de recibo)
+        if (!errors.ContainsKey(ProductImportFields.PackQty) && !errors.ContainsKey(ProductImportFields.SalePackQty) && !errors.ContainsKey(ProductImportFields.SellByPack)
+            && SalesPackRules.FinalRule(null, sellByPack, salePackQty, packQty).Error is { } saleError)
+            errors[saleError.Field] = saleError.Message;
         return new ImportRowCheck(errors, key, name ?? Get(ProductImportFields.Name), request);
     }
 

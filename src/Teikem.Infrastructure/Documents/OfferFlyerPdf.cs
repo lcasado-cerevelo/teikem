@@ -51,8 +51,10 @@ public static class OfferFlyerPdfTexts
     public const string Save = "Ahorre {0}";
     /// <summary>«Caja de 24 unidades».</summary>
     public const string PackOf = "{0} de {1} unidades";
-    /// <summary>«Se vende por caja de 24 unidades» (producto con «Se vende solo por paquete»).</summary>
+    /// <summary>«Se vende por caja de 24 unidades» (producto con «Se vende solo por paquete»; 2026-12-30: la cantidad es la de la regla de venta).</summary>
     public const string SoldByPack = "Se vende por {0} de {1} unidades";
+    /// <summary>El nombre del paquete de venta cuando ningún empaque del producto trae esas unidades.</summary>
+    public const string GenericPack = "Paquete";
     public const string NoItems = "La oferta no tiene productos.";
     /// <summary>El encabezado de los productos sin categoría.</summary>
     public const string NoDepartment = "Otros";

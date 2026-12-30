@@ -1887,8 +1887,9 @@ public sealed class CycleCountService(
             ? new Dictionary<int, string>()
             : await db.Users.AsNoTracking().Where(u => userIds.Contains(u.Id)).ToDictionaryAsync(u => u.Id, u => u.FullName ?? u.Email ?? string.Empty, ct);
         var products = await db.Set<Product>().AsNoTracking().Where(p => productIds.Contains(p.ProductId))
-            .Select(p => new { p.ProductId, p.PublicId, p.Sku, p.Name, p.ProductCategoryId, p.TrackingTypeLookupId, p.Barcode })
+            .Select(p => new { p.ProductId, p.PublicId, p.Sku, p.Name, p.ProductCategoryId, p.TrackingTypeLookupId, p.Barcode, p.StoragePackUomLookupId, p.StoragePackQty })
             .ToDictionaryAsync(p => p.ProductId, ct);
+        var packLabels = await PackLabels.LoadAsync(db, tenant.Lang, products.Values.Select(p => p.StoragePackUomLookupId), ct);
         var categoryIds = products.Values.Where(p => p.ProductCategoryId != null).Select(p => p.ProductCategoryId!.Value).Distinct().ToList();
         var categories = await db.Set<ProductCategory>().AsNoTracking().Where(c => categoryIds.Contains(c.ProductCategoryId))
             .ToDictionaryAsync(c => c.ProductCategoryId, c => c.Name, ct);
@@ -1950,7 +1951,7 @@ public sealed class CycleCountService(
                 l.AdjustmentTxnId, p.Barcode,
                 l.CapturedQty, l.CapturedBy is int cb ? userNames.GetValueOrDefault(cb) : null, l.CapturedBy, Utc(l.CapturedAtUtc),
                 l.CorrectedBy is int xb ? userNames.GetValueOrDefault(xb) : null, l.CorrectedBy, Utc(l.CorrectedAtUtc), l.CorrectedAtUtc != null,
-                bin?.IsProvisional ?? false, l.CheckState));
+                bin?.IsProvisional ?? false, l.CheckState, packLabels.Of(p.StoragePackUomLookupId), p.StoragePackQty));
         }
         return new CycleCountDetailDto(header, dtos, rowVersion);
     }

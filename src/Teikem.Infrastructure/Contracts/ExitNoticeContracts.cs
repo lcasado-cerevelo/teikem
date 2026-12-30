@@ -26,7 +26,8 @@ public sealed record ExitNoticeDispatchRequest(IReadOnlyList<ExitNoticeDispatchL
 public sealed record ExitNoticeCommentRequest(string? Comment = null);
 
 public sealed record ExitNoticeLineDto(int Id, int LineNo, Guid ProductPublicId, string Sku, string ProductName, string TrackingTypeCode, int? LotId, string? LotNumber,
-    decimal QtyOrdered, decimal QtyReserved, decimal QtyBackordered, decimal QtyShipped, bool IsClosed);
+    decimal QtyOrdered, decimal QtyReserved, decimal QtyBackordered, decimal QtyShipped, bool IsClosed,
+    string? DispatchPackUomName = null, decimal? DispatchPackQty = null);   // 2026-12-30: el empaque de DESPACHO del producto (null = por unidad)
 
 /// <summary>Un despacho (recolección) hecho contra el aviso; los deshechos salen CANCELLED.</summary>
 public sealed record ExitNoticeDispatchInfoDto(Guid PickBatchPublicId, string Number, string StatusCode, DateTime CollectedAtUtc, decimal Quantity);

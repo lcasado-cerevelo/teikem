@@ -2325,8 +2325,9 @@ public sealed class ReceiptService(
                            join p in db.Set<Product>().AsNoTracking() on l.ProductId equals p.ProductId
                            where receiptIds.Contains(l.ReceiptHeaderId)
                            orderby l.ReceiptHeaderId, l.ReceiptLineId
-                           select new { Line = l, p.PublicId, p.Sku, p.Name, p.TrackingTypeLookupId }).ToListAsync(ct);
+                           select new { Line = l, p.PublicId, p.Sku, p.Name, p.TrackingTypeLookupId, p.PackUomLookupId, p.PackQty }).ToListAsync(ct);
         var lineIds = lines.Select(x => x.Line.ReceiptLineId).ToList();
+        var packLabels = await PackLabels.LoadAsync(db, tenant.Lang, lines.Select(x => x.PackUomLookupId), ct);
         var tracking = await ReceivingSupport.TrackingCodesAsync(db, lines.Select(x => x.TrackingTypeLookupId), ct);
 
         var lotIds = lines.Where(x => x.Line.LotId != null).Select(x => x.Line.LotId!.Value).Distinct().ToList();
@@ -2413,7 +2414,8 @@ public sealed class ReceiptService(
                 l.DamageFinalDestinationLookupId is int fd ? (await lookups.GetAsync(fd, ct))?.InternalCode : null,
                 l.CostSource, l.PostedQty,
                 l.AsnLineId is int dal && docExpected.TryGetValue(dal, out var de) && de.AsnId == r.AsnId ? de.Expected : null,
-                l.AsnLineId is int sal ? splitCounts.GetValueOrDefault((l.ReceiptHeaderId, sal), 1) : 1);
+                l.AsnLineId is int sal ? splitCounts.GetValueOrDefault((l.ReceiptHeaderId, sal), 1) : 1,
+                packLabels.Of(x.PackUomLookupId), x.PackQty);
             if (!byReceipt.TryGetValue(l.ReceiptHeaderId, out var list)) byReceipt[l.ReceiptHeaderId] = list = new List<ReceiptLineDto>();
             list.Add(dto);
         }

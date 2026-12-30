@@ -49,8 +49,14 @@ public sealed class ClientChainService(TeikemDbContext db, ITenantContext tenant
         var chains = await query.OrderBy(x => x.Name).ThenBy(x => x.ClientChainId).ToListAsync(ct);
         if (chains.Count == 0) return Array.Empty<ClientChainListItemDto>();
         var counts = await ActiveCountsAsync(ct);
-        return chains.Select(x => new ClientChainListItemDto(x.PublicId, x.Name, x.Notes, x.IsActive, counts.GetValueOrDefault(x.ClientChainId))).ToList();
+        return chains.Select(x => new ClientChainListItemDto(x.PublicId, x.Name, x.Notes, x.IsActive, counts.GetValueOrDefault(x.ClientChainId), PolicyOf(x))).ToList();
     }
+
+    private static string PolicyOf(ClientChain c) => PricePolicyCodes.Parse(c.PricePolicy) ?? PricePolicyCodes.Lowest;
+
+    /// <summary>2026-12-30: el ajuste de precio pedido (null = no viene); 400 en pricePolicy si no es LOWEST ni OWN.</summary>
+    private static string? RequestedPolicy(ClientChainRequest req)
+        => req.PricePolicy is null ? null : PricePolicyCodes.Parse(req.PricePolicy) ?? throw new ValidationException("pricePolicy", PricePolicyCodes.ChainInvalid);
 
     /// <summary>Ficha de la cadena con sus conteos (clientes activos e inactivos) y el RowVersion en base64. 404 «Cadena no encontrada.».</summary>
     public async Task<ClientChainDetailDto> GetAsync(Guid publicId, CancellationToken ct)
@@ -60,7 +66,7 @@ public sealed class ClientChainService(TeikemDbContext db, ITenantContext tenant
         var active = await db.Clients.AsNoTracking().CountAsync(c => c.ChainId == id && c.IsActive, ct);
         var inactive = await db.Clients.AsNoTracking().CountAsync(c => c.ChainId == id && !c.IsActive, ct);
         return new ClientChainDetailDto(chain.PublicId, chain.Name, chain.Notes, chain.IsActive, active, inactive, chain.CreatedAtUtc, chain.UpdatedAtUtc,
-            chain.RowVersion is null ? string.Empty : Convert.ToBase64String(chain.RowVersion));
+            chain.RowVersion is null ? string.Empty : Convert.ToBase64String(chain.RowVersion), PolicyOf(chain));
     }
 
     /// <summary>
@@ -114,10 +120,11 @@ public sealed class ClientChainService(TeikemDbContext db, ITenantContext tenant
         if (nameError is not null) throw new ValidationException("name", nameError);
         var (notes, notesError) = R.NormalizeNotes(req.Notes);
         if (notesError is not null) throw new ValidationException("notes", notesError);
+        var policy = RequestedPolicy(req) ?? PricePolicyCodes.Lowest;
         var tid = TenantId;
         if (await NameTakenAsync(name!, null, ct)) throw new ConflictException(R.NameTaken);
 
-        var chain = new ClientChain { PublicId = Guid.NewGuid(), TenantId = tid, Name = name!, Notes = notes, IsActive = true, CreatedAtUtc = clock.UtcNow, CreatedBy = tenant.UserId };
+        var chain = new ClientChain { PublicId = Guid.NewGuid(), TenantId = tid, Name = name!, Notes = notes, PricePolicy = policy, IsActive = true, CreatedAtUtc = clock.UtcNow, CreatedBy = tenant.UserId };
         db.Set<ClientChain>().Add(chain);
         await db.SaveGuardedAsync(R.NameTaken, ct);
         return await GetAsync(chain.PublicId, ct);
@@ -144,6 +151,7 @@ public sealed class ClientChainService(TeikemDbContext db, ITenantContext tenant
             if (e is not null) throw new ValidationException("notes", e);
             notes = n;
         }
+        var policy = RequestedPolicy(req);
 
         await db.RunInTransactionAsync(async c =>
         {
@@ -157,6 +165,7 @@ public sealed class ClientChainService(TeikemDbContext db, ITenantContext tenant
             }
             if (req.ClearNotes) chain.Notes = null;
             else if (req.Notes is not null) chain.Notes = notes;
+            if (policy is not null) chain.PricePolicy = policy;
             await db.SaveGuardedAsync(R.NameTaken, c);
         }, ct);
         return await GetAsync(publicId, ct);

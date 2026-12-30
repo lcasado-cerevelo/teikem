@@ -44,7 +44,8 @@ public sealed partial class SalesOrderService
             var list = r.PriceListId is int lid && lists.TryGetValue(lid, out var l) ? l : ((Guid PublicId, string Name)?)null;
             var notices = (r.Notices ?? Array.Empty<PriceNotice>()).Select(n => SalesCatalogService.Notice(p, n, offerPublic, listPublic)).ToList();
             var byChain = r.Source == PriceSources.ChainList ? chain : null;
-            return new SalesLinePriceDto(p.PublicId, p.Sku, r.Price, r.Source, offer?.PublicId, offer?.Name, list?.PublicId, list?.Name, notices, byChain?.PublicId, byChain?.Name);
+            return new SalesLinePriceDto(p.PublicId, p.Sku, r.Price, r.Source, offer?.PublicId, offer?.Name, list?.PublicId, list?.Name, notices, byChain?.PublicId, byChain?.Name,
+                r.SellByPack, r.SalePackQty);
         }).ToList();
         return dto with { LinePrices = result };
     }

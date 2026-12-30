@@ -166,7 +166,7 @@ public sealed class SalesOwnOrderSqlTests(RealOrdersFixture fx)
         await Assert.ThrowsAsync<ConflictException>(() => As(w, seller, s => s.Get<SalesOrderChangeService>().CreateOwnAsync(order.PublicId, QtyReq(line, 3m, options.RowVersion), default)));
 
         // el producto se vende solo por paquete de 6: 7 no es múltiplo (mismo mensaje que en el pedido)
-        await w.ExecAsync($"UPDATE dbo.Product SET SellByPack = 1, PackQty = 6, PackUomLookupId = BaseUomLookupId WHERE ProductId = {w.Products[0].Id}");
+        await w.ExecAsync($"UPDATE dbo.Product SET SellByPack = 1, SalePackQty = 6 WHERE ProductId = {w.Products[0].Id}");
         var withPack = await As(w, seller, s => s.Get<SalesOrderService>().OwnOptionsAsync(order.PublicId, default));
         Assert.Equal(6m, withPack.Lines[0].PackQty);
         var bad = await Assert.ThrowsAsync<ValidationException>(() => As(w, seller, s => s.Get<SalesOrderChangeService>().CreateOwnAsync(order.PublicId, QtyReq(line, 7m), default)));

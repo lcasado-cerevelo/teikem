@@ -79,7 +79,13 @@ public sealed record OfferKitLibraryItemDto(Guid ProductPublicId, string Sku, st
 /// Aviso al armar la oferta (no es error): CHEAPER_OFFER = otra oferta publicada, en fechas y clientes que se cruzan, trae el producto igual o más barato;
 /// OFFER_ABOVE_GENERAL = el precio de oferta es más caro que la lista general vigente. En ambos casos al pedir gana el precio más bajo.
 /// </summary>
-public sealed record OfferWarningDto(string Code, string Message, Guid ProductPublicId, string Sku, Guid? OtherOfferPublicId, string? OtherOfferName, decimal? OtherPrice);
+/// <remarks>2026-12-30: OWN_PRICE_POLICY (uno por producto) = a los clientes y cadenas de OwnPriceOwners la oferta NO les aplica en ese producto: están en «precio propio»
+/// (pricePolicy OWN) y lo tienen en su lista. OwnPriceOwners solo va con ese aviso (null en los demás).</remarks>
+public sealed record OfferWarningDto(string Code, string Message, Guid ProductPublicId, string Sku, Guid? OtherOfferPublicId, string? OtherOfferName, decimal? OtherPrice,
+    IReadOnlyList<OfferOwnPriceOwnerDto>? OwnPriceOwners = null);
+
+/// <summary>2026-12-30 — un cliente o cadena (OwnerKind CLIENT | CHAIN) que paga su precio propio en vez de la oferta, y el precio de su lista.</summary>
+public sealed record OfferOwnPriceOwnerDto(string OwnerKind, Guid OwnerPublicId, string OwnerName, decimal Price);
 
 /// <summary>
 /// Una oferta en la lista de ofertas. HasEndDate = false → «sin fecha de fin» (ValidTo null: no vence); ValidityText la vigencia en palabras. State = DRAFT, SCHEDULED,
@@ -117,7 +123,8 @@ public sealed record OfferKitCreatedDto(Guid ProductPublicId, string Sku, OfferD
 /// Aviso de precio de un producto (no es error): TWO_OFFERS (está en dos ofertas vigentes a la vez para el cliente: se aplica la más barata, Offer*) u
 /// OFFER_ABOVE_GENERAL (la oferta sale más cara que la lista general: se aplica el precio más bajo). Message = el texto para mostrar.
 /// </summary>
-/// <remarks>Lote 247: SPECIAL_ABOVE_GENERAL (un precio especial más caro que la lista general: se aplica el de la lista general) trae la lista en PriceList*.</remarks>
+/// <remarks>Lote 247: SPECIAL_ABOVE_GENERAL (un precio especial más caro que la lista general: se aplica el de la lista general) trae la lista en PriceList*.
+/// 2026-12-30: OWN_ABOVE_GENERAL trae lo mismo, pero el cliente (o su cadena) está en «precio propio» y se cobra el de su lista.</remarks>
 public sealed record SalesPriceNoticeDto(string Code, string Message, Guid ProductPublicId, string Sku, Guid? OfferPublicId, string? OfferName,
     Guid? OtherOfferPublicId, string? OtherOfferName, Guid? PriceListPublicId = null, string? PriceListName = null,
     // Datos estructurados para que la web arme el texto en su idioma (Message queda en español como respaldo): Price = el precio de la oferta o del precio
@@ -131,7 +138,8 @@ public sealed record SalesPriceNoticeDto(string Code, string Message, Guid Produ
 /// </summary>
 /// <remarks>Lote 247: PriceSource CHAIN_LIST = la lista de la cadena del cliente (ChainPublicId / ChainName).</remarks>
 public sealed record SalesLinePriceDto(Guid ProductPublicId, string Sku, decimal? ResolvedPrice, string PriceSource, Guid? OfferPublicId, string? OfferName,
-    Guid? PriceListPublicId, string? PriceListName, IReadOnlyList<SalesPriceNoticeDto> Notices, Guid? ChainPublicId = null, string? ChainName = null);
+    Guid? PriceListPublicId, string? PriceListName, IReadOnlyList<SalesPriceNoticeDto> Notices, Guid? ChainPublicId = null, string? ChainName = null,
+    bool SellByPack = false, decimal? SalePackQty = null);   // 2026-12-30: la regla de paquete de ese precio (null = se vende suelto)
 
 /// <summary>La foto del producto: la propia (ImagePublicId; null = no tiene) y la que se muestra (EffectiveImagePublicId: si es un kit sin foto, la de sus piezas).</summary>
 public sealed record ProductImageDto(Guid ProductPublicId, string Sku, bool IsKit, Guid? ImagePublicId, Guid? EffectiveImagePublicId);

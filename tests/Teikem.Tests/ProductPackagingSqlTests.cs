@@ -141,7 +141,7 @@ public sealed class ProductPackagingSqlTests(RealOrdersFixture fx) : IClassFixtu
     public async Task The_order_catalog_gives_the_sale_rule_or_the_dispatch_pack()
     {
         var w = await fx.NewWorldAsync("Empaques: catálogo");
-        await w.ScopedAsync(s => s.Get<ProductService>().UpdateAsync(w.Products[0].PublicId, new ProductPatchRequest(PackUom: "PACK", PackQty: 6m, SellByPack: true, DispatchPackUom: "PALLET", DispatchPackQty: 480m), default));
+        await w.ScopedAsync(s => s.Get<ProductService>().UpdateAsync(w.Products[0].PublicId, new ProductPatchRequest(PackUom: "PACK", PackQty: 12m, SellByPack: true, SalePackQty: 6m, DispatchPackUom: "PALLET", DispatchPackQty: 480m), default));
         await w.ScopedAsync(s => s.Get<ProductService>().UpdateAsync(w.Products[1].PublicId, new ProductPatchRequest(PackUom: "BOX", PackQty: 24m, DispatchPackUom: "BOX", DispatchPackQty: 8m), default));
         var items = (await w.ScopedAsync(s => s.Get<SalesCatalogService>().CatalogAsync(w.ClientPublicId, default))).Brands.SelectMany(b => b.Products).ToDictionary(i => i.ProductPublicId);
         Assert.Equal((6m, true), (items[w.Products[0].PublicId].PackQty, items[w.Products[0].PublicId].SellByPack));

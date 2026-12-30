@@ -20,7 +20,8 @@ public sealed record PickBatchQuery(DateOnly? From = null, DateOnly? To = null, 
     string? Kind = null);
 
 public sealed record PickBatchLineDto(int Id, Guid ProductPublicId, string Sku, string ProductName, decimal Quantity, int BinId, string BinCode,
-    int? LotId, string? LotNumber, string? SerialNumber, decimal? UnitCost, long IssueTxnId, long? ReversalTxnId);
+    int? LotId, string? LotNumber, string? SerialNumber, decimal? UnitCost, long IssueTxnId, long? ReversalTxnId,
+    string? DispatchPackUomName = null, decimal? DispatchPackQty = null);   // 2026-12-30: el empaque de DESPACHO del producto (null = por unidad)
 
 /// <summary>
 /// Recolección o despacho manual. 2026-10-11 (al final, con valor por defecto): IsManual (despacho manual DMA-#####: nunca se

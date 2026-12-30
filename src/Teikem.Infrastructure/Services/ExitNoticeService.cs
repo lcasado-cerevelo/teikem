@@ -241,6 +241,7 @@ public sealed partial class ExitNoticeService(TeikemDbContext db, ITenantContext
         var map = await StatusMapAsync(ct);
         var productIds = notices.SelectMany(o => o.Lines.Select(l => l.ProductId)).Distinct().ToList();
         var products = await db.Set<Product>().Where(p => productIds.Contains(p.ProductId)).ToDictionaryAsync(p => p.ProductId, ct);
+        var packLabels = await PackLabels.LoadAsync(db, T.Lang, products.Values.Select(p => p.DispatchPackUomLookupId), ct);
         var tracking = new Dictionary<int, string>();
         foreach (var id in products.Values.Select(p => p.TrackingTypeLookupId).Distinct())
             tracking[id] = (await lookups.GetAsync(id, ct))?.InternalCode ?? TrackingTypes.None;
@@ -261,7 +262,8 @@ public sealed partial class ExitNoticeService(TeikemDbContext db, ITenantContext
             {
                 var p = products[l.ProductId];
                 return new ExitNoticeLineDto(l.ExitNoticeLineId, l.LineNo, p.PublicId, p.Sku, p.Name, tracking.GetValueOrDefault(p.TrackingTypeLookupId, TrackingTypes.None),
-                    l.LotId, l.LotId is int li ? lots.GetValueOrDefault(li) : null, l.QtyOrdered, l.QtyReserved, l.QtyBackordered, l.QtyShipped, l.IsClosed);
+                    l.LotId, l.LotId is int li ? lots.GetValueOrDefault(li) : null, l.QtyOrdered, l.QtyReserved, l.QtyBackordered, l.QtyShipped, l.IsClosed,
+                    packLabels.Of(p.DispatchPackUomLookupId), p.DispatchPackQty);
             }).ToList();
             var open = s.Code is ExitNoticeStatuses.Requested or ExitNoticeStatuses.Partial;
             var anyShipped = o.Lines.Any(l => l.QtyShipped > 0m);

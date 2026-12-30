@@ -72,7 +72,7 @@ public sealed class ProductExportRows(TeikemDbContext db) : IExportEntityRows
                               p.Sku, p.Name, OwnerCode = owner != null ? owner.Code : null, BaseUom = u.InternalCode, Tracking = t.InternalCode, p.WeightKg, p.VolumeM3, p.Barcode, p.PurchaseCost, p.SalePrice,
                               p.MinQty, p.MinPickQty, p.MaxPickQty, p.Brand, p.Model, PackUom = pack != null ? pack.InternalCode : null, p.PackQty, p.RotationMethod, p.ProductCategoryId,
                               p.Length, p.Width, p.Height, p.DimensionUnit, p.WeightUnit,   // Lote 230
-                              p.SellByPack,   // 2026-12-15 (requerimiento 6)
+                              p.SellByPack, p.SalePackQty,   // 2026-12-15 (requerimiento 6); 2026-12-30: unidades del paquete de venta
                               StoragePackUom = storagePack != null ? storagePack.InternalCode : null, p.StoragePackQty,   // 2026-12-30: empaques de almacenaje y despacho
                               DispatchPackUom = dispatchPack != null ? dispatchPack.InternalCode : null, p.DispatchPackQty,
                           }).ToListAsync(ct);
@@ -91,6 +91,7 @@ public sealed class ProductExportRows(TeikemDbContext db) : IExportEntityRows
             [ProductImportFields.Length] = r.Length, [ProductImportFields.Width] = r.Width, [ProductImportFields.Height] = r.Height,
             [ProductImportFields.DimensionUnit] = r.DimensionUnit, [ProductImportFields.WeightUnit] = r.WeightUnit,
             [ProductImportFields.Weight] = r.WeightKg is decimal kg ? ProductDimensionRules.FromKg(kg, r.WeightUnit ?? WeightUnits.Kilogram) : null,
+            [ProductImportFields.SalePackQty] = r.SalePackQty,
             [ProductImportFields.SellByPack] = r.SellByPack,   // 2026-12-15: se vuelve a importar tal cual (true/false)
             [ProductImportFields.StoragePackUom] = r.StoragePackUom, [ProductImportFields.StoragePackQty] = r.StoragePackQty,
             [ProductImportFields.DispatchPackUom] = r.DispatchPackUom, [ProductImportFields.DispatchPackQty] = r.DispatchPackQty,

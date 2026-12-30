@@ -68,6 +68,8 @@ public sealed record SalesDispatchDocumentLotDto(string? Sku, string LotNumber, 
 /// <summary>
 /// Una línea del documento. Quantity = lo que sale con esta orden (lo despachado más lo reservado; el backorder no va). Lots = de dónde sale: de la reserva antes
 /// de recolectar y de las líneas de la recolección después (vacío = producto sin lote). Amount = Quantity × UnitPrice; TaxAmount = el IVU de la línea en proporción.
+/// 2026-12-30: DispatchPackUomName y DispatchPackQty = el empaque de DESPACHO del producto (null = por unidad), para imprimir el equivalente («= 3 × Paquete de 6 + 2 sueltas»)
+/// cuando la cantidad llega a un empaque completo.
 /// </summary>
 public sealed record SalesDispatchDocumentLineDto(
     int LineNo,
@@ -78,7 +80,10 @@ public sealed record SalesDispatchDocumentLineDto(
     decimal UnitPrice,
     decimal Amount,
     decimal TaxAmount,
-    bool IsTaxExempt);
+    bool IsTaxExempt,
+    Guid? ProductPublicId = null,
+    string? DispatchPackUomName = null,
+    decimal? DispatchPackQty = null);
 
 /// <summary>Un renglón del IVU por componente (TaxBreakdownRules): estatal, municipal… o «IVU» sin desglose; Kind PLAIN | UNSPLIT | SHIPPING | COMPONENT.</summary>
 public sealed record SalesDispatchDocumentTaxDto(string Kind, string Label, decimal? Percent, decimal Amount, bool IsExempt);

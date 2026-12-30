@@ -281,6 +281,8 @@ public sealed class ClientChainSectionSqlTests(NotificationSqlFixture fx) : ICla
         foreach (var batch in batches) await ExecAsync(c, batch);
         var second = (string)(await ScalarAsync(c, FingerprintSql))!;
         Assert.Equal(first, second);
+        // la columna que llegó después (2026-12-30, «precio propio» de la cadena): el modelo EF de abajo ya la escribe
+        await ExecAsync(c, "IF COL_LENGTH(N'dbo.ClientChain', N'PricePolicy') IS NULL ALTER TABLE dbo.ClientChain ADD PricePolicy NVARCHAR(10) NOT NULL DEFAULT N'LOWEST';");
 
         // estructura
         Assert.Equal(1, await ScalarAsync(c, "SELECT COUNT(*) FROM sys.key_constraints WHERE name = 'UQ_ClientChain_IdTenant' AND parent_object_id = OBJECT_ID('dbo.ClientChain') AND type = 'UQ'"));

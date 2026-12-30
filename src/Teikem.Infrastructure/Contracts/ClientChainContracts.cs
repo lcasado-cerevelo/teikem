@@ -7,14 +7,17 @@ namespace Teikem.Infrastructure.Contracts;
 // ---------------------------------------------------------------- la cadena
 
 /// <summary>Renglón de la lista de cadenas. ClientCount = clientes ACTIVOS de la cadena.</summary>
-public sealed record ClientChainListItemDto(Guid PublicId, string Name, string? Notes, bool IsActive, int ClientCount);
+public sealed record ClientChainListItemDto(Guid PublicId, string Name, string? Notes, bool IsActive, int ClientCount,
+    string PricePolicy = "LOWEST");   // 2026-12-30: ver ClientChainRequest
 
 /// <summary>Ficha de la cadena: ClientCount = clientes activos; InactiveClientCount = clientes dados de baja que conservan la cadena.</summary>
 public sealed record ClientChainDetailDto(Guid PublicId, string Name, string? Notes, bool IsActive, int ClientCount, int InactiveClientCount,
-    DateTime CreatedAtUtc, DateTime? UpdatedAtUtc, string RowVersion);
+    DateTime CreatedAtUtc, DateTime? UpdatedAtUtc, string RowVersion, string PricePolicy = "LOWEST");
 
 /// <summary>Crear o editar una cadena. Al editar, null = no cambia; ClearNotes = borrar las notas. RowVersion opcional (409 si cambió).</summary>
-public sealed record ClientChainRequest(string? Name, string? Notes, bool ClearNotes = false, string? RowVersion = null);
+/// <remarks>2026-12-30: PricePolicy = qué precio se les da a sus clientes: LOWEST (por omisión: el más bajo) | OWN = «Precio de la cadena»: lo que está en la lista vigente de la
+/// cadena va a ese precio aunque haya otro más bajo o una oferta (el «Precio del cliente» de un miembro va antes). Al editar, null = no cambia; otro valor → 400 en pricePolicy.</remarks>
+public sealed record ClientChainRequest(string? Name, string? Notes, bool ClearNotes = false, string? RowVersion = null, string? PricePolicy = null);
 
 // ---------------------------------------------------------------- clientes de la cadena
 

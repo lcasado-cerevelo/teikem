@@ -50,6 +50,10 @@ public static class PriceNoticeCodes
     public const string CheaperOffer = "CHEAPER_OFFER";
     /// <summary>Lote 247: un precio especial (lista del cliente o de su cadena) sale más caro que la lista general: se cobra el más bajo.</summary>
     public const string SpecialAboveGeneral = "SPECIAL_ABOVE_GENERAL";
+    /// <summary>2026-12-30: el precio propio (cliente o cadena en «Precio del cliente» / «Precio de la cadena») sale más caro que la lista general y se cobra igual.</summary>
+    public const string OwnAboveGeneral = "OWN_ABOVE_GENERAL";
+    /// <summary>2026-12-30 (en la ficha de la oferta): hay clientes o cadenas en «precio propio» con ese producto en su lista: la oferta no les aplica.</summary>
+    public const string OwnPricePolicy = "OWN_PRICE_POLICY";
 }
 
 /// <summary>
@@ -160,7 +164,7 @@ public class OfferChain : ITenantScoped, ISoftDeletable
     [NotAudited] public DateTime CreatedAtUtc { get; set; }
 }
 
-/// <summary>Un renglón de oferta visto por las reglas puras.</summary>
+/// <summary>Un renglón de oferta visto por las reglas puras. (Aquí entra su forma de venta por paquete en la parte 3 del diseño de empaques; hoy la oferta vende suelto.)</summary>
 public sealed record OfferItemView(int ProductId, decimal Price, int? ImageFileId = null);
 
 /// <summary>
@@ -310,12 +314,18 @@ public static class OfferRules
     /// Dos ofertas vigentes con el producto: gana la más barata (a igual precio, la que empezó más tarde) y se avisa (TWO_OFFERS). Si la oferta sale más cara que la
     /// lista general se avisa (OFFER_ABOVE_GENERAL); si un precio especial (cliente o cadena) sale más caro que la general, también (SPECIAL_ABOVE_GENERAL, uno por
     /// nivel). Los avisos no son errores.
+    /// 2026-12-30 (4.5 de docs/empaques-y-venta-por-paquete-diseno.md): antes de comparar, el «precio propio» (<paramref name="policies"/>): si el cliente (o, si no, su
+    /// cadena) lo tiene y el producto está en su lista vigente, ese es el precio aunque haya otro más bajo o una oferta; el único aviso posible es OWN_ABOVE_GENERAL. Y con el
+    /// precio va la regla de venta de donde salió (<paramref name="productSalePackQty"/> = la de la ficha del producto).
     /// </summary>
     public static ResolvedPrice Resolve(int productId, int? clientId, DateOnly date, IEnumerable<PriceListView> lists, IEnumerable<OfferView> offers, decimal? productSalePrice,
-        int? chainId = null)
+        int? chainId = null, PricePolicies policies = default, decimal? productSalePackQty = null)
     {
         var levels = PriceListRules.BestByLevel(productId, clientId, chainId, date, lists);
         var generalPrice = levels.General?.Item.Price;
+        if (PriceListRules.OwnPrice(levels, policies) is { } own)
+            return PriceListRules.FromList(own.Pick, own.Source, generalPrice is decimal gen && own.Pick.Item.Price > gen
+                ? new[] { ListNotice(PriceNoticeCodes.OwnAboveGeneral, own.Pick, gen) } : null, byOwnPolicy: true);
 
         var candidates = offers.Where(o => InEffect(o, date) && AppliesTo(o, clientId, chainId))
             .Select(o => (Offer: o, Item: o.Items.FirstOrDefault(i => i.ProductId == productId)))
@@ -335,9 +345,7 @@ public static class OfferRules
         }
         foreach (var level in new[] { levels.Client, levels.Chain })
             if (level is not null && generalPrice is decimal g && level.Item.Price > g)
-                notices.Add(new PriceNotice(PriceNoticeCodes.SpecialAboveGeneral, 0, string.Empty, level.Item.Price, OtherPrice: g,
-                    PriceListId: level.List.PriceListId, PriceListName: level.List.Name, PriceListOwnerName: level.List.OwnerName,
-                    PriceListValidFrom: level.List.ValidFrom, PriceListValidTo: level.List.ValidTo, PriceListIsSpecial: level.List.IsSpecial));
+                notices.Add(ListNotice(PriceNoticeCodes.SpecialAboveGeneral, level, g));
         var n = notices.Count == 0 ? null : notices;
 
         ResolvedPrice? winner = null;
@@ -346,13 +354,18 @@ public static class OfferRules
             // en orden de preferencia: solo un precio estrictamente menor desplaza al que ya ganó (empate = el anterior)
             if (winner is null || price < winner.Price) winner = make();
         }
-        if (levels.Client is { } cl) Consider(cl.Item.Price, () => new(cl.Item.Price, PriceSources.ClientList, cl.List.PriceListId, cl.Item.ImageFileId, null, n));
-        if (levels.Chain is { } chl) Consider(chl.Item.Price, () => new(chl.Item.Price, PriceSources.ChainList, chl.List.PriceListId, chl.Item.ImageFileId, null, n));
-        if (bestItem is { } oi && best is { } bo) Consider(oi.Price, () => new(oi.Price, PriceSources.Offer, null, oi.ImageFileId, bo.OfferId, n));
-        if (levels.General is { } ge) Consider(ge.Item.Price, () => new(ge.Item.Price, PriceSources.GeneralList, ge.List.PriceListId, ge.Item.ImageFileId, null, n));
+        if (levels.Client is { } cl) Consider(cl.Item.Price, () => PriceListRules.FromList(cl, PriceSources.ClientList, n));
+        if (levels.Chain is { } chl) Consider(chl.Item.Price, () => PriceListRules.FromList(chl, PriceSources.ChainList, n));
+        if (bestItem is { } oi && best is { } bo) Consider(oi.Price, () => new(oi.Price, PriceSources.Offer, null, oi.ImageFileId, bo.OfferId, n));   // suelto (parte 3: su paquete)
+        if (levels.General is { } ge) Consider(ge.Item.Price, () => PriceListRules.FromList(ge, PriceSources.GeneralList, n));
         if (winner is not null) return winner;
-        return productSalePrice is decimal p ? new ResolvedPrice(p, PriceSources.Product) : new ResolvedPrice(null, PriceSources.None);
+        return PriceListRules.FromProduct(productSalePrice, productSalePackQty);
     }
+
+    /// <summary>Un aviso de un precio de lista más caro que la general: la lista en PriceList*, su precio en OfferPrice y el de la general en OtherPrice (sin oferta).</summary>
+    private static PriceNotice ListNotice(string code, PriceLevelPick level, decimal general)
+        => new(code, 0, string.Empty, level.Item.Price, OtherPrice: general, PriceListId: level.List.PriceListId, PriceListName: level.List.Name,
+            PriceListOwnerName: level.List.OwnerName, PriceListValidFrom: level.List.ValidFrom, PriceListValidTo: level.List.ValidTo, PriceListIsSpecial: level.List.IsSpecial);
 
     /// <summary>
     /// Al armar una oferta (crear, cambiar fechas o clientes, agregar renglones, publicar): las otras ofertas PUBLICADAS y activas que se cruzan en fechas y clientes y
@@ -384,8 +397,25 @@ public static class OfferRules
             $"La oferta «{n.OfferName}» pone {sku} a {Money(n.OfferPrice)}, más caro que la lista general ({Money(n.OtherPrice ?? 0m)}): se aplica el precio más bajo.",
         PriceNoticeCodes.SpecialAboveGeneral =>
             $"El precio especial «{n.PriceListName}» pone {sku} a {Money(n.OfferPrice)}, más caro que la lista general ({Money(n.OtherPrice ?? 0m)}): se aplica el de la lista general. Corrija el precio especial.",
+        PriceNoticeCodes.OwnAboveGeneral =>
+            $"El precio propio «{n.PriceListName}» pone {sku} a {Money(n.OfferPrice)}, más caro que la lista general ({Money(n.OtherPrice ?? 0m)}): se cobra el precio propio porque la ficha del cliente o de su cadena así lo dice.",
         _ => n.Code,
     };
+
+    /// <summary>
+    /// 2026-12-30 — el aviso de la ficha de la oferta: a estos clientes y cadenas la oferta no les aplica en ese producto (están en «precio propio» y lo tienen en su lista).
+    /// Se nombran hasta <see cref="MaxOwnersInMessage"/>.
+    /// </summary>
+    public static string OwnPricePolicyMessage(string sku, IReadOnlyList<string> owners)
+    {
+        var shown = string.Join(", ", owners.Take(MaxOwnersInMessage));
+        var more = owners.Count - MaxOwnersInMessage;
+        return more > 0
+            ? $"La oferta no aplica en {sku} a: {shown} y {more} más. Se les cobra su precio propio (el de su lista), como dice su ficha."
+            : $"La oferta no aplica en {sku} a: {shown}. Se les cobra su precio propio (el de su lista), como dice su ficha.";
+    }
+
+    public const int MaxOwnersInMessage = 5;
 
     /// <summary>El texto del aviso de otra oferta igual o más barata con el mismo producto (al armar la oferta).</summary>
     public static string CheaperOfferMessage(string sku, OfferOverlap o)

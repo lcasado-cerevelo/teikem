@@ -95,6 +95,11 @@ public class PriceListItem : ITenantScoped, ISoftDeletable
     // el vendedor puede bajar el precio de esa línea hasta MinPrice (nunca menos). MinPrice va solo con AllowSellerAdjust (si no, NULL); ver SalesPriceFloorRules.
     public bool AllowSellerAdjust { get; set; }
     public decimal? MinPrice { get; set; }
+
+    // 2026-12-30 (parte 2 de docs/empaques-y-venta-por-paquete-diseno.md): «Se vende solo por paquete» de ESTE precio. Con la casilla, la cantidad del pedido va en
+    // múltiplos de SalePackQty (unidades base) cuando el precio sale de este renglón; no depende de ningún empaque del producto. CK_PriceListItem_SalePack.
+    public bool SellByPack { get; set; }
+    public decimal? SalePackQty { get; set; }
 }
 
 /// <summary>Cliente al que aplica una lista que NO es general. Quitar = IsActive 0.</summary>
@@ -121,8 +126,8 @@ public class PriceListChain : ITenantScoped, ISoftDeletable
     [NotAudited] public DateTime CreatedAtUtc { get; set; }
 }
 
-/// <summary>Un renglón visto por las reglas puras.</summary>
-public sealed record PriceListItemView(int ProductId, decimal Price, int? ImageFileId = null);
+/// <summary>Un renglón visto por las reglas puras. 2026-12-30: SalePackQty = se vende solo en múltiplos de esa cantidad (null = suelto).</summary>
+public sealed record PriceListItemView(int ProductId, decimal Price, int? ImageFileId = null, decimal? SalePackQty = null);
 
 /// <summary>
 /// Una lista vista por las reglas puras (solo lo vigente: renglones, clientes y cadenas activos). Lote 247: ChainIds = las cadenas de la lista (null = ninguna) e
@@ -155,7 +160,18 @@ public static class PriceOriginRules
 /// Precio resuelto: el precio (null = no hay), de dónde salió, la lista (si salió de una) y la foto del renglón de esa lista (o de la oferta). Lote 229: la oferta
 /// (si salió de una) y los avisos de precio (null = ninguno; ver <see cref="OfferRules.Resolve"/>).
 /// </summary>
-public sealed record ResolvedPrice(decimal? Price, string Source, int? PriceListId = null, int? ImageFileId = null, int? OfferId = null, IReadOnlyList<PriceNotice>? Notices = null);
+/// <remarks>
+/// 2026-12-30 (parte 2 de docs/empaques-y-venta-por-paquete-diseno.md): «la regla sale de donde sale el precio». SalePackQty = la regla de venta del mismo sitio que dio el
+/// precio (el renglón de la lista que ganó o, con PRODUCT o NONE, la ficha del producto): la cantidad va en múltiplos de ella; null = suelto. Una oferta vende suelto (su
+/// propia forma de venta es la parte 3: se agrega en OfferItemView y sale por aquí). ByOwnPolicy = salió del ajuste «Precio del cliente» o «Precio de la cadena»
+/// (<see cref="PricePolicies"/>): las ofertas no compiten con él.
+/// </remarks>
+public sealed record ResolvedPrice(decimal? Price, string Source, int? PriceListId = null, int? ImageFileId = null, int? OfferId = null, IReadOnlyList<PriceNotice>? Notices = null,
+    decimal? SalePackQty = null, bool ByOwnPolicy = false)
+{
+    /// <summary>¿Se vende solo por paquete a este precio?</summary>
+    public bool SellByPack => SalePackQty > 0m;
+}
 
 /// <summary>Un cruce de dos listas publicadas: la otra lista y los productos que tendrían dos precios a la vez.</summary>
 public sealed record PriceListConflict(int OtherPriceListId, string OtherName, IReadOnlyList<int> ProductIds);
@@ -208,6 +224,10 @@ public static class PriceListRules
     /// <summary>Lote 247: aviso (no bloquea) de un precio especial más caro que la lista general vigente.</summary>
     public static string SpecialAboveGeneral(string sku, decimal price, decimal general)
         => $"Precio especial más caro que la lista general: {sku} a {OfferRules.Money(price)} y en la lista general a {OfferRules.Money(general)}. Se cobra el más bajo; corrija el precio especial.";
+
+    /// <summary>2026-12-30: el mismo aviso cuando el dueño está en «precio propio»: se cobra el especial.</summary>
+    public static string OwnAboveGeneral(string sku, decimal price, decimal general)
+        => $"Precio propio más caro que la lista general: {sku} a {OfferRules.Money(price)} y en la lista general a {OfferRules.Money(general)}. Se cobra el precio propio, como dice la ficha.";
 
     /// <summary>Dos listas publicadas que se cruzan en fechas y clientes (o cadenas) no pueden dar dos precios al mismo producto. Se citan hasta 5 SKU.</summary>
     public static string Overlap(string otherName, IReadOnlyList<string> skus)
@@ -310,17 +330,39 @@ public static class PriceListRules
     /// <summary>
     /// El precio de un producto (o kit) para un cliente en una fecha, solo con listas. Lote 247: gana el MÁS BAJO entre la lista del cliente, la de su cadena
     /// (<paramref name="chainId"/>) y la general (a igual precio: cliente, cadena, general); si ninguna lo trae, el precio de venta del producto; si tampoco hay, sin
-    /// precio. Dentro de un nivel, ver <see cref="BestByLevel"/>.
+    /// precio. Dentro de un nivel, ver <see cref="BestByLevel"/>. 2026-12-30: antes, el «precio propio» del cliente o de la cadena (<paramref name="policies"/>,
+    /// <see cref="OwnPrice"/>); y con el precio va su regla de venta (<paramref name="productSalePackQty"/> = la de la ficha). El mismo orden que <see cref="OfferRules.Resolve"/>.
     /// </summary>
-    public static ResolvedPrice Resolve(int productId, int? clientId, DateOnly date, IEnumerable<PriceListView> lists, decimal? productSalePrice, int? chainId = null)
+    public static ResolvedPrice Resolve(int productId, int? clientId, DateOnly date, IEnumerable<PriceListView> lists, decimal? productSalePrice, int? chainId = null,
+        PricePolicies policies = default, decimal? productSalePackQty = null)
     {
         var levels = BestByLevel(productId, clientId, chainId, date, lists);
+        if (OwnPrice(levels, policies) is { } own) return FromList(own.Pick, own.Source, null, byOwnPolicy: true);
         (PriceLevelPick Pick, string Source)? best = null;
         foreach (var (pick, source) in new[] { (levels.Client, PriceSources.ClientList), (levels.Chain, PriceSources.ChainList), (levels.General, PriceSources.GeneralList) })
             if (pick is not null && (best is null || pick.Item.Price < best.Value.Pick.Item.Price)) best = (pick, source);
-        if (best is { } b) return new ResolvedPrice(b.Pick.Item.Price, b.Source, b.Pick.List.PriceListId, b.Pick.Item.ImageFileId);
-        return productSalePrice is decimal p ? new ResolvedPrice(p, PriceSources.Product) : new ResolvedPrice(null, PriceSources.None);
+        if (best is { } b) return FromList(b.Pick, b.Source, null);
+        return FromProduct(productSalePrice, productSalePackQty);
     }
+
+    /// <summary>
+    /// 2026-12-30 (4.5 del diseño) — el precio que se cobra aunque haya otro más bajo o una oferta: 1) el cliente está en «Precio del cliente» y el producto está en su lista
+    /// vigente; 2) si no, su cadena está en «Precio de la cadena» y el producto está en la lista vigente de la cadena. null = no aplica (gana el más bajo).
+    /// </summary>
+    internal static (PriceLevelPick Pick, string Source)? OwnPrice(PriceLevels levels, PricePolicies policies)
+    {
+        if (policies.ClientOwn && levels.Client is { } client) return (client, PriceSources.ClientList);
+        if (policies.ChainOwn && levels.Chain is { } chain) return (chain, PriceSources.ChainList);
+        return null;
+    }
+
+    /// <summary>El precio de un renglón de lista, con su regla de venta.</summary>
+    internal static ResolvedPrice FromList(PriceLevelPick pick, string source, IReadOnlyList<PriceNotice>? notices, bool byOwnPolicy = false)
+        => new(pick.Item.Price, source, pick.List.PriceListId, pick.Item.ImageFileId, null, notices, pick.Item.SalePackQty, byOwnPolicy);
+
+    /// <summary>El precio de la ficha del producto (o ninguno: solo se pide con un precio a mano), con la regla de venta de la ficha.</summary>
+    internal static ResolvedPrice FromProduct(decimal? salePrice, decimal? salePackQty)
+        => new(salePrice, salePrice is null ? PriceSources.None : PriceSources.Product, SalePackQty: salePackQty);
 
     /// <summary>
     /// Cambió el cliente de un borrador sin mandar líneas: la línea que tenía el precio resuelto para el cliente anterior toma el del nuevo; la que tenía otro precio

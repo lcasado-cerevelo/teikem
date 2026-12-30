@@ -7,13 +7,15 @@ public sealed record PriceListRequest(string? Name = null, DateOnly? ValidFrom =
     string? Notes = null);
 
 /// <summary>Un renglón a agregar o cambiar: el producto o kit y su precio.</summary>
-public sealed record PriceListItemRequest(Guid? ProductPublicId = null, decimal? Price = null);
+/// <remarks>2026-12-30: SellByPack = «Se vende solo por paquete» a este precio y SalePackQty = unidades del paquete (obligatoria y &gt; 0 con la casilla). Lo que no viene no
+/// cambia; un renglón nuevo sin SellByPack se vende suelto; SellByPack false borra la cantidad.</remarks>
+public sealed record PriceListItemRequest(Guid? ProductPublicId = null, decimal? Price = null, bool? SellByPack = null, decimal? SalePackQty = null);
 
 /// <summary>Renglones a agregar o cambiar (si el producto ya está en la lista, se le cambia el precio). Los que no vienen no se tocan.</summary>
 public sealed record PriceListItemsRequest(IReadOnlyList<PriceListItemRequest>? Items = null);
 
-/// <summary>Cambiar el precio de un renglón.</summary>
-public sealed record PriceListItemPriceRequest(decimal? Price = null);
+/// <summary>Cambiar el precio de un renglón y (2026-12-30) su regla de paquete: al menos un dato; lo que no viene no cambia.</summary>
+public sealed record PriceListItemPriceRequest(decimal? Price = null, bool? SellByPack = null, decimal? SalePackQty = null);
 
 /// <summary>Clientes a agregar a una lista que no es general (los que ya están se ignoran).</summary>
 public sealed record PriceListClientsRequest(IReadOnlyList<Guid>? ClientPublicIds = null);
@@ -26,7 +28,8 @@ public sealed record PriceListChainDto(Guid ChainPublicId, string Name, bool IsA
 
 /// <summary>
 /// Lote 247 — aviso de la lista (no es error): SPECIAL_ABOVE_GENERAL = un precio de la lista dedicada sale más caro que la lista general vigente (se cobra el más
-/// bajo). Message = el texto para mostrar (PriceListRules.SpecialAboveGeneral).
+/// bajo). Message = el texto para mostrar (PriceListRules.SpecialAboveGeneral). 2026-12-30: OWN_ABOVE_GENERAL = lo mismo, pero el dueño está en «precio propio»
+/// (pricePolicy OWN) y se cobra el especial.
 /// </summary>
 public sealed record PriceListWarningDto(string Code, string Message, Guid ProductPublicId, string Sku, decimal Price, decimal? GeneralListPrice);
 
@@ -45,7 +48,8 @@ public sealed record PriceListListItemDto(Guid PublicId, string Name, DateOnly V
 /// </summary>
 /// <remarks>Lote 247: GeneralListPrice = el precio del producto en la lista general vigente hoy (para comparar; null = no está en ninguna).</remarks>
 public sealed record PriceListItemDto(int Id, Guid ProductPublicId, string Sku, string ProductName, string? Brand, bool IsKit, bool IsPromotion, decimal Price,
-    decimal? ProductSalePrice, Guid? ImagePublicId, bool ProductIsActive, Guid? EffectiveImagePublicId = null, decimal? GeneralListPrice = null);
+    decimal? ProductSalePrice, Guid? ImagePublicId, bool ProductIsActive, Guid? EffectiveImagePublicId = null, decimal? GeneralListPrice = null,
+    bool SellByPack = false, decimal? SalePackQty = null);   // 2026-12-30: la regla de paquete de este precio (SalePackQty null = se vende suelto)
 
 public sealed record PriceListClientDto(Guid ClientPublicId, string Code, string Name);
 
@@ -83,13 +87,15 @@ public sealed record SalesCatalogItemDto(Guid ProductPublicId, string Sku, strin
     bool IsOfferKit = false, IReadOnlyList<SalesPriceNoticeDto>? Notices = null,
     // Lote 247: la cadena cuyo precio se aplicó (solo con PriceSource CHAIN_LIST; solo la web del personal la muestra)
     Guid? ChainPublicId = null, string? ChainName = null,
-    // 2026-12-15 (requerimiento 6): el empaque del producto (unidades base por paquete) y si se vende SOLO por paquete (la cantidad va en múltiplos de PackQty;
-    // las pantallas saltan de a paquete con + / − y avisan antes de mandar). SellByPack solo es true con PackQty > 0.
-    // 2026-12-30: sin SellByPack, PackQty son las unidades del empaque de DESPACHO (solo ayuda de captura).
+    // 2026-12-15 (requerimiento 6): si se vende SOLO por paquete, la cantidad va en múltiplos de PackQty (las pantallas saltan de a paquete con + / − y avisan antes de
+    // mandar). SellByPack solo es true con PackQty > 0.
+    // 2026-12-30: la regla viene YA RESUELTA para el cliente, de donde salió el precio (la lista que ganó o la ficha; una oferta vende suelto). Con SellByPack, PackQty son las
+    // unidades del paquete de VENTA (= SalePackQty); sin ella, las del empaque de DESPACHO (solo ayuda de captura).
     decimal? PackQty = null, bool SellByPack = false,
     // 2026-12-15 (requerimiento 7): MinPrice = el precio mínimo de la combinación producto + cliente (precio especial con «Permitir ajuste del vendedor»; null = sin
     // ajuste); PriceAdjustable = el vendedor puede bajar el precio de esa línea hasta MinPrice sin sales.price (el mínimo no pasa del precio resuelto). Solo con cliente.
-    bool PriceAdjustable = false, decimal? MinPrice = null);
+    bool PriceAdjustable = false, decimal? MinPrice = null,
+    decimal? SalePackQty = null);   // 2026-12-30: unidades del paquete de venta de la regla resuelta (null = se vende suelto)
 
 /// <summary>
 /// Una marca del catálogo (Brand null = productos sin marca, al final): sus ofertas vigentes arriba (Lote 229: los renglones de las ofertas publicadas y vigentes que

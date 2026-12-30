@@ -193,7 +193,8 @@ public sealed class PickBatchDocumentService(TeikemDbContext db, ITenantContext 
 
         var all = raw.Values.SelectMany(v => v).ToList();
         var productIds = all.Select(l => l.ProductId).Concat(all.Where(l => l.IsKit).SelectMany(l => l.Res.Select(r => r.ProductId))).Distinct().ToList();
-        var products = await db.Set<Product>().AsNoTracking().Where(p => productIds.Contains(p.ProductId)).Select(p => new { p.ProductId, p.PublicId, p.Sku, p.Name, p.TrackingTypeLookupId, p.ClientId }).ToDictionaryAsync(p => p.ProductId, ct);
+        var products = await db.Set<Product>().AsNoTracking().Where(p => productIds.Contains(p.ProductId)).Select(p => new { p.ProductId, p.PublicId, p.Sku, p.Name, p.TrackingTypeLookupId, p.ClientId, p.DispatchPackUomLookupId, p.DispatchPackQty }).ToDictionaryAsync(p => p.ProductId, ct);
+        var packLabels = await PackLabels.LoadAsync(db, tenant.Lang, products.Values.Select(p => p.DispatchPackUomLookupId), ct);
         var trackIds = products.Values.Select(x => x.TrackingTypeLookupId).Distinct().ToList();
         var tracking = await db.Set<LookupCode>().AsNoTracking().Where(x => trackIds.Contains(x.LookupCodeId)).ToDictionaryAsync(x => x.LookupCodeId, x => x.InternalCode, ct);
         var ownerIds = products.Values.Where(x => x.ClientId != null).Select(x => x.ClientId!.Value).Distinct().ToList();
@@ -216,7 +217,8 @@ public sealed class PickBatchDocumentService(TeikemDbContext db, ITenantContext 
                     r.LotId is int lid ? lots.GetValueOrDefault(lid)?.LotNumber : null, r.LotId is int lid2 ? lots.GetValueOrDefault(lid2)?.ExpiryDate : null, r.Qty)).ToList();
                 var kitSku = l.IsKit && l.Res.Count > 0 && products.TryGetValue(l.Res[0].ProductId, out var kit) ? kit.Sku : null;
                 dtos.Add(new PickDocumentLineDto(p.PublicId, p.Sku, p.Name, l.IsKit ? null : l.Ordered, l.Reserved, l.Shipped, kitSku, locs,
-                    tracking.GetValueOrDefault(p.TrackingTypeLookupId), p.ClientId is int oc ? owners.GetValueOrDefault(oc) : null));
+                    tracking.GetValueOrDefault(p.TrackingTypeLookupId), p.ClientId is int oc ? owners.GetValueOrDefault(oc) : null,
+                    packLabels.Of(p.DispatchPackUomLookupId), p.DispatchPackQty));
             }
             var wid = lines.SelectMany(l => l.Res).Select(r => (int?)r.WarehouseId).FirstOrDefault();
             result[key] = (wid is int w ? whs.GetValueOrDefault(w) : null, dtos);

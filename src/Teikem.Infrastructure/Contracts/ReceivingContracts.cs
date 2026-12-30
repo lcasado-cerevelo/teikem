@@ -120,7 +120,8 @@ public sealed record ReceiptLineDto(int Id, int? AsnLineId, Guid ProductPublicId
     decimal? TargetFreeQty = null, decimal DamagedQty = 0m, string? DamageCauseCode = null, string? DamageNote = null, int? DamageBinId = null,
     string? DamageBinCode = null, bool DamageDiscard = false, int? DamageReportId = null, string? DamageReportCode = null,
     string? DamageFinalDestinationCode = null, string? CostSource = null, decimal PostedQty = 0m,
-    decimal? DocumentExpectedQty = null, int SplitCount = 1);
+    decimal? DocumentExpectedQty = null, int SplitCount = 1,
+    string? PackUomName = null, decimal? PackQty = null);   // 2026-12-30: el empaque de RECIBO del producto (null = por unidad)
 // Lote 262: DocumentExpectedQty = lo esperado de la línea del documento (aviso u orden de compra) a la que pertenece la línea (null en una línea
 // extra o sin documento); ExpectedQty es la parte que le toca a esta línea. SplitCount = cuántas líneas del recibo comparten esa línea del
 // documento (las «hermanas», mismo AsnLineId; 1 si no está repartida o es extra).

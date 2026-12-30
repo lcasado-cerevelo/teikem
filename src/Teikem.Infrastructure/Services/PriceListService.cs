@@ -177,7 +177,10 @@ public sealed partial class PriceListService(TeikemDbContext db, ITenantContext 
 
     // ---------------------------------------------------------------- renglones
 
-    /// <summary>Agrega renglones o cambia el precio de los que ya están (por producto). Los que no vienen no se tocan.</summary>
+    /// <summary>
+    /// Agrega renglones o cambia el precio de los que ya están (por producto). Los que no vienen no se tocan. 2026-12-30: con el precio va su regla de paquete (sellByPack y
+    /// salePackQty): sin ella, un renglón nuevo se vende suelto y uno que ya estaba conserva la suya; 400 en items[i].salePackQty si falta la cantidad o no vale.
+    /// </summary>
     public async Task<PriceListDto> UpsertItemsAsync(Guid publicId, PriceListItemsRequest? req, CancellationToken ct)
     {
         var items = req?.Items;
@@ -205,17 +208,20 @@ public sealed partial class PriceListService(TeikemDbContext db, ITenantContext 
         return await MutateAsync(publicId, (list, _) =>
         {
             var active = list.Items.Where(x => x.IsActive).ToDictionary(x => x.ProductId);
-            foreach (var r in items)
+            for (var i = 0; i < items.Count; i++)
             {
+                var r = items[i];
                 var product = products[r.ProductPublicId!.Value];
                 if (active.TryGetValue(product.ProductId, out var existing))
                 {
                     EnsureNotBelowMin(existing, r.Price!.Value, "items");   // 2026-12-15 (requerimiento 7)
                     existing.Price = r.Price!.Value;
+                    SetSalePack(existing, r.SellByPack, r.SalePackQty, $"items[{i}].");
                 }
                 else
                 {
                     var row = new PriceListItem { TenantId = list.TenantId, ProductId = product.ProductId, Price = r.Price!.Value, IsActive = true, CreatedAtUtc = DateTime.UtcNow };
+                    SetSalePack(row, r.SellByPack, r.SalePackQty, $"items[{i}].");
                     list.Items.Add(row);
                     active[product.ProductId] = row;
                 }
@@ -225,16 +231,29 @@ public sealed partial class PriceListService(TeikemDbContext db, ITenantContext 
         }, ct);
     }
 
+    /// <summary>2026-12-30 — la regla de paquete del renglón como queda (<see cref="SalesPackRules.FinalRule"/>): 400 en <paramref name="prefix"/>salePackQty o sellByPack.</summary>
+    private static void SetSalePack(PriceListItem item, bool? sellByPack, decimal? salePackQty, string prefix = "")
+    {
+        var (qty, error) = SalesPackRules.FinalRule(item.SellByPack ? item.SalePackQty : null, sellByPack, salePackQty);
+        if (error is { } e) throw new ValidationException(prefix + e.Field, e.Message);
+        (item.SellByPack, item.SalePackQty) = (qty is not null, qty);
+    }
+
+    /// <summary>Cambia el precio de un renglón y (2026-12-30) su regla de paquete: sin precio, solo la regla; lo que no viene no cambia.</summary>
     public Task<PriceListDto> SetItemPriceAsync(Guid publicId, int itemId, PriceListItemPriceRequest? req, CancellationToken ct)
     {
-        if (req?.Price is null) throw new ValidationException("price", PriceListRules.ItemPriceRequired);
+        if (req is null || (req.Price is null && req.SellByPack is null && req.SalePackQty is null)) throw new ValidationException("price", PriceListRules.ItemPriceRequired);
         var pe = SalesRules.PriceError(req.Price);
         if (pe is not null) throw new ValidationException("price", pe);
         return MutateAsync(publicId, (list, _) =>
         {
             var item = RequireItem(list, itemId);
-            EnsureNotBelowMin(item, req.Price.Value, "price");   // 2026-12-15 (requerimiento 7)
-            item.Price = req.Price.Value;
+            if (req.Price is decimal price)
+            {
+                EnsureNotBelowMin(item, price, "price");   // 2026-12-15 (requerimiento 7)
+                item.Price = price;
+            }
+            SetSalePack(item, req.SellByPack, req.SalePackQty);
             return Task.CompletedTask;
         }, ct);
     }
@@ -448,7 +467,7 @@ public sealed partial class PriceListService(TeikemDbContext db, ITenantContext 
     /// <summary>La lista vista por las reglas puras: solo renglones, clientes y cadenas activos (Lote 247: más si es dedicada).</summary>
     internal static PriceListView View(PriceList l) => new(l.PriceListId, l.Name, l.IsPublished, l.AppliesToAll, l.ValidFrom, l.ValidTo,
         l.Clients.Where(c => c.IsActive).Select(c => c.ClientId).ToList(),
-        l.Items.Where(i => i.IsActive).Select(i => new PriceListItemView(i.ProductId, i.Price, i.ImageFileId)).ToList(),
+        l.Items.Where(i => i.IsActive).Select(i => new PriceListItemView(i.ProductId, i.Price, i.ImageFileId, i.SellByPack ? i.SalePackQty : null)).ToList(),
         l.Chains.Where(c => c.IsActive).Select(c => c.ChainId).ToList(), l.IsSpecial);
 
     private async Task<PriceListDto> ToDtoAsync(PriceList list, CancellationToken ct)
@@ -476,25 +495,25 @@ public sealed partial class PriceListService(TeikemDbContext db, ITenantContext 
             return new PriceListItemDto(i.PriceListItemId, p.PublicId, p.Sku, p.Name, p.Brand, kitTypeId is not null && p.ProductTypeLookupId == kitTypeId, false, i.Price,
                 p.SalePrice, i.ImageFileId is int fid && filePublic.TryGetValue(fid, out var g) ? g : null, p.IsActive,
                 effective[i.PriceListItemId] is int eid && filePublic.TryGetValue(eid, out var ge) ? ge : null,
-                !list.AppliesToAll && general.TryGetValue((refDate, i.ProductId), out var gp) ? gp : null);
+                !list.AppliesToAll && general.TryGetValue((refDate, i.ProductId), out var gp) ? gp : null, i.SellByPack, i.SellByPack ? i.SalePackQty : null);
         }).OrderBy(i => i.Brand ?? "￿", StringComparer.OrdinalIgnoreCase).ThenBy(i => i.Sku, StringComparer.OrdinalIgnoreCase).ToList();
-        var warnings = itemDtos.Where(i => i.GeneralListPrice is decimal g && i.Price > g)
-            .Select(i => AboveGeneralWarning(i.ProductPublicId, i.Sku, i.Price, i.GeneralListPrice!.Value)).ToList();
         var clientDtos = clients.OrderBy(c => c.Name, StringComparer.OrdinalIgnoreCase).Select(c => new PriceListClientDto(c.PublicId, c.Code, c.Name)).ToList();
         var chainDtos = await ChainDtosAsync(list.Chains.Where(c => c.IsActive).Select(c => c.ChainId), ct);
 
-        string? ownerKind = null, ownerName = null;
+        string? ownerKind = null, ownerName = null, ownerPolicy = null;
         Guid? ownerPublicId = null;
         if (list.SpecialClientId is int sc)
         {
-            var o = await db.Clients.AsNoTracking().Where(c => c.ClientId == sc).Select(c => new { c.PublicId, c.Name }).FirstOrDefaultAsync(ct);
-            (ownerKind, ownerPublicId, ownerName) = (SpecialPriceOwnerKinds.Client, o?.PublicId, o?.Name);
+            var o = await db.Clients.AsNoTracking().Where(c => c.ClientId == sc).Select(c => new { c.PublicId, c.Name, c.PricePolicy }).FirstOrDefaultAsync(ct);
+            (ownerKind, ownerPublicId, ownerName, ownerPolicy) = (SpecialPriceOwnerKinds.Client, o?.PublicId, o?.Name, o?.PricePolicy);
         }
         else if (list.SpecialChainId is int sch)
         {
-            var o = await db.Set<ClientChain>().AsNoTracking().Where(c => c.ClientChainId == sch).Select(c => new { c.PublicId, c.Name }).FirstOrDefaultAsync(ct);
-            (ownerKind, ownerPublicId, ownerName) = (SpecialPriceOwnerKinds.Chain, o?.PublicId, o?.Name);
+            var o = await db.Set<ClientChain>().AsNoTracking().Where(c => c.ClientChainId == sch).Select(c => new { c.PublicId, c.Name, c.PricePolicy }).FirstOrDefaultAsync(ct);
+            (ownerKind, ownerPublicId, ownerName, ownerPolicy) = (SpecialPriceOwnerKinds.Chain, o?.PublicId, o?.Name, o?.PricePolicy);
         }
+        var warnings = itemDtos.Where(i => i.GeneralListPrice is decimal g && i.Price > g)
+            .Select(i => AboveGeneralWarning(i.ProductPublicId, i.Sku, i.Price, i.GeneralListPrice!.Value, PricePolicyCodes.IsOwn(ownerPolicy))).ToList();
         return new PriceListDto(list.PublicId, list.Name, list.ValidFrom, list.ValidTo, list.IsPublished, PriceListRules.StateOf(list.IsPublished, list.ValidFrom, list.ValidTo, clock.Today),
             list.AppliesToAll, list.Notes, list.IsActive, itemDtos, clientDtos, list.CreatedAtUtc, list.CreatedBy is int cb ? users.GetValueOrDefault(cb) : null,
             list.UpdatedAtUtc, list.UpdatedBy is int ub ? users.GetValueOrDefault(ub) : null,
@@ -504,9 +523,14 @@ public sealed partial class PriceListService(TeikemDbContext db, ITenantContext 
     /// <summary>Lote 247: la fecha con la que se compara contra la lista general: el «desde» si todavía no empieza; si no, hoy.</summary>
     private DateOnly ReferenceDate(DateOnly validFrom) => validFrom > clock.Today ? validFrom : clock.Today;
 
-    /// <summary>Lote 247: aviso SPECIAL_ABOVE_GENERAL (no bloquea: se cobra el más bajo).</summary>
-    private static PriceListWarningDto AboveGeneralWarning(Guid productPublicId, string sku, decimal price, decimal general)
-        => new(PriceNoticeCodes.SpecialAboveGeneral, PriceListRules.SpecialAboveGeneral(sku, price, general), productPublicId, sku, price, general);
+    /// <summary>
+    /// Lote 247: aviso SPECIAL_ABOVE_GENERAL (no bloquea: se cobra el más bajo). 2026-12-30: si el dueño está en «precio propio» se cobra el especial aunque sea más caro:
+    /// OWN_ABOVE_GENERAL.
+    /// </summary>
+    private static PriceListWarningDto AboveGeneralWarning(Guid productPublicId, string sku, decimal price, decimal general, bool ownPolicy)
+        => ownPolicy
+            ? new(PriceNoticeCodes.OwnAboveGeneral, PriceListRules.OwnAboveGeneral(sku, price, general), productPublicId, sku, price, general)
+            : new(PriceNoticeCodes.SpecialAboveGeneral, PriceListRules.SpecialAboveGeneral(sku, price, general), productPublicId, sku, price, general);
 
     /// <summary>
     /// Lote 247: el precio de la lista GENERAL (publicada, activa y vigente en la fecha) de cada (fecha, producto); el producto que no está en ninguna general no sale.

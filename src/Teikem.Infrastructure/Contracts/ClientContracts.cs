@@ -94,6 +94,12 @@ public sealed record ClientDetailDto(
 
     /// <summary>Lote 263: la zona forzada está activa (una inactiva se ignora al calcular la zona de las órdenes).</summary>
     public bool ForcedDispatchZoneIsActive { get; init; }
+
+    /// <summary>
+    /// 2026-12-30: qué precio se le da: LOWEST = el más bajo que le aplique (por omisión) | OWN = «Precio del cliente»: lo que está en su lista vigente va a ese precio aunque haya
+    /// otro más bajo o una oferta. Se cambia en PATCH /profile (pricePolicy).
+    /// </summary>
+    public string PricePolicy { get; init; } = "LOWEST";
 }
 
 // ---------------- Edición ----------------
@@ -123,6 +129,9 @@ public sealed record ClientProfileUpdateRequest(
     /// inactiva.»); vacío = quitarla; null = sin cambio.
     /// </summary>
     public string? ForcedDispatchZoneCode { get; init; }
+
+    /// <summary>2026-12-30: qué precio se le da: LOWEST (el más bajo) | OWN (el de su lista); null = sin cambio; otro valor → 400 en pricePolicy.</summary>
+    public string? PricePolicy { get; init; }
 
     /// <summary>Lote 263: true = quitar la zona forzada (sus órdenes vuelven a tomar la zona del consignatario).</summary>
     public bool? ClearForcedDispatchZone { get; init; }

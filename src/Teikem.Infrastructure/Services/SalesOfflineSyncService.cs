@@ -192,11 +192,11 @@ public sealed class SalesOfflineSyncService(TeikemDbContext db, ITenantContext t
             // la foto como el catálogo: la del renglón (de la oferta para un kit de oferta; de la lista u oferta que dio el precio para lo demás) → la del producto → la de sus piezas
             var rowImage = p.IsOfferKit ? shown?.Item.ImageFileId ?? r?.ImageFileId : r?.ImageFileId;
             var fileId = ProductImageRules.Resolve(rowImage, productImages.GetValueOrDefault(p.ProductId), false, null);
-            var f = Fields(sold ? r : null, shown, refs);
+            var f = Fields(sold ? r : null, shown, refs, p);
             return new SyncSalesProductDto(p.ProductId, p.PublicId, p.Sku, p.Name, p.Brand, isKit, isKit && p.IsOfferKit && p.KitAdjustable, p.IsOfferKit, sold,
                 f.Price, f.Source, f.ListPublicId, f.IsPromotion, f.OfferPublicId, f.OfferName, f.OfferFrom, f.OfferTo, f.OfferPrice, p.SalePrice,
                 fileId is int fid && images.TryGetValue(fid, out var gid) ? gid : null, 0m, p.Barcode,
-                PackQty: ProductPacks.OrderPackQty(p), SellByPack: p.SellByPack && p.PackQty > 0m);   // 2026-12-15 (requerimiento 6)
+                PackQty: f.PackQty, SellByPack: f.SalePackQty > 0m, SalePackQty: f.SalePackQty);   // 2026-12-15 (requerimiento 6); 2026-12-30: la regla del precio general
         }).ToList();
         return _general;
     }
@@ -205,7 +205,7 @@ public sealed class SalesOfflineSyncService(TeikemDbContext db, ITenantContext t
 
     /// <summary>
     /// Las EXCEPCIONES de precio de cada cliente de la cartera frente al precio general (lo que difiere en precio, origen, lista u oferta que lo presenta; los kits de
-    /// oferta que solo él compra; los que a él no se le venden con Available = false). Páginas de hasta 500 renglones, en orden de cliente y producto.
+    /// oferta que solo él compra; 2026-12-30: también lo que difiere solo en la regla de paquete; los que a él no se le venden con Available = false). Páginas de hasta 500 renglones, en orden de cliente y producto.
     /// </summary>
     public async Task<SyncPage<SyncSalesPriceDto>> PricesAsync(string? cursor, int? take, CancellationToken ct)
     {
@@ -218,7 +218,7 @@ public sealed class SalesOfflineSyncService(TeikemDbContext db, ITenantContext t
         await GeneralProductsAsync(ct);
         var g = _generalPricing!;
         var candidates = g.Products.Select(p => p.ProductId).Concat(_clientOnlyKits!).Distinct().OrderBy(id => id).ToList();
-        var productPublic = _sellable!.ToDictionary(p => p.ProductId, p => p.PublicId);
+        var sellable = _sellable!.ToDictionary(p => p.ProductId);
         var (_, portfolio, _) = await SalesSellerQueries.PortfolioAsync(db, T.RequireTenantId(), T.RequireUserId(), SalesOfflineRules.MaxPortfolioClients, ct);
         var today = clock.Today;
 
@@ -239,7 +239,7 @@ public sealed class SalesOfflineSyncService(TeikemDbContext db, ITenantContext t
                 foreach (var pid in candidates)
                 {
                     if (position is { } p1 && c.ClientId == p1.ClientId && pid <= p1.ProductId) continue;
-                    var dto = PriceRow(c.PublicId, productPublic[pid], pid, g, mine, refs);
+                    var dto = PriceRow(c.PublicId, sellable[pid], g, mine, refs);
                     if (dto is not null) rows.Add((c.ClientId, pid, dto));
                 }
                 processed = c.ClientId;
@@ -253,32 +253,37 @@ public sealed class SalesOfflineSyncService(TeikemDbContext db, ITenantContext t
     }
 
     /// <summary>El renglón de excepción de un producto para un cliente (null = el cliente lo compra igual que el precio general).</summary>
-    private static SyncSalesPriceDto? PriceRow(Guid clientPublicId, Guid productPublicId, int productId, SalesCatalogService.ClientPricing general,
+    private static SyncSalesPriceDto? PriceRow(Guid clientPublicId, Product product, SalesCatalogService.ClientPricing general,
         SalesCatalogService.ClientPricing mine, Refs refs)
     {
+        var (productId, productPublicId) = (product.ProductId, product.PublicId);
         var inGeneral = general.Resolved.TryGetValue(productId, out var gr);
         var inMine = mine.Resolved.TryGetValue(productId, out var mr);
         if (!inMine && !inGeneral) return null;
         if (!inMine) return new SyncSalesPriceDto(clientPublicId, productPublicId, false, null, PriceSources.None, null, false, null, null, null, null, null);
-        var m = Fields(mr, mine.OfferOf.TryGetValue(productId, out var mo) ? mo : null, refs);
+        var m = Fields(mr, mine.OfferOf.TryGetValue(productId, out var mo) ? mo : null, refs, product);
         var floor = mine.FloorOf(productId);   // 2026-12-15 (requerimiento 7): con ajuste del vendedor, el renglón va siempre (lleva el mínimo)
         if (inGeneral && floor is null)
         {
-            var g = Fields(gr, general.OfferOf.TryGetValue(productId, out var go) ? go : null, refs);
+            var g = Fields(gr, general.OfferOf.TryGetValue(productId, out var go) ? go : null, refs, product);   // 2026-12-30: también si solo cambia la regla de paquete
             if (m == g) return null;
         }
         return new SyncSalesPriceDto(clientPublicId, productPublicId, true, m.Price, m.Source, m.ListPublicId, m.IsPromotion, m.OfferPublicId, m.OfferName, m.OfferFrom,
-            m.OfferTo, m.OfferPrice, SalesPriceFloorRules.IsAdjustable(floor, m.Price), floor);
+            m.OfferTo, m.OfferPrice, SalesPriceFloorRules.IsAdjustable(floor, m.Price), floor, m.PackQty, m.SalePackQty > 0m, m.SalePackQty);
     }
 
     private sealed record PriceFields(decimal? Price, string Source, Guid? ListPublicId, bool IsPromotion, Guid? OfferPublicId, string? OfferName, DateOnly? OfferFrom,
-        DateOnly? OfferTo, decimal? OfferPrice);
+        DateOnly? OfferTo, decimal? OfferPrice, decimal? SalePackQty, decimal? PackQty);
 
     private sealed record Refs(IReadOnlyDictionary<int, Guid> Lists, IReadOnlyDictionary<int, Guid> Offers);
 
-    private static PriceFields Fields(ResolvedPrice? r, (OfferView Offer, OfferItemView Item)? shown, Refs refs)
+    /// <remarks>2026-12-30: con el precio va su regla de paquete; un producto que no se vende a todos (r null) lleva la de su ficha.</remarks>
+    private static PriceFields Fields(ResolvedPrice? r, (OfferView Offer, OfferItemView Item)? shown, Refs refs, Product p)
         => new(r?.Price, r?.Source ?? PriceSources.None, r?.PriceListId is int lid && refs.Lists.TryGetValue(lid, out var lp) ? lp : null, shown is not null,
-            shown is { } s && refs.Offers.TryGetValue(s.Offer.OfferId, out var op) ? op : null, shown?.Offer.Name, shown?.Offer.ValidFrom, shown?.Offer.ValidTo, shown?.Item.Price);
+            shown is { } s && refs.Offers.TryGetValue(s.Offer.OfferId, out var op) ? op : null, shown?.Offer.Name, shown?.Offer.ValidFrom, shown?.Offer.ValidTo, shown?.Item.Price,
+            SaleRuleOf(r, p), SalesPackRules.CatalogPackQty(SaleRuleOf(r, p), p.DispatchPackQty));
+
+    private static decimal? SaleRuleOf(ResolvedPrice? r, Product p) => r is not null ? r.SalePackQty : p.SellByPack ? p.SalePackQty : null;
 
     private readonly Dictionary<int, Guid> _listPublic = new();
     private readonly Dictionary<int, Guid> _offerPublic = new();

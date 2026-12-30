@@ -1,6 +1,14 @@
 {
-  "$comment": "2026-12-15 (requerimiento 6 del plan de ventas y rutas) — venta por paquete: «Se vende solo por paquete» del producto (ProductRules) y múltiplos en las órdenes de venta (SalesPackRules). Llave = español exacto del código.",
+  "$comment": "2026-12-15 (requerimiento 6 del plan de ventas y rutas) — venta por paquete: «Se vende solo por paquete» del producto (ProductRules) y múltiplos en las órdenes de venta (SalesPackRules). 2026-12-30: la regla va con el precio (listas, precios especiales y ficha) y el «precio propio» del cliente y de la cadena (PricePolicyCodes, OfferRules, PriceListRules). Llave = español exacto del código.",
   "La cantidad de {0} debe ser múltiplo de {1} (paquete de {2} unidades). Por ejemplo: {3}, {4}, {5}.": "The quantity of {0} must be a multiple of {1} (pack of {2} units). For example: {3}, {4}, {5}.",
-  "Para venderse solo por paquete, el producto debe tener un empaque con sus unidades (mayor que 0).": "To be sold by pack only, the product must have a pack with its units (greater than 0).",
+  "Indique cuántas unidades trae el paquete de venta.": "Specify how many units the sale pack contains.",
+  "Las unidades del paquete de venta deben ser un número mayor que 0 (hasta 3 decimales).": "Units per sale pack must be a number greater than 0 (up to 3 decimals).",
+  "Marque «Se vende solo por paquete» para indicar las unidades del paquete de venta.": "Check \"Sold by pack only\" to specify the units per sale pack.",
+  "El precio que se le da al cliente debe ser LOWEST (precio más bajo) u OWN (precio del cliente).": "The price given to the client must be LOWEST (lowest price) or OWN (client price).",
+  "El precio que se le da a la cadena debe ser LOWEST (precio más bajo) u OWN (precio de la cadena).": "The price given to the chain must be LOWEST (lowest price) or OWN (chain price).",
+  "El precio propio «{0}» pone {1} a {2}, más caro que la lista general ({3}): se cobra el precio propio porque la ficha del cliente o de su cadena así lo dice.": "The own price \"{0}\" sets {1} at {2}, higher than the general list ({3}): the own price is charged because the client's or chain's record says so.",
+  "Precio propio más caro que la lista general: {0} a {1} y en la lista general a {2}. Se cobra el precio propio, como dice la ficha.": "Own price higher than the general list: {0} at {1} and on the general list at {2}. The own price is charged, as the record says.",
+  "La oferta no aplica en {0} a: {1}. Se les cobra su precio propio (el de su lista), como dice su ficha.": "The offer does not apply on {0} to: {1}. They are charged their own price (from their list), as their record says.",
+  "La oferta no aplica en {0} a: {1} y {2} más. Se les cobra su precio propio (el de su lista), como dice su ficha.": "The offer does not apply on {0} to: {1} and {2} more. They are charged their own price (from their list), as their record says.",
   "Indique si se vende solo por paquete con SÍ o NO (también 1 o 0).": "Indicate whether it is sold by pack only with YES or NO (also 1 or 0)."
 }

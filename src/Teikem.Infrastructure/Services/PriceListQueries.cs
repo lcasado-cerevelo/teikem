@@ -48,8 +48,8 @@ internal static class PriceListQueries
             var pids = productIds.Distinct().ToList();
             itemQuery = itemQuery.Where(i => pids.Contains(i.ProductId));
         }
-        var items = (await itemQuery.Select(i => new { i.PriceListId, i.ProductId, i.Price, i.ImageFileId }).ToListAsync(ct))
-            .GroupBy(i => i.PriceListId).ToDictionary(g => g.Key, g => (IReadOnlyList<PriceListItemView>)g.Select(i => new PriceListItemView(i.ProductId, i.Price, i.ImageFileId)).ToList());
+        var items = (await itemQuery.Select(i => new { i.PriceListId, i.ProductId, i.Price, i.ImageFileId, SalePackQty = i.SellByPack ? i.SalePackQty : null }).ToListAsync(ct))
+            .GroupBy(i => i.PriceListId).ToDictionary(g => g.Key, g => (IReadOnlyList<PriceListItemView>)g.Select(i => new PriceListItemView(i.ProductId, i.Price, i.ImageFileId, i.SalePackQty)).ToList());
         IReadOnlyCollection<int> mine = hasClient ? new[] { cid } : Array.Empty<int>();
         IReadOnlyCollection<int> myChain = hasChain ? new[] { chid } : Array.Empty<int>();
         return lists.Select(l => new PriceListView(l.PriceListId, l.Name, true, l.AppliesToAll, l.ValidFrom, l.ValidTo,
@@ -82,7 +82,31 @@ internal static class PriceListQueries
         var ids = list.Select(p => p.ProductId).ToList();
         var lists = await InEffectAsync(db, clientId, date, ids, ct, chainId);
         var offers = await OffersInEffectAsync(db, clientId, date, ids, ct, chainId);
-        return list.ToDictionary(p => p.ProductId, p => OfferRules.Resolve(p.ProductId, clientId, date, lists, offers, p.SalePrice, chainId));
+        var policies = await PoliciesAsync(db, clientId, chainId, ct);
+        return list.ToDictionary(p => p.ProductId, p => Resolve(p, clientId, date, lists, offers, chainId, policies));
+    }
+
+    /// <summary>
+    /// 2026-12-30 — el precio de un producto con todo ya leído: la ÚNICA llamada a <see cref="OfferRules.Resolve"/> con la ficha del producto (la usan la orden, el catálogo del
+    /// pedido, la descarga sin conexión y «se cobra hoy»), para que en todas partes salga el mismo precio, el mismo origen y la misma regla de paquete.
+    /// </summary>
+    public static ResolvedPrice Resolve(Product p, int? clientId, DateOnly date, IEnumerable<PriceListView> lists, IEnumerable<OfferView> offers, int? chainId, PricePolicies policies)
+        => OfferRules.Resolve(p.ProductId, clientId, date, lists, offers, p.SalePrice, chainId, policies, p.SellByPack ? p.SalePackQty : null);
+
+    /// <summary>
+    /// 2026-12-30 — el ajuste «qué precio se le da» del cliente y de su cadena ACTIVA <paramref name="chainId"/>. Sin cliente y con cadena (la ficha de la cadena), solo el de la
+    /// cadena. Una consulta.
+    /// </summary>
+    public static async Task<PricePolicies> PoliciesAsync(TeikemDbContext db, int? clientId, int? chainId, CancellationToken ct)
+    {
+        var chid = chainId ?? 0;
+        var chains = db.Set<Teikem.Domain.Clients.ClientChain>().AsNoTracking().Where(c => c.ClientChainId == chid);
+        if (clientId is int cid)
+        {
+            var row = await db.Clients.AsNoTracking().Where(c => c.ClientId == cid).Select(c => new { c.PricePolicy, Chain = chains.Select(x => x.PricePolicy).FirstOrDefault() }).FirstOrDefaultAsync(ct);
+            return PricePolicies.Of(row?.PricePolicy, row?.Chain);
+        }
+        return chainId is null ? default : PricePolicies.Of(null, await chains.Select(x => x.PricePolicy).FirstOrDefaultAsync(ct));
     }
 
     /// <summary>

@@ -18,7 +18,7 @@ public sealed record ProductCreateRequest(string? Sku, string? Name, Guid? Owner
     bool? IsAssembledKit = null, IReadOnlyList<AssembledKitPieceInput>? KitPieces = null, decimal? AssembleQuantity = null, Guid? AssembleWarehousePublicId = null,
     int? AssembleToBinId = null, bool? SellByPack = null,
     string? StoragePackUom = null, decimal? StoragePackQty = null, bool? ClearStoragePack = null,
-    string? DispatchPackUom = null, decimal? DispatchPackQty = null, bool? ClearDispatchPack = null)
+    string? DispatchPackUom = null, decimal? DispatchPackQty = null, bool? ClearDispatchPack = null, decimal? SalePackQty = null)
 {
     /// <summary>¿Trae algún campo de almacenaje o despacho? Entonces cada empaque va por su cuenta; si no, packUom / packQty vale para los tres.</summary>
     internal bool SeparatePacks => StoragePackUom is not null || StoragePackQty is not null || ClearStoragePack is not null
@@ -27,7 +27,8 @@ public sealed record ProductCreateRequest(string? Sku, string? Name, Guid? Owner
 // 2026-12-30 (tres empaques): PackUom / PackQty = empaque de RECIBO. Sin ninguno de los seis campos de almacenaje y despacho (cliente anterior o casilla «Mismo empaque…»)
 // vale para los tres. Con al menos uno, cada empaque es independiente y el que no se indique queda por unidad: para crear «recibo en caja, lo demás suelto» se manda
 // ClearStoragePack y ClearDispatchPack en true.
-// 2026-12-15 (requerimiento 6): SellByPack = «Se vende solo por paquete» (true solo con empaque: PackQty > 0; null o false = no). Ver SalesPackRules.
+// 2026-12-15 (requerimiento 6): SellByPack = «Se vende solo por paquete» (null o false = no). Ver SalesPackRules. 2026-12-30: SalePackQty = unidades del paquete de VENTA (no
+// depende de los empaques; obligatoria y > 0 con SellByPack). SellByPack true sin SalePackQty (cliente anterior) = las de PackQty; si tampoco hay, 400 en salePackQty.
 // Lote 232 (al final del alta): IsAssembledKit = «¿Es un kit?» (kit ARMADO, con existencia propia); KitPieces = su composición (piezas y cantidad por kit); AssembleQuantity
 // (opcional) = cuántos kits armar al crearlo, en AssembleWarehousePublicId (o el único almacén activo) y la posición AssembleToBinId (armar pide además inventory.adjust).
 
@@ -44,11 +45,13 @@ public sealed record ProductPatchRequest(string? Name = null, Guid? OwnerClientP
     decimal? MinPickQty = null, decimal? MaxPickQty = null, string? RowVersion = null, string? Brand = null, string? Model = null,
     string? PackUom = null, decimal? PackQty = null, bool? ClearPack = null, string? RotationMethod = null,
     decimal? Length = null, decimal? Width = null, decimal? Height = null, string? DimensionUnit = null, decimal? Weight = null, string? WeightUnit = null,
-    bool? SellByPack = null,   // 2026-12-15 (requerimiento 6): null = sin cambio; true exige empaque; quitar el empaque la apaga sola (ProductRules.FinalSellByPack)
+    // 2026-12-15 (requerimiento 6): null = sin cambio; false borra SalePackQty. 2026-12-30: true usa SalePackQty; si no viene, la que ya tenía o las unidades del empaque de
+    // recibo (SalesPackRules.FinalRule); quitar o cambiar un empaque ya no la toca
+    bool? SellByPack = null,
     // 2026-12-30 (tres empaques): PackUom / PackQty / ClearPack = empaque de RECIBO. Sin ninguno de estos seis campos (cliente anterior o casilla «Mismo empaque…») lo que se
     // diga de él vale para los TRES. Con al menos uno (basta ClearStoragePack = false), cada empaque es independiente: null = sin cambio, Clear… = vaciarlo (por unidad).
     string? StoragePackUom = null, decimal? StoragePackQty = null, bool? ClearStoragePack = null,
-    string? DispatchPackUom = null, decimal? DispatchPackQty = null, bool? ClearDispatchPack = null)
+    string? DispatchPackUom = null, decimal? DispatchPackQty = null, bool? ClearDispatchPack = null, decimal? SalePackQty = null)
 {
     /// <summary>¿Trae algún campo de almacenaje o despacho? Entonces cada empaque va por su cuenta.</summary>
     internal bool SeparatePacks => StoragePackUom is not null || StoragePackQty is not null || ClearStoragePack is not null
@@ -93,10 +96,11 @@ public sealed record ProductListItemDto(int Id, Guid PublicId, string Sku, strin
     decimal? PurchaseCost, decimal? SalePrice, decimal QtyOnHand, decimal QtyReserved, decimal QtyAvailable, decimal? MinQty,
     bool IsBelowMin, bool IsActive, string? Brand, string? Model, string? PackUomCode = null, string? PackUomName = null, decimal? PackQty = null, bool IsKit = false, bool IsAssembledKit = false,
     Guid? ImagePublicId = null,   // Lote 240: la foto que se muestra en la lista (la propia o, en un kit sin foto, la de sus piezas); null = sin foto o la compañía no maneja fotos
-    bool SellByPack = false,   // 2026-12-15 (requerimiento 6): se vende solo por paquete (múltiplos de PackQty en ventas)
+    bool SellByPack = false,   // 2026-12-15 (requerimiento 6): se vende solo por paquete cuando el precio sale de la ficha (múltiplos de SalePackQty en ventas)
     // 2026-12-30: PackUomCode / PackUomName / PackQty = empaque de RECIBO; estos son los de almacenaje (conteo, columna Pack, equivalente del disponible) y despacho. Null = por unidad
     string? StoragePackUomCode = null, string? StoragePackUomName = null, decimal? StoragePackQty = null,
-    string? DispatchPackUomCode = null, string? DispatchPackUomName = null, decimal? DispatchPackQty = null);
+    string? DispatchPackUomCode = null, string? DispatchPackUomName = null, decimal? DispatchPackQty = null,
+    decimal? SalePackQty = null);   // 2026-12-30: unidades del paquete de venta (null sin SellByPack)
 
 public sealed record ProductPageDto(int Total, int Skip, int Take, IReadOnlyList<ProductListItemDto> Items);
 

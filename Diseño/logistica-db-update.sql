@@ -11013,3 +11013,55 @@ IF OBJECT_ID(N'dbo.CK_TaxExemptionPeriod_TaxScope', N'C') IS NULL
                (TaxScope = N''ALL'' AND ComponentCodes IS NULL)
             OR (TaxScope = N''COMPONENTS'' AND ComponentCodes IS NOT NULL AND LEN(ComponentCodes) > 0));');
 GO
+/* ----------------------------------------------------------------------------
+   2026-12-30 — Venta por paquete en los precios y «precio propio» (parte 2 de docs/empaques-y-venta-por-paquete-diseno.md, sección 4).
+   «Se vende solo por paquete» es una regla del PRECIO, con su propia cantidad: ya no depende de ningún empaque del producto, y al pedir sale de donde sale el precio.
+   - dbo.Product.SalePackQty (DECIMAL(18,3) NULL): unidades base del paquete de VENTA, la regla del precio de la ficha. Obligatoria y > 0 con SellByPack = 1; NULL sin ella.
+     Al crear la columna (una sola vez) los productos que ya se vendían por paquete quedan con SalePackQty = PackQty: se piden en los mismos múltiplos.
+   - CK_Product_SellByPack se REEMPLAZA conservando el nombre: antes exigía el empaque (PackQty > 0); ahora, SalePackQty. Conserva el nombre a propósito: la sección del
+     2026-12-15 lo vuelve a crear con la regla vieja si no lo encuentra, y fallaría con un producto que se vende por paquete y no tiene empaque.
+   - dbo.PriceListItem.SellByPack (BIT, DEFAULT 0) y SalePackQty (DECIMAL(18,3) NULL), con la misma regla (CK_PriceListItem_SalePack): la de cada precio de lista (general, de
+     cliente, de cadena y precios especiales). Al crearlas (una sola vez), los renglones de los productos que ya se vendían por paquete heredan la regla de su ficha: si no,
+     al salir el precio de una lista esos productos empezarían a venderse sueltos.
+   - dbo.Client.PricePolicy y dbo.ClientChain.PricePolicy (NVARCHAR(10), DEFAULT 'LOWEST'): 'LOWEST' = el precio más bajo que aplique (como siempre: así quedan todos);
+     'OWN' = lo que está en SU lista vigente va a ese precio aunque haya otro más bajo o una oferta.
+   - Sin permisos nuevos (inventory.manage, sales.pricelist, clients.update y sales.chain, los de siempre). Idempotente: correr esto otra vez no pisa lo que se haya cambiado.
+   ---------------------------------------------------------------------------- */
+IF COL_LENGTH(N'dbo.Product', N'SalePackQty') IS NULL
+BEGIN
+    ALTER TABLE dbo.Product ADD SalePackQty DECIMAL(18,3) NULL;
+    -- por EXEC: la columna nace en este mismo lote
+    EXEC(N'UPDATE dbo.Product SET SalePackQty = PackQty WHERE SellByPack = 1;');
+END
+GO
+IF EXISTS (SELECT 1 FROM sys.check_constraints WHERE name = N'CK_Product_SellByPack' AND parent_object_id = OBJECT_ID(N'dbo.Product') AND definition NOT LIKE N'%SalePackQty%')
+    ALTER TABLE dbo.Product DROP CONSTRAINT CK_Product_SellByPack;
+GO
+IF OBJECT_ID(N'dbo.CK_Product_SellByPack', N'C') IS NULL
+    ALTER TABLE dbo.Product ADD CONSTRAINT CK_Product_SellByPack CHECK ((SellByPack = 0 AND SalePackQty IS NULL) OR (SellByPack = 1 AND SalePackQty IS NOT NULL AND SalePackQty > 0));
+GO
+IF COL_LENGTH(N'dbo.PriceListItem', N'SellByPack') IS NULL
+BEGIN
+    ALTER TABLE dbo.PriceListItem ADD
+        SellByPack  BIT NOT NULL CONSTRAINT DF_PriceListItem_SellByPack DEFAULT 0,
+        SalePackQty DECIMAL(18,3) NULL;   -- unidades base por paquete de venta
+    EXEC(N'UPDATE i SET SellByPack = 1, SalePackQty = p.SalePackQty
+           FROM dbo.PriceListItem i JOIN dbo.Product p ON p.ProductId = i.ProductId
+           WHERE p.SellByPack = 1;');
+END
+GO
+IF OBJECT_ID(N'dbo.CK_PriceListItem_SalePack', N'C') IS NULL
+    ALTER TABLE dbo.PriceListItem ADD CONSTRAINT CK_PriceListItem_SalePack CHECK ((SellByPack = 0 AND SalePackQty IS NULL) OR (SellByPack = 1 AND SalePackQty IS NOT NULL AND SalePackQty > 0));
+GO
+IF COL_LENGTH(N'dbo.Client', N'PricePolicy') IS NULL
+    ALTER TABLE dbo.Client ADD PricePolicy NVARCHAR(10) NOT NULL CONSTRAINT DF_Client_PricePolicy DEFAULT N'LOWEST';
+GO
+IF OBJECT_ID(N'dbo.CK_Client_PricePolicy', N'C') IS NULL
+    ALTER TABLE dbo.Client ADD CONSTRAINT CK_Client_PricePolicy CHECK (PricePolicy IN (N'LOWEST', N'OWN'));
+GO
+IF COL_LENGTH(N'dbo.ClientChain', N'PricePolicy') IS NULL
+    ALTER TABLE dbo.ClientChain ADD PricePolicy NVARCHAR(10) NOT NULL CONSTRAINT DF_ClientChain_PricePolicy DEFAULT N'LOWEST';
+GO
+IF OBJECT_ID(N'dbo.CK_ClientChain_PricePolicy', N'C') IS NULL
+    ALTER TABLE dbo.ClientChain ADD CONSTRAINT CK_ClientChain_PricePolicy CHECK (PricePolicy IN (N'LOWEST', N'OWN'));
+GO
