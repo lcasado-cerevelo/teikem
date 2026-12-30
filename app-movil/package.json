@@ -103,7 +103,8 @@
     "visual:submitauth": "node scripts/visual-submitauth.cjs",
     "visual:offline": "node scripts/visual-offline.cjs",
     "visual:offlinesync": "node scripts/visual-offline-sync.cjs",
-    "visual:salesbackground": "node scripts/visual-sales-background.cjs"
+    "visual:salesbackground": "node scripts/visual-sales-background.cjs",
+    "visual:pack": "node scripts/visual-pack-fields.cjs"
   },
   "private": true
 }

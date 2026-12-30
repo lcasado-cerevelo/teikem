@@ -5,18 +5,18 @@
 process.env.TZ = 'America/Puerto_Rico';
 import assert from 'node:assert/strict';
 import {
-  AUTO_REFRESH_HOURS, canStartLocalOrder, canTransition, catalogAge, clientCatalog, clientForOrder, consigneeOptions, creditEstimate, downloadDue, downloadPercent,
+  AUTO_REFRESH_HOURS, SALES_CATALOG_VERSION, canStartLocalOrder, canTransition, catalogAge, catalogOutdated, clientCatalog, packRuleFor, clientForOrder, consigneeOptions, creditEstimate, downloadDue, downloadPercent,
   estimateTotals, foldText, isEditable, isUnsent, localModeFor, LOCAL_STATES, lookupOptions, markReady, newLocalOrder, nextCursor, pendingTotalFor, receivableFromSync,
   resumeLocal, reviseLocalOrder, sameContent, searchClients, signatureData, sortLocalOrders, taxRatesOf, toPushOrder, unsentCount, unsentNoticeKey,
 } from '../src/utils/offlineSalesRules.ts';
 import { localOrderToRow, migrationStatements, rowToLocalOrder, SALES_INDEXES, SALES_TABLES } from '../src/offline/salesSchema.ts';
 import { overdueChip } from '../src/utils/overdueRules.ts';
 import { fixedChoice, paymentView } from '../src/utils/paymentOptionsRules.ts';
-import { emptyWizard, firstInvalidStep, setCartQuantity } from '../src/utils/salesOrderRules.ts';
+import { emptyWizard, firstInvalidStep, packOf, setCartQuantity, stepCartQuantity } from '../src/utils/salesOrderRules.ts';
 
 const H = 3_600_000;
 const T0 = Date.parse('2026-12-09T12:00:00Z');
-const info = (hoursAgo, meta = {}) => ({ meta: { maxAgeHours: 72, warnAgeHours: 12, ...meta }, downloadedAt: T0 - hoursAgo * H, clients: 3, products: 5, prices: 2 });
+const info = (hoursAgo, meta = {}) => ({ meta: { maxAgeHours: 72, warnAgeHours: 12, ...meta }, downloadedAt: T0 - hoursAgo * H, catalogVersion: SALES_CATALOG_VERSION, clients: 3, products: 5, prices: 2 });
 let count = 0;
 const test = (name, fn) => {
   try {
@@ -318,6 +318,68 @@ test('2026-12-15 (requerimiento 6): el catálogo descargado lleva el paquete y l
   const w = { ...emptyWizard(), clientPublicId: 'c-1', consigneePublicId: 'l-1', cart: setCartQuantity([], items[0], '4') };
   assert.deepEqual(firstInvalidStep(w, { requiresSignature: false, hasSignature: false }), { step: 'PRODUCTS', error: 'packMultiple' });
   assert.equal(firstInvalidStep({ ...w, cart: setCartQuantity([], items[0], '12') }, { requiresSignature: false, hasSignature: false }), null);
+});
+
+test('2026-12-30 (venta por paquete en los precios): la regla del cliente REEMPLAZA la del producto (V5, V5b, V6, P8)', () => {
+  const NO = { requiresSignature: false, hasSignature: false };
+  const products = [
+    // general con paquete de venta de 6 (el empaque de despacho es otro: 480)
+    { publicId: 'p-a', sku: 'A', brand: 'Kim', price: 1.8, priceSource: 'GENERAL_LIST', packQty: 6, sellByPack: true, salePackQty: 6 },
+    // general suelto; packQty = empaque de despacho, solo ayuda
+    { publicId: 'p-b', sku: 'B', brand: 'Kim', price: 3, priceSource: 'GENERAL_LIST', packQty: 480, sellByPack: false, salePackQty: null },
+    // ficha del producto con regla de 6 (V6)
+    { publicId: 'p-c', sku: 'C', brand: 'Kim', price: 5, priceSource: 'PRODUCT', packQty: 6, sellByPack: true, salePackQty: 6 },
+  ];
+  const rows = [
+    // V5b: gana la lista del cliente a 1.70, sin regla → suelto aunque la general exija 6
+    { clientPublicId: 'c-1', productPublicId: 'p-a', price: 1.7, priceSource: 'CLIENT_LIST', available: true, packQty: 480, sellByPack: false, salePackQty: null },
+    // la lista del cliente exige paquete de 12 donde la general vende suelto
+    { clientPublicId: 'c-1', productPublicId: 'p-b', price: 2.5, priceSource: 'CLIENT_LIST', available: true, packQty: 12, sellByPack: true, salePackQty: 12 },
+    // V5: otro cliente con renglón (p. ej. por el ajuste del vendedor) donde ganó la general: trae la regla de la general
+    { clientPublicId: 'c-2', productPublicId: 'p-a', price: 1.8, priceSource: 'GENERAL_LIST', available: true, packQty: 6, sellByPack: true, salePackQty: 6 },
+  ];
+  const of = (cat, sku) => cat.brands[0].products.find((p) => p.sku === sku);
+  const c1 = clientCatalog(products, rows, { publicId: 'c-1' }, true);
+  assert.deepEqual([of(c1, 'A').price, of(c1, 'A').priceSource, of(c1, 'A').sellByPack, of(c1, 'A').salePackQty, packOf(of(c1, 'A'))], [1.7, 'CLIENT_LIST', false, null, null]);
+  assert.equal(of(c1, 'A').packQty, 480, 'sin regla, packQty es el empaque de despacho (ayuda)');
+  assert.deepEqual([of(c1, 'B').sellByPack, of(c1, 'B').salePackQty, packOf(of(c1, 'B'))], [true, 12, 12]);
+  assert.deepEqual([of(c1, 'C').price, packOf(of(c1, 'C'))], [5, 6], 'sin renglón: la regla del producto');
+  const c2 = clientCatalog(products, rows, { publicId: 'c-2' }, true);
+  assert.deepEqual([of(c2, 'A').price, of(c2, 'A').priceSource, packOf(of(c2, 'A'))], [1.8, 'GENERAL_LIST', 6]);
+  assert.equal(packOf(of(c2, 'B')), null, 'a este cliente B se le vende suelto');
+  // el pedido local valida con la regla de ESE cliente (el servidor revisa igual al sincronizar, V9)
+  const w1 = { ...emptyWizard(), clientPublicId: 'c-1', consigneePublicId: 'l-1' };
+  assert.equal(firstInvalidStep({ ...w1, cart: setCartQuantity([], of(c1, 'A'), '7') }, NO), null, 'c-1 pide A suelto');
+  assert.deepEqual(firstInvalidStep({ ...w1, cart: setCartQuantity([], of(c1, 'B'), '7') }, NO), { step: 'PRODUCTS', error: 'packMultiple' });
+  assert.deepEqual(firstInvalidStep({ ...w1, cart: setCartQuantity([], of(c2, 'A'), '7') }, NO), { step: 'PRODUCTS', error: 'packMultiple' }, 'c-2 pide A de 6 en 6');
+  // V14 sin conexión: el primer + pone 1 paquete del cliente (12 unidades)
+  assert.equal(stepCartQuantity([], of(c1, 'B'), 1)[0].quantity, '12');
+  assert.equal(stepCartQuantity([], of(c1, 'B'), 1)[0].packQty, 12);
+
+  // la regla se toma ENTERA de un solo sitio (no se mezcla el renglón con el producto)
+  assert.deepEqual(packRuleFor({ packQty: 6, sellByPack: true, salePackQty: 6 }, { packQty: null, sellByPack: false, salePackQty: null }), { packQty: null, sellByPack: false, salePackQty: null });
+  assert.deepEqual(packRuleFor({ packQty: 6, sellByPack: true, salePackQty: 6 }, null), { packQty: 6, sellByPack: true, salePackQty: 6 });
+  // un renglón de una descarga vieja (sin sellByPack) no dice nada de la regla: vale la del producto, como antes
+  const oldRow = { clientPublicId: 'c-9', productPublicId: 'p-a', price: 1.5, priceSource: 'CLIENT_LIST', available: true };
+  assert.deepEqual(packRuleFor(products[0], oldRow), { packQty: 6, sellByPack: true, salePackQty: 6 });
+  const c9 = clientCatalog([{ publicId: 'p-a', sku: 'A', brand: 'Kim', price: 1.8, packQty: 6, sellByPack: true }], [oldRow], { publicId: 'c-9' }, true);
+  assert.deepEqual([of(c9, 'A').price, of(c9, 'A').salePackQty, packOf(of(c9, 'A'))], [1.5, null, 6], 'descarga vieja: cae a packQty');
+});
+
+test('2026-12-30: una descarga guardada con la versión anterior se vuelve a bajar completa en cuanto hay señal', () => {
+  assert.equal(SALES_CATALOG_VERSION, 2);
+  const old = { meta: {}, downloadedAt: T0 - 1 * H, clients: 3, products: 5, prices: 2 };   // sin catalogVersion = 1
+  assert.equal(catalogOutdated(old), true);
+  assert.equal(catalogOutdated({ ...old, catalogVersion: 1 }), true);
+  assert.equal(catalogOutdated({ ...old, catalogVersion: SALES_CATALOG_VERSION }), false);
+  assert.equal(catalogOutdated(null), false, 'sin descarga no hay nada viejo (ya toca bajar por nunca haber bajado)');
+  assert.equal(downloadDue(old, T0, true), true, 'reciente pero de la versión anterior: toca');
+  assert.equal(downloadDue(old, T0, false), false, 'sin señal no se intenta (lo que hay se sigue usando)');
+  assert.equal(downloadDue({ ...old, catalogVersion: SALES_CATALOG_VERSION }, T0, true), false, 'ya al día y reciente: no toca');
+  // lo viejo no bloquea tomar pedidos: la antigüedad se mide igual
+  assert.equal(canStartLocalOrder(catalogAge(old, T0)), true);
+  // la base del teléfono no cambia de forma: productos y precios van como JSON (los campos nuevos entran solos con la descarga)
+  assert.deepEqual(migrationStatements(Object.fromEntries(SALES_TABLES.map((t) => [t.name, t.columns.map((c) => c.name)]))), SALES_INDEXES);
 });
 
 test('el pedido local pasa las mismas validaciones del asistente', () => {

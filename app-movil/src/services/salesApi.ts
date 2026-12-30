@@ -29,6 +29,11 @@ export interface SalesCatalogItem {
   /** 2026-12-15 (requerimiento 6): unidades por paquete y si se vende SOLO por paquete (la cantidad va en múltiplos de packQty). */
   packQty?: number | null;
   sellByPack?: boolean;
+  /**
+   * 2026-12-30 (venta por paquete en los precios): la regla sale del PRECIO resuelto para el cliente. Con `sellByPack`, `salePackQty` = unidades del paquete de
+   * venta (y `packQty` trae lo mismo); sin regla, `salePackQty` = null (se vende suelto) y `packQty` es solo el empaque de despacho (ayuda).
+   */
+  salePackQty?: number | null;
   /** 2026-12-15 (requerimiento 7): el vendedor puede bajar el precio de esta línea hasta `minPrice` (combinación producto + cliente con ajuste permitido). */
   priceAdjustable?: boolean;
   minPrice?: number | null;

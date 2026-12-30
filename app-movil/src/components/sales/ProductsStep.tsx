@@ -10,11 +10,12 @@ import type { Colors } from '@constants/theme';
 import { fileSource, type SalesCatalogBrand, type SalesCatalogItem } from '@services/salesApi';
 import { LIVE_SOURCE, type SalesSource } from '@services/salesSource';
 import {
-  canAdjustPrice, cartLineAmount, cartPendingSummary, cartQuantity, cartSummary, isAdjustedPrice, lineConfirmed, money, packExamples, packIssue, packNumber, packOf,
+  canAdjustPrice, cartLineAmount, cartPendingSummary, cartQuantity, cartSummary, isAdjustedPrice, lineConfirmed, money, packExamples, packIssue, packNumber, packOf, packStep, parseNumber,
   pendingIssue, priceAboveListIssue, priceFloorIssue, removeFromCart, setCartPending, setCartPrice, setCartQuantity, stepCartQuantity, withPartial, type CartLine,
   type WizardState,
 } from '@utils/salesOrderRules';
 import type { KitPieceInput, StockInput } from '@utils/salesStockRules';
+import PackQtyFields from './PackQtyFields';
 import StockInfo from './StockInfo';
 import { Badge, Button, Help, SectionTitle } from './ui';
 
@@ -108,13 +109,14 @@ export default function ProductsStep({ tenantId, state, onChange, stock, warehou
           const qty = cartQuantity(state.cart, p.productPublicId);
           const canSell = p.price != null;
           const line = state.cart.find((l) => l.productPublicId === p.productPublicId);
+          const pack = packOf(p);   // 2026-12-30: la regla va con el precio de ESTE cliente
           return (
             <View key={p.productPublicId} style={[styles.prod, qty ? { borderColor: colors.primary } : null]}>
               {catalog.data?.photosEnabled !== false ? <ProductPhoto tenantId={tenantId} item={p} size={64} /> : null}
               <View style={styles.flex}>
                 <Text style={styles.sku}>{p.sku}</Text>
                 <Text style={styles.name}>{p.name}</Text>
-                <PackHint pack={packOf(p)} />
+                <PackHint pack={pack} />
                 <View style={styles.inline}>
                   <Text style={canSell ? styles.price : styles.noPrice}>{canSell ? money(p.price) : t('SALES_ORDER.PRODUCTS.NO_PRICE')}</Text>
                   {p.isKit ? <Badge label={t('SALES_ORDER.PRODUCTS.KIT')} /> : null}
@@ -122,16 +124,21 @@ export default function ProductsStep({ tenantId, state, onChange, stock, warehou
                 </View>
                 <StockInfo stock={stock} warehouseId={warehouseId} productPublicId={p.productPublicId} quantity={qty} />
               </View>
-              <TextInput
-                style={[styles.qty, !canSell && styles.disabled]}
-                value={qty}
-                onChangeText={(text) => set(p, text)}
-                editable={canSell}
-                keyboardType="decimal-pad"
-                placeholder="0"
-                accessibilityLabel={t('SALES_ORDER.PRODUCTS.QTY_OF', { sku: p.sku })}
-              />
-              <PackError sku={p.sku} pack={packOf(p)} quantity={qty} />
+              {pack ? (
+                // V14: se vende solo por paquete para este cliente → Paquetes y Unidades amarradas, con − / + de paquete en paquete
+                <PackQtyFields sku={p.sku} name={p.name || p.sku} pack={pack} units={qty} onUnits={(text) => set(p, text)} onStep={(d) => step(p, d)} editable={canSell} canLess={!!qty} />
+              ) : (
+                <TextInput
+                  style={[styles.qty, !canSell && styles.disabled]}
+                  value={qty}
+                  onChangeText={(text) => set(p, text)}
+                  editable={canSell}
+                  keyboardType="decimal-pad"
+                  placeholder="0"
+                  accessibilityLabel={t('SALES_ORDER.PRODUCTS.QTY_OF', { sku: p.sku })}
+                />
+              )}
+              <PackError sku={p.sku} pack={pack} quantity={qty} />
               {canAdjustPrice(p) ? <PriceAdjust item={p} line={line} onChange={(text) => onChange((s) => ({ ...s, cart: setCartPrice(s.cart, p, text) }))} /> : null}
             </View>
           );
@@ -262,17 +269,22 @@ function OfferCard({ tenantId, photos, item, quantity, onStep, onSet, stock, war
         <PackHint pack={pack} />
         <Text style={canSell ? styles.price : styles.noPrice}>{canSell ? money(item.price) : t('SALES_ORDER.PRODUCTS.NO_PRICE')}</Text>
         <StockInfo stock={stock} warehouseId={warehouseId} productPublicId={item.productPublicId} quantity={quantity} pieces={pieces} />
+        {pack ? null : (
         <View style={styles.stepper}>
-          <Pressable style={[styles.stepBtn, (!canSell || !quantity) && styles.disabled]} disabled={!canSell || !quantity} onPress={() => onStep(-1)} accessibilityRole="button" accessibilityLabel={t(pack ? 'SALES_ORDER.PRODUCTS.LESS_PACK' : 'SALES_ORDER.PRODUCTS.LESS', { name })}>
+          <Pressable style={[styles.stepBtn, (!canSell || !quantity) && styles.disabled]} disabled={!canSell || !quantity} onPress={() => onStep(-1)} accessibilityRole="button" accessibilityLabel={t('SALES_ORDER.PRODUCTS.LESS', { name })}>
             <Text style={styles.stepText}>−</Text>
           </Pressable>
           <TextInput style={styles.qty} value={quantity} onChangeText={onSet} editable={canSell} keyboardType="number-pad" placeholder="0" accessibilityLabel={t('SALES_ORDER.PRODUCTS.QTY_OF', { sku: item.sku })} />
-          <Pressable style={[styles.stepBtn, !canSell && styles.disabled]} disabled={!canSell} onPress={() => onStep(1)} accessibilityRole="button" accessibilityLabel={t(pack ? 'SALES_ORDER.PRODUCTS.MORE_PACK' : 'SALES_ORDER.PRODUCTS.MORE', { name })}>
+          <Pressable style={[styles.stepBtn, !canSell && styles.disabled]} disabled={!canSell} onPress={() => onStep(1)} accessibilityRole="button" accessibilityLabel={t('SALES_ORDER.PRODUCTS.MORE', { name })}>
             <Text style={styles.stepText}>+</Text>
           </Pressable>
         </View>
-        <PackError sku={item.sku} pack={pack} quantity={quantity} />
+        )}
+        {pack ? null : <PackError sku={item.sku} pack={pack} quantity={quantity} />}
       </View>
+      {/* V14: por paquete, las dos casillas van a todo lo ancho de la tarjeta (al lado de la foto no caben en 360 px) */}
+      {pack ? <PackQtyFields sku={item.sku} name={name} pack={pack} units={quantity} onUnits={onSet} onStep={onStep} editable={canSell} canLess={!!quantity} testID={`pack-offer-${item.sku}`} /> : null}
+      {pack ? <PackError sku={item.sku} pack={pack} quantity={quantity} /> : null}
     </View>
   );
 }
@@ -349,9 +361,17 @@ export function CartBar({ state, onChange, stock, warehouseId }: { state: Wizard
                   <StockInfo stock={stock} warehouseId={warehouseId} productPublicId={l.productPublicId} quantity={partial ? String(lineConfirmed(l)) : l.quantity} pieces={l.components} />
                 </View>
                 <View style={styles.cartActions}>
-                  <TextInput style={styles.qty} value={l.quantity} onChangeText={(text) => setQty(l.productPublicId, text)} keyboardType="decimal-pad" accessibilityLabel={t('SALES_ORDER.PRODUCTS.QTY_OF', { sku: l.sku })} />
+                  {l.packQty ? null : <TextInput style={styles.qty} value={l.quantity} onChangeText={(text) => setQty(l.productPublicId, text)} keyboardType="decimal-pad" accessibilityLabel={t('SALES_ORDER.PRODUCTS.QTY_OF', { sku: l.sku })} />}
                   <Button kind="danger" label={t('SALES_ORDER.CART.REMOVE')} onPress={() => onChange((s) => ({ ...s, cart: removeFromCart(s.cart, l.productPublicId) }))} />
                 </View>
+                {l.packQty ? (
+                  // V14 también en el carrito: aquí el − no baja de un paquete (quitar es «Quitar»)
+                  <PackQtyFields
+                    sku={l.sku} name={l.name || l.sku} pack={l.packQty} units={l.quantity} testID={`pack-cart-${l.sku}`}
+                    onUnits={(text) => setQty(l.productPublicId, text)}
+                    onStep={(d) => setQty(l.productPublicId, String(Math.max(l.packQty ?? 1, packStep(parseNumber(l.quantity) ?? 0, l.packQty, d))))}
+                  />
+                ) : null}
                 <PackError sku={l.sku} pack={l.packQty} quantity={l.quantity} />
                 {partial ? <PendingControl line={l} onPending={(text) => onChange((s) => ({ ...s, cart: setCartPending(s.cart, l.productPublicId, text) }))} /> : null}
               </View>

@@ -840,7 +840,11 @@
         "PACK_OF": "Paquete de {{n}}",
         "PACK_ERROR": "La cantidad de {{sku}} debe ser múltiplo de {{n}} (paquete de {{n}} unidades). Por ejemplo: {{a}}, {{b}}, {{c}}.",
         "LESS_PACK": "Un paquete menos de {{name}}",
-        "MORE_PACK": "Un paquete más de {{name}}"
+        "MORE_PACK": "Un paquete más de {{name}}",
+        "PACKS": "Paquetes",
+        "UNITS": "Unidades",
+        "PACKS_OF": "Paquetes de {{sku}}",
+        "UNITS_OF": "Unidades de {{sku}}"
       },
       "CART": {
         "TITLE": "Carrito",

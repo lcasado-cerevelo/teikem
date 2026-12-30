@@ -9,11 +9,12 @@ import { useStyles, useTheme } from '@hooks/ThemeContext';
 import type { Colors } from '@constants/theme';
 import { fetchClientConsignees, fetchSalesOrder } from '@services/salesApi';
 import { changeOwnOrder, deleteOwnOrder, fetchOwnOptions } from '@services/salesOwnApi';
-import { errorMessage, money, toApiError } from '@utils/salesOrderRules';
+import { errorMessage, money, packIssue, toApiError } from '@utils/salesOrderRules';
 import {
   OWN_CHANNELS, deleteConfirmKeys, deleteDoneKey, ownChangeBody, ownFormFrom, ownIssues, ownLinesTotal, ownOutcome, parseQty, stepOwnQty,
   type OwnDeleteAction, type OwnEditForm, type OwnRowActions,
 } from '@utils/ownOrderRules';
+import PackQtyFields from './PackQtyFields';
 import { Button, Choice, ChoiceChip, ErrorText, Field, Help, SectionTitle, SumRow } from './ui';
 
 // 2026-12-15 (requerimiento 10 del plan de ventas y rutas + pendiente del 2026-12-11) — «Mis pedidos»: Editar / Cambiar y Borrar en cada pedido propio mientras no
@@ -233,7 +234,15 @@ export function OwnModifySheet({ tenantId, publicId, onClose, onDone }: {
                       {l.removed ? <Text style={styles.removedText}>{t('SALES_OWN.SHEET.REMOVED')}</Text> : <Text style={styles.sub}>{money(Math.round(q * l.unitPrice * 100) / 100)}</Text>}
                     </View>
                     <View style={styles.lineControls}>
-                    {l.removed ? <View /> : (
+                    {l.removed ? <View /> : l.packQty ? (
+                      // 2026-12-30 (V14): se vende solo por paquete → Paquetes y Unidades amarradas; el − no baja de un paquete (quitar es «Quitar»)
+                      <View style={styles.packBox}>
+                        <PackQtyFields sku={l.sku} name={l.sku} pack={l.packQty} units={l.quantity} testID={`own-pack-${l.sku}`}
+                          onUnits={(text) => patchLine(l.lineId, { quantity: text })}
+                          onStep={(d) => patchLine(l.lineId, { quantity: String(stepOwnQty(q, l.packQty, d)) })} />
+                        {packIssue(l.quantity, l.packQty) !== null ? <ErrorText>{t('SALES_OWN.ISSUE.pack')}</ErrorText> : null}
+                      </View>
+                    ) : (
                       <View style={styles.qtyRow}>
                         <StepButton icon="remove" label={t('SALES_OWN.SHEET.LESS', { sku: l.sku })} onPress={() => patchLine(l.lineId, { quantity: String(stepOwnQty(q, l.packQty, -1)) })} />
                         <TextInput style={styles.qty} value={l.quantity} onChangeText={(text) => patchLine(l.lineId, { quantity: text })} keyboardType="decimal-pad"
@@ -317,7 +326,8 @@ const createStyles = (colors: Colors) => StyleSheet.create({
   blockedTitle: { fontSize: 15, fontWeight: '700', color: colors.text },
   line: { gap: 8, borderWidth: 1, borderColor: colors.gray, borderRadius: 12, padding: 10 },
   lineInfo: { gap: 2 },
-  lineControls: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
+  lineControls: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' },
+  packBox: { flexGrow: 1, flexBasis: 250, gap: 4 },
   lineRemoved: { backgroundColor: colors.backgroundSecondary },
   sku: { fontWeight: '700', fontSize: 15, color: colors.text },
   struck: { textDecorationLine: 'line-through' },

@@ -6,7 +6,7 @@ import { fetchSalesMeta, fetchSalesPage, fetchSalesStockForOffline } from '@serv
 import type { StockInput } from '@utils/salesStockRules';
 import {
   clientCatalog, clientForOrder, consigneeOptions, downloadDue, downloadPercent, estimateTotals, foldText, markReady, newLocalOrder, nextCursor, receivableFromSync,
-  reviseLocalOrder, taxRatesOf, type DownloadPhase, type LocalConfirmation, type LocalOrder, type LocalOrderDraft, type SalesDownloadInfo, type SyncClient, type SyncProduct,
+  reviseLocalOrder, taxRatesOf, SALES_CATALOG_VERSION, type DownloadPhase, type LocalConfirmation, type LocalOrder, type LocalOrderDraft, type SalesDownloadInfo, type SyncClient, type SyncProduct,
 } from '@utils/offlineSalesRules';
 import { applyResolution, type ResolveAction } from '@utils/salesSyncRules';
 
@@ -137,7 +137,7 @@ async function runDownload(tenantId: number): Promise<SalesDownloadInfo> {
     const stock = await fetchSalesStockForOffline(tenantId);
     await storage.salesSetStock(tenantId, g, JSON.stringify(stock ?? {}));
 
-    const info: SalesDownloadInfo = { meta, downloadedAt: Date.now(), clients, products, prices };
+    const info: SalesDownloadInfo = { meta, downloadedAt: Date.now(), catalogVersion: SALES_CATALOG_VERSION, clients, products, prices };
     await storage.salesCommit(tenantId, g, JSON.stringify(info));
     patch(tenantId, { ...idle(info), percent: 100 });
     return info;

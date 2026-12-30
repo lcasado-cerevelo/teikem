@@ -8,7 +8,7 @@ import {
   isMine, isPaymentChanged, money, myOrders, newClientIssues, opensWizard, orderBadges, orderSummary, removeFromCart, requiredDateValid, resumeStep,
   setCartPieces, setCartQuantity, signatureAction, signatureBase64, stateFromDraft, stepCartQuantity, stepError, stepRequest, submitBody, submitOutcome,
   toApiError, toBasicClientRequest, withClient, withClientPayment, withPaymentMethod, withServerPrices, MY_ORDER_STATUSES, WIZARD_STEPS, CLIENT_DOC_TYPES,
-  ORDER_MEDIUMS, DEFAULT_ORDER_MEDIUM, toggleOrderMedium, isPackMultiple, packExamples, packIssue, packNumber, packOf, packStep,
+  ORDER_MEDIUMS, DEFAULT_ORDER_MEDIUM, toggleOrderMedium, isPackMultiple, packExamples, packIssue, packNumber, packOf, packStep, packsFromUnits, unitsFromPacks, cleanPacksText,
   canAdjustPrice, cartLineAmount, isAdjustedPrice, priceAboveListIssue, priceFloorIssue, setCartPrice,
   cartPendingSummary, confirmPendingBody, lineConfirmed, pendingIssue, pendingLines, pendingQtyIssue, pendingRouteKey, setCartPending, withPartial,
 } from '../src/utils/salesOrderRules.ts';
@@ -459,6 +459,82 @@ const like = (actual, expected, msg) => { for (const [k, v] of Object.entries(ex
     for (const k of ['PACK_OF', 'PACK_ERROR', 'LESS_PACK', 'MORE_PACK']) assert.ok(tr.PRODUCTS[k], `${lang}: PRODUCTS.${k}`);
     assert.ok(tr.ERRORS.packMultiple, `${lang}: ERRORS.packMultiple`);
   }
+}
+
+// ---------------- 2026-12-30 (venta por paquete en los precios): la regla va con el precio del cliente; Paquetes ⇄ Unidades (V14, V15, V16)
+{
+  const base = { productPublicId: 'p-6', sku: 'MED-1', name: 'Guantes', price: 2, priceSource: 'GENERAL_LIST' };
+  // con regla: las unidades son las del paquete de VENTA (salePackQty), no las del empaque
+  assert.equal(packOf({ ...base, sellByPack: true, packQty: 6, salePackQty: 6 }), 6);
+  assert.equal(packOf({ ...base, sellByPack: true, packQty: 480, salePackQty: 6 }), 6, 'manda salePackQty');
+  // sin regla: salePackQty = null y packQty es el empaque de despacho, solo ayuda (V4, V15)
+  assert.equal(packOf({ ...base, sellByPack: false, packQty: 480, salePackQty: null }), null);
+  assert.equal(packOf({ ...base, sellByPack: false, packQty: 480, salePackQty: 6 }), null, 'sin la casilla no hay regla');
+  // servidor de antes: sellByPack sin salePackQty → cae a packQty
+  assert.equal(packOf({ ...base, sellByPack: true, packQty: 6 }), 6);
+  assert.equal(packOf({ ...base, sellByPack: true, packQty: 6, salePackQty: null }), 6);
+  assert.equal(packOf({ ...base, sellByPack: true, packQty: 6, salePackQty: 0 }), 6);
+  assert.equal(packOf({ ...base, sellByPack: true, packQty: null, salePackQty: null }), null);
+
+  // Paquetes → Unidades
+  assert.equal(unitsFromPacks('1', 6), '6');
+  assert.equal(unitsFromPacks('2', 6), '12', 'V14: 2 paquetes ponen 12 unidades');
+  assert.equal(unitsFromPacks(' 3 ', 0.5), '1.5');
+  assert.equal(unitsFromPacks('3', 0.1), '0.3', 'sin errores de coma flotante');
+  assert.equal(unitsFromPacks('', 6), '');
+  assert.equal(unitsFromPacks('0', 6), '', 'cero paquetes = sin unidades (sale del pedido)');
+  assert.equal(unitsFromPacks('1.5', 6), '', 'los paquetes van enteros');
+  assert.equal(unitsFromPacks('abc', 6), '');
+  assert.equal(unitsFromPacks('2', null), '');
+  assert.equal(cleanPacksText('1.5a'), '15');
+  assert.equal(cleanPacksText('2'), '2');
+  // Unidades → Paquetes
+  assert.equal(packsFromUnits('6', 6), '1');
+  assert.equal(packsFromUnits('18', 6), '3', 'V14: 18 unidades ponen 3 paquetes');
+  assert.equal(packsFromUnits('1,5', 0.5), '3');
+  assert.equal(packsFromUnits('0.3', 0.1), '3');
+  assert.equal(packsFromUnits('7', 6), '', 'no múltiplo: Paquetes queda vacío (y sale el aviso de múltiplos)');
+  assert.equal(packIssue('7', 6), 6, 'el aviso de múltiplos de siempre');
+  assert.equal(packsFromUnits('', 6), '');
+  assert.equal(packsFromUnits('abc', 6), '');
+  assert.equal(packsFromUnits('0', 6), '');
+  assert.equal(packsFromUnits('12', null), '');
+  // ida y vuelta
+  for (const k of ['1', '2', '10', '125']) assert.equal(packsFromUnits(unitsFromPacks(k, 6), 6), k);
+
+  // en el carrito (V14): el primer + arranca en 1 paquete = 6 unidades; escribir en Paquetes o en Unidades deja lo mismo
+  const SIX = { ...base, sellByPack: true, packQty: 480, salePackQty: 6 };
+  let cart = stepCartQuantity([], SIX, 1);
+  assert.deepEqual([cart[0].quantity, cart[0].packQty, packsFromUnits(cart[0].quantity, cart[0].packQty)], ['6', 6, '1']);
+  cart = setCartQuantity(cart, SIX, unitsFromPacks('2', packOf(SIX)));
+  assert.equal(cart[0].quantity, '12');
+  cart = setCartQuantity(cart, SIX, '18');
+  assert.equal(packsFromUnits(cart[0].quantity, cart[0].packQty), '3');
+  cart = setCartQuantity(cart, SIX, '7');
+  assert.equal(packsFromUnits(cart[0].quantity, cart[0].packQty), '');
+  assert.equal(stepError('PRODUCTS', { ...ready(), cart }, NO_SIG), 'packMultiple', '7 unidades no pasa');
+  cart = stepCartQuantity(cart, SIX, 1);
+  assert.equal(cart[0].quantity, '12', 'el + va al siguiente paquete');
+  cart = stepCartQuantity(stepCartQuantity(cart, SIX, -1), SIX, -1);
+  assert.deepEqual(cart, [], 'el − de 6 en 6 hasta salir del pedido');
+  assert.deepEqual(setCartQuantity(stepCartQuantity([], SIX, 1), SIX, unitsFromPacks('', 6)), [], 'borrar Paquetes quita la línea');
+  // V15: sin regla, la línea de siempre (sin packQty) aunque el producto traiga su empaque de despacho
+  const LOOSE = { ...base, productPublicId: 'p-9', sellByPack: false, packQty: 480, salePackQty: null };
+  cart = setCartQuantity([], LOOSE, '7');
+  assert.equal('packQty' in cart[0], false);
+  assert.equal(stepError('PRODUCTS', { ...ready(), cart }, NO_SIG), null);
+  assert.equal(stepCartQuantity(cart, LOOSE, 1)[0].quantity, '8');
+  // el mismo producto cambia de regla con el cliente: al retocar la línea se pone al día con el catálogo de ESE cliente
+  cart = setCartQuantity(setCartQuantity([], SIX, '6'), { ...SIX, sellByPack: false, salePackQty: null }, '7');
+  assert.equal(cart[0].packQty, null);
+  assert.equal(stepError('PRODUCTS', { ...ready(), cart }, NO_SIG), null);
+
+  for (const lang of ['es', 'en']) {
+    const tr = JSON.parse(readFileSync(new URL(`../src/lang/${lang}.json`, import.meta.url), 'utf8')).translation.SALES_ORDER;
+    for (const k of ['PACKS', 'UNITS', 'PACKS_OF', 'UNITS_OF']) assert.ok(tr.PRODUCTS[k], `${lang}: PRODUCTS.${k}`);
+  }
+  assert.equal(JSON.parse(readFileSync(new URL('../src/lang/en.json', import.meta.url), 'utf8')).translation.SALES_ORDER.PRODUCTS.PACKS, 'Packs');
+  assert.equal(JSON.parse(readFileSync(new URL('../src/lang/en.json', import.meta.url), 'utf8')).translation.SALES_ORDER.PRODUCTS.UNITS, 'Units');
 }
 
 // ---------------- 2026-12-15 (requerimiento 7): ajuste del vendedor hasta el mínimo (espejo de wizardRules.test.ts y de SalesPriceFloorRules)

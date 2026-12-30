@@ -107,13 +107,42 @@ export interface SyncProduct extends PriceFields {
   /** 2026-12-15 (requerimiento 6): unidades por paquete y si se vende SOLO por paquete (como el catálogo en línea). */
   packQty?: number | null;
   sellByPack?: boolean;
+  /**
+   * 2026-12-30 (venta por paquete en los precios): la regla del precio GENERAL ya resuelto. Con `sellByPack`, `salePackQty` = unidades del paquete de venta;
+   * sin regla, null (se vende suelto) y `packQty` es solo el empaque de despacho.
+   */
+  salePackQty?: number | null;
 }
 
-/** SyncSalesPriceDto: la EXCEPCIÓN de un cliente frente al precio general (available = false: ese producto no se le vende). */
+/**
+ * SyncSalesPriceDto: la EXCEPCIÓN de un cliente frente al precio general (available = false: ese producto no se le vende).
+ * 2026-12-30: trae también la regla de paquete de ESE precio para ese cliente (`packQty`, `sellByPack`, `salePackQty`), que REEMPLAZA la del producto: la regla
+ * sale de donde sale el precio. Un renglón descargado antes de esa fecha no trae `sellByPack` y vale la regla del producto.
+ */
 export interface SyncPrice extends PriceFields {
   clientPublicId: string;
   productPublicId: string;
   available?: boolean;
+  packQty?: number | null;
+  sellByPack?: boolean;
+  salePackQty?: number | null;
+}
+
+/** La regla de paquete tal como se descarga (en el producto y en el renglón del cliente). */
+export interface PackRuleFields {
+  packQty?: number | null;
+  sellByPack?: boolean;
+  salePackQty?: number | null;
+}
+
+/**
+ * La regla de paquete de un producto PARA UN CLIENTE con lo descargado (igual que el servidor: la regla sale de donde sale el precio): la de su renglón de
+ * `prices` si lo tiene, entera, sin mezclarla con la del producto; si no tiene renglón, la del producto. Un renglón de una descarga vieja (sin `sellByPack`)
+ * no dice nada de la regla: vale la del producto.
+ */
+export function packRuleFor(product: PackRuleFields, row: PackRuleFields | null | undefined): { packQty: number | null; sellByPack: boolean; salePackQty: number | null } {
+  const src = row && typeof row.sellByPack === 'boolean' ? row : product;
+  return { packQty: src.packQty ?? null, sellByPack: src.sellByPack === true, salePackQty: src.salePackQty ?? null };
 }
 
 export interface CodeLabel {
@@ -142,10 +171,19 @@ export interface SalesMeta {
   maxPageSize?: number;
 }
 
+/**
+ * La versión de lo que se guarda de la descarga (productos y precios van como JSON, tal cual llegan). Se sube cuando el servidor agrega campos que el pedido sin
+ * conexión necesita: una descarga guardada con una versión menor se vuelve a bajar COMPLETA en cuanto haya señal (`downloadDue`), aunque sea reciente.
+ *  - 2 (2026-12-30): `salePackQty` en productos y la regla de paquete por cliente (`packQty`, `sellByPack`, `salePackQty`) en precios.
+ */
+export const SALES_CATALOG_VERSION = 2;
+
 /** Lo que el teléfono recuerda de una descarga COMPLETA (se guarda al confirmar la generación). `downloadedAt` es la hora del teléfono (ms). */
 export interface SalesDownloadInfo {
   meta: SalesMeta;
   downloadedAt: number;
+  /** Con qué versión del catálogo local se guardó (ausente = 1: una descarga de antes del 2026-12-30). */
+  catalogVersion?: number;
   clients: number;
   products: number;
   prices: number;
@@ -186,10 +224,19 @@ export function canStartLocalOrder(age: CatalogAge): boolean {
   return age.level === 'FRESH' || age.level === 'WARN';
 }
 
-/** ¿Toca descargar otra vez? Solo con señal: nunca se descargó o lo descargado tiene `everyHours` o más. */
+/** ¿Lo descargado se guardó con una versión anterior del catálogo local? (le faltan campos: hay que bajarlo otra vez completo). */
+export function catalogOutdated(info: SalesDownloadInfo | null | undefined): boolean {
+  return !!info && (info.catalogVersion ?? 1) < SALES_CATALOG_VERSION;
+}
+
+/**
+ * ¿Toca descargar otra vez? Solo con señal: nunca se descargó, lo descargado tiene `everyHours` o más, o se guardó con una versión anterior del catálogo local
+ * (2026-12-30). Mientras no se pueda bajar, lo que hay se sigue usando: sin los campos nuevos vale la regla del producto, como antes.
+ */
 export function downloadDue(info: SalesDownloadInfo | null | undefined, now: number, online: boolean, everyHours = AUTO_REFRESH_HOURS): boolean {
   if (!online) return false;
   if (!info || !Number.isFinite(info.downloadedAt)) return true;
+  if (catalogOutdated(info)) return true;
   return Math.max(0, now - info.downloadedAt) >= everyHours * 3_600_000;
 }
 
@@ -572,6 +619,8 @@ export interface LocalCatalogItem {
   /** 2026-12-15 (requerimiento 6): el paquete y si se vende solo por paquete (lo descargado; un catálogo de antes no lo trae = de a uno). */
   packQty: number | null;
   sellByPack: boolean;
+  /** 2026-12-30: unidades del paquete de venta de la regla que va con el precio de ESTE cliente (null = se vende suelto, o descarga de antes). */
+  salePackQty: number | null;
   /** 2026-12-15 (requerimiento 7): el ajuste del vendedor y su mínimo (lo descargado en el renglón del cliente; un catálogo de antes no lo trae = sin ajuste). */
   priceAdjustable: boolean;
   minPrice: number | null;
@@ -596,13 +645,14 @@ const ordinalUpper = (a: string, b: string) => {
 
 /**
  * El catálogo del pedido de UN cliente con lo descargado, igual que GET sales-orders/catalog?clientPublicId= (SalesCatalogService.CatalogAsync): el precio es su
- * renglón en `prices` o, si no tiene, el general; un renglón con available = false lo quita; un producto con soldToAll = false solo sale con su renglón. Marcas
+ * renglón en `prices` o, si no tiene, el general; un renglón con available = false lo quita; un producto con soldToAll = false solo sale con su renglón. La regla
+ * de paquete sale de donde sale el precio (`packRuleFor`, 2026-12-30). Marcas
  * por nombre sin mayúsculas (las sin marca al final), cada una con sus ofertas (lo que se presenta en oferta) y su lista (sin los kits de oferta), por SKU.
  */
 export function clientCatalog(products: readonly SyncProduct[], rows: readonly SyncPrice[], client: SyncClient | null, photosEnabled: boolean): LocalCatalog {
   const own = new Map<string, SyncPrice>();
   for (const r of rows) if (!client || r.clientPublicId === client.publicId) own.set(r.productPublicId, r);
-  const items: { p: SyncProduct; f: PriceFields }[] = [];
+  const items: { p: SyncProduct; f: PriceFields & PackRuleFields }[] = [];
   for (const p of products) {
     const r = own.get(p.publicId);
     if (r) {
@@ -610,18 +660,18 @@ export function clientCatalog(products: readonly SyncProduct[], rows: readonly S
       items.push({ p, f: r });
     } else if (p.soldToAll !== false) items.push({ p, f: p });
   }
-  const groups = new Map<string | null, { p: SyncProduct; f: PriceFields }[]>();
+  const groups = new Map<string | null, { p: SyncProduct; f: PriceFields & PackRuleFields }[]>();
   for (const it of items) {
     const key = (it.p.brand ?? '').trim() === '' ? null : (it.p.brand as string).trim().toUpperCase();
     const g = groups.get(key) ?? [];
     g.push(it);
     groups.set(key, g);
   }
-  const item = (p: SyncProduct, f: PriceFields): LocalCatalogItem => ({
+  const item = (p: SyncProduct, f: PriceFields & PackRuleFields): LocalCatalogItem => ({
     productPublicId: p.publicId, sku: p.sku ?? '', name: p.name ?? '', brand: p.brand ?? null, isKit: p.isKit === true, kitAdjustable: p.kitAdjustable === true,
     isPromotion: f.isPromotion === true, promoFrom: f.offerValidFrom ?? null, promoTo: f.offerValidTo ?? null, price: f.price ?? null, priceSource: f.priceSource ?? null,
     imagePublicId: p.imagePublicId ?? null,
-    packQty: p.packQty ?? null, sellByPack: p.sellByPack === true,
+    ...packRuleFor(p, f === p ? null : f),
     priceAdjustable: f.priceAdjustable === true, minPrice: f.minPrice ?? null,
   });
   const keys = [...groups.keys()].sort((a, b) => (a === null ? 1 : 0) - (b === null ? 1 : 0) || (a !== null && b !== null ? ordinalUpper(a, b) : 0));

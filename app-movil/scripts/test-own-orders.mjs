@@ -5,6 +5,7 @@ import {
   OWN_CHANNELS, deleteConfirmKeys, deleteDoneKey, deliveryChanged, isPackMultipleOwn, ownChangeBody, ownFormFrom, ownIssues, ownLinesTotal, ownOutcome, ownRowActions,
   parseQty, stepOwnQty,
 } from '../src/utils/ownOrderRules.ts';
+import { packsFromUnits, unitsFromPacks } from '../src/utils/salesOrderRules.ts';
 
 // ---------------- botones de la fila (el servidor vuelve a decidir al tocar)
 assert.deepEqual(ownRowActions({ status: 'DRAFT' }), { edit: 'EDIT_DRAFT', del: 'DISCARD', locked: null, pendingChange: false });
@@ -39,6 +40,11 @@ assert.equal(stepOwnQty(7, 6, -1), 6);
 assert.equal(stepOwnQty(6, 6, -1), 6, 'nunca baja de un paquete (quitar es «Quitar»)');
 assert.equal(stepOwnQty(3, null, -1), 2);
 assert.equal(stepOwnQty(1, null, -1), 1);
+// 2026-12-30 (V14 en «Cambiar mi pedido»): Paquetes ⇄ Unidades con el paquete de la línea (own-options conserva packQty)
+assert.equal(packsFromUnits('12', 6), '2');
+assert.equal(unitsFromPacks('3', 6), '18');
+assert.equal(packsFromUnits('7', 6), '', 'no múltiplo: Paquetes vacío');
+assert.equal(packsFromUnits(String(stepOwnQty(7, 6, 1)), 6), '2');
 
 // ---------------- el formulario y el cuerpo de POST own-changes
 const LINES = [

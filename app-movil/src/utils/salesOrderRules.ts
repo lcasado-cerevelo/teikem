@@ -94,6 +94,8 @@ export interface CatalogItem {
   /** 2026-12-15 (requerimiento 6): unidades base por paquete y si se vende SOLO por paquete (la cantidad va en múltiplos de packQty). */
   packQty?: number | null;
   sellByPack?: boolean;
+  /** 2026-12-30: unidades del paquete de VENTA de la regla que va con el precio resuelto para el cliente (null = se vende suelto). Un servidor de antes no lo trae. */
+  salePackQty?: number | null;
   /** 2026-12-15 (requerimiento 7): el vendedor puede bajar el precio de la línea hasta `minPrice` (combinación producto + cliente con ajuste permitido). */
   priceAdjustable?: boolean;
   minPrice?: number | null;
@@ -210,9 +212,15 @@ export function isPaymentChanged(s: WizardState, clientTerm: string | null | und
 
 // ---------------------------------------------------------------- venta por paquete (2026-12-15, requerimiento 6; copia de wizardRules.ts y espejo de SalesPackRules)
 
-/** El paquete que obliga a pedir en múltiplos: solo si el producto se vende SOLO por paquete y trae unidades por paquete; si no, null (de a uno). */
-export function packOf(item: Pick<CatalogItem, 'packQty' | 'sellByPack'> | null | undefined): number | null {
-  return item?.sellByPack === true && typeof item.packQty === 'number' && item.packQty > 0 ? item.packQty : null;
+/**
+ * El paquete que obliga a pedir en múltiplos: solo si el producto se vende SOLO por paquete PARA ESE CLIENTE (la regla va con el precio resuelto, 2026-12-30);
+ * si no, null (de a uno). Las unidades son las del paquete de venta (`salePackQty`); si no vienen (servidor o descarga de antes), las de `packQty`.
+ * Sin `sellByPack`, `packQty` es solo el empaque de despacho: no obliga a nada.
+ */
+export function packOf(item: Pick<CatalogItem, 'packQty' | 'sellByPack' | 'salePackQty'> | null | undefined): number | null {
+  if (item?.sellByPack !== true) return null;
+  if (typeof item.salePackQty === 'number' && item.salePackQty > 0) return item.salePackQty;
+  return typeof item.packQty === 'number' && item.packQty > 0 ? item.packQty : null;
 }
 
 const milli = (n: number) => Math.round(n * 1000);
@@ -248,6 +256,32 @@ export function packStep(current: number, pack: number | null | undefined, delta
 /** Un número para el aviso del paquete: hasta 3 decimales, sin ceros de más (6 → «6», 0.5 → «0.5»). */
 export function packNumber(n: number): string {
   return String(milli(n) / 1000);
+}
+
+// ---------------------------------------------------------------- Paquetes ⇄ Unidades (2026-12-30, venta por paquete en los precios; casos V14 a V16)
+// Con regla de paquete la cantidad se escribe en dos casillas amarradas. La que manda y la que viaja es siempre UNIDADES (el texto de la línea); «Paquetes» se
+// calcula de ella. Sin regla hay una sola casilla, como siempre.
+
+/** Lo que muestra «Paquetes» para las unidades escritas: unidades ÷ paquete; vacío si no hay unidades válidas o no son múltiplo (ahí sale el aviso de múltiplos). */
+export function packsFromUnits(unitsText: string, pack: number | null | undefined): string {
+  if (!pack || pack <= 0) return '';
+  const u = parseNumber(unitsText ?? '');
+  if (u === null || u <= 0 || !isPackMultiple(u, pack)) return '';
+  return String(Math.round(milli(u) / milli(pack)));
+}
+
+/** Las unidades de los paquetes escritos: paquetes × paquete (a 3 decimales). Solo paquetes ENTEROS; vacío, cero o cualquier otra cosa = sin unidades (''). */
+export function unitsFromPacks(packsText: string, pack: number | null | undefined): string {
+  if (!pack || pack <= 0) return '';
+  const clean = (packsText ?? '').trim();
+  if (!/^\d+$/.test(clean)) return '';
+  const k = Number(clean);
+  return k <= 0 ? '' : String((k * milli(pack)) / 1000);
+}
+
+/** Lo que se deja escribir en «Paquetes»: solo dígitos (los paquetes van enteros). */
+export function cleanPacksText(text: string): string {
+  return (text ?? '').replace(/\D/g, '');
 }
 
 // ---------------------------------------------------------------- carrito

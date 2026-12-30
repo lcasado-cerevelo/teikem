@@ -840,7 +840,11 @@
         "PACK_OF": "Pack of {{n}}",
         "PACK_ERROR": "The quantity of {{sku}} must be a multiple of {{n}} (pack of {{n}} units). For example: {{a}}, {{b}}, {{c}}.",
         "LESS_PACK": "One pack less of {{name}}",
-        "MORE_PACK": "One pack more of {{name}}"
+        "MORE_PACK": "One pack more of {{name}}",
+        "PACKS": "Packs",
+        "UNITS": "Units",
+        "PACKS_OF": "Packs of {{sku}}",
+        "UNITS_OF": "Units of {{sku}}"
       },
       "CART": {
         "TITLE": "Cart",
