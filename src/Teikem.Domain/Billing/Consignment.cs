@@ -46,9 +46,9 @@ public static class ConsignmentRules
     public static string ExceedsBalance(decimal amount, decimal balance)
         => $"El pago ({amount:0.00}) es mayor que el saldo en consignación de la factura ({balance:0.00}).";
 
-    /// <summary>Monto de una línea de factura (o de nota de crédito) con su impuesto: subtotal a 4 decimales (como la factura) + impuesto.</summary>
-    public static decimal LineTotal(decimal quantity, decimal unitAmount, decimal taxAmount)
-        => Math.Round(quantity * unitAmount, 4, MidpointRounding.AwayFromZero) + taxAmount;
+    /// <summary>Monto de una línea de factura (o de nota de crédito) con su impuesto: subtotal a 4 decimales (como la factura), menos su descuento por paquete, + impuesto.</summary>
+    public static decimal LineTotal(decimal quantity, decimal unitAmount, decimal taxAmount, decimal discount = 0m)
+        => BillingRules.LineNet(quantity, unitAmount, discount) + taxAmount;
 
     /// <summary>Lo que se dejó en consignación (las líneas de órdenes en consignación con su impuesto), al centavo.</summary>
     public static decimal Consigned(IEnumerable<decimal> lineTotals) => Math.Round(lineTotals.Sum(), 2, MidpointRounding.AwayFromZero);

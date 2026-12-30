@@ -89,13 +89,18 @@ public sealed record SalesCatalogItemDto(Guid ProductPublicId, string Sku, strin
     Guid? ChainPublicId = null, string? ChainName = null,
     // 2026-12-15 (requerimiento 6): si se vende SOLO por paquete, la cantidad va en múltiplos de PackQty (las pantallas saltan de a paquete con + / − y avisan antes de
     // mandar). SellByPack solo es true con PackQty > 0.
-    // 2026-12-30: la regla viene YA RESUELTA para el cliente, de donde salió el precio (la lista que ganó o la ficha; una oferta vende suelto). Con SellByPack, PackQty son las
-    // unidades del paquete de VENTA (= SalePackQty); sin ella, las del empaque de DESPACHO (solo ayuda de captura).
+    // 2026-12-30: la regla viene YA RESUELTA para el cliente, de donde salió el precio (la lista o la oferta que ganó, o la ficha). Con SellByPack, PackQty son las
+    // unidades del paquete de VENTA (= SalePackQty); si la oferta que ganó tiene precio por paquete, las de ESE paquete (PackPrice va lleno); si no, las del empaque de DESPACHO
+    // (solo ayuda de captura).
     decimal? PackQty = null, bool SellByPack = false,
     // 2026-12-15 (requerimiento 7): MinPrice = el precio mínimo de la combinación producto + cliente (precio especial con «Permitir ajuste del vendedor»; null = sin
     // ajuste); PriceAdjustable = el vendedor puede bajar el precio de esa línea hasta MinPrice sin sales.price (el mínimo no pasa del precio resuelto). Solo con cliente.
     bool PriceAdjustable = false, decimal? MinPrice = null,
-    decimal? SalePackQty = null);   // 2026-12-30: unidades del paquete de venta de la regla resuelta (null = se vende suelto)
+    decimal? SalePackQty = null,   // 2026-12-30: unidades del paquete de venta de la regla resuelta (null = se vende suelto)
+    // 2026-12-30 (precio por paquete de la oferta que ganó): PackPrice = el precio TOTAL de un paquete de PackQty unidades (null = no hay precio por paquete, aunque PackQty venga
+    // lleno como ayuda). Cada paquete completo va a PackPrice y las sueltas a Price; el renglón muestra Price por unidad y el ahorro como descuento. PackOnly = solo por paquete
+    // (igual que SellByPack). Con un precio escrito a mano no aplica.
+    decimal? PackPrice = null, bool PackOnly = false);
 
 /// <summary>
 /// Una marca del catálogo (Brand null = productos sin marca, al final): sus ofertas vigentes arriba (Lote 229: los renglones de las ofertas publicadas y vigentes que

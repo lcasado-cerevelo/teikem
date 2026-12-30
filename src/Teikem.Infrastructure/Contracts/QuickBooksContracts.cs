@@ -60,9 +60,12 @@ public sealed record QuickBooksTaxComponentItemDto(string Code, string Name, dec
 /// <summary>
 /// Ajustes → Operación → QuickBooks, con los valores por omisión ya aplicados. Lote 246: PurchaseOrderAccount = la cuenta (no contable) de las órdenes de compra en el
 /// archivo de compras (TRNS PURCHORD); por omisión «Purchase Orders». Lote 259: TaxComponentItems = el mapa «Ítem de impuesto por componente» (un renglón por componente).
+/// 2026-12-30 (precio por paquete de la oferta): DiscountItem = el ítem de tipo Descuento con que sale el descuento por paquete de un renglón (por omisión «Discount») y
+/// DiscountAccount = su cuenta (por omisión, la de ventas).
 /// </summary>
 public sealed record QuickBooksSettingsDto(string ReceivableAccount, string SalesAccount, string CostAccount, string InventoryAccount, string TaxAccount, string TaxItem,
-    string ShippingItem, IReadOnlyList<QuickBooksTermMapDto> Terms, string PurchaseOrderAccount, IReadOnlyList<QuickBooksTaxComponentItemDto> TaxComponentItems);
+    string ShippingItem, IReadOnlyList<QuickBooksTermMapDto> Terms, string PurchaseOrderAccount, IReadOnlyList<QuickBooksTaxComponentItemDto> TaxComponentItems,
+    string DiscountItem = "", string DiscountAccount = "");
 
 /// <summary>
 /// Cambiar los ajustes: null = sin cambio; "" = volver al valor por omisión. Terms: código → nombre en QuickBooks ("" o null quita ese término del mapa); los que no vienen no
@@ -70,4 +73,4 @@ public sealed record QuickBooksSettingsDto(string ReceivableAccount, string Sale
 /// </summary>
 public sealed record QuickBooksSettingsRequest(string? ReceivableAccount = null, string? SalesAccount = null, string? CostAccount = null, string? InventoryAccount = null,
     string? TaxAccount = null, string? TaxItem = null, string? ShippingItem = null, IReadOnlyDictionary<string, string?>? Terms = null, string? PurchaseOrderAccount = null,
-    IReadOnlyDictionary<string, string?>? TaxComponentItems = null);
+    IReadOnlyDictionary<string, string?>? TaxComponentItems = null, string? DiscountItem = null, string? DiscountAccount = null);

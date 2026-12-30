@@ -249,7 +249,7 @@ public sealed class ProductPackagingTests
         Assert.DoesNotContain("24", text.Split('\n').Single(l => l.Contains("FLY-1")));
     }
 
-    /// <summary>Parte 2: con «Se vende solo por paquete», el shopper dice la cantidad de la regla de VENTA (y no el empaque de despacho).</summary>
+    /// <summary>Parte 3: si la OFERTA vende el renglón solo por paquete, el shopper dice SU cantidad (ni el empaque de despacho ni la regla de la ficha, que es de otro precio).</summary>
     [Theory]
     [InlineData(6, "Se vende por barrel de 6 unidades")]      // como el de despacho
     [InlineData(24, "Se vende por box de 24 unidades")]     // como el de recibo
@@ -258,11 +258,17 @@ public sealed class ProductPackagingTests
     {
         await using var x = await PriceWorld.CreateAsync();
         var p = await x.ProductAsync("FLY-2", 5m);
-        await x.F.Get<ProductService>().UpdateAsync(p.PublicId, new(PackUom: "BOX", PackQty: 24m, DispatchPackUom: "BARREL", DispatchPackQty: 6m, SellByPack: true, SalePackQty: salePack), default);
+        await x.F.Get<ProductService>().UpdateAsync(p.PublicId, new(PackUom: "BOX", PackQty: 24m, DispatchPackUom: "BARREL", DispatchPackQty: 6m, SellByPack: true, SalePackQty: 99m), default);
         x.F.Db.ChangeTracker.Clear();
         var o = await x.Offers.CreateAsync(new OfferRequest("Oferta", new DateOnly(2026, 12, 23), new DateOnly(2027, 1, 31)), default);
-        o = await x.Offers.UpsertItemsAsync(o.PublicId, new OfferItemsRequest(new[] { new OfferItemRequest(p.PublicId, 1m) }), default);
-        var csv = await new OfferFlyerService(x.Offers, x.Files, x.F.Db, x.F.Tenant, x.F.Lookups, new MessageLocalizer()).BuildAsync(o.PublicId, new OfferFlyerQuery("csv"), default);
-        Assert.Contains(expected, System.Text.Encoding.UTF8.GetString(csv.Content));
+        o = await x.Offers.UpsertItemsAsync(o.PublicId, new OfferItemsRequest(new[] { new OfferItemRequest(p.PublicId, 1m, PackQty: salePack, PackPrice: salePack, PackOnly: true) }), default);
+        async Task<string> Text() => System.Text.Encoding.UTF8.GetString((await new OfferFlyerService(x.Offers, x.Files, x.F.Db, x.F.Tenant, x.F.Lookups, new MessageLocalizer())
+            .BuildAsync(o.PublicId, new OfferFlyerQuery("csv"), default)).Content);
+        Assert.Contains(expected, await Text());
+        // suelto o por paquete: el shopper no propone nada (los textos son libres); queda la presentación de siempre
+        await x.Offers.SetItemPriceAsync(o.PublicId, o.Items[0].Id, new OfferItemPriceRequest(PackOnly: false), default);
+        var loose = await Text();
+        Assert.Contains("BARREL de 6 unidades", loose);
+        Assert.DoesNotContain("Se vende por", loose);
     }
 }

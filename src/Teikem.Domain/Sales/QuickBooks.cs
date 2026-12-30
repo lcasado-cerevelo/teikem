@@ -17,6 +17,8 @@ public static class QuickBooksRules
     public const string DefaultTaxAccount = "Sales Tax Payable";
     public const string DefaultTaxItem = "IVU";
     public const string DefaultShippingItem = "Shipping";
+    /// <summary>2026-12-30 — el ítem de tipo Descuento con que sale el descuento por paquete de un renglón (su cuenta por omisión es la de ventas).</summary>
+    public const string DefaultDiscountItem = "Discount";
     /// <summary>Lote 246 — cuenta NO contable de QuickBooks Desktop donde viven las órdenes de compra (la crea QuickBooks al activar las órdenes de compra).</summary>
     public const string DefaultPurchaseOrderAccount = "Purchase Orders";
 
@@ -122,11 +124,14 @@ public static class QuickBooksRules
 
 /// <summary>
 /// Cuentas e ítems del archivo (ya con los valores por omisión aplicados). Lote 246: PurchaseOrders (la cuenta no contable de las órdenes de compra) va al final y con
-/// valor por omisión, así que los new(...) de las facturas compilan igual.
+/// valor por omisión, así que los new(...) de las facturas compilan igual. 2026-12-30: DiscountItem y DiscountAccount (null = la cuenta de ventas), igual.
 /// </summary>
 public sealed record QuickBooksAccounts(string Receivable, string Sales, string Cost, string Inventory, string TaxAccount, string TaxItem, string ShippingItem,
-    string PurchaseOrders = QuickBooksRules.DefaultPurchaseOrderAccount)
+    string PurchaseOrders = QuickBooksRules.DefaultPurchaseOrderAccount, string DiscountItem = QuickBooksRules.DefaultDiscountItem, string? DiscountAccount = null)
 {
+    /// <summary>La cuenta del renglón de descuento: la configurada o, si no, la de ventas (el descuento le resta al ingreso).</summary>
+    public string Discounts => string.IsNullOrWhiteSpace(DiscountAccount) ? Sales : DiscountAccount;
+
     public static QuickBooksAccounts Defaults { get; } = new(QuickBooksRules.DefaultReceivableAccount, QuickBooksRules.DefaultSalesAccount, QuickBooksRules.DefaultCostAccount,
         QuickBooksRules.DefaultInventoryAccount, QuickBooksRules.DefaultTaxAccount, QuickBooksRules.DefaultTaxItem, QuickBooksRules.DefaultShippingItem,
         QuickBooksRules.DefaultPurchaseOrderAccount);
@@ -143,7 +148,12 @@ public sealed record QuickBooksCustomer(string Name, string? AccountNumber, stri
 public sealed record QuickBooksKitPart(string ItemName, string? Description, decimal QuantityPerKit, decimal? ListPrice);
 
 /// <summary>Línea de la factura. Con Parts (un kit) sale desglosada por componente con el monto prorrateado; el kit no viaja como ítem.</summary>
-public sealed record QuickBooksInvoiceLine(string ItemName, string? Description, decimal Quantity, decimal UnitPrice, bool Taxable, IReadOnlyList<QuickBooksKitPart>? Parts = null);
+/// <remarks>2026-12-30: Discount (positivo) = el descuento por paquete del renglón: sale en su propio SPL, justo después del de su producto (un kit no lo lleva).</remarks>
+public sealed record QuickBooksInvoiceLine(string ItemName, string? Description, decimal Quantity, decimal UnitPrice, bool Taxable, IReadOnlyList<QuickBooksKitPart>? Parts = null,
+    decimal Discount = 0m);
+
+/// <summary>2026-12-30 — un renglón de detalle como sale en el archivo. En el de descuento (IsDiscount) Amount es NEGATIVO y Quantity y Price no aplican (el precio que sale es −descuento).</summary>
+public sealed record QuickBooksDetailRow(string Item, string? Description, decimal Quantity, decimal Price, decimal Amount, bool Taxable, bool IsDiscount = false);
 
 /// <summary>Lote 259 — una línea de impuesto de la factura: el ítem de impuesto de QuickBooks y su monto (positivo, a centavos).</summary>
 public sealed record QuickBooksTaxLine(string Item, decimal Amount);
@@ -171,6 +181,8 @@ public sealed record QuickBooksPurchaseOrder(string Number, DateOnly Date, DateO
 /// total a cuentas por cobrar y cada SPL el ingreso en negativo (cantidad negativa), de modo que la transacción cuadra a cero; el IVU va en una SPL con el ítem de impuesto
 /// (EXTRA = AUTOSTAX). Lote 259: con el mapa «Ítem de impuesto por componente», una SPL por ítem de impuesto (estatal, municipal…; ver TaxLines). Los textos se limpian: tabuladores y saltos de línea → espacio, comillas dobles → simples; en los NOMBRES (cliente, ítem) los dos puntos → guion
 /// (en QuickBooks «A:B» es un subcliente o subítem). Las cuentas sí conservan los dos puntos («Sales:Monitors»).
+/// 2026-12-30: el descuento por paquete de un renglón va en una SPL propia justo después de la de su producto, con el ítem de Descuento de Ajustes: AMOUNT en POSITIVO, QNTY
+/// vacía, PRICE = −descuento y TAXABLE igual que su producto. Una factura sin descuento sale idéntica a antes.
 /// <para>
 /// Lote 246 — órdenes de compra (WritePurchaseOrders): productos nuevos (!INVITEM, el mismo bloque de las facturas), proveedores nuevos (!VEND) y las órdenes
 /// (TRNS PURCHORD a la cuenta no contable «Purchase Orders» con el total en NEGATIVO; una SPL por línea a la cuenta de inventario con monto, cantidad y costo en
@@ -223,10 +235,12 @@ public static class QuickBooksIifWriter
         return sb.ToString();
     }
 
-    public static string Write(QuickBooksAccounts acc, IReadOnlyList<QuickBooksItem> items, IReadOnlyList<QuickBooksCustomer> customers, IReadOnlyList<QuickBooksInvoice> invoices)
+    /// <param name="newDiscountItem">2026-12-30: el archivo crea también el ítem de Descuento (INVITEMTYPE DISC): solo cuando alguna factura lo usa y QuickBooks todavía no lo tiene.</param>
+    public static string Write(QuickBooksAccounts acc, IReadOnlyList<QuickBooksItem> items, IReadOnlyList<QuickBooksCustomer> customers, IReadOnlyList<QuickBooksInvoice> invoices,
+        bool newDiscountItem = false)
     {
         var sb = new StringBuilder();
-        WriteItems(sb, acc, items);
+        WriteItems(sb, acc, items, newDiscountItem);
         if (customers.Count > 0)
         {
             Row(sb, "!CUST", "NAME", "COMPANYNAME", "BADDR1", "BADDR2", "BADDR3", "BADDR4", "BADDR5", "SADDR1", "SADDR2", "SADDR3", "SADDR4", "SADDR5",
@@ -298,34 +312,39 @@ public static class QuickBooksIifWriter
     }
 
     /// <summary>Bloque de productos nuevos (!INVITEM), el mismo para facturas y órdenes de compra.</summary>
-    private static void WriteItems(StringBuilder sb, QuickBooksAccounts acc, IReadOnlyList<QuickBooksItem> items)
+    private static void WriteItems(StringBuilder sb, QuickBooksAccounts acc, IReadOnlyList<QuickBooksItem> items, bool discountItem = false)
     {
-        if (items.Count == 0) return;
+        if (items.Count == 0 && !discountItem) return;
         Row(sb, "!INVITEM", "NAME", "INVITEMTYPE", "DESC", "PURCHASEDESC", "ACCNT", "ASSETACCNT", "COGSACCNT", "PRICE", "COST", "TAXABLE");
         foreach (var i in items)
             Row(sb, "INVITEM", Name(i.Name), "INVENTORY", Text(i.Description), Text(i.Description), Text(acc.Sales), Text(acc.Inventory), Text(acc.Cost),
                 Price(i.Price), Price(i.Cost), YesNo(i.Taxable));
+        if (discountItem)
+            Row(sb, "INVITEM", Name(acc.DiscountItem), "DISC", Text(acc.DiscountItem), string.Empty, Text(acc.Discounts), string.Empty, string.Empty, string.Empty, string.Empty, "Y");
     }
 
-    /// <summary>Las líneas de detalle de una factura (sin el IVU), ya desglosados los kits: (ítem, descripción, cantidad, precio, monto, gravable).</summary>
-    public static IReadOnlyList<(string Item, string? Description, decimal Quantity, decimal Price, decimal Amount, bool Taxable)> Detail(QuickBooksInvoice inv)
+    /// <summary>Las líneas de detalle de una factura (sin el IVU), ya desglosados los kits y con cada descuento justo después de su producto.</summary>
+    public static IReadOnlyList<QuickBooksDetailRow> Detail(QuickBooksInvoice inv, QuickBooksAccounts? acc = null)
     {
-        var rows = new List<(string, string?, decimal, decimal, decimal, bool)>();
+        var discountItem = (acc ?? QuickBooksAccounts.Defaults).DiscountItem;
+        var rows = new List<QuickBooksDetailRow>();
         foreach (var line in inv.Lines)
         {
             var amount = QuickBooksRules.LineAmount(line.Quantity, line.UnitPrice);
             if (line.Parts is not { Count: > 0 } parts)
             {
-                rows.Add((line.ItemName, line.Description, line.Quantity, line.UnitPrice, amount, line.Taxable));
+                rows.Add(new(line.ItemName, line.Description, line.Quantity, line.UnitPrice, amount, line.Taxable));
+                if (line.Discount != 0m) rows.Add(new(discountItem, line.Description, 0m, -line.Discount, -line.Discount, line.Taxable, IsDiscount: true));
                 continue;
             }
-            var shares = QuickBooksRules.Prorate(amount, parts.Select(p => p.QuantityPerKit * (p.ListPrice ?? 0m)).ToList());
+            // un kit no lleva precio por paquete; si algún día trajera un descuento, se reparte ya restado (el total del archivo sigue siendo el de la factura)
+            var shares = QuickBooksRules.Prorate(amount - line.Discount, parts.Select(p => p.QuantityPerKit * (p.ListPrice ?? 0m)).ToList());
             for (var i = 0; i < parts.Count; i++)
             {
                 var qty = line.Quantity * parts[i].QuantityPerKit;
                 var price = qty == 0m ? 0m : Math.Round(shares[i] / qty, 5, MidpointRounding.AwayFromZero);
                 var desc = string.IsNullOrWhiteSpace(parts[i].Description) ? line.ItemName : $"{parts[i].Description} ({line.ItemName})";
-                rows.Add((parts[i].ItemName, desc, qty, price, shares[i], line.Taxable));
+                rows.Add(new(parts[i].ItemName, desc, qty, price, shares[i], line.Taxable));
             }
         }
         return rows;
@@ -357,7 +376,7 @@ public static class QuickBooksIifWriter
 
     private static void WriteInvoice(StringBuilder sb, QuickBooksAccounts acc, QuickBooksInvoice inv)
     {
-        var detail = Detail(inv);
+        var detail = Detail(inv, acc);
         var taxLines = TaxLines(acc, inv);
         var tax = taxLines.Sum(l => l.Amount);
         var total = detail.Sum(d => d.Amount) + tax;
@@ -365,8 +384,8 @@ public static class QuickBooksIifWriter
         Row(sb, "TRNS", string.Empty, "INVOICE", date, Text(acc.Receivable), Name(inv.CustomerName), Money(total), Text(inv.Number), Text(inv.Memo), "N", "N",
             YesNo(tax != 0m), inv.DueDate is DateOnly d ? Date(d) : string.Empty, Text(inv.Terms));
         foreach (var r in detail)
-            Row(sb, "SPL", string.Empty, "INVOICE", date, Text(acc.Sales), string.Empty, Money(-r.Amount), Text(inv.Number), Text(r.Description), "N",
-                Qty(-r.Quantity), Price(r.Price), Name(r.Item), YesNo(r.Taxable), string.Empty);
+            Row(sb, "SPL", string.Empty, "INVOICE", date, Text(r.IsDiscount ? acc.Discounts : acc.Sales), string.Empty, Money(-r.Amount), Text(inv.Number), Text(r.Description), "N",
+                r.IsDiscount ? string.Empty : Qty(-r.Quantity), Price(r.Price), Name(r.Item), YesNo(r.Taxable), string.Empty);
         foreach (var t in taxLines)   // Lote 259: una SPL por ítem de impuesto (sin mapa: una sola, con el ítem de IVU de Ajustes)
             Row(sb, "SPL", string.Empty, "INVOICE", date, Text(acc.TaxAccount), string.Empty, Money(-t.Amount), Text(inv.Number), Text(t.Item), "N",
                 string.Empty, string.Empty, Name(t.Item), "N", "AUTOSTAX");

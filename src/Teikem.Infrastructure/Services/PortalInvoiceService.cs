@@ -62,8 +62,8 @@ public sealed class PortalInvoiceService(TeikemDbContext db, ITenantContext tena
         var transportIds = i.Lines.Where(l => l.TransportOrderId != null).Select(l => l.TransportOrderId!.Value).Distinct().ToList();
         var orderNumbers = transportIds.Count == 0 ? new Dictionary<int, string>()
             : await db.Set<TransportOrder>().AsNoTracking().Where(o => transportIds.Contains(o.TransportOrderId)).ToDictionaryAsync(o => o.TransportOrderId, o => o.OrderNumber, ct);
-        var lines = i.Lines.OrderBy(l => l.InvoiceLineId).Select(l => new PortalInvoiceLineDto(l.Description, l.Quantity, l.UnitAmount, Math.Round(l.Quantity * l.UnitAmount, 4, MidpointRounding.AwayFromZero), l.TaxAmount,
-            l.TransportOrderId is int tid ? orderNumbers.GetValueOrDefault(tid) : null)).ToList();
+        var lines = i.Lines.OrderBy(l => l.InvoiceLineId).Select(l => new PortalInvoiceLineDto(l.Description, l.Quantity, l.UnitAmount, BillingRules.LineNet(l), l.TaxAmount,
+            l.TransportOrderId is int tid ? orderNumbers.GetValueOrDefault(tid) : null, BillingRules.LineNet(l.Quantity, l.UnitAmount, 0m), l.DiscountAmount)).ToList();
         var payments = new List<PortalInvoicePaymentDto>();
         foreach (var p in await db.Set<Payment>().AsNoTracking().Where(p => p.InvoiceId == i.InvoiceId && p.VoidedAtUtc == null).OrderBy(p => p.PaymentId).ToListAsync(ct))
         {
@@ -72,7 +72,7 @@ public sealed class PortalInvoiceService(TeikemDbContext db, ITenantContext tena
         }
         var total = i.Subtotal + i.TaxAmount;
         return new PortalInvoiceDto(i.PublicId, i.InvoiceNumber, map[i.StatusCodeId].Code, map[i.StatusCodeId].Label, i.IssueDate, i.DueDate, await CurrencyAsync(i.CurrencyLookupId, ct), i.Subtotal, i.TaxAmount, total, paid, credited,
-            total - paid - credited, lines, payments);
+            total - paid - credited, lines, payments, i.Lines.Sum(l => l.DiscountAmount));
     }
 
     private async Task<string> CurrencyAsync(int lookupId, CancellationToken ct) => (await lookups.GetAsync(lookupId, ct))?.InternalCode ?? "USD";

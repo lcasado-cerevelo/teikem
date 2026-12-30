@@ -81,7 +81,7 @@ public sealed partial class SalesOrderService
                         // ya se recolectó o facturó algo: lo confirmado va en una orden interna de adición (nace solicitada: reserva, backorder y crédito con sus reglas)
                         var additionId = await CreateAdditionCoreAsync(order, new[] { new SalesOrderLineRequest(product.PublicId, qty, line.UnitPrice, line.LotId) },
                             SalesPendingConfirmRules.AdditionNotes(line.LineNo, product.Sku), allowBackorder, overrideCredit, ct2,
-                            keptPrices: new Dictionary<int, decimal> { [line.ProductId] = line.UnitPrice });
+                            keptPrices: new Dictionary<int, KeptPrice> { [line.ProductId] = KeptPrice.Of(line) });   // 2026-12-30: con la copia de su paquete
                         var number = await db.Set<SalesOrder>().AsNoTracking().Where(o => o.PublicId == additionId).Select(o => o.Number).FirstAsync(ct2);
                         line.QtyPendingConfirm -= qty;
                         order.PendingConfirmQty = order.Lines.Sum(l => l.QtyPendingConfirm);

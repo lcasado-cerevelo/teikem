@@ -1,5 +1,5 @@
 {
-  "$comment": "2026-12-15 (requerimiento 6 del plan de ventas y rutas) — venta por paquete: «Se vende solo por paquete» del producto (ProductRules) y múltiplos en las órdenes de venta (SalesPackRules). 2026-12-30: la regla va con el precio (listas, precios especiales y ficha) y el «precio propio» del cliente y de la cadena (PricePolicyCodes, OfferRules, PriceListRules). Llave = español exacto del código.",
+  "$comment": "2026-12-30 (parte 3): precio por paquete de la oferta (PackPriceRules, OfferRules.PackLosesToListMessage). 2026-12-15 (requerimiento 6 del plan de ventas y rutas) — venta por paquete: «Se vende solo por paquete» del producto (ProductRules) y múltiplos en las órdenes de venta (SalesPackRules). 2026-12-30: la regla va con el precio (listas, precios especiales y ficha) y el «precio propio» del cliente y de la cadena (PricePolicyCodes, OfferRules, PriceListRules). Llave = español exacto del código.",
   "La cantidad de {0} debe ser múltiplo de {1} (paquete de {2} unidades). Por ejemplo: {3}, {4}, {5}.": "The quantity of {0} must be a multiple of {1} (pack of {2} units). For example: {3}, {4}, {5}.",
   "Indique cuántas unidades trae el paquete de venta.": "Specify how many units the sale pack contains.",
   "Las unidades del paquete de venta deben ser un número mayor que 0 (hasta 3 decimales).": "Units per sale pack must be a number greater than 0 (up to 3 decimals).",
@@ -10,5 +10,14 @@
   "Precio propio más caro que la lista general: {0} a {1} y en la lista general a {2}. Se cobra el precio propio, como dice la ficha.": "Own price higher than the general list: {0} at {1} and on the general list at {2}. The own price is charged, as the record says.",
   "La oferta no aplica en {0} a: {1}. Se les cobra su precio propio (el de su lista), como dice su ficha.": "The offer does not apply on {0} to: {1}. They are charged their own price (from their list), as their record says.",
   "La oferta no aplica en {0} a: {1} y {2} más. Se les cobra su precio propio (el de su lista), como dice su ficha.": "The offer does not apply on {0} to: {1} and {2} more. They are charged their own price (from their list), as their record says.",
+  "Las unidades del paquete de la oferta deben ser un número mayor que 0 (hasta 3 decimales).": "Units per offer pack must be a number greater than 0 (up to 3 decimals).",
+  "Indique cuántas unidades trae el paquete de la oferta.": "Specify how many units the offer pack contains.",
+  "Indique el precio del paquete de la oferta.": "Specify the price of the offer pack.",
+  "El precio del paquete debe ser mayor que 0.": "The pack price must be greater than 0.",
+  "Para vender solo por paquete, indique las unidades y el precio del paquete.": "To sell by pack only, specify the units and the price of the pack.",
+  "El precio del paquete ({0}) no puede ser mayor que el de sus {1} unidades sueltas ({2}).": "The pack price ({0}) cannot be higher than the price of its {1} loose units ({2}).",
+  "El kit {0} no lleva precio por paquete: en una oferta un kit se vende solo por unidad.": "Kit {0} cannot have a pack price: in an offer a kit is sold by unit only.",
+  "El precio por unidad de {0} en la oferta ({1}) no le gana al de: {2}. Con esas listas se cobra el de la lista y el paquete de {3} por {4} no se aplica, aunque salga a {5} la unidad.": "The unit price of {0} in the offer ({1}) does not beat the one on: {2}. With those lists the list price is charged and the pack of {3} for {4} does not apply, even though it comes to {5} per unit.",
+  "El precio por unidad de {0} en la oferta ({1}) no le gana al de: {2} y {3} más. Con esas listas se cobra el de la lista y el paquete de {4} por {5} no se aplica, aunque salga a {6} la unidad.": "The unit price of {0} in the offer ({1}) does not beat the one on: {2} and {3} more. With those lists the list price is charged and the pack of {4} for {5} does not apply, even though it comes to {6} per unit.",
   "Indique si se vende solo por paquete con SÍ o NO (también 1 o 0).": "Indicate whether it is sold by pack only with YES or NO (also 1 or 0)."
 }

@@ -304,12 +304,17 @@ public sealed class SalesDispatchService(TeikemDbContext db, ITenantContext tena
                         lots.TryGetValue(g.Key.LotId, out var lot) ? lot.Number : string.Empty, lots.TryGetValue(g.Key.LotId, out var lot2) ? lot2.Expiry : null, g.Sum(p => p.Quantity)))
                     .OrderBy(x => x.Sku ?? string.Empty, StringComparer.Ordinal).ThenBy(x => x.ExpiryDate ?? DateOnly.MaxValue).ThenBy(x => x.LotNumber, StringComparer.Ordinal)
                     .ToList();
-                var amount = SalesDispatchDocumentRules.LineAmount(qty, l.UnitPrice, decimals);
-                var lineTax = SalesDispatchDocumentRules.LineTax(l.TaxAmount, l.QtyOrdered, qty, l.IsTaxExempt, decimals);
+                // 2026-12-30: el importe, su descuento por paquete y el neto (lo que suma el subtotal y sobre lo que va el IVU)
+                var lineAmount = SalesDispatchDocumentRules.LineAmount(qty, l.UnitPrice, decimals);
+                var discount = SalesDispatchDocumentRules.LineDiscount(l, qty);
+                var amount = lineAmount - discount;
+                var lineNet = PackPriceRules.NetAmount(l.QtyOrdered, l.UnitPrice, l.DiscountAmount);
+                var lineTax = SalesDispatchDocumentRules.LineTax(l.TaxAmount, l.QtyOrdered, qty, l.IsTaxExempt, decimals,
+                    l.DiscountAmount > 0m && lineNet > 0m ? PackPriceRules.NetAmount(qty, l.UnitPrice, discount) / lineNet : null);
                 taxLines.Add(new TaxBreakdownLine(l.TaxRateId, l.TaxRatePct, lineTax, l.IsTaxExempt, l.TaxReason == Teikem.Domain.Tax.TaxReasons.ExemptProductPeriodPartial));
                 var p = products.GetValueOrDefault(l.ProductId);
                 docLines.Add(new SalesDispatchDocumentLineDto(l.LineNo, p?.Sku ?? string.Empty, p?.Name ?? string.Empty, lineLots, qty, l.UnitPrice, amount, lineTax, l.IsTaxExempt,
-                    p?.PublicId, packLabels.Of(p?.DispatchPackUomLookupId), p?.DispatchPackQty));
+                    p?.PublicId, packLabels.Of(p?.DispatchPackUomLookupId), p?.DispatchPackQty, lineAmount, discount));
             }
             var taxRows = TaxBreakdownRules.Compute(taxLines, o.ShippingTaxAmount, rates, decimals);
             var subtotal = docLines.Sum(x => x.Amount);

@@ -399,7 +399,7 @@ public sealed class OfferSuggestionService(TeikemDbContext db, ITenantContext te
 
         var lines = await (from o in inWindow
                            join l in db.SalesOrderLines.AsNoTracking() on o.SalesOrderId equals l.SalesOrderId
-                           select new { l.SalesOrderLineId, o.SalesOrderId, o.ParentSalesOrderId, o.ClientId, At = o.RequestedAtUtc ?? o.CreatedAtUtc, l.ProductId, l.QtyOrdered, l.QtyReturned, l.UnitPrice })
+                           select new { l.SalesOrderLineId, o.SalesOrderId, o.ParentSalesOrderId, o.ClientId, At = o.RequestedAtUtc ?? o.CreatedAtUtc, l.ProductId, l.QtyOrdered, l.QtyReturned, l.UnitPrice, l.PackQty, l.PackPrice })
             .ToListAsync(ct);
         var parts = (await (from o in inWindow
                             join l in db.SalesOrderLines.AsNoTracking() on o.SalesOrderId equals l.SalesOrderId
@@ -414,7 +414,7 @@ public sealed class OfferSuggestionService(TeikemDbContext db, ITenantContext te
             if (qty <= 0m) continue;   // por confirmar o devuelta entera: no es una venta
             var day = clock.DayOf(l.At);
             long document = l.ParentSalesOrderId ?? l.SalesOrderId;
-            var amount = Math.Round(qty * l.UnitPrice, 2, MidpointRounding.AwayFromZero);
+            var amount = Math.Round(PackPriceRules.Net(qty, l.UnitPrice, PackPrice.Of(l.PackQty, l.PackPrice)), 2, MidpointRounding.AwayFromZero);   // 2026-12-30: con su precio por paquete
             var kit = parts[l.SalesOrderLineId].ToList();
             if (kit.Count == 0) sales.Add(new SuggestionSale(day, l.ClientId, l.ProductId, document, qty, amount));
             else sales.AddRange(SalesAnalysisRules.SplitKit(qty, amount, kit).Select(s => new SuggestionSale(day, l.ClientId, s.ProductId, document, s.Quantity, s.Amount)));

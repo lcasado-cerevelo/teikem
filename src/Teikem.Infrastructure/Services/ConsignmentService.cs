@@ -208,14 +208,14 @@ public sealed class ConsignmentService(TeikemDbContext db, ITenantContext tenant
                             join sol in db.Set<SalesOrderLine>().AsNoTracking() on il.SalesOrderLineId equals (int?)sol.SalesOrderLineId
                             join so in db.Set<SalesOrder>().AsNoTracking() on sol.SalesOrderId equals so.SalesOrderId
                             where so.IsConsignment
-                            select new { il.InvoiceId, il.InvoiceLineId, so.Number, il.Description, il.Quantity, il.UnitAmount, il.TaxAmount }).ToListAsync(ct);
+                            select new { il.InvoiceId, il.InvoiceLineId, so.Number, il.Description, il.Quantity, il.UnitAmount, il.DiscountAmount, il.TaxAmount }).ToListAsync(ct);
         var byOrder = await (from il in db.Set<InvoiceLine>().AsNoTracking()
                              join i in invoices on il.InvoiceId equals i.InvoiceId
                              join so in db.Set<SalesOrder>().AsNoTracking() on il.SalesOrderId equals (int?)so.SalesOrderId
                              where so.IsConsignment && il.SalesOrderLineId == null
-                             select new { il.InvoiceId, il.InvoiceLineId, so.Number, il.Description, il.Quantity, il.UnitAmount, il.TaxAmount }).ToListAsync(ct);
+                             select new { il.InvoiceId, il.InvoiceLineId, so.Number, il.Description, il.Quantity, il.UnitAmount, il.DiscountAmount, il.TaxAmount }).ToListAsync(ct);
         var lines = byLine.Concat(byOrder)
-            .Select(x => new LineFact(x.InvoiceId, x.InvoiceLineId, x.Number, x.Description, x.Quantity, ConsignmentRules.LineTotal(x.Quantity, x.UnitAmount, x.TaxAmount)))
+            .Select(x => new LineFact(x.InvoiceId, x.InvoiceLineId, x.Number, x.Description, x.Quantity, ConsignmentRules.LineTotal(x.Quantity, x.UnitAmount, x.TaxAmount, x.DiscountAmount)))
             .ToList();
         if (lines.Count == 0) return new List<Figures>();
 
@@ -230,8 +230,8 @@ public sealed class ConsignmentService(TeikemDbContext db, ITenantContext tenant
         var credited = await (from cl in db.Set<CreditNoteLine>().AsNoTracking()
                               join cn in db.CreditNotes.AsNoTracking() on cl.CreditNoteId equals cn.CreditNoteId
                               where cl.InvoiceLineId != null && lineIds.Contains(cl.InvoiceLineId.Value) && creditOk.Contains(cn.StatusCodeId)
-                              select new { Line = cl.InvoiceLineId!.Value, cl.Quantity, cl.UnitAmount, cl.TaxAmount }).ToListAsync(ct);
-        var returnedByLine = credited.GroupBy(c => c.Line).ToDictionary(g => g.Key, g => g.Sum(c => ConsignmentRules.LineTotal(c.Quantity, c.UnitAmount, c.TaxAmount)));
+                              select new { Line = cl.InvoiceLineId!.Value, cl.Quantity, cl.UnitAmount, cl.DiscountAmount, cl.TaxAmount }).ToListAsync(ct);
+        var returnedByLine = credited.GroupBy(c => c.Line).ToDictionary(g => g.Key, g => g.Sum(c => ConsignmentRules.LineTotal(c.Quantity, c.UnitAmount, c.TaxAmount, c.DiscountAmount)));
 
         // lo pagado: pagos de consignación no anulados (ni anulado su pago de la factura)
         var paid = await (from cp in db.Set<ConsignmentPayment>().AsNoTracking()

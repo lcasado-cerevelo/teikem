@@ -157,9 +157,9 @@ public sealed class SalesCatalogService(TeikemDbContext db, ITenantClock clock, 
                 r.Price, r.Source, info?.PublicId, info?.Name, p.SalePrice, fileId is int f && images.TryGetValue(f, out var g) ? g : null,
                 shown is { } s1 && offerPublic.TryGetValue(s1.Offer.OfferId, out var op) ? op : null, shown?.Offer.Name, shown?.Offer.ValidFrom, shown?.Offer.ValidTo,
                 shown?.Item.Price, p.IsOfferKit, notices is { Count: > 0 } ? notices : null, byChain?.PublicId, byChain?.Name,
-                PackQty: SalesPackRules.CatalogPackQty(r.SalePackQty, p.DispatchPackQty), SellByPack: r.SellByPack,   // 2026-12-15 (requerimiento 6); 2026-12-30: la regla del precio resuelto
+                PackQty: SalesPackRules.CatalogPackQty(r.SalePackQty, p.DispatchPackQty, r.Pack), SellByPack: r.SellByPack,   // 2026-12-15 (requerimiento 6); 2026-12-30: la regla del precio resuelto
                 PriceAdjustable: SalesPriceFloorRules.IsAdjustable(pricing.FloorOf(p.ProductId), r.Price), MinPrice: pricing.FloorOf(p.ProductId),   // requerimiento 7
-                SalePackQty: r.SalePackQty);
+                SalePackQty: r.SalePackQty, PackPrice: r.Pack?.Price, PackOnly: r.Pack is not null && r.SellByPack);   // 2026-12-30: el paquete de la oferta que ganó
         }
 
         var brands = products

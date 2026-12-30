@@ -162,12 +162,12 @@ public static class PriceOriginRules
 /// </summary>
 /// <remarks>
 /// 2026-12-30 (parte 2 de docs/empaques-y-venta-por-paquete-diseno.md): «la regla sale de donde sale el precio». SalePackQty = la regla de venta del mismo sitio que dio el
-/// precio (el renglón de la lista que ganó o, con PRODUCT o NONE, la ficha del producto): la cantidad va en múltiplos de ella; null = suelto. Una oferta vende suelto (su
-/// propia forma de venta es la parte 3: se agrega en OfferItemView y sale por aquí). ByOwnPolicy = salió del ajuste «Precio del cliente» o «Precio de la cadena»
+/// precio (el renglón de la lista que ganó, el de la oferta «solo por paquete» o, con PRODUCT o NONE, la ficha del producto): la cantidad va en múltiplos de ella; null =
+/// suelto. Pack (parte 3) = el paquete de la oferta que ganó y su precio (<see cref="PackPriceRules"/>); null si no lo tiene o si el precio no salió de una oferta. ByOwnPolicy = salió del ajuste «Precio del cliente» o «Precio de la cadena»
 /// (<see cref="PricePolicies"/>): las ofertas no compiten con él.
 /// </remarks>
 public sealed record ResolvedPrice(decimal? Price, string Source, int? PriceListId = null, int? ImageFileId = null, int? OfferId = null, IReadOnlyList<PriceNotice>? Notices = null,
-    decimal? SalePackQty = null, bool ByOwnPolicy = false)
+    decimal? SalePackQty = null, bool ByOwnPolicy = false, PackPrice? Pack = null)
 {
     /// <summary>¿Se vende solo por paquete a este precio?</summary>
     public bool SellByPack => SalePackQty > 0m;

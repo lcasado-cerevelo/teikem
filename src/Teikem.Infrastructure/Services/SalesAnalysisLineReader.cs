@@ -117,7 +117,7 @@ public sealed class SalesAnalysisLineReader(TeikemDbContext db, ITenantClock clo
                           where i.IsActive && issued.Contains(i.StatusCodeId) && i.IssueDate != null && i.IssueDate >= @from && i.IssueDate < toExclusive
                           from l in i.Lines
                           where l.SalesOrderLineId != null || l.SalesOrderId != null
-                          select new { i.InvoiceNumber, Date = i.IssueDate!.Value, i.ClientId, l.ProductId, l.SalesOrderLineId, l.SalesOrderId, l.Quantity, l.UnitAmount, l.Description })
+                          select new { i.InvoiceNumber, Date = i.IssueDate!.Value, i.ClientId, l.ProductId, l.SalesOrderLineId, l.SalesOrderId, l.Quantity, l.UnitAmount, l.DiscountAmount, l.Description })
             .ToListAsync(ct);
         if (rows.Count == 0) return;
         var soLineIds = rows.Where(r => r.SalesOrderLineId != null).Select(r => r.SalesOrderLineId!.Value).Distinct().ToList();
@@ -126,7 +126,7 @@ public sealed class SalesAnalysisLineReader(TeikemDbContext db, ITenantClock clo
         foreach (var r in rows)
         {
             var client = clients.GetValueOrDefault(r.ClientId) ?? string.Empty;
-            var amount = QuickBooksRules.LineAmount(r.Quantity, r.UnitAmount);
+            var amount = QuickBooksRules.LineAmount(r.Quantity, r.UnitAmount) - r.DiscountAmount;   // 2026-12-30: el neto (descuento por paquete)
             var orderId = r.SalesOrderId ?? (r.SalesOrderLineId is int sl && orderOf.TryGetValue(sl, out var o) ? o : null);
             Expand(lines, r.Date, SalesAnalysisCodes.SourceInvoice, "Invoice", r.InvoiceNumber, r.ClientId, client, r.ProductId, r.SalesOrderLineId,
                 r.SalesOrderId != null, r.Description, r.Quantity, r.UnitAmount, amount, products, parts, orderId);
@@ -142,7 +142,7 @@ public sealed class SalesAnalysisLineReader(TeikemDbContext db, ITenantClock clo
         var rows = await (from n in db.CreditNotes.AsNoTracking()
                           where ok.Contains(n.StatusCodeId) && n.ApprovedAtUtc != null && n.ApprovedAtUtc >= fromUtc && n.ApprovedAtUtc < toUtc
                           from l in n.Lines
-                          select new { n.CreditNumber, At = n.ApprovedAtUtc!.Value, n.ClientId, l.ProductId, l.InvoiceLineId, l.Quantity, l.UnitAmount, l.Description })
+                          select new { n.CreditNumber, At = n.ApprovedAtUtc!.Value, n.ClientId, l.ProductId, l.InvoiceLineId, l.Quantity, l.UnitAmount, l.DiscountAmount, l.Description })
             .ToListAsync(ct);
         if (rows.Count == 0) return;
         var invLineIds = rows.Where(r => r.InvoiceLineId != null).Select(r => r.InvoiceLineId!.Value).Distinct().ToList();
@@ -162,7 +162,7 @@ public sealed class SalesAnalysisLineReader(TeikemDbContext db, ITenantClock clo
             var productId = r.ProductId ?? inv.ProductId;
             var isSalesLine = inv.SoLine != null || inv.Shipping;
             if (productId is null && !isSalesLine) continue;   // concepto libre (transporte, almacén…): no es venta
-            var amount = -QuickBooksRules.LineAmount(r.Quantity, r.UnitAmount);
+            var amount = -(QuickBooksRules.LineAmount(r.Quantity, r.UnitAmount) - r.DiscountAmount);
             var orderId = inv.OrderId ?? (inv.SoLine is int sl && orderOf.TryGetValue(sl, out var o) ? o : null);
             Expand(lines, clock.DayOf(r.At), SalesAnalysisCodes.SourceCredit, "Credit Memo", r.CreditNumber, r.ClientId, clients.GetValueOrDefault(r.ClientId) ?? string.Empty,
                 productId, inv.SoLine, inv.Shipping && productId is null, r.Description, -r.Quantity, r.UnitAmount, amount, products, parts, orderId);

@@ -48,6 +48,21 @@ public static class BillingRules
         return Money(lineTax * qty / ordered);
     }
 
+    /// <summary>El neto de una línea de factura: cantidad × monto a 4 decimales, menos su descuento por paquete (2026-12-30). TODO total de la factura sale de aquí.</summary>
+    public static decimal LineNet(InvoiceLine l) => LineNet(l.Quantity, l.UnitAmount, l.DiscountAmount);
+    public static decimal LineNet(decimal quantity, decimal unitAmount, decimal discount) => Math.Round(quantity * unitAmount, 4, MidpointRounding.AwayFromZero) - discount;
+
+    /// <summary>
+    /// 2026-12-30 — como <see cref="TaxPortion(decimal, decimal, decimal, decimal, decimal)"/> para una línea con descuento por paquete: la proporción es por el NETO que se factura
+    /// (las partes no cuestan lo mismo por unidad), no por la cantidad. La última parte se lleva el resto.
+    /// </summary>
+    public static decimal TaxPortionByNet(decimal lineTax, decimal lineNet, decimal netNow, decimal qty, decimal remainingBeforeThis, decimal taxAlreadyInvoiced)
+    {
+        if (lineTax <= 0m || qty <= 0m) return 0m;
+        if (qty >= remainingBeforeThis) return Math.Max(0m, Money(lineTax - taxAlreadyInvoiced));
+        return lineNet <= 0m ? 0m : Math.Min(Money(lineTax * netNow / lineNet), Math.Max(0m, Money(lineTax - taxAlreadyInvoiced)));
+    }
+
     /// <summary>Fecha de vencimiento: la de emisión más los días (Lote 257: los del término del cliente, ReceivableRules.InvoiceDueDays; sin término, los de la compañía).</summary>
     public static DateOnly DueDate(DateOnly issued, int days) => issued.AddDays(Math.Clamp(days, 0, MaxDueDays));
 

@@ -59,7 +59,10 @@ public sealed record SyncSalesProductDto(int Id, Guid PublicId, string Sku, stri
     decimal? OfferPrice, decimal? SalePrice, Guid? ImagePublicId, decimal TaxRatePct, string? Barcode,
     // 2026-12-15 (requerimiento 6): si se vende solo por paquete (múltiplos de PackQty), como el catálogo en línea. 2026-12-30: es la regla del precio GENERAL ya resuelto
     // (la de un cliente = la de su renglón de /prices o, si no tiene, esta); SalePackQty = unidades del paquete de venta (null = suelto); sin regla, PackQty = las de despacho
-    decimal? PackQty = null, bool SellByPack = false, decimal? SalePackQty = null);
+    decimal? PackQty = null, bool SellByPack = false, decimal? SalePackQty = null,
+    // 2026-12-30: el precio por paquete de la OFERTA que dio el precio general, como en el catálogo en línea: PackPrice = el total de un paquete de PackQty unidades (null = no
+    // hay); PackOnly = solo por paquete
+    decimal? PackPrice = null, bool PackOnly = false);
 
 /// <summary>
 /// GET /sync/sales/prices — una EXCEPCIÓN de precio de un cliente frente al precio general (lista del cliente, de su cadena, oferta solo para él…), ya resuelta por el
@@ -72,18 +75,23 @@ public sealed record SyncSalesProductDto(int Id, Guid PublicId, string Sku, stri
 /// 2026-12-30: PackQty / SellByPack / SalePackQty = la regla de paquete de ESE precio para ese cliente, con el mismo significado que en SyncSalesProductDto (y la reemplazan);
 /// un producto cuya regla difiere de la general baja su renglón aunque el precio sea el mismo. Una app anterior los ignora y usa la del producto: si no coincide, el servidor
 /// lo rechaza al sincronizar con el mensaje de múltiplos.
+/// PackPrice / PackOnly = el precio por paquete de la oferta que le ganó a ESE cliente (null / false = no hay; reemplazan a los del producto). El teléfono calcula el mismo
+/// descuento que el servidor: paquetes completos × PackPrice + sueltas × Price.
 /// </remarks>
 public sealed record SyncSalesPriceDto(Guid ClientPublicId, Guid ProductPublicId, bool Available, decimal? Price, string PriceSource, Guid? PriceListPublicId,
     bool IsPromotion, Guid? OfferPublicId, string? OfferName, DateOnly? OfferValidFrom, DateOnly? OfferValidTo, decimal? OfferPrice,
-    bool PriceAdjustable = false, decimal? MinPrice = null, decimal? PackQty = null, bool SellByPack = false, decimal? SalePackQty = null);
+    bool PriceAdjustable = false, decimal? MinPrice = null, decimal? PackQty = null, bool SellByPack = false, decimal? SalePackQty = null,
+    decimal? PackPrice = null, bool PackOnly = false);
 
 /// <summary>La confirmación del vendedor para SUBMIT (Lote 261): authMethod PASSWORD | BIOMETRIC | SESSION, la contraseña y el código MFA si hacen falta. Nunca se guarda.</summary>
 public sealed record SalesOfflineAuthRequest(string? AuthMethod = null, string? Password = null, string? MfaCode = null);
 
 /// <summary>Una línea del pedido: producto, cantidad, precio a mano (solo con sales.price) y el precio que el teléfono mostró (para comparar, DECISIÓN D5).</summary>
-/// <remarks>2026-12-15 (requerimiento 9): PendingQuantity = cuánto de Quantity quedó «por confirmar» en el teléfono («Confirmar parcial»; vacío = la línea va completa).</remarks>
+/// <remarks>2026-12-15 (requerimiento 9): PendingQuantity = cuánto de Quantity quedó «por confirmar» en el teléfono («Confirmar parcial»; vacío = la línea va completa).
+/// 2026-12-30: ExpectedPackQty / ExpectedPackPrice = el paquete de la oferta con que el teléfono calculó el descuento (los del catálogo descargado). Con ExpectedUnitPrice, el
+/// servidor compara el NETO de la línea: si el paquete de la oferta cambió o terminó, avisa igual que con un precio. Una app anterior no los manda y no se comparan.</remarks>
 public sealed record SalesOfflineLineRequest(Guid? ProductPublicId = null, decimal? Quantity = null, decimal? UnitPrice = null, decimal? ExpectedUnitPrice = null,
-    decimal? PendingQuantity = null);
+    decimal? PendingQuantity = null, decimal? ExpectedPackQty = null, decimal? ExpectedPackPrice = null);
 
 /// <summary>«Pedir autorización al sincronizar» (DECISIÓN D8): si el cliente está bloqueado por vencido, el servidor crea la solicitud con esta nota.</summary>
 public sealed record SalesOfflineAuthorizationRequest(string? Note = null);

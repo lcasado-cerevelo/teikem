@@ -329,7 +329,8 @@ public sealed partial class SalesOrderService
     {
         public int LineId; public int LineNo; public int ProductId; public decimal Qty; public decimal Price; public decimal? Resolved; public string? Source;
         public decimal? ManualPct; public bool Closed; public decimal Reserved; public decimal Back; public decimal Shipped; public decimal Invoiced; public decimal Returned;
-        public int? LotId;
+        public int? LotId; public PackPrice? Pack;
+        public decimal Discount => PackPriceRules.Discount(Qty, Price, Pack);   // 2026-12-30: descuento por paquete con la copia de la línea
         public bool Removed => Qty == 0m && Closed;
     }
 
@@ -347,6 +348,7 @@ public sealed partial class SalesOrderService
             LineId = l.SalesOrderLineId, LineNo = l.LineNo, ProductId = l.ProductId, Qty = l.QtyOrdered, Price = l.UnitPrice, Resolved = l.ResolvedUnitPrice,
             Source = l.PriceSource, ManualPct = l.TaxReason == Teikem.Domain.Tax.TaxReasons.ManualOverride ? l.TaxRatePct : null, Closed = l.IsClosed,
             Reserved = l.QtyReserved, Back = l.QtyBackordered, Shipped = l.QtyShipped, Invoiced = l.QtyInvoiced, Returned = l.QtyReturned, LotId = l.LotId,
+            Pack = PackPrice.Of(l.PackQty, l.PackPrice),
         }).ToList();
         var ops = (input.Ops ?? Array.Empty<ChangeOp>()).Where(o => o is not null).ToList();
 
@@ -380,6 +382,7 @@ public sealed partial class SalesOrderService
                     if (products.TryGetValue(row.ProductId, out var pp)) EnsureNotBelowFloor(price, row.Price, resolved.GetValueOrDefault(row.ProductId), floors, pp);   // 2026-12-15
                     row.Price = price;
                     if (resolved.TryGetValue(row.ProductId, out var rp)) (row.Resolved, row.Source) = (rp.Price, rp.Source);
+                    row.Pack = PackPriceRules.PackFor(price, rp, null);   // 2026-12-30: el de la oferta solo si el precio es el suyo
                     break;
                 case ChangeOpKinds.Tax when row is not null && op.TaxPct is decimal pct:
                     row.ManualPct = pct;
@@ -394,18 +397,19 @@ public sealed partial class SalesOrderService
                     if (r is not null && SalesPackRules.ValidateMultiple(aq, r.SellByPack, r.SalePackQty, product.Sku) is string ape) throw new ValidationException("quantity", ape);   // 2026-12-15
                     var price = op.UnitPrice ?? r?.Price ?? throw new ValidationException("ops", SalesRules.NoPrice(product.Sku));
                     if (op.UnitPrice is decimal given) EnsureNotBelowFloor(given, r?.Price ?? given, r, floors, product);   // 2026-12-15 (requerimiento 7)
+                    var pack = PackPriceRules.PackFor(price, r, null);
                     var removed = rows.Where(x => x.ProductId == pid && x.Removed).OrderBy(x => x.LineNo).FirstOrDefault();
                     if (removed is not null)
-                        (removed.Qty, removed.Closed, removed.Price, removed.Resolved, removed.Source, removed.ManualPct) = (aq, false, price, r?.Price, r?.Source, null);
+                        (removed.Qty, removed.Closed, removed.Price, removed.Resolved, removed.Source, removed.ManualPct, removed.Pack) = (aq, false, price, r?.Price, r?.Source, null, pack);
                     else
-                        rows.Add(new ProjLine { LineId = 0, LineNo = ++nextNo, ProductId = pid, Qty = aq, Price = price, Resolved = r?.Price, Source = r?.Source });
+                        rows.Add(new ProjLine { LineId = 0, LineNo = ++nextNo, ProductId = pid, Qty = aq, Price = price, Resolved = r?.Price, Source = r?.Source, Pack = pack });
                     break;
                 }
             }
         }
 
         // impuesto: calculado para todas (lo que el sistema cobraría), manual donde lo hay
-        var priced = await PriceAsync(rows.Select(r => new PlannedLine(products[r.ProductId], r.Qty, r.Price, r.LotId)).ToList(), order.ClientId, order.RequestedDate, ct);
+        var priced = await PriceAsync(rows.Select(r => new PlannedLine(products[r.ProductId], r.Qty, r.Price, r.LotId, Pack: r.Pack)).ToList(), order.ClientId, order.RequestedDate, ct);
         var snapLines = new List<SalesChangeSnapshotLine>();
         decimal subtotal = 0m, taxTotal = 0m;
         for (var i = 0; i < rows.Count; i++)
@@ -414,13 +418,13 @@ public sealed partial class SalesOrderService
             var p = priced[i];
             var manual = r.ManualPct is not null;
             var pct = manual ? r.ManualPct!.Value : p.TaxRatePct;
-            var amount = manual ? SalesChangeRules.ManualTax(r.Qty, r.Price, pct) : p.TaxAmount;
+            var amount = manual ? SalesChangeRules.ManualTax(r.Qty, r.Price, pct, r.Discount) : p.TaxAmount;
             subtotal += p.Subtotal;
             taxTotal += amount;
             var prod = products[r.ProductId];
             snapLines.Add(new SalesChangeSnapshotLine(r.LineId, r.LineNo, r.ProductId, prod.Sku, prod.Name, r.Qty, r.Reserved, r.Back, r.Shipped, r.Invoiced, r.Returned,
                 r.Price, r.Resolved, r.Source, pct, amount, manual ? Teikem.Domain.Tax.TaxReasons.ManualOverride : p.Reason,
-                manual ? p.TaxRatePct : null, manual ? p.TaxAmount : null, r.Closed, r.Removed));
+                manual ? p.TaxRatePct : null, manual ? p.TaxAmount : null, r.Closed, r.Removed, r.Discount, r.Pack?.Qty, r.Pack?.Price));
         }
 
         // términos y envío sobre una copia SIN rastrear de la orden (la regla de envío es la misma que al guardar)
@@ -607,6 +611,7 @@ public sealed partial class SalesOrderService
                 }
                 line.UnitPrice = price;
                 SetPriceOrigin(line, PriceOriginRules.Copy(today, chainId));
+                PackPriceRules.Apply(line, PackPriceRules.PackFor(price, today, null));   // 2026-12-30: un precio escrito a mano no lleva precio por paquete
             }
         }
 
@@ -697,6 +702,7 @@ public sealed partial class SalesOrderService
                 (removed.QtyOrdered, removed.IsClosed, removed.UnitPrice, removed.QtyBackordered) = (p.Quantity, false, p.UnitPrice, 0m);
                 removed.LotId = p.LotId ?? removed.LotId;
                 if (p.Resolved is { } r) SetPriceOrigin(removed, PriceOriginRules.Copy(r, p.ChainId));
+                PackPriceRules.Apply(removed, p.Pack);   // 2026-12-30
                 ClearManualTax(removed);
                 toReserve.Add((removed, p.Quantity));
                 continue;
@@ -706,6 +712,7 @@ public sealed partial class SalesOrderService
                 TenantId = order.TenantId, SalesOrderId = order.SalesOrderId, LineNo = ++nextNo, ProductId = pid, LotId = p.LotId, QtyOrdered = p.Quantity, UnitPrice = p.UnitPrice,
             };
             if (p.Resolved is { } resolved) SetPriceOrigin(line, PriceOriginRules.Copy(resolved, p.ChainId));
+            PackPriceRules.Apply(line, p.Pack);   // 2026-12-30
             foreach (var c in p.Components ?? Array.Empty<(int ProductId, decimal Quantity)>())
                 line.Components.Add(new SalesOrderLineComponent { TenantId = order.TenantId, ComponentProductId = c.ProductId, Quantity = c.Quantity,
                     SubstitutedProductId = p.Substituted is not null && p.Substituted.TryGetValue(c.ProductId, out var original) ? original : null });

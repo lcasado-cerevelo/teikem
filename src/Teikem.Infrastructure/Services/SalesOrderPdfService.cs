@@ -96,7 +96,8 @@ public sealed class SalesOrderPdfService(SalesOrderService sales, TeikemDbContex
             // TODA por confirmar (pedido 0): el documento lleva lo confirmado, que es lo que suman el subtotal y el total
             Lines = dto.Lines.Where(l => !l.IsRemoved && l.QtyOrdered > 0m).OrderBy(l => l.LineNo).Select(l => new SalesOrderPdfLine(l.LineNo, l.Sku, l.ProductName, l.QtyOrdered, l.UnitPrice,
                 l.LineSubtotal, l.PriceSource, l.IsTaxExempt,
-                (l.Components ?? new List<SalesOrderLineComponentDto>()).Select(c => new SalesOrderPdfComponent(c.Sku, c.Name, c.QtyPerKit, c.Needed, c.SubstitutesSku)).ToList())).ToList(),
+                (l.Components ?? new List<SalesOrderLineComponentDto>()).Select(c => new SalesOrderPdfComponent(c.Sku, c.Name, c.QtyPerKit, c.Needed, c.SubstitutesSku)).ToList(),
+                l.DiscountAmount)).ToList(),   // 2026-12-30: descuento por paquete (LineSubtotal es el neto)
             Subtotal = dto.Subtotal, ShippingCharge = terms?.ShippingCharge ?? 0m, ShippingReason = terms?.ShippingReasonLabel,
             Taxes = taxRows.Select(r => new SalesOrderPdfTax(TaxBreakdownRules.Label(r, lang), r.Kind == TaxBreakdownKind.Component ? r.Percent : null, r.Amount, r.IsExempt)).ToList(),
             Total = dto.Total,

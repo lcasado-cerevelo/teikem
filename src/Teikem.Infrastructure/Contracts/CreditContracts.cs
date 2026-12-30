@@ -19,8 +19,11 @@ public sealed record CreditApplyRequest(Guid? InvoicePublicId = null, decimal? A
 
 public sealed record CreditVoidRequest(string? Reason = null);
 
+/// <remarks>2026-12-30 (precio por paquete de la oferta): al devolver unidades de una línea con descuento por paquete se acredita la diferencia entre lo que el cliente pagó y lo que
+/// habría pagado por lo que se queda. LineAmount = Quantity × UnitAmount, DiscountAmount = lo que se le resta porque pierde (parte del) descuento y LineSubtotal = lo que se acredita
+/// (LineAmount − DiscountAmount).</remarks>
 public sealed record CreditNoteLineDto(int Id, int? InvoiceLineId, string Description, string? ChargeType, string? Sku, decimal Quantity, decimal UnitAmount, decimal LineSubtotal, decimal? TaxRatePct,
-    decimal TaxAmount, bool IsTaxExempt);
+    decimal TaxAmount, bool IsTaxExempt, decimal LineAmount = 0m, decimal DiscountAmount = 0m);
 
 public sealed record CreditApplicationDto(int Id, Guid InvoicePublicId, string InvoiceNumber, decimal Amount, DateOnly AppliedDate);
 

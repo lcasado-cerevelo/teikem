@@ -504,12 +504,13 @@ public sealed class Lote266SalesOfflineSqlTests(RealOrdersFixture fx)
             // 2026-12-30: con la regla de paquete de cada precio (pack) y el cliente C1 en «Precio del cliente»
             void Item(PriceList l, int product, decimal price, decimal? pack = null) => db.Set<PriceListItem>().Add(new PriceListItem { TenantId = w.TenantId, PriceListId = l.PriceListId, ProductId = product, Price = price, SellByPack = pack is not null, SalePackQty = pack, CreatedAtUtc = DateTime.UtcNow });
             db.Clients.Single(x => x.ClientId == w.ClientId).PricePolicy = PricePolicyCodes.Own;
-            void OItem(Offer o, int product, decimal price) => db.Set<OfferItem>().Add(new OfferItem { TenantId = w.TenantId, OfferId = o.OfferId, ProductId = product, Price = price, CreatedAtUtc = DateTime.UtcNow });
+            void OItem(Offer o, int product, decimal price, decimal? pack = null, decimal? packPrice = null, bool only = false)   // 2026-12-30: con su precio por paquete
+                => db.Set<OfferItem>().Add(new OfferItem { TenantId = w.TenantId, OfferId = o.OfferId, ProductId = product, Price = price, PackQty = pack, PackPrice = packPrice, PackOnly = only, CreatedAtUtc = DateTime.UtcNow });
             Item(general, p[0], 9m, 6m); Item(general, p[1], 19m, 4m);
             Item(forC1, p[0], 7m); Item(forC1, p[1], 19m, 12m); Item(forC1, p[2], 25m); Item(forC1, p[3], 38m, 3m);
             Item(forChain, p[1], 15m);
-            OItem(offerAll, p[3], 35m);
-            OItem(offerC3, p[2], 22m); OItem(offerC3, kit.ProductId, 15m);
+            OItem(offerAll, p[3], 35m, 2m, 60m);
+            OItem(offerC3, p[2], 22m, 5m, 100m, only: true); OItem(offerC3, kit.ProductId, 15m);
             db.Set<PriceListClient>().Add(new PriceListClient { TenantId = w.TenantId, PriceListId = forC1.PriceListId, ClientId = w.ClientId, CreatedAtUtc = DateTime.UtcNow });
             db.Set<PriceListChain>().Add(new PriceListChain { TenantId = w.TenantId, PriceListId = forChain.PriceListId, ChainId = chain.ClientChainId, CreatedAtUtc = DateTime.UtcNow });
             db.Set<OfferClient>().Add(new OfferClient { TenantId = w.TenantId, OfferId = offerC3.OfferId, ClientId = k3.ClientId, CreatedAtUtc = DateTime.UtcNow });
@@ -547,16 +548,16 @@ public sealed class Lote266SalesOfflineSqlTests(RealOrdersFixture fx)
         foreach (var client in clients)
         {
             // lo que haría el teléfono: el renglón del cliente o, si no tiene, el precio general (y un kit que no se vende a todos solo con su renglón)
-            var phone = new Dictionary<Guid, (decimal? Price, string Source, bool ByPack, decimal? Pack, decimal? SalePack)>();
+            var phone = new Dictionary<Guid, (decimal? Price, string Source, bool ByPack, decimal? Pack, decimal? SalePack, decimal? PackPrice, bool PackOnly)>();
             foreach (var p in products)
             {
                 var row = prices.FirstOrDefault(x => x.ClientPublicId == client.PublicId && x.ProductPublicId == p.PublicId);
-                if (row is not null) { if (row.Available) phone[p.PublicId] = (row.Price, row.PriceSource, row.SellByPack, row.PackQty, row.SalePackQty); }
-                else if (p.SoldToAll) phone[p.PublicId] = (p.Price, p.PriceSource, p.SellByPack, p.PackQty, p.SalePackQty);
+                if (row is not null) { if (row.Available) phone[p.PublicId] = (row.Price, row.PriceSource, row.SellByPack, row.PackQty, row.SalePackQty, row.PackPrice, row.PackOnly); }
+                else if (p.SoldToAll) phone[p.PublicId] = (p.Price, p.PriceSource, p.SellByPack, p.PackQty, p.SalePackQty, p.PackPrice, p.PackOnly);
             }
             SalesCatalogDto cat;
             await using (var s = As(c)) cat = await s.Get<SalesCatalogService>().CatalogAsync(client.PublicId, default);
-            var server = cat.Brands.SelectMany(b => b.Offers.Concat(b.Products)).GroupBy(i => i.ProductPublicId).ToDictionary(g => g.Key, g => (g.First().Price, g.First().PriceSource, g.First().SellByPack, g.First().PackQty, g.First().SalePackQty));
+            var server = cat.Brands.SelectMany(b => b.Offers.Concat(b.Products)).GroupBy(i => i.ProductPublicId).ToDictionary(g => g.Key, g => (g.First().Price, g.First().PriceSource, g.First().SellByPack, g.First().PackQty, g.First().SalePackQty, g.First().PackPrice, g.First().PackOnly));
             Assert.Equal(server.OrderBy(kv => kv.Key).ToList(), phone.OrderBy(kv => kv.Key).ToList());
         }
         // los casos que arma la prueba, por si la regla cambia sin que la comparación lo note
@@ -571,12 +572,46 @@ public sealed class Lote266SalesOfflineSqlTests(RealOrdersFixture fx)
         Assert.False(prices.Single(x => x.ClientPublicId == byCode["C1"] && x.ProductPublicId == w.Products[0].PublicId).SellByPack);
         Assert.Equal((19m, 12m), prices.Where(x => x.ClientPublicId == byCode["C1"] && x.ProductPublicId == w.Products[1].PublicId).Select(x => (x.Price!.Value, x.SalePackQty!.Value)).Single());
         Assert.Equal((true, 6m), (products.Single(p => p.PublicId == w.Products[0].PublicId).SellByPack, products.Single(p => p.PublicId == w.Products[0].PublicId).SalePackQty));
+        // el precio por paquete de la oferta que ganó: el general (suelto o por paquete) y el de C3 (solo por paquete); a C1, que paga su lista, ninguno
+        Assert.Equal((2m, 60m, false), products.Single(p => p.PublicId == w.Products[3].PublicId) is var packed ? (packed.PackQty!.Value, packed.PackPrice!.Value, packed.PackOnly) : default);
+        Assert.Equal((5m, 100m, true), prices.Single(x => x.ClientPublicId == byCode["C3"] && x.ProductPublicId == w.Products[2].PublicId) is var c3Row ? (c3Row.PackQty!.Value, c3Row.PackPrice!.Value, c3Row.PackOnly) : default);
+        Assert.Null(own.PackPrice);
         Assert.Equal(15m, Price(byCode["C2"], 1));   // la de su cadena
         Assert.Equal(22m, Price(byCode["C3"], 2));   // la oferta solo para él
         Assert.Equal((9m, 35m), (Price(byCode["C4"], 0), Price(byCode["C4"], 3)));   // general y oferta para todos
         Assert.Contains(prices, x => x.ClientPublicId == byCode["C3"] && x.ProductPublicId == products.Single(p => p.Sku == "KIT-1").PublicId && x.Available && x.Price == 15m);
         Assert.Equal("Cadena Norte", clients.Single(x => x.Code == "C2").ChainName);
         _ = (c2, c3, c4);
+    }
+
+    /// <summary>O25 (docs/empaques-y-venta-por-paquete-diseno.md): el servidor calcula el mismo neto que el teléfono con lo que bajó; si el paquete de la oferta cambió, avisa como con un precio.</summary>
+    [SqlServerFact]
+    public async Task O25_the_phone_and_the_server_compute_the_same_net_and_a_pack_that_changed_is_reported()
+    {
+        var c = await WorldAsync("L266 precio por paquete");
+        OfferDto offer;
+        await using (var s = c.W.Scope())
+        {
+            var offers = s.Get<OfferService>();
+            offer = await offers.CreateAsync(new OfferRequest("Oferta", await TodayAsync(c.W), AppliesToAll: true), default);
+            offer = await offers.UpsertItemsAsync(offer.PublicId, new OfferItemsRequest(new[] { new OfferItemRequest(c.W.Products[0].PublicId, 2m, PackQty: 3m, PackPrice: 5m) }), default);
+        }
+        SyncSalesProductDto product;
+        await using (var s = As(c)) product = (await s.Get<SalesOfflineSyncService>().ProductsAsync(null, null, default)).Items.Single(p => p.PublicId == c.W.Products[0].PublicId);
+        var net = PackPriceRules.Net(7m, product.Price!.Value, PackPrice.Of(product.PackQty, product.PackPrice));   // lo que muestra el teléfono
+        SalesOfflineLineRequest Line(bool knowsPack) => new(product.PublicId, 7m, null, product.Price, ExpectedPackQty: knowsPack ? product.PackQty : null, ExpectedPackPrice: knowsPack ? product.PackPrice : null);
+        async Task<SalesOfflineOrderResultDto> Send(bool knowsPack) => await One(c, SalesOfflineModes.Check, Order(c, Guid.NewGuid(), 1) with { Lines = new[] { Line(knowsPack) } });
+
+        var sent = await Send(true);
+        Assert.Equal((O.Checked, 0, 12m, net), (sent.Outcome, sent.Problems.Count, (await c.W.GetAsync(sent.Order!.PublicId)).Subtotal, 12m));
+        // un APK anterior no conoce el paquete: el servidor lo aplica igual y le avisa que el total bajó (no detiene)
+        var old = await Send(false);
+        Assert.Equal((O.Checked, P.PriceLowered), (old.Outcome, Assert.Single(old.Problems).Code));
+        Assert.Equal(12m, (await c.W.GetAsync(old.Order!.PublicId)).Subtotal);
+        // la oferta dejó de llevar paquete después de la descarga: el total que vio el cliente subió
+        await using (var s = c.W.Scope()) await s.Get<OfferService>().SetItemPriceAsync(offer.PublicId, offer.Items[0].Id, new OfferItemPriceRequest(ClearPack: true), default);
+        var raised = await Send(true);
+        Assert.Equal((O.NeedsAttention, R.PriceChanged(1, 12m, 14m)), (raised.Outcome, Assert.Single(raised.Problems).Message));
     }
 
     /// <summary>V9 (docs/empaques-y-venta-por-paquete-diseno.md): el pedido sin conexión que sincroniza se revisa igual que el alta, con la regla del precio de ese cliente.</summary>

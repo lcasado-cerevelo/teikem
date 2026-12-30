@@ -54,6 +54,8 @@ public static class PriceNoticeCodes
     public const string OwnAboveGeneral = "OWN_ABOVE_GENERAL";
     /// <summary>2026-12-30 (en la ficha de la oferta): hay clientes o cadenas en «precio propio» con ese producto en su lista: la oferta no les aplica.</summary>
     public const string OwnPricePolicy = "OWN_PRICE_POLICY";
+    /// <summary>2026-12-30 (en la ficha de la oferta): el precio por unidad pierde contra una lista aunque por paquete la oferta saldría más barata: ahí se cobra el de la lista.</summary>
+    public const string OfferPackLosesToList = "OFFER_PACK_LOSES_TO_LIST";
 }
 
 /// <summary>
@@ -128,6 +130,14 @@ public class OfferItem : ITenantScoped, ISoftDeletable
     public int OfferId { get; set; }
     public int ProductId { get; set; }
     public decimal Price { get; set; }
+    // 2026-12-30 (parte 3 de docs/empaques-y-venta-por-paquete-diseno.md) — la forma de venta del renglón: suelto (sin paquete), suelto o por paquete (PackQty + PackPrice) o
+    // solo por paquete (además PackOnly). Reglas en PackPriceRules; CK_OfferItem_Pack y CK_OfferItem_PackOnly en la base.
+    /// <summary>Unidades base del paquete de la oferta (NULL = sin precio por paquete).</summary>
+    public decimal? PackQty { get; set; }
+    /// <summary>El precio TOTAL del paquete, al centavo (no por unidad). El % de descuento no se guarda: se calcula.</summary>
+    public decimal? PackPrice { get; set; }
+    /// <summary>Se vende solo por paquete (de PackQty en PackQty).</summary>
+    public bool PackOnly { get; set; }
     // 2026-12-23 — los tres textos libres del renglón en el shopper (opcionales): se imprimen tal cual, sin cálculos ni propuestas del sistema
     /// <summary>Texto adicional de precio, junto al precio («3 x $6», «c/u»). No cambia lo que cobra la orden (<see cref="Price"/> por unidad).</summary>
     public string? PriceText { get; set; }
@@ -164,8 +174,8 @@ public class OfferChain : ITenantScoped, ISoftDeletable
     [NotAudited] public DateTime CreatedAtUtc { get; set; }
 }
 
-/// <summary>Un renglón de oferta visto por las reglas puras. (Aquí entra su forma de venta por paquete en la parte 3 del diseño de empaques; hoy la oferta vende suelto.)</summary>
-public sealed record OfferItemView(int ProductId, decimal Price, int? ImageFileId = null);
+/// <summary>Un renglón de oferta visto por las reglas puras. 2026-12-30: su forma de venta (Pack null = suelto; con Pack, suelto o por paquete; PackOnly = solo por paquete).</summary>
+public sealed record OfferItemView(int ProductId, decimal Price, int? ImageFileId = null, PackPrice? Pack = null, bool PackOnly = false);
 
 /// <summary>
 /// Una oferta vista por las reglas puras (solo renglones, clientes y cadenas activos). Lote 247: AudienceMode (null = se deduce de AppliesToAll: true = ALL,
@@ -317,6 +327,8 @@ public static class OfferRules
     /// 2026-12-30 (4.5 de docs/empaques-y-venta-por-paquete-diseno.md): antes de comparar, el «precio propio» (<paramref name="policies"/>): si el cliente (o, si no, su
     /// cadena) lo tiene y el producto está en su lista vigente, ese es el precio aunque haya otro más bajo o una oferta; el único aviso posible es OWN_ABOVE_GENERAL. Y con el
     /// precio va la regla de venta de donde salió (<paramref name="productSalePackQty"/> = la de la ficha del producto).
+    /// Parte 3 (5.5): se compara SIEMPRE el precio por unidad; el del paquete no cuenta para decidir. Si gana la oferta manda SU forma de venta, aunque la lista exija otra, y
+    /// entrega su paquete; si gana una lista, la oferta no interviene.
     /// </summary>
     public static ResolvedPrice Resolve(int productId, int? clientId, DateOnly date, IEnumerable<PriceListView> lists, IEnumerable<OfferView> offers, decimal? productSalePrice,
         int? chainId = null, PricePolicies policies = default, decimal? productSalePackQty = null)
@@ -356,11 +368,15 @@ public static class OfferRules
         }
         if (levels.Client is { } cl) Consider(cl.Item.Price, () => PriceListRules.FromList(cl, PriceSources.ClientList, n));
         if (levels.Chain is { } chl) Consider(chl.Item.Price, () => PriceListRules.FromList(chl, PriceSources.ChainList, n));
-        if (bestItem is { } oi && best is { } bo) Consider(oi.Price, () => new(oi.Price, PriceSources.Offer, null, oi.ImageFileId, bo.OfferId, n));   // suelto (parte 3: su paquete)
+        if (bestItem is { } oi && best is { } bo) Consider(oi.Price, () => FromOffer(oi, bo.OfferId, n));
         if (levels.General is { } ge) Consider(ge.Item.Price, () => PriceListRules.FromList(ge, PriceSources.GeneralList, n));
         if (winner is not null) return winner;
         return PriceListRules.FromProduct(productSalePrice, productSalePackQty);
     }
+
+    /// <summary>El precio de un renglón de oferta, con su forma de venta (2026-12-30): solo por paquete = múltiplos; con paquete, además su precio.</summary>
+    private static ResolvedPrice FromOffer(OfferItemView i, int offerId, IReadOnlyList<PriceNotice>? notices)
+        => new(i.Price, PriceSources.Offer, null, i.ImageFileId, offerId, notices, i.PackOnly ? i.Pack?.Qty : null, Pack: i.Pack);
 
     /// <summary>Un aviso de un precio de lista más caro que la general: la lista en PriceList*, su precio en OfferPrice y el de la general en OtherPrice (sin oferta).</summary>
     private static PriceNotice ListNotice(string code, PriceLevelPick level, decimal general)
@@ -416,6 +432,20 @@ public static class OfferRules
     }
 
     public const int MaxOwnersInMessage = 5;
+
+    /// <summary>
+    /// 2026-12-30 (5.5.1 del diseño) — el aviso de la ficha de la oferta: estas listas (nombre y precio) tienen el producto a un precio por unidad que le gana al de la oferta,
+    /// aunque comprando el paquete la oferta saldría más barata. Se nombran hasta <see cref="MaxOwnersInMessage"/>.
+    /// </summary>
+    public static string PackLosesToListMessage(string sku, decimal price, PackPrice pack, IReadOnlyList<(string Name, decimal Price)> lists)
+    {
+        var shown = string.Join(", ", lists.Take(MaxOwnersInMessage).Select(l => $"{l.Name} ({Money(l.Price)})"));
+        var more = lists.Count - MaxOwnersInMessage;
+        var (n, perUnit) = (pack.Qty.ToString("0.###", CultureInfo.InvariantCulture), Money(Math.Round(pack.Price / pack.Qty, 4, MidpointRounding.AwayFromZero)));
+        return more > 0
+            ? $"El precio por unidad de {sku} en la oferta ({Money(price)}) no le gana al de: {shown} y {more} más. Con esas listas se cobra el de la lista y el paquete de {n} por {Money(pack.Price)} no se aplica, aunque salga a {perUnit} la unidad."
+            : $"El precio por unidad de {sku} en la oferta ({Money(price)}) no le gana al de: {shown}. Con esas listas se cobra el de la lista y el paquete de {n} por {Money(pack.Price)} no se aplica, aunque salga a {perUnit} la unidad.";
+    }
 
     /// <summary>El texto del aviso de otra oferta igual o más barata con el mismo producto (al armar la oferta).</summary>
     public static string CheaperOfferMessage(string sku, OfferOverlap o)

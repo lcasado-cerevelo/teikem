@@ -43,7 +43,11 @@ public sealed record SalesChangeSnapshotLine(
     decimal? TaxComputedRatePct,
     decimal? TaxComputedAmount,
     bool IsClosed,
-    bool IsRemoved);
+    bool IsRemoved,
+    // 2026-12-30: el descuento por paquete del renglón y el paquete con que se calculó (una foto guardada antes no los trae: 0 y null)
+    decimal DiscountAmount = 0m,
+    decimal? PackQty = null,
+    decimal? PackPrice = null);
 
 /// <summary>Los términos en la foto: forma de pago y término (códigos), entrega efectiva, consignatario, consignación y notas.</summary>
 public sealed record SalesChangeSnapshotTerms(
@@ -110,7 +114,7 @@ public sealed record SalesChangeSnapshot(
             var (sku, name) = products.TryGetValue(l.ProductId, out var p) ? p : (string.Empty, string.Empty);
             return new SalesChangeSnapshotLine(l.SalesOrderLineId, l.LineNo, l.ProductId, sku, name, l.QtyOrdered, l.QtyReserved, l.QtyBackordered, l.QtyShipped,
                 l.QtyInvoiced, l.QtyReturned, l.UnitPrice, l.ResolvedUnitPrice, l.PriceSource, l.TaxRatePct, l.TaxAmount, l.TaxReason, l.TaxComputedRatePct,
-                l.TaxComputedAmount, l.IsClosed, l.QtyOrdered == 0m && l.IsClosed);
+                l.TaxComputedAmount, l.IsClosed, l.QtyOrdered == 0m && l.IsClosed, l.DiscountAmount, l.PackQty, l.PackPrice);
         }), terms, order.Subtotal, order.TaxAmount, order.ShippingCharge, order.ShippingTaxAmount);
 
     /// <summary>Total de la orden con IVU y envío, redondeado a centavos (la misma suma que compara la segunda aprobación).</summary>
@@ -169,6 +173,7 @@ public sealed record SalesChangeSnapshot(
             var fields = new List<SalesChangeFieldDiff>();
             Compare(fields, "qtyOrdered", b!.QtyOrdered, a.QtyOrdered);
             Compare(fields, "unitPrice", b.UnitPrice, a.UnitPrice);
+            Compare(fields, "discountAmount", b.DiscountAmount, a.DiscountAmount);   // 2026-12-30: descuento por paquete
             Compare(fields, "taxRatePct", b.TaxRatePct, a.TaxRatePct);
             Compare(fields, "taxAmount", b.TaxAmount, a.TaxAmount);
             if (b.TaxReason != a.TaxReason) fields.Add(new SalesChangeFieldDiff("taxReason", b.TaxReason, a.TaxReason));
@@ -248,7 +253,7 @@ public sealed record SalesChangeSnapshot(
     /// <summary>
     /// Huella SHA-256 (64 hex en minúsculas) del estado que una modificación pendiente da por bueno: estatus de la orden; líneas (id, pedida, despachada, facturada,
     /// devuelta, precio, %, razón, cerrada); términos; recolecciones activas (id, estatus, envío). NO incluye lo reservado ni el backorder (el almacén no se
-    /// bloquea por reservar). No depende del orden en que vengan las líneas ni las recolecciones.
+    /// bloquea por reservar). El descuento por paquete solo entra si lo hay (la huella de una orden sin él es la de siempre). No depende del orden en que vengan las líneas ni las recolecciones.
     /// </summary>
     public static string Fingerprint(string orderStatusCode, SalesChangeSnapshot snapshot, IEnumerable<(int BatchId, string StatusCode, int? ShipmentId)> activeBatches)
     {
@@ -257,7 +262,7 @@ public sealed record SalesChangeSnapshot(
         foreach (var l in snapshot.Lines.OrderBy(l => l.LineId).ThenBy(l => l.LineNo))
             sb.Append("L:").Append(l.LineId).Append(',').Append(Txt(l.QtyOrdered)).Append(',').Append(Txt(l.QtyShipped)).Append(',').Append(Txt(l.QtyInvoiced))
               .Append(',').Append(Txt(l.QtyReturned)).Append(',').Append(Txt(l.UnitPrice)).Append(',').Append(Txt(l.TaxRatePct)).Append(',').Append(l.TaxReason)
-              .Append(',').Append(l.IsClosed ? '1' : '0').Append(';');
+              .Append(',').Append(l.IsClosed ? '1' : '0').Append(l.DiscountAmount == 0m ? string.Empty : ",D" + Txt(l.DiscountAmount)).Append(';');
         var t = snapshot.Terms;
         sb.Append("|T:").Append(t.PaymentMethod).Append(',').Append(t.PaymentTerm).Append(',').Append(t.DeliveryMode).Append(',').Append(t.ConsigneeId)
           .Append(',').Append(t.IsConsignment ? '1' : '0').Append(',').Append(t.Notes).Append('|');

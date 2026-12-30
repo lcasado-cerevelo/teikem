@@ -75,6 +75,9 @@ public sealed record ExportField(string Code, ExportKind Kind, string DefaultHea
 
 public static class ExportFields
 {
+    /// <summary>2026-12-30: el descuento por paquete de la línea de la factura (opcional: no está en el formato estándar).</summary>
+    public const string LineDiscount = "LINE_DISCOUNT";
+
     // ---- Facturación: una fila por línea de factura (con los datos de la factura y de la corrida repetidos en cada una)
     public static readonly IReadOnlyList<ExportField> Billing = new[]
     {
@@ -91,6 +94,7 @@ public static class ExportFields
         new ExportField("SKU", ExportKind.Text, "Item", "Código del producto", "Item code"),
         new ExportField("QUANTITY", ExportKind.Number, "Qty", "Cantidad", "Quantity"),
         new ExportField("UNIT_AMOUNT", ExportKind.Number, "Rate", "Monto unitario", "Unit amount"),
+        new ExportField(LineDiscount, ExportKind.Money, "Discount", "Descuento por paquete", "Pack discount"),
         new ExportField("LINE_SUBTOTAL", ExportKind.Money, "Amount", "Subtotal de la línea", "Line subtotal"),
         new ExportField("TAX_RATE_PCT", ExportKind.Number, "TaxRate", "Tasa de impuesto (%)", "Tax rate (%)"),
         new ExportField("TAX_AMOUNT", ExportKind.Money, "Tax", "Impuesto de la línea", "Line tax"),
@@ -244,7 +248,10 @@ public static class ExportRules
     public static string DelimiterName(string d) => d == "\t" ? "tab" : d;
 
     /// <summary>Las columnas por omisión de una plantilla nueva: todas las del alcance.</summary>
-    public static IReadOnlyList<ExportColumn> DefaultColumns(string scope) => ExportFields.Of(scope).Select(f => new ExportColumn(f.Code)).ToList();
+    /// <remarks>2026-12-30: el descuento por paquete se puede agregar, pero no entra solo al formato estándar (quien ya lo importa en otro sistema recibe las mismas columnas; LINE_SUBTOTAL ya va
+    /// con el descuento restado).</remarks>
+    public static IReadOnlyList<ExportColumn> DefaultColumns(string scope)
+        => ExportFields.Of(scope).Where(f => f.Code != ExportFields.LineDiscount).Select(f => new ExportColumn(f.Code)).ToList();
 
     public static string SerializeColumns(IEnumerable<ExportColumn> cols) => JsonSerializer.Serialize(cols.Select(c => new { field = c.Field, header = string.IsNullOrWhiteSpace(c.Header) ? null : c.Header.Trim() }), ColumnJsonOptions);
 

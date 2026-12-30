@@ -64,6 +64,10 @@ public sealed class SalesOrderLineConfiguration : IEntityTypeConfiguration<Sales
                      nameof(SalesOrderLine.QtyPendingConfirm) })   // 2026-12-15 (pedidos parciales)
             b.Property(p).HasColumnType("decimal(14,3)");
         b.Property(l => l.UnitPrice).HasColumnType("decimal(18,4)");
+        // 2026-12-30: precio por paquete de la oferta, su copia y el descuento del renglón (CK_SalesOrderLine_Pack y CK_SalesOrderLine_Discount en el SQL)
+        b.Property(l => l.DiscountAmount).HasColumnType("decimal(18,2)");
+        b.Property(l => l.PackQty).HasColumnType("decimal(18,3)");
+        b.Property(l => l.PackPrice).HasColumnType("decimal(18,4)");
         b.Property(l => l.TaxRatePct).HasColumnType("decimal(9,4)");
         b.Property(l => l.TaxAmount).HasColumnType("decimal(18,4)");
         // Lote 247: copia del origen del precio (FK compuestas por compañía en la base: FK_SalesOrderLine_PriceList, _Offer y _PriceChain; aquí las simples)

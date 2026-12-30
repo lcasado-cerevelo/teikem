@@ -90,7 +90,9 @@ public sealed record SalesChangeEffectiveSettingsDto(string ApprovalMode, decima
 /// </summary>
 public sealed record SalesChangeLinePositionDto(int LineId, int LineNo, Guid ProductPublicId, string Sku, string Name, decimal QtyOrdered, decimal MinQuantity,
     decimal MinQuantityWithReopen, decimal InCollected, decimal InPacked, decimal Out, decimal Invoiced, bool IsRemoved, string? LockedReason, string? PriceLockedReason,
-    decimal UnitPrice, decimal TaxRatePct, bool HasTaxOverride, bool IsKit);
+    decimal UnitPrice, decimal TaxRatePct, bool HasTaxOverride, bool IsKit,
+    // 2026-12-30: el descuento por paquete que lleva la línea y la copia del paquete de la oferta con que se recalcula al cambiar la cantidad (null = sin precio por paquete)
+    decimal DiscountAmount = 0m, decimal? PackQty = null, decimal? PackPrice = null);
 
 /// <summary>Una recolección activa de la orden con su etapa frente a la modificación: REVERSIBLE, REOPENABLE o LEFT (y por qué).</summary>
 public sealed record SalesChangeBatchDto(Guid PublicId, string Number, string Status, string Stage, string? Reason, string PackNumber, Guid? GroupPublicId, string? GroupNumber,
@@ -137,7 +139,9 @@ public sealed record SalesChangeDiffDto(IReadOnlyList<SalesChangeDiffLineDto> Ad
 /// <summary>Una línea en la foto (antes o después).</summary>
 public sealed record SalesChangeSnapshotLineDto(int LineId, int LineNo, string Sku, string Name, decimal QtyOrdered, decimal QtyShipped, decimal QtyInvoiced,
     decimal UnitPrice, decimal? ResolvedUnitPrice, string? PriceSource, decimal TaxRatePct, decimal TaxAmount, string? TaxReason, decimal? TaxComputedRatePct,
-    decimal? TaxComputedAmount, bool IsRemoved);
+    decimal? TaxComputedAmount, bool IsRemoved,
+    // 2026-12-30: el descuento por paquete del renglón y el paquete con que se calculó (null = sin precio por paquete)
+    decimal DiscountAmount = 0m, decimal? PackQty = null, decimal? PackPrice = null);
 
 /// <summary>Los términos en la foto.</summary>
 public sealed record SalesChangeSnapshotTermsDto(string? PaymentMethod, string? PaymentTerm, string? DeliveryMode, string? ConsigneeName, bool IsConsignment, string? Notes);

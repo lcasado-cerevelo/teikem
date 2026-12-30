@@ -146,8 +146,8 @@ internal static class PriceListQueries
             var pids = productIds.Distinct().ToList();
             itemQuery = itemQuery.Where(i => pids.Contains(i.ProductId));
         }
-        var items = (await itemQuery.Select(i => new { i.OfferId, i.ProductId, i.Price, i.ImageFileId }).ToListAsync(ct))
-            .GroupBy(i => i.OfferId).ToDictionary(g => g.Key, g => (IReadOnlyList<OfferItemView>)g.Select(i => new OfferItemView(i.ProductId, i.Price, i.ImageFileId)).ToList());
+        var items = (await itemQuery.Select(i => new { i.OfferId, i.ProductId, i.Price, i.ImageFileId, i.PackQty, i.PackPrice, i.PackOnly }).ToListAsync(ct))
+            .GroupBy(i => i.OfferId).ToDictionary(g => g.Key, g => (IReadOnlyList<OfferItemView>)g.Select(i => new OfferItemView(i.ProductId, i.Price, i.ImageFileId, PackPrice.Of(i.PackQty, i.PackPrice), i.PackOnly)).ToList());
         IReadOnlyCollection<int> mine = hasClient ? new[] { cid } : Array.Empty<int>();
         IReadOnlyCollection<int> myChain = hasChain ? new[] { chid } : Array.Empty<int>();
         return offers.Select(o => new OfferView(o.OfferId, o.Name, true, true, o.AppliesToAll, o.ValidFrom, o.ValidTo, o.ByClient ? mine : Array.Empty<int>(),

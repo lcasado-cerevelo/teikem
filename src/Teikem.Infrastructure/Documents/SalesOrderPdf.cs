@@ -21,10 +21,11 @@ public sealed record SalesOrderPdfComponent(string Sku, string Name, decimal Qty
 
 /// <summary>
 /// Una línea del documento. PriceSource = de dónde salió el precio (PriceSources: OFFER = oferta, CLIENT_LIST = precio especial del cliente, CHAIN_LIST = de su
-/// cadena; cualquier otro = precio regular, sin etiqueta). Amount = el subtotal de la línea tal como lo guardó el sistema.
+/// cadena; cualquier otro = precio regular, sin etiqueta). Amount = el subtotal de la línea tal como lo guardó el sistema. 2026-12-30: Discount = el descuento por paquete del renglón
+/// (0 = no lleva) y Amount = su neto; el importe (cantidad × precio) es la suma de los dos.
 /// </summary>
 public sealed record SalesOrderPdfLine(int LineNo, string Sku, string Description, decimal Quantity, decimal UnitPrice, decimal Amount,
-    string? PriceSource = null, bool IsTaxExempt = false, IReadOnlyList<SalesOrderPdfComponent>? Components = null);
+    string? PriceSource = null, bool IsTaxExempt = false, IReadOnlyList<SalesOrderPdfComponent>? Components = null, decimal Discount = 0m);
 
 /// <summary>Un renglón del impuesto ya con su etiqueta en el idioma del documento (p. ej. «IVU estatal», 10.5 %).</summary>
 public sealed record SalesOrderPdfTax(string Label, decimal? Percent, decimal Amount, bool IsExempt = false);
@@ -107,6 +108,9 @@ public static class SalesOrderPdfTexts
     public const string PerKit = "por kit";
     public const string InsteadOf = "en lugar de";
     public const string Exempt = "exento";
+    /// <summary>2026-12-30: el descuento por paquete de un renglón (y el de toda la orden, en los totales) y el neto del renglón.</summary>
+    public const string PackDiscount = "Descuento por paquete";
+    public const string Net = "Neto";
     public const string Subtotal = "Subtotal";
     public const string Shipping = "Cargo de envío";
     public const string Total = "Total";
@@ -600,10 +604,13 @@ public static class SalesOrderPdfRenderer
                     if (!string.IsNullOrWhiteSpace(c.SubstitutesSku)) t += $" · {L(SalesOrderPdfTexts.InsteadOf)} {c.SubstitutesSku}";
                     subs.AddRange(Wrap(t, ColProduct - 2 * Pad, sub));
                 }
+                // 2026-12-30: con descuento por paquete, bajo el importe van el descuento y el neto (en la misma columna de dinero, con su etiqueta a la izquierda)
+                var money = l.Discount == 0m ? new List<(string Label, string Value)>()
+                    : new List<(string Label, string Value)> { (L(SalesOrderPdfTexts.PackDiscount), Money(-l.Discount)), (L(SalesOrderPdfTexts.Net), Money(l.Amount)) };
                 var sku = Wrap(l.Sku, ColSku - 2 * Pad, size);
                 var kindEs = SalesOrderPdfRules.PriceKind(l.PriceSource);
                 var kind = kindEs is null ? new List<string>() : Wrap(L(kindEs), ColKind - 2 * Pad, 8, bold: true);
-                var height = Math.Max(Math.Max(desc.Count * lh + subs.Count * subLh, sku.Count * lh), Math.Max(kind.Count * 10, lh)) + 2 * padV;
+                var height = Math.Max(Math.Max(desc.Count * lh + subs.Count * subLh, sku.Count * lh), Math.Max(kind.Count * 10, lh)) + money.Count * lh + 2 * padV;
                 if (Ensure(height)) TableHeader();
                 stripe = !stripe;
                 if (stripe) Fill(Margin, _y - height, ContentWidth, height, Stripe);
@@ -616,7 +623,13 @@ public static class SalesOrderPdfRenderer
                 for (var i = 0; i < kind.Count; i++) Text(kind[i], ColX(3) + Pad, first - i * 10, 8, bold: true, color: DraftInk);
                 TextRight(Qty(l.Quantity), ColX(4) + ColQty - Pad, first, size);
                 TextRight(Money(l.UnitPrice), ColX(5) + ColPrice - Pad, first, size);
-                TextRight(Money(l.Amount), ColX(6) + ColAmount - Pad, first, size);
+                TextRight(Money(l.Amount + l.Discount), ColX(6) + ColAmount - Pad, first, size);
+                for (var i = 0; i < money.Count; i++)
+                {
+                    var at = _y - height + padV + 2.5 + (money.Count - 1 - i) * lh;   // al pie del renglón: nunca pisa la descripción ni los componentes
+                    TextRight(money[i].Label, ColX(6) - Pad, at, 8, color: Muted);
+                    TextRight(money[i].Value, ColX(6) + ColAmount - Pad, at, size, bold: i == money.Count - 1);
+                }
                 _y -= height;
                 HLine(Margin, Right, _y, 0.5);
             }
@@ -626,7 +639,13 @@ public static class SalesOrderPdfRenderer
 
         private void Totals()
         {
-            var rows = new List<(string Label, string Value)> { (L(SalesOrderPdfTexts.Subtotal), Money(_m.Subtotal)) };
+            var rows = new List<(string Label, string Value)>();
+            if (_m.Lines.Sum(l => l.Discount) is var saved && saved != 0m)   // 2026-12-30: importe y ahorro por paquete, antes del subtotal (que ya es el neto)
+            {
+                rows.Add((L(SalesOrderPdfTexts.ColAmount), Money(_m.Subtotal + saved)));
+                rows.Add((L(SalesOrderPdfTexts.PackDiscount), Money(-saved)));
+            }
+            rows.Add((L(SalesOrderPdfTexts.Subtotal), Money(_m.Subtotal)));
             if (_m.ShippingCharge != 0m || !string.IsNullOrWhiteSpace(_m.ShippingReason))
                 rows.Add((string.IsNullOrWhiteSpace(_m.ShippingReason) ? L(SalesOrderPdfTexts.Shipping) : $"{L(SalesOrderPdfTexts.Shipping)} ({_m.ShippingReason!.Trim()})", Money(_m.ShippingCharge)));
             foreach (var t in _m.Taxes)

@@ -34,7 +34,7 @@ public sealed partial class SalesOrderService
     /// </summary>
     /// <param name="keptPrices">2026-12-15 (requerimiento 9): producto → precio ya acordado en la madre (confirmar lo «por confirmar» no vuelve a pedir sales.price).</param>
     public async Task<Guid> CreateAdditionCoreAsync(SalesOrder parent, IReadOnlyList<SalesOrderLineRequest> lines, string? notes, bool allowBackorder, bool overrideCredit,
-        CancellationToken ct, string? comment = null, IReadOnlyDictionary<int, decimal>? keptPrices = null)
+        CancellationToken ct, string? comment = null, IReadOnlyDictionary<int, KeptPrice>? keptPrices = null)
     {
         ArgumentNullException.ThrowIfNull(parent);
         var map = await StatusMapAsync(ct);

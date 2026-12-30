@@ -130,8 +130,13 @@ public static class SalesPendingConfirmRules
         _ => "BLOCKED",
     };
 
-    /// <summary>Lo por confirmar de una línea en dinero: cantidad × precio, a 4 decimales, sin impuesto.</summary>
-    public static decimal PendingAmount(decimal pending, decimal unitPrice) => pending <= 0m ? 0m : SalesRules.LineAmount(pending, unitPrice);
+    /// <summary>
+    /// Lo por confirmar de una línea en dinero, a 4 decimales, sin impuesto: cantidad × precio. 2026-12-30: con precio por paquete, lo que subiría el neto de la línea al
+    /// confirmarlo (<paramref name="confirmed"/> = lo ya confirmado: 5 confirmadas y 1 pendiente completan un paquete de 3).
+    /// </summary>
+    public static decimal PendingAmount(decimal pending, decimal unitPrice, decimal confirmed = 0m, PackPrice? pack = null)
+        => pending <= 0m ? 0m : pack is null ? SalesRules.LineAmount(pending, unitPrice)
+            : Math.Max(0m, PackPriceRules.Net(confirmed + pending, unitPrice, pack) - PackPriceRules.Net(confirmed, unitPrice, pack));
 
     private static string Qty(decimal q) => q.ToString("0.###", CultureInfo.InvariantCulture);
 }

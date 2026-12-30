@@ -203,16 +203,25 @@ public static class SalesOfflineRules
     /// los dos subtotales. Las líneas sin precio esperado no cuentan.
     /// </summary>
     public static SalesOfflinePriceDrift PriceDrift(IEnumerable<(decimal Quantity, decimal? Expected, decimal Actual)> lines)
+        => PriceDrift(lines.Select(l => (l.Quantity, l.Expected, l.Actual, (PackPrice?)null, (PackPrice?)null)));
+
+    /// <summary>
+    /// 2026-12-30 — la misma comparación con el paquete de la oferta de cada lado: si alguno lo lleva, se compara el NETO de la línea (el precio por unidad puede ser el mismo y
+    /// el paquete haber cambiado o terminado). Una app anterior no manda el suyo: si el servidor lo aplica, la línea «bajó» (aviso que no detiene).
+    /// </summary>
+    public static SalesOfflinePriceDrift PriceDrift(IEnumerable<(decimal Quantity, decimal? Expected, decimal Actual, PackPrice? ExpectedPack, PackPrice? ActualPack)> lines)
     {
         int raised = 0, lowered = 0;
         decimal oldTotal = 0m, newTotal = 0m;
-        foreach (var (qty, expected, actual) in lines)
+        foreach (var (qty, expected, actual, expectedPack, actualPack) in lines)
         {
             var exp = expected ?? actual;
-            if (actual > exp) raised++;
-            else if (actual < exp) lowered++;
-            oldTotal += SalesRules.LineAmount(qty, exp);
-            newTotal += SalesRules.LineAmount(qty, actual);
+            var (before, now) = (PackPriceRules.Net(qty, exp, expectedPack), PackPriceRules.Net(qty, actual, actualPack));
+            var change = expectedPack is null && actualPack is null ? actual.CompareTo(exp) : now.CompareTo(before);
+            if (change > 0) raised++;
+            else if (change < 0) lowered++;
+            oldTotal += before;
+            newTotal += now;
         }
         return new SalesOfflinePriceDrift(raised, lowered, oldTotal, newTotal);
     }

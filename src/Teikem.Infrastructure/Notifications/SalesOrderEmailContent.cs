@@ -317,7 +317,8 @@ public sealed class SalesOrderEmailContent(IServiceScopeFactory scopes, IConfigu
                 // 2026-12-15 (requerimiento 9): la línea toda por confirmar (pedido 0) no va en el correo: lleva lo confirmado, que es lo que suma el total
                 Lines = dto.Lines.Where(l => l.QtyOrdered > 0m || l.IsClosed).OrderBy(l => l.LineNo).Select(l => new SalesOrderEmailLine(l.LineNo, l.Sku, l.ProductName, l.QtyOrdered, l.UnitPrice, l.LineSubtotal,
                     l.IsTaxExempt, l.IsClosed ? 0m : l.QtyBackordered,
-                    (l.Components ?? new List<SalesOrderLineComponentDto>()).Select(c => new SalesOrderEmailComponent(c.Sku, c.Name, c.QtyPerKit, c.Needed, c.SubstitutesSku)).ToList())).ToList(),
+                    (l.Components ?? new List<SalesOrderLineComponentDto>()).Select(c => new SalesOrderEmailComponent(c.Sku, c.Name, c.QtyPerKit, c.Needed, c.SubstitutesSku)).ToList(),
+                    l.DiscountAmount)).ToList(),   // 2026-12-30: descuento por paquete (LineSubtotal es el neto)
                 Subtotal = dto.Subtotal, ShippingCharge = terms?.ShippingCharge ?? 0m, ShippingReason = terms?.ShippingReasonLabel,
                 Taxes = ToEmailTaxes(taxRows, lang), Total = dto.Total,
                 AuthorizedByName = terms?.AuthorizedByName, HasSignature = signature is not null,

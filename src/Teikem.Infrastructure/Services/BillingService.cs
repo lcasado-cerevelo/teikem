@@ -25,6 +25,8 @@ namespace Teikem.Infrastructure.Services;
 ///   El FLETE de una orden de transporte se factura según el modelo de cobro de su contrato (por recogido, por entrega o mixto) con lo que se le cotizó al confirmarla, desglosado por concepto con la fila
 ///   de tarifa de cada uno; TransportOrder.FreightInvoiced la protege de facturarse dos veces (bloqueo de la orden al generar).
 /// - Nunca se factura dos veces: al GENERAR se reclama lo facturado (SalesOrderLine.QtyInvoiced) bajo bloqueo de la línea; cancelar la corrida o anular la factura lo libera exactamente.
+/// - 2026-12-30: el descuento por paquete de la oferta va en la línea de la factura (InvoiceLine.DiscountAmount), también en la parcial: con la COPIA del paquete de la línea de la orden, la
+///   parte que se factura cuesta Cost(facturado hasta ahora) − Cost(facturado antes) (PackPriceRules.InvoiceDiscount); el IVU es proporcional al neto. Los totales suman netos.
 /// - El cálculo se congela al generar; el ajuste manual de un monto cambia la línea y deja el calculado y el motivo. Aprobar y anular exigen AAL2 (en el controlador).
 /// - Estatus por StatusService: corrida GENERATED → REVIEWED → APPROVED → EXPORTED (o CANCELLED); factura DRAFT → ISSUED → PAID (o VOID).
 /// - Lote 249: base ON_REQUEST (lo pedido y aún no facturado, sin esperar el despacho); la línea de una orden de ADICIÓN dice «(adición de OV-… · complementa FAC-…)» (sin columna nueva,
@@ -237,7 +239,9 @@ public sealed class BillingService(TeikemDbContext db, ITenantContext tenant, St
             var voidId = (await statuses.GetByCodeAsync(BillingCodes.InvoiceStatusDomain, InvoiceStatuses.Void, ct2)).StatusCodeId;
             var taxBy = priorTax.Where(p => p.StatusCodeId != voidId).GroupBy(p => p.SalesOrderLineId!.Value).ToDictionary(g => g.Key, g => g.Sum(p => p.TaxAmount));
 
-            var work = new List<(Eligible E, decimal Qty, decimal Tax)>();
+            var packBilled = await PackBillingQueries.LoadAsync(db, locked.Values.Where(l => l.PackQty != null).Select(l => l.SalesOrderLineId).ToList(), voidId, ct2);   // 2026-12-30
+
+            var work = new List<(Eligible E, decimal Qty, decimal Tax, decimal Discount)>();
             foreach (var e in snapshot)
             {
                 var line = locked[e.LineId];
@@ -247,8 +251,19 @@ public sealed class BillingService(TeikemDbContext db, ITenantContext tenant, St
                     : BillingRules.Billable(line.QtyShipped, line.QtyReturned, line.QtyInvoiced);
                 var qty = Math.Min(e.Billable, now);
                 if (qty <= 0m) continue;
-                var tax = BillingRules.TaxPortion(line.TaxAmount, line.QtyOrdered, qty, Math.Max(0m, line.QtyOrdered - line.QtyInvoiced), taxBy.GetValueOrDefault(e.LineId));
-                work.Add((e, qty, tax));
+                var (unbilled, taxed) = (Math.Max(0m, line.QtyOrdered - line.QtyInvoiced), taxBy.GetValueOrDefault(e.LineId));
+                var discount = 0m;
+                decimal tax;
+                if (PackPrice.Of(line.PackQty, line.PackPrice) is { } pack && line.DiscountAmount > 0m)
+                {
+                    var before = packBilled.GetValueOrDefault(e.LineId) ?? PackBilled.None;
+                    discount = PackPriceRules.InvoiceDiscount(line.UnitPrice, pack, before.KeptQty, before.DiscountLeft, qty,
+                        BillingRules.BillableOnRequest(line.QtyOrdered, line.QtyReserved, line.QtyShipped, line.QtyReturned, line.QtyInvoiced, line.IsClosed));
+                    tax = BillingRules.TaxPortionByNet(line.TaxAmount, PackPriceRules.NetAmount(line.QtyOrdered, line.UnitPrice, line.DiscountAmount),
+                        BillingRules.LineNet(qty, line.UnitPrice, discount), qty, unbilled, taxed);
+                }
+                else tax = BillingRules.TaxPortion(line.TaxAmount, line.QtyOrdered, qty, unbilled, taxed);
+                work.Add((e, qty, tax, discount));
                 line.QtyInvoiced += qty;
             }
             // 1b) el flete: se bloquea cada orden (en orden de id) y se reclama solo si nadie la facturó entre tanto
@@ -319,7 +334,7 @@ public sealed class BillingService(TeikemDbContext db, ITenantContext tenant, St
                 foreach (var w in work.Where(w => w.E.ClientId == key.ClientId && (w.E.CurrencyLookupId ?? usd) == key.Currency))
                     invoice.Lines.Add(new InvoiceLine
                     {
-                        ProductId = w.E.ProductId, ChargeTypeLookupId = productSale, Description = DescribeLine(w.E), Quantity = w.Qty, UnitAmount = w.E.UnitPrice,
+                        ProductId = w.E.ProductId, ChargeTypeLookupId = productSale, Description = DescribeLine(w.E), Quantity = w.Qty, UnitAmount = w.E.UnitPrice, DiscountAmount = w.Discount,
                         SalesOrderLineId = w.E.LineId, TaxRateId = w.E.TaxRateId, TaxRatePct = w.E.TaxRatePct, TaxAmount = w.Tax, IsTaxExempt = w.E.Exempt,
                     });
                 foreach (var so in shippingWork.Where(o => o.ClientId == key.ClientId && (o.CurrencyLookupId ?? usd) == key.Currency))
@@ -579,7 +594,7 @@ public sealed class BillingService(TeikemDbContext db, ITenantContext tenant, St
 
     private static void Recalculate(Invoice invoice)
     {
-        invoice.Subtotal = invoice.Lines.Sum(l => Math.Round(l.Quantity * l.UnitAmount, 4, MidpointRounding.AwayFromZero));
+        invoice.Subtotal = invoice.Lines.Sum(BillingRules.LineNet);
         invoice.TaxAmount = invoice.Lines.Sum(l => l.TaxAmount);
     }
 
@@ -676,7 +691,7 @@ public sealed class BillingService(TeikemDbContext db, ITenantContext tenant, St
 
     // ================================================================ ajustar una línea y anular una factura
 
-    /// <summary>Ajuste manual del monto unitario de una línea (solo mientras la corrida está generada o revisada): conserva el calculado, exige el motivo y recalcula el impuesto de la línea y los totales.</summary>
+    /// <summary>Ajuste manual del monto unitario de una línea (solo mientras la corrida está generada o revisada): conserva el calculado, exige el motivo y recalcula el impuesto de la línea y los totales. 2026-12-30: el descuento por paquete que ya llevaba el renglón se conserva (como mucho, hasta dejarlo en 0).</summary>
     public async Task<InvoiceDto> AdjustLineAsync(Guid invoicePublicId, int lineId, InvoiceLineAdjustRequest? req, CancellationToken ct)
     {
         if (req is null) throw new ValidationException("body", "El cuerpo de la solicitud es obligatorio.");
@@ -696,8 +711,9 @@ public sealed class BillingService(TeikemDbContext db, ITenantContext tenant, St
             if (amount == line.UnitAmount) throw new StatusRuleException(BillingRules.AdjustSameAmount);
             line.OriginalUnitAmount ??= line.UnitAmount;
             line.UnitAmount = amount;
+            line.DiscountAmount = Math.Min(line.DiscountAmount, Math.Round(line.Quantity * amount, 2, MidpointRounding.ToZero));
             line.AdjustmentNote = note;
-            line.TaxAmount = line.IsTaxExempt || line.TaxRatePct is null ? 0m : BillingRules.Money(Math.Round(line.Quantity * amount, 4, MidpointRounding.AwayFromZero) * line.TaxRatePct.Value / 100m);
+            line.TaxAmount = line.IsTaxExempt || line.TaxRatePct is null ? 0m : BillingRules.Money(BillingRules.LineNet(line) * line.TaxRatePct.Value / 100m);
             Recalculate(inv);
             run.TotalAmount = await RunTotalAsync(run.BillingRunId, inv, ct2);
             await db.SaveGuardedAsync(Concurrency, ct2);
@@ -850,8 +866,9 @@ public sealed class BillingService(TeikemDbContext db, ITenantContext tenant, St
         {
             var p = l.ProductId is int pid && products.TryGetValue(pid, out var pr) ? ((Guid, string)?)pr : null;
             return new InvoiceLineDto(l.InvoiceLineId, l.Description, chargeCodes[l.ChargeTypeLookupId], p?.Item1, p?.Item2, l.SalesOrderLineId is int sl ? orderNumbers.GetValueOrDefault(sl) : null, l.Quantity, l.UnitAmount,
-                l.OriginalUnitAmount, l.OriginalUnitAmount != null, l.AdjustmentNote, Math.Round(l.Quantity * l.UnitAmount, 4, MidpointRounding.AwayFromZero), l.TaxRatePct, l.TaxAmount, l.IsTaxExempt,
-                l.TransportOrderId is int tid ? transportNumbers.GetValueOrDefault(tid) : null, l.RateComponentId);
+                l.OriginalUnitAmount, l.OriginalUnitAmount != null, l.AdjustmentNote, BillingRules.LineNet(l), l.TaxRatePct, l.TaxAmount, l.IsTaxExempt,
+                l.TransportOrderId is int tid ? transportNumbers.GetValueOrDefault(tid) : null, l.RateComponentId,
+                BillingRules.LineNet(l.Quantity, l.UnitAmount, 0m), l.DiscountAmount);
         }).ToList();
         var pays = await db.Set<Payment>().AsNoTracking().Where(p => p.InvoiceId == i.InvoiceId).OrderBy(p => p.PaymentId).ToListAsync(ct);
         var payDtos = new List<PaymentDto>();
@@ -864,7 +881,7 @@ public sealed class BillingService(TeikemDbContext db, ITenantContext tenant, St
         var total = i.Subtotal + i.TaxAmount;
         var complements = await ComplementsAsync(i, lineIds, ct);
         return new InvoiceDto(i.PublicId, i.InvoiceNumber, st.Code, st.Label, st.Color, c.PublicId, c.Name, i.IssueDate, i.DueDate, currency, i.Subtotal, i.TaxAmount, total, paid, total - paid - credited, i.BillingRunId, i.Notes, lines, payDtos, credited,
-            complements);
+            complements, i.Lines.Sum(l => l.DiscountAmount));
     }
 
     /// <summary>Lote 249: las facturas (no anuladas, anteriores a esta) de las órdenes madre de las órdenes de adición que trae la factura, sin repetir y en orden de factura.</summary>

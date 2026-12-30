@@ -75,7 +75,8 @@ public sealed class ExportTemplateTests
         var json = ExportRules.SerializeColumns(new[] { new ExportColumn("A", "Encabezado"), new ExportColumn("B") });
         Assert.Equal(new[] { ("A", (string?)"Encabezado"), ("B", null) }, ExportRules.ParseColumns(json).Select(c => (c.Field, c.Header)).ToArray());
         Assert.Empty(ExportRules.ParseColumns("{no es json"));
-        Assert.Equal(ExportFields.Billing.Count, ExportRules.DefaultColumns(ExportCodes.ScopeBilling).Count);
+        // 2026-12-30: el descuento por paquete se puede agregar, pero no entra solo al formato estándar (las columnas de siempre)
+        Assert.Equal(ExportFields.Billing.Where(f => f.Code != ExportFields.LineDiscount).Select(f => f.Code), ExportRules.DefaultColumns(ExportCodes.ScopeBilling).Select(c => c.Field));
         Assert.Equal(ExportFields.Billing.Count, ExportFields.Billing.Select(f => f.Code).Distinct().Count());
     }
 
@@ -115,7 +116,7 @@ public sealed class ExportTemplateTests
         var list = await x.Templates.ListAsync(null, default);
         var t = Assert.Single(list);
         Assert.Equal((ExportCodes.DefaultTemplateName, "CSV", ",", "YYYY-MM-DD", true), (t.Name, t.Format, t.Delimiter, t.DateFormat, t.IncludeHeader));
-        Assert.Equal(ExportFields.Billing.Count, t.Columns.Count);
+        Assert.Equal(ExportFields.Billing.Count - 1, t.Columns.Count);   // todas menos el descuento por paquete, que es opcional (2026-12-30)
         Assert.Single(await x.Templates.ListAsync("billing", default));   // no se duplica
         using (x.F.AsTenant(WmsFixture.OtherTenantId))
             Assert.Equal(ExportCodes.DefaultTemplateName, Assert.Single(await x.Templates.ListAsync(null, default)).Name);   // cada compañía la suya

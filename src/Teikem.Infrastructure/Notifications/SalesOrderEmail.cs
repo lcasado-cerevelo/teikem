@@ -15,9 +15,12 @@ namespace Teikem.Infrastructure.Notifications;
 /// <summary>Un componente de un kit en la línea: SKU y nombre de la pieza real, piezas por kit y total; SubstitutesSku = la pieza del kit que sustituye («en lugar de»).</summary>
 public sealed record SalesOrderEmailComponent(string Sku, string Name, decimal QtyPerKit, decimal TotalQty, string? SubstitutesSku = null);
 
-/// <summary>Una línea de la orden. Backordered = lo que quedó en backorder (solo lo ve el personal).</summary>
+/// <summary>
+/// Una línea de la orden. Backordered = lo que quedó en backorder (solo lo ve el personal). 2026-12-30: Discount = el descuento por paquete del renglón (0 = no lleva) y Amount = su
+/// neto; el importe (cantidad × precio) es la suma de los dos.
+/// </summary>
 public sealed record SalesOrderEmailLine(int LineNo, string Sku, string Description, decimal Quantity, decimal UnitPrice, decimal Amount,
-    bool IsTaxExempt = false, decimal Backordered = 0m, IReadOnlyList<SalesOrderEmailComponent>? Components = null);
+    bool IsTaxExempt = false, decimal Backordered = 0m, IReadOnlyList<SalesOrderEmailComponent>? Components = null, decimal Discount = 0m);
 
 /// <summary>Un renglón del impuesto ya con su etiqueta en el idioma del correo (p. ej. «IVU estatal», 10.5 %); IsExempt = se muestra «exento».</summary>
 public sealed record SalesOrderEmailTax(string Label, decimal? Percent, decimal Amount, bool IsExempt = false);
@@ -159,6 +162,7 @@ public static class SalesOrderEmailHtml
         ["payment"] = "Forma de pago", ["paymentChanged"] = "forma de pago cambiada", ["consignment"] = "Consignación", ["required"] = "Fecha requerida",
         ["notes"] = "Notas", ["auth"] = "Reautenticación", ["authBiometric"] = "Enviada con huella o rostro", ["authPassword"] = "Enviada con contraseña", ["authSession"] = "Enviada con la verificación reciente de la sesión",
         ["colSku"] = "SKU", ["colDesc"] = "Descripción", ["colQty"] = "Cantidad", ["colPrice"] = "Precio", ["colAmount"] = "Importe",
+        ["packDiscount"] = "Descuento por paquete", ["net"] = "Neto",
         ["perKit"] = "por kit", ["insteadOf"] = "en lugar de", ["exempt"] = "exento", ["backorder"] = "faltante",
         ["subtotal"] = "Subtotal", ["shipping"] = "Envío", ["total"] = "Total", ["authorized"] = "Autorizó", ["sigAttached"] = "firma adjunta",
         ["sigNone"] = "sin firma", ["open"] = "Abrir la orden en Teikem", ["lines1"] = "línea", ["linesN"] = "líneas", ["pickup"] = "Recogido",
@@ -172,6 +176,7 @@ public static class SalesOrderEmailHtml
         ["payment"] = "Payment", ["paymentChanged"] = "payment method changed", ["consignment"] = "Consignment", ["required"] = "Required date",
         ["notes"] = "Notes", ["auth"] = "Re-authentication", ["authBiometric"] = "Sent with fingerprint or face", ["authPassword"] = "Sent with password", ["authSession"] = "Sent with the session's recent verification",
         ["colSku"] = "SKU", ["colDesc"] = "Description", ["colQty"] = "Qty", ["colPrice"] = "Price", ["colAmount"] = "Amount",
+        ["packDiscount"] = "Pack discount", ["net"] = "Net",
         ["perKit"] = "per kit", ["insteadOf"] = "instead of", ["exempt"] = "exempt", ["backorder"] = "backorder",
         ["subtotal"] = "Subtotal", ["shipping"] = "Shipping", ["total"] = "Total", ["authorized"] = "Authorized by", ["sigAttached"] = "signature attached",
         ["sigNone"] = "no signature", ["open"] = "Open the order in Teikem", ["lines1"] = "line", ["linesN"] = "lines", ["pickup"] = "Pickup",
@@ -296,7 +301,11 @@ public static class SalesOrderEmailHtml
                 if (m.IsStaff && l.Backordered > 0m)
                     sb.Append(" <span style=\"font-size:11px;color:#b91c1c\">[").Append(Encode($"{L(m, "backorder")}: {TenantFormatText.Quantity(l.Backordered, f)}")).Append("]</span>");
                 sb.Append("</td><td align=\"right\">").Append(Encode(TenantFormatText.Quantity(l.Quantity, f))).Append("</td><td align=\"right\">").Append(Encode(Money(m, l.UnitPrice)))
-                  .Append("</td><td align=\"right\">").Append(Encode(Money(m, l.Amount))).Append("</td></tr>");
+                  .Append("</td><td align=\"right\">").Append(Encode(Money(m, l.Amount + l.Discount))).Append("</td></tr>");
+                if (l.Discount != 0m)   // 2026-12-30: el descuento por paquete y el neto del renglón
+                    foreach (var (key, value) in new[] { ("packDiscount", -l.Discount), ("net", l.Amount) })
+                        sb.Append(stripe ? "<tr bgcolor=\"#f9fafb\">" : "<tr>").Append("<td colspan=\"5\" align=\"right\" style=\"font-size:12px;").Append(Muted).Append("\">").Append(Encode(L(m, key)))
+                          .Append("</td><td align=\"right\" style=\"white-space:nowrap\">").Append(Encode(Money(m, value))).Append("</td></tr>");
             }
             else
             {
@@ -313,6 +322,11 @@ public static class SalesOrderEmailHtml
         void Total(string label, string value, bool strong = false)
             => sb.Append("<tr><td align=\"right\"").Append(strong ? " style=\"font-weight:bold\"" : string.Empty).Append('>').Append(Encode(label))
                  .Append("</td><td align=\"right\" style=\"white-space:nowrap").Append(strong ? ";font-weight:bold" : string.Empty).Append("\">").Append(Encode(value)).Append("</td></tr>");
+        if (m.Lines.Sum(l => l.Discount) is var saved && saved != 0m)   // 2026-12-30: importe y ahorro por paquete, antes del subtotal (que ya es el neto)
+        {
+            Total(L(m, "colAmount"), Money(m, m.Subtotal + saved));
+            Total(L(m, "packDiscount"), Money(m, -saved));
+        }
         Total(L(m, "subtotal"), Money(m, m.Subtotal));
         if (m.ShippingCharge != 0m || !string.IsNullOrWhiteSpace(m.ShippingReason))
             Total(string.IsNullOrWhiteSpace(m.ShippingReason) ? L(m, "shipping") : $"{L(m, "shipping")} ({m.ShippingReason!.Trim()})", Money(m, m.ShippingCharge));

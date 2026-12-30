@@ -90,9 +90,10 @@ public static class SalesPackRules
 
     /// <summary>
     /// Las unidades por paquete que ve el catálogo del pedido en packQty (con y sin conexión): con la regla, las del paquete de venta; sin ella es solo ayuda de captura y van
-    /// las del empaque de DESPACHO del producto.
+    /// las del empaque de DESPACHO del producto. Parte 3: si la oferta que ganó tiene precio por paquete (<paramref name="offerPack"/>), las de ese paquete.
     /// </summary>
-    public static decimal? CatalogPackQty(decimal? salePackQty, decimal? dispatchPackQty) => salePackQty > 0m ? salePackQty : dispatchPackQty;
+    public static decimal? CatalogPackQty(decimal? salePackQty, decimal? dispatchPackQty, PackPrice? offerPack = null)
+        => salePackQty > 0m ? salePackQty : offerPack?.Qty ?? dispatchPackQty;
 
     private static string Num(decimal v) => decimal.Round(v, Decimals, MidpointRounding.AwayFromZero).ToString("0.###", CultureInfo.InvariantCulture);
 }

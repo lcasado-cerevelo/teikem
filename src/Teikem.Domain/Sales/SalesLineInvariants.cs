@@ -14,11 +14,13 @@ public sealed record InvariantLine(
     decimal UnitPrice = 0m,
     decimal TaxAmount = 0m,
     // 2026-12-15 (requerimiento 9): lo por confirmar; una línea entera por confirmar tiene pedido 0 sin estar cerrada
-    decimal QtyPendingConfirm = 0m)
+    decimal QtyPendingConfirm = 0m,
+    // 2026-12-30: el descuento por paquete del renglón (el subtotal de la cabecera suma netos)
+    decimal DiscountAmount = 0m)
 {
     public static InvariantLine From(SalesOrderLine l)
         => new(l.SalesOrderLineId, l.LineNo, l.QtyOrdered, l.QtyReserved, l.QtyBackordered, l.QtyShipped, l.QtyInvoiced, l.QtyReturned, l.IsClosed, l.UnitPrice, l.TaxAmount,
-            l.QtyPendingConfirm);
+            l.QtyPendingConfirm, l.DiscountAmount);
 }
 
 /// <summary>La cabecera (subtotal e IVU de producto) y sus líneas.</summary>
@@ -41,7 +43,7 @@ public static class SalesLineInvariantRules
     public const string ZeroOpen = "ZERO_OPEN";
     /// <summary>Despachado ≥ facturado + devuelto (solo cuando se factura lo despachado: ON_DISPATCH / ON_DELIVERY).</summary>
     public const string ShippedCoversInvoiced = "SHIPPED_COVERS_INVOICED";
-    /// <summary>Subtotal de la cabecera = suma de cantidad × precio de las líneas.</summary>
+    /// <summary>Subtotal de la cabecera = suma de los netos de las líneas (cantidad × precio − descuento por paquete).</summary>
     public const string HeaderSubtotal = "HEADER_SUBTOTAL";
     /// <summary>IVU de la cabecera = suma del IVU de las líneas.</summary>
     public const string HeaderTax = "HEADER_TAX";
@@ -83,11 +85,11 @@ public static class SalesLineInvariants
         return v;
     }
 
-    /// <summary>Las invariantes rotas de la cabecera: subtotal = Σ cantidad × precio y IVU = Σ IVU de las líneas (a centavos).</summary>
+    /// <summary>Las invariantes rotas de la cabecera: subtotal = Σ (cantidad × precio − descuento) y IVU = Σ IVU de las líneas (a centavos).</summary>
     public static IReadOnlyList<SalesLineViolation> HeaderViolations(InvariantOrder o)
     {
         var v = new List<SalesLineViolation>();
-        var subtotal = o.Lines.Sum(l => SalesRules.LineAmount(l.QtyOrdered, l.UnitPrice));
+        var subtotal = o.Lines.Sum(l => PackPriceRules.NetAmount(l.QtyOrdered, l.UnitPrice, l.DiscountAmount));
         if (Math.Abs(o.Subtotal - subtotal) > HeaderTolerance)
             v.Add(new(0, 0, SalesLineInvariantRules.HeaderSubtotal, $"subtotal {T(o.Subtotal)} ≠ suma de las líneas {T(subtotal)}"));
         var tax = o.Lines.Sum(l => l.TaxAmount);

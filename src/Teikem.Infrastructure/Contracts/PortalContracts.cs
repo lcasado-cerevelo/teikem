@@ -137,13 +137,16 @@ public sealed record PortalOrderCreatedDto(Guid PublicId, string WaybillNumber, 
 /// <summary>Una factura en la lista del portal: número, estatus, fechas, moneda y lo que va pagado y lo que se debe. Sin borradores.</summary>
 public sealed record PortalInvoiceListItemDto(Guid PublicId, string Number, string Status, string StatusLabel, DateOnly? IssueDate, DateOnly? DueDate, string Currency, decimal Total, decimal Paid, decimal Balance);
 
-public sealed record PortalInvoiceLineDto(string Description, decimal Quantity, decimal UnitAmount, decimal LineSubtotal, decimal TaxAmount, string? OrderNumber);
+/// <remarks>2026-12-30 (precio por paquete de una oferta): LineAmount = Quantity × UnitAmount, DiscountAmount = el descuento por paquete y LineSubtotal = el neto (LineAmount − DiscountAmount).</remarks>
+public sealed record PortalInvoiceLineDto(string Description, decimal Quantity, decimal UnitAmount, decimal LineSubtotal, decimal TaxAmount, string? OrderNumber, decimal LineAmount = 0m,
+    decimal DiscountAmount = 0m);
 
 public sealed record PortalInvoicePaymentDto(DateOnly Date, decimal Amount, string MethodLabel, string? Reference);
 
 /// <summary>La factura con sus líneas y los pagos recibidos (sin los anulados). Nunca trae notas internas ni el detalle de un ajuste de la oficina.</summary>
 public sealed record PortalInvoiceDto(Guid PublicId, string Number, string Status, string StatusLabel, DateOnly? IssueDate, DateOnly? DueDate, string Currency, decimal Subtotal, decimal TaxAmount, decimal Total,
-    decimal Paid, decimal Credited, decimal Balance, IReadOnlyList<PortalInvoiceLineDto> Lines, IReadOnlyList<PortalInvoicePaymentDto> Payments);
+    decimal Paid, decimal Credited, decimal Balance, IReadOnlyList<PortalInvoiceLineDto> Lines, IReadOnlyList<PortalInvoicePaymentDto> Payments,
+    decimal DiscountAmount = 0m);
 
 // Lote 119 (P10) — preferencias de aviso de la persona del portal.
 

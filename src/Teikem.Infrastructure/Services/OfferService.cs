@@ -238,6 +238,8 @@ public sealed class OfferService(TeikemDbContext db, ITenantContext tenant, ITen
         }
         var withoutPrice = items.Where(i => i.Price is null).Select(i => found[i.ProductPublicId!.Value]).Where(p => p.IsOfferKit).Select(p => p.ProductId).Distinct().ToList();
         var usage = withoutPrice.Count == 0 ? new Dictionary<int, KitUsage>() : await UsageAsync(withoutPrice, ct);
+        var kitTypeId = items.Any(i => i.PackQty is not null || i.PackPrice is not null || i.PackOnly == true)
+            ? await lookups.TryGetIdAsync(KitCodes.ProductTypeDomain, ProductTypes.Kit, ct) : null;   // 2026-12-30: un kit no lleva precio por paquete
         var texts = items.Select((x, i) => ItemTexts(x.PriceText, x.FinePrint, x.Highlight, $"items[{i}].")).ToList();
         var prices = new decimal[items.Count];
         for (var i = 0; i < items.Count; i++)
@@ -253,13 +255,14 @@ public sealed class OfferService(TeikemDbContext db, ITenantContext tenant, ITen
             for (var i = 0; i < items.Count; i++)
             {
                 var product = found[items[i].ProductPublicId!.Value];
-                if (active.TryGetValue(product.ProductId, out var row)) row.Price = prices[i];
-                else
+                var x = items[i];
+                if (!active.TryGetValue(product.ProductId, out var row))
                 {
                     row = new OfferItem { TenantId = offer.TenantId, ProductId = product.ProductId, Price = prices[i], IsActive = true, CreatedAtUtc = DateTime.UtcNow };
                     offer.Items.Add(row);
                     active[product.ProductId] = row;
                 }
+                ApplyPriceAndPack(row, prices[i], x.PackQty, x.PackPrice, x.PackOnly, x.ClearPack, IsKit(product, kitTypeId), product.Sku, $"items[{i}].");
                 ApplyTexts(row, items[i].PriceText, items[i].FinePrint, items[i].Highlight, texts[i]);   // 2026-12-23: el shopper
             }
             if (active.Count > OfferCodes.MaxItems) throw new ValidationException("items", OfferRules.TooManyItems);
@@ -268,20 +271,36 @@ public sealed class OfferService(TeikemDbContext db, ITenantContext tenant, ITen
 
     /// <summary>
     /// Cambia el precio del renglón y, desde 2026-12-23, sus textos del shopper (texto de precio, letras pequeñas y dato especial; "" quita el que se mande así). Lo que no
-    /// viene no cambia; sin ningún dato, 400 como antes.
+    /// viene no cambia; sin ningún dato, 400 como antes. 2026-12-30: también su precio por paquete (packQty, packPrice, packOnly; clearPack lo quita).
     /// </summary>
-    public Task<OfferDto> SetItemPriceAsync(Guid publicId, int itemId, OfferItemPriceRequest? req, CancellationToken ct)
+    public async Task<OfferDto> SetItemPriceAsync(Guid publicId, int itemId, OfferItemPriceRequest? req, CancellationToken ct)
     {
-        if (req is null || (req.Price is null && req.PriceText is null && req.FinePrint is null && req.Highlight is null)) throw new ValidationException("price", OfferRules.ItemPriceRequired);
+        if (req is null || (req.Price is null && req.PriceText is null && req.FinePrint is null && req.Highlight is null
+                            && req.PackQty is null && req.PackPrice is null && req.PackOnly is null && req.ClearPack is null)) throw new ValidationException("price", OfferRules.ItemPriceRequired);
         var pe = SalesRules.PriceError(req.Price);
         if (pe is not null) throw new ValidationException("price", pe);
         var texts = ItemTexts(req.PriceText, req.FinePrint, req.Highlight, string.Empty);
-        return MutateAsync(publicId, offer =>
+        var product = await (from i in db.Set<OfferItem>().AsNoTracking()
+                             join p in db.Set<Product>().AsNoTracking() on i.ProductId equals p.ProductId
+                             where i.OfferItemId == itemId
+                             select p).FirstOrDefaultAsync(ct);
+        var isKit = product is not null && IsKit(product, await lookups.TryGetIdAsync(KitCodes.ProductTypeDomain, ProductTypes.Kit, ct));
+        return await MutateAsync(publicId, offer =>
         {
             var row = RequireItem(offer, itemId);
-            if (req.Price is decimal price) row.Price = price;
+            ApplyPriceAndPack(row, req.Price ?? row.Price, req.PackQty, req.PackPrice, req.PackOnly, req.ClearPack, isKit, product?.Sku ?? string.Empty, string.Empty);
             ApplyTexts(row, req.PriceText, req.FinePrint, req.Highlight, texts);
         }, ct);
+    }
+
+    private static bool IsKit(Product p, int? kitTypeId) => p.IsOfferKit || (kitTypeId is not null && p.ProductTypeLookupId == kitTypeId);
+
+    /// <summary>2026-12-30: el precio por unidad del renglón y su paquete como quedan (PackPriceRules.FinalPack); 400 en packQty, packPrice o packOnly si no valen.</summary>
+    private static void ApplyPriceAndPack(OfferItem row, decimal price, decimal? packQty, decimal? packPrice, bool? packOnly, bool? clearPack, bool isKit, string sku, string prefix)
+    {
+        var (pack, error) = PackPriceRules.FinalPack(OfferPack.Of(row), row.Price, price, packQty, packPrice, packOnly, clearPack == true, isKit, sku);
+        if (error is { } e) throw new ValidationException(prefix + e.Field, e.Message);
+        (row.Price, row.PackQty, row.PackPrice, row.PackOnly) = (price, pack.Pack?.Qty, pack.Pack?.Price, pack.PackOnly);
     }
 
     /// <summary>Los tres textos del renglón recortados (vacío = null); 400 si pasan de su tope (<paramref name="prefix"/> = dónde está el campo en el cuerpo).</summary>
@@ -695,7 +714,7 @@ public sealed class OfferService(TeikemDbContext db, ITenantContext tenant, ITen
     /// <summary>La oferta vista por las reglas puras: solo renglones, clientes y cadenas activos (Lote 247: con su público).</summary>
     internal static OfferView View(Offer o) => new(o.OfferId, o.Name, o.IsPublished, o.IsActive, o.AppliesToAll, o.ValidFrom, o.ValidTo,
         o.Clients.Where(c => c.IsActive).Select(c => c.ClientId).ToList(),
-        o.Items.Where(i => i.IsActive).Select(i => new OfferItemView(i.ProductId, i.Price, i.ImageFileId)).ToList(),
+        o.Items.Where(i => i.IsActive).Select(i => new OfferItemView(i.ProductId, i.Price, i.ImageFileId, PackPrice.Of(i.PackQty, i.PackPrice), i.PackOnly)).ToList(),
         o.AudienceMode, o.Chains.Where(c => c.IsActive).Select(c => c.ChainId).Distinct().ToList());
 
     private async Task<OfferDto> ToDtoAsync(Offer offer, CancellationToken ct)
@@ -728,11 +747,13 @@ public sealed class OfferService(TeikemDbContext db, ITenantContext tenant, ITen
             var p = prods[i.ProductId];
             var isKit = kitTypeId is not null && p.ProductTypeLookupId == kitTypeId;
             var chain = OfferFlyerRules.CategoryChain(p.ProductCategoryId, parents);
+            var pack = PackPrice.Of(i.PackQty, i.PackPrice);   // 2026-12-30
             return new OfferItemDto(i.OfferItemId, p.PublicId, p.Sku, p.Name, p.Brand, isKit, p.IsOfferKit, isKit && p.KitAdjustable, i.Price, p.SalePrice,
                 general.GetValueOrDefault(i.ProductId), i.ImageFileId is int fid && filePublic.TryGetValue(fid, out var g) ? g : null,
                 effective[i.OfferItemId] is int eid && filePublic.TryGetValue(eid, out var ge) ? ge : null, p.IsActive, kitDtos.GetValueOrDefault(p.ProductId),
                 i.PriceText, i.FinePrint, i.Highlight, chain.Count > 0 ? chain[0] : null, chain.Count > 0 ? categoryNames[chain[0]] : null,
-                chain.Count > 0 ? string.Join(OfferFlyerCodes.PathSeparator, chain.Select(c => categoryNames[c])) : null);
+                chain.Count > 0 ? string.Join(OfferFlyerCodes.PathSeparator, chain.Select(c => categoryNames[c])) : null,
+                pack?.Qty, pack?.Price, i.PackOnly, pack is null ? null : PackPriceRules.RegularPrice(i.Price, pack.Qty), pack is null ? null : PackPriceRules.PercentOf(i.Price, pack));
         }).OrderBy(i => i.IsOfferKit ? 0 : 1).ThenBy(i => i.Brand ?? "￿", StringComparer.OrdinalIgnoreCase).ThenBy(i => i.Sku, StringComparer.OrdinalIgnoreCase).ToList();
 
         var warnings = await WarningsAsync(offer, prods, general, ct);
@@ -791,12 +812,52 @@ public sealed class OfferService(TeikemDbContext db, ITenantContext tenant, ITen
             if (general.GetValueOrDefault(i.ProductId) is not decimal g || i.Price <= g || !prods.TryGetValue(i.ProductId, out var p)) continue;
             result.Add(new OfferWarningDto(PriceNoticeCodes.OfferAboveGeneral, OfferRules.AboveGeneralMessage(p.Sku, i.Price, g), p.PublicId, p.Sku, null, null, g));
         }
+        result.AddRange(await PackLosesToListsAsync(offer, mine, prods, ct));
         foreach (var byProduct in (await OwnPriceOwnersAsync(offer, mine, productIds, ct)).GroupBy(o => o.ProductId))
         {
             if (!prods.TryGetValue(byProduct.Key, out var p)) continue;
             var owners = byProduct.OrderBy(o => o.Owner.OwnerName, StringComparer.OrdinalIgnoreCase).Select(o => o.Owner).ToList();
             result.Add(new OfferWarningDto(PriceNoticeCodes.OwnPricePolicy, OfferRules.OwnPricePolicyMessage(p.Sku, owners.Select(o => o.OwnerName).ToList()), p.PublicId, p.Sku,
                 null, null, null, owners));
+        }
+        return result;
+    }
+
+    /// <summary>
+    /// 2026-12-30 (5.5.1 de docs/empaques-y-venta-por-paquete-diseno.md) — el precio que se compara es el de la UNIDAD: los renglones con precio por paquete cuya unidad no le gana a
+    /// una lista activa, publicada, con fechas que se cruzan con lo que le queda a la oferta y de alguien a quien la oferta alcanza, aunque por paquete saldrían más baratos. A
+    /// igual precio también gana la lista del cliente o de la cadena (no la general).
+    /// </summary>
+    private async Task<List<OfferWarningDto>> PackLosesToListsAsync(Offer offer, OfferView mine, IReadOnlyDictionary<int, Product> prods, CancellationToken ct)
+    {
+        var result = new List<OfferWarningDto>();
+        var packed = mine.Items.Where(i => i.Pack is not null).ToDictionary(i => i.ProductId);
+        var start = offer.ValidFrom > clock.Today ? offer.ValidFrom : clock.Today;
+        if (packed.Count == 0 || (offer.ValidTo is DateOnly end && end < start)) return result;
+        var ids = packed.Keys.ToList();
+        var query = from l in db.Set<PriceList>().AsNoTracking()
+                    join i in db.Set<PriceListItem>().AsNoTracking() on l.PriceListId equals i.PriceListId
+                    where l.IsActive && l.IsPublished && (l.ValidTo == null || l.ValidTo >= start) && i.IsActive && ids.Contains(i.ProductId)
+                    select new { l.PriceListId, l.PublicId, l.Name, l.AppliesToAll, l.ValidFrom, i.ProductId, i.Price };
+        if (offer.ValidTo is DateOnly to) query = query.Where(x => x.ValidFrom <= to);
+        var rows = (await query.ToListAsync(ct)).Where(x => packed[x.ProductId] is { } i && (x.Price < i.Price || (x.Price == i.Price && !x.AppliesToAll)) && i.Pack!.Price / i.Pack.Qty < x.Price).ToList();
+        if (rows.Count == 0) return result;
+        // a quién alcanza cada lista que no es general: solo cuentan las de alguien a quien le aplica la oferta
+        var listIds = rows.Where(r => !r.AppliesToAll).Select(r => r.PriceListId).Distinct().ToList();
+        var clients = await db.Set<PriceListClient>().AsNoTracking().Where(c => listIds.Contains(c.PriceListId) && c.IsActive).Select(c => new { c.PriceListId, c.ClientId }).ToListAsync(ct);
+        var chains = await db.Set<PriceListChain>().AsNoTracking().Where(c => listIds.Contains(c.PriceListId) && c.IsActive).Select(c => new { c.PriceListId, c.ChainId }).ToListAsync(ct);
+        var chainOf = await ClientChainQueries.ActiveClientChainMapAsync(db, clients.Select(c => c.ClientId).Concat(mine.ClientIds).Distinct().ToList(), ct);
+        int? ChainOf(int client) => chainOf.TryGetValue(client, out var ch) ? ch : null;
+        var named = mine.Mode == OfferAudienceModes.Include ? mine.ClientIds.Select(ChainOf).OfType<int>().ToHashSet() : new HashSet<int>();
+        var reached = clients.Where(c => OfferRules.AppliesTo(mine, c.ClientId, ChainOf(c.ClientId))).Select(c => c.PriceListId)
+            .Concat(chains.Where(c => OfferRules.AppliesTo(mine, null, c.ChainId) || named.Contains(c.ChainId)).Select(c => c.PriceListId)).ToHashSet();
+        foreach (var g in rows.Where(r => r.AppliesToAll || reached.Contains(r.PriceListId)).GroupBy(r => r.ProductId))
+        {
+            if (!prods.TryGetValue(g.Key, out var p)) continue;
+            var lists = g.OrderBy(x => x.Price).ThenBy(x => x.Name, StringComparer.OrdinalIgnoreCase).Select(x => new OfferWarningListDto(x.PublicId, x.Name, x.AppliesToAll, x.Price)).ToList();
+            var item = packed[g.Key];
+            result.Add(new OfferWarningDto(PriceNoticeCodes.OfferPackLosesToList, OfferRules.PackLosesToListMessage(p.Sku, item.Price, item.Pack!, lists.Select(l => (l.Name, l.Price)).ToList()),
+                p.PublicId, p.Sku, null, null, lists[0].Price, Lists: lists));
         }
         return result;
     }

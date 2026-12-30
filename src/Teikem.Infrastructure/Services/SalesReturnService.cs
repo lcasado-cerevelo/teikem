@@ -351,6 +351,8 @@ public sealed class SalesReturnService(TeikemDbContext db, ITenantContext tenant
     /// <summary>
     /// Crea las notas de crédito en borrador de lo recibido que sí se facturó (una por factura emitida, vencida o pagada; la devolución pasa a ACREDITADA). Lo recibido que no se había facturado
     /// simplemente deja de ser facturable (QtyReturned). Se acredita al monto unitario de la línea facturada.
+    /// 2026-12-30: de cada línea de factura se toma solo lo que no se había acreditado ya (antes, la segunda devolución volvía a tomar la primera factura aunque ya no le quedara
+    /// nada). Un renglón con descuento por paquete se devuelve de la ÚLTIMA factura a la primera, al revés de como se cobró: así cada crédito sale de «lo que se queda».
     /// </summary>
     public async Task<SalesReturnDto> CreditAsync(Guid publicId, CancellationToken ct)
     {
@@ -365,6 +367,7 @@ public sealed class SalesReturnService(TeikemDbContext db, ITenantContext tenant
             // lo que se acredita por factura: (línea de factura → cantidad)
             var byInvoice = new Dictionary<int, List<(int InvoiceLineId, decimal Qty)>>();
             var creditedByLine = new Dictionary<int, decimal>();
+            var billed = await PackBillingQueries.LoadAsync(db, r.Lines.Select(l => l.SalesOrderLineId).ToList(), voidId, ct2);
             foreach (var line in r.Lines)
             {
                 var toCredit = Math.Round(line.QtyReceived - line.QtyCredited, 3);
@@ -375,10 +378,12 @@ public sealed class SalesReturnService(TeikemDbContext db, ITenantContext tenant
                                       orderby il.InvoiceLineId
                                       select new { il.InvoiceLineId, il.InvoiceId, il.Quantity }).ToListAsync(ct2);
                 var remaining = toCredit;
+                var lines = (billed.GetValueOrDefault(line.SalesOrderLineId) ?? PackBilled.None).Lines;
+                if (lines.Any(l => l.Discount > 0m)) invoiced.Reverse();
                 foreach (var il in invoiced)
                 {
                     if (remaining <= 0m) break;
-                    var take = Math.Min(remaining, il.Quantity);
+                    var take = Math.Min(remaining, lines.First(l => l.InvoiceLineId == il.InvoiceLineId).KeptQty);
                     if (take <= 0m) continue;
                     if (!byInvoice.TryGetValue(il.InvoiceId, out var list)) byInvoice[il.InvoiceId] = list = new List<(int, decimal)>();
                     list.Add((il.InvoiceLineId, take));

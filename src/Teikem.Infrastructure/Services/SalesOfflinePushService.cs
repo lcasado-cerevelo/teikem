@@ -303,13 +303,14 @@ public sealed class SalesOfflinePushService(TeikemDbContext db, ITenantContext t
     private async Task<SalesOfflinePriceDrift> PriceDriftAsync(int orderId, SalesOfflineOrderRequest o, CancellationToken ct)
     {
         var expected = (o.Lines ?? Array.Empty<SalesOfflineLineRequest>()).Where(l => l.ProductPublicId is not null && l.UnitPrice is null && l.ExpectedUnitPrice is not null)
-            .GroupBy(l => l.ProductPublicId!.Value).ToDictionary(g => g.Key, g => g.First().ExpectedUnitPrice);
+            .GroupBy(l => l.ProductPublicId!.Value).ToDictionary(g => g.Key, g => (Price: g.First().ExpectedUnitPrice, Pack: PackPrice.Of(g.First().ExpectedPackQty, g.First().ExpectedPackPrice)));
         if (expected.Count == 0) return new SalesOfflinePriceDrift(0, 0, 0m, 0m);
         var lines = await (from l in db.Set<SalesOrderLine>().AsNoTracking()
                            join p in db.Set<Product>().AsNoTracking() on l.ProductId equals p.ProductId
                            where l.SalesOrderId == orderId
-                           select new { p.PublicId, l.QtyOrdered, l.UnitPrice }).ToListAsync(ct);
-        return R.PriceDrift(lines.Where(l => expected.ContainsKey(l.PublicId)).Select(l => (l.QtyOrdered, expected[l.PublicId], l.UnitPrice)));
+                           select new { p.PublicId, l.QtyOrdered, l.UnitPrice, l.PackQty, l.PackPrice }).ToListAsync(ct);
+        return R.PriceDrift(lines.Where(l => expected.ContainsKey(l.PublicId))
+            .Select(l => (l.QtyOrdered, expected[l.PublicId].Price, l.UnitPrice, expected[l.PublicId].Pack, PackPrice.Of(l.PackQty, l.PackPrice))));   // 2026-12-30: con el paquete de la oferta
     }
 
     /// <summary>Una excepción de dominio como motivo del pedido (el mensaje exacto, traducido al idioma de la persona).</summary>

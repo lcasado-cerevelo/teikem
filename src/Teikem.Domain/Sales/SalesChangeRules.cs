@@ -641,11 +641,11 @@ public static class SalesChangeRules
     // ------------------------------------------------------------------------------------------------ IVU manual
 
     /// <summary>
-    /// Importe del IVU manual de una línea: Money(LineAmount(cantidad, precio) × % / 100), con redondeo de la mitad hacia arriba. Es la misma fórmula del ajuste de
+    /// Importe del IVU manual de una línea: Money((LineAmount(cantidad, precio) − descuento por paquete) × % / 100), con redondeo de la mitad hacia arriba. Es la misma fórmula del ajuste de
     /// una línea de factura (BillingService.AdjustLineAsync).
     /// </summary>
-    public static decimal ManualTax(decimal qty, decimal unitPrice, decimal pct)
-        => BillingRules.Money(SalesRules.LineAmount(qty, unitPrice) * pct / 100m);
+    public static decimal ManualTax(decimal qty, decimal unitPrice, decimal pct, decimal discount = 0m)
+        => BillingRules.Money(PackPriceRules.NetAmount(qty, unitPrice, discount) * pct / 100m);
 
     /// <summary>Porcentaje del IVU manual: obligatorio, entre 0 y 100, hasta 4 decimales. Null = sin error.</summary>
     public static string? TaxPctError(decimal? pct)

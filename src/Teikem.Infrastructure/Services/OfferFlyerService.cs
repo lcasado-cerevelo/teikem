@@ -129,7 +129,7 @@ public sealed class OfferFlyerService(OfferService offers, StoredFileService fil
     {
         var ids = items.Select(i => i.ProductPublicId).ToList();
         var products = await db.Set<Product>().AsNoTracking().Where(p => ids.Contains(p.PublicId))
-            .Select(p => new { p.PublicId, p.Barcode, p.Model, p.BaseUomLookupId, p.DispatchPackUomLookupId, p.DispatchPackQty, p.PackUomLookupId, p.PackQty, p.SellByPack, p.SalePackQty }).ToDictionaryAsync(p => p.PublicId, ct);
+            .Select(p => new { p.PublicId, p.Barcode, p.Model, p.BaseUomLookupId, p.DispatchPackUomLookupId, p.DispatchPackQty, p.PackUomLookupId, p.PackQty }).ToDictionaryAsync(p => p.PublicId, ct);
         var imageIds = items.Where(i => i.EffectiveImagePublicId is not null).Select(i => i.EffectiveImagePublicId!.Value).Distinct().ToList();
         var imageNames = await db.Set<StoredFile>().AsNoTracking().Where(f => imageIds.Contains(f.PublicId)).ToDictionaryAsync(f => f.PublicId, f => f.FileName, ct);
         var other = localizer.Localize(OfferFlyerPdfTexts.NoDepartment, lang);
@@ -139,10 +139,10 @@ public sealed class OfferFlyerService(OfferService offers, StoredFileService fil
         {
             var p = products.GetValueOrDefault(i.ProductPublicId);
             var baseUom = p is null ? null : await lookups.GetAsync(p.BaseUomLookupId, ct);
-            // 2026-12-30: con «Se vende solo por paquete», la cantidad de la regla de VENTA de la ficha (se nombra como el empaque del producto que trae esas mismas unidades; si
-            // ninguno, «paquete»); sin la regla, el empaque de DESPACHO, solo informativo (como sale la mercancía hacia el cliente)
-            var sale = p is { SellByPack: true, SalePackQty: > 0m } ? p.SalePackQty : null;
-            var packUomId = sale is null || p!.DispatchPackQty == sale ? p?.DispatchPackUomLookupId : p.PackQty == sale ? p.PackUomLookupId : null;
+            // 2026-12-30 (parte 3): si la OFERTA lo vende solo por paquete, su cantidad (se nombra como el empaque del producto que trae esas mismas unidades; si ninguno,
+            // «paquete»); si no, el empaque de DESPACHO, solo informativo (como sale la mercancía hacia el cliente). La regla de la ficha no cuenta: es de otro precio
+            var sale = i.PackOnly ? i.PackQty : null;
+            var packUomId = sale is null || p?.DispatchPackQty == sale ? p?.DispatchPackUomLookupId : p?.PackQty == sale ? p?.PackUomLookupId : null;
             var packUom = packUomId is int pu ? await lookups.GetAsync(pu, ct) : null;
             var presentation = MultilingualText.Resolve(baseUom?.LabelJson, lang);
             var packName = packUom is not null ? MultilingualText.Resolve(packUom.LabelJson, lang) : sale is not null ? localizer.Localize(OfferFlyerPdfTexts.GenericPack, lang) : null;

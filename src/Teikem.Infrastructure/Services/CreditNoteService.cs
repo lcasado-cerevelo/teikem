@@ -30,6 +30,8 @@ public static class CreditQueries
 /// Lote 79 (P6) — notas de crédito. DRAFT → APPROVED (AAL2 en el controlador) → APPLIED (todo su monto aplicado) o VOID.
 /// - Con factura: cada línea acredita una línea de la factura (por omisión toda lo facturado a su monto) y no se acredita más de lo facturado de esa línea, descontando lo ya acreditado por notas
 ///   aprobadas; el impuesto es el de la línea original (copia) proporcional a lo acreditado y nunca pasa del que se cobró. Acreditar menos monto unitario es un ajuste de precio.
+/// - 2026-12-30: una línea con descuento por paquete acredita, al devolver unidades (mismo monto unitario), la diferencia entre lo que el cliente pagó y lo que habría pagado por lo que se
+///   queda (PackPriceRules.CreditDiscount, con la copia del paquete de la línea de la orden): el descuento que pierde va en CreditNoteLine.DiscountAmount. Nunca acredita negativo.
 /// - Sin factura de Teikem (factura externa o ajuste): líneas libres con el impuesto del motor de impuestos.
 /// - Aprobar vuelve a comprobar el tope (bajo bloqueo de la factura) y no mueve inventario. Aplicar descuenta del saldo de una factura abierta del mismo cliente (igual que un pago: la factura
 ///   pasa a PAGADA si queda en cero) y la nota pasa a APLICADA cuando se agota; lo que no se aplica queda como saldo a favor del cliente.
@@ -112,7 +114,8 @@ public sealed class CreditNoteService(TeikemDbContext db, ITenantContext tenant,
         var lines = new List<CreditNoteLineDto>();
         foreach (var l in n.Lines.OrderBy(x => x.CreditNoteLineId))
             lines.Add(new CreditNoteLineDto(l.CreditNoteLineId, l.InvoiceLineId, l.Description, l.ChargeTypeLookupId is int ct2 ? (await LookupAsync(ct2, ct)).Code : null,
-                l.ProductId is int p && skus.TryGetValue(p, out var sku) ? sku : null, l.Quantity, l.UnitAmount, CreditNoteRules.LineSubtotal(l.Quantity, l.UnitAmount), l.TaxRatePct, l.TaxAmount, l.IsTaxExempt));
+                l.ProductId is int p && skus.TryGetValue(p, out var sku) ? sku : null, l.Quantity, l.UnitAmount, CreditNoteRules.LineSubtotal(l.Quantity, l.UnitAmount, l.DiscountAmount), l.TaxRatePct, l.TaxAmount, l.IsTaxExempt,
+                CreditNoteRules.LineSubtotal(l.Quantity, l.UnitAmount), l.DiscountAmount));
         var total = n.Subtotal + n.TaxAmount;
         var applied = apps.Sum(a => a.Amount);
         return new CreditNoteDto(n.PublicId, n.CreditNumber, st.Code, st.Label, st.Color, client.PublicId, client.Name, invoice?.PublicId, invoice?.InvoiceNumber, n.ExternalInvoiceRef, reason.Code, reason.Label,
@@ -215,7 +218,8 @@ public sealed class CreditNoteService(TeikemDbContext db, ITenantContext tenant,
                 var invoice = await db.Set<Invoice>().AsNoTracking().Include(i => i.Lines).FirstAsync(i => i.InvoiceId == iid, ct2);
                 await CheckCapsAsync(invoice, n.Lines, n.CreditNoteId, ct2);
             }
-            if (n.Subtotal + n.TaxAmount <= 0m) throw new StatusRuleException(CreditNoteRules.NothingToCredit);
+            // 2026-12-30: una devolución que deja al cliente con algo que habría costado lo que pagó (o más) no acredita nada; la nota se aprueba en 0 para que conste
+            if (n.Subtotal + n.TaxAmount <= 0m && n.Lines.All(l => l.DiscountAmount == 0m)) throw new StatusRuleException(CreditNoteRules.NothingToCredit);
             var to = await statuses.TransitionAsync(CreditCodes.StatusDomain, CreditCodes.EntityType, n.CreditNoteId, n.StatusCodeId, CreditNoteStatuses.Approved, null, ct2);
             (n.StatusCodeId, n.ApprovedBy, n.ApprovedAtUtc) = (to.StatusCodeId, tenant.UserId, clock.UtcNow);
             await db.SaveGuardedAsync(BillingService.Concurrency, ct2);
@@ -312,20 +316,67 @@ public sealed class CreditNoteService(TeikemDbContext db, ITenantContext tenant,
 
     private static void Totals(CreditNote n)
     {
-        n.Subtotal = n.Lines.Sum(l => CreditNoteRules.LineSubtotal(l.Quantity, l.UnitAmount));
+        n.Subtotal = n.Lines.Sum(l => CreditNoteRules.LineSubtotal(l.Quantity, l.UnitAmount, l.DiscountAmount));
         n.TaxAmount = n.Lines.Sum(l => l.TaxAmount);
     }
 
-    /// <summary>Lo ya acreditado (valor e impuesto) por línea de factura en notas aprobadas o aplicadas, sin contar la nota `exceptNoteId`.</summary>
-    private async Task<Dictionary<int, (decimal Value, decimal Tax)>> CreditedAsync(IReadOnlyCollection<int> invoiceLineIds, int? exceptNoteId, CancellationToken ct)
+    /// <summary>Lo ya acreditado (valor e impuesto) por línea de factura en notas aprobadas o aplicadas, sin contar la nota `exceptNoteId` (drafts = también las que están en borrador).</summary>
+    private async Task<Dictionary<int, (decimal Value, decimal Tax)>> CreditedAsync(IReadOnlyCollection<int> invoiceLineIds, int? exceptNoteId, CancellationToken ct, bool drafts = false)
     {
-        var counted = await db.StatusCodes.AsNoTracking().Where(s => s.Entity == CreditCodes.StatusDomain && (s.InternalCode == CreditNoteStatuses.Approved || s.InternalCode == CreditNoteStatuses.Applied))
+        var counted = await db.StatusCodes.AsNoTracking().Where(s => s.Entity == CreditCodes.StatusDomain && (s.InternalCode == CreditNoteStatuses.Approved || s.InternalCode == CreditNoteStatuses.Applied
+                || (drafts && s.InternalCode == CreditNoteStatuses.Draft)))
             .Select(s => s.StatusCodeId).ToListAsync(ct);
         var rows = await (from l in db.CreditNoteLines.AsNoTracking()
                           join n in db.CreditNotes.AsNoTracking() on l.CreditNoteId equals n.CreditNoteId
                           where l.InvoiceLineId != null && invoiceLineIds.Contains(l.InvoiceLineId.Value) && counted.Contains(n.StatusCodeId) && n.CreditNoteId != exceptNoteId
-                          select new { l.InvoiceLineId, l.Quantity, l.UnitAmount, l.TaxAmount }).ToListAsync(ct);
-        return rows.GroupBy(r => r.InvoiceLineId!.Value).ToDictionary(g => g.Key, g => (g.Sum(r => CreditNoteRules.LineSubtotal(r.Quantity, r.UnitAmount)), g.Sum(r => r.TaxAmount)));
+                          select new { l.InvoiceLineId, l.Quantity, l.UnitAmount, l.DiscountAmount, l.TaxAmount }).ToListAsync(ct);
+        return rows.GroupBy(r => r.InvoiceLineId!.Value).ToDictionary(g => g.Key, g => (g.Sum(r => CreditNoteRules.LineSubtotal(r.Quantity, r.UnitAmount, r.DiscountAmount)), g.Sum(r => r.TaxAmount)));
+    }
+
+    /// <summary>
+    /// Con descuento por paquete y cantidades con decimales el importe puede traer medios centavos y el descuento va a 2 decimales: un centavo de diferencia no es «acreditar de más».
+    /// </summary>
+    private static decimal CentOf(InvoiceLine il) => il.DiscountAmount > 0m && il.Quantity != decimal.Truncate(il.Quantity) ? 0.01m : 0m;
+
+    /// <summary>
+    /// La cuenta del descuento por paquete de un renglón de la orden mientras se arma la nota: lo facturado y lo ya acreditado de TODAS sus facturas (con la copia de su paquete). Take =
+    /// lo que se le resta al crédito de esas unidades, y las deja anotadas para la línea siguiente de la misma nota.
+    /// </summary>
+    private sealed class PackCredit(decimal unitPrice, Teikem.Domain.Sales.PackPrice? price, PackBilled billed, Dictionary<int, (decimal Value, decimal Tax)> credited)
+    {
+        public Dictionary<int, (decimal Value, decimal Tax)> Credited { get; } = credited;
+        private readonly Dictionary<int, (decimal Qty, decimal Discount)> _taken = new();
+
+        public decimal Take(int invoiceLineId, decimal qty, decimal unit)
+        {
+            var line = billed.Lines.First(l => l.InvoiceLineId == invoiceLineId);
+            var mine = _taken.GetValueOrDefault(invoiceLineId);
+            var discount = Teikem.Domain.Sales.PackPriceRules.CreditDiscount(qty, unit, unitPrice, price, billed.DiscountLeft - _taken.Values.Sum(t => t.Discount),
+                billed.KeptQty - _taken.Values.Sum(t => t.Qty) - qty, line.DiscountLeft - mine.Discount, line.KeptQty - mine.Qty - qty);
+            _taken[invoiceLineId] = (mine.Qty + qty, mine.Discount + discount);
+            return discount;
+        }
+    }
+
+    /// <summary>2026-12-30: por línea de factura CON descuento por paquete, la cuenta de su renglón de la orden (null = la factura no trae ninguna: todo como siempre).</summary>
+    private async Task<Dictionary<int, PackCredit>?> PackCreditsAsync(Invoice invoice, IReadOnlyCollection<int> invoiceLineIds, int? exceptNoteId, CancellationToken ct)
+    {
+        var asked = invoice.Lines.Where(l => invoiceLineIds.Contains(l.InvoiceLineId) && l.SalesOrderLineId is not null).ToList();
+        var soIds = asked.Select(l => l.SalesOrderLineId!.Value).Distinct().ToList();
+        if (soIds.Count == 0) return null;
+        var orderLines = await db.Set<Teikem.Domain.Sales.SalesOrderLine>().AsNoTracking().Where(l => soIds.Contains(l.SalesOrderLineId) && l.PackQty != null).ToListAsync(ct);
+        if (orderLines.Count == 0) return null;
+        var voidId = await db.StatusCodes.AsNoTracking().Where(s => s.Entity == BillingCodes.InvoiceStatusDomain && s.InternalCode == InvoiceStatuses.Void).Select(s => s.StatusCodeId).FirstAsync(ct);
+        var billed = await PackBillingQueries.LoadAsync(db, orderLines.Select(l => l.SalesOrderLineId).ToList(), voidId, ct, exceptNoteId);
+        var credited = await CreditedAsync(invoiceLineIds, exceptNoteId, ct, drafts: true);
+        var result = new Dictionary<int, PackCredit>();
+        foreach (var ol in orderLines)
+        {
+            if (!billed.TryGetValue(ol.SalesOrderLineId, out var b) || b.Lines.All(l => l.Discount == 0m)) continue;
+            var pack = new PackCredit(ol.UnitPrice, Teikem.Domain.Sales.PackPrice.Of(ol.PackQty, ol.PackPrice), b, credited);
+            foreach (var il in asked.Where(l => l.SalesOrderLineId == ol.SalesOrderLineId)) result[il.InvoiceLineId] = pack;
+        }
+        return result.Count == 0 ? null : result;
     }
 
     private async Task CheckCapsAsync(Invoice invoice, IEnumerable<CreditNoteLine> lines, int exceptNoteId, CancellationToken ct)
@@ -335,9 +386,9 @@ public sealed class CreditNoteService(TeikemDbContext db, ITenantContext tenant,
         foreach (var g in byLine)
         {
             var il = invoice.Lines.First(x => x.InvoiceLineId == g.Key);
-            var value = g.Sum(l => CreditNoteRules.LineSubtotal(l.Quantity, l.UnitAmount));
-            var creditable = CreditNoteRules.Creditable(CreditNoteRules.LineSubtotal(il.Quantity, il.UnitAmount), credited.GetValueOrDefault(g.Key).Value);
-            if (value > creditable) throw new StatusRuleException(CreditNoteRules.ExceedsCreditable(il.Description, creditable));
+            var value = g.Sum(l => CreditNoteRules.LineSubtotal(l.Quantity, l.UnitAmount, l.DiscountAmount));
+            var creditable = CreditNoteRules.Creditable(BillingRules.LineNet(il), credited.GetValueOrDefault(g.Key).Value);
+            if (value > creditable + CentOf(il)) throw new StatusRuleException(CreditNoteRules.ExceedsCreditable(il.Description, creditable));
         }
     }
 
@@ -353,6 +404,7 @@ public sealed class CreditNoteService(TeikemDbContext db, ITenantContext tenant,
             var credited = await CreditedAsync(ids, exceptNoteId, ct);
             var accValue = new Dictionary<int, decimal>();
             var accTax = new Dictionary<int, decimal>();
+            var packs = await PackCreditsAsync(invoice, ids, exceptNoteId, ct);   // 2026-12-30: solo las líneas con descuento por paquete
             for (var i = 0; i < req.Count; i++)
             {
                 var r = req[i];
@@ -364,16 +416,25 @@ public sealed class CreditNoteService(TeikemDbContext db, ITenantContext tenant,
                 if (unit <= 0m || Math.Round(unit, 4) != unit) throw new ValidationException($"lines[{i}].unitAmount", CreditNoteRules.AmountInvalid);
                 var description = string.IsNullOrWhiteSpace(r.Description) ? il.Description : r.Description.Trim();
                 if (description.Length > CreditNoteRules.MaxDescriptionLength) throw new ValidationException($"lines[{i}].description", CreditNoteRules.DescriptionTooLong);
-                var value = CreditNoteRules.LineSubtotal(qty, unit);
+                var pack = packs?.GetValueOrDefault(lid);
+                var discount = pack is not null && unit == il.UnitAmount ? pack.Take(lid, qty, unit) : 0m;   // con otro monto unitario es un ajuste de precio
+                var value = CreditNoteRules.LineSubtotal(qty, unit, discount);
                 var soFar = credited.GetValueOrDefault(lid).Value + accValue.GetValueOrDefault(lid);
-                var creditable = CreditNoteRules.Creditable(CreditNoteRules.LineSubtotal(il.Quantity, il.UnitAmount), soFar);
-                if (value > creditable) throw new StatusRuleException(CreditNoteRules.ExceedsCreditable(il.Description, creditable));
+                var creditable = CreditNoteRules.Creditable(BillingRules.LineNet(il), soFar);
+                if (value > creditable + CentOf(il)) throw new StatusRuleException(CreditNoteRules.ExceedsCreditable(il.Description, creditable));
                 var tax = CreditNoteRules.TaxFor(value, il.TaxRatePct, il.IsTaxExempt, il.TaxAmount, credited.GetValueOrDefault(lid).Tax + accTax.GetValueOrDefault(lid));
+                if (pack is not null)
+                {
+                    // con descuento por paquete, lo que falta por acreditar cuenta también los borradores, y la nota que agota la línea devuelve exactamente el IVU que queda
+                    var (paidValue, paidTax) = pack.Credited.GetValueOrDefault(lid);
+                    var (leftValue, leftTax) = (BillingRules.LineNet(il) - paidValue - accValue.GetValueOrDefault(lid), Math.Max(0m, il.TaxAmount - paidTax - accTax.GetValueOrDefault(lid)));
+                    tax = value >= leftValue ? BillingRules.Money(leftTax) : Math.Min(tax, leftTax);
+                }
                 accValue[lid] = accValue.GetValueOrDefault(lid) + value;
                 accTax[lid] = accTax.GetValueOrDefault(lid) + tax;
                 result.Add(new CreditNoteLine
                 {
-                    InvoiceLineId = lid, ProductId = il.ProductId, ChargeTypeLookupId = il.ChargeTypeLookupId, Description = description, Quantity = qty, UnitAmount = unit,
+                    InvoiceLineId = lid, ProductId = il.ProductId, ChargeTypeLookupId = il.ChargeTypeLookupId, Description = description, Quantity = qty, UnitAmount = unit, DiscountAmount = discount,
                     TaxRateId = il.TaxRateId, TaxRatePct = il.TaxRatePct, TaxAmount = tax, IsTaxExempt = il.IsTaxExempt,
                 });
             }

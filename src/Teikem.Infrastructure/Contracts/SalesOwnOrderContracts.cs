@@ -6,7 +6,9 @@ namespace Teikem.Infrastructure.Contracts;
 // ============================================================================================================================================================
 
 /// <summary>Una línea viva de la orden para la pantalla de cambio: su paquete de venta si al precio de hoy de ese cliente se vende SOLO por paquete (null = cualquier cantidad).</summary>
-public sealed record SalesOwnLineDto(int LineId, int LineNo, string Sku, string Name, decimal QtyOrdered, decimal UnitPrice, bool IsKit, decimal? PackQty);
+public sealed record SalesOwnLineDto(int LineId, int LineNo, string Sku, string Name, decimal QtyOrdered, decimal UnitPrice, bool IsKit, decimal? PackQty,
+    // 2026-12-30: el descuento por paquete que lleva la línea y la copia del paquete de la oferta con que se recalcula al cambiar la cantidad (null = sin precio por paquete)
+    decimal DiscountAmount = 0m, decimal? OfferPackQty = null, decimal? OfferPackPrice = null);
 
 /// <summary>
 /// GET /sales-orders/{id}/own-options. IsOwner = la capturó quien pregunta; DeleteAction = DISCARD | CANCEL | null; ModifyAction = EDIT_DRAFT | MODIFY | null; los

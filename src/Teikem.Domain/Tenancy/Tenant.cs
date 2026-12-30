@@ -166,6 +166,9 @@ public class Tenant : ISoftDeletable
     public string? QuickBooksTaxAccount { get; set; }
     public string? QuickBooksTaxItem { get; set; }
     public string? QuickBooksShippingItem { get; set; }
+    /// <summary>2026-12-30: el ítem (tipo Descuento) y la cuenta con que sale el descuento por paquete de un renglón. NULL = «Discount» y la cuenta de ventas.</summary>
+    public string? QuickBooksDiscountItem { get; set; }
+    public string? QuickBooksDiscountAccount { get; set; }
     public string? QuickBooksTermsJson { get; set; }
     /// <summary>Lote 246 (Lote F): la cuenta (no contable) de las órdenes de compra en el archivo IIF (TRNS PURCHORD). NULL = «Purchase Orders».</summary>
     public string? QuickBooksPurchaseOrderAccount { get; set; }

@@ -127,7 +127,7 @@ public sealed class SalesOrderChangeService(
             var prod = load.Products.GetValueOrDefault(l.ProductId);
             return new SalesChangeLinePositionDto(p.LineId, p.LineNo, prod?.PublicId ?? Guid.Empty, p.Sku, productNames.GetValueOrDefault(l.ProductId) ?? prod?.Name ?? string.Empty,
                 p.QtyOrdered, p.MinQuantity, p.MinQuantityWithReopen, p.InCollected, p.InPacked, p.Out, p.Invoiced, p.IsRemoved, p.LockedReason, p.PriceLockedReason,
-                l.UnitPrice, l.TaxRatePct, l.TaxReason == Teikem.Domain.Tax.TaxReasons.ManualOverride, l.Components.Count > 0);
+                l.UnitPrice, l.TaxRatePct, l.TaxReason == Teikem.Domain.Tax.TaxReasons.ManualOverride, l.Components.Count > 0, l.DiscountAmount, l.PackQty, l.PackPrice);
         }).ToList();
         var batchDtos = load.Batches.Select(b =>
         {
@@ -1080,7 +1080,8 @@ public sealed class SalesOrderChangeService(
 
     private static SalesChangeSnapshotDto ToDto(SalesChangeSnapshot s)
         => new(s.Lines.Select(l => new SalesChangeSnapshotLineDto(l.LineId, l.LineNo, l.Sku, l.Name, l.QtyOrdered, l.QtyShipped, l.QtyInvoiced, l.UnitPrice, l.ResolvedUnitPrice,
-                l.PriceSource, l.TaxRatePct, l.TaxAmount, l.TaxReason, l.TaxComputedRatePct, l.TaxComputedAmount, l.IsRemoved)).ToList(),
+                l.PriceSource, l.TaxRatePct, l.TaxAmount, l.TaxReason, l.TaxComputedRatePct, l.TaxComputedAmount, l.IsRemoved,
+                l.DiscountAmount, l.PackQty, l.PackPrice)).ToList(),
             new SalesChangeSnapshotTermsDto(s.Terms.PaymentMethod, s.Terms.PaymentTerm, s.Terms.DeliveryMode, s.Terms.ConsigneeName, s.Terms.IsConsignment, s.Terms.Notes),
             s.Subtotal, s.TaxAmount, s.ShippingCharge, s.ShippingTaxAmount, s.Total);
 

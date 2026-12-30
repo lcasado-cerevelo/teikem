@@ -196,7 +196,7 @@ public sealed class SalesOfflineSyncService(TeikemDbContext db, ITenantContext t
             return new SyncSalesProductDto(p.ProductId, p.PublicId, p.Sku, p.Name, p.Brand, isKit, isKit && p.IsOfferKit && p.KitAdjustable, p.IsOfferKit, sold,
                 f.Price, f.Source, f.ListPublicId, f.IsPromotion, f.OfferPublicId, f.OfferName, f.OfferFrom, f.OfferTo, f.OfferPrice, p.SalePrice,
                 fileId is int fid && images.TryGetValue(fid, out var gid) ? gid : null, 0m, p.Barcode,
-                PackQty: f.PackQty, SellByPack: f.SalePackQty > 0m, SalePackQty: f.SalePackQty);   // 2026-12-15 (requerimiento 6); 2026-12-30: la regla del precio general
+                PackQty: f.PackQty, SellByPack: f.SalePackQty > 0m, SalePackQty: f.SalePackQty, PackPrice: f.PackPrice, PackOnly: f.PackPrice is not null && f.SalePackQty > 0m);   // 2026-12-15 (requerimiento 6); 2026-12-30: la regla del precio general
         }).ToList();
         return _general;
     }
@@ -269,11 +269,12 @@ public sealed class SalesOfflineSyncService(TeikemDbContext db, ITenantContext t
             if (m == g) return null;
         }
         return new SyncSalesPriceDto(clientPublicId, productPublicId, true, m.Price, m.Source, m.ListPublicId, m.IsPromotion, m.OfferPublicId, m.OfferName, m.OfferFrom,
-            m.OfferTo, m.OfferPrice, SalesPriceFloorRules.IsAdjustable(floor, m.Price), floor, m.PackQty, m.SalePackQty > 0m, m.SalePackQty);
+            m.OfferTo, m.OfferPrice, SalesPriceFloorRules.IsAdjustable(floor, m.Price), floor, m.PackQty, m.SalePackQty > 0m, m.SalePackQty,
+            m.PackPrice, m.PackPrice is not null && m.SalePackQty > 0m);
     }
 
     private sealed record PriceFields(decimal? Price, string Source, Guid? ListPublicId, bool IsPromotion, Guid? OfferPublicId, string? OfferName, DateOnly? OfferFrom,
-        DateOnly? OfferTo, decimal? OfferPrice, decimal? SalePackQty, decimal? PackQty);
+        DateOnly? OfferTo, decimal? OfferPrice, decimal? SalePackQty, decimal? PackQty, decimal? PackPrice);
 
     private sealed record Refs(IReadOnlyDictionary<int, Guid> Lists, IReadOnlyDictionary<int, Guid> Offers);
 
@@ -281,7 +282,7 @@ public sealed class SalesOfflineSyncService(TeikemDbContext db, ITenantContext t
     private static PriceFields Fields(ResolvedPrice? r, (OfferView Offer, OfferItemView Item)? shown, Refs refs, Product p)
         => new(r?.Price, r?.Source ?? PriceSources.None, r?.PriceListId is int lid && refs.Lists.TryGetValue(lid, out var lp) ? lp : null, shown is not null,
             shown is { } s && refs.Offers.TryGetValue(s.Offer.OfferId, out var op) ? op : null, shown?.Offer.Name, shown?.Offer.ValidFrom, shown?.Offer.ValidTo, shown?.Item.Price,
-            SaleRuleOf(r, p), SalesPackRules.CatalogPackQty(SaleRuleOf(r, p), p.DispatchPackQty));
+            SaleRuleOf(r, p), SalesPackRules.CatalogPackQty(SaleRuleOf(r, p), p.DispatchPackQty, r?.Pack), r?.Pack?.Price);
 
     private static decimal? SaleRuleOf(ResolvedPrice? r, Product p) => r is not null ? r.SalePackQty : p.SellByPack ? p.SalePackQty : null;
 

@@ -76,6 +76,8 @@ public class CreditNoteLine
     public string Description { get; set; } = string.Empty;
     public decimal Quantity { get; set; } = 1m;
     public decimal UnitAmount { get; set; }
+    /// <summary>2026-12-30: lo que se le resta al crédito porque el cliente pierde (parte del) descuento por paquete al devolver (≥ 0; PackPriceRules.CreditDiscount).</summary>
+    public decimal DiscountAmount { get; set; }
     public int? TaxRateId { get; set; }
     public decimal? TaxRatePct { get; set; }
     public decimal TaxAmount { get; set; }
@@ -157,7 +159,8 @@ public static class CreditNoteRules
         return Math.Min(tax, Math.Max(0m, Math.Round(lineTax - taxAlreadyCredited, 2, MidpointRounding.AwayFromZero)));
     }
 
-    public static decimal LineSubtotal(decimal quantity, decimal unitAmount) => Math.Round(quantity * unitAmount, 4, MidpointRounding.AwayFromZero);
+    /// <summary>El subtotal de una línea (de nota o de factura): cantidad × monto a 4 decimales, menos su descuento por paquete.</summary>
+    public static decimal LineSubtotal(decimal quantity, decimal unitAmount, decimal discount = 0m) => Math.Round(quantity * unitAmount, 4, MidpointRounding.AwayFromZero) - discount;
 
     /// <summary>Saldo de la nota: su total menos lo aplicado a facturas (nunca negativo).</summary>
     public static decimal Balance(decimal total, decimal applied) => Math.Max(0m, Math.Round(total - applied, 4, MidpointRounding.AwayFromZero));

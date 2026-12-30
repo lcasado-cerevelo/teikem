@@ -192,6 +192,7 @@
   "Salida": "Outbound",
   "Se admiten hasta {0} encabezados adicionales.": "Up to {0} additional headers are allowed.",
   "Shipping": "Shipping",
+  "Discount": "Discount",
   "Sin archivos nuevos.": "No new files.",
   "Solo las integraciones de tipo API tienen llaves.": "Only API-type integrations have keys.",
   "Solo las integraciones de tipo API tienen webhooks.": "Only API-type integrations have webhooks.",

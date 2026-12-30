@@ -52,6 +52,7 @@ public sealed class InvoiceLineConfiguration : IEntityTypeConfiguration<InvoiceL
         b.Property(l => l.Quantity).HasColumnType("decimal(14,3)");
         b.Property(l => l.UnitAmount).HasColumnType("decimal(18,4)");
         b.Property(l => l.OriginalUnitAmount).HasColumnType("decimal(18,4)");
+        b.Property(l => l.DiscountAmount).HasColumnType("decimal(18,2)");   // 2026-12-30: descuento por paquete (CK_InvoiceLine_Discount en el SQL)
         b.Property(l => l.TaxRatePct).HasColumnType("decimal(9,4)");
         b.Property(l => l.TaxAmount).HasColumnType("decimal(18,4)");
         b.Property(l => l.AdjustmentNote).HasMaxLength(250);

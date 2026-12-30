@@ -35,6 +35,7 @@ public sealed class CreditNoteLineConfiguration : IEntityTypeConfiguration<Credi
         b.Property(l => l.Description).HasMaxLength(CreditNoteRules.MaxDescriptionLength).IsRequired();
         b.Property(l => l.Quantity).HasColumnType("decimal(14,3)");
         b.Property(l => l.UnitAmount).HasColumnType("decimal(18,4)");
+        b.Property(l => l.DiscountAmount).HasColumnType("decimal(18,2)");   // 2026-12-30: descuento por paquete que se pierde al devolver (CK_CreditNoteLine_Discount)
         b.Property(l => l.TaxRatePct).HasColumnType("decimal(9,4)");
         b.Property(l => l.TaxAmount).HasColumnType("decimal(18,4)");
         b.HasIndex(l => l.InvoiceLineId).HasDatabaseName("IX_CreditNoteLine_InvoiceLine");

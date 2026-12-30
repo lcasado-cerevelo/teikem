@@ -78,13 +78,13 @@ public sealed class BillingExportService(TeikemDbContext db, ITenantContext tena
             foreach (var l in inv.Lines.OrderBy(x => x.InvoiceLineId))
             {
                 n++;
-                var sub = Math.Round(l.Quantity * l.UnitAmount, 4, MidpointRounding.AwayFromZero);
+                var sub = BillingRules.LineNet(l);   // 2026-12-30: el neto (importe − descuento por paquete); suma el subtotal de la factura
                 var orderNumber = l.SalesOrderLineId is int sl && salesNumbers.TryGetValue(sl, out var so) ? so : l.TransportOrderId is int to && transportNumbers.TryGetValue(to, out var tn) ? tn : null;
                 rows.Add(new Dictionary<string, object?>
                 {
                     ["INVOICE_NUMBER"] = inv.InvoiceNumber, ["ISSUE_DATE"] = inv.IssueDate, ["DUE_DATE"] = inv.DueDate, ["CLIENT_CODE"] = client.Code, ["CLIENT_NAME"] = client.Name,
                     ["CURRENCY"] = lookupCodes[inv.CurrencyLookupId], ["LINE_NO"] = n, ["CHARGE_TYPE"] = lookupCodes[l.ChargeTypeLookupId], ["DESCRIPTION"] = l.Description, ["ORDER_NUMBER"] = orderNumber,
-                    ["SKU"] = l.ProductId is int p && skus.TryGetValue(p, out var sku) ? sku : null, ["QUANTITY"] = l.Quantity, ["UNIT_AMOUNT"] = l.UnitAmount, ["LINE_SUBTOTAL"] = sub,
+                    ["SKU"] = l.ProductId is int p && skus.TryGetValue(p, out var sku) ? sku : null, ["QUANTITY"] = l.Quantity, ["UNIT_AMOUNT"] = l.UnitAmount, ["LINE_DISCOUNT"] = l.DiscountAmount, ["LINE_SUBTOTAL"] = sub,
                     ["TAX_RATE_PCT"] = l.IsTaxExempt ? 0m : l.TaxRatePct, ["TAX_AMOUNT"] = l.TaxAmount, ["LINE_TOTAL"] = sub + l.TaxAmount, ["INVOICE_SUBTOTAL"] = inv.Subtotal, ["INVOICE_TAX"] = inv.TaxAmount,
                     ["INVOICE_TOTAL"] = inv.Subtotal + inv.TaxAmount, ["RUN_NUMBER"] = run.BillingRunId, ["PERIOD_START"] = run.PeriodStart, ["PERIOD_END"] = run.PeriodEnd,
                 });

@@ -37,8 +37,10 @@ public sealed record PortalSalesOrderListItemDto(Guid PublicId, string Number, s
     decimal Subtotal, decimal TaxAmount, decimal ShippingCharge, decimal Total, string Currency, bool HasBackorder);
 
 /// <summary>Una línea de «Mis pedidos»: producto, cuánto se pidió, cuánto ya se despachó y lo que falta por despachar (sin lotes internos, costos, origen del precio ni componentes de kits).</summary>
+/// <remarks>2026-12-30 (precio por paquete de una oferta): LineAmount = QtyOrdered × UnitPrice, DiscountAmount = el descuento por paquete del renglón y LineSubtotal = el neto (LineAmount −
+/// DiscountAmount), lo que suma Subtotal.</remarks>
 public sealed record PortalSalesOrderLineDto(int LineNo, string Sku, string ProductName, decimal QtyOrdered, decimal QtyShipped, decimal QtyPending, bool IsClosed, decimal UnitPrice, decimal LineSubtotal,
-    decimal TaxAmount);
+    decimal TaxAmount, decimal LineAmount = 0m, decimal DiscountAmount = 0m);
 
 /// <summary>Un paso del estatus de la orden: el estatus al que pasó y cuándo (sin comentarios internos ni quién lo cambió).</summary>
 public sealed record PortalSalesOrderEventDto(string Status, string StatusLabel, DateTime ChangedAtUtc);
@@ -49,4 +51,5 @@ public sealed record PortalSalesOrderInvoiceRefDto(Guid PublicId, string Number,
 /// <summary>La orden de venta del cliente con sus líneas, sus totales, su historial de estatus y las facturas que ya la incluyen. ParentNumber = la orden de la que esta es una adición (null = orden normal).</summary>
 public sealed record PortalSalesOrderDto(Guid PublicId, string Number, string Status, string StatusLabel, DateOnly RequestedDate, DateOnly? RequiredDate, DateTime? RequestedAtUtc, string? ConsigneeName,
     string Currency, decimal Subtotal, decimal TaxAmount, decimal ShippingCharge, decimal ShippingTaxAmount, decimal Total, bool HasBackorder, string? ParentNumber,
-    IReadOnlyList<PortalSalesOrderLineDto> Lines, IReadOnlyList<PortalSalesOrderEventDto> Timeline, IReadOnlyList<PortalSalesOrderInvoiceRefDto> Invoices);
+    IReadOnlyList<PortalSalesOrderLineDto> Lines, IReadOnlyList<PortalSalesOrderEventDto> Timeline, IReadOnlyList<PortalSalesOrderInvoiceRefDto> Invoices,
+    decimal DiscountAmount = 0m);   // 2026-12-30: el ahorro por paquete de toda la orden (Subtotal ya lo tiene restado)

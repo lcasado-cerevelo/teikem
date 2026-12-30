@@ -202,6 +202,16 @@ public class SalesOrderLine : ITenantScoped
     /// </summary>
     public decimal QtyPendingConfirm { get; set; }
 
+    // --- 2026-12-30 (parte 3 de docs/empaques-y-venta-por-paquete-diseno.md): precio por paquete de la oferta ---
+    /// <summary>
+    /// El descuento por paquete del renglón COMPLETO, en dinero (≥ 0): QtyOrdered × UnitPrice − lo que cuesta con su paquete. El neto (importe − descuento) es lo que entra
+    /// al subtotal, al impuesto y a todo total. 0 sin paquete. Lo escribe <see cref="PackPriceRules.Recalculate"/>.
+    /// </summary>
+    public decimal DiscountAmount { get; set; }
+    /// <summary>COPIA del paquete de la oferta con que se calculó (unidades y precio total): la oferta puede cambiar o vencer. NULL = sin precio por paquete.</summary>
+    public decimal? PackQty { get; set; }
+    public decimal? PackPrice { get; set; }
+
     /// <summary>Lote 69: si la línea es de un kit, la FOTO de sus componentes al guardar el borrador (cantidad por kit). Vacío = producto normal.</summary>
     public List<SalesOrderLineComponent> Components { get; set; } = new();
 }

@@ -130,6 +130,8 @@ public class InvoiceLine
     public string Description { get; set; } = string.Empty;
     public decimal Quantity { get; set; } = 1m;
     public decimal UnitAmount { get; set; }
+    /// <summary>2026-12-30: el descuento por paquete del renglón completo (≥ 0; PackPriceRules.InvoiceDiscount). Neto = Quantity × UnitAmount − DiscountAmount.</summary>
+    public decimal DiscountAmount { get; set; }
     public int? RateComponentId { get; set; }
     public int? TaxRateId { get; set; }
     public decimal? TaxRatePct { get; set; }

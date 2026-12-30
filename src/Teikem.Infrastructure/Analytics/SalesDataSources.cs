@@ -262,6 +262,7 @@ public sealed class SalesOrderLineDataSource(TeikemDbContext db, ITenantContext 
         new DataField("IsClosed", "Cerrada con faltante", "Closed short", DataFieldType.Bool),
         new DataField("DaysWaiting", "Días esperando", "Days waiting", DataFieldType.Number),
         new DataField("UnitPrice", "Precio", "Price", DataFieldType.Number, IsMoney: true),
+        new DataField("DiscountAmount", "Descuento por paquete", "Pack discount", DataFieldType.Number, IsMoney: true),   // 2026-12-30
         new DataField("LineTotal", "Total de la línea", "Line total", DataFieldType.Number, IsMoney: true),
         new DataField("TaxAmount", "Impuesto", "Tax", DataFieldType.Number, IsMoney: true),
         new DataField("CreatedAtUtc", "Creada el", "Created at", DataFieldType.Date),
@@ -323,7 +324,8 @@ public sealed class SalesOrderLineDataSource(TeikemDbContext db, ITenantContext 
                 ["IsClosed"] = l.IsClosed,
                 ["DaysWaiting"] = SalesAnalyticsRules.DaysWaiting(l.QtyBackordered, l.IsClosed, o.RequestedAtUtc, now),
                 ["UnitPrice"] = l.UnitPrice,
-                ["LineTotal"] = l.QtyOrdered * l.UnitPrice,
+                ["DiscountAmount"] = l.DiscountAmount,
+                ["LineTotal"] = l.QtyOrdered * l.UnitPrice - l.DiscountAmount,   // el neto
                 ["TaxAmount"] = l.TaxAmount,
                 ["CreatedAtUtc"] = o.CreatedAtUtc,
                 ["IsRemoved"] = l.QtyOrdered == 0m && l.IsClosed,

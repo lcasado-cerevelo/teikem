@@ -380,6 +380,7 @@ public sealed partial class SalesOrderService
                         if (decision == SalesPriceDecision.NeedsPermission && !await permissions.HasPermissionAsync(PermissionCatalog.SalesPrice, ct2)) throw new ForbiddenException(SalesRules.PriceNeedsPermission);
                         line.UnitPrice = price;
                         SetPriceOrigin(line, PriceOriginRules.Copy(resolvedToday, chainId));
+                        PackPriceRules.Apply(line, PackPriceRules.PackFor(price, resolvedToday, null));   // 2026-12-30: un precio escrito a mano no lleva precio por paquete
                     }
                     if (req.Quantity is decimal newQty && newQty != line.QtyOrdered)
                     {
@@ -465,12 +466,15 @@ public sealed partial class SalesOrderService
     /// Lote 249: una línea con IVU MANUAL (TaxReason = MANUAL_OVERRIDE) conserva su porcentaje y recalcula el importe con la cantidad y el precio
     /// (SalesChangeRules.ManualTax), queda exenta solo si el porcentaje es 0 y guarda lo que daría el cálculo de hoy (TaxComputedRatePct / TaxComputedAmount).
     /// Las demás toman el cálculo normal (con la exención del cliente) y su razón.
+    /// 2026-12-30: antes, el descuento por paquete de cada línea con su cantidad de ahora y la COPIA del paquete que lleva (la oferta puede haber cambiado o vencido); el
+    /// impuesto y el subtotal salen del neto.
     /// </summary>
     private async Task RecalculateTaxAsync(SalesOrder order, CancellationToken ct)
     {
         var ordered = order.Lines.OrderBy(l => l.LineNo).ToList();
+        foreach (var l in ordered) PackPriceRules.Recalculate(l);
         var products = await db.Set<Product>().AsNoTracking().Where(p => ordered.Select(l => l.ProductId).Contains(p.ProductId)).ToDictionaryAsync(p => p.ProductId, ct);
-        var priced = await PriceAsync(ordered.Select(l => new PlannedLine(products[l.ProductId], l.QtyOrdered, l.UnitPrice, l.LotId)).ToList(), order.ClientId, order.RequestedDate, ct);
+        var priced = await PriceAsync(ordered.Select(l => new PlannedLine(products[l.ProductId], l.QtyOrdered, l.UnitPrice, l.LotId, Pack: PackPrice.Of(l.PackQty, l.PackPrice))).ToList(), order.ClientId, order.RequestedDate, ct);
         var tax = 0m;
         for (var i = 0; i < ordered.Count; i++)
         {
@@ -479,7 +483,7 @@ public sealed partial class SalesOrderService
             {
                 (l.TaxComputedRatePct, l.TaxComputedAmount) = (priced[i].TaxRatePct, priced[i].TaxAmount);
                 l.TaxRateId = priced[i].TaxRateId;
-                l.TaxAmount = SalesChangeRules.ManualTax(l.QtyOrdered, l.UnitPrice, l.TaxRatePct);
+                l.TaxAmount = SalesChangeRules.ManualTax(l.QtyOrdered, l.UnitPrice, l.TaxRatePct, l.DiscountAmount);
                 l.IsTaxExempt = l.TaxRatePct == 0m;
             }
             else

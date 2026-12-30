@@ -15,13 +15,18 @@ public sealed record BillingSettingsRequest(string? SalesBillingTrigger = null, 
 public sealed record InvoiceListItemDto(Guid PublicId, string Number, string Status, string StatusLabel, string StatusColor, Guid ClientPublicId, string ClientName, DateOnly? IssueDate,
     DateOnly? DueDate, decimal Subtotal, decimal TaxAmount, decimal Total, decimal Paid, decimal Balance, int LineCount, int? RunId, decimal Credited = 0m);
 
+/// <remarks>2026-12-30 (precio por paquete de la oferta): LineAmount = importe (Quantity × UnitAmount), DiscountAmount = el descuento por paquete del renglón y LineSubtotal = el NETO
+/// (LineAmount − DiscountAmount): lo que suma Subtotal y sobre lo que va el IVU. Sin descuento, LineSubtotal es el importe, como siempre.</remarks>
 public sealed record InvoiceLineDto(int Id, string Description, string ChargeType, Guid? ProductPublicId, string? Sku, string? SalesOrderNumber, decimal Quantity, decimal UnitAmount,
-    decimal? OriginalUnitAmount, bool IsAdjusted, string? AdjustmentNote, decimal LineSubtotal, decimal? TaxRatePct, decimal TaxAmount, bool IsTaxExempt, string? TransportOrderNumber = null, int? RateComponentId = null);
+    decimal? OriginalUnitAmount, bool IsAdjusted, string? AdjustmentNote, decimal LineSubtotal, decimal? TaxRatePct, decimal TaxAmount, bool IsTaxExempt, string? TransportOrderNumber = null, int? RateComponentId = null,
+    decimal LineAmount = 0m, decimal DiscountAmount = 0m);
 
 /// <summary>Lote 249: Complements = los números de las facturas (no anuladas, anteriores a esta) de la orden madre de cada orden de ADICIÓN que trae la factura; vacío si no trae adiciones.</summary>
+/// <remarks>2026-12-30: DiscountAmount = Σ del descuento por paquete de las líneas; Subtotal ya lo tiene restado.</remarks>
 public sealed record InvoiceDto(Guid PublicId, string Number, string Status, string StatusLabel, string StatusColor, Guid ClientPublicId, string ClientName, DateOnly? IssueDate,
     DateOnly? DueDate, string Currency, decimal Subtotal, decimal TaxAmount, decimal Total, decimal Paid, decimal Balance, int? RunId, string? Notes,
-    IReadOnlyList<InvoiceLineDto> Lines, IReadOnlyList<PaymentDto>? Payments = null, decimal Credited = 0m, IReadOnlyList<string>? Complements = null);
+    IReadOnlyList<InvoiceLineDto> Lines, IReadOnlyList<PaymentDto>? Payments = null, decimal Credited = 0m, IReadOnlyList<string>? Complements = null,
+    decimal DiscountAmount = 0m);
 
 public sealed record BillingRunDto(int Id, DateOnly PeriodStart, DateOnly PeriodEnd, string Status, string StatusLabel, string StatusColor, Guid? ClientPublicId, string? ClientName, string? Note,
     int InvoiceCount, decimal TotalAmount, DateTime GeneratedAtUtc, DateTime? ReviewedAtUtc, DateTime? ApprovedAtUtc, DateTime? ExportedAtUtc, IReadOnlyList<InvoiceListItemDto> Invoices);

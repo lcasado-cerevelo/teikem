@@ -47,6 +47,9 @@ public sealed record SalesOrderRequest(Guid? WarehousePublicId = null, Guid? Cli
 /// Lote 247: el ORIGEN guardado del precio de la línea (DECISIÓN 12): PriceSource (CLIENT_LIST, CHAIN_LIST, OFFER, GENERAL_LIST, PRODUCT, NONE; null = línea de antes
 /// del lote), la lista, la oferta y la cadena (nombres leídos al mostrar), ResolvedUnitPrice = el precio que daba la resolución e IsManualPrice = UnitPrice distinto
 /// de ese precio (precio escrito con sales.price).
+/// 2026-12-30 (precio por paquete de la oferta): el renglón es UNO solo. LineAmount = importe (QtyOrdered × UnitPrice), DiscountAmount = el descuento por paquete del renglón
+/// completo y LineSubtotal = el NETO (LineAmount − DiscountAmount), lo que suma Subtotal y sobre lo que va el IVU; sin descuento es el importe, como siempre. PackQty y
+/// PackPrice = la copia del paquete con que se calculó (null = sin precio por paquete): no cambia aunque la oferta cambie o venza.
 /// </remarks>
 public sealed record SalesOrderLineDto(int Id, int LineNo, Guid ProductPublicId, string Sku, string ProductName, int? LotId, decimal QtyOrdered, decimal QtyReserved,
     decimal QtyBackordered, decimal QtyShipped, bool IsClosed, decimal UnitPrice, decimal LineSubtotal, decimal TaxRatePct, decimal TaxAmount, bool IsTaxExempt,
@@ -57,7 +60,8 @@ public sealed record SalesOrderLineDto(int Id, int LineNo, Guid ProductPublicId,
     // el motivo del IVU manual y lo que daría el cálculo de hoy (TaxComputedRatePct / TaxComputedAmount; solo con IVU manual)
     bool IsRemoved = false, string? TaxReason = null, string? TaxOverrideNote = null, decimal? TaxComputedRatePct = null, decimal? TaxComputedAmount = null,
     // 2026-12-15 (requerimiento 9): lo que el cliente todavía tiene que confirmar (QtyOrdered es solo lo confirmado) y su importe (cantidad × precio, sin impuesto)
-    decimal QtyPendingConfirm = 0m, decimal PendingConfirmAmount = 0m);
+    decimal QtyPendingConfirm = 0m, decimal PendingConfirmAmount = 0m,
+    decimal LineAmount = 0m, decimal DiscountAmount = 0m, decimal? PackQty = null, decimal? PackPrice = null);
 
 /// <summary>Lote 69: un componente de la línea de un kit. Las cantidades son de piezas del componente (cantidad por kit × kits): pedido, reservado, en backorder y despachado.</summary>
 /// <remarks>Lote 230: el producto es la pieza REAL; si sustituye a una pieza del kit, SubstitutesProductPublicId / SubstitutesSku / SubstitutesName dicen cuál (para mostrar «en lugar de»).</remarks>
@@ -125,6 +129,9 @@ public sealed record SalesOrderDto(Guid PublicId, string Number, string Status, 
     /// sin aviso. Va como propiedad (no en el constructor) para no mover el orden de los campos de antes.
     /// </summary>
     public SalesOverdueDto? Overdue { get; init; }
+
+    /// <summary>2026-12-30: el descuento por paquete de toda la orden (Σ DiscountAmount de las líneas); Subtotal ya lo tiene restado.</summary>
+    public decimal DiscountAmount { get; init; }
 
     /// <summary>Lote 258: la orden espera autorización por facturas vencidas (solicitud PENDING): sigue en borrador, bloqueada para editar y sin reservar.</summary>
     public bool AwaitingAuthorization { get; init; }

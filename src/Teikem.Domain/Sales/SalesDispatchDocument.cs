@@ -67,12 +67,20 @@ public static class SalesDispatchDocumentRules
     /// El IVU de la línea en el documento: el guardado en la línea en proporción a la cantidad del documento sobre lo pedido (igual al guardado si sale todo),
     /// redondeado a <paramref name="decimals"/>. Exenta o sin impuesto = 0.
     /// </summary>
-    public static decimal LineTax(decimal storedTax, decimal qtyOrdered, decimal documentQty, bool isExempt, int decimals = 2)
+    /// <remarks>2026-12-30: con descuento por paquete la proporción es por el neto (<paramref name="netShare"/> = neto del documento ÷ neto de la línea).</remarks>
+    public static decimal LineTax(decimal storedTax, decimal qtyOrdered, decimal documentQty, bool isExempt, int decimals = 2, decimal? netShare = null)
     {
         if (isExempt || storedTax == 0m || documentQty <= 0m) return 0m;
         if (qtyOrdered <= 0m || documentQty >= qtyOrdered) return storedTax;
-        return Math.Round(storedTax * documentQty / qtyOrdered, Math.Clamp(decimals, 0, 4), MidpointRounding.AwayFromZero);
+        return Math.Round(netShare is decimal share ? storedTax * share : storedTax * documentQty / qtyOrdered, Math.Clamp(decimals, 0, 4), MidpointRounding.AwayFromZero);
     }
+
+    /// <summary>
+    /// 2026-12-30 — el descuento por paquete de lo que sale en el documento: el guardado en la línea si sale todo lo pedido; si no, el de esa cantidad con la copia del paquete
+    /// (lo mismo que costará al facturarla).
+    /// </summary>
+    public static decimal LineDiscount(SalesOrderLine line, decimal documentQty)
+        => documentQty >= line.QtyOrdered ? line.DiscountAmount : PackPriceRules.InvoiceDiscount(line.UnitPrice, PackPrice.Of(line.PackQty, line.PackPrice), 0m, 0m, documentQty, line.QtyOrdered);
 
     /// <summary>Importe de la línea: cantidad × precio, redondeado a <paramref name="decimals"/>.</summary>
     public static decimal LineAmount(decimal quantity, decimal unitPrice, int decimals = 2)

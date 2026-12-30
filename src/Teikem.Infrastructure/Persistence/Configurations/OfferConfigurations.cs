@@ -38,6 +38,8 @@ public sealed class OfferItemConfiguration : IEntityTypeConfiguration<OfferItem>
         b.ToTable("OfferItem");
         b.HasKey(i => i.OfferItemId);
         b.Property(i => i.Price).HasColumnType("decimal(18,4)");
+        b.Property(i => i.PackQty).HasColumnType("decimal(18,3)");   // 2026-12-30: precio por paquete (CK_OfferItem_Pack y CK_OfferItem_PackOnly en el SQL)
+        b.Property(i => i.PackPrice).HasColumnType("decimal(18,4)");
         b.Property(i => i.PriceText).HasMaxLength(OfferFlyerCodes.MaxPriceTextLength);   // 2026-12-23: textos libres del renglón en el shopper
         b.Property(i => i.FinePrint).HasMaxLength(OfferFlyerCodes.MaxItemFinePrintLength);
         b.Property(i => i.Highlight).HasMaxLength(OfferFlyerCodes.MaxHighlightLength);

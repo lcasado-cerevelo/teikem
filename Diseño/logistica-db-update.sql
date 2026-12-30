@@ -11065,3 +11065,75 @@ GO
 IF OBJECT_ID(N'dbo.CK_ClientChain_PricePolicy', N'C') IS NULL
     ALTER TABLE dbo.ClientChain ADD CONSTRAINT CK_ClientChain_PricePolicy CHECK (PricePolicy IN (N'LOWEST', N'OWN'));
 GO
+/* ----------------------------------------------------------------------------
+   2026-12-30 — Precio por paquete en la oferta, con descuento por renglón (parte 3 de docs/empaques-y-venta-por-paquete-diseno.md, sección 5).
+   Cada renglón de una oferta se vende suelto, suelto o por paquete, o solo por paquete. El renglón del pedido y de la factura es UNO solo, al precio por unidad, y el ahorro va como
+   descuento en dinero del renglón completo: neto = cantidad × precio − descuento. El IVU y todo total salen del neto.
+   - dbo.OfferItem.PackQty (DECIMAL(18,3)) y PackPrice (DECIMAL(18,4), el precio TOTAL del paquete): los dos o ninguno, > 0 (CK_OfferItem_Pack). PackOnly (BIT, DEFAULT 0): solo por
+     paquete; exige el paquete (CK_OfferItem_PackOnly). El % de descuento no se guarda.
+     PASO DE DATOS, una sola vez (al crear las columnas): los renglones ACTIVOS de una oferta vigente o futura (también en borrador o desactivada: se puede reactivar) cuyo producto tiene «Se vende solo por paquete» en su ficha quedan con
+     PackQty = SalePackQty, PackPrice = ROUND(Price × SalePackQty, 2) y PackOnly = 1: ahora la forma de venta la dice la oferta que gana y, sin esto, se venderían sueltos.
+     Siguen en los mismos múltiplos y al mismo precio (paquete sin descuento). Un renglón a precio 0 no lleva paquete.
+   - dbo.SalesOrderLine.DiscountAmount (DECIMAL(18,2), DEFAULT 0, ≥ 0) y la COPIA del paquete con que se calculó (PackQty / PackPrice, NULL sin él): la oferta puede cambiar o vencer.
+   - dbo.InvoiceLine.DiscountAmount y dbo.CreditNoteLine.DiscountAmount (DECIMAL(18,2), DEFAULT 0, ≥ 0). dbo.InvoiceLine.LineTotal (calculada) pasa a restar el descuento.
+   - dbo.Tenant.QuickBooksDiscountItem y QuickBooksDiscountAccount (NULL = «Discount» y la cuenta de ventas): con qué sale el descuento en el archivo de QuickBooks.
+   - Todo lo que ya existe queda con descuento 0: ningún total cambia. Sin permisos nuevos (sales.pricelist, admin.tenant). Idempotente: correrlo otra vez no pisa nada.
+   ---------------------------------------------------------------------------- */
+IF COL_LENGTH(N'dbo.OfferItem', N'PackQty') IS NULL
+BEGIN
+    ALTER TABLE dbo.OfferItem ADD
+        PackQty   DECIMAL(18,3) NULL,   -- unidades base por paquete
+        PackPrice DECIMAL(18,4) NULL,   -- el total del paquete, no por unidad
+        PackOnly  BIT NOT NULL CONSTRAINT DF_OfferItem_PackOnly DEFAULT 0;
+    -- por EXEC: las columnas nacen en este mismo lote. «Vigente o futura» con un día de margen: la fecha de la base es UTC y la de la compañía puede ir un día atrás
+    EXEC(N'UPDATE i SET PackQty = p.SalePackQty, PackPrice = ROUND(i.Price * p.SalePackQty, 2), PackOnly = 1
+           FROM dbo.OfferItem i
+           JOIN dbo.Offer o ON o.OfferId = i.OfferId
+           JOIN dbo.Product p ON p.ProductId = i.ProductId
+           WHERE i.IsActive = 1 AND (o.ValidTo IS NULL OR o.ValidTo >= DATEADD(DAY, -1, CAST(SYSUTCDATETIME() AS DATE)))
+             AND p.SellByPack = 1 AND p.SalePackQty > 0 AND ROUND(i.Price * p.SalePackQty, 2) > 0;');
+END
+GO
+IF OBJECT_ID(N'dbo.CK_OfferItem_Pack', N'C') IS NULL
+    ALTER TABLE dbo.OfferItem ADD CONSTRAINT CK_OfferItem_Pack CHECK ((PackQty IS NULL AND PackPrice IS NULL) OR (PackQty IS NOT NULL AND PackPrice IS NOT NULL AND PackQty > 0 AND PackPrice > 0));
+GO
+IF OBJECT_ID(N'dbo.CK_OfferItem_PackOnly', N'C') IS NULL
+    ALTER TABLE dbo.OfferItem ADD CONSTRAINT CK_OfferItem_PackOnly CHECK (PackOnly = 0 OR PackQty IS NOT NULL);
+GO
+IF COL_LENGTH(N'dbo.SalesOrderLine', N'DiscountAmount') IS NULL
+    ALTER TABLE dbo.SalesOrderLine ADD
+        DiscountAmount DECIMAL(18,2) NOT NULL CONSTRAINT DF_SalesOrderLine_DiscountAmount DEFAULT 0,
+        PackQty        DECIMAL(18,3) NULL,
+        PackPrice      DECIMAL(18,4) NULL;
+GO
+IF OBJECT_ID(N'dbo.CK_SalesOrderLine_Discount', N'C') IS NULL
+    ALTER TABLE dbo.SalesOrderLine ADD CONSTRAINT CK_SalesOrderLine_Discount CHECK (DiscountAmount >= 0);
+GO
+IF OBJECT_ID(N'dbo.CK_SalesOrderLine_Pack', N'C') IS NULL
+    ALTER TABLE dbo.SalesOrderLine ADD CONSTRAINT CK_SalesOrderLine_Pack CHECK ((PackQty IS NULL AND PackPrice IS NULL AND DiscountAmount = 0) OR (PackQty IS NOT NULL AND PackPrice IS NOT NULL AND PackQty > 0 AND PackPrice > 0));
+GO
+IF COL_LENGTH(N'dbo.InvoiceLine', N'DiscountAmount') IS NULL
+    ALTER TABLE dbo.InvoiceLine ADD DiscountAmount DECIMAL(18,2) NOT NULL CONSTRAINT DF_InvoiceLine_DiscountAmount DEFAULT 0;
+GO
+IF OBJECT_ID(N'dbo.CK_InvoiceLine_Discount', N'C') IS NULL
+    ALTER TABLE dbo.InvoiceLine ADD CONSTRAINT CK_InvoiceLine_Discount CHECK (DiscountAmount >= 0);
+GO
+-- LineTotal era Quantity * UnitAmount: una columna calculada no se altera, se quita y se vuelve a crear (el API no la lee)
+IF EXISTS (SELECT 1 FROM sys.computed_columns WHERE object_id = OBJECT_ID(N'dbo.InvoiceLine') AND name = N'LineTotal' AND definition NOT LIKE N'%DiscountAmount%')
+    ALTER TABLE dbo.InvoiceLine DROP COLUMN LineTotal;
+GO
+IF COL_LENGTH(N'dbo.InvoiceLine', N'LineTotal') IS NULL
+    ALTER TABLE dbo.InvoiceLine ADD LineTotal AS (Quantity * UnitAmount - DiscountAmount) PERSISTED;
+GO
+IF COL_LENGTH(N'dbo.CreditNoteLine', N'DiscountAmount') IS NULL
+    ALTER TABLE dbo.CreditNoteLine ADD DiscountAmount DECIMAL(18,2) NOT NULL CONSTRAINT DF_CreditNoteLine_DiscountAmount DEFAULT 0;
+GO
+IF OBJECT_ID(N'dbo.CK_CreditNoteLine_Discount', N'C') IS NULL
+    ALTER TABLE dbo.CreditNoteLine ADD CONSTRAINT CK_CreditNoteLine_Discount CHECK (DiscountAmount >= 0);
+GO
+IF COL_LENGTH(N'dbo.Tenant', N'QuickBooksDiscountItem') IS NULL
+    ALTER TABLE dbo.Tenant ADD QuickBooksDiscountItem NVARCHAR(31) NULL;
+GO
+IF COL_LENGTH(N'dbo.Tenant', N'QuickBooksDiscountAccount') IS NULL
+    ALTER TABLE dbo.Tenant ADD QuickBooksDiscountAccount NVARCHAR(159) NULL;
+GO

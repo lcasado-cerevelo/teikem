@@ -111,7 +111,7 @@ public sealed partial class QuickBooksService(TeikemDbContext db, ITenantContext
         var iif = QuickBooksIifWriter.Write(pkg.Accounts,
             includeNew ? newProducts.Select(p => new QuickBooksItem(p.Sku, p.Name, p.SalePrice, p.PurchaseCost, IsTaxable(pkg, p))).ToList() : Array.Empty<QuickBooksItem>(),
             includeNew ? newClients.Select(c => Customer(pkg, c)).ToList() : Array.Empty<QuickBooksCustomer>(),
-            pkg.Invoices.Select(i => ToIif(pkg, i)).ToList());
+            pkg.Invoices.Select(i => ToIif(pkg, i)).ToList(), includeNew && await IsNewDiscountItemAsync(pkg, ct));
 
         var now = clock.UtcNow;
         var ids = pkg.Invoices.Select(i => i.InvoiceId).ToList();
@@ -123,6 +123,14 @@ public sealed partial class QuickBooksService(TeikemDbContext db, ITenantContext
             rows.Count, rows.Sum(r => r.Total), before.Count, before.Max(i => i.QuickBooksExportedAt), includeNew, newClients.Count, newProducts.Count,
             rows.Select(r => r with { ExportedAtUtc = now }).ToList());
     }
+
+    /// <summary>
+    /// 2026-12-30 — ¿el archivo crea el ítem de Descuento? Solo si alguna de estas facturas lleva descuento por paquete y ninguna con descuento está ya marcada «en QuickBooks» (si la hay,
+    /// el ítem ya existe allá). Es la misma idea que los productos nuevos, sin una marca aparte.
+    /// </summary>
+    private async Task<bool> IsNewDiscountItemAsync(Package pkg, CancellationToken ct)
+        => pkg.Invoices.Any(i => i.Lines.Any(l => l.DiscountAmount > 0m))
+           && !await db.Invoices.AsNoTracking().AnyAsync(i => i.QuickBooksAt != null && i.Lines.Any(l => l.DiscountAmount > 0m), ct);
 
     /// <summary>Marcar a mano (sales.quickbooks.mark): las indicadas o todas las por pasar. Las ya marcadas no cambian (ni quién ni cuándo).</summary>
     public async Task<QuickBooksMarkResultDto> MarkAsync(QuickBooksMarkRequest? req, CancellationToken ct)
@@ -232,9 +240,10 @@ public sealed partial class QuickBooksService(TeikemDbContext db, ITenantContext
         if (req is null) throw new ValidationException("body", QuickBooksRules.BodyRequired);
         static string? Clean(string? v) => v is null ? null : QuickBooksIifWriter.Text(v);
         foreach (var (field, value) in new[] { ("receivableAccount", req.ReceivableAccount), ("salesAccount", req.SalesAccount), ("costAccount", req.CostAccount),
-                     ("inventoryAccount", req.InventoryAccount), ("taxAccount", req.TaxAccount), ("purchaseOrderAccount", req.PurchaseOrderAccount) })
+                     ("inventoryAccount", req.InventoryAccount), ("taxAccount", req.TaxAccount), ("purchaseOrderAccount", req.PurchaseOrderAccount),
+                     ("discountAccount", req.DiscountAccount) })
             if (Clean(value) is { Length: > QuickBooksRules.MaxAccountLength }) throw new ValidationException(field, QuickBooksRules.AccountTooLong);
-        foreach (var (field, value) in new[] { ("taxItem", req.TaxItem), ("shippingItem", req.ShippingItem) })
+        foreach (var (field, value) in new[] { ("taxItem", req.TaxItem), ("shippingItem", req.ShippingItem), ("discountItem", req.DiscountItem) })
             if (Clean(value) is { Length: > QuickBooksRules.MaxItemLength }) throw new ValidationException(field, QuickBooksRules.ItemTooLong);
 
         var t = await db.Tenants.AsTracking().FirstAsync(x => x.TenantId == T.RequireTenantId(), ct);
@@ -278,6 +287,8 @@ public sealed partial class QuickBooksService(TeikemDbContext db, ITenantContext
         if (req.TaxAccount is not null) t.QuickBooksTaxAccount = Store(Clean(req.TaxAccount));
         if (req.TaxItem is not null) t.QuickBooksTaxItem = Store(Clean(req.TaxItem));
         if (req.ShippingItem is not null) t.QuickBooksShippingItem = Store(Clean(req.ShippingItem));
+        if (req.DiscountItem is not null) t.QuickBooksDiscountItem = Store(Clean(req.DiscountItem));   // 2026-12-30: descuento por paquete
+        if (req.DiscountAccount is not null) t.QuickBooksDiscountAccount = Store(Clean(req.DiscountAccount));
         if (req.PurchaseOrderAccount is not null) t.QuickBooksPurchaseOrderAccount = Store(Clean(req.PurchaseOrderAccount));   // Lote 246
         await db.SaveChangesAsync(ct);
         return await SettingsDtoAsync(t, ct);
@@ -291,7 +302,7 @@ public sealed partial class QuickBooksService(TeikemDbContext db, ITenantContext
             .Select(l => new QuickBooksTermMapDto(l.InternalCode, MultilingualText.Resolve(l.LabelJson, T.Lang), map.GetValueOrDefault(l.InternalCode))).ToList();
         var taxItems = QuickBooksRules.ParseTerms(t.QuickBooksTaxItemsJson);
         var components = (await TaxComponentsAsync(ct)).Select(c => new QuickBooksTaxComponentItemDto(c.Code, c.Name, c.Percent, taxItems.GetValueOrDefault(c.Code))).ToList();
-        return new QuickBooksSettingsDto(a.Receivable, a.Sales, a.Cost, a.Inventory, a.TaxAccount, a.TaxItem, a.ShippingItem, terms, a.PurchaseOrders, components);
+        return new QuickBooksSettingsDto(a.Receivable, a.Sales, a.Cost, a.Inventory, a.TaxAccount, a.TaxItem, a.ShippingItem, terms, a.PurchaseOrders, components, a.DiscountItem, a.Discounts);
     }
 
     /// <summary>
@@ -317,7 +328,8 @@ public sealed partial class QuickBooksService(TeikemDbContext db, ITenantContext
         QuickBooksRules.Effective(t.QuickBooksTaxAccount, QuickBooksRules.DefaultTaxAccount),
         QuickBooksRules.Effective(t.QuickBooksTaxItem, QuickBooksRules.DefaultTaxItem),
         QuickBooksRules.Effective(t.QuickBooksShippingItem, QuickBooksRules.DefaultShippingItem),
-        QuickBooksRules.Effective(t.QuickBooksPurchaseOrderAccount, QuickBooksRules.DefaultPurchaseOrderAccount));   // Lote 246: cuenta de las órdenes de compra
+        QuickBooksRules.Effective(t.QuickBooksPurchaseOrderAccount, QuickBooksRules.DefaultPurchaseOrderAccount),   // Lote 246: cuenta de las órdenes de compra
+        QuickBooksRules.Effective(t.QuickBooksDiscountItem, QuickBooksRules.DefaultDiscountItem), t.QuickBooksDiscountAccount);   // 2026-12-30: descuento por paquete (sin cuenta, la de ventas)
 
     // ================================================================ lectura del paquete
 
@@ -651,7 +663,7 @@ public sealed partial class QuickBooksService(TeikemDbContext db, ITenantContext
                     parts = comp.Select(x => pkg.Products.TryGetValue(x.ProductId, out var cp)
                         ? new QuickBooksKitPart(cp.Sku, cp.Name, x.Quantity, cp.SalePrice)
                         : new QuickBooksKitPart(x.ProductId.ToString(CultureInfo.InvariantCulture), null, x.Quantity, null)).ToList();
-                lines.Add(new QuickBooksInvoiceLine(p.Sku, p.Name, l.Quantity, l.UnitAmount, taxable, parts));
+                lines.Add(new QuickBooksInvoiceLine(p.Sku, p.Name, l.Quantity, l.UnitAmount, taxable, parts, l.DiscountAmount));
                 continue;
             }
             lines.Add(new QuickBooksInvoiceLine(pkg.ChargeCodes.GetValueOrDefault(l.ChargeTypeLookupId, "OTHER"), l.Description, l.Quantity, l.UnitAmount, taxable));

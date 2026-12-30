@@ -86,7 +86,7 @@ public sealed class PortalSalesOrderService(TeikemDbContext db, ITenantContext t
         {
             var p = products.GetValueOrDefault(l.ProductId);
             return new PortalSalesOrderLineDto(l.LineNo, p?.Sku ?? string.Empty, p?.Name ?? string.Empty, l.QtyOrdered, l.QtyShipped, l.IsClosed ? 0m : Math.Max(0m, l.QtyOrdered - l.QtyShipped), l.IsClosed,
-                l.UnitPrice, SalesRules.LineAmount(l.QtyOrdered, l.UnitPrice), l.TaxAmount);
+                l.UnitPrice, PackPriceRules.NetAmount(l.QtyOrdered, l.UnitPrice, l.DiscountAmount), l.TaxAmount, SalesRules.LineAmount(l.QtyOrdered, l.UnitPrice), l.DiscountAmount);
         }).ToList();
 
         var consignee = o.ConsigneeId is int ci ? await db.Set<Teikem.Domain.Clients.Location>().AsNoTracking().Where(x => x.LocationId == ci).Select(x => x.Name).FirstOrDefaultAsync(ct) : null;
@@ -102,7 +102,8 @@ public sealed class PortalSalesOrderService(TeikemDbContext db, ITenantContext t
         var st = map[o.StatusCodeId];
         return new PortalSalesOrderDto(o.PublicId, o.Number, st.Code, st.Label, o.RequestedDate, o.RequiredDate, o.RequestedAtUtc, consignee, await CurrencyAsync(o.CurrencyLookupId, ct), o.Subtotal, o.TaxAmount,
             o.ShippingCharge, o.ShippingTaxAmount, SalesOrderExtraRules.Total(o.Subtotal, o.TaxAmount, o.ShippingCharge, o.ShippingTaxAmount),
-            visibleLines.Any(l => SalesRules.IsBackordered(l.QtyBackordered, l.IsClosed)), parent, lines, timeline, await InvoicesOfAsync(o, cid, ct));
+            visibleLines.Any(l => SalesRules.IsBackordered(l.QtyBackordered, l.IsClosed)), parent, lines, timeline, await InvoicesOfAsync(o, cid, ct),
+            visibleLines.Sum(l => l.DiscountAmount));
     }
 
     /// <summary>Las facturas EMITIDAS de este cliente que incluyen algo de la orden (líneas de producto o el cargo de envío). Sin borradores; solo si la compañía tiene Facturación (si no, el cliente no podría abrirlas).</summary>

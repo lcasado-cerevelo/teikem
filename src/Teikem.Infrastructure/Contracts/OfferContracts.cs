@@ -20,15 +20,20 @@ public sealed record OfferRequest(string? Name = null, DateOnly? ValidFrom = nul
 /// 2026-12-23 (shopper): tres textos libres del renglón, que se imprimen tal cual: PriceText (junto al precio, «3 x $6» o «c/u»), FinePrint (letras pequeñas, con sus
 /// saltos de línea) y Highlight (dato especial, como etiqueta).
 /// En un renglón que ya estaba, lo que no viene se queda como está.
+/// 2026-12-30 (precio por paquete): PackQty = unidades del paquete y PackPrice = su precio TOTAL (se guarda al centavo; no puede ser mayor que PackQty × Price); PackOnly = se
+/// vende solo por paquete (exige el paquete). Sin PackQty ni PackPrice el renglón se vende suelto. ClearPack lo quita de un renglón que ya estaba. Un kit no lo lleva (400).
 /// </remarks>
-public sealed record OfferItemRequest(Guid? ProductPublicId = null, decimal? Price = null, string? PriceText = null, string? FinePrint = null, string? Highlight = null);
+public sealed record OfferItemRequest(Guid? ProductPublicId = null, decimal? Price = null, string? PriceText = null, string? FinePrint = null, string? Highlight = null,
+    decimal? PackQty = null, decimal? PackPrice = null, bool? PackOnly = null, bool? ClearPack = null);
 
 /// <summary>Renglones a agregar o cambiar (si el producto ya está en la oferta, se le cambia el precio). Los que no vienen no se tocan.</summary>
 public sealed record OfferItemsRequest(IReadOnlyList<OfferItemRequest>? Items = null);
 
 /// <summary>Cambiar un renglón: el precio de oferta y (2026-12-23) lo que sale en el shopper. Lo que no viene no cambia; hay que mandar al menos un dato.</summary>
-/// <remarks>PriceText, FinePrint (varias líneas) y Highlight son textos libres; "" quita el que se mande así.</remarks>
-public sealed record OfferItemPriceRequest(decimal? Price = null, string? PriceText = null, string? FinePrint = null, string? Highlight = null);
+/// <remarks>PriceText, FinePrint (varias líneas) y Highlight son textos libres; "" quita el que se mande así. 2026-12-30: PackQty, PackPrice y PackOnly como en
+/// OfferItemRequest; ClearPack = quitar el precio por paquete (vuelve a venderse suelto).</remarks>
+public sealed record OfferItemPriceRequest(decimal? Price = null, string? PriceText = null, string? FinePrint = null, string? Highlight = null,
+    decimal? PackQty = null, decimal? PackPrice = null, bool? PackOnly = null, bool? ClearPack = null);
 
 /// <summary>2026-12-23 — las letras pequeñas que la compañía propone al crear una oferta (null = ninguna).</summary>
 public sealed record OfferFlyerSettingsDto(string? FinePrintDefault);
@@ -80,9 +85,14 @@ public sealed record OfferKitLibraryItemDto(Guid ProductPublicId, string Sku, st
 /// OFFER_ABOVE_GENERAL = el precio de oferta es más caro que la lista general vigente. En ambos casos al pedir gana el precio más bajo.
 /// </summary>
 /// <remarks>2026-12-30: OWN_PRICE_POLICY (uno por producto) = a los clientes y cadenas de OwnPriceOwners la oferta NO les aplica en ese producto: están en «precio propio»
-/// (pricePolicy OWN) y lo tienen en su lista. OwnPriceOwners solo va con ese aviso (null en los demás).</remarks>
+/// (pricePolicy OWN) y lo tienen en su lista. OwnPriceOwners solo va con ese aviso (null en los demás).
+/// OFFER_PACK_LOSES_TO_LIST (uno por producto) = el precio por unidad de la oferta no le gana al de una o más listas (Lists, de la más barata a la más cara; OtherPrice = la más
+/// barata) aunque por paquete la oferta saldría más barata: con esas listas se cobra el de la lista, sin el paquete.</remarks>
 public sealed record OfferWarningDto(string Code, string Message, Guid ProductPublicId, string Sku, Guid? OtherOfferPublicId, string? OtherOfferName, decimal? OtherPrice,
-    IReadOnlyList<OfferOwnPriceOwnerDto>? OwnPriceOwners = null);
+    IReadOnlyList<OfferOwnPriceOwnerDto>? OwnPriceOwners = null, IReadOnlyList<OfferWarningListDto>? Lists = null);
+
+/// <summary>2026-12-30 — una lista de precios que le gana al precio por unidad de la oferta: su identificador, su nombre, si es la general y su precio.</summary>
+public sealed record OfferWarningListDto(Guid PriceListPublicId, string Name, bool IsGeneral, decimal Price);
 
 /// <summary>2026-12-30 — un cliente o cadena (OwnerKind CLIENT | CHAIN) que paga su precio propio en vez de la oferta, y el precio de su lista.</summary>
 public sealed record OfferOwnPriceOwnerDto(string OwnerKind, Guid OwnerPublicId, string OwnerName, decimal Price);
@@ -102,10 +112,13 @@ public sealed record OfferListItemDto(Guid PublicId, string Name, DateOnly Valid
 /// EffectiveImagePublicId = la que se muestra (renglón → producto → primera pieza con foto si es kit). GeneralListPrice = el de la lista general vigente (para comparar).
 /// </summary>
 /// <remarks>2026-12-23 (shopper): PriceText, FinePrint y Highlight = los textos libres del renglón. DepartmentId / DepartmentName = la categoría raíz del producto
-/// (Carnicería, Dairy…; null = sin categoría) y CategoryPath = la ruta («Carnicería › Res»).</remarks>
+/// (Carnicería, Dairy…; null = sin categoría) y CategoryPath = la ruta («Carnicería › Res»).
+/// 2026-12-30 (precio por paquete): PackQty, PackPrice (el total del paquete) y PackOnly; de solo lectura, PackRegularPrice = lo que costarían sueltas esas unidades
+/// («sin descuento serían $6.00») y PackDiscountPct = el % real de descuento (16.67). Todo null y PackOnly = false si se vende suelto.</remarks>
 public sealed record OfferItemDto(int Id, Guid ProductPublicId, string Sku, string ProductName, string? Brand, bool IsKit, bool IsOfferKit, bool KitAdjustable, decimal Price,
     decimal? ProductSalePrice, decimal? GeneralListPrice, Guid? ImagePublicId, Guid? EffectiveImagePublicId, bool ProductIsActive, KitDto? Kit,
-    string? PriceText = null, string? FinePrint = null, string? Highlight = null, int? DepartmentId = null, string? DepartmentName = null, string? CategoryPath = null);
+    string? PriceText = null, string? FinePrint = null, string? Highlight = null, int? DepartmentId = null, string? DepartmentName = null, string? CategoryPath = null,
+    decimal? PackQty = null, decimal? PackPrice = null, bool PackOnly = false, decimal? PackRegularPrice = null, decimal? PackDiscountPct = null);
 
 public sealed record OfferClientDto(Guid ClientPublicId, string Code, string Name);
 
@@ -139,7 +152,8 @@ public sealed record SalesPriceNoticeDto(string Code, string Message, Guid Produ
 /// <remarks>Lote 247: PriceSource CHAIN_LIST = la lista de la cadena del cliente (ChainPublicId / ChainName).</remarks>
 public sealed record SalesLinePriceDto(Guid ProductPublicId, string Sku, decimal? ResolvedPrice, string PriceSource, Guid? OfferPublicId, string? OfferName,
     Guid? PriceListPublicId, string? PriceListName, IReadOnlyList<SalesPriceNoticeDto> Notices, Guid? ChainPublicId = null, string? ChainName = null,
-    bool SellByPack = false, decimal? SalePackQty = null);   // 2026-12-30: la regla de paquete de ese precio (null = se vende suelto)
+    bool SellByPack = false, decimal? SalePackQty = null,   // 2026-12-30: la regla de paquete de ese precio (null = se vende suelto)
+    decimal? PackQty = null, decimal? PackPrice = null, bool PackOnly = false);   // 2026-12-30: el paquete de la oferta que ganó y su precio total (null = sin precio por paquete)
 
 /// <summary>La foto del producto: la propia (ImagePublicId; null = no tiene) y la que se muestra (EffectiveImagePublicId: si es un kit sin foto, la de sus piezas).</summary>
 public sealed record ProductImageDto(Guid ProductPublicId, string Sku, bool IsKit, Guid? ImagePublicId, Guid? EffectiveImagePublicId);
