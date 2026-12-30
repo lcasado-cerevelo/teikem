@@ -115,9 +115,10 @@ echo "$E" | jq -e '.errors.orderPublicIds' >/dev/null || fail "el 400 va en orde
 MANY=$(jq -cn '{orderPublicIds: [range(1;102) | "00000000-0000-0000-0000-" + ("000000000000" + (tostring))[-12:]]}')
 E=$(expect 400 "$(req POST "$SD/documents" "$MANY")"); msg "$E" "$TOO_MANY_MSG"
 E=$(expect 422 "$(req POST "$SD/documents" "{\"orderPublicIds\":[\"$C\"]}")"); msg "$E" "La orden $CN no está solicitada: no tiene documento de despacho."
+# El total incluye el impuesto de la compañía si un humo anterior dejó una tasa por omisión en la misma base (así corre el CI): se comprueba la suma, no un monto fijo.
 D1=$(expect 200 "$(req POST "$SD/documents" "{\"orderPublicIds\":[\"$A\"]}")")
 NA=$(echo "$D1" | jq -r '.[0].number'); [[ "$NA" =~ ^DSP-[0-9]{5}$ ]] || fail "número: $NA"
-echo "$D1" | jq -e --arg n "$AN" '.[0] | .printCount == 1 and .orderNumber == $n and .deliveryMode == "DELIVERY" and .addressLine1 == "Calle Humo 1" and .lines[0].quantity == 3 and .lines[0].unitPrice == 7.25 and .subtotal == 21.75 and .total == 21.75' >/dev/null \
+echo "$D1" | jq -e --arg n "$AN" '.[0] | .printCount == 1 and .orderNumber == $n and .deliveryMode == "DELIVERY" and .addressLine1 == "Calle Humo 1" and .lines[0].quantity == 3 and .lines[0].unitPrice == 7.25 and .subtotal == 21.75 and .total == (.subtotal + .taxAmount + .shippingCharge)' >/dev/null \
   || fail "contenido: $(echo "$D1" | jq -c '.[0] | {printCount,orderNumber,deliveryMode,addressLine1,lines,subtotal,taxAmount,shippingCharge,total}')"
 D2=$(expect 200 "$(req POST "$SD/documents" "{\"orderPublicIds\":[\"$A\",\"$B\",\"$A\"]}")")
 echo "$D2" | jq -e --arg n "$NA" --arg a "$A" --arg b "$B" 'length == 2 and .[0].orderPublicId == $a and .[0].number == $n and .[0].printCount == 2 and .[1].orderPublicId == $b and .[1].number != $n and .[1].printCount == 1 and .[1].deliveryMode == "PICKUP" and .[1].addressLine1 == null' >/dev/null \
