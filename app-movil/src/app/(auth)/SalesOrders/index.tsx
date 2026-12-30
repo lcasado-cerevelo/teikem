@@ -9,6 +9,7 @@ import { Text, TextInput } from '@components/Text';
 import ScreenHeader from '@components/ScreenHeader';
 import CompanyChips from '@components/CompanyChips';
 import { Badge, Button, Help, SumRow } from '@components/sales/ui';
+import { PackLineMoney, PackSavingsRows } from '@components/sales/PackPriceInfo';
 import { AuthChip, AuthPanel, authChipText } from '@components/sales/AuthStatus';
 import { TermChip, TermPanel, termChipText } from '@components/sales/PaymentTermStatus';   // 2026-12-15: el cambio de término de pago
 import { useAccess } from '@hooks/access';
@@ -17,7 +18,7 @@ import { useDebounced } from '@hooks/useDebounced';
 import { useStyles, useTheme } from '@hooks/ThemeContext';
 import type { Colors } from '@constants/theme';
 import { fetchSalesOrder, listMyAuthRequests, listSalesOrders, withdrawAuthorization, type SalesAuthRequestItem, type SalesOrderRow } from '@services/salesApi';
-import { MY_ORDER_STATUSES, ORDER_MEDIUMS, errorMessage, money, myOrders, orderBadges, orderSummary, toApiError, type MyOrderStatus } from '@utils/salesOrderRules';
+import { MY_ORDER_STATUSES, ORDER_MEDIUMS, errorMessage, fullPacks, money, myOrders, orderBadges, orderSummary, toApiError, type MyOrderStatus } from '@utils/salesOrderRules';
 import { latestByOrder, orderAuthView, rowOpens } from '@utils/authRequestRules';
 import { latestTermByOrder, paymentTermView } from '@utils/paymentTermAuthRules';
 import { loosenedChip } from '@utils/paymentOptionsRules';
@@ -344,9 +345,15 @@ function OrderSheet({ tenantId, publicId, authReq, termReq, onClose, onEdit }: {
                     {(l.qtyBackordered ?? 0) > 0 ? <Text style={styles.sub}>{t('SALES_ORDER.BACKORDERED', { n: l.qtyBackordered })}</Text> : null}
                   </View>
                   <Text style={styles.sub}>{`${l.qtyOrdered ?? 0} × ${money(l.unitPrice)}`}</Text>
+                  {/* 2026-12-30 (parte 3): con descuento por paquete, importe, descuento y neto del renglón (lineSubtotal es el NETO) */}
+                  <PackLineMoney
+                    quantity={l.qtyOrdered ?? 0} unitPrice={l.unitPrice} amount={l.lineAmount ?? (l.lineSubtotal ?? 0) + (l.discountAmount ?? 0)} discount={l.discountAmount ?? 0}
+                    net={l.lineSubtotal ?? 0} packs={fullPacks(l.qtyOrdered ?? 0, l.packPrice != null ? l.packQty : null)} testID={`order-pack-money-${l.sku}`}
+                  />
                 </View>
               ))}
               <View style={styles.sumBox}>
+                {sum.discount > 0 ? <PackSavingsRows subtotal={sum.subtotal} discount={sum.discount} /> : null}
                 <SumRow label={t('SALES_ORDER.SUMMARY.SUBTOTAL')} value={money(sum.subtotal)} />
                 <SumRow label={t('SALES_ORDER.SUMMARY.TAX')} value={money(sum.tax)} />
                 <SumRow label={t('SALES_ORDER.SUMMARY.SHIPPING')} value={sum.shipping > 0 ? money(sum.shipping) : t('SALES_ORDER.SUMMARY.NO_SHIPPING')} note={sum.reasonLabel ? t('SALES_ORDER.SUMMARY.WHY', { reason: sum.reasonLabel }) : null} />

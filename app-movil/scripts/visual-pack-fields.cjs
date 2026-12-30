@@ -3,6 +3,10 @@
 // el cliente (con y sin foto), uno suelto cuyo empaque de despacho es 480 (una sola casilla) y una oferta por paquete. Comprueba: el primer + pone Paquetes 1 /
 // Unidades 6; 2 en Paquetes pone 12; 18 en Unidades pone 3; 7 en Unidades deja Paquetes vacío y muestra el aviso de múltiplos; el + va al siguiente paquete; el
 // producto suelto tiene UNA casilla; nada se sale de los 360 px; y lo mismo en el carrito. Capturas a 360 px (pack-app-*.png).
+// 2026-12-30 (parte 3, precio por paquete en la oferta; casos O24 y O25 en la app): un tercer recorrido («oferta») con una oferta «suelto o por paquete» (unidad
+// $2.00, 3 por $5.00), otra «solo por paquete» con precio y un producto de la lista cuyo precio salió de una oferta con paquete (6 por $15.00). Comprueba el texto
+// «3 por $5.00», que 7 unidades dan UN renglón con importe $14.00, descuento −$2.00 y neto $12.00 (y que con 2 no sale desglose), el ahorro en la barra y en el
+// carrito, y el «Ahorro por paquete» del resumen del paso de entrega. Capturas pack-app-oferta-*.png.
 // Uso: EXPO_PUBLIC_BASE_URL=http://localhost:8098/api/ npm run export:visual && VISUAL_LANG=es VISUAL_THEME=light node scripts/visual-pack-fields.cjs   (es|en, light|dark)
 // Lo que la web NO prueba: el toque real, el teclado del teléfono y el aspecto en un aparato; eso se prueba en el aparato.
 const http = require('http')
@@ -36,7 +40,7 @@ const IMG = (n) => uuid(900 + n)
 
 const item = (n, sku, name, price, priceSource, extra = {}) => ({ productPublicId: uuid(100 + n), sku, name, price, priceSource, ...extra })
 const PACK6 = { sellByPack: true, packQty: 6, salePackQty: 6 }
-const CATALOG = (photosEnabled) => ({
+const CATALOG = (photosEnabled, offerPacks = false) => ({
   clientPublicId: CLIENT.publicId, date: '2026-12-30', photosEnabled,
   clientPaymentTerm: 'CASH', clientPaymentTermLabel: T('Efectivo', 'Cash'),
   allowedPaymentOptions: [{ method: 'COD_CASH', methodLabel: T('Contra entrega (efectivo)', 'COD (cash)'), term: null, termLabel: null, isPrefill: true, isLooser: false }],
@@ -45,11 +49,21 @@ const CATALOG = (photosEnabled) => ({
   brands: [
     {
       brand: 'Alfa',
-      offers: [item(1, 'ALF-OFF1', T('Guantes de nitrilo caja de 100 (oferta de diciembre)', 'Nitrile gloves box of 100 (December offer)'), 6.25, 'OFFER', { imagePublicId: IMG(1), isPromotion: true, ...PACK6 })],
+      offers: [
+        ...(offerPacks ? [
+          // parte 3 — suelto o por paquete: cualquier cantidad; cada paquete completo de 3 sale a $5.00
+          item(5, 'ALF-OFF2', T('Jeringuilla 3 ml con aguja, unidad (oferta 3 por $5)', '3 ml syringe with needle, each (3 for $5 offer)'), 2, 'OFFER', { imagePublicId: IMG(5), isPromotion: true, sellByPack: false, salePackQty: null, packQty: 3, packPrice: 5, packOnly: false }),
+          // parte 3 — solo por paquete: de 3 en 3 (Paquetes / Unidades) y cada paquete a $5.00
+          item(6, 'ALF-OFF3', T('Curitas surtidas, tira (solo paquete de 3)', 'Assorted bandages, strip (pack of 3 only)'), 2, 'OFFER', { imagePublicId: IMG(6), isPromotion: true, sellByPack: true, salePackQty: 3, packQty: 3, packPrice: 5, packOnly: true }),
+        ] : []),
+        item(1, 'ALF-OFF1', T('Guantes de nitrilo caja de 100 (oferta de diciembre)', 'Nitrile gloves box of 100 (December offer)'), 6.25, 'OFFER', { imagePublicId: IMG(1), isPromotion: true, ...PACK6 }),
+      ],
       products: [
         item(2, 'ALF-001', T('Mascarilla quirúrgica de tres capas con elástico, caja de 50 unidades', 'Three-layer surgical mask with elastic, box of 50'), 2, 'CLIENT_LIST', { imagePublicId: IMG(2), ...PACK6 }),
         item(3, 'ALF-002', T('Gasa estéril 4x4', 'Sterile gauze 4x4'), 3.5, 'GENERAL_LIST', { sellByPack: false, packQty: 480, salePackQty: null }),
         item(4, 'ALF-003', T('Alcohol isopropílico 70% galón', 'Isopropyl alcohol 70% gallon'), 12, 'GENERAL_LIST', { sellByPack: true, packQty: 4 }),
+        // parte 3 — un producto de la lista cuyo precio salió de una oferta con paquete: 6 por $15.00 (unidad $3.00)
+        ...(offerPacks ? [item(7, 'ALF-004', T('Termómetro digital de punta flexible', 'Flexible-tip digital thermometer'), 3, 'OFFER', { imagePublicId: IMG(7), sellByPack: false, salePackQty: null, packQty: 6, packPrice: 15, packOnly: false })] : []),
       ],
     },
   ],
@@ -83,9 +97,9 @@ function api(st, method, url) {
   if (p === '/catalogs/SalesPaymentMethod') return json([{ code: 'COD_CASH', label: T('Contra entrega (efectivo)', 'COD (cash)'), sortOrder: 1 }])
   if (p === '/catalogs/PaymentTerm') return json([])
   if (p === '/sales-orders/stock') return json({ warehouses: [WAREHOUSE], products: [], kits: [] })
-  if (p === '/sales-orders/catalog') return json(CATALOG(st.photos))
+  if (p === '/sales-orders/catalog') return json(CATALOG(st.photos, st.offerPacks === true))
   if (p === '/sales-orders' && method === 'GET') return json({ items: [], total: 0 })
-  if ((p === '/sales-orders' && method === 'POST') || (p === `/sales-orders/${ORDER_ID}` && method === 'PATCH') || (p === `/sales-orders/${ORDER_ID}` && method === 'GET')) return json(draft())
+  if ((p === '/sales-orders' && method === 'POST') || (p === `/sales-orders/${ORDER_ID}` && method === 'PATCH') || (p === `/sales-orders/${ORDER_ID}` && method === 'GET')) return json({ ...draft(), ...(st.totals ?? {}) })
   return json([])
 }
 
@@ -95,8 +109,8 @@ async function main() {
   const notes = []
   const suffix = `${LANG}-${THEME === 'light' ? 'claro' : 'oscuro'}`
 
-  async function run(name, photos, steps) {
-    const st = { photos }
+  async function run(name, photos, steps, extra = {}) {
+    const st = { photos, ...extra }
     const ctx = await browser.newContext({ viewport: { width: 360, height: 780 }, deviceScaleFactor: 2, colorScheme: THEME })
     await ctx.addInitScript(({ theme }) => {
       localStorage.setItem('teikem.choferes.session', JSON.stringify({ refreshToken: 'r', refreshExpiresAt: 4102444800000, user: { userId: 7, fullName: 'Ana Rivera' }, companies: [], driverOnly: false }))
@@ -141,7 +155,7 @@ async function main() {
       await pg.getByTestId('sales-next').click()
       await pg.getByText(T('Paso 2 de 4', 'Step 2 of 4'), { exact: false }).first().waitFor({ timeout: 8000 })
       await pg.getByText('ALF-001', { exact: true }).first().waitFor({ timeout: 8000 })
-      await steps(pg, shot)
+      await steps(pg, shot, st)
     } catch (e) {
       notes.push(`${name} FALLO: ${String(e.message).split('\n')[0]}`)
       await pg.screenshot({ path: path.join(OUT, `pack-app-${name}-FALLO-${suffix}.png`) })
@@ -241,6 +255,72 @@ const tabState = (pg) => pg.evaluate(() => {
       await shot('carrito')
     })
   }
+
+  // ---- parte 3: precio por paquete en la oferta (O24 en la app)
+  await run('oferta', true, async (pg, shot, st) => {
+    const vis = (id) => pg.getByTestId(id).locator('visible=true')
+    const text = async (id) => ((await vis(id).count()) ? (await vis(id).first().innerText()).replace(/\s+/g, ' ').trim() : '(no está)')
+    const has = (what, got, ...parts) => notes.push(`${what}: ${parts.every((x) => got.includes(x)) ? 'OK' : `MAL (falta ${parts.filter((x) => !got.includes(x)).join(', ')})`} — ${got}`)
+    const qtyOf = (sku) => pg.getByLabel(T(`Cantidad de ${sku}`, `Quantity of ${sku}`), { exact: false }).locator('visible=true').first()
+    check('texto del paquete en la tarjeta', await text('pack-offer-hint-card-ALF-OFF2'), T('3 por $5.00', '3 for $5.00'))
+    check('texto del paquete en la lista', await text('pack-offer-hint-ALF-004'), T('6 por $15.00', '6 for $15.00'))
+    check('oferta sin precio por paquete: sin texto', String(await pg.getByTestId('pack-offer-hint-card-ALF-OFF1').count()), '0')
+    check('suelto o por paquete: una sola casilla', String(await pg.getByTestId('pack-offer-ALF-OFF2-packs').count()), '0')
+    await shot('inicio')
+    // O1: con 2 no hay paquete completo → sin desglose; con 7 → importe $14.00, descuento −$2.00 (2 paquetes), neto $12.00
+    await qtyOf('ALF-OFF2').fill('2')
+    check('2 unidades: sin desglose', String(await vis('pack-money-card-ALF-OFF2').count()), '0')
+    await qtyOf('ALF-OFF2').fill('7')
+    has('7 unidades (O24)', await text('pack-money-card-ALF-OFF2'), T('7 × $2.00 c/u', '7 × $2.00 each'), T('Importe', 'Amount'), '$14.00', T('Descuento por paquete', 'Pack discount'), T('Paquetes completos: 2', 'Full packs: 2'), '−$2.00', T('Neto', 'Net'), '$12.00')
+    // solo por paquete: Paquetes / Unidades con el paquete de la oferta (3)
+    await vis('pack-offer-ALF-OFF3-more').first().click()
+    check('solo por paquete: primer +', await pair(pg, 'pack-offer-ALF-OFF3'), '1/3')
+    has('1 paquete', await text('pack-money-card-ALF-OFF3'), '$6.00', '−$1.00', '$5.00')
+    await vis('pack-offer-ALF-OFF3-units').first().fill('7')
+    check('solo por paquete: 7 avisa de múltiplos', String(await pg.getByText(T('debe ser múltiplo de 3', 'must be a multiple of 3'), { exact: false }).locator('visible=true').count()), '1')
+    await vis('pack-offer-ALF-OFF3-packs').first().fill('1')
+    // el producto de la lista con precio de oferta: 13 = 2 paquetes de 6 + 1 suelta → $39.00 − $6.00 = $33.00
+    await qtyOf('ALF-004').fill('13')
+    has('lista, 13 unidades', await text('pack-money-ALF-004'), '$39.00', '−$6.00', '$33.00', T('Paquetes completos: 2', 'Full packs: 2'))
+    has('barra del carrito', await text('cart-pack-savings'), T('Ahorro por paquete: $9.00', 'Pack savings: $9.00'))
+    check('barra del carrito: subtotal neto', String(await pg.getByText('$50.00', { exact: true }).locator('visible=true').count() > 0), 'true')
+    for (const sku of ['ALF-OFF2', 'ALF-OFF3', 'ALF-004']) {
+      await pg.getByText(sku, { exact: true }).first().scrollIntoViewIfNeeded()
+      const r = await rowInfo(pg, sku)
+      notes.push(`fila ${sku}: ${r ? `alto ${r.height}px, ancho ${r.width} (${r.left}-${r.right})${r.clipped.length ? ' DESBORDA ' + r.clipped.join(' | ') : ''}` : 'NO ENCONTRADA'}`)
+    }
+    await pg.getByText('ALF-OFF2', { exact: true }).first().scrollIntoViewIfNeeded()
+    await shot('tarjetas')
+    await pg.getByText('ALF-004', { exact: true }).first().scrollIntoViewIfNeeded()
+    await shot('lista')
+    await shot('completa', true)
+    // el carrito: el mismo desglose por renglón y el ahorro al pie
+    await pg.getByText(T('Ver carrito', 'View cart'), { exact: false }).locator('visible=true').first().click()
+    await pg.waitForTimeout(700)
+    has('carrito ALF-OFF2', await text('pack-money-cart-ALF-OFF2'), '$14.00', '−$2.00', '$12.00')
+    has('carrito ALF-004', await text('pack-money-cart-ALF-004'), '$39.00', '−$6.00', '$33.00')
+    has('carrito: ahorro al pie', await text('cart-sheet-pack-savings'), T('Ahorro por paquete: $9.00', 'Pack savings: $9.00'))
+    await shot('carrito')
+    await shot('carrito-completo', true)
+    await pg.getByText(T('Seguir pidiendo', 'Keep ordering'), { exact: true }).locator('visible=true').first().click()
+    await pg.waitForTimeout(500)
+    // el resumen del paso de entrega: lo calcula el servidor (subtotal NETO y el descuento aparte)
+    st.totals = {
+      subtotal: 50, discountAmount: 9, taxAmount: 5.75, total: 55.75,
+      lines: [
+        { id: 1, lineNo: 1, productPublicId: uuid(105), sku: 'ALF-OFF2', productName: 'x', qtyOrdered: 7, unitPrice: 2, lineAmount: 14, discountAmount: 2, lineSubtotal: 12, packQty: 3, packPrice: 5 },
+        { id: 2, lineNo: 2, productPublicId: uuid(106), sku: 'ALF-OFF3', productName: 'x', qtyOrdered: 3, unitPrice: 2, lineAmount: 6, discountAmount: 1, lineSubtotal: 5, packQty: 3, packPrice: 5 },
+        { id: 3, lineNo: 3, productPublicId: uuid(107), sku: 'ALF-004', productName: 'x', qtyOrdered: 13, unitPrice: 3, lineAmount: 39, discountAmount: 6, lineSubtotal: 33, packQty: 6, packPrice: 15 },
+      ],
+    }
+    await pg.getByTestId('sales-next').click()
+    await pg.getByText(T('Paso 3 de 4', 'Step 3 of 4'), { exact: false }).first().waitFor({ timeout: 8000 })
+    await pg.waitForTimeout(1200)
+    const body = (await pg.locator('body').innerText()).replace(/\s+/g, ' ')
+    has('resumen del paso de entrega', body, T('Importe', 'Amount'), '$59.00', T('Ahorro por paquete', 'Pack savings'), '−$9.00', 'Subtotal', '$50.00', '$55.75')
+    await pg.getByText(T('Ahorro por paquete', 'Pack savings'), { exact: true }).locator('visible=true').first().scrollIntoViewIfNeeded()
+    await shot('resumen')
+  }, { offerPacks: true })
 
   await browser.close()
   server.close()

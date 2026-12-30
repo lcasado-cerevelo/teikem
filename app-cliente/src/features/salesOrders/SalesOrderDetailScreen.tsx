@@ -1,5 +1,8 @@
 // Un pedido mío (Lote 255), solo lectura: encabezado con su estatus, las líneas (pedido, despachado y por despachar), los totales, el historial de estatus y las facturas que ya lo incluyen. No hay ninguna acción:
 // el pedido lo maneja la compañía. Un pedido de otro cliente responde igual que uno inexistente: «no encontrada».
+// 2026-12-30 (precio por paquete en la oferta, caso O26): `lineSubtotal` es el NETO del renglón (importe − descuento por paquete) y `subtotal` ya trae el descuento
+// restado. Si el pedido lleva descuento, cada renglón muestra precio por unidad, importe, descuento por paquete y neto, y el resumen el total del descuento; un
+// pedido sin descuento se ve como siempre.
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router'
 import { Text, View } from 'react-native'
 
@@ -33,6 +36,10 @@ export function SalesOrderDetailScreen() {
     </View>
   )
   const lines = o?.lines ?? []
+  // el importe (cantidad × precio): lo manda el servidor; uno de antes no lo trae y es el neto más el descuento
+  const gross = (l: Line) => l.lineAmount || (l.lineSubtotal ?? 0) + (l.discountAmount ?? 0)
+  const hasDiscount = (o?.discountAmount ?? 0) > 0 || lines.some((l) => (l.discountAmount ?? 0) > 0)
+  const orderDiscount = (o?.discountAmount ?? 0) > 0 ? o?.discountAmount ?? 0 : lines.reduce((s, l) => s + (l.discountAmount ?? 0), 0)
   const columns: Column<Line>[] = [
     { key: 'sku', title: t('salesOrders.line.sku'), width: 200, render: (l) => <CellText bold>{l.sku}</CellText> },
     { key: 'name', title: t('salesOrders.line.product'), flex: 2, render: (l) => <CellText>{l.productName}</CellText> },
@@ -40,7 +47,11 @@ export function SalesOrderDetailScreen() {
     { key: 'shipped', title: t('salesOrders.line.shipped'), width: 135, align: 'right', render: (l) => <CellText align="right">{formatQty(l.qtyShipped, lang)}</CellText> },
     { key: 'pending', title: t('salesOrders.line.pending'), width: 145, align: 'right', render: (l) => <CellText align="right" muted={!(l.qtyPending ?? 0)}>{formatQty(l.qtyPending, lang)}</CellText> },
     { key: 'price', title: t('salesOrders.line.price'), width: 110, align: 'right', render: (l) => <CellText align="right">{money(l.unitPrice)}</CellText> },
-    { key: 'amount', title: t('salesOrders.line.amount'), width: 120, align: 'right', render: (l) => <CellText align="right" bold>{money(l.lineSubtotal)}</CellText> },
+    { key: 'amount', title: t('salesOrders.line.amount'), width: 120, align: 'right', render: (l) => <CellText align="right" bold={!hasDiscount}>{money(gross(l))}</CellText> },
+    ...(hasDiscount ? [
+      { key: 'discount', title: t('salesOrders.line.discount'), width: 150, align: 'right', render: (l) => <CellText align="right" muted={!(l.discountAmount ?? 0)}>{(l.discountAmount ?? 0) > 0 ? `−${money(l.discountAmount)}` : money(0)}</CellText> },
+      { key: 'net', title: t('salesOrders.line.net'), width: 120, align: 'right', render: (l) => <CellText align="right" bold>{money(l.lineSubtotal)}</CellText> },
+    ] satisfies Column<Line>[] : []),
   ]
 
   return (
@@ -76,12 +87,15 @@ export function SalesOrderDetailScreen() {
                   <View key={l.lineNo} style={{ paddingVertical: 4 }}>
                     <Text style={{ color: colors.text, fontWeight: '600' }}>{l.productName}</Text>
                     <Muted>{`${l.sku} · ${t('salesOrders.line.summary', { ordered: formatQty(l.qtyOrdered, lang), shipped: formatQty(l.qtyShipped, lang), pending: formatQty(l.qtyPending, lang) })}`}</Muted>
-                    <Muted>{`${formatQty(l.qtyOrdered, lang)} × ${money(l.unitPrice)} = ${money(l.lineSubtotal)}`}</Muted>
+                    <Muted>{`${formatQty(l.qtyOrdered, lang)} × ${money(l.unitPrice)} = ${money(gross(l))}`}</Muted>
+                    {(l.discountAmount ?? 0) > 0 && <Muted>{t('salesOrders.line.discountSummary', { discount: `−${money(l.discountAmount)}`, net: money(l.lineSubtotal) })}</Muted>}
                   </View>
                 ))}
               </Card>
             )}
             <Card>
+              {hasDiscount && row(t('salesOrders.gross'), money((o.subtotal ?? 0) + orderDiscount))}
+              {hasDiscount && row(t('salesOrders.discount'), `−${money(orderDiscount)}`)}
               {row(t('salesOrders.subtotal'), money(o.subtotal))}
               {row(t('salesOrders.tax'), money(o.taxAmount))}
               {(o.shippingCharge ?? 0) > 0 && row(t('salesOrders.shipping'), money((o.shippingCharge ?? 0) + (o.shippingTaxAmount ?? 0)))}

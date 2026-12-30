@@ -34,6 +34,12 @@ export interface SalesCatalogItem {
    * venta (y `packQty` trae lo mismo); sin regla, `salePackQty` = null (se vende suelto) y `packQty` es solo el empaque de despacho (ayuda).
    */
   salePackQty?: number | null;
+  /**
+   * 2026-12-30 (precio por paquete en la oferta): si la oferta que dio el precio trae paquete con precio, `packPrice` = el precio TOTAL de un paquete de `packQty`
+   * unidades (null = no hay) y `packOnly` = solo se vende por paquete. El renglón va al precio por unidad y cada paquete completo descuenta la diferencia.
+   */
+  packPrice?: number | null;
+  packOnly?: boolean;
   /** 2026-12-15 (requerimiento 7): el vendedor puede bajar el precio de esta línea hasta `minPrice` (combinación producto + cliente con ajuste permitido). */
   priceAdjustable?: boolean;
   minPrice?: number | null;
@@ -91,7 +97,13 @@ export interface SalesOrderLine {
   qtyOrdered?: number;
   qtyBackordered?: number;
   unitPrice?: number;
+  /** 2026-12-30 (parte 3): el NETO del renglón (importe − descuento por paquete); sin descuento es el importe de siempre. */
   lineSubtotal?: number;
+  /** 2026-12-30 (parte 3): el importe (cantidad × precio), el descuento por paquete del renglón completo y la copia del paquete de la oferta con que se calculó. */
+  lineAmount?: number;
+  discountAmount?: number;
+  packQty?: number | null;
+  packPrice?: number | null;
   isKit?: boolean;
   /** 2026-12-15 (requerimiento 9): lo que el cliente todavía tiene que confirmar (qtyOrdered es solo lo confirmado) y su importe. */
   qtyPendingConfirm?: number;
@@ -111,7 +123,9 @@ export interface SalesOrder {
   warehousePublicId?: string;
   requiredDate?: string | null;
   notes?: string | null;
+  /** 2026-12-30 (parte 3): `subtotal` ya trae restado el descuento por paquete; `discountAmount` es ese descuento de toda la orden. */
   subtotal?: number;
+  discountAmount?: number;
   taxAmount?: number;
   total?: number;
   hasBackorder?: boolean;

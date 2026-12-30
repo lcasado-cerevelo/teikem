@@ -846,6 +846,16 @@
         "PACKS_OF": "Packs of {{sku}}",
         "UNITS_OF": "Units of {{sku}}"
       },
+      "PACK_PRICE": {
+        "OFFER": "{{n}} for {{price}}",
+        "UNIT": "{{qty}} × {{price}} each",
+        "AMOUNT": "Amount",
+        "DISCOUNT": "Pack discount",
+        "FULL_PACKS": "Full packs: {{n}}",
+        "NET": "Net",
+        "SAVINGS": "Pack savings",
+        "SAVINGS_BAR": "Pack savings: {{amount}}"
+      },
       "CART": {
         "TITLE": "Cart",
         "SUMMARY": "{{lines}} lines · {{units}} units",

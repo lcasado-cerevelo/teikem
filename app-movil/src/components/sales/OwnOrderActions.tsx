@@ -11,11 +11,12 @@ import { fetchClientConsignees, fetchSalesOrder } from '@services/salesApi';
 import { changeOwnOrder, deleteOwnOrder, fetchOwnOptions } from '@services/salesOwnApi';
 import { errorMessage, money, packIssue, toApiError } from '@utils/salesOrderRules';
 import {
-  OWN_CHANNELS, deleteConfirmKeys, deleteDoneKey, ownChangeBody, ownFormFrom, ownIssues, ownLinesTotal, ownOutcome, parseQty, stepOwnQty,
+  OWN_CHANNELS, deleteConfirmKeys, deleteDoneKey, ownChangeBody, ownFormFrom, ownIssues, ownLineMoney, ownLinesDiscount, ownLinesTotal, ownOutcome, parseQty, stepOwnQty,
   type OwnDeleteAction, type OwnEditForm, type OwnRowActions,
 } from '@utils/ownOrderRules';
 import PackQtyFields from './PackQtyFields';
 import { Button, Choice, ChoiceChip, ErrorText, Field, Help, SectionTitle, SumRow } from './ui';
+import { PackLineMoney, PackOfferHint, PackSavingsRows } from './PackPriceInfo';
 
 // 2026-12-15 (requerimiento 10 del plan de ventas y rutas + pendiente del 2026-12-11) — «Mis pedidos»: Editar / Cambiar y Borrar en cada pedido propio mientras no
 // se haya recolectado. Borrar pide confirmación con lo que va a pasar (borrador: se descarta; solicitado: se cancela y se libera el inventario). Cambiar una
@@ -225,13 +226,15 @@ export function OwnModifySheet({ tenantId, publicId, onClose, onDone }: {
               <SectionTitle>{t('SALES_OWN.SHEET.LINES')}</SectionTitle>
               {form.lines.map((l) => {
                 const q = parseQty(l.quantity) ?? 0;
+                const m = ownLineMoney(l);   // 2026-12-30 (parte 3): importe, descuento por paquete y neto con la cantidad que se está escribiendo
                 return (
                   <View key={l.lineId} style={[styles.line, l.removed ? styles.lineRemoved : null]} testID={`own-line-${l.sku}`}>
                     <View style={styles.lineInfo}>
                       <Text style={[styles.sku, l.removed ? styles.struck : null]}>{l.sku}</Text>
                       <Text style={styles.sub} numberOfLines={2}>{l.name}</Text>
                       {l.packQty ? <Text style={styles.sub}>{t('SALES_OWN.SHEET.PACK', { n: l.packQty })}</Text> : null}
-                      {l.removed ? <Text style={styles.removedText}>{t('SALES_OWN.SHEET.REMOVED')}</Text> : <Text style={styles.sub}>{money(Math.round(q * l.unitPrice * 100) / 100)}</Text>}
+                      {l.removed ? null : <PackOfferHint pack={l.offerPackQty !== null && l.offerPackPrice !== null ? { qty: l.offerPackQty, price: l.offerPackPrice } : null} unitPrice={l.unitPrice} />}
+                      {l.removed ? <Text style={styles.removedText}>{t('SALES_OWN.SHEET.REMOVED')}</Text> : <Text style={styles.sub}>{money(m.net)}</Text>}
                     </View>
                     <View style={styles.lineControls}>
                     {l.removed ? <View /> : l.packQty ? (
@@ -255,9 +258,11 @@ export function OwnModifySheet({ tenantId, publicId, onClose, onDone }: {
                       <Text style={[styles.linkText, { color: l.removed ? colors.primary : colors.danger }]}>{t(l.removed ? 'SALES_OWN.SHEET.RESTORE' : 'SALES_OWN.SHEET.REMOVE')}</Text>
                     </Pressable>
                     </View>
+                    {l.removed ? null : <PackLineMoney quantity={q} unitPrice={l.unitPrice} amount={m.amount} discount={m.discount} net={m.net} packs={m.packs} testID={`own-pack-money-${l.sku}`} />}
                   </View>
                 );
               })}
+              {ownLinesDiscount(form) > 0 ? <PackSavingsRows subtotal={ownLinesTotal(form)} discount={ownLinesDiscount(form)} /> : null}
               <SumRow label={t('SALES_OWN.SHEET.LINES_TOTAL')} value={money(ownLinesTotal(form))} />
 
               <SectionTitle>{t('SALES_OWN.SHEET.DELIVERY')}</SectionTitle>

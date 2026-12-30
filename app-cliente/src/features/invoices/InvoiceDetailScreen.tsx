@@ -19,6 +19,10 @@ export function InvoiceDetailScreen() {
   const invoice = useAsync(() => getInvoice(String(id)), [id])
   const i = invoice.data
   const money = (n: number | null | undefined) => formatMoney(n, lang)
+  // el descuento de una línea de factura puede traer 4 decimales: se muestra (y se decide si hay) a 2
+  const cents = (n: number | null | undefined) => Math.round((n ?? 0) * 100) / 100
+  const invoiceDiscount = cents(i?.discountAmount) > 0 ? cents(i?.discountAmount) : cents((i?.lines ?? []).reduce((s, l) => s + (l.discountAmount ?? 0), 0))
+  const hasDiscount = invoiceDiscount > 0
   const row = (label: string, value: string, bold = false) => (
     <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 12, paddingVertical: 2 }}>
       <Muted>{label}</Muted>
@@ -44,6 +48,9 @@ export function InvoiceDetailScreen() {
             <Card>
               {!!i.issueDate && row(t('invoices.issuedLabel'), formatDate(i.issueDate, lang))}
               {!!i.dueDate && row(t('invoices.dueLabel'), formatDate(i.dueDate, lang))}
+              {/* 2026-12-30 (precio por paquete en la oferta, O26): el subtotal ya trae restado el descuento por paquete; si lo hay, se ve el importe y el descuento */}
+              {hasDiscount && row(t('invoices.gross'), money((i.subtotal ?? 0) + invoiceDiscount))}
+              {hasDiscount && row(t('invoices.discount'), `−${money(invoiceDiscount)}`)}
               {row(t('invoices.subtotal'), money(i.subtotal))}
               {row(t('invoices.tax'), money(i.taxAmount))}
               {row(t('invoices.total'), money(i.total), true)}
@@ -56,7 +63,9 @@ export function InvoiceDetailScreen() {
               {(i.lines ?? []).map((l, n) => (
                 <View key={n} style={{ paddingVertical: 4 }}>
                   <Text style={{ color: colors.text }}>{l.description}</Text>
-                  <Muted>{`${l.quantity} × ${money(l.unitAmount)} = ${money(l.lineSubtotal)}${l.orderNumber ? ` · ${t('invoices.order', { number: l.orderNumber })}` : ''}`}</Muted>
+                  {/* lineSubtotal es el NETO; el importe (cantidad × precio) es lineAmount (un servidor de antes no lo trae: neto + descuento) */}
+                  <Muted>{`${l.quantity} × ${money(l.unitAmount)} = ${money(l.lineAmount || (l.lineSubtotal ?? 0) + (l.discountAmount ?? 0))}${l.orderNumber ? ` · ${t('invoices.order', { number: l.orderNumber })}` : ''}`}</Muted>
+                  {cents(l.discountAmount) > 0 && <Muted>{t('invoices.lineDiscount', { discount: `−${money(l.discountAmount)}`, net: money(l.lineSubtotal) })}</Muted>}
                 </View>
               ))}
             </Card>

@@ -13,6 +13,7 @@ import DateField from '@components/DateField';
 import { todayIso } from '@utils/dateField';
 import StockInfo from './StockInfo';
 import { Choice, ChoiceChip, Help, SectionTitle, SumRow, SwitchRow } from './ui';
+import { PackSavingsRows } from './PackPriceInfo';
 
 // Lote 226 — paso 3 del pedido en el teléfono: ENTREGA o RECOGIDO. Con entrega, a dónde (por omisión la dirección física del cliente; con locations.read se puede
 // escoger otro consignatario del cliente). Resumen calculado por el servidor al guardar el borrador: subtotal, IVU, cargo de envío con su porqué y total.
@@ -118,6 +119,7 @@ export default function DeliveryStep({ tenantId, state, onChange, onRecalc, clie
         </View>
         {estimate ? (
           <>
+            {estimate.discount > 0 ? <PackSavingsRows subtotal={estimate.subtotal} discount={estimate.discount} /> : null}
             <SumRow label={t('SALES_ORDER.SUMMARY.SUBTOTAL')} value={money(estimate.subtotal)} />
             <SumRow label={t('SALES_OFFLINE.TAX_ESTIMATED')} value={money(estimate.tax)} note={estimate.taxExempt ? t('SALES_OFFLINE.TAX_EXEMPT') : estimate.taxPartial ? t('SALES_OFFLINE.TAX_PARTIAL') : null} />
             <SumRow label={t('SALES_ORDER.SUMMARY.SHIPPING')} value="—" note={t('SALES_OFFLINE.SHIPPING_LATER')} />
@@ -126,6 +128,7 @@ export default function DeliveryStep({ tenantId, state, onChange, onRecalc, clie
           </>
         ) : (
           <>
+            {summary.discount > 0 ? <PackSavingsRows subtotal={summary.subtotal} discount={summary.discount} /> : null}
             <SumRow label={t('SALES_ORDER.SUMMARY.SUBTOTAL')} value={money(summary.subtotal)} />
             <SumRow label={t('SALES_ORDER.SUMMARY.TAX')} value={money(summary.tax)} />
             <SumRow

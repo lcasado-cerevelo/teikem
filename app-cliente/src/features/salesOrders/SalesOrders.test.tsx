@@ -114,6 +114,44 @@ describe('SalesOrderDetailScreen', () => {
     expect(screen.queryByText(/Cancelar|Editar|Modificar/i)).toBeNull()        // ninguna acción: solo lectura
   })
 
+  it('O26: con precio por paquete, el renglón muestra precio por unidad, importe, descuento por paquete y neto, y el resumen el total del descuento', async () => {
+    // unidad $2.00, 3 por $5.00, 7 unidades: importe $14.00, descuento $2.00, neto $12.00 (lineSubtotal es el NETO y subtotal ya lo trae restado)
+    get.mockResolvedValue({
+      ...DTO, subtotal: 22, discountAmount: 2, taxAmount: 0, shippingCharge: 0, shippingTaxAmount: 0, total: 22,
+      lines: [
+        { lineNo: 1, sku: 'OF-1', productName: 'Jeringuilla 3 ml', qtyOrdered: 7, qtyShipped: 0, qtyPending: 7, isClosed: false, unitPrice: 2, lineAmount: 14, discountAmount: 2, lineSubtotal: 12, taxAmount: 0 },
+        { lineNo: 2, sku: 'MED-1', productName: 'Producto MED-1', qtyOrdered: 1, qtyShipped: 0, qtyPending: 1, isClosed: false, unitPrice: 10, lineAmount: 10, discountAmount: 0, lineSubtotal: 10, taxAmount: 0 },
+      ],
+    })
+    await render(<SalesOrderDetailScreen />)
+    expect(await screen.findByText('Jeringuilla 3 ml', {}, { timeout: 3000 })).toBeTruthy()
+    expect(screen.getByText('7 × $2.00 = $14.00')).toBeTruthy()                                  // el importe, no el neto
+    expect(screen.getByText('Descuento por paquete −$2.00 · Neto $12.00')).toBeTruthy()
+    expect(screen.getByText('1 × $10.00 = $10.00')).toBeTruthy()                                 // la línea sin descuento, como siempre
+    expect(screen.getAllByText(/Descuento por paquete/).length).toBe(2)                          // el del renglón y el del resumen (la línea sin descuento no lo lleva)
+    expect(screen.getByText('Importe')).toBeTruthy()
+    expect(screen.getByText('$24.00')).toBeTruthy()                                              // importe del pedido = subtotal + descuento
+    expect(screen.getByText('−$2.00')).toBeTruthy()
+    expect(screen.getAllByText('$22.00').length).toBe(2)                                         // subtotal (neto) y total
+  })
+
+  it('sin descuento el pedido se ve como siempre (también con un servidor que no manda lineAmount)', async () => {
+    get.mockResolvedValue(DTO)
+    await render(<SalesOrderDetailScreen />)
+    expect(await screen.findByText('10 × $10.00 = $100.00', {}, { timeout: 3000 })).toBeTruthy()
+    expect(screen.queryByText(/Descuento por paquete/)).toBeNull()
+    expect(screen.queryByText('Importe')).toBeNull()
+  })
+
+  it('en inglés: «Pack discount» y «Net»', async () => {
+    setLang('en')
+    get.mockResolvedValue({ ...DTO, subtotal: 12, discountAmount: 2, total: 12, lines: [{ lineNo: 1, sku: 'OF-1', productName: 'Syringe', qtyOrdered: 7, qtyShipped: 0, qtyPending: 7, isClosed: false, unitPrice: 2, lineAmount: 14, discountAmount: 2, lineSubtotal: 12, taxAmount: 0 }] })
+    await render(<SalesOrderDetailScreen />)
+    expect(await screen.findByText('Pack discount −$2.00 · Net $12.00', {}, { timeout: 3000 })).toBeTruthy()
+    expect(screen.getByText('Amount')).toBeTruthy()
+    expect(screen.getByText('Pack discount')).toBeTruthy()
+  })
+
   it('tocar la factura abre su ficha', async () => {
     get.mockResolvedValue(DTO)
     await render(<SalesOrderDetailScreen />)

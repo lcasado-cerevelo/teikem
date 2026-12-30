@@ -846,6 +846,16 @@
         "PACKS_OF": "Paquetes de {{sku}}",
         "UNITS_OF": "Unidades de {{sku}}"
       },
+      "PACK_PRICE": {
+        "OFFER": "{{n}} por {{price}}",
+        "UNIT": "{{qty}} × {{price}} c/u",
+        "AMOUNT": "Importe",
+        "DISCOUNT": "Descuento por paquete",
+        "FULL_PACKS": "Paquetes completos: {{n}}",
+        "NET": "Neto",
+        "SAVINGS": "Ahorro por paquete",
+        "SAVINGS_BAR": "Ahorro por paquete: {{amount}}"
+      },
       "CART": {
         "TITLE": "Carrito",
         "SUMMARY": "{{lines}} líneas · {{units}} unidades",

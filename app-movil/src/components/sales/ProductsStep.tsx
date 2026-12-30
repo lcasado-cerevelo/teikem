@@ -10,12 +10,14 @@ import type { Colors } from '@constants/theme';
 import { fileSource, type SalesCatalogBrand, type SalesCatalogItem } from '@services/salesApi';
 import { LIVE_SOURCE, type SalesSource } from '@services/salesSource';
 import {
-  canAdjustPrice, cartLineAmount, cartPendingSummary, cartQuantity, cartSummary, isAdjustedPrice, lineConfirmed, money, packExamples, packIssue, packNumber, packOf, packStep, parseNumber,
+  canAdjustPrice, cartLineAmount, cartLineDiscount, cartLineNet, cartLinePacks, cartPendingSummary, cartQuantity, cartSummary, effectivePrice, isAdjustedPrice, lineConfirmed, lineOfferPack, money,
+  offerPackOf, packExamples, packIssue, packNumber, packOf, packStep, parseNumber,
   pendingIssue, priceAboveListIssue, priceFloorIssue, removeFromCart, setCartPending, setCartPrice, setCartQuantity, stepCartQuantity, withPartial, type CartLine,
   type WizardState,
 } from '@utils/salesOrderRules';
 import type { KitPieceInput, StockInput } from '@utils/salesStockRules';
 import PackQtyFields from './PackQtyFields';
+import { PackLineMoney, PackOfferHint } from './PackPriceInfo';
 import StockInfo from './StockInfo';
 import { Badge, Button, Help, SectionTitle } from './ui';
 
@@ -26,6 +28,9 @@ import { Badge, Button, Help, SectionTitle } from './ui';
 // otros almacenes (`StockInfo`). Lote 236: el kit de oferta dice «Se pueden armar: N» con su desglose por pieza.
 // El vendedor no teclea precios, salvo (requerimiento 7) en la combinación producto + cliente con «Permitir ajuste del vendedor»: ahí baja el precio de la línea
 // hasta el mínimo (`PriceAdjust`). Los kits ajustables se piden con las piezas del catálogo (ajustarlas se hace en la web).
+// 2026-12-30 (parte 3, precio por paquete en la oferta): si la oferta que dio el precio trae un paquete con precio, bajo el precio por unidad sale «3 por $5.00».
+// «Solo por paquete» usa las casillas Paquetes / Unidades de la parte 2 con las unidades de ese paquete; «suelto o por paquete» deja pedir cualquier cantidad. Con
+// paquetes completos, el renglón (aquí y en el carrito) muestra cantidad × precio por unidad, importe, descuento por paquete y neto; el carrito suma el ahorro.
 
 const NO_BRAND = '__none__';
 const ALL_BRANDS = '__all__';
@@ -96,7 +101,7 @@ export default function ProductsStep({ tenantId, state, onChange, stock, warehou
         <View style={styles.block}>
           <Text style={styles.sub}>{t('SALES_ORDER.PRODUCTS.OFFERS')}</Text>
           {offers.map((o) => (
-            <OfferCard key={o.productPublicId} tenantId={tenantId} photos={catalog.data?.photosEnabled !== false} item={o} quantity={cartQuantity(state.cart, o.productPublicId)} onStep={(d) => step(o, d)} onSet={(text) => set(o, text)} stock={stock} warehouseId={warehouseId} pieces={state.cart.find((l) => l.productPublicId === o.productPublicId)?.components} />
+            <OfferCard key={o.productPublicId} tenantId={tenantId} photos={catalog.data?.photosEnabled !== false} item={o} quantity={cartQuantity(state.cart, o.productPublicId)} onStep={(d) => step(o, d)} onSet={(text) => set(o, text)} stock={stock} warehouseId={warehouseId} pieces={state.cart.find((l) => l.productPublicId === o.productPublicId)?.components} line={state.cart.find((l) => l.productPublicId === o.productPublicId)} />
           ))}
         </View>
       ) : null}
@@ -122,6 +127,7 @@ export default function ProductsStep({ tenantId, state, onChange, stock, warehou
                   {p.isKit ? <Badge label={t('SALES_ORDER.PRODUCTS.KIT')} /> : null}
                   {canSell ? <PriceKind source={p.priceSource} adjusted={!!line && isAdjustedPrice(line)} /> : null}
                 </View>
+                {canSell ? <PackOfferHint pack={offerPackOf(p)} unitPrice={p.price} testID={`pack-offer-hint-${p.sku}`} /> : null}
                 <StockInfo stock={stock} warehouseId={warehouseId} productPublicId={p.productPublicId} quantity={qty} />
               </View>
               {pack ? (
@@ -139,6 +145,7 @@ export default function ProductsStep({ tenantId, state, onChange, stock, warehou
                 />
               )}
               <PackError sku={p.sku} pack={pack} quantity={qty} />
+              {line ? <CartLineMoney line={line} testID={`pack-money-${p.sku}`} /> : null}
               {canAdjustPrice(p) ? <PriceAdjust item={p} line={line} onChange={(text) => onChange((s) => ({ ...s, cart: setCartPrice(s.cart, p, text) }))} /> : null}
             </View>
           );
@@ -154,6 +161,16 @@ function PackHint({ pack }: { pack: number | null | undefined }) {
   const styles = useStyles(createStyles);
   if (!pack) return null;
   return <Text style={styles.muted}>{t('SALES_ORDER.PRODUCTS.PACK_OF', { n: packNumber(pack) })}</Text>;
+}
+
+/** 2026-12-30 (parte 3): las cuentas de una línea del carrito con descuento por paquete (cantidad × precio, importe, descuento y neto); sin descuento, nada. */
+function CartLineMoney({ line, testID }: { line: CartLine; testID?: string }) {
+  return (
+    <PackLineMoney
+      quantity={lineConfirmed(line)} unitPrice={effectivePrice(line)} amount={cartLineAmount(line)} discount={cartLineDiscount(line)} net={cartLineNet(line)}
+      packs={cartLinePacks(line)} testID={testID}
+    />
+  );
 }
 
 /** 2026-12-15 (requerimiento 6): la cantidad escrita no es múltiplo del paquete — el aviso en rojo, a todo lo ancho bajo la fila (bloquea avanzar y enviar). */
@@ -236,7 +253,7 @@ function ProductPhoto({ tenantId, item, size }: { tenantId: number; item: SalesC
   );
 }
 
-function OfferCard({ tenantId, photos, item, quantity, onStep, onSet, stock, warehouseId, pieces }: { tenantId: number; photos: boolean; item: SalesCatalogItem; quantity: string; onStep: (d: number) => void; onSet: (text: string) => void; stock?: StockInput | null; warehouseId?: string | null; pieces?: readonly KitPieceInput[] | null }) {
+function OfferCard({ tenantId, photos, item, quantity, onStep, onSet, stock, warehouseId, pieces, line }: { tenantId: number; photos: boolean; item: SalesCatalogItem; quantity: string; onStep: (d: number) => void; onSet: (text: string) => void; stock?: StockInput | null; warehouseId?: string | null; pieces?: readonly KitPieceInput[] | null; line?: CartLine }) {
   const { t } = useTranslation();
   const { colors } = useTheme();
   const styles = useStyles(createStyles);
@@ -268,6 +285,7 @@ function OfferCard({ tenantId, photos, item, quantity, onStep, onSet, stock, war
         <Text style={styles.muted}>{item.sku}</Text>
         <PackHint pack={pack} />
         <Text style={canSell ? styles.price : styles.noPrice}>{canSell ? money(item.price) : t('SALES_ORDER.PRODUCTS.NO_PRICE')}</Text>
+        {canSell ? <PackOfferHint pack={offerPackOf(item)} unitPrice={item.price} testID={`pack-offer-hint-card-${item.sku}`} /> : null}
         <StockInfo stock={stock} warehouseId={warehouseId} productPublicId={item.productPublicId} quantity={quantity} pieces={pieces} />
         {pack ? null : (
         <View style={styles.stepper}>
@@ -285,6 +303,7 @@ function OfferCard({ tenantId, photos, item, quantity, onStep, onSet, stock, war
       {/* V14: por paquete, las dos casillas van a todo lo ancho de la tarjeta (al lado de la foto no caben en 360 px) */}
       {pack ? <PackQtyFields sku={item.sku} name={name} pack={pack} units={quantity} onUnits={onSet} onStep={onStep} editable={canSell} canLess={!!quantity} testID={`pack-offer-${item.sku}`} /> : null}
       {pack ? <PackError sku={item.sku} pack={pack} quantity={quantity} /> : null}
+      {line ? <CartLineMoney line={line} testID={`pack-money-card-${item.sku}`} /> : null}
     </View>
   );
 }
@@ -331,6 +350,7 @@ export function CartBar({ state, onChange, stock, warehouseId }: { state: Wizard
       <Pressable style={styles.cartBar} onPress={() => setOpen(true)} accessibilityRole="button" accessibilityLabel={`${t('SALES_ORDER.CART.SUMMARY', { lines: sum.lines, units: sum.units })}, ${money(sum.subtotal)}. ${t('SALES_ORDER.CART.SHOW')}`}>
         <Text style={styles.cartText}>{t('SALES_ORDER.CART.SUMMARY', { lines: sum.lines, units: sum.units })}</Text>
         <Text style={styles.cartTotal}>{money(sum.subtotal)}</Text>
+        {sum.discount > 0 ? <Text style={styles.cartSaving} testID="cart-pack-savings">{t('SALES_ORDER.PACK_PRICE.SAVINGS_BAR', { amount: money(sum.discount) })}</Text> : null}
         {pendingSum.lines > 0 ? <Badge tone="caution" label={t('SALES_ORDER.PARTIAL.BAR', { amount: money(pendingSum.amount) })} /> : null}
         <Text style={styles.cartLink}>{t('SALES_ORDER.CART.SHOW')}</Text>
       </Pressable>
@@ -357,7 +377,9 @@ export function CartBar({ state, onChange, stock, warehouseId }: { state: Wizard
                   <Text style={styles.sku}>{l.sku}</Text>
                   <Text style={styles.name}>{l.name}</Text>
                   <PackHint pack={l.packQty} />
-                  <Text style={styles.price}>{l.price == null ? '—' : money(cartLineAmount(l))}</Text>
+                  <PackOfferHint pack={lineOfferPack(l)} unitPrice={effectivePrice(l)} />
+                  {/* parte 3: lo que se cobra por el renglón es el NETO; con descuento por paquete, el desglose va debajo */}
+                  <Text style={styles.price}>{l.price == null ? '—' : money(cartLineNet(l))}</Text>
                   <StockInfo stock={stock} warehouseId={warehouseId} productPublicId={l.productPublicId} quantity={partial ? String(lineConfirmed(l)) : l.quantity} pieces={l.components} />
                 </View>
                 <View style={styles.cartActions}>
@@ -373,11 +395,13 @@ export function CartBar({ state, onChange, stock, warehouseId }: { state: Wizard
                   />
                 ) : null}
                 <PackError sku={l.sku} pack={l.packQty} quantity={l.quantity} />
+                <CartLineMoney line={l} testID={`pack-money-cart-${l.sku}`} />
                 {partial ? <PendingControl line={l} onPending={(text) => onChange((s) => ({ ...s, cart: setCartPending(s.cart, l.productPublicId, text) }))} /> : null}
               </View>
             ))}
           </ScrollView>
           <View style={styles.sheetFoot}>
+            {sum.discount > 0 ? <Text style={styles.cartSaving} testID="cart-sheet-pack-savings">{t('SALES_ORDER.PACK_PRICE.SAVINGS_BAR', { amount: money(sum.discount) })}</Text> : null}
             <Text style={styles.cartTotal}>{`${t('SALES_ORDER.SUMMARY.SUBTOTAL')}: ${money(sum.subtotal)}`}</Text>
             {pendingSum.lines > 0 ? <Text style={styles.name}>{t('SALES_ORDER.PARTIAL.BAR', { amount: money(pendingSum.amount) })}</Text> : null}
             <Button label={t('SALES_ORDER.CART.HIDE')} onPress={() => setOpen(false)} />
@@ -427,6 +451,8 @@ const createStyles = (colors: Colors) => StyleSheet.create({
   cartText: { flex: 1, minWidth: 140, fontSize: 14, color: colors.text },
   cartTotal: { fontSize: 16, fontWeight: '700', color: colors.text },
   cartLink: { fontSize: 13, fontWeight: '600', color: colors.primary },
+  // 2026-12-30 (parte 3): «Ahorro por paquete: $2.00» en la barra y al pie del carrito
+  cartSaving: { fontSize: 13, fontWeight: '700', color: colors.primary },
   cartActions: { alignItems: 'flex-end', gap: 6 },
   sheet: { flex: 1, backgroundColor: colors.background },
   sheetTitle: { fontSize: 20, fontWeight: '700', color: colors.text, padding: 20, paddingBottom: 8 },

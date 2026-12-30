@@ -45,6 +45,8 @@ export function AuthorizationStep({ state, onChange, requiresSignature, saved, s
       <View style={styles.sum}>
         <SumRow label={t('SALES_ORDER.AUTH.CLIENT')} value={saved?.clientName ?? state.clientLabel} />
         <SumRow label={t('SALES_ORDER.AUTH.LINES')} value={String(state.cart.length)} />
+        {/* 2026-12-30 (parte 3): el ahorro por paquete, ya restado del total */}
+        {(estimate ? estimate.discount : summary.discount) > 0 ? <SumRow label={t('SALES_ORDER.PACK_PRICE.SAVINGS')} value={`−${money(estimate ? estimate.discount : summary.discount)}`} /> : null}
         {estimate ? (
           <SumRow label={t('SALES_OFFLINE.TOTAL_ESTIMATED')} value={money(estimate.total)} note={t('SALES_OFFLINE.SHIPPING_LATER')} strong />
         ) : (

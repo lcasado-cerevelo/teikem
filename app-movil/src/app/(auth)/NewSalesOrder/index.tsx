@@ -761,6 +761,7 @@ export default function NewSalesOrder() {
           <Text style={styles.doneNumber} accessibilityLiveRegion="polite">{done.number}</Text>
           <View style={styles.sumBox}>
             <SumRow label={t('SALES_ORDER.AUTH.CLIENT')} value={done.clientName ?? ''} />
+            {sum.discount > 0 ? <SumRow label={t('SALES_ORDER.PACK_PRICE.SAVINGS')} value={`−${money(sum.discount)}`} /> : null}
             <SumRow label={t('SALES_ORDER.SUMMARY.TOTAL')} value={money(sum.total)} strong />
             {sum.pendingConfirm > 0 ? <SumRow label={t('SALES_PENDING.SUMMARY')} value={money(sum.pendingConfirm)} /> : null}
           </View>

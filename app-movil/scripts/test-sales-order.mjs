@@ -11,7 +11,10 @@ import {
   ORDER_MEDIUMS, DEFAULT_ORDER_MEDIUM, toggleOrderMedium, isPackMultiple, packExamples, packIssue, packNumber, packOf, packStep, packsFromUnits, unitsFromPacks, cleanPacksText,
   canAdjustPrice, cartLineAmount, isAdjustedPrice, priceAboveListIssue, priceFloorIssue, setCartPrice,
   cartPendingSummary, confirmPendingBody, lineConfirmed, pendingIssue, pendingLines, pendingQtyIssue, pendingRouteKey, setCartPending, withPartial,
+  cartLineDiscount, cartLineNet, cartLinePacks, fullPacks, lineOfferPack, offerPack, offerPackOf, packDiscount, packNet, packOfferText, packSaving,
 } from '../src/utils/salesOrderRules.ts';
+import { packDiscount as packDiscountOffline } from '../src/utils/offlineSalesRules.ts';
+import { ownPackDiscount } from '../src/utils/ownOrderRules.ts';
 
 const GLOVES = { productPublicId: 'p-1', sku: '52800', name: 'Guantes', price: 6.25, priceSource: 'CLIENT_LIST' };
 const BOX = { productPublicId: 'p-2', sku: '070120', name: 'Caja', price: 3.5, priceSource: 'GENERAL_LIST' };
@@ -46,8 +49,8 @@ const like = (actual, expected, msg) => { for (const [k, v] of Object.entries(ex
   assert.deepEqual(stepCartQuantity(offer, KIT, -1), []);
   assert.deepEqual(stepCartQuantity([], KIT, -1), []);
 
-  assert.deepEqual(cartSummary(setCartQuantity(setCartQuantity([], GLOVES, '3'), BOX, '2.5')), { lines: 2, units: 5.5, subtotal: 27.5 });
-  assert.deepEqual(cartSummary([]), { lines: 0, units: 0, subtotal: 0 });
+  assert.deepEqual(cartSummary(setCartQuantity(setCartQuantity([], GLOVES, '3'), BOX, '2.5')), { lines: 2, units: 5.5, subtotal: 27.5, discount: 0 });
+  assert.deepEqual(cartSummary([]), { lines: 0, units: 0, subtotal: 0, discount: 0 });
 
   let withKit = setCartQuantity(setCartQuantity([], GLOVES, '3'), KIT, '1');
   withKit = setCartPieces(withKit, 'k-1', [{ productPublicId: 'p-1', sku: '52800', name: 'Guantes', quantity: '6' }]);
@@ -124,7 +127,7 @@ const like = (actual, expected, msg) => { for (const [k, v] of Object.entries(ex
 // ---------------- resumen del servidor
 {
   assert.deepEqual(orderSummary({ subtotal: 100, taxAmount: 11.5, total: 125.88, terms: { shippingCharge: 12, shippingTaxAmount: 1.38, shippingReason: 'COMPANY_RULE', shippingReasonLabel: 'Regla de la compañía' } }),
-    { subtotal: 100, tax: 12.88, shipping: 12, shippingTax: 1.38, total: 125.88, reason: 'COMPANY_RULE', reasonLabel: 'Regla de la compañía', pendingConfirm: 0 });
+    { subtotal: 100, tax: 12.88, shipping: 12, shippingTax: 1.38, total: 125.88, reason: 'COMPANY_RULE', reasonLabel: 'Regla de la compañía', pendingConfirm: 0, discount: 0 });
   like(orderSummary(null), { subtotal: 0, tax: 0, shipping: 0, total: 0, reason: null });
   like(orderSummary({ subtotal: 10, total: 10, terms: { shippingCharge: 0, shippingReason: 'PICKUP', shippingReasonLabel: 'Recogido' } }), { shipping: 0, reason: 'PICKUP' });
 }
@@ -617,6 +620,144 @@ const like = (actual, expected, msg) => { for (const [k, v] of Object.entries(ex
     assert.ok(all.SALES_ORDER.BADGE.PENDING_CONFIRM, `${lang}: BADGE.PENDING_CONFIRM`);
     for (const k of ['QTY_REQUIRED', 'QTY_DECIMALS', 'QTY_ABOVE', 'ROUTE_DRAFT', 'ROUTE_IN_PLACE', 'ROUTE_ADDITION', 'REASON_REQUIRED']) assert.ok(all.SALES_PENDING[k], `${lang}: SALES_PENDING.${k}`);
   }
+}
+
+// ---------------- 2026-12-30 (parte 3, precio por paquete en la oferta): la cuenta del renglón, igual que el servidor (casos O1, O2, O4, O16; O25 con conexión)
+{
+  const PACK = { qty: 3, price: 5 };   // unidad a $2.00, 3 por $5.00
+  // O1: cantidades 1, 2, 3, 6, 7 → descuento $0, $0, $1.00, $2.00, $2.00 y neto $2.00, $4.00, $5.00, $10.00, $12.00
+  assert.deepEqual([1, 2, 3, 6, 7].map((q) => packDiscount(q, 2, PACK)), [0, 0, 1, 2, 2], 'O1: descuento');
+  assert.deepEqual([1, 2, 3, 6, 7].map((q) => packNet(q, 2, PACK)), [2, 4, 5, 10, 12], 'O1: neto');
+  assert.deepEqual([1, 2, 3, 6, 7].map((q) => fullPacks(q, 3)), [0, 0, 1, 2, 2]);
+  // O2: 300 unidades = $500.00 exacto (por unidad serían 300 × $1.6667 = $500.01)
+  assert.equal(packNet(300, 2, PACK), 500, 'O2');
+  assert.equal(packDiscount(300, 2, PACK), 100);
+  // O13 / O14 (cerrar con faltante en 5, modificar de 7 a 9): la misma función
+  assert.deepEqual([packNet(5, 2, PACK), packNet(9, 2, PACK), packDiscount(9, 2, PACK)], [9, 15, 3]);
+  // O4: solo precio por unidad (sin paquete) → descuento 0 con cualquier cantidad
+  for (const q of [1, 3, 7, 300, 0.5]) assert.equal(packDiscount(q, 2, null), 0, 'O4');
+  assert.equal(packNet(7, 2, null), 14);
+  assert.equal(offerPack(3, null), null);
+  assert.equal(offerPack(null, 5), null);
+  assert.equal(offerPack(0, 5), null);
+  assert.deepEqual(offerPack(3, 5), PACK);
+  // el paquete que NO rebaja (su precio llega a lo que cuestan sueltas sus unidades, al centavo o a 4 decimales): descuento 0 con cualquier cantidad
+  assert.equal(packDiscount(7, 2, { qty: 3, price: 6 }), 0, 'paquete a su precio normal');
+  assert.equal(packDiscount(120, 0.8334, { qty: 12, price: 10 }), 0, '12 × $0.8334 = $10.0008: un paquete de $10.00 no rebaja nada, ni en 10 paquetes');
+  assert.equal(packDiscount(120, 0.8334, { qty: 12, price: 10.0008 }), 0, 'el que pasó la actualización (4 decimales)');
+  assert.equal(packDiscount(120, 0.8334, { qty: 12, price: 9.99 }), 0.11, '10 × ($10.0008 − $9.99) = $0.108 → $0.11');
+  assert.equal(packSaving(2, PACK), 1);
+  assert.equal(packSaving(2, { qty: 3, price: 6 }), 0);
+  assert.equal(packSaving(null, PACK), 0);
+  // cantidades con decimales: paquetes = parte entera de q ÷ N; TODO lo demás va suelto (nada se redondea a un paquete)
+  assert.equal(packDiscount(4.5, 2, PACK), 1, '4.5 = 1 paquete + 1.5 sueltas');
+  assert.equal(packDiscount(1.25, 2, { qty: 0.5, price: 0.9 }), 0.2, 'paquete de 0.5: 1.25 = 2 paquetes + 0.25 sueltas');
+  assert.equal(packDiscount(2.999, 2, PACK), 0);
+  assert.equal(packDiscount(0.3, 1, { qty: 0.1, price: 0.05 }), 0.15, 'sin errores de coma flotante (0.3 ÷ 0.1)');
+  // O7: unidad $1.99, paquete de 3 por $4.96 → cada paquete ahorra $1.01
+  assert.equal(packDiscount(7, 1.99, { qty: 3, price: 4.96 }), 2.02);
+  // redondeo a centavos, mitad lejos de cero: 5 paquetes × $0.001 = $0.005 → $0.01
+  assert.equal(packDiscount(5, 0.337, { qty: 1, price: 0.336 }), 0.01);
+  // sin cantidad, negativa o sin precio: 0
+  assert.equal(packDiscount(0, 2, PACK), 0);
+  assert.equal(packDiscount(-3, 2, PACK), 0);
+  assert.equal(packDiscount(null, 2, PACK), 0);
+  assert.equal(packDiscount(3, null, PACK), 0);
+  // las TRES copias de la cuenta (pedido en línea, sin conexión y «Cambiar mi pedido») dan lo mismo
+  for (const [unit, qty, price] of [[2, 3, 5], [1.99, 3, 4.96], [0.8334, 12, 10], [0.8334, 12, 9.99], [12.5, 6, 70], [0.337, 1, 0.336], [3.3333, 0.5, 1.6], [2, 3, 6], [2, 3, 7]]) {
+    for (const q of [0, 0.25, 1, 2, 2.999, 3, 4.5, 6, 7, 11, 12, 100, 300, 12345.678]) {
+      const d = packDiscount(q, unit, { qty, price });
+      assert.equal(packDiscountOffline(q, unit, { qty, price }), d, `sin conexión: ${q} × ${unit}, ${qty} por ${price}`);
+      assert.equal(ownPackDiscount(q, unit, qty, price), d, `mi pedido: ${q} × ${unit}, ${qty} por ${price}`);
+      assert.ok(d >= 0 && Math.round(d * 100) === Math.round(d * 100 * 1e6) / 1e6, 'a centavos y nunca negativo');
+    }
+  }
+
+  // --- el catálogo: con packPrice, packQty son las unidades de ESE paquete
+  const base = { productPublicId: 'p-o', sku: 'OF-1', name: 'Guantes', price: 2, priceSource: 'OFFER', isPromotion: true };
+  const LOOSE_OR_PACK = { ...base, packQty: 3, packPrice: 5, packOnly: false, sellByPack: false, salePackQty: null };    // suelto o por paquete
+  const PACK_ONLY = { ...base, productPublicId: 'p-p', sku: 'OF-2', packQty: 3, packPrice: 5, packOnly: true, sellByPack: true, salePackQty: 3 };   // solo por paquete
+  const PLAIN = { ...base, productPublicId: 'p-q', sku: 'OF-3', packQty: 480, packPrice: null, packOnly: false, sellByPack: false, salePackQty: null };   // suelto (packQty = empaque, ayuda)
+  assert.deepEqual(offerPackOf(LOOSE_OR_PACK), PACK);
+  assert.equal(offerPackOf(PLAIN), null, 'sin packPrice, packQty es solo la ayuda de la parte 2');
+  assert.equal(offerPackOf({ ...base }), null, 'un servidor de antes no manda nada');
+  assert.equal(packOf(LOOSE_OR_PACK), null, 'suelto o por paquete: cualquier cantidad');
+  assert.equal(packOf(PACK_ONLY), 3, 'solo por paquete: Paquetes / Unidades con el paquete de la oferta');
+  assert.deepEqual(packOfferText(PACK), { n: '3', price: '$5.00' });
+
+  // --- el carrito: suelto o por paquete (O24 en la app): 7 → un solo renglón 7 × $2.00, descuento $2.00, neto $12.00; el resumen muestra el ahorro
+  let cart = setCartQuantity([], LOOSE_OR_PACK, '7');
+  like(cart[0], { quantity: '7', price: 2, offerPackQty: 3, offerPackPrice: 5 }, 'la línea lleva el paquete de la oferta');
+  assert.equal('packQty' in cart[0], false, 'sin regla de múltiplos');
+  assert.deepEqual([cartLineAmount(cart[0]), cartLineDiscount(cart[0]), cartLineNet(cart[0]), cartLinePacks(cart[0])], [14, 2, 12, 2]);
+  assert.deepEqual(cartSummary(cart), { lines: 1, units: 7, subtotal: 12, discount: 2 });
+  assert.equal(stepError('PRODUCTS', { ...ready(), cart }, NO_SIG), null, '7 se puede pedir');
+  for (const [q, net, off] of [['1', 2, 0], ['2', 4, 0], ['3', 5, 1], ['6', 10, 2], ['7', 12, 2]]) {
+    const c = setCartQuantity(cart, LOOSE_OR_PACK, q);
+    assert.deepEqual([cartLineNet(c[0]), cartLineDiscount(c[0])], [net, off], `O1 en el carrito: ${q}`);
+  }
+  assert.equal(stepCartQuantity(cart, LOOSE_OR_PACK, 1)[0].quantity, '8', 'el + va de unidad en unidad');
+  assert.deepEqual(cartSummary(setCartQuantity(setCartQuantity([], LOOSE_OR_PACK, '300'), GLOVES, '2')), { lines: 2, units: 302, subtotal: 512.5, discount: 100 }, 'O2 + una línea de siempre');
+  // lo que viaja en línea no cambia (el servidor resuelve el precio y el descuento)
+  assert.deepEqual(cartToLines(cart), [{ productPublicId: 'p-o', quantity: 7, components: undefined }]);
+  // solo por paquete: de 3 en 3 con las casillas de la parte 2; 7 no pasa (O3 lo repite el servidor)
+  cart = stepCartQuantity([], PACK_ONLY, 1);
+  like(cart[0], { quantity: '3', packQty: 3, offerPackQty: 3, offerPackPrice: 5 }, 'el primer + pone 1 paquete');
+  assert.deepEqual([cartLineNet(cart[0]), cartLineDiscount(cart[0]), packsFromUnits(cart[0].quantity, cart[0].packQty)], [5, 1, '1']);
+  assert.equal(stepError('PRODUCTS', { ...ready(), cart: setCartQuantity(cart, PACK_ONLY, '7') }, NO_SIG), 'packMultiple');
+  // O16: precio escrito a mano → sin descuento por paquete; igual al de lista no es un ajuste (como en el servidor: el paquete va si el precio es el de la oferta)
+  const ADJ = { ...LOOSE_OR_PACK, priceAdjustable: true, minPrice: 1.5 };
+  cart = setCartPrice(setCartQuantity([], ADJ, '7'), ADJ, '1.8');
+  assert.equal(lineOfferPack(cart[0]), null, 'O16');
+  assert.deepEqual([cartLineAmount(cart[0]), cartLineDiscount(cart[0]), cartLineNet(cart[0]), cartLinePacks(cart[0])], [12.6, 0, 12.6, 0]);
+  assert.deepEqual(cartSummary(cart), { lines: 1, units: 7, subtotal: 12.6, discount: 0 });
+  cart = setCartPrice(cart, ADJ, '2');
+  assert.deepEqual([cartLineDiscount(cart[0]), cartLineNet(cart[0])], [2, 12], 'escribir el mismo precio de lista conserva el paquete');
+  cart = setCartPrice(cart, ADJ, '');
+  assert.deepEqual([cartLineDiscount(cart[0]), cartLineNet(cart[0])], [2, 12], 'borrar el precio escrito vuelve al de la oferta');
+  // con «Confirmar parcial» el descuento va sobre lo CONFIRMADO (lo por confirmar no se cobra): 7 con 2 por confirmar = 5 → 1 paquete
+  cart = setCartPending(withPartial({ ...ready(), cart: setCartQuantity([], LOOSE_OR_PACK, '7') }, true).cart, 'p-o', '2');
+  assert.deepEqual([cartLineAmount(cart[0]), cartLineDiscount(cart[0]), cartLineNet(cart[0])], [10, 1, 9]);
+  // el catálogo deja de traer el paquete (la oferta terminó y el precio es el mismo): al retocar la línea se queda sin descuento
+  cart = setCartQuantity(setCartQuantity([], LOOSE_OR_PACK, '7'), { ...LOOSE_OR_PACK, packPrice: null, packQty: 480 }, '6');
+  assert.equal('offerPackQty' in cart[0], false);
+  assert.equal(cartLineDiscount(cart[0]), 0);
+  // una línea de siempre no cambia de forma
+  cart = setCartQuantity([], GLOVES, '3');
+  assert.equal('offerPackQty' in cart[0] || 'offerPackPrice' in cart[0], false);
+  assert.equal(cartLineNet(cart[0]), cartLineAmount(cart[0]));
+  assert.equal(cartLineDiscount({ ...cart[0], quantity: 'abc', offerPackQty: 3, offerPackPrice: 5 }), 0, 'cantidad inválida');
+
+  // --- tras guardar: la línea toma el precio Y la copia del paquete que dejó el servidor
+  cart = withServerPrices(setCartQuantity([], GLOVES, '7'), [{ productPublicId: 'p-1', unitPrice: 2, packQty: 3, packPrice: 5 }]);
+  assert.deepEqual([cart[0].price, cartLineDiscount(cart[0]), cartLineNet(cart[0])], [2, 2, 12]);
+  cart = withServerPrices(cart, [{ productPublicId: 'p-1', unitPrice: 1.9, packQty: null, packPrice: null }]);
+  assert.deepEqual([cart[0].price, 'offerPackQty' in cart[0], cartLineNet(cart[0])], [1.9, false, 13.3], 'O16b: ganó una lista: sin paquete');
+  cart = withServerPrices(setCartQuantity([], LOOSE_OR_PACK, '7'), [{ productPublicId: 'p-o', unitPrice: 2 }]);
+  assert.equal(cartLineDiscount(cart[0]), 2, 'un servidor de antes (sin packPrice) no le quita el paquete a la línea');
+
+  // --- retomar un borrador: la copia del paquete de cada línea (O15: aunque la oferta ya haya cambiado)
+  const resumed = stateFromDraft({ publicId: 'o-1', lines: [
+    { productPublicId: 'p-o', sku: 'OF-1', productName: 'Guantes', qtyOrdered: 7, unitPrice: 2, lineAmount: 14, discountAmount: 2, lineSubtotal: 12, packQty: 3, packPrice: 5 },
+    { productPublicId: 'p-1', sku: '52800', productName: 'Guantes', qtyOrdered: 2, unitPrice: 6.25, lineAmount: 12.5, discountAmount: 0, lineSubtotal: 12.5, packQty: null, packPrice: null },
+  ] });
+  assert.deepEqual([cartLineDiscount(resumed.cart[0]), cartLineNet(resumed.cart[0]), 'offerPackQty' in resumed.cart[1]], [2, 12, false]);
+  assert.deepEqual(cartSummary(resumed.cart), { lines: 2, units: 9, subtotal: 24.5, discount: 2 });
+  // retocar la línea retomada con un catálogo que hoy da OTRO precio no le cambia la copia (el servidor la recalcula al guardar)
+  assert.equal(cartLineDiscount(setCartQuantity(resumed.cart, { ...LOOSE_OR_PACK, price: 1.9, packPrice: null }, '6')[0]), 2);
+
+  // --- el resumen del servidor: el subtotal ya es el neto y el descuento viene aparte
+  assert.equal(orderSummary({ subtotal: 12, discountAmount: 2, taxAmount: 1.38, total: 13.38 }).discount, 2);
+  assert.equal(orderSummary({ subtotal: 12, taxAmount: 1.38, total: 13.38 }).discount, 0, 'un servidor de antes');
+  assert.equal(orderSummary(null).discount, 0);
+
+  for (const lang of ['es', 'en']) {
+    const tr = JSON.parse(readFileSync(new URL(`../src/lang/${lang}.json`, import.meta.url), 'utf8')).translation.SALES_ORDER.PACK_PRICE;
+    for (const k of ['OFFER', 'UNIT', 'AMOUNT', 'DISCOUNT', 'FULL_PACKS', 'NET', 'SAVINGS', 'SAVINGS_BAR']) assert.ok(tr[k], `${lang}: PACK_PRICE.${k}`);
+    assert.ok(tr.OFFER.includes('{{n}}') && tr.OFFER.includes('{{price}}'));
+  }
+  const en = JSON.parse(readFileSync(new URL('../src/lang/en.json', import.meta.url), 'utf8')).translation.SALES_ORDER.PACK_PRICE;
+  assert.deepEqual([en.OFFER, en.DISCOUNT, en.NET, en.SAVINGS], ['{{n}} for {{price}}', 'Pack discount', 'Net', 'Pack savings']);
 }
 
 console.log('test-sales-order: ok');

@@ -12,7 +12,7 @@ import {
 import { localOrderToRow, migrationStatements, rowToLocalOrder, SALES_INDEXES, SALES_TABLES } from '../src/offline/salesSchema.ts';
 import { overdueChip } from '../src/utils/overdueRules.ts';
 import { fixedChoice, paymentView } from '../src/utils/paymentOptionsRules.ts';
-import { emptyWizard, firstInvalidStep, packOf, setCartQuantity, stepCartQuantity } from '../src/utils/salesOrderRules.ts';
+import { cartSummary, emptyWizard, firstInvalidStep, packOf, setCartQuantity, stepCartQuantity } from '../src/utils/salesOrderRules.ts';
 
 const H = 3_600_000;
 const T0 = Date.parse('2026-12-09T12:00:00Z');
@@ -198,8 +198,8 @@ test('total estimado', () => {
   const cart = [line(P1, '52800', 7, '2'), line(P2, '61000', 4.5, '3'), line('p3', 'X', null, '1'), line('p4', 'Y', 3, 'abc')];
   const rates = taxRatesOf([{ publicId: P1, taxRatePct: 11.5 }, { publicId: P2, taxRatePct: 0 }, { publicId: 'p3' }]);
   assert.deepEqual(rates, { [P1]: 11.5 });
-  assert.deepEqual(estimateTotals(cart, rates, 'NONE'), { subtotal: 27.5, tax: 1.61, total: 29.11, taxPartial: false, taxExempt: false }, '14 × 11.5 % = 1.61; sin precio o sin cantidad no suman');
-  assert.deepEqual(estimateTotals(cart, rates, 'ALL'), { subtotal: 27.5, tax: 0, total: 27.5, taxPartial: false, taxExempt: true });
+  assert.deepEqual(estimateTotals(cart, rates, 'NONE'), { subtotal: 27.5, discount: 0, tax: 1.61, total: 29.11, taxPartial: false, taxExempt: false }, '14 × 11.5 % = 1.61; sin precio o sin cantidad no suman');
+  assert.deepEqual(estimateTotals(cart, rates, 'ALL'), { subtotal: 27.5, discount: 0, tax: 0, total: 27.5, taxPartial: false, taxExempt: true });
   assert.equal(estimateTotals(cart, rates, 'PARTIAL').taxPartial, true, 'parcial: se estima completo y se avisa');
   assert.equal(estimateTotals(cart, rates, 'PARTIAL').tax, 1.61);
   assert.equal(estimateTotals([], rates, null).total, 0);
@@ -357,20 +357,23 @@ test('2026-12-30 (venta por paquete en los precios): la regla del cliente REEMPL
   assert.equal(stepCartQuantity([], of(c1, 'B'), 1)[0].packQty, 12);
 
   // la regla se toma ENTERA de un solo sitio (no se mezcla el renglón con el producto)
-  assert.deepEqual(packRuleFor({ packQty: 6, sellByPack: true, salePackQty: 6 }, { packQty: null, sellByPack: false, salePackQty: null }), { packQty: null, sellByPack: false, salePackQty: null });
-  assert.deepEqual(packRuleFor({ packQty: 6, sellByPack: true, salePackQty: 6 }, null), { packQty: 6, sellByPack: true, salePackQty: 6 });
+  const NO_PACK_PRICE = { packPrice: null, packOnly: false };   // parte 3: sin precio por paquete de oferta
+  assert.deepEqual(packRuleFor({ packQty: 6, sellByPack: true, salePackQty: 6 }, { packQty: null, sellByPack: false, salePackQty: null }), { packQty: null, sellByPack: false, salePackQty: null, ...NO_PACK_PRICE });
+  assert.deepEqual(packRuleFor({ packQty: 6, sellByPack: true, salePackQty: 6 }, null), { packQty: 6, sellByPack: true, salePackQty: 6, ...NO_PACK_PRICE });
   // un renglón de una descarga vieja (sin sellByPack) no dice nada de la regla: vale la del producto, como antes
   const oldRow = { clientPublicId: 'c-9', productPublicId: 'p-a', price: 1.5, priceSource: 'CLIENT_LIST', available: true };
-  assert.deepEqual(packRuleFor(products[0], oldRow), { packQty: 6, sellByPack: true, salePackQty: 6 });
+  assert.deepEqual(packRuleFor(products[0], oldRow), { packQty: 6, sellByPack: true, salePackQty: 6, ...NO_PACK_PRICE });
   const c9 = clientCatalog([{ publicId: 'p-a', sku: 'A', brand: 'Kim', price: 1.8, packQty: 6, sellByPack: true }], [oldRow], { publicId: 'c-9' }, true);
   assert.deepEqual([of(c9, 'A').price, of(c9, 'A').salePackQty, packOf(of(c9, 'A'))], [1.5, null, 6], 'descarga vieja: cae a packQty');
 });
 
 test('2026-12-30: una descarga guardada con la versión anterior se vuelve a bajar completa en cuanto hay señal', () => {
-  assert.equal(SALES_CATALOG_VERSION, 2);
+  assert.equal(SALES_CATALOG_VERSION, 3, 'parte 3: packPrice / packOnly en productos y precios');
   const old = { meta: {}, downloadedAt: T0 - 1 * H, clients: 3, products: 5, prices: 2 };   // sin catalogVersion = 1
   assert.equal(catalogOutdated(old), true);
   assert.equal(catalogOutdated({ ...old, catalogVersion: 1 }), true);
+  assert.equal(catalogOutdated({ ...old, catalogVersion: 2 }), true, 'la descarga de la parte 2 (sin precio por paquete) se vuelve a bajar completa');
+  assert.equal(downloadDue({ ...old, catalogVersion: 2 }, T0, true), true);
   assert.equal(catalogOutdated({ ...old, catalogVersion: SALES_CATALOG_VERSION }), false);
   assert.equal(catalogOutdated(null), false, 'sin descarga no hay nada viejo (ya toca bajar por nunca haber bajado)');
   assert.equal(downloadDue(old, T0, true), true, 'reciente pero de la versión anterior: toca');
@@ -448,7 +451,7 @@ test('2026-12-15 (requerimiento 7): ajuste del vendedor sin conexión — el mí
   const adjusted = { ...line('p-a', 'MED-1', 9, '2'), typedPrice: '8', minPrice: 7, priceAdjustable: true };
   const o = newLocalOrder({ key: 'k-adj', tenantId: 1, userId: 7, now: T0, catalogGeneratedAtUtc: null, estimatedTotal: 16, draft: draft({}, { cart: [adjusted, line(P2, '61000', 4.5, '1')] }) });
   assert.deepEqual(toPushOrder(o).lines, [{ productPublicId: 'p-a', quantity: 2, unitPrice: 8 }, { productPublicId: P2, quantity: 1, expectedUnitPrice: 4.5 }]);
-  assert.deepEqual(estimateTotals([adjusted], { 'p-a': 11.5 }, 'NONE'), { subtotal: 16, tax: 1.84, total: 17.84, taxPartial: false, taxExempt: false }, 'el total estimado usa el precio ajustado');
+  assert.deepEqual(estimateTotals([adjusted], { 'p-a': 11.5 }, 'NONE'), { subtotal: 16, discount: 0, tax: 1.84, total: 17.84, taxPartial: false, taxExempt: false }, 'el total estimado usa el precio ajustado');
 });
 
 test('2026-12-15 (requerimiento 9): el pedido sin conexión lleva lo por confirmar — viaja, cuenta para la revisión y no suma al total estimado', () => {
@@ -456,9 +459,77 @@ test('2026-12-15 (requerimiento 9): el pedido sin conexión lleva lo por confirm
   const o = newLocalOrder({ key: 'k-par', tenantId: 1, userId: 7, now: T0, catalogGeneratedAtUtc: null, estimatedTotal: 60, draft: draft({}, { partial: true, cart: [partial, line(P2, '61000', 4.5, '1')] }) });
   assert.deepEqual(toPushOrder(o).lines, [{ productPublicId: 'p-a', quantity: 10, expectedUnitPrice: 10, pendingQuantity: 4 }, { productPublicId: P2, quantity: 1, expectedUnitPrice: 4.5 }]);
   assert.equal(o.draft.wizard.partial, true, 'el borrador local lleva la marca');
-  assert.deepEqual(estimateTotals([partial], { 'p-a': 11.5 }, 'NONE'), { subtotal: 60, tax: 6.9, total: 66.9, taxPartial: false, taxExempt: false }, 'solo lo confirmado');
+  assert.deepEqual(estimateTotals([partial], { 'p-a': 11.5 }, 'NONE'), { subtotal: 60, discount: 0, tax: 6.9, total: 66.9, taxPartial: false, taxExempt: false }, 'solo lo confirmado');
   const other = draft({}, { partial: true, cart: [{ ...partial, pending: '3' }, line(P2, '61000', 4.5, '1')] });
   assert.equal(sameContent(o.draft, other), false, 'cambiar lo por confirmar es un cambio del pedido');
+});
+
+test('2026-12-30 (parte 3, precio por paquete en la oferta): sin conexión da el mismo neto que el servidor (O1, O2, O4, O16, O25)', () => {
+  // unidad $2.00, 3 por $5.00. p-o: oferta general «suelto o por paquete»; p-p: oferta «solo por paquete»; p-q: sin paquete (packQty = empaque, ayuda)
+  const products = [
+    { publicId: 'p-o', sku: 'OF-1', brand: 'Kim', price: 2, priceSource: 'OFFER', isPromotion: true, taxRatePct: 11.5, packQty: 3, sellByPack: false, salePackQty: null, packPrice: 5, packOnly: false },
+    { publicId: 'p-p', sku: 'OF-2', brand: 'Kim', price: 2, priceSource: 'OFFER', isPromotion: true, packQty: 3, sellByPack: true, salePackQty: 3, packPrice: 5, packOnly: true },
+    { publicId: 'p-q', sku: 'PR-3', brand: 'Kim', price: 3, priceSource: 'GENERAL_LIST', packQty: 480, sellByPack: false, salePackQty: null, packPrice: null, packOnly: false },
+  ];
+  const rows = [
+    // O16b: a c-1 le gana su lista a $1.90 → sin precio por paquete, aunque el producto (precio general) lo traiga
+    { clientPublicId: 'c-1', productPublicId: 'p-o', price: 1.9, priceSource: 'CLIENT_LIST', available: true, packQty: 480, sellByPack: false, salePackQty: null, packPrice: null, packOnly: false },
+    // a c-2 le gana OTRA oferta en el producto que para todos va suelto: 6 por $15.00 (unidad $3.00 → cada paquete ahorra $3.00)
+    { clientPublicId: 'c-2', productPublicId: 'p-q', price: 3, priceSource: 'OFFER', available: true, packQty: 6, sellByPack: false, salePackQty: null, packPrice: 15, packOnly: false },
+  ];
+  const of = (cat, sku) => [...cat.brands[0].offers, ...cat.brands[0].products].find((p) => p.sku === sku);
+  const general = clientCatalog(products, rows, { publicId: 'c-9' }, true);
+  assert.deepEqual([of(general, 'OF-1').packQty, of(general, 'OF-1').packPrice, of(general, 'OF-1').packOnly, packOf(of(general, 'OF-1'))], [3, 5, false, null], 'suelto o por paquete');
+  assert.deepEqual([of(general, 'OF-2').packPrice, of(general, 'OF-2').packOnly, packOf(of(general, 'OF-2'))], [5, true, 3], 'solo por paquete: de 3 en 3');
+  assert.deepEqual([of(general, 'PR-3').packPrice, of(general, 'PR-3').packOnly], [null, false]);
+  const c1 = clientCatalog(products, rows, { publicId: 'c-1' }, true);
+  assert.deepEqual([of(c1, 'OF-1').price, of(c1, 'OF-1').packPrice, of(c1, 'OF-1').packOnly], [1.9, null, false], 'el renglón del cliente REEMPLAZA el paquete del producto');
+  const c2 = clientCatalog(products, rows, { publicId: 'c-2' }, true);
+  assert.deepEqual([of(c2, 'PR-3').packQty, of(c2, 'PR-3').packPrice], [6, 15]);
+  // la regla y el precio por paquete salen ENTEROS de un solo sitio
+  assert.deepEqual(packRuleFor(products[0], null), { packQty: 3, sellByPack: false, salePackQty: null, packPrice: 5, packOnly: false });
+  assert.deepEqual(packRuleFor(products[0], rows[0]), { packQty: 480, sellByPack: false, salePackQty: null, packPrice: null, packOnly: false });
+  // un renglón de una descarga vieja (sin sellByPack) trae SU precio pero no su paquete: nunca hereda el precio por paquete del producto (es de otro precio)
+  assert.deepEqual(packRuleFor(products[0], { clientPublicId: 'c-8', productPublicId: 'p-o', price: 1.5, available: true }), { packQty: 3, sellByPack: false, salePackQty: null, packPrice: null, packOnly: false });
+
+  // O1: cantidades 1, 2, 3, 6, 7 → neto $2.00, $4.00, $5.00, $10.00, $12.00 y descuento $0, $0, $1.00, $2.00, $2.00 (lo mismo que calcula el servidor)
+  const totals = (cat, sku, q, extra = {}) => estimateTotals([{ ...setCartQuantity([], of(cat, sku), q)[0], ...extra }], {}, 'NONE');
+  assert.deepEqual(['1', '2', '3', '6', '7'].map((q) => totals(general, 'OF-1', q).subtotal), [2, 4, 5, 10, 12], 'O1: neto');
+  assert.deepEqual(['1', '2', '3', '6', '7'].map((q) => totals(general, 'OF-1', q).discount), [0, 0, 1, 2, 2], 'O1: descuento');
+  // O2: 300 unidades = $500.00 exacto
+  assert.deepEqual([totals(general, 'OF-1', '300').subtotal, totals(general, 'OF-1', '300').discount], [500, 100], 'O2');
+  // O4: sin paquete → descuento 0 con cualquier cantidad
+  for (const q of ['1', '7', '480', '300']) assert.equal(totals(general, 'PR-3', q).discount, 0, 'O4');
+  assert.equal(totals(c1, 'OF-1', '7').subtotal, 13.3, 'O16b: 7 × $1.90, sin descuento');
+  assert.deepEqual([totals(c2, 'PR-3', '13').subtotal, totals(c2, 'PR-3', '13').discount], [33, 6], '13 = 2 paquetes de 6 + 1 suelta');
+  // O9: el impuesto va sobre el NETO ($12.00 × 11.5 % = $1.38), no sobre el importe ($14.00 → $1.61)
+  const seven = setCartQuantity([], of(general, 'OF-1'), '7');
+  assert.deepEqual(estimateTotals(seven, { 'p-o': 11.5 }, 'NONE'), { subtotal: 12, discount: 2, tax: 1.38, total: 13.38, taxPartial: false, taxExempt: false });
+  assert.deepEqual(estimateTotals(seven, { 'p-o': 11.5 }, 'ALL'), { subtotal: 12, discount: 2, tax: 0, total: 12, taxPartial: false, taxExempt: true });
+  // O16: precio escrito a mano → sin descuento por paquete; escrito igual al de la oferta, lo conserva
+  assert.deepEqual([totals(general, 'OF-1', '7', { typedPrice: '1.8' }).subtotal, totals(general, 'OF-1', '7', { typedPrice: '1.8' }).discount], [12.6, 0], 'O16');
+  assert.equal(totals(general, 'OF-1', '7', { typedPrice: '2' }).discount, 2);
+  // con «Confirmar parcial», sobre lo confirmado: 7 con 2 por confirmar = 5 → 1 paquete
+  assert.deepEqual([totals(general, 'OF-1', '7', { pending: '2' }).subtotal, totals(general, 'OF-1', '7', { pending: '2' }).discount], [9, 1]);
+  // lo mismo que la barra del carrito (la cuenta con conexión)
+  assert.deepEqual([cartSummary(seven).subtotal, cartSummary(seven).discount], [12, 2]);
+
+  // lo que viaja: el paquete con que el teléfono calculó (el servidor compara el neto y avisa con price_lowered si hoy da otro, sin detener)
+  const cart = [seven[0], setCartQuantity([], of(general, 'OF-2'), '6')[0], setCartQuantity([], of(general, 'PR-3'), '2')[0], { ...seven[0], productPublicId: 'p-x', typedPrice: '1.8' }];
+  const o = newLocalOrder({ key: 'k-pack', tenantId: 1, userId: 7, now: T0, catalogGeneratedAtUtc: null, estimatedTotal: estimateTotals(cart, {}, 'NONE').total, draft: draft({}, { cart }) });
+  assert.deepEqual(toPushOrder(o).lines, [
+    { productPublicId: 'p-o', quantity: 7, expectedUnitPrice: 2, expectedPackQty: 3, expectedPackPrice: 5 },
+    { productPublicId: 'p-p', quantity: 6, expectedUnitPrice: 2, expectedPackQty: 3, expectedPackPrice: 5 },
+    { productPublicId: 'p-q', quantity: 2, expectedUnitPrice: 3 },
+    { productPublicId: 'p-x', quantity: 7, unitPrice: 1.8 },
+  ], 'las líneas de siempre viajan igual que antes; el precio a mano no manda paquete');
+  assert.equal(toPushOrder(o).expectedTotal, 12 + 10 + 6 + 12.6, 'el total esperado es el NETO');
+  // el pedido local valida «solo por paquete» con el paquete de la oferta (O3 lo repite el servidor al sincronizar)
+  const w = { ...emptyWizard(), clientPublicId: 'c-9', consigneePublicId: 'l-1' };
+  const NO = { requiresSignature: false, hasSignature: false };
+  assert.deepEqual(firstInvalidStep({ ...w, cart: setCartQuantity([], of(general, 'OF-2'), '7') }, NO), { step: 'PRODUCTS', error: 'packMultiple' });
+  assert.equal(firstInvalidStep({ ...w, cart: seven }, NO), null, 'suelto o por paquete: 7 se puede pedir');
+  assert.equal(stepCartQuantity([], of(general, 'OF-2'), 1)[0].quantity, '3');
 });
 
 console.log(`offline-sales: ${count} grupos de pruebas OK`);

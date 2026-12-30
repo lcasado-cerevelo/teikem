@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {
-  OWN_CHANNELS, deleteConfirmKeys, deleteDoneKey, deliveryChanged, isPackMultipleOwn, ownChangeBody, ownFormFrom, ownIssues, ownLinesTotal, ownOutcome, ownRowActions,
+  OWN_CHANNELS, deleteConfirmKeys, deleteDoneKey, deliveryChanged, isPackMultipleOwn, ownChangeBody, ownFormFrom, ownIssues, ownLineMoney, ownLinesDiscount, ownLinesTotal, ownOutcome, ownPackDiscount, ownRowActions,
   parseQty, stepOwnQty,
 } from '../src/utils/ownOrderRules.ts';
 import { packsFromUnits, unitsFromPacks } from '../src/utils/salesOrderRules.ts';
@@ -108,6 +108,37 @@ for (const lang of ['es', 'en']) {
   for (const r of ['DELETED', 'DISCARDED', 'CANCELLED']) assert.ok(tr.DONE[r].includes('{{number}}'), `${lang}: DONE.${r}`);
   for (const c of OWN_CHANNELS) assert.ok(tr.CHANNEL[c], `${lang}: CHANNEL.${c}`);
   for (const i of ['nothing', 'quantity', 'pack', 'kitWhole', 'allRemoved', 'consignee', 'who', 'reason']) assert.ok(tr.ISSUE[i], `${lang}: ISSUE.${i}`);
+}
+
+// ---------------- 2026-12-30 (parte 3, precio por paquete en la oferta): «Cambiar mi pedido» recalcula el descuento con la COPIA del paquete de la línea (O14, O15)
+{
+  // own-options: unidad $2.00, 3 por $5.00; la línea tiene 7 (descuento $2.00). La segunda es de siempre; la tercera, «solo por paquete» (packQty = múltiplo de la copia)
+  const form = ownFormFrom([
+    { lineId: 1, sku: 'OF-1', name: 'Guantes', qtyOrdered: 7, unitPrice: 2, packQty: null, discountAmount: 2, offerPackQty: 3, offerPackPrice: 5 },
+    { lineId: 2, sku: 'PR-3', name: 'Gasa', qtyOrdered: 2, unitPrice: 3.5, packQty: null },
+    { lineId: 3, sku: 'OF-2', name: 'Mascarilla', qtyOrdered: 6, unitPrice: 2, packQty: 3, discountAmount: 2, offerPackQty: 3, offerPackPrice: 5 },
+  ], { deliveryMode: 'PICKUP' });
+  assert.deepEqual([form.lines[0].offerPackQty, form.lines[0].offerPackPrice, form.lines[0].discountAmount], [3, 5, 2]);
+  assert.deepEqual([form.lines[1].offerPackQty, form.lines[1].offerPackPrice, form.lines[1].discountAmount], [null, null, 0], 'una línea de siempre (o un servidor de antes)');
+  assert.deepEqual(ownLineMoney(form.lines[0]), { amount: 14, discount: 2, net: 12, packs: 2 });
+  assert.deepEqual(ownLineMoney(form.lines[1]), { amount: 7, discount: 0, net: 7, packs: 0 });
+  assert.equal(ownLinesTotal(form), 12 + 7 + 10, 'el total proyectado es el NETO');
+  assert.equal(ownLinesDiscount(form), 4);
+  // O14: de 7 a 9 → neto $15.00, descuento $3.00; O13: a 5 → neto $9.00
+  const nine = { ...form, lines: form.lines.map((l) => (l.lineId === 1 ? { ...l, quantity: '9' } : l)) };
+  assert.deepEqual(ownLineMoney(nine.lines[0]), { amount: 18, discount: 3, net: 15, packs: 3 });
+  assert.deepEqual(ownLineMoney({ ...form.lines[0], quantity: '5' }), { amount: 10, discount: 1, net: 9, packs: 1 });
+  assert.deepEqual(ownChangeBody({ ...nine, who: 'Ana', reason: 'Pidió más' }).ops, [{ kind: 'QTY', lineId: 1, quantity: 9 }], 'solo viaja la cantidad: el servidor recalcula');
+  // quitada o con la cantidad mal escrita: no suma
+  assert.deepEqual(ownLineMoney({ ...form.lines[0], removed: true }), { amount: 0, discount: 0, net: 0, packs: 0 });
+  assert.deepEqual(ownLineMoney({ ...form.lines[0], quantity: 'abc' }), { amount: 0, discount: 0, net: 0, packs: 0 });
+  // O1 y O2 con la copia de «Mi pedido»
+  assert.deepEqual([1, 2, 3, 6, 7].map((q) => ownPackDiscount(q, 2, 3, 5)), [0, 0, 1, 2, 2]);
+  assert.equal(300 * 2 - ownPackDiscount(300, 2, 3, 5), 500);
+  assert.equal(ownPackDiscount(7, 2, null, null), 0);
+  assert.equal(ownPackDiscount(7, 2, 3, null), 0);
+  // «solo por paquete»: 7 no es múltiplo del paquete de la copia
+  assert.ok(ownIssues({ ...form, who: 'Ana', reason: 'x', lines: form.lines.map((l) => (l.lineId === 3 ? { ...l, quantity: '7' } : l)) }).includes('pack'));
 }
 
 console.log('test-own-orders: ok');

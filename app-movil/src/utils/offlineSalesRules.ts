@@ -112,12 +112,19 @@ export interface SyncProduct extends PriceFields {
    * sin regla, null (se vende suelto) y `packQty` es solo el empaque de despacho.
    */
   salePackQty?: number | null;
+  /**
+   * 2026-12-30 (precio por paquete en la oferta): el paquete con precio de la OFERTA que dio el precio general — `packPrice` = el total de un paquete de `packQty`
+   * unidades (null = no hay) y `packOnly` = solo se vende por paquete.
+   */
+  packPrice?: number | null;
+  packOnly?: boolean;
 }
 
 /**
  * SyncSalesPriceDto: la EXCEPCIÓN de un cliente frente al precio general (available = false: ese producto no se le vende).
  * 2026-12-30: trae también la regla de paquete de ESE precio para ese cliente (`packQty`, `sellByPack`, `salePackQty`), que REEMPLAZA la del producto: la regla
  * sale de donde sale el precio. Un renglón descargado antes de esa fecha no trae `sellByPack` y vale la regla del producto.
+ * `packPrice` / `packOnly` = el precio por paquete de la oferta que le ganó a ESE cliente (null / false = no hay); también reemplazan a los del producto.
  */
 export interface SyncPrice extends PriceFields {
   clientPublicId: string;
@@ -126,6 +133,8 @@ export interface SyncPrice extends PriceFields {
   packQty?: number | null;
   sellByPack?: boolean;
   salePackQty?: number | null;
+  packPrice?: number | null;
+  packOnly?: boolean;
 }
 
 /** La regla de paquete tal como se descarga (en el producto y en el renglón del cliente). */
@@ -133,16 +142,25 @@ export interface PackRuleFields {
   packQty?: number | null;
   sellByPack?: boolean;
   salePackQty?: number | null;
+  /** Parte 3: el precio total del paquete de la oferta (con él, `packQty` son las unidades de ESE paquete) y si solo se vende así. */
+  packPrice?: number | null;
+  packOnly?: boolean;
 }
 
 /**
  * La regla de paquete de un producto PARA UN CLIENTE con lo descargado (igual que el servidor: la regla sale de donde sale el precio): la de su renglón de
  * `prices` si lo tiene, entera, sin mezclarla con la del producto; si no tiene renglón, la del producto. Un renglón de una descarga vieja (sin `sellByPack`)
  * no dice nada de la regla: vale la del producto.
+ * Parte 3: el precio por paquete de la oferta (`packPrice`, `packOnly`) va con el PRECIO: sale del mismo sitio que la regla, y solo si de ahí sale también el
+ * precio (un renglón viejo trae su precio pero no su paquete: queda sin precio por paquete, nunca con el del producto, que es de otro precio).
  */
-export function packRuleFor(product: PackRuleFields, row: PackRuleFields | null | undefined): { packQty: number | null; sellByPack: boolean; salePackQty: number | null } {
+export function packRuleFor(product: PackRuleFields, row: PackRuleFields | null | undefined): { packQty: number | null; sellByPack: boolean; salePackQty: number | null; packPrice: number | null; packOnly: boolean } {
   const src = row && typeof row.sellByPack === 'boolean' ? row : product;
-  return { packQty: src.packQty ?? null, sellByPack: src.sellByPack === true, salePackQty: src.salePackQty ?? null };
+  const priced = src === (row ?? product) && typeof src.packPrice === 'number' && typeof src.packQty === 'number' && src.packQty > 0;
+  return {
+    packQty: src.packQty ?? null, sellByPack: src.sellByPack === true, salePackQty: src.salePackQty ?? null,
+    packPrice: priced ? (src.packPrice as number) : null, packOnly: priced && src.packOnly === true,
+  };
 }
 
 export interface CodeLabel {
@@ -175,8 +193,9 @@ export interface SalesMeta {
  * La versión de lo que se guarda de la descarga (productos y precios van como JSON, tal cual llegan). Se sube cuando el servidor agrega campos que el pedido sin
  * conexión necesita: una descarga guardada con una versión menor se vuelve a bajar COMPLETA en cuanto haya señal (`downloadDue`), aunque sea reciente.
  *  - 2 (2026-12-30): `salePackQty` en productos y la regla de paquete por cliente (`packQty`, `sellByPack`, `salePackQty`) en precios.
+ *  - 3 (2026-12-30, parte 3): el precio por paquete de la oferta (`packPrice`, `packOnly`) en productos y en precios; con él, `packQty` son las unidades de ese paquete.
  */
-export const SALES_CATALOG_VERSION = 2;
+export const SALES_CATALOG_VERSION = 3;
 
 /** Lo que el teléfono recuerda de una descarga COMPLETA (se guarda al confirmar la generación). `downloadedAt` es la hora del teléfono (ms). */
 export interface SalesDownloadInfo {
@@ -499,6 +518,15 @@ export function signatureData(dataUrl: string | null | undefined): string {
   return (dataUrl ?? '').replace(/^data:image\/\w+;base64,/, '').trim();
 }
 
+/**
+ * Parte 3: el paquete de la oferta con que el teléfono calculó el descuento de la línea (el servidor compara el NETO y avisa con `price_lowered` si hoy da otro).
+ * Solo si la línea lo trae: las de siempre viajan igual que antes.
+ */
+function expectedPackPart(l: Pick<CartLine, 'offerPackQty' | 'offerPackPrice'>): { expectedPackQty?: number; expectedPackPrice?: number } {
+  const pack = offerPack(l.offerPackQty, l.offerPackPrice);
+  return pack ? { expectedPackQty: pack.qty, expectedPackPrice: pack.price } : {};
+}
+
 /** SalesOfflineOrderRequest de un pedido local (sin la confirmación del servidor, que va una vez por envío). El precio esperado es el que se mostró. */
 export function toPushOrder(o: LocalOrder) {
   const d = o.draft;
@@ -533,7 +561,7 @@ export function toPushOrder(o: LocalOrder) {
       const pendingPart = pending !== null && pending > 0 ? { pendingQuantity: pending } : {};
       return adjusted !== null
         ? { productPublicId: l.productPublicId, quantity: num(l.quantity) ?? undefined, unitPrice: adjusted, ...pendingPart }
-        : { productPublicId: l.productPublicId, quantity: num(l.quantity) ?? undefined, expectedUnitPrice: l.price ?? undefined, ...pendingPart };
+        : { productPublicId: l.productPublicId, quantity: num(l.quantity) ?? undefined, expectedUnitPrice: l.price ?? undefined, ...pendingPart, ...expectedPackPart(l) };
     }),
     expectedTotal: o.estimatedTotal,
     allowBackorder: d.allowBackorder,
@@ -621,6 +649,9 @@ export interface LocalCatalogItem {
   sellByPack: boolean;
   /** 2026-12-30: unidades del paquete de venta de la regla que va con el precio de ESTE cliente (null = se vende suelto, o descarga de antes). */
   salePackQty: number | null;
+  /** 2026-12-30 (parte 3): el precio total del paquete de la oferta que dio el precio de ESTE cliente (null = sin precio por paquete) y si solo se vende así. */
+  packPrice: number | null;
+  packOnly: boolean;
   /** 2026-12-15 (requerimiento 7): el ajuste del vendedor y su mínimo (lo descargado en el renglón del cliente; un catálogo de antes no lo trae = sin ajuste). */
   priceAdjustable: boolean;
   minPrice: number | null;
@@ -704,7 +735,10 @@ export function clientCatalog(products: readonly SyncProduct[], rows: readonly S
 // ---------------------------------------------------------------- total, crédito (D7, D14)
 
 export interface EstimatedTotals {
+  /** El NETO: importe − descuento por paquete (parte 3). */
   subtotal: number;
+  /** 2026-12-30 (parte 3): el ahorro por paquete del pedido, ya restado del subtotal (0 = no hay). */
+  discount: number;
   tax: number;
   total: number;
   /** El cliente tiene una exención PARCIAL: el IVU real puede ser menor que el estimado. */
@@ -716,10 +750,13 @@ export interface EstimatedTotals {
 /**
  * «Total estimado» sin conexión (D14): subtotal (cantidad × precio descargado) + IVU por producto (tasa descargada, redondeo por línea) según la exención del
  * cliente. El envío NO se estima: lo calcula el servidor al enviar.
+ * Parte 3 (O25): con el precio por paquete de la oferta, cada renglón resta su descuento (la misma cuenta del servidor, `packDiscount`) y el IVU va sobre el NETO.
+ * Un precio escrito a mano (distinto del de lista) no lleva descuento por paquete.
  */
 export function estimateTotals(cart: readonly CartLine[], taxRates: Readonly<Record<string, number>>, taxExempt: string | null | undefined): EstimatedTotals {
   const exempt = (taxExempt ?? '').trim().toUpperCase();
   let subtotal = 0;
+  let discount = 0;
   let tax = 0;
   for (const l of cart) {
     const total = num(l.quantity);
@@ -728,14 +765,18 @@ export function estimateTotals(cart: readonly CartLine[], taxRates: Readonly<Rec
     const q = total === null ? null : Math.max(0, total - (pending !== null && pending > 0 ? pending : 0));
     const price = typedPriceOf(l) ?? l.price;   // requerimiento 7: con el precio ajustado
     if (q === null || price === null) continue;
-    const amount = Math.round(q * price * 10_000) / 10_000;
+    const typed = typedPriceOf(l);
+    const off = typed !== null && typed !== l.price ? 0 : packDiscount(q, price, offerPack(l.offerPackQty, l.offerPackPrice));
+    const amount = Math.round((Math.round(q * price * 10_000) / 10_000 - off) * 10_000) / 10_000;   // el neto del renglón
     subtotal += amount;
+    discount += off;
     const rate = taxRates[l.productPublicId] ?? 0;
     if (exempt !== 'ALL' && rate > 0) tax += round2((amount * rate) / 100);
   }
   subtotal = round2(subtotal);
+  discount = round2(discount);
   tax = round2(tax);
-  return { subtotal, tax, total: round2(subtotal + tax), taxPartial: exempt === 'PARTIAL', taxExempt: exempt === 'ALL' };
+  return { subtotal, discount, tax, total: round2(subtotal + tax), taxPartial: exempt === 'PARTIAL', taxExempt: exempt === 'ALL' };
 }
 
 export interface CreditEstimate {
@@ -791,4 +832,28 @@ export function downloadPercent(phase: DownloadPhase, done: number, counts: { cl
 
 function round2(n: number): number {
   return Math.round(n * 100) / 100;
+}
+
+// ---------------------------------------------------------------- precio por paquete en la oferta (parte 3)
+// COPIA de `offerPack` y `packDiscount` de salesOrderRules.ts (este archivo solo puede importar tipos de allí): la misma cuenta del servidor (PackPriceRules), con
+// enteros. scripts/test-sales-order.mjs comprueba que las copias den lo mismo. Si cambia la regla, cambia en los tres sitios.
+
+function offerPack(qty: number | null | undefined, price: number | null | undefined): { qty: number; price: number } | null {
+  return typeof qty === 'number' && qty > 0 && typeof price === 'number' && price >= 0 ? { qty, price } : null;
+}
+
+/** El descuento por paquete de un renglón, a centavos: paquetes completos × (N × precio por unidad − precio del paquete); 0 si el paquete no rebaja. */
+export function packDiscount(quantity: number, unitPrice: number, pack: { qty: number; price: number } | null): number {
+  if (!pack || !(quantity > 0)) return 0;
+  const roundDiv = (n: number, d: number) => Math.floor((n + d / 2) / d);
+  const n = Math.round(pack.qty * 1000);
+  if (n <= 0) return 0;
+  const packs = Math.floor(Math.round(quantity * 1000) / n);
+  if (packs <= 0) return 0;
+  const loose = n * Math.round(unitPrice * 10_000);
+  const price = Math.round(pack.price * 10_000) * 1000;
+  if (price >= Math.min(roundDiv(loose, 100_000) * 100_000, roundDiv(loose, 1000) * 1000)) return 0;
+  const saving = loose - price;
+  const whole = Math.floor(saving / 100_000);
+  return (packs * whole + roundDiv(packs * (saving - whole * 100_000), 100_000)) / 100;
 }

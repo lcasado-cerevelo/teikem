@@ -61,7 +61,12 @@ export interface OwnLineDto {
   qtyOrdered: number;
   unitPrice?: number;
   isKit?: boolean;
+  /** El múltiplo en que va la cantidad si el renglón se vende SOLO por paquete (el de la copia de la oferta o el del precio de hoy); null = cualquier cantidad. */
   packQty?: number | null;
+  /** 2026-12-30 (parte 3): el descuento por paquete que lleva la línea y la copia del paquete de la oferta con que se recalcula al cambiar la cantidad. */
+  discountAmount?: number;
+  offerPackQty?: number | null;
+  offerPackPrice?: number | null;
 }
 
 export interface OwnEditLine {
@@ -75,6 +80,10 @@ export interface OwnEditLine {
   packQty: number | null;
   isKit: boolean;
   unitPrice: number;
+  /** Parte 3: la copia del paquete de la oferta de la línea (null = sin precio por paquete) y el descuento que tiene hoy en la orden. */
+  offerPackQty: number | null;
+  offerPackPrice: number | null;
+  discountAmount: number;
 }
 
 /** Entrega: PICKUP = recogido; DELIVERY con el consignatario escogido. */
@@ -124,6 +133,9 @@ export function ownFormFrom(lines: readonly OwnLineDto[], order: { deliveryMode?
     lines: lines.map((l) => ({
       lineId: l.lineId, sku: l.sku ?? '', name: l.name ?? '', original: l.qtyOrdered, quantity: String(milli(l.qtyOrdered) / 1000), removed: false,
       packQty: l.packQty && l.packQty > 0 ? l.packQty : null, isKit: !!l.isKit, unitPrice: l.unitPrice ?? 0,
+      offerPackQty: l.offerPackQty && l.offerPackQty > 0 && typeof l.offerPackPrice === 'number' ? l.offerPackQty : null,
+      offerPackPrice: l.offerPackQty && l.offerPackQty > 0 && typeof l.offerPackPrice === 'number' ? l.offerPackPrice : null,
+      discountAmount: l.discountAmount ?? 0,
     })),
     delivery,
     originalDelivery: delivery,
@@ -190,11 +202,41 @@ export function ownOutcome(err: { network?: boolean; status?: number; code?: str
   return 'other';
 }
 
-/** El total proyectado de las líneas (sin IVU ni envío: es una guía; el servidor recalcula). */
+// ---------------------------------------------------------------- precio por paquete en la oferta (2026-12-30, parte 3)
+// COPIA de `packDiscount` de salesOrderRules.ts (este archivo no importa nada): la misma cuenta del servidor (PackPriceRules), con enteros.
+// scripts/test-sales-order.mjs comprueba que las copias den lo mismo. Si cambia la regla, cambia en los tres sitios.
+
+/** El descuento por paquete de un renglón, a centavos: paquetes completos × (N × precio por unidad − precio del paquete); 0 sin paquete o si no rebaja. */
+export function ownPackDiscount(quantity: number, unitPrice: number, packQty: number | null | undefined, packPrice: number | null | undefined): number {
+  if (!packQty || packQty <= 0 || typeof packPrice !== 'number' || !(quantity > 0)) return 0;
+  const roundDiv = (n: number, d: number) => Math.floor((n + d / 2) / d);
+  const n = milli(packQty);
+  if (n <= 0) return 0;
+  const packs = Math.floor(milli(quantity) / n);
+  if (packs <= 0) return 0;
+  const loose = n * Math.round(unitPrice * 10_000);
+  const price = Math.round(packPrice * 10_000) * 1000;
+  if (price >= Math.min(roundDiv(loose, 100_000) * 100_000, roundDiv(loose, 1000) * 1000)) return 0;
+  const saving = loose - price;
+  const whole = Math.floor(saving / 100_000);
+  return (packs * whole + roundDiv(packs * (saving - whole * 100_000), 100_000)) / 100;
+}
+
+/** Las cuentas de una línea con la cantidad que se está escribiendo: importe (cantidad × precio), descuento por paquete, neto y paquetes completos. */
+export function ownLineMoney(l: OwnEditLine): { amount: number; discount: number; net: number; packs: number } {
+  const q = l.removed ? 0 : parseQty(l.quantity) ?? 0;
+  const amount = Math.round(q * l.unitPrice * 100) / 100;
+  const discount = ownPackDiscount(q, l.unitPrice, l.offerPackQty, l.offerPackPrice);
+  const packs = l.offerPackQty && l.offerPackQty > 0 && l.offerPackPrice !== null && q > 0 ? Math.floor(milli(q) / milli(l.offerPackQty)) : 0;
+  return { amount, discount, net: Math.round((amount - discount) * 100) / 100, packs };
+}
+
+/** El total proyectado de las líneas (sin IVU ni envío: es una guía; el servidor recalcula). Parte 3: es el NETO (ya con el descuento por paquete restado). */
 export function ownLinesTotal(f: OwnEditForm): number {
-  return f.lines.reduce((s, l) => {
-    if (l.removed) return s;
-    const q = parseQty(l.quantity) ?? 0;
-    return s + Math.round(q * l.unitPrice * 100) / 100;
-  }, 0);
+  return Math.round(f.lines.reduce((s, l) => s + ownLineMoney(l).net, 0) * 100) / 100;
+}
+
+/** Parte 3: el ahorro por paquete proyectado de todas las líneas. */
+export function ownLinesDiscount(f: OwnEditForm): number {
+  return Math.round(f.lines.reduce((s, l) => s + ownLineMoney(l).discount, 0) * 100) / 100;
 }

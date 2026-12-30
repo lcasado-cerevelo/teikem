@@ -96,6 +96,12 @@ export interface CatalogItem {
   sellByPack?: boolean;
   /** 2026-12-30: unidades del paquete de VENTA de la regla que va con el precio resuelto para el cliente (null = se vende suelto). Un servidor de antes no lo trae. */
   salePackQty?: number | null;
+  /**
+   * 2026-12-30 (precio por paquete en la oferta): si la oferta que dio el precio trae paquete con precio, `packPrice` = el precio TOTAL de un paquete de `packQty`
+   * unidades (null = no hay) y `packOnly` = solo se vende por paquete (entonces `sellByPack` y `salePackQty` ya lo dicen).
+   */
+  packPrice?: number | null;
+  packOnly?: boolean;
   /** 2026-12-15 (requerimiento 7): el vendedor puede bajar el precio de la línea hasta `minPrice` (combinación producto + cliente con ajuste permitido). */
   priceAdjustable?: boolean;
   minPrice?: number | null;
@@ -118,6 +124,13 @@ export interface CartLine {
   components: KitPiece[] | null;
   /** 2026-12-15 (requerimiento 6): el paquete de un producto que se vende SOLO por paquete (null o ausente = de a uno). Lo pone el catálogo. */
   packQty?: number | null;
+  /**
+   * 2026-12-30 (precio por paquete en la oferta): el paquete con precio de la oferta que dio el precio de la línea — `offerPackQty` unidades por `offerPackPrice`
+   * (el total del paquete). Ausentes o null = sin precio por paquete. Con «suelto o por paquete» `packQty` no viene (cualquier cantidad); con «solo por paquete»
+   * `packQty` trae las mismas unidades. Lo pone el catálogo (o la orden guardada).
+   */
+  offerPackQty?: number | null;
+  offerPackPrice?: number | null;
   /** 2026-12-15 (requerimiento 7): precio AJUSTADO escrito por el vendedor (solo en la combinación con ajuste permitido); viaja como unitPrice. `price` sigue siendo el de lista. */
   typedPrice?: string;
   /** El mínimo de la combinación producto + cliente y si se puede ajustar. Lo pone el catálogo. */
@@ -284,6 +297,91 @@ export function cleanPacksText(text: string): string {
   return (text ?? '').replace(/\D/g, '');
 }
 
+// ---------------------------------------------------------------- precio por paquete en la oferta (2026-12-30, parte 3; espejo de PackPriceRules del servidor)
+//
+// La oferta puede traer, además del precio por unidad, un PAQUETE CON PRECIO: N unidades por un total (unidad a $2.00, 3 por $5.00). El renglón es UNO solo, al
+// precio por unidad, y el ahorro va como DESCUENTO en dinero del renglón completo: cada paquete completo ahorra (N × precio por unidad − precio del paquete) y lo
+// que sobra va a precio suelto. Neto = importe − descuento; el impuesto va sobre el neto. La cuenta se hace con enteros (milésimas de unidad y diezmilésimas de
+// dólar) para dar al centavo lo mismo que el servidor, con y sin conexión (caso O25). Copias idénticas en offlineSalesRules.ts y ownOrderRules.ts (esos archivos
+// no pueden importar funciones de aquí): scripts/test-sales-order.mjs comprueba que las tres den lo mismo.
+
+/** Un paquete con precio: `qty` unidades por `price` (el precio TOTAL del paquete, no por unidad). */
+export interface OfferPack {
+  qty: number;
+  price: number;
+}
+
+/** Las dos partes de un paquete como un solo dato; null si falta alguna o las unidades no son mayores que 0. */
+export function offerPack(qty: number | null | undefined, price: number | null | undefined): OfferPack | null {
+  return typeof qty === 'number' && qty > 0 && typeof price === 'number' && price >= 0 ? { qty, price } : null;
+}
+
+/** El paquete con precio de un producto del catálogo (el de la oferta que dio su precio); null = no tiene. Con `packPrice`, `packQty` son las unidades de ESE paquete. */
+export function offerPackOf(item: Pick<CatalogItem, 'packQty' | 'packPrice'> | null | undefined): OfferPack | null {
+  return offerPack(item?.packQty, item?.packPrice);
+}
+
+/** División entera con redondeo «mitad lejos de cero» (para no negativos), como `decimal.Round(…, AwayFromZero)`. */
+const roundDiv = (n: number, d: number) => Math.floor((n + d / 2) / d);
+
+/** Paquetes COMPLETOS que hay en la cantidad (las dos a 3 decimales); lo demás, también la fracción, va suelto. */
+export function fullPacks(quantity: number, packQty: number | null | undefined): number {
+  if (!packQty || packQty <= 0 || !(quantity > 0)) return 0;
+  const n = milli(packQty);
+  return n <= 0 ? 0 : Math.floor(milli(quantity) / n);
+}
+
+/** Lo que ahorra CADA paquete completo, en diezmillonésimas de dólar (entero); 0 si el paquete no cuesta menos que sus unidades sueltas (al centavo o a 4 decimales). */
+function packSaving7(unitPrice: number, pack: OfferPack): number {
+  const loose = milli(pack.qty) * Math.round(unitPrice * 10_000);   // unidades × precio, exacto
+  const price = Math.round(pack.price * 10_000) * 1000;
+  const noSaving = price >= Math.min(roundDiv(loose, 100_000) * 100_000, roundDiv(loose, 1000) * 1000);
+  return noSaving ? 0 : loose - price;
+}
+
+/** Lo que ahorra un paquete completo, en dólares (0 si no rebaja): para «sin descuento serían $6.00». */
+export function packSaving(unitPrice: number | null | undefined, pack: OfferPack | null | undefined): number {
+  return pack && typeof unitPrice === 'number' ? packSaving7(unitPrice, pack) / 10_000_000 : 0;
+}
+
+/**
+ * El DESCUENTO POR PAQUETE del renglón completo, a centavos (mitad lejos de cero), igual que el servidor: `paquetes completos × (N × precio por unidad − precio
+ * del paquete)`; 0 sin paquete, sin cantidad o si el paquete no rebaja. Unidad $2.00 y 3 por $5.00: 1, 2, 3, 6, 7 → $0, $0, $1.00, $2.00, $2.00.
+ */
+export function packDiscount(quantity: number | null | undefined, unitPrice: number | null | undefined, pack: OfferPack | null | undefined): number {
+  if (!pack || typeof quantity !== 'number' || typeof unitPrice !== 'number') return 0;
+  const packs = fullPacks(quantity, pack.qty);
+  if (packs <= 0) return 0;
+  const saving = packSaving7(unitPrice, pack);
+  if (saving <= 0) return 0;
+  // paquetes × ahorro, a centavos: la parte de centavos enteros va aparte para no perder exactitud con cantidades grandes
+  const whole = Math.floor(saving / 100_000);
+  return (packs * whole + roundDiv(packs * (saving - whole * 100_000), 100_000)) / 100;
+}
+
+/** Importe de un renglón: cantidad × precio, a 4 decimales como el servidor. */
+export function lineAmountOf(quantity: number, unitPrice: number): number {
+  return Math.round(quantity * unitPrice * 10_000) / 10_000;
+}
+
+/** El NETO de un renglón: importe − descuento por paquete. Es lo que suma el subtotal y sobre lo que va el impuesto. */
+export function packNet(quantity: number, unitPrice: number, pack: OfferPack | null | undefined): number {
+  return Math.round((lineAmountOf(quantity, unitPrice) - packDiscount(quantity, unitPrice, pack)) * 10_000) / 10_000;
+}
+
+/**
+ * El paquete con precio que APLICA a una línea del carrito: el de la oferta, salvo que el vendedor haya escrito otro precio (precio a mano = sin descuento por
+ * paquete, caso O16). Un precio escrito igual al de lista no es un ajuste: conserva el paquete, como en el servidor.
+ */
+export function lineOfferPack(l: Pick<CartLine, 'offerPackQty' | 'offerPackPrice' | 'typedPrice' | 'price'>): OfferPack | null {
+  return isAdjustedPrice(l) ? null : offerPack(l.offerPackQty, l.offerPackPrice);
+}
+
+/** «3 por $5.00»: las dos partes del texto del paquete de una oferta. */
+export function packOfferText(pack: OfferPack): { n: string; price: string } {
+  return { n: packNumber(pack.qty), price: money(pack.price) };
+}
+
 // ---------------------------------------------------------------- carrito
 
 function lineOf(item: CatalogItem, quantity: string): CartLine {
@@ -301,8 +399,28 @@ function lineOf(item: CatalogItem, quantity: string): CartLine {
     components: null,
     // solo si se vende por paquete (las líneas de siempre no cambian de forma)
     ...(packOf(item) !== null ? { packQty: packOf(item) } : {}),
+    ...offerPackPart(item),
     ...floorOf(item),
   };
+}
+
+/** Parte 3: el paquete con precio de la oferta, solo si el producto lo trae (las líneas de siempre no cambian de forma). */
+function offerPackPart(item: CatalogItem): Pick<CartLine, 'offerPackQty' | 'offerPackPrice'> {
+  const pack = offerPackOf(item);
+  return pack ? { offerPackQty: pack.qty, offerPackPrice: pack.price } : {};
+}
+
+/**
+ * La línea con el paquete de la oferta al día según el catálogo. Solo si el precio de la línea es el del catálogo (una línea de un borrador retomado conserva el
+ * precio y el paquete con que se guardó hasta que el servidor la vuelva a calcular al guardar).
+ */
+function withOfferPack(l: CartLine, item: CatalogItem): CartLine {
+  if ((item.price ?? null) !== l.price) return l;
+  const pack = offerPackOf(item);
+  if (pack) return { ...l, offerPackQty: pack.qty, offerPackPrice: pack.price };
+  if (l.offerPackQty == null && l.offerPackPrice == null) return l;
+  const { offerPackQty: _q, offerPackPrice: _p, ...rest } = l;
+  return rest;
 }
 
 /** Requerimiento 7: el mínimo y el ajuste del catálogo, solo si el producto los trae (las líneas de siempre no cambian de forma). */
@@ -322,7 +440,7 @@ function withFloor(l: CartLine, item: CatalogItem): CartLine {
 function withQuantity(l: CartLine, item: CatalogItem, text: string): CartLine {
   const pack = packOf(item);
   const next = pack !== null || l.packQty != null ? { ...l, quantity: text, packQty: pack } : { ...l, quantity: text };
-  return withFloor(next, item);
+  return withFloor(withOfferPack(next, item), item);
 }
 
 /** Texto de la cantidad de un producto en el carrito ('' = no está). */
@@ -361,6 +479,24 @@ export function cartLineAmount(l: CartLine): number {
   const q = parseNumber(l.quantity) === null ? null : lineConfirmed(l);
   const price = effectivePrice(l);
   return q === null || price === null ? 0 : Math.round(q * price * 10_000) / 10_000;
+}
+
+/** Parte 3: el descuento por paquete de una línea del carrito (sobre lo CONFIRMADO, como el importe); 0 sin paquete con precio, sin precio o con precio a mano. */
+export function cartLineDiscount(l: CartLine): number {
+  const pack = lineOfferPack(l);
+  if (!pack || parseNumber(l.quantity) === null) return 0;
+  return packDiscount(lineConfirmed(l), effectivePrice(l), pack);
+}
+
+/** Parte 3: el NETO de una línea del carrito (importe − descuento por paquete): lo que suma el subtotal. */
+export function cartLineNet(l: CartLine): number {
+  return Math.round((cartLineAmount(l) - cartLineDiscount(l)) * 10_000) / 10_000;
+}
+
+/** Parte 3: paquetes completos de la oferta que entran en lo confirmado de la línea (0 sin paquete con precio o con precio a mano). */
+export function cartLinePacks(l: CartLine): number {
+  const pack = lineOfferPack(l);
+  return pack && parseNumber(l.quantity) !== null ? fullPacks(lineConfirmed(l), pack.qty) : 0;
 }
 
 // ---------------------------------------------------------------- pedidos parciales (2026-12-15, requerimiento 9; copia de wizardRules.ts, espejo de SalesPendingConfirmRules)
@@ -464,11 +600,15 @@ export function setCartPrice(cart: readonly CartLine[], item: CatalogItem, text:
   return cart.map((l) => (l.productPublicId === id ? withFloor({ ...l, typedPrice: text }, item) : l));
 }
 
-/** Lo que dice la barra del carrito: líneas, unidades y subtotal (sin IVU ni envío: esos los calcula el servidor). */
-export function cartSummary(cart: readonly CartLine[]): { lines: number; units: number; subtotal: number } {
+/**
+ * Lo que dice la barra del carrito: líneas, unidades y subtotal (sin IVU ni envío: esos los calcula el servidor). Parte 3: el subtotal es el NETO (ya con el
+ * descuento por paquete restado) y `discount` es el ahorro por paquete de todo el carrito.
+ */
+export function cartSummary(cart: readonly CartLine[]): { lines: number; units: number; subtotal: number; discount: number } {
   const units = cart.reduce((acc, l) => acc + (parseNumber(l.quantity) ?? 0), 0);
-  const subtotal = Math.round(cart.reduce((acc, l) => acc + cartLineAmount(l), 0) * 100) / 100;
-  return { lines: cart.length, units: Math.round(units * 1000) / 1000, subtotal };
+  const subtotal = Math.round(cart.reduce((acc, l) => acc + cartLineNet(l), 0) * 100) / 100;
+  const discount = Math.round(cart.reduce((acc, l) => acc + cartLineDiscount(l), 0) * 100) / 100;
+  return { lines: cart.length, units: Math.round(units * 1000) / 1000, subtotal, discount };
 }
 
 /**
@@ -485,13 +625,26 @@ export function cartToLines(cart: readonly CartLine[]) {
   }));
 }
 
-/** Tras guardar, el precio de cada línea es el que dejó el servidor (lista del cliente, general o producto). Una línea con precio ajustado conserva su precio de lista. */
-export function withServerPrices(cart: readonly CartLine[], lines: readonly { productPublicId?: string; unitPrice?: number }[] | null | undefined): CartLine[] {
+/**
+ * Tras guardar, el precio de cada línea es el que dejó el servidor (lista del cliente, general o producto). Una línea con precio ajustado conserva su precio de lista.
+ * Parte 3: con el precio viene la copia del paquete de la oferta que el servidor guardó en la línea (`packPrice` con su `packQty`); sin ella, la línea queda sin
+ * precio por paquete. Un servidor de antes no manda `packPrice` y la línea no cambia.
+ */
+export function withServerPrices(
+  cart: readonly CartLine[],
+  lines: readonly { productPublicId?: string; unitPrice?: number; packQty?: number | null; packPrice?: number | null }[] | null | undefined,
+): CartLine[] {
   if (!lines) return [...cart];
   return cart.map((l) => {
     if (hasTypedPrice(l)) return l;
     const saved = lines.find((x) => x.productPublicId === l.productPublicId);
-    return saved && typeof saved.unitPrice === 'number' ? { ...l, price: saved.unitPrice } : l;
+    if (!saved || typeof saved.unitPrice !== 'number') return l;
+    const next: CartLine = { ...l, price: saved.unitPrice };
+    if (!('packPrice' in saved)) return next;
+    const pack = offerPack(saved.packQty, saved.packPrice);
+    if (pack) return { ...next, offerPackQty: pack.qty, offerPackPrice: pack.price };
+    const { offerPackQty: _q, offerPackPrice: _p, ...rest } = next;
+    return rest;
   });
 }
 
@@ -617,6 +770,8 @@ export interface OrderSummaryInput {
   total?: number;
   /** 2026-12-15 (requerimiento 9): lo por confirmar en dinero (fuera del total). */
   pendingConfirmAmount?: number;
+  /** 2026-12-30 (parte 3): el descuento por paquete de toda la orden; `subtotal` ya lo trae restado. */
+  discountAmount?: number;
   terms?: { shippingCharge?: number; shippingTaxAmount?: number; shippingReason?: string | null; shippingReasonLabel?: string | null } | null;
 }
 
@@ -632,6 +787,8 @@ export interface OrderSummary {
   reasonLabel: string | null;
   /** 2026-12-15 (requerimiento 9): «Por confirmar: $X» (fuera del total). */
   pendingConfirm: number;
+  /** 2026-12-30 (parte 3): el ahorro por paquete de la orden (ya restado del subtotal); 0 = no hay. */
+  discount: number;
 }
 
 /** Subtotal + IVU + envío = total (el total del servidor ya incluye el envío y su IVU, Lote 222). */
@@ -647,6 +804,7 @@ export function orderSummary(dto: OrderSummaryInput | null | undefined): OrderSu
     reason: dto?.terms?.shippingReason ?? null,
     reasonLabel: dto?.terms?.shippingReasonLabel ?? null,
     pendingConfirm: dto?.pendingConfirmAmount ?? 0,
+    discount: dto?.discountAmount ?? 0,
   };
 }
 
@@ -662,7 +820,7 @@ export interface DraftInput {
   consigneePublicId?: string | null;
   requiredDate?: string | null;
   notes?: string | null;
-  lines?: readonly { productPublicId?: string; sku?: string; productName?: string; qtyOrdered?: number; unitPrice?: number; isKit?: boolean; resolvedUnitPrice?: number | null; qtyPendingConfirm?: number }[] | null;
+  lines?: readonly { productPublicId?: string; sku?: string; productName?: string; qtyOrdered?: number; unitPrice?: number; isKit?: boolean; resolvedUnitPrice?: number | null; qtyPendingConfirm?: number; packQty?: number | null; packPrice?: number | null }[] | null;
   terms?: {
     isUrgent?: boolean;
     deliveryMode?: string;
@@ -707,6 +865,8 @@ export function stateFromDraft(dto: DraftInput): WizardState {
       quantity: l.qtyOrdered == null ? '' : String(Math.round((l.qtyOrdered + (l.qtyPendingConfirm ?? 0)) * 1000) / 1000),
       components: null,
       ...((l.qtyPendingConfirm ?? 0) > 0 ? { pending: String(l.qtyPendingConfirm) } : {}),
+      // parte 3: la copia del paquete de la oferta con que el servidor calculó el descuento del renglón
+      ...(offerPack(l.packQty, l.packPrice) ? { offerPackQty: l.packQty, offerPackPrice: l.packPrice } : {}),
     })),
     deliveryMode: dto.terms?.deliveryMode === 'PICKUP' ? 'PICKUP' : 'DELIVERY',
     consigneePublicId: dto.consigneePublicId ?? null,
