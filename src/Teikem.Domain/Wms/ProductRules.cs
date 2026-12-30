@@ -183,6 +183,74 @@ public static class ProductRules
         return errors;
     }
 
+    // ---------------------------------------------------------------- tres empaques: recibo, almacenaje y despacho (2026-12-30)
+
+    public const string StoragePackQtyInvalid = "Las unidades por empaque de almacenaje deben ser un número mayor que 0 (hasta 3 decimales).";
+    public const string StoragePackQtyWithoutUnit = "Indique la unidad del empaque de almacenaje (caja, barril, paquete…).";
+    public const string StoragePackUnitWithoutQty = "Indique cuántas unidades trae el empaque de almacenaje.";
+    public const string StoragePackSameAsBase = "La unidad del empaque de almacenaje no puede ser la misma que la unidad base.";
+    public static string UnknownStoragePackUom(string code) => $"Unidad de empaque de almacenaje desconocida: '{code}'.";
+    public const string DispatchPackQtyInvalid = "Las unidades por empaque de despacho deben ser un número mayor que 0 (hasta 3 decimales).";
+    public const string DispatchPackQtyWithoutUnit = "Indique la unidad del empaque de despacho (caja, barril, paquete…).";
+    public const string DispatchPackUnitWithoutQty = "Indique cuántas unidades trae el empaque de despacho.";
+    public const string DispatchPackSameAsBase = "La unidad del empaque de despacho no puede ser la misma que la unidad base.";
+    public static string UnknownDispatchPackUom(string code) => $"Unidad de empaque de despacho desconocida: '{code}'.";
+
+    /// <summary>Las reglas de <see cref="ValidatePack(bool, decimal?, bool)"/> para el empaque <paramref name="kind"/>, con el campo y el mensaje de ESE renglón.</summary>
+    public static IReadOnlyList<(string Field, string Message)> ValidatePack(ProductPackKind kind, bool hasUnit, decimal? packQty, bool sameAsBase)
+    {
+        var errors = ValidatePack(hasUnit, packQty, sameAsBase);
+        return kind == ProductPackKind.Receiving ? errors
+            : errors.Select(e => (e.Field == "packUom" ? PackUomField(kind) : PackQtyField(kind), PackMessage(kind, e.Message))).ToList();
+    }
+
+    public static string PackUomField(ProductPackKind kind)
+        => kind switch { ProductPackKind.Storage => "storagePackUom", ProductPackKind.Dispatch => "dispatchPackUom", _ => "packUom" };
+
+    public static string PackQtyField(ProductPackKind kind)
+        => kind switch { ProductPackKind.Storage => "storagePackQty", ProductPackKind.Dispatch => "dispatchPackQty", _ => "packQty" };
+
+    public static string UnknownPackUom(ProductPackKind kind, string code)
+        => kind switch { ProductPackKind.Storage => UnknownStoragePackUom(code), ProductPackKind.Dispatch => UnknownDispatchPackUom(code), _ => UnknownPackUom(code) };
+
+    private static string PackMessage(ProductPackKind kind, string message)
+    {
+        var storage = kind == ProductPackKind.Storage;
+        return message switch
+        {
+            PackQtyInvalid => storage ? StoragePackQtyInvalid : DispatchPackQtyInvalid,
+            PackQtyWithoutUnit => storage ? StoragePackQtyWithoutUnit : DispatchPackQtyWithoutUnit,
+            PackUnitWithoutQty => storage ? StoragePackUnitWithoutQty : DispatchPackUnitWithoutQty,
+            PackSameAsBase => storage ? StoragePackSameAsBase : DispatchPackSameAsBase,
+            _ => message,
+        };
+    }
+
+    /// <summary>
+    /// Los tres empaques como quedan tras un alta (<paramref name="current"/> = <see cref="ProductPacks.None"/>) o una edición:
+    /// - <paramref name="independent"/> (la petición trae algún campo de almacenaje o despacho): cada renglón por su cuenta; lo que no viene no cambia.
+    /// - si no (la casilla «Mismo empaque…», un APK anterior o la plantilla vieja): lo que se diga del empaque de recibo vale para los TRES; si no se dice nada, nada cambia.
+    /// </summary>
+    public static ProductPacks FinalPacks(ProductPacks current, PackChange receiving, PackChange storage, PackChange dispatch, bool independent)
+    {
+        if (independent) return new ProductPacks(receiving.ApplyTo(current.Receiving), storage.ApplyTo(current.Storage), dispatch.ApplyTo(current.Dispatch));
+        if (receiving.IsNone) return current;
+        var same = receiving.ApplyTo(current.Receiving);
+        return new ProductPacks(same, same, same);
+    }
+
+    /// <summary>
+    /// Errores (campo, mensaje) de los tres empaques en su estado FINAL; ninguno se compara con otro (la misma unidad con otra cantidad vale). Si los tres son iguales
+    /// y no se pidieron por separado (un solo renglón en la pantalla) el error sale una sola vez, en packUom / packQty.
+    /// </summary>
+    public static IReadOnlyList<(string Field, string Message)> ValidatePacks(ProductPacks packs, int? baseUomId, bool independent)
+    {
+        IReadOnlyList<(string, string)> Of(ProductPackKind kind, ProductPack p) => ValidatePack(kind, p.UomId is not null, p.Qty, p.UomId is not null && p.UomId == baseUomId);
+        var receiving = Of(ProductPackKind.Receiving, packs.Receiving);
+        return !independent && packs.AllEqual ? receiving
+            : receiving.Concat(Of(ProductPackKind.Storage, packs.Storage)).Concat(Of(ProductPackKind.Dispatch, packs.Dispatch)).ToList();
+    }
+
     // ---------------------------------------------------------------- se vende solo por paquete (2026-12-15, requerimiento 6 del plan de ventas y rutas)
 
     /// <summary>400 en sellByPack: se pidió «Se vende solo por paquete» en un producto sin empaque (o sin sus unidades).</summary>

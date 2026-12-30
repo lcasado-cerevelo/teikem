@@ -14,6 +14,9 @@
     <PackageVersion Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="8.0.11" />
     <PackageVersion Include="PdfPig" Version="0.1.16" />
     <PackageVersion Include="PdfPig.Rendering.Skia" Version="0.1.16.7" />
+    <!-- 2026-12-30: librerías nativas de SkiaSharp para Linux (CI y contenedores); sin ellas las pruebas de PDF abortan la corrida. En Windows no cambia nada. -->
+    <PackageVersion Include="SkiaSharp.NativeAssets.Linux.NoDependencies" Version="3.119.4" />
+    <PackageVersion Include="HarfBuzzSharp.NativeAssets.Linux" Version="8.3.1.5" />
     <PackageVersion Include="Swashbuckle.AspNetCore" Version="6.9.0" />
     <!-- Lote 45 (F-B2): lectura de .xlsx en la importación de consignatarios (MIT) -->
     <PackageVersion Include="ExcelDataReader" Version="3.9.0" />

@@ -27,6 +27,12 @@ public interface IImportEntityRows
     /// <summary>Lo que la revisión necesita de toda la carga (se pide una vez por archivo; puede guardar el estado de repetidos dentro del archivo).</summary>
     Task<object> LoadContextAsync(CancellationToken ct);
 
+    /// <summary>
+    /// Igual, pero sabiendo qué campos trae la plantilla (en una columna o como valor por defecto), aunque la celda venga vacía. Por omisión los ignora; los productos lo usan para
+    /// distinguir la plantilla con un solo empaque de la que trae los tres.
+    /// </summary>
+    Task<object> LoadContextAsync(IReadOnlySet<string> templateFields, CancellationToken ct) => LoadContextAsync(ct);
+
     Task<ImportRowCheck> CheckRowAsync(object context, IReadOnlyDictionary<string, string> values, CancellationToken ct);
 
     /// <summary>
@@ -67,7 +73,8 @@ public sealed class EntityImportService(ImportTemplateService templates, IEnumer
         catch (CsvLimitException) { throw new ValidationException("file", CsvParser.LimitMessage); }
         if (table.Rows.Count == 0) throw new ValidationException("file", NoRowsMessage);
 
-        var context = await entity.LoadContextAsync(ct);
+        var templateFields = columns.Select(c => meta.Canonical(c.Field)).OfType<string>().Concat(defaults.Keys).ToHashSet(StringComparer.Ordinal);
+        var context = await entity.LoadContextAsync(templateFields, ct);
         var rows = new List<EntityImportRowDto>();
         var payloads = new List<(int Index, object Payload, bool IsUpdate)>();
         var noDefaults = new Dictionary<string, string>(StringComparer.Ordinal);

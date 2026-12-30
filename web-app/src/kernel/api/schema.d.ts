@@ -62515,6 +62515,14 @@ export interface components {
             /** Format: int32 */
             assembleToBinId?: number | null;
             sellByPack?: boolean | null;
+            storagePackUom?: string | null;
+            /** Format: double */
+            storagePackQty?: number | null;
+            clearStoragePack?: boolean | null;
+            dispatchPackUom?: string | null;
+            /** Format: double */
+            dispatchPackQty?: number | null;
+            clearDispatchPack?: boolean | null;
         };
         ProductDetailDto: {
             product?: components["schemas"]["ProductListItemDto"];
@@ -62612,6 +62620,14 @@ export interface components {
             /** Format: uuid */
             imagePublicId?: string | null;
             sellByPack?: boolean;
+            storagePackUomCode?: string | null;
+            storagePackUomName?: string | null;
+            /** Format: double */
+            storagePackQty?: number | null;
+            dispatchPackUomCode?: string | null;
+            dispatchPackUomName?: string | null;
+            /** Format: double */
+            dispatchPackQty?: number | null;
         };
         ProductMeasuresDto: {
             /** Format: double */
@@ -62806,6 +62822,14 @@ export interface components {
             weight?: number | null;
             weightUnit?: string | null;
             sellByPack?: boolean | null;
+            storagePackUom?: string | null;
+            /** Format: double */
+            storagePackQty?: number | null;
+            clearStoragePack?: boolean | null;
+            dispatchPackUom?: string | null;
+            /** Format: double */
+            dispatchPackQty?: number | null;
+            clearDispatchPack?: boolean | null;
         } & {
             [key: string]: unknown;
         };
@@ -69057,6 +69081,14 @@ export interface components {
             packUomName?: string | null;
             /** Format: double */
             packQty?: number | null;
+            storagePackUomCode?: string | null;
+            storagePackUomName?: string | null;
+            /** Format: double */
+            storagePackQty?: number | null;
+            dispatchPackUomCode?: string | null;
+            dispatchPackUomName?: string | null;
+            /** Format: double */
+            dispatchPackQty?: number | null;
         };
         SyncProductDtoSyncPage: {
             items?: components["schemas"]["SyncProductDto"][] | null;

@@ -19,7 +19,10 @@ namespace Teikem.Infrastructure.Contracts
     /// <summary>Producto compacto para la base local del aparato (búsqueda por código de barras o SKU sin red).</summary>
     public sealed record SyncProductDto(int Id, Guid PublicId, string Sku, string Name, string? Barcode, string TrackingTypeCode,
         string BaseUomCode, int? CategoryId, Guid? OwnerClientPublicId, string? OwnerName, int? PreferredBinId, bool IsActive,
-        string? PackUomCode = null, string? PackUomName = null, decimal? PackQty = null);
+        string? PackUomCode = null, string? PackUomName = null, decimal? PackQty = null,
+        // 2026-12-30: PackUomCode / PackUomName / PackQty = empaque de RECIBO (los APK anteriores solo leen esos tres); estos, el de almacenaje (conteo) y el de despacho. Null = por unidad
+        string? StoragePackUomCode = null, string? StoragePackUomName = null, decimal? StoragePackQty = null,
+        string? DispatchPackUomCode = null, string? DispatchPackUomName = null, decimal? DispatchPackQty = null);
 
     public sealed record SyncProductCategoryDto(int Id, string Name, int? ParentId, bool IsActive);
 
@@ -224,19 +227,21 @@ namespace Teikem.Infrastructure.Services
             var owners = await db.Set<Client>().AsNoTracking().Where(c => clientIds.Contains(c.ClientId))
                 .Select(c => new { c.ClientId, c.PublicId, c.Name }).ToDictionaryAsync(c => c.ClientId, ct);
             var codes = await LookupCodesAsync(page.SelectMany(p => new[] { p.TrackingTypeLookupId, p.BaseUomLookupId }), ct);
-            // empaque (2026-10-09): código y nombre en el idioma de la compañía, para la calculadora del conteo sin señal
+            // empaques (2026-10-09; los tres desde 2026-12-30): código y nombre en el idioma de la compañía, para capturar por empaque sin señal
             var packLabels = new Dictionary<int, (string Code, string Name)>();
-            foreach (var packId in page.Where(p => p.PackUomLookupId != null).Select(p => p.PackUomLookupId!.Value).Distinct())
+            foreach (var packId in page.SelectMany(p => new[] { p.PackUomLookupId, p.StoragePackUomLookupId, p.DispatchPackUomLookupId }).OfType<int>().Distinct())
                 if (await lookups.GetAsync(packId, ct) is { } pl) packLabels[packId] = (pl.InternalCode, MultilingualText.Resolve(pl.LabelJson, tenant.Lang));
+
+            (string? Code, string? Name) Pack(int? uomId) => uomId is int id && packLabels.TryGetValue(id, out var label) ? label : (null, null);
 
             var items = page.Select(p =>
             {
+                var (receiving, storage, dispatch) = (Pack(p.PackUomLookupId), Pack(p.StoragePackUomLookupId), Pack(p.DispatchPackUomLookupId));
                 var owner = p.ClientId is int cid ? owners.GetValueOrDefault(cid) : null;
                 return new SyncProductDto(p.ProductId, p.PublicId, p.Sku, p.Name, p.Barcode,
                     codes.GetValueOrDefault(p.TrackingTypeLookupId, TrackingTypes.None), codes.GetValueOrDefault(p.BaseUomLookupId, string.Empty),
                     p.ProductCategoryId, owner?.PublicId, owner?.Name, p.PreferredBinId, p.IsActive,
-                    p.PackUomLookupId is int pk && packLabels.TryGetValue(pk, out var pack) ? pack.Code : null,
-                    p.PackUomLookupId is int pk2 && packLabels.TryGetValue(pk2, out var pack2) ? pack2.Name : null, p.PackQty);
+                    receiving.Code, receiving.Name, p.PackQty, storage.Code, storage.Name, p.StoragePackQty, dispatch.Code, dispatch.Name, p.DispatchPackQty);
             }).ToList();
             return new SyncPage<SyncProductDto>(items, next, w.Now);
         }

@@ -1,0 +1,13 @@
+{
+  "$comment": "2026-12-30 — empaques del producto: recibo, almacenaje y despacho (ProductRules, parte 1 de docs/empaques-y-venta-por-paquete-diseno.md). Los del recibo son los de siempre (wms-a.json y wms-b.json). Llave = español exacto del código.",
+  "Las unidades por empaque de almacenaje deben ser un número mayor que 0 (hasta 3 decimales).": "Units per storage pack must be a number greater than 0 (up to 3 decimals).",
+  "Indique la unidad del empaque de almacenaje (caja, barril, paquete…).": "Specify the storage pack unit (box, barrel, pack…).",
+  "Indique cuántas unidades trae el empaque de almacenaje.": "Specify how many units the storage pack contains.",
+  "La unidad del empaque de almacenaje no puede ser la misma que la unidad base.": "The storage pack unit cannot be the same as the base unit.",
+  "Unidad de empaque de almacenaje desconocida: '{0}'.": "Unknown storage pack unit: '{0}'.",
+  "Las unidades por empaque de despacho deben ser un número mayor que 0 (hasta 3 decimales).": "Units per dispatch pack must be a number greater than 0 (up to 3 decimals).",
+  "Indique la unidad del empaque de despacho (caja, barril, paquete…).": "Specify the dispatch pack unit (box, barrel, pack…).",
+  "Indique cuántas unidades trae el empaque de despacho.": "Specify how many units the dispatch pack contains.",
+  "La unidad del empaque de despacho no puede ser la misma que la unidad base.": "The dispatch pack unit cannot be the same as the base unit.",
+  "Unidad de empaque de despacho desconocida: '{0}'.": "Unknown dispatch pack unit: '{0}'."
+}

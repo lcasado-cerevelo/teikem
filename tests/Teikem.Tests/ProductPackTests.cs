@@ -8,7 +8,7 @@ using Xunit;
 namespace Teikem.Tests;
 
 /// <summary>
-/// 2026-10-09 — Empaque del producto (opcional, UNO por producto): unidad de empaque del catálogo UnitOfMeasure (Caja, Barril…) y cuántas unidades BASE
+/// 2026-10-09 — Empaque del producto (2026-12-30: el de recibo; los tres empaques, casos E1–E10, en ProductPackagingTests): unidad de empaque del catálogo UnitOfMeasure (Caja, Barril…) y cuántas unidades BASE
 /// trae. Ambos o ninguno; cantidad &gt; 0 (hasta 3 decimales); distinto de la unidad base; se puede cambiar o quitar siempre (el inventario no se toca).
 /// </summary>
 public sealed class ProductPackTests

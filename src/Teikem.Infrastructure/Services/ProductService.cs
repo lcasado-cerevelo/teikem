@@ -416,18 +416,15 @@ public sealed class ProductService(TeikemDbContext db, ITenantContext tenant, IL
         var trackingCode = string.IsNullOrWhiteSpace(req.TrackingType) ? TrackingTypes.None : req.TrackingType.Trim().ToUpperInvariant();
         var trackingId = await lookups.TryGetIdAsync(LookupDomains.TrackingType, trackingCode, ct);
         if (trackingId is null) errors["trackingType"] = new[] { UnknownTrackingMessage(trackingCode) };
-        // 2026-10-09: empaque (ambos o ninguno)
-        int? packId = null;
-        if (!string.IsNullOrWhiteSpace(req.PackUom))
-        {
-            var packCode = req.PackUom.Trim().ToUpperInvariant();
-            packId = await lookups.TryGetIdAsync(LookupDomains.UnitOfMeasure, packCode, ct);
-            if (packId is null) errors["packUom"] = new[] { ProductRules.UnknownPackUom(packCode) };
-        }
-        if (errors.ContainsKey("packUom") is false)
-            foreach (var (field, message) in ProductRules.ValidatePack(packId is not null, req.PackQty, packId is not null && packId == uomId)) errors[field] = new[] { message };
-        // 2026-12-15 (requerimiento 6): «Se vende solo por paquete» solo con empaque
-        if (ProductRules.SellByPackError(req.SellByPack == true, packId is null ? null : req.PackQty) is string sellByPackError) errors["sellByPack"] = new[] { sellByPackError };
+        // empaques (2026-10-09; de recibo, almacenaje y despacho desde 2026-12-30): cada uno ambos o ninguno; sin campos de almacenaje ni despacho, el mismo para los tres
+        var separatePacks = req.SeparatePacks;
+        var receivingChange = await PackChangeAsync(errors, ProductPackKind.Receiving, req.PackUom, req.PackQty, false, ct);
+        var storageChange = await PackChangeAsync(errors, ProductPackKind.Storage, req.StoragePackUom, req.StoragePackQty, req.ClearStoragePack == true, ct);
+        var dispatchChange = await PackChangeAsync(errors, ProductPackKind.Dispatch, req.DispatchPackUom, req.DispatchPackQty, req.ClearDispatchPack == true, ct);
+        var packs = ProductRules.FinalPacks(ProductPacks.None, receivingChange, storageChange, dispatchChange, separatePacks);
+        AddPackErrors(errors, packs, uomId, separatePacks);
+        // 2026-12-15 (requerimiento 6): «Se vende solo por paquete» solo con empaque (el de recibo)
+        if (ProductRules.SellByPackError(req.SellByPack == true, packs.Receiving.UomId is null ? null : packs.Receiving.Qty) is string sellByPackError) errors["sellByPack"] = new[] { sellByPackError };
         if (errors.Count > 0) throw new ValidationException(errors);
 
         // Dueño (cliente 3PL) activo del tenant; NULL = propio. Categoría activa del tenant. Preferidos del tenant.
@@ -464,8 +461,6 @@ public sealed class ProductService(TeikemDbContext db, ITenantContext tenant, IL
             Name = name!,
             ProductCategoryId = categoryId,
             BaseUomLookupId = uomId!.Value,
-            PackUomLookupId = packId,
-            PackQty = packId is null ? null : req.PackQty,
             SellByPack = req.SellByPack == true,
             TrackingTypeLookupId = trackingId!.Value,
             WeightKg = req.WeightKg,
@@ -483,11 +478,35 @@ public sealed class ProductService(TeikemDbContext db, ITenantContext tenant, IL
             Model = model,
             IsActive = true,
         };
+        packs.WriteTo(product);
         await ApplyDimensionsAsync(product, req.Length, req.Width, req.Height, dimensionUnit, req.VolumeM3, req.Weight, weightUnit, req.WeightKg, ct);   // Lote 230
         db.Set<Product>().Add(product);
         await SaveProductAsync(ct);
         await RecordOutputAsync(product.PublicId, ct);
         return await GetAsync(product.PublicId, InventoryScope.Any, ct);
+    }
+
+    /// <summary>Lo que la petición dice de un empaque, con su unidad resuelta; una unidad desconocida deja el error en el campo de ESE empaque.</summary>
+    private async Task<PackChange> PackChangeAsync(Dictionary<string, string[]> errors, ProductPackKind kind, string? uom, decimal? qty, bool clear, CancellationToken ct)
+    {
+        if (clear) return new PackChange(null, null, true);
+        int? uomId = null;
+        if (!string.IsNullOrWhiteSpace(uom))
+        {
+            var code = uom.Trim().ToUpperInvariant();
+            uomId = await lookups.TryGetIdAsync(LookupDomains.UnitOfMeasure, code, ct);
+            if (uomId is null) errors[ProductRules.PackUomField(kind)] = new[] { ProductRules.UnknownPackUom(kind, code) };
+        }
+        return new PackChange(uomId, qty, false);
+    }
+
+    /// <summary>Agrega los errores de los tres empaques; el que ya tiene su unidad desconocida no repite (sin unidad, lo demás no se puede revisar).</summary>
+    private static void AddPackErrors(Dictionary<string, string[]> errors, ProductPacks packs, int? baseUomId, bool independent)
+    {
+        var unknown = Enum.GetValues<ProductPackKind>().Where(k => errors.ContainsKey(ProductRules.PackUomField(k)))
+            .SelectMany(k => new[] { ProductRules.PackUomField(k), ProductRules.PackQtyField(k) }).ToHashSet();
+        foreach (var (field, message) in ProductRules.ValidatePacks(packs, baseUomId, independent))
+            if (!unknown.Contains(field)) errors[field] = new[] { message };
     }
 
     // ================================================================ edición en línea
@@ -556,13 +575,10 @@ public sealed class ProductService(TeikemDbContext db, ITenantContext tenant, IL
             trackingId = await lookups.TryGetIdAsync(LookupDomains.TrackingType, code, ct);
             if (trackingId is null) errors["trackingType"] = new[] { UnknownTrackingMessage(code) };
         }
-        int? newPackId = null;
-        if (req.ClearPack != true && !string.IsNullOrWhiteSpace(req.PackUom))
-        {
-            var code = req.PackUom.Trim().ToUpperInvariant();
-            newPackId = await lookups.TryGetIdAsync(LookupDomains.UnitOfMeasure, code, ct);
-            if (newPackId is null) errors["packUom"] = new[] { ProductRules.UnknownPackUom(code) };
-        }
+        var separatePacks = req.SeparatePacks;   // 2026-12-30: sin campos de almacenaje ni despacho, lo que se diga del empaque vale para los tres
+        var receivingChange = await PackChangeAsync(errors, ProductPackKind.Receiving, req.PackUom, req.PackQty, req.ClearPack == true, ct);
+        var storageChange = await PackChangeAsync(errors, ProductPackKind.Storage, req.StoragePackUom, req.StoragePackQty, req.ClearStoragePack == true, ct);
+        var dispatchChange = await PackChangeAsync(errors, ProductPackKind.Dispatch, req.DispatchPackUom, req.DispatchPackQty, req.ClearDispatchPack == true, ct);
         if (errors.Count > 0) throw new ValidationException(errors);
 
         // Referencias del tenant resueltas antes de la transacción (lecturas bajo el filtro de tenant).
@@ -640,28 +656,19 @@ public sealed class ProductService(TeikemDbContext db, ITenantContext tenant, IL
                 && await db.Set<Product>().AnyAsync(p => p.ProductId != product.ProductId && p.IsActive && p.Barcode == barcodeTarget, ct2))
                 throw new ConflictException(ProductRules.BarcodeTaken);
 
-            // 4b. Empaque (2026-10-09), sobre el estado final: ClearPack lo quita; unidad y/o cantidad nuevas se combinan con lo actual. No es inmutable:
-            //     el inventario siempre está en unidad base, así que cambiarlo no mueve nada.
-            int? packFinalId = product.PackUomLookupId;
-            decimal? packFinalQty = product.PackQty;
-            if (req.ClearPack == true) { packFinalId = null; packFinalQty = null; }
-            else
-            {
-                if (newPackId is int np) packFinalId = np;
-                if (req.PackQty.HasValue) packFinalQty = req.PackQty;
-                if (packFinalId is null && req.PackQty is null) packFinalQty = null;
-            }
-            var finalBaseId = uomId ?? product.BaseUomLookupId;
-            var packErrors = ProductRules.ValidatePack(packFinalId is not null, packFinalQty, packFinalId is not null && packFinalId == finalBaseId);
-            if (packErrors.Count > 0) throw new ValidationException(packErrors.ToDictionary(e => e.Field, e => new[] { e.Message }));
+            // 4b. Empaques (2026-10-09; los tres desde 2026-12-30), sobre el estado final: Clear… quita el suyo; unidad y/o cantidad nuevas se combinan con lo actual. No son
+            //     inmutables: el inventario siempre está en unidad base, así que cambiarlos no mueve nada.
+            var packs = ProductRules.FinalPacks(ProductPacks.Of(product), receivingChange, storageChange, dispatchChange, separatePacks);
+            var packErrors = new Dictionary<string, string[]>();
+            AddPackErrors(packErrors, packs, uomId ?? product.BaseUomLookupId, separatePacks);
+            if (packErrors.Count > 0) throw new ValidationException(packErrors);
             // 2026-12-15 (requerimiento 6): «Se vende solo por paquete» sobre el estado final (quitar el empaque la apaga si no se pidió encendida)
-            var sellByPackFinal = ProductRules.FinalSellByPack(product.SellByPack, req.SellByPack, packFinalQty);
-            if (ProductRules.SellByPackError(sellByPackFinal, packFinalQty) is string sellByPackError) throw new ValidationException("sellByPack", sellByPackError);
+            var sellByPackFinal = ProductRules.FinalSellByPack(product.SellByPack, req.SellByPack, packs.Receiving.Qty);
+            if (ProductRules.SellByPackError(sellByPackFinal, packs.Receiving.Qty) is string sellByPackError) throw new ValidationException("sellByPack", sellByPackError);
 
             // 6. Escritura.
             if (name is not null) product.Name = name;
-            product.PackUomLookupId = packFinalId;
-            product.PackQty = packFinalQty;
+            packs.WriteTo(product);
             product.SellByPack = sellByPackFinal;
             if (trackingId is int tid) product.TrackingTypeLookupId = tid;
             if (uomId is int uid) product.BaseUomLookupId = uid;
@@ -901,7 +908,11 @@ public sealed class ProductService(TeikemDbContext db, ITenantContext tenant, IL
                 kitTypeId is not null && p.ProductTypeLookupId == kitTypeId,
                 IsAssembledKit: assembledTypeId is not null && p.ProductTypeLookupId == assembledTypeId,
                 ImagePublicId: effectiveImages.GetValueOrDefault(p.ProductId) is int imgId && imagePublic.TryGetValue(imgId, out var imgGuid) ? imgGuid : null,
-                SellByPack: p.SellByPack));
+                SellByPack: p.SellByPack,
+                StoragePackUomCode: p.StoragePackUomLookupId is int su ? await CodeAsync(su, ct) : null, StoragePackUomName: p.StoragePackUomLookupId is int sn ? await LabelAsync(sn, ct) : null,
+                StoragePackQty: p.StoragePackQty,
+                DispatchPackUomCode: p.DispatchPackUomLookupId is int du ? await CodeAsync(du, ct) : null, DispatchPackUomName: p.DispatchPackUomLookupId is int dn ? await LabelAsync(dn, ct) : null,
+                DispatchPackQty: p.DispatchPackQty));
         }
         return items;
     }

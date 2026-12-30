@@ -100385,6 +100385,32 @@
           "sellByPack": {
             "type": "boolean",
             "nullable": true
+          },
+          "storagePackUom": {
+            "type": "string",
+            "nullable": true
+          },
+          "storagePackQty": {
+            "type": "number",
+            "format": "double",
+            "nullable": true
+          },
+          "clearStoragePack": {
+            "type": "boolean",
+            "nullable": true
+          },
+          "dispatchPackUom": {
+            "type": "string",
+            "nullable": true
+          },
+          "dispatchPackQty": {
+            "type": "number",
+            "format": "double",
+            "nullable": true
+          },
+          "clearDispatchPack": {
+            "type": "boolean",
+            "nullable": true
           }
         },
         "additionalProperties": false
@@ -100676,6 +100702,32 @@
           },
           "sellByPack": {
             "type": "boolean"
+          },
+          "storagePackUomCode": {
+            "type": "string",
+            "nullable": true
+          },
+          "storagePackUomName": {
+            "type": "string",
+            "nullable": true
+          },
+          "storagePackQty": {
+            "type": "number",
+            "format": "double",
+            "nullable": true
+          },
+          "dispatchPackUomCode": {
+            "type": "string",
+            "nullable": true
+          },
+          "dispatchPackUomName": {
+            "type": "string",
+            "nullable": true
+          },
+          "dispatchPackQty": {
+            "type": "number",
+            "format": "double",
+            "nullable": true
           }
         },
         "additionalProperties": false
@@ -101235,6 +101287,32 @@
             "nullable": true
           },
           "sellByPack": {
+            "type": "boolean",
+            "nullable": true
+          },
+          "storagePackUom": {
+            "type": "string",
+            "nullable": true
+          },
+          "storagePackQty": {
+            "type": "number",
+            "format": "double",
+            "nullable": true
+          },
+          "clearStoragePack": {
+            "type": "boolean",
+            "nullable": true
+          },
+          "dispatchPackUom": {
+            "type": "string",
+            "nullable": true
+          },
+          "dispatchPackQty": {
+            "type": "number",
+            "format": "double",
+            "nullable": true
+          },
+          "clearDispatchPack": {
             "type": "boolean",
             "nullable": true
           }
@@ -119980,6 +120058,32 @@
             "nullable": true
           },
           "packQty": {
+            "type": "number",
+            "format": "double",
+            "nullable": true
+          },
+          "storagePackUomCode": {
+            "type": "string",
+            "nullable": true
+          },
+          "storagePackUomName": {
+            "type": "string",
+            "nullable": true
+          },
+          "storagePackQty": {
+            "type": "number",
+            "format": "double",
+            "nullable": true
+          },
+          "dispatchPackUomCode": {
+            "type": "string",
+            "nullable": true
+          },
+          "dispatchPackUomName": {
+            "type": "string",
+            "nullable": true
+          },
+          "dispatchPackQty": {
             "type": "number",
             "format": "double",
             "nullable": true

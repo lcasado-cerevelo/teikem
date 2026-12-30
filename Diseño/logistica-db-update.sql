@@ -10959,3 +10959,35 @@ WHEN NOT MATCHED THEN
     INSERT (Entity, InternalCode, LabelJson, SortOrder, IsSystem, IsActive)
     VALUES (s.Entity, s.Code, s.LabelJson, s.Srt, 1, 1);
 GO
+/* ----------------------------------------------------------------------------
+   2026-12-30 — Empaques del producto: recibo, almacenaje y despacho (parte 1 de docs/empaques-y-venta-por-paquete-diseno.md).
+   - dbo.Product.PackUomLookupId / PackQty se quedan y pasan a ser el empaque de RECIBO.
+   - dbo.Product.StoragePackUomLookupId / StoragePackQty (ALMACENAJE: conteo y equivalente del disponible) y DispatchPackUomLookupId / DispatchPackQty (DESPACHO):
+     opcionales, cada par «ambos o ninguno» con cantidad mayor que 0 (CK_Product_StoragePack y CK_Product_DispatchPack, como CK_Product_Pack). Son independientes:
+     vacío = por unidad base.
+   - El empaque que ya tenía cada producto se copia a los dos pares nuevos SOLO al crear sus columnas: correr esto otra vez no pisa lo que alguien haya vaciado o cambiado.
+   - El inventario sigue SIEMPRE en unidad base. Sin permisos nuevos (se edita con el producto: inventory.manage). Solo agrega. Idempotente.
+   ---------------------------------------------------------------------------- */
+IF COL_LENGTH(N'dbo.Product', N'StoragePackUomLookupId') IS NULL
+BEGIN
+    ALTER TABLE dbo.Product ADD
+        StoragePackUomLookupId INT NULL CONSTRAINT FK_Product_StoragePackUom REFERENCES dbo.LookupCode(LookupCodeId),   -- Entity='UnitOfMeasure'
+        StoragePackQty         DECIMAL(16,3) NULL;   -- unidades base por empaque
+    -- por EXEC: las columnas nacen en este mismo lote
+    EXEC(N'UPDATE dbo.Product SET StoragePackUomLookupId = PackUomLookupId, StoragePackQty = PackQty WHERE PackUomLookupId IS NOT NULL;');
+END
+GO
+IF COL_LENGTH(N'dbo.Product', N'DispatchPackUomLookupId') IS NULL
+BEGIN
+    ALTER TABLE dbo.Product ADD
+        DispatchPackUomLookupId INT NULL CONSTRAINT FK_Product_DispatchPackUom REFERENCES dbo.LookupCode(LookupCodeId),   -- Entity='UnitOfMeasure'
+        DispatchPackQty         DECIMAL(16,3) NULL;
+    EXEC(N'UPDATE dbo.Product SET DispatchPackUomLookupId = PackUomLookupId, DispatchPackQty = PackQty WHERE PackUomLookupId IS NOT NULL;');
+END
+GO
+IF OBJECT_ID(N'dbo.CK_Product_StoragePack', N'C') IS NULL
+    ALTER TABLE dbo.Product ADD CONSTRAINT CK_Product_StoragePack CHECK ((StoragePackUomLookupId IS NULL AND StoragePackQty IS NULL) OR (StoragePackUomLookupId IS NOT NULL AND StoragePackQty IS NOT NULL AND StoragePackQty > 0));
+GO
+IF OBJECT_ID(N'dbo.CK_Product_DispatchPack', N'C') IS NULL
+    ALTER TABLE dbo.Product ADD CONSTRAINT CK_Product_DispatchPack CHECK ((DispatchPackUomLookupId IS NULL AND DispatchPackQty IS NULL) OR (DispatchPackUomLookupId IS NOT NULL AND DispatchPackQty IS NOT NULL AND DispatchPackQty > 0));
+GO

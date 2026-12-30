@@ -62,6 +62,10 @@ public sealed class ProductExportRows(TeikemDbContext db) : IExportEntityRows
                           join t in db.LookupCodes.AsNoTracking() on p.TrackingTypeLookupId equals t.LookupCodeId
                           join pu in db.LookupCodes.AsNoTracking() on p.PackUomLookupId equals (int?)pu.LookupCodeId into packs
                           from pack in packs.DefaultIfEmpty()
+                          join su in db.LookupCodes.AsNoTracking() on p.StoragePackUomLookupId equals (int?)su.LookupCodeId into storagePacks
+                          from storagePack in storagePacks.DefaultIfEmpty()
+                          join du in db.LookupCodes.AsNoTracking() on p.DispatchPackUomLookupId equals (int?)du.LookupCodeId into dispatchPacks
+                          from dispatchPack in dispatchPacks.DefaultIfEmpty()
                           orderby p.ProductId
                           select new
                           {
@@ -69,6 +73,8 @@ public sealed class ProductExportRows(TeikemDbContext db) : IExportEntityRows
                               p.MinQty, p.MinPickQty, p.MaxPickQty, p.Brand, p.Model, PackUom = pack != null ? pack.InternalCode : null, p.PackQty, p.RotationMethod, p.ProductCategoryId,
                               p.Length, p.Width, p.Height, p.DimensionUnit, p.WeightUnit,   // Lote 230
                               p.SellByPack,   // 2026-12-15 (requerimiento 6)
+                              StoragePackUom = storagePack != null ? storagePack.InternalCode : null, p.StoragePackQty,   // 2026-12-30: empaques de almacenaje y despacho
+                              DispatchPackUom = dispatchPack != null ? dispatchPack.InternalCode : null, p.DispatchPackQty,
                           }).ToListAsync(ct);
         var cats = await db.Set<ProductCategory>().AsNoTracking().Select(c => new { c.ProductCategoryId, c.ParentId, c.Name }).ToListAsync(ct);
         var parents = cats.ToDictionary(c => c.ProductCategoryId, c => c.ParentId);
@@ -86,6 +92,8 @@ public sealed class ProductExportRows(TeikemDbContext db) : IExportEntityRows
             [ProductImportFields.DimensionUnit] = r.DimensionUnit, [ProductImportFields.WeightUnit] = r.WeightUnit,
             [ProductImportFields.Weight] = r.WeightKg is decimal kg ? ProductDimensionRules.FromKg(kg, r.WeightUnit ?? WeightUnits.Kilogram) : null,
             [ProductImportFields.SellByPack] = r.SellByPack,   // 2026-12-15: se vuelve a importar tal cual (true/false)
+            [ProductImportFields.StoragePackUom] = r.StoragePackUom, [ProductImportFields.StoragePackQty] = r.StoragePackQty,
+            [ProductImportFields.DispatchPackUom] = r.DispatchPackUom, [ProductImportFields.DispatchPackQty] = r.DispatchPackQty,
         }).ToList();
     }
 }

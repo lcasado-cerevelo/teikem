@@ -136,7 +136,9 @@ public sealed class ProductConfiguration : IEntityTypeConfiguration<Product>
         b.Property(p => p.MinPickQty).HasColumnType("decimal(16,3)");
         b.Property(p => p.RotationMethod).HasColumnType("varchar(10)");
         b.Property(p => p.MaxPickQty).HasColumnType("decimal(16,3)");
-        b.Property(p => p.PackQty).HasColumnType("decimal(16,3)");   // 2026-10-09: empaque
+        b.Property(p => p.PackQty).HasColumnType("decimal(16,3)");   // 2026-10-09: empaque (2026-12-30: el de recibo)
+        b.Property(p => p.StoragePackQty).HasColumnType("decimal(16,3)");   // 2026-12-30: empaque de almacenaje
+        b.Property(p => p.DispatchPackQty).HasColumnType("decimal(16,3)");   // 2026-12-30: empaque de despacho
         b.Property(p => p.SellByPack);   // 2026-12-15 (requerimiento 6): BIT NOT NULL DEFAULT 0 — «Se vende solo por paquete» (múltiplos de PackQty en ventas)
         b.Property(p => p.Brand).HasMaxLength(100);   // Lote 12
         b.Property(p => p.Model).HasMaxLength(100);   // Lote 12

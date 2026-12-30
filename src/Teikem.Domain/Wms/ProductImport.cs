@@ -38,12 +38,21 @@ public static class ProductImportFields
     public const string WeightUnit = "weightUnit";
     /// <summary>2026-12-15 (requerimiento 6): «Se vende solo por paquete» (SÍ/NO, 1/0, true/false; vacío = sin cambio o no). Solo con empaque (packQty &gt; 0).</summary>
     public const string SellByPack = "sellByPack";
+    /// <summary>2026-12-30: empaques de almacenaje y de despacho (packUom / packQty es el de recibo). Una plantilla sin ninguno de los cuatro pone el mismo empaque en los tres.</summary>
+    public const string StoragePackUom = "storagePackUom";
+    public const string StoragePackQty = "storagePackQty";
+    public const string DispatchPackUom = "dispatchPackUom";
+    public const string DispatchPackQty = "dispatchPackQty";
+
+    /// <summary>Los campos que hacen que cada empaque vaya por su cuenta.</summary>
+    public static readonly IReadOnlyList<string> SeparatePacks = new[] { StoragePackUom, StoragePackQty, DispatchPackUom, DispatchPackQty };
 
     public static readonly IReadOnlyList<string> All = new[]
     {
         Sku, Name, OwnerClientCode, BaseUom, TrackingType, WeightKg, VolumeM3, Barcode, PurchaseCost, SalePrice, MinQty, MinPickQty, MaxPickQty, Brand, Model, PackUom, PackQty, RotationMethod, Category,
         Length, Width, Height, DimensionUnit, Weight, WeightUnit,   // Lote 230
         SellByPack,   // 2026-12-15 (requerimiento 6)
+        StoragePackUom, StoragePackQty, DispatchPackUom, DispatchPackQty,   // 2026-12-30
     };
 
     /// <summary>Campos que no admiten valor por defecto (cada producto trae el suyo).</summary>

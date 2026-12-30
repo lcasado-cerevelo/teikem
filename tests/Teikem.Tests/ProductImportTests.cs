@@ -127,6 +127,51 @@ public sealed class ProductImportTests
         Assert.Equal(("Sin nombre", 1m), (f.Db.Set<Product>().Single(x => x.Sku == "D-2").Name, f.Db.Set<Product>().Single(x => x.Sku == "D-2").SalePrice));
     }
 
+    // ---------------------------------------------------------------- 2026-12-30: empaques de recibo, almacenaje y despacho (caso E14; ida y vuelta con SQL en ProductPackagingSqlTests)
+
+    private static (int?, decimal?, int?, decimal?, int?, decimal?) Packs(WmsFixture f, string sku)
+    {
+        var p = f.Db.Set<Product>().Single(x => x.Sku == sku);
+        return (p.PackUomLookupId, p.PackQty, p.StoragePackUomLookupId, p.StoragePackQty, p.DispatchPackUomLookupId, p.DispatchPackQty);
+    }
+
+    [Fact]
+    public async Task The_old_template_with_one_pack_sets_the_three_and_the_new_one_keeps_each_on_its_own()
+    {
+        await using var f = await CreateAsync();
+        await TemplateAsync(f, "Vieja", [new(1, "sku"), new(2, "name"), new(3, "packUom"), new(4, "packQty")]);
+        // en memoria el PublicId no lo pone la base (NEWID): el de la primera se fija aquí para que no choquen
+        var oldId = Guid.NewGuid();
+        f.Db.Set<ImportTemplate>().Single().PublicId = oldId;
+        await f.Db.SaveChangesAsync();
+        var full = await TemplateAsync(f, "Nueva", [new(1, "sku"), new(2, "name"), new(3, "packUom"), new(4, "packQty"), new(5, "storagePackUom"), new(6, "storagePackQty"), new(7, "dispatchPackUom"), new(8, "dispatchPackQty")]);
+        var imports = f.Get<EntityImportService>();
+        int box = f.LookupId(Teikem.Domain.Constants.LookupDomains.UnitOfMeasure, "BOX"), barrel = f.LookupId(Teikem.Domain.Constants.LookupDomains.UnitOfMeasure, "BARREL");
+
+        // plantilla vieja: al crear y al actualizar, los tres iguales; celdas vacías = sin cambio
+        await imports.ImportAsync(ImportKinds.Product, oldId, Csv("sku,name,u,q", "V-1,Uno,box,12"), "p.csv", commit: true, default);
+        Assert.Equal((box, 12m, box, 12m, box, 12m), Packs(f, "V-1"));
+        await imports.ImportAsync(ImportKinds.Product, oldId, Csv("sku,name,u,q", "V-1,Uno,BARREL,24"), "p.csv", commit: true, default);
+        Assert.Equal((barrel, 24m, barrel, 24m, barrel, 24m), Packs(f, "V-1"));
+        await imports.ImportAsync(ImportKinds.Product, oldId, Csv("sku,name,u,q", "V-1,Otro nombre,,"), "p.csv", commit: true, default);
+        Assert.Equal((barrel, 24m, barrel, 24m, barrel, 24m), Packs(f, "V-1"));
+
+        // plantilla nueva: la celda vacía al crear es «por unidad» (no hereda del recibo); al actualizar, sin cambio en ESE empaque
+        var head = "sku,name,u,q,su,sq,du,dq";
+        await imports.ImportAsync(ImportKinds.Product, full.PublicId, Csv(head, "N-1,Uno,BOX,12,,,,", "N-2,Dos,,,,,BARREL,480"), "p.csv", commit: true, default);
+        Assert.Equal((box, 12m, null, null, null, null), Packs(f, "N-1"));
+        Assert.Equal((null, null, null, null, barrel, 480m), Packs(f, "N-2"));
+        await imports.ImportAsync(ImportKinds.Product, full.PublicId, Csv(head, "V-1,Uno,BOX,10,,,,6"), "p.csv", commit: true, default);
+        Assert.Equal((box, 10m, barrel, 24m, barrel, 6m), Packs(f, "V-1"));
+
+        // los errores salen en la columna de su empaque: la unidad desconocida al revisar y lo demás al guardar
+        var bad = await imports.ImportAsync(ImportKinds.Product, full.PublicId, Csv(head, "N-3,Tres,,,NOPE,3,BOX,x"), "p.csv", commit: false, default);
+        Assert.Equal(ProductRules.UnknownStoragePackUom("NOPE"), bad.Rows[0].Errors["storagePackUom"]);
+        Assert.Equal(EntityImportService.NotANumberMessage, bad.Rows[0].Errors["dispatchPackQty"]);
+        var noQty = await imports.ImportAsync(ImportKinds.Product, full.PublicId, Csv(head, "N-4,Cuatro,,,,,BOX,"), "p.csv", commit: true, default);
+        Assert.Equal(ProductRules.DispatchPackUnitWithoutQty, noQty.Rows[0].Errors["dispatchPackQty"]);
+    }
+
     [Fact]
     public async Task Updating_a_product_keeps_its_own_barcode_without_conflict()
     {

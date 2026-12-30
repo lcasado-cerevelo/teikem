@@ -33,11 +33,18 @@ public class Product : ITenantScoped, ISoftDeletable
     public int? ProductCategoryId { get; set; }
     public int BaseUomLookupId { get; set; }
     /// <summary>
-    /// 2026-10-09 — Empaque (opcional, UNO por producto): unidad de empaque (UnitOfMeasure: Caja, Barril, Paquete…) y cuántas unidades BASE trae.
-    /// Solo para capturar y mostrar (calculadora del conteo, recibo…): el inventario SIEMPRE está en unidad base. Ambos o ninguno (CK_Product_Pack).
+    /// 2026-10-09 — Empaque (opcional): unidad de empaque (UnitOfMeasure: Caja, Barril, Paquete…) y cuántas unidades BASE trae. Solo para capturar y mostrar: el inventario
+    /// SIEMPRE está en unidad base. Ambos o ninguno (CK_Product_Pack). Desde 2026-12-30 este par es el empaque de RECIBO; los de almacenaje y despacho van abajo, son
+    /// independientes y vacío = por unidad base (docs/empaques-y-venta-por-paquete-diseno.md, parte 1).
     /// </summary>
     public int? PackUomLookupId { get; set; }
     public decimal? PackQty { get; set; }
+    /// <summary>2026-12-30 — Empaque de ALMACENAJE: conteo y equivalente del disponible. Ambos o ninguno (CK_Product_StoragePack).</summary>
+    public int? StoragePackUomLookupId { get; set; }
+    public decimal? StoragePackQty { get; set; }
+    /// <summary>2026-12-30 — Empaque de DESPACHO: recolección, despacho y ayuda de captura del pedido. Ambos o ninguno (CK_Product_DispatchPack).</summary>
+    public int? DispatchPackUomLookupId { get; set; }
+    public decimal? DispatchPackQty { get; set; }
     /// <summary>
     /// 2026-12-15 (requerimiento 6 del plan de ventas y rutas) — «Se vende solo por paquete»: en una orden de venta la cantidad de este producto (en unidad base)
     /// tiene que ser múltiplo de <see cref="PackQty"/> (SalesPackRules). Solo puede estar encendida si el producto tiene empaque (PackQty &gt; 0); por omisión false

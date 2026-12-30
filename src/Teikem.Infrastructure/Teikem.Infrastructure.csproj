@@ -14,6 +14,8 @@
     <PackageReference Include="MailKit" />
     <PackageReference Include="PdfPig" />
     <PackageReference Include="PdfPig.Rendering.Skia" />
+    <PackageReference Include="SkiaSharp.NativeAssets.Linux.NoDependencies" />
+    <PackageReference Include="HarfBuzzSharp.NativeAssets.Linux" />
     <PackageReference Include="SSH.NET" />
     <PackageReference Include="FluentFTP" />
     <PackageReference Include="Tesseract" />

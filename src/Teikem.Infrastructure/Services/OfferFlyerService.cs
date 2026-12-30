@@ -129,7 +129,7 @@ public sealed class OfferFlyerService(OfferService offers, StoredFileService fil
     {
         var ids = items.Select(i => i.ProductPublicId).ToList();
         var products = await db.Set<Product>().AsNoTracking().Where(p => ids.Contains(p.PublicId))
-            .Select(p => new { p.PublicId, p.Barcode, p.Model, p.BaseUomLookupId, p.PackUomLookupId, p.PackQty, p.SellByPack }).ToDictionaryAsync(p => p.PublicId, ct);
+            .Select(p => new { p.PublicId, p.Barcode, p.Model, p.BaseUomLookupId, p.DispatchPackUomLookupId, p.DispatchPackQty, p.SellByPack }).ToDictionaryAsync(p => p.PublicId, ct);
         var imageIds = items.Where(i => i.EffectiveImagePublicId is not null).Select(i => i.EffectiveImagePublicId!.Value).Distinct().ToList();
         var imageNames = await db.Set<StoredFile>().AsNoTracking().Where(f => imageIds.Contains(f.PublicId)).ToDictionaryAsync(f => f.PublicId, f => f.FileName, ct);
         var other = localizer.Localize(OfferFlyerPdfTexts.NoDepartment, lang);
@@ -139,9 +139,10 @@ public sealed class OfferFlyerService(OfferService offers, StoredFileService fil
         {
             var p = products.GetValueOrDefault(i.ProductPublicId);
             var baseUom = p is null ? null : await lookups.GetAsync(p.BaseUomLookupId, ct);
-            var packUom = p?.PackUomLookupId is int pu ? await lookups.GetAsync(pu, ct) : null;
+            // 2026-12-30: la presentación es el empaque de DESPACHO (como sale la mercancía hacia el cliente)
+            var packUom = p?.DispatchPackUomLookupId is int pu ? await lookups.GetAsync(pu, ct) : null;
             var presentation = MultilingualText.Resolve(baseUom?.LabelJson, lang);
-            if (packUom is not null && p?.PackQty is decimal qty && qty > 0m)
+            if (packUom is not null && p?.DispatchPackQty is decimal qty && qty > 0m)
             {
                 var pack = MultilingualText.Resolve(packUom.LabelJson, lang);
                 var n = TenantFormatText.Quantity(qty, format);

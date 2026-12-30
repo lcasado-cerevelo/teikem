@@ -44,9 +44,13 @@ public sealed class ProductImportRows(TeikemDbContext db, ProductService product
         /// <summary>Lote 231: los kits de oferta (PublicId): su SKU no se actualiza por la importación.</summary>
         public HashSet<Guid> OfferKits { get; init; } = new();
         public HashSet<string> SeenBarcode { get; } = new(StringComparer.Ordinal);
+        /// <summary>2026-12-30: la plantilla trae el empaque de almacenaje o el de despacho: cada uno va por su cuenta (sin ellos, el empaque de la fila vale para los tres).</summary>
+        public bool SeparatePacks { get; init; }
     }
 
-    public async Task<object> LoadContextAsync(CancellationToken ct)
+    public Task<object> LoadContextAsync(CancellationToken ct) => LoadContextAsync(new HashSet<string>(), ct);
+
+    public async Task<object> LoadContextAsync(IReadOnlySet<string> templateFields, CancellationToken ct)
     {
         var owners = await db.Clients.AsNoTracking().Where(c => c.IsActive).Select(c => new Owner(c.Code, c.PublicId, c.ClientId)).ToListAsync(ct);
         var existing = await db.Set<Product>().AsNoTracking().Select(p => new { p.PublicId, p.ClientId, p.Sku, p.Barcode, p.IsActive, p.IsOfferKit }).ToListAsync(ct);
@@ -58,6 +62,7 @@ public sealed class ProductImportRows(TeikemDbContext db, ProductService product
         foreach (var c in cats) byKey[ProductRules.CategoryPath(c.ProductCategoryId, parents, names).ToUpperInvariant()] = c.ProductCategoryId;   // la ruta completa manda y es única
         return new Context
         {
+            SeparatePacks = ProductImportFields.SeparatePacks.Any(templateFields.Contains),
             CategoryByKey = byKey,
             OwnerByCode = owners.ToDictionary(o => o.Code.Trim().ToUpperInvariant(), o => o, StringComparer.Ordinal),
             SkuTaken = existing.ToDictionary(p => (p.ClientId, p.Sku.ToUpperInvariant()), p => p.PublicId),
@@ -121,6 +126,8 @@ public sealed class ProductImportRows(TeikemDbContext db, ProductService product
         var minPick = Num(ProductImportFields.MinPickQty);
         var maxPick = Num(ProductImportFields.MaxPickQty);
         var packQty = Num(ProductImportFields.PackQty);
+        var storagePackQty = Num(ProductImportFields.StoragePackQty);
+        var dispatchPackQty = Num(ProductImportFields.DispatchPackQty);
         // Lote 230: dimensiones y peso con su unidad (la misma regla del alta y la edición: con las tres medidas el volumen se calcula)
         var length = Num(ProductImportFields.Length);
         var width = Num(ProductImportFields.Width);
@@ -142,8 +149,18 @@ public sealed class ProductImportRows(TeikemDbContext db, ProductService product
         if (uom.Length > 0 && await lookups.TryGetIdAsync(LookupDomains.UnitOfMeasure, uom.ToUpperInvariant(), ct) is null) errors[ProductImportFields.BaseUom] = ProductService.UnknownUomMessage(uom.ToUpperInvariant());
         var tracking = Get(ProductImportFields.TrackingType);
         if (tracking.Length > 0 && await lookups.TryGetIdAsync(LookupDomains.TrackingType, tracking.ToUpperInvariant(), ct) is null) errors[ProductImportFields.TrackingType] = ProductService.UnknownTrackingMessage(tracking.ToUpperInvariant());
-        var packUom = Get(ProductImportFields.PackUom);
-        if (packUom.Length > 0 && await lookups.TryGetIdAsync(LookupDomains.UnitOfMeasure, packUom.ToUpperInvariant(), ct) is null) errors[ProductImportFields.PackUom] = ProductRules.UnknownPackUom(packUom.ToUpperInvariant());
+        var packUom = await PackUomAsync(ProductPackKind.Receiving);
+        var storagePackUom = await PackUomAsync(ProductPackKind.Storage);
+        var dispatchPackUom = await PackUomAsync(ProductPackKind.Dispatch);
+        async Task<string?> PackUomAsync(ProductPackKind kind)
+        {
+            var field = ProductRules.PackUomField(kind);
+            if (Get(field) is not { Length: > 0 } code) return null;
+            if (await lookups.TryGetIdAsync(LookupDomains.UnitOfMeasure, code.ToUpperInvariant(), ct) is null) errors[field] = ProductRules.UnknownPackUom(kind, code.ToUpperInvariant());
+            return code;
+        }
+        // con la plantilla de los tres empaques, false = «van por separado, sin vaciar nada» (la celda vacía es sin cambio al actualizar y por unidad al crear)
+        bool? separate = ctx.SeparatePacks ? false : null;
 
         // repetidos: el SKU dentro del archivo (aplica a crear y a actualizar) y el código de barras de OTRO producto activo.
         if (sku is not null && !errors.ContainsKey(ProductImportFields.OwnerClientCode) && !ctx.SeenSku.Add((ownerId, sku.ToUpperInvariant())))
@@ -172,14 +189,16 @@ public sealed class ProductImportRows(TeikemDbContext db, ProductService product
         {
             var patch = new ProductPatchRequest(Name: name, BaseUom: uom.Length > 0 ? uom : null, TrackingType: tracking.Length > 0 ? tracking : null, WeightKg: weight, VolumeM3: volume,
                 Barcode: barcode, PurchaseCost: cost, SalePrice: price, MinQty: minQty, MinPickQty: minPick, MaxPickQty: maxPick, Brand: brand, Model: model,
-                PackUom: packUom.Length > 0 ? packUom : null, PackQty: packQty, RotationMethod: rotation, CategoryId: categoryId,
-                Length: length, Width: width, Height: height, DimensionUnit: dimensionUnit, Weight: weightInUnit, WeightUnit: weightUnit, SellByPack: sellByPack);
+                PackUom: packUom, PackQty: packQty, RotationMethod: rotation, CategoryId: categoryId,
+                Length: length, Width: width, Height: height, DimensionUnit: dimensionUnit, Weight: weightInUnit, WeightUnit: weightUnit, SellByPack: sellByPack,
+                StoragePackUom: storagePackUom, StoragePackQty: storagePackQty, ClearStoragePack: separate, DispatchPackUom: dispatchPackUom, DispatchPackQty: dispatchPackQty, ClearDispatchPack: separate);
             return new ImportRowCheck(errors, key, name ?? Get(ProductImportFields.Name), new UpdatePayload(productId, patch), IsUpdate: true);
         }
 
         var request = new ProductCreateRequest(sku, name, ownerPublicId, categoryId, uom.Length > 0 ? uom : null, tracking.Length > 0 ? tracking : null, weight, volume, barcode, cost, price,
-            null, null, minQty, minPick, maxPick, brand, model, packUom.Length > 0 ? packUom : null, packQty, rotation,
-            length, width, height, dimensionUnit, weightInUnit, weightUnit, SellByPack: sellByPack);
+            null, null, minQty, minPick, maxPick, brand, model, packUom, packQty, rotation,
+            length, width, height, dimensionUnit, weightInUnit, weightUnit, SellByPack: sellByPack,
+            StoragePackUom: storagePackUom, StoragePackQty: storagePackQty, ClearStoragePack: separate, DispatchPackUom: dispatchPackUom, DispatchPackQty: dispatchPackQty, ClearDispatchPack: separate);
         // la revisión no guarda: «solo por paquete» sin empaque se avisa aquí con el mismo mensaje del alta
         if (sellByPack == true && !errors.ContainsKey(ProductImportFields.PackQty) && ProductRules.SellByPackError(true, packQty) is string sbpError)
             errors[ProductImportFields.SellByPack] = sbpError;
