@@ -1,6 +1,7 @@
 // 2026-12-23 — reglas de «Agregar varios productos» a una oferta.
 import { describe, expect, it } from 'vitest'
-import { bulkCandidates, missingPrices, setChoicePrice, toBulkItems, toggleAll, toggleChoice } from './offerBulkAdd'
+import { badPacks, bulkCandidates, missingPrices, setChoicePack, setChoicePrice, toBulkItems, toggleAll, toggleChoice } from './offerBulkAdd'
+import { NO_OFFER_PACK, setPackPercent } from './offerPackRules'
 
 const A = { publicId: 'a', sku: 'A-1', name: 'Arroz', salePrice: 2.5 }
 const B = { publicId: 'b', sku: 'B-1', name: 'Bacalao', salePrice: null }
@@ -40,5 +41,21 @@ describe('offerBulkAdd', () => {
       { productPublicId: 'a', price: 1.75 },
       { productPublicId: 'b', price: 4 },
     ])
+  })
+
+  it('O23: cada producto va con su paquete; el que no lo lleva, suelto; y cambiar el precio recalcula el del paquete', () => {
+    let chosen = setChoicePack({}, A, setPackPercent({ ...NO_OFFER_PACK, qty: '3', only: true }, '15', null))
+    expect(Object.keys(chosen)).toEqual(['a']) // poner el paquete marca el producto
+    chosen = setChoicePrice(chosen, A, '2')
+    expect(chosen.a.pack?.price).toBe('5.10')
+    chosen = setChoicePrice(chosen, B, '4')
+    expect(badPacks(chosen)).toEqual([])
+    expect(toBulkItems(chosen)).toEqual([
+      { productPublicId: 'a', price: 2, packQty: 3, packPrice: 5.1, packOnly: true },
+      { productPublicId: 'b', price: 4 },
+    ])
+    chosen = setChoicePack(chosen, B, { ...NO_OFFER_PACK, qty: '3' })
+    expect(badPacks(chosen).map((c) => c.sku)).toEqual(['B-1'])
+    expect(toBulkItems(setChoicePack(chosen, B, null))[1]).toEqual({ productPublicId: 'b', price: 4 })
   })
 })

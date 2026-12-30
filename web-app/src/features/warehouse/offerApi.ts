@@ -9,6 +9,7 @@ import { api, unwrap } from '../../kernel/api/client'
 import type { components } from '../../kernel/api/schema'
 import { fileNameFromDisposition } from '../integrations/integrationsApi'
 import type { FlyerFormat, FlyerLayout } from './offerFlyerRules'
+import type { OfferPackBody } from './offerPackRules'
 
 type S = components['schemas']
 export type OfferListItemDto = S['OfferListItemDto']
@@ -133,13 +134,19 @@ export function useOfferActions() {
     removeImage: useMutation({ mutationFn: (publicId: string) => unwrap(api.DELETE('/api/v1/offers/{publicId}/image', path(publicId))), ...opts }),
     addItems: useMutation({
       // «Usar un kit anterior» = un renglón con el kit de la biblioteca y su precio
-      mutationFn: ({ publicId, items }: { publicId: string; items: { productPublicId: string; price: number }[] }) =>
+      mutationFn: ({ publicId, items }: { publicId: string; items: ({ productPublicId: string; price: number } & OfferPackBody)[] }) =>
         unwrap(api.POST('/api/v1/offers/{publicId}/items', { ...path(publicId), body: { items } })),
       ...opts,
     }),
     setItemPrice: useMutation({
       mutationFn: ({ publicId, itemId, price }: { publicId: string; itemId: number; price: number }) =>
         unwrap(api.PATCH('/api/v1/offers/{publicId}/items/{itemId}', { ...item(publicId, itemId), body: { price } })),
+      ...opts,
+    }),
+    /** 2026-12-30: el precio por paquete del renglón (con su precio por unidad si también cambia); `clearPack` lo quita. */
+    setItemPack: useMutation({
+      mutationFn: ({ publicId, itemId, body }: { publicId: string; itemId: number; body: OfferPackBody & { price?: number; clearPack?: boolean } }) =>
+        unwrap(api.PATCH('/api/v1/offers/{publicId}/items/{itemId}', { ...item(publicId, itemId), body })),
       ...opts,
     }),
     /** Los textos libres del renglón en el shopper ('' = quitarlo). */

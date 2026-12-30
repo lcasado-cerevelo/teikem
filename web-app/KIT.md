@@ -1778,6 +1778,7 @@ Servidor: `docs/lote269-decisiones.md`; manual: capítulo 76 §10 «En pantalla�
 
 ## Venta por paquete en el pedido y empaque en las líneas (2026-12-30, `features/sales`, `features/warehouse`)
 - `PackQtyFields` (`features/sales/PackQtyFields.tsx`): cantidad de un producto que se vende solo por paquete PARA ESE CLIENTE: «Paquetes» y «Unidades» amarradas y + / − de a paquete. Props `sku`, `name`, `pack`, `quantity` (texto en UNIDADES), `onSet(units)`, `disabled?`, `keepOne?` (el − no baja del primer paquete), `fill?` (sin + / −, a lo ancho de un formulario). Lo usan el pedido guiado (lista, oferta, carrito), el formulario completo, «Modificar la orden», la adición y «Confirmar» lo pendiente; sin regla, cada pantalla pinta su casilla de siempre.
+- Precio por paquete de una oferta (2026-12-30, parte 3): `lineMath(cantidad, precio, pack)` y `agreedPack(precio, hoy, copia)` (`features/sales/packDiscountRules.ts`) dan importe, descuento, paquetes y neto IGUAL que el servidor (la regla es `packDiscount`, `features/warehouse/offerPackRules.ts`); se pintan con `PackOfferHint` («Paquete de 3 por $5.00»), `LinePackMath` (la cuenta del renglón que se escribe) y `PackDiscountValue` (la celda del descuento), de `features/sales/PackDiscountParts.tsx`. **`lineSubtotal` del API es el NETO**; el importe bruto es `lineAmount` (`grossOf(línea)`) y el descuento `discountAmount`: ninguna pantalla multiplica cantidad × precio de una línea guardada.
 - `PackError` / `usePackErrorText()` (mismo archivo): el mensaje de no múltiplo, igual al del servidor. Puras en `wizard/wizardRules.ts`: `packOf(item)` (`salePackQty`, o `packQty` si no viene; `null` = suelto), `unitsToPacks`, `packsToUnits`, `packStep`, `syncCart` (al cambiar de cliente, precio y regla van juntos).
 - La regla se lee SIEMPRE del catálogo del cliente (`catalogItemOf(catalog, productId)`), nunca de la ficha del producto.
 ```tsx
@@ -1786,3 +1787,13 @@ const pack = packOf(catalogItemOf(catalog, productId))
 <PackError sku={sku} pack={pack} quantity={qty} />
 ```
 - `useProductPacks(sources, use)` (`features/warehouse`): `sources` son las líneas del API tal cual (ya traen su empaque: no hace falta `inventory.view`) o ids de producto; solo lo que no lo trae se lee del producto. `const packOf = useProductPacks(notice.lines, 'dispatch')`.
+
+## Precio por paquete en la oferta (2026-12-30, `features/warehouse`)
+- Reglas puras en `offerPackRules.ts` (espejo de `PackPriceRules` del servidor, en enteros para que el centavo cuadre). `packDiscount(qty, unitPrice, packQty, packPrice)` da el descuento del renglón del pedido; `setPackPrice` / `setPackPercent` / `relinkPack` amarran precio ↔ %; `offerPackProblem` dice qué falta y en qué casilla.
+- `<OfferPackFields idPrefix value unitPrice onChange errors? sku? />` (`OfferPackFields.tsx`): las casillas con el texto del resultado; `sku` las nombra cuando hay varias en pantalla. `OfferPackToggle` las abre en un alta (`null` = suelto), `OfferPackCell` y `OfferPackModal` son la columna y la ventana del renglón. Un kit no lleva paquete.
+- `useOfferPackCheck()` (`offerPackText.ts`) da el error de su casilla en el idioma activo; `packServerErrors(errors, index?)` reparte los 400 del servidor (`items[i].packPrice`).
+  ```tsx
+  const [pack, setPack] = useState<OfferPackDraft | null>(null)
+  <OfferPackToggle value={pack} onChange={setPack} />
+  {pack && <OfferPackFields idPrefix="x" value={pack} unitPrice={parsePrice(price)} onChange={setPack} />}
+  ```

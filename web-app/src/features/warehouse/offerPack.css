@@ -1,0 +1,28 @@
+/* 2026-12-30 — precio por paquete de la oferta (prefijo opk-; solo colores del tema, claro y oscuro) */
+.opk{min-width:0}
+.opk-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr)) auto;gap:8px 12px;align-items:start}
+.opk .opk-f{margin:0;min-width:0}
+.opk-only{display:inline-flex;align-items:center;gap:8px;margin:0;padding-top:31px;font-size:13px;cursor:pointer}
+.opk-only input{width:17px;height:17px;margin:0;accent-color:var(--flow);flex:none}
+.opk-only input:focus-visible{outline:2px solid var(--flow);outline-offset:2px}
+.opk-result{margin:8px 0 0;font-size:13px;color:var(--text);overflow-wrap:anywhere}
+.opk-result:empty{display:none}
+.opk-unit{max-width:220px}
+.opk-name{margin:0 0 4px;font-weight:600;overflow-wrap:anywhere}
+.opk-clear{margin-right:auto}
+.opk-muted{font-size:12px;color:var(--muted)}
+/* celda de la tabla */
+.opk-cell{display:flex;align-items:center;gap:8px;min-width:150px;max-width:260px;padding-right:8px}
+.opk-cell .btn{flex:none}
+.opk-written{display:flex;flex-direction:column;align-items:flex-start;gap:2px;min-width:0;flex:1}
+.opk-pricecell{display:inline-flex;flex-direction:column;align-items:flex-end;min-width:0}
+.opk-pricecell .ferr{max-width:220px;white-space:normal;text-align:right}
+/* alta de un producto y renglones de «Agregar varios productos» */
+.opk-box{border:1px solid var(--line);border-radius:9px;padding:10px 12px;margin:8px 0;min-width:0}
+.ofl-add.opk-add{grid-template-columns:minmax(0,220px) minmax(0,1fr) 120px auto auto}
+.opk-add>.btn.sm{margin-bottom:3px}
+@media (max-width:720px){.ofl-add.opk-add{grid-template-columns:minmax(0,1fr)}.opk-add>.btn.sm{justify-self:start;margin:0}}
+/* en oscuro el navegador pinta blanca la casilla sin marcar */
+[data-theme=dark] :is(.opk-only,.oam-all,.oam-row)>input[type=checkbox]{color-scheme:dark}
+.oam-row .opk-line{grid-column:1/-1;border-top:1px solid var(--line-2);padding-top:9px;min-width:0}
+@media (max-width:560px){.opk-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.opk-only{padding-top:2px;grid-column:1/-1}.opk-cell{max-width:none;min-width:0}.opk-pricecell{align-items:flex-start}.opk-pricecell .ferr{text-align:left}}

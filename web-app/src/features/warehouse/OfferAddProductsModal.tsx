@@ -1,7 +1,7 @@
 // 2026-12-23 (pedido de Luis) — «Agregar varios productos» a una oferta, sin depender de las sugerencias: se filtra por categoría (con sus subcategorías) y por
 // SKU o nombre (`GET /api/v1/products`, solo propios, activos, sin kits de oferta), se marcan los que se quieran, se escribe el precio de oferta de cada uno y se
 // agregan todos juntos con un solo `POST /offers/{id}/items`. Escribir un precio marca el producto. Lo marcado no se pierde al cambiar la búsqueda. Los que ya
-// están en la oferta y los kits no se ofrecen. Los mensajes del servidor salen tal cual. sales.pricelist (lo garantiza quien lo abre).
+// están en la oferta y los kits no se ofrecen. 2026-12-30: a cada uno se le puede poner su precio por paquete («Poner paquete»: unidades, precio o %, solo por paquete). Los mensajes del servidor salen tal cual. sales.pricelist (lo garantiza quien lo abre).
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { useEffect, useMemo, useState } from 'react'
 import { api, unwrap } from '../../kernel/api/client'
@@ -11,7 +11,11 @@ import { useT } from '../../kernel/i18n'
 import { Modal, Spinner, toast } from '../../kernel/ui'
 import { useProductCategories, type ProductListItemDto } from './api'
 import { useOfferActions, type OfferItemDto } from './offerApi'
-import { bulkCandidates, missingPrices, setChoicePrice, toBulkItems, toggleAll, toggleChoice, type BulkChoices } from './offerBulkAdd'
+import { badPacks, bulkCandidates, missingPrices, setChoicePack, setChoicePrice, toBulkItems, toggleAll, toggleChoice, type BulkChoices } from './offerBulkAdd'
+import { OfferPackFields, OfferPackToggle } from './OfferPackFields'
+import { useOfferPackCheck, type OfferPackErrors } from './offerPackText'
+import { packServerErrors } from './offerPackRules'
+import { parsePrice } from './priceListRules'
 import './offers.css'
 
 const B = 'warehouse.products.prices.offer.bulk'
@@ -28,6 +32,8 @@ export function OfferAddProductsModal({ offerId, offerItems, onClose }: { offerI
   const [search, setSearch] = useState('')
   const [chosen, setChosen] = useState<BulkChoices>({})
   const [error, setError] = useState<string | null>(null)
+  const [packErrors, setPackErrors] = useState<Record<string, OfferPackErrors>>({}) // por producto
+  const checkPack = useOfferPackCheck()
   const { data: categories = [] } = useProductCategories({}, { handleAccessDenied: false })
 
   useEffect(() => {
@@ -49,17 +55,30 @@ export function OfferAddProductsModal({ offerId, offerItems, onClose }: { offerI
   const allShown = shown.length > 0 && shown.every((p) => chosen[p.publicId ?? ''])
   const busy = actions.addItems.isPending
 
+  /** Los errores de paquete, cada uno en su casilla; arriba se nombran los SKU (el renglón puede no estar en la búsqueda de ahora). */
+  const failPacks = (bad: { publicId: string; sku: string; errors: OfferPackErrors }[]) => {
+    setPackErrors(Object.fromEntries(bad.map((b) => [b.publicId, b.errors])))
+    setError(t('offerPack.err.check', { skus: bad.map((b) => b.sku).join(', ') }))
+  }
+
   const add = async () => {
     setError(null)
+    setPackErrors({})
     if (count === 0) return setError(t(`${B}.err.none`))
     const missing = missingPrices(chosen)
     if (missing.length > 0) return setError(t(`${B}.err.price`, { skus: missing.join(', ') }))
+    const bad = badPacks(chosen).map((c) => ({ ...c, errors: (c.pack && checkPack(c.pack, parsePrice(c.price))) ?? {} }))
+    if (bad.length > 0) return failPacks(bad)
     try {
       await actions.addItems.mutateAsync({ publicId: offerId, items: toBulkItems(chosen) })
       toast.success(t(`${B}.added`, { count }))
       onClose()
     } catch (e) {
       const p = applyProblemDetails(e)
+      const rejected = Object.values(chosen)
+        .map((c, i) => ({ ...c, errors: packServerErrors(p.errors, i) }))
+        .filter((c) => c.pack && (c.errors.packQty || c.errors.packPrice || c.errors.packOnly))
+      if (rejected.length > 0) return failPacks(rejected)
       const fields = Object.values(p.errors ?? {}).flat()
       setError([p.title, ...fields.filter((m) => m !== p.title)].join(' '))
     }
@@ -147,6 +166,25 @@ export function OfferAddProductsModal({ offerId, offerItems, onClose }: { offerI
                       value={choice?.price ?? ''}
                       onChange={(e) => setChosen((c) => setChoicePrice(c, p, e.target.value))}
                     />
+                    <span className="oam-pack">
+                      <OfferPackToggle sku={p.sku ?? ''} value={choice?.pack ?? null} onChange={(pack) => setChosen((c) => setChoicePack(c, p, pack))} />
+                    </span>
+                    {choice?.pack && (
+                      <div className="opk-line">
+                        <OfferPackFields
+                          idPrefix={`oam-${id}`}
+                          sku={p.sku ?? ''}
+                          value={choice.pack}
+                          unitPrice={parsePrice(choice.price)}
+                          errors={packErrors[id]}
+                          onChange={(pack) => {
+                            setChosen((c) => setChoicePack(c, p, pack))
+                            setPackErrors(({ [id]: _fixed, ...rest }) => rest)
+                            setError(null)
+                          }}
+                        />
+                      </div>
+                    )}
                   </li>
                 )
               })}

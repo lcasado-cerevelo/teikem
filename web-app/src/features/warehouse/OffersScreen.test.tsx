@@ -18,7 +18,7 @@ interface Call {
   url: URL
   body: unknown
 }
-const mock = vi.hoisted(() => ({ calls: [] as Call[], kitCreate: null as null | (() => Response), o1: {} as Record<string, unknown> }))
+const mock = vi.hoisted(() => ({ calls: [] as Call[], kitCreate: null as null | (() => Response), itemPatch: null as null | (() => Response), o1: {} as Record<string, unknown> }))
 vi.mock('../../kernel/api/client', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../kernel/api/client')>()
   const fetch = async (req: Request) => {
@@ -103,6 +103,7 @@ function route({ method, url }: Call): unknown {
   if (method === 'GET' && p === `/api/v1/offers/${O1}`) return DETAIL(O1, 'Navidad', 'ACTIVE', { items: ITEMS, warnings: [{ code: 'CHEAPER_OFFER', message: WARNING, productPublicId: GUA, sku: 'GUA-1', otherOfferName: 'Verano', otherPrice: 8 }], ...mock.o1 })
   if (method === 'POST' && p === '/api/v1/offers') return DETAIL(NEW, 'Black Friday', 'ACTIVE')
   if (method === 'GET' && p === `/api/v1/offers/${NEW}`) return DETAIL(NEW, 'Black Friday', 'ACTIVE')
+  if (method === 'PATCH' && p === `/api/v1/offers/${O1}/items/11`) return mock.itemPatch ? mock.itemPatch() : DETAIL(O1, 'Navidad', 'ACTIVE', { items: ITEMS, ...mock.o1 })
   if (method === 'POST' && p === `/api/v1/offers/${O1}/items`) return DETAIL(O1, 'Navidad', 'ACTIVE', { items: ITEMS })
   if (method === 'POST' && p === `/api/v1/offers/${O1}/kits` && mock.kitCreate) return mock.kitCreate()
   if (method === 'POST' && p === `/api/v1/offers/${O1}/kits`) return { productPublicId: KIT, sku: 'KIT-NEW', offer: DETAIL(O1, 'Navidad', 'ACTIVE', { items: ITEMS }) }
@@ -114,6 +115,7 @@ function route({ method, url }: Call): unknown {
         { id: 1, publicId: GUA, sku: 'GUA-1', name: 'Guantes', isOwn: true, isActive: true, salePrice: 12 },
         { id: 2, publicId: MON, sku: 'MON-1', name: 'Monitor', isOwn: true, isActive: true, salePrice: 30 },
         { id: 3, publicId: TIR, sku: 'TIR-1', name: 'Tirillas', isOwn: true, isActive: true, salePrice: 10 },
+        { id: 4, publicId: KENE, sku: 'KIT-VIEJO', name: 'Kit de antes', isOwn: true, isActive: true, isKit: true, salePrice: 20 },
       ],
     }
   if (method === 'GET' && p.startsWith('/api/v1/files/')) return new Response('', { status: 404 })
@@ -140,6 +142,7 @@ beforeAll(() => setLang('es'))
 beforeEach(() => {
   mock.calls = []
   mock.kitCreate = null
+  mock.itemPatch = null
   mock.o1 = {}
 })
 
@@ -475,5 +478,77 @@ describe('Precios y ofertas — Ofertas (lote 229)', () => {
     await waitFor(() => expect(mock.calls.some((c) => c.method === 'DELETE' && c.url.pathname === `/api/v1/offers/${O1}/chains/${CHAIN}`)).toBe(true))
     expect(screen.queryByRole('dialog', { name: '¿Quitar el último?' })).toBeNull()
     expect(mock.calls.some((c) => c.method === 'PATCH' && JSON.stringify(c.body) === '{"audienceMode":"ALL"}')).toBe(false)
+  })
+})
+
+describe('Precio por paquete en la oferta (2026-12-30)', () => {
+  const PACKED = [{ ...ITEMS[0], price: 2, packQty: 3, packPrice: 5, packOnly: true, packRegularPrice: 6, packDiscountPct: 16.67 }, ITEMS[1]]
+
+  it('O22: poner el paquete manda solo unidades, precio al centavo y «solo por paquete»; el error del servidor sale en su casilla', async () => {
+    const user = userEvent.setup()
+    wrap(EDIT)
+    const dialog = await openOffer(user, 'Navidad')
+    await user.click(await within(dialog).findByRole('button', { name: 'Poner paquete a GUA-1' }))
+    const pack = await screen.findByRole('dialog', { name: 'Precio por paquete: GUA-1' })
+    await user.type(within(pack).getByLabelText('Paquete de'), '3')
+    await user.type(within(pack).getByLabelText('% de descuento'), '10')
+    expect(within(pack).getByLabelText('Precio del paquete')).toHaveValue('24.30')
+    await user.click(within(pack).getByLabelText('Solo por paquete'))
+    mock.itemPatch = () => new Response(JSON.stringify({ title: 'Datos inválidos', status: 400, errors: { packQty: ['Mensaje del servidor.'] } }), { status: 400, headers: { 'Content-Type': 'application/problem+json' } })
+    await user.click(within(pack).getByRole('button', { name: 'Guardar' }))
+    expect(await within(pack).findByText('Mensaje del servidor.')).toBeInTheDocument()
+    expect(within(pack).getByLabelText('Paquete de')).toHaveAttribute('aria-invalid', 'true')
+    mock.itemPatch = null
+    await user.click(within(pack).getByRole('button', { name: 'Guardar' }))
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Precio por paquete: GUA-1' })).toBeNull())
+    expect(mock.calls.filter((c) => c.method === 'PATCH').at(-1)?.body).toEqual({ packQty: 3, packPrice: 24.3, packOnly: true })
+  })
+
+  it('cambiar solo la casilla no toca el precio guardado; quitar el paquete manda clearPack', async () => {
+    mock.o1 = { items: PACKED }
+    const user = userEvent.setup()
+    wrap(EDIT)
+    const dialog = await openOffer(user, 'Navidad')
+    expect(await within(dialog).findByText('Paquete de 3 = $5.00')).toBeInTheDocument()
+    const open = async () => {
+      await user.click(within(dialog).getByRole('button', { name: 'Cambiar el precio por paquete de GUA-1' }))
+      return screen.findByRole('dialog', { name: 'Precio por paquete: GUA-1' })
+    }
+    let pack = await open()
+    await user.click(within(pack).getByLabelText('Solo por paquete'))
+    await user.click(within(pack).getByRole('button', { name: 'Guardar' }))
+    await waitFor(() => expect(mock.calls.filter((c) => c.method === 'PATCH').at(-1)?.body).toEqual({ packOnly: false }))
+    pack = await open()
+    await user.click(within(pack).getByRole('button', { name: 'Quitar paquete' }))
+    await waitFor(() => expect(mock.calls.filter((c) => c.method === 'PATCH').at(-1)?.body).toEqual({ clearPack: true }))
+  })
+
+  it('O16d: un kit no ofrece precio por paquete, ni en su renglón ni al escogerlo para agregar', async () => {
+    const user = userEvent.setup()
+    wrap(EDIT)
+    const dialog = await openOffer(user, 'Navidad')
+    expect(await within(dialog).findByText('Kit: solo por unidad')).toBeInTheDocument()
+    expect(within(dialog).queryByRole('button', { name: 'Poner paquete a KIT-OF' })).toBeNull()
+    expect(within(dialog).getByRole('button', { name: 'Poner paquete' })).toBeInTheDocument()
+    await user.type(within(dialog).getByLabelText('Escoger un producto'), 'KIT-VIEJO')
+    await user.click(await screen.findByRole('option', { name: /KIT-VIEJO/ }))
+    expect(within(dialog).getByText('Un kit se vende solo por unidad: no lleva precio por paquete.')).toBeInTheDocument()
+    expect(within(dialog).queryByRole('button', { name: 'Poner paquete' })).toBeNull()
+  })
+
+  it('el aviso de las listas que le ganan al precio por unidad, con el nombre y el precio de cada una', async () => {
+    mock.o1 = {
+      items: PACKED,
+      warnings: [{ code: 'OFFER_PACK_LOSES_TO_LIST', message: 'Texto del servidor.', productPublicId: GUA, sku: 'GUA-1', lists: [{ priceListPublicId: 'l1', name: 'Mayoristas', isGeneral: false, price: 1.8 }, { priceListPublicId: 'l2', name: 'Base', isGeneral: true, price: 1.9 }] }],
+    }
+    const user = userEvent.setup()
+    wrap(['sales.view'])
+    const dialog = await openOffer(user, 'Navidad')
+    expect(await within(dialog).findByText('Lista Mayoristas · $1.80')).toBeInTheDocument()
+    expect(within(dialog).getByText('Lista general Base · $1.90')).toBeInTheDocument()
+    expect(within(dialog).queryByText('Texto del servidor.')).toBeNull()
+    // solo lectura: se ve el paquete, sin botones
+    expect(within(dialog).getByText('Paquete de 3 = $5.00')).toBeInTheDocument()
+    expect(within(dialog).queryByRole('button', { name: /Poner paquete|Cambiar el precio por paquete/ })).toBeNull()
   })
 })

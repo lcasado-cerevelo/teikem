@@ -3,7 +3,8 @@
 // kits de oferta: lote 231), o un kit de oferta (`OfferKitModal`) por uno de sus dos caminos: (b) «Usar un kit anterior» de la biblioteca (composición fija,
 // precio editable con el último sugerido) o (c) «Crear un kit nuevo» (queda en la biblioteca). Cada renglón con su foto (por omisión la del producto; se puede cambiar o quitar para volver a la del
 // producto). Lote 234: la oferta nace publicada (sin borrador): solo desactivar / reactivar («Publicar» únicamente si quedó en borrador de antes). Los `warnings` del servidor (otra oferta más barata, oferta más cara que la lista general)
-// se muestran como avisos, no como errores. 2026-12-23: datos y textos del shopper, botón «Shopper» (`OfferFlyer.tsx`) y categoría al buscar el producto. Editar exige sales.pricelist; con solo sales.view todo queda de lectura.
+// se muestran como avisos, no como errores. 2026-12-23: datos y textos del shopper, botón «Shopper» (`OfferFlyer.tsx`) y categoría al buscar el producto. 2026-12-30:
+// precio por paquete del renglón (`OfferPackFields.tsx`: columna, ventana y alta) y el aviso de las listas que le ganan al precio por unidad. Editar exige sales.pricelist; con solo sales.view todo queda de lectura.
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useCan } from '../../kernel/access'
 import { applyProblemDetails } from '../../kernel/api/problem'
@@ -37,11 +38,15 @@ import { parsePrice } from './priceListRules'
 import { useProductCategories } from './api'
 import { ItemTextsCell, ItemTextsModal, OfferFlyerFields, OfferFlyerModal } from './OfferFlyer'
 import { OfferAddProductsModal } from './OfferAddProductsModal'
+import { OfferPackCell, OfferPackFields, OfferPackModal, OfferPackToggle } from './OfferPackFields'
+import { useOfferPackCheck, type OfferPackErrors } from './offerPackText'
+import { offerPackBody, packServerErrors, relinkPack, settlePackPercent, type OfferPackDraft } from './offerPackRules'
 import { ProductPicker } from './pickers'
 import { StoredImage, useProductPhotosEnabled } from './StoredImage'
 import './offers.css'
 
-type Run = (fn: () => Promise<unknown>, okKey?: string, params?: Record<string, string>) => Promise<boolean>
+/** `onErrors` recibe los errores por campo del servidor y dice si ya los mostró en su casilla (entonces no salen arriba). */
+type Run = (fn: () => Promise<unknown>, okKey?: string, params?: Record<string, string>, onErrors?: (errors: Record<string, string[]>) => boolean) => Promise<boolean>
 const P = 'warehouse.products.prices'
 const O = 'warehouse.products.prices.offer'
 
@@ -63,6 +68,15 @@ export function OfferWarnings({ warnings }: { warnings: OfferWarningDto[] | null
                 <span className="spy-owners">
                   {w.ownPriceOwners.map((o) => (
                     <span key={o.ownerPublicId}>{ownPriceOwnerText(t, f, o)}</span>
+                  ))}
+                </span>
+              </>
+            ) : w.code === 'OFFER_PACK_LOSES_TO_LIST' && w.sku && w.lists?.length ? (
+              <>
+                {t('offerPack.loses', { sku: w.sku })}
+                <span className="spy-owners">
+                  {w.lists.map((l) => (
+                    <span key={l.priceListPublicId}>{t(l.isGeneral ? 'offerPack.listGeneral' : 'offerPack.list', { name: l.name ?? '', price: f.money(l.price ?? 0, { unitPrice: true }) })}</span>
                   ))}
                 </span>
               </>
@@ -90,6 +104,7 @@ export function OfferEditorModal({ publicId: initialId, onClose }: { publicId: s
   const [deactivating, setDeactivating] = useState(false)
   const [flyerOpen, setFlyerOpen] = useState(false)
   const [textsItem, setTextsItem] = useState<OfferItemDto | null>(null)
+  const [packItem, setPackItem] = useState<OfferItemDto | null>(null)
 
   useEffect(() => {
     if (offer) setDraft({ name: offer.name ?? '', validFrom: offer.validFrom ?? '', validTo: offer.validTo ?? '', audienceMode: offerAudienceKey(offer), notes: offer.notes ?? '', flyerTitle: offer.flyerTitle ?? '', finePrint: offer.finePrint ?? '' })
@@ -99,7 +114,7 @@ export function OfferEditorModal({ publicId: initialId, onClose }: { publicId: s
   const editable = canEdit && offer?.isActive !== false
   const readOnly = !!publicId && !editable
 
-  const run: Run = async (fn, okKey, params) => {
+  const run: Run = async (fn, okKey, params, onErrors) => {
     setError(null)
     try {
       await fn()
@@ -107,6 +122,7 @@ export function OfferEditorModal({ publicId: initialId, onClose }: { publicId: s
       return true
     } catch (e) {
       const p = applyProblemDetails(e)
+      if (onErrors?.(p.errors)) return false
       const fields = Object.values(p.errors ?? {}).flat()
       setError([p.title, ...fields.filter((m) => m !== p.title)].join(' '))
       return false
@@ -132,7 +148,7 @@ export function OfferEditorModal({ publicId: initialId, onClose }: { publicId: s
 
   const title = offer?.name || t(`${O}.newTitle`)
   return (
-    <Modal open size="xl" title={title} onClose={onClose} dismissible={!busy && !flyerOpen && !textsItem} footer={<button type="button" className="btn" onClick={onClose}>{t('common.close')}</button>}>
+    <Modal open size="xl" title={title} onClose={onClose} dismissible={!busy && !flyerOpen && !textsItem && !packItem} footer={<button type="button" className="btn" onClick={onClose}>{t('common.close')}</button>}>
       <div className="pb">
         {publicId && isLoading ? (
           <Spinner block />
@@ -194,8 +210,9 @@ export function OfferEditorModal({ publicId: initialId, onClose }: { publicId: s
               <>
                 <OfferPhotoSection offer={offer} editable={editable} onRun={run} />
                 <AudienceSection offer={offer} editable={editable} onRun={run} />
-                <ItemsSection offer={offer} editable={editable} onRun={run} onFail={setError} onTexts={setTextsItem} />
+                <ItemsSection offer={offer} editable={editable} onRun={run} onFail={setError} onTexts={setTextsItem} onPack={setPackItem} />
                 {textsItem && <ItemTextsModal offerId={publicId} item={textsItem} onClose={() => setTextsItem(null)} />}
+                {packItem && <OfferPackModal offerId={publicId} item={packItem} onClose={() => setPackItem(null)} />}
                 {flyerOpen && <OfferFlyerModal offer={offer} unsaved={unsaved} onClose={() => setFlyerOpen(false)} />}
                 {canEdit && (
                   <div className="pl-bar">
@@ -439,23 +456,42 @@ function PriceCell({ item, offerId, editable, onRun }: { item: OfferItemDto; off
   const f = useFormat()
   const actions = useOfferActions()
   const [text, setText] = useState(String(item.price ?? ''))
+  const [error, setError] = useState<string | null>(null)
   useEffect(() => setText(String(item.price ?? '')), [item.price])
   if (!editable) return <span className="mono">{f.money(item.price ?? 0)}</span>
   const commit = () => {
     const price = parsePrice(text)
+    setError(null)
     if (price == null) return setText(String(item.price ?? ''))
-    if (price !== item.price) void onRun(() => actions.setItemPrice.mutateAsync({ publicId: offerId, itemId: item.id ?? 0, price }))
+    // 2026-12-30: bajar la unidad puede dejar el paquete más caro que sus unidades sueltas (400 en packPrice): se dice aquí, en la casilla que se cambió
+    const onErrors = (errors: Record<string, string[]>) => {
+      const mine = packServerErrors(errors)
+      const message = mine.packPrice ?? mine.packQty ?? mine.price
+      if (message) setError(message)
+      return !!message
+    }
+    if (price !== item.price) void onRun(() => actions.setItemPrice.mutateAsync({ publicId: offerId, itemId: item.id ?? 0, price }), undefined, undefined, onErrors)
   }
+  const errId = `of-price-err-${item.id}`
   return (
-    <input
-      className="pl-price"
-      inputMode="decimal"
-      aria-label={t(`${O}.priceOf`, { sku: item.sku ?? '' })}
-      value={text}
-      onChange={(e) => setText(e.target.value)}
-      onBlur={commit}
-      onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
-    />
+    <span className="opk-pricecell">
+      <input
+        className="pl-price"
+        inputMode="decimal"
+        aria-label={t(`${O}.priceOf`, { sku: item.sku ?? '' })}
+        aria-invalid={error ? true : undefined}
+        aria-describedby={error ? errId : undefined}
+        value={text}
+        onChange={(e) => setText(e.target.value)}
+        onBlur={commit}
+        onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
+      />
+      {error && (
+        <span id={errId} role="alert" className="ferr">
+          {error}
+        </span>
+      )}
+    </span>
   )
 }
 
@@ -487,7 +523,7 @@ function ItemPhotoCell({ item, offerId, editable, onRun }: { item: OfferItemDto;
   )
 }
 
-function ItemsSection({ offer, editable, onRun, onFail, onTexts }: { offer: OfferDto; editable: boolean; onRun: Run; onFail: (message: string) => void; onTexts: (item: OfferItemDto) => void }) {
+function ItemsSection({ offer, editable, onRun, onFail, onTexts, onPack }: { offer: OfferDto; editable: boolean; onRun: Run; onFail: (message: string) => void; onTexts: (item: OfferItemDto) => void; onPack: (item: OfferItemDto) => void }) {
   const t = useT()
   const f = useFormat()
   const actions = useOfferActions()
@@ -495,6 +531,10 @@ function ItemsSection({ offer, editable, onRun, onFail, onTexts }: { offer: Offe
   const items = useMemo(() => offer.items ?? [], [offer.items])
   const [product, setProduct] = useState<string | null>(null)
   const [price, setPrice] = useState('')
+  const [isKit, setIsKit] = useState(false)
+  const [pack, setPack] = useState<OfferPackDraft | null>(null) // null = se vende suelto
+  const [packErrors, setPackErrors] = useState<OfferPackErrors | null>(null)
+  const checkPack = useOfferPackCheck()
   const [pickerKey, setPickerKey] = useState(0)
   const [categoryId, setCategoryId] = useState<number | null>(null)
   const { data: categories = [] } = useProductCategories({}, { enabled: editable, handleAccessDenied: false })
@@ -535,6 +575,7 @@ function ItemsSection({ offer, editable, onRun, onFail, onTexts }: { offer: Offe
       { id: 'base', header: t(`${P}.salePrice`), cell: (i) => (i.productSalePrice == null ? '—' : f.money(i.productSalePrice)), sortValue: (i) => i.productSalePrice ?? -1, align: 'end' },
       { id: 'general', header: t(`${O}.generalPrice`), cell: (i) => (i.generalListPrice == null ? '—' : f.money(i.generalListPrice)), sortValue: (i) => i.generalListPrice ?? -1, align: 'end' },
       { id: 'price', header: t(`${O}.offerPrice`), cell: (i) => <PriceCell item={i} offerId={offerId} editable={editable} onRun={onRun} />, sortValue: (i) => i.price ?? 0, align: 'end' },
+      { id: 'pack', header: t('offerPack.column'), cell: (i) => <OfferPackCell item={i} editable={editable} onEdit={onPack} />, sortValue: (i) => i.packPrice ?? -1 },
       { id: 'texts', header: t('offerFlyer.texts'), cell: (i) => <ItemTextsCell item={i} editable={editable} onEdit={onTexts} /> },
       ...(editable
         ? [
@@ -559,16 +600,29 @@ function ItemsSection({ offer, editable, onRun, onFail, onTexts }: { offer: Offe
         : []),
     ],
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [t, f, offerId, editable, onRun, onTexts],
+    [t, f, offerId, editable, onRun, onTexts, onPack],
   )
 
   const add = async () => {
     const value = parsePrice(price)
     if (!product) return onFail(t(`${O}.err.itemProduct`))
     if (value == null) return onFail(t(`${O}.err.itemPrice`))
-    const ok = await onRun(() => actions.addItems.mutateAsync({ publicId: offerId, items: [{ productPublicId: product, price: value }] }), `${O}.itemAdded`)
+    const draft = pack && !isKit ? settlePackPercent(pack, value) : null
+    const problem = draft && checkPack(draft, value)
+    setPackErrors(problem)
+    if (problem) return
+    const onErrors = (errors: Record<string, string[]>) => {
+      const mine = packServerErrors(errors)
+      if (!draft || !(mine.packQty || mine.packPrice || mine.packOnly)) return false
+      setPackErrors(mine)
+      return true
+    }
+    const items = [{ productPublicId: product, price: value, ...(draft ? offerPackBody(draft) : {}) }]
+    const ok = await onRun(() => actions.addItems.mutateAsync({ publicId: offerId, items }), `${O}.itemAdded`, undefined, onErrors)
     if (ok) {
       setProduct(null)
+      setIsKit(false)
+      setPack(null)
       setPrice('')
       setPickerKey((k) => k + 1)
     }
@@ -580,7 +634,7 @@ function ItemsSection({ offer, editable, onRun, onFail, onTexts }: { offer: Offe
       {editable && (
         <>
           <p className="help">{t(`${O}.waysHelp`)}</p>
-          <div className="pl-add ofl-add">
+          <div className={isKit ? 'pl-add ofl-add' : 'pl-add ofl-add opk-add'}>
             <div className="f">
               <label htmlFor="of-add-cat">{t('offerFlyer.category')}</label>
               <select id="of-add-cat" value={categoryId ?? ''} onChange={(e) => setCategoryId(e.target.value ? Number(e.target.value) : null)}>
@@ -594,16 +648,41 @@ function ItemsSection({ offer, editable, onRun, onFail, onTexts }: { offer: Offe
             </div>
             <div className="f">
               <label htmlFor="of-add-p">{t(`${O}.addExisting`)}</label>
-              <ProductPicker key={pickerKey} id="of-add-p" ownOnly categoryId={categoryId} value={product} onChange={(id) => setProduct(id)} />
+              <ProductPicker key={pickerKey} id="of-add-p" ownOnly categoryId={categoryId} value={product} onChange={(id, p) => {
+                setProduct(id)
+                setIsKit(p?.isKit === true)
+              }} />
             </div>
             <div className="f">
               <label htmlFor="of-add-price">{t(`${O}.offerPrice`)}</label>
-              <input id="of-add-price" inputMode="decimal" value={price} onChange={(e) => setPrice(e.target.value)} />
+              <input id="of-add-price" inputMode="decimal" value={price} onChange={(e) => {
+                setPrice(e.target.value)
+                setPack((d) => d && relinkPack(d, parsePrice(e.target.value)))
+              }} />
             </div>
+            {/* 2026-12-30: el paquete del producto que se agrega (sus casillas salen debajo); un kit no lo lleva */}
+            {!isKit && (
+              <OfferPackToggle
+                value={pack}
+                onChange={(d) => {
+                  setPack(d)
+                  setPackErrors(null)
+                }}
+              />
+            )}
             <button type="button" className="btn flow" onClick={() => void add()}>
               {t(`${P}.addItem`)}
             </button>
           </div>
+          {isKit && <p className="help">{t('offerPack.kitNote')}</p>}
+          {pack && !isKit && (
+            <div className="opk-box" role="group" aria-label={t('offerPack.column')}>
+              <OfferPackFields idPrefix="of-add" value={pack} unitPrice={parsePrice(price)} errors={packErrors} onChange={(d) => {
+                setPack(d)
+                setPackErrors(null)
+              }} />
+            </div>
+          )}
           <div className="of-ways">
             <button type="button" className="btn" onClick={() => setBulk(true)}>
               {t(`${O}.bulk.open`)}
