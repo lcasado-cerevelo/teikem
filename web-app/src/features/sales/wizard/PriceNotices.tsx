@@ -1,5 +1,5 @@
 // Lote 247: el chip de origen también dice «Cadena X» o «Precio especial». Lote 229 — avisos de precio del pedido guiado, discretos: junto al precio en la lista y las tarjetas (`PriceNoticeList`), en cada línea del carrito con la
-// oferta de donde sale el precio (`CartLinePriceInfo`) y en el resumen del paso de entrega (`DeliveryPriceNotices`). Solo informan: se cobra el precio más bajo.
+// oferta de donde sale el precio (`CartLinePriceInfo`) y en el resumen del paso de entrega (`DeliveryPriceNotices`). Solo informan: cada aviso dice qué precio se cobra (el más bajo o, con «precio propio», el de su lista).
 import { useT } from '../../../kernel/i18n'
 import { Chip } from '../../../kernel/ui'
 import { usePriceNoticeText } from '../priceText'

@@ -100,7 +100,7 @@ describe('Exención por temporada', () => {
     await user.click(within(dialog).getByRole('radio', { name: 'Solo estos componentes' }))
     expect(await within(dialog).findByRole('checkbox', { name: 'Municipal (1 %)' })).not.toBeChecked()
     await user.click(within(dialog).getByRole('button', { name: 'Guardar período' }))
-    expect(within(dialog).getByRole('alert')).toHaveTextContent('Marque al menos un componente del impuesto que el período exime.')
+    expect(within(dialog).getByRole('alert')).toHaveTextContent('Marque al menos un componente del impuesto que la exención cubre.')
     await user.click(within(dialog).getByRole('checkbox', { name: 'Estatal (10.5 %)' }))
     await user.click(within(dialog).getByRole('button', { name: 'Guardar período' }))
     await waitFor(() => expect(mock.requests.filter((r) => r.method === 'PATCH')).toHaveLength(1))

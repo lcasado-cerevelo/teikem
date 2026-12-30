@@ -5957,7 +5957,6 @@
         "packUom": "Packaging (optional)",
         "packQty": "Units per pack",
         "packHelp": "E.g. Box of 12 or Barrel of 50 (gallons). Inventory is always kept in the base unit; packaging only helps counting and reading quantities.",
-        "sellByPack": "Sold by pack only",
         "rotation": "Rotation",
         "rotationHelp": "Which stock of this product leaves first. \"Same as the company\" follows the method in Company settings for its type (lot-tracked, or without lot or serials); choose another only if this product needs it.",
         "rotationCompany": "Same as the company",
@@ -7985,7 +7984,7 @@
         "unitAt": "Unit of block {n}",
         "units": "Units",
         "packsOf": "{name} (of {qty})",
-        "extraPacks": "Loose {name}",
+        "extraPacks": "Loose ({name})",
         "of": "of",
         "packHint": "Packaging: {pack}. Inventory stays in units."
       }
@@ -11506,7 +11505,8 @@
     "notice": {
       "TWO_OFFERS": "Product {sku} is in two offers at once: “{offer}” at {price} and “{other}” at {otherPrice}. The cheaper one (“{offer}”) applies.",
       "OFFER_ABOVE_GENERAL": "Offer “{offer}” puts {sku} at {price}, higher than the general list ({otherPrice}): the lower price applies.",
-      "SPECIAL_ABOVE_GENERAL": "Special price “{list}” puts {sku} at {price}, higher than the general list ({otherPrice}): the general list price applies. Please fix the special price."
+      "SPECIAL_ABOVE_GENERAL": "Special price “{list}” puts {sku} at {price}, higher than the general list ({otherPrice}): the general list price applies. Please fix the special price.",
+      "OWN_ABOVE_GENERAL": "Own price “{list}” puts {sku} at {price}, higher than the general list ({otherPrice}): the own price is charged because the client's or chain's record says so."
     },
     "warning": {
       "SPECIAL_ABOVE_GENERAL": "Special price higher than the general list: {sku} at {price} and in the general list at {general}. The lower price is charged; please fix the special price."
@@ -11685,7 +11685,7 @@
       "total": "Total",
       "help": "Shipping and sales tax are calculated by the system with the company and client rules.",
       "priceNotices": "Price warnings",
-      "priceNoticesHelp": "The lowest price is always charged; these warnings are for your information and do not block sending the order."
+      "priceNoticesHelp": "These warnings are for your information and do not block sending the order."
     },
     "auth": {
       "title": "Authorization and sending",
@@ -12054,7 +12054,7 @@
         "from": "Enter the date the exemption starts.",
         "to": "Enter the date the exemption ends.",
         "dates": "The end date cannot be before the start date.",
-        "components": "Check at least one tax component the period exempts.",
+        "components": "Check at least one tax component that the exemption covers.",
         "selection": "Choose at least one category or product."
       }
     }
@@ -13715,6 +13715,11 @@
         "packUom": "Pack unit",
         "packQty": "Quantity per pack",
         "sellByPack": "Sold by pack only (YES/NO)",
+        "salePackQty": "Units per sale pack",
+        "storagePackUom": "Storage pack",
+        "storagePackQty": "Units per storage pack",
+        "dispatchPackUom": "Dispatch pack",
+        "dispatchPackQty": "Units per dispatch pack",
         "rotationMethod": "Rotation",
         "category": "Category"
       },
@@ -17135,14 +17140,14 @@
     },
     "errors": {
       "storage": {
-        "unitWithoutQty": "Enter how many units the storage pack holds.",
-        "qtyWithoutUnit": "Enter the storage pack unit (box, barrel, bundle…).",
+        "unitWithoutQty": "Specify how many units the storage pack contains.",
+        "qtyWithoutUnit": "Specify the storage pack unit (box, barrel, pack…).",
         "qtyInvalid": "Units per storage pack must be a number greater than 0 (up to 3 decimals).",
         "sameAsBase": "The storage pack unit cannot be the same as the base unit."
       },
       "dispatch": {
-        "unitWithoutQty": "Enter how many units the dispatch pack holds.",
-        "qtyWithoutUnit": "Enter the dispatch pack unit (box, barrel, bundle…).",
+        "unitWithoutQty": "Specify how many units the dispatch pack contains.",
+        "qtyWithoutUnit": "Specify the dispatch pack unit (box, barrel, pack…).",
         "qtyInvalid": "Units per dispatch pack must be a number greater than 0 (up to 3 decimals).",
         "sameAsBase": "The dispatch pack unit cannot be the same as the base unit."
       }

@@ -326,8 +326,10 @@ for (const theme of THEMES) {
   })
 }
 
-test('el desglose del kit en «Nueva orden» (escritorio)', async ({ page }) => {
+test('el desglose del kit en «Nueva orden» (escritorio)', async ({ page, request }) => {
   test.skip(!STRICT, 'solo después del cambio')
+  // se revisa la ventana: el modo de captura se recuerda por persona (Lote 238) y otra corrida lo pudo dejar en «Asistente»
+  await ok(request.put(`${API_URL}/api/v1/me/preferences/sales.entryMode`, { headers: await apiHeaders(request), data: { value: 'full' } }), 'modo de captura')
   await page.setViewportSize({ width: 1280, height: 900 })
   await login(page)
   await page.goto('/sales-orders')

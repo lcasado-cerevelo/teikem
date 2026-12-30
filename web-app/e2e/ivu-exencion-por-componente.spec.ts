@@ -132,7 +132,7 @@ for (const look of LOOKS) {
     await expect(state).toBeVisible()
     await expect(dialog.getByRole('checkbox', { name: /^Municipal \(1/ })).toBeVisible()
     await dialog.getByRole('button', { name: L ? 'Guardar período' : 'Save period' }).click()
-    await expect(dialog.getByRole('alert')).toHaveText(L ? 'Marque al menos un componente del impuesto que el período exime.' : 'Check at least one tax component the period exempts.')
+    await expect(dialog.getByRole('alert')).toHaveText(L ? 'Marque al menos un componente del impuesto que la exención cubre.' : 'Check at least one tax component that the exemption covers.')
     await state.check()
     await dialog.getByRole('radio', { name: L ? 'Categorías o productos escogidos' : 'Chosen categories or products' }).check()
     await dialog.getByRole('button', { name: /^(Categoría o producto|Category or product)/ }).click()

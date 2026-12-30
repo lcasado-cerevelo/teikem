@@ -5957,7 +5957,6 @@
         "packUom": "Empaque (opcional)",
         "packQty": "Unidades por empaque",
         "packHelp": "Ej.: Caja de 12 o Barril de 50 (galones). El inventario siempre se lleva en la unidad base; el empaque solo ayuda a contar y a leer cantidades.",
-        "sellByPack": "Se vende solo por paquete",
         "rotation": "Rotación",
         "rotationHelp": "De qué saldo de este producto sale primero la mercancía. «Igual que la compañía» sigue el método de Ajustes de la compañía para su tipo (con lote, o sin lote ni series); elige otro solo si este producto lo necesita.",
         "rotationCompany": "Igual que la compañía",
@@ -7985,7 +7984,7 @@
         "unitAt": "Unidad del bloque {n}",
         "units": "Unidades",
         "packsOf": "{name} (de {qty})",
-        "extraPacks": "{name} sueltas",
+        "extraPacks": "Sueltas ({name})",
         "of": "de",
         "packHint": "Empaque: {pack}. El inventario sigue en unidades."
       }
@@ -11506,7 +11505,8 @@
     "notice": {
       "TWO_OFFERS": "El producto {sku} está en dos ofertas a la vez: «{offer}» a {price} y «{other}» a {otherPrice}. Se aplica la más barata («{offer}»).",
       "OFFER_ABOVE_GENERAL": "La oferta «{offer}» pone {sku} a {price}, más caro que la lista general ({otherPrice}): se aplica el precio más bajo.",
-      "SPECIAL_ABOVE_GENERAL": "El precio especial «{list}» pone {sku} a {price}, más caro que la lista general ({otherPrice}): se aplica el de la lista general. Corrija el precio especial."
+      "SPECIAL_ABOVE_GENERAL": "El precio especial «{list}» pone {sku} a {price}, más caro que la lista general ({otherPrice}): se aplica el de la lista general. Corrija el precio especial.",
+      "OWN_ABOVE_GENERAL": "El precio propio «{list}» pone {sku} a {price}, más caro que la lista general ({otherPrice}): se cobra el precio propio porque la ficha del cliente o de su cadena así lo dice."
     },
     "warning": {
       "SPECIAL_ABOVE_GENERAL": "Precio especial más caro que la lista general: {sku} a {price} y en la lista general a {general}. Se cobra el más bajo; corrija el precio especial."
@@ -11685,7 +11685,7 @@
       "total": "Total",
       "help": "El envío y el IVU los calcula el sistema con las reglas de la compañía y del cliente.",
       "priceNotices": "Avisos de precio",
-      "priceNoticesHelp": "Se cobra siempre el precio más bajo; estos avisos son para que lo sepa, no impiden enviar el pedido."
+      "priceNoticesHelp": "Estos avisos son para que lo sepa, no impiden enviar el pedido."
     },
     "auth": {
       "title": "Autorización y envío",
@@ -12054,7 +12054,7 @@
         "from": "Escriba desde qué fecha rige la exención.",
         "to": "Escriba hasta qué fecha rige la exención.",
         "dates": "La fecha final no puede ser anterior a la inicial.",
-        "components": "Marque al menos un componente del impuesto que el período exime.",
+        "components": "Marque al menos un componente del impuesto que la exención cubre.",
         "selection": "Escoja al menos una categoría o un producto."
       }
     }
@@ -13715,6 +13715,11 @@
         "packUom": "Unidad de empaque",
         "packQty": "Cantidad por empaque",
         "sellByPack": "Se vende solo por paquete (SÍ/NO)",
+        "salePackQty": "Unidades del paquete de venta",
+        "storagePackUom": "Empaque de almacenaje",
+        "storagePackQty": "Unidades por empaque de almacenaje",
+        "dispatchPackUom": "Empaque de despacho",
+        "dispatchPackQty": "Unidades por empaque de despacho",
         "rotationMethod": "Rotación",
         "category": "Categoría"
       },

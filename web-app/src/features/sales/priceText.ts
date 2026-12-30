@@ -48,7 +48,7 @@ function noticeListName(t: TFn, f: PriceFormat, n: SalesPriceNotice): string | n
   return n.priceListName ?? null
 }
 
-/** El texto de un aviso de precio (dos ofertas, oferta más cara que la general, precio especial más caro que la general) en el idioma activo. */
+/** El texto de un aviso de precio (dos ofertas, oferta más cara que la general, precio especial más caro que la general, precio propio más caro que la general) en el idioma activo. */
 export function priceNoticeText(t: TFn, f: PriceFormat, n: SalesPriceNotice): string {
   const fallback = n.message ?? ''
   const sku = n.sku
@@ -62,10 +62,11 @@ export function priceNoticeText(t: TFn, f: PriceFormat, n: SalesPriceNotice): st
     case 'OFFER_ABOVE_GENERAL':
       if (!n.offerName || other == null) return fallback
       return t('pricing.notice.OFFER_ABOVE_GENERAL', { sku, offer: n.offerName, price: f.money(price), otherPrice: f.money(other) })
-    case 'SPECIAL_ABOVE_GENERAL': {
+    case 'SPECIAL_ABOVE_GENERAL':
+    case 'OWN_ABOVE_GENERAL': {
       const list = noticeListName(t, f, n)
       if (!list || other == null) return fallback
-      return t('pricing.notice.SPECIAL_ABOVE_GENERAL', { sku, list, price: f.money(price), otherPrice: f.money(other) })
+      return t(`pricing.notice.${n.code}`, { sku, list, price: f.money(price), otherPrice: f.money(other) })
     }
     default:
       return fallback

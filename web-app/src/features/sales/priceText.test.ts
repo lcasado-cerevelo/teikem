@@ -36,6 +36,18 @@ describe('priceText', () => {
     )
   })
 
+  it('aviso OWN_ABOVE_GENERAL (precio propio): dice que se cobra el propio, en los dos idiomas', () => {
+    const own = { ...SPECIAL, code: 'OWN_ABOVE_GENERAL' }
+    expect(priceNoticeText(t, f, own)).toBe(
+      'El precio propio «Precio especial — Farmacia Central (desde el 10/26/2026, sin fecha de fin)» pone MED a $15.00, más caro que la lista general ($14.00): se cobra el precio propio porque la ficha del cliente o de su cadena así lo dice.',
+    )
+    setLang('en')
+    expect(priceNoticeText(t, f, own)).toBe(
+      "Own price “Special price — Farmacia Central (from 10/26/2026, no end date)” puts MED at $15.00, higher than the general list ($14.00): the own price is charged because the client's or chain's record says so.",
+    )
+    expect(priceNoticeText(t, f, { ...own, otherPrice: null })).toBe('texto del servidor')
+  })
+
   it('sin datos estructurados cae al texto del servidor', () => {
     setLang('en')
     expect(priceNoticeText(t, f, { code: 'SPECIAL_ABOVE_GENERAL', message: 'texto del servidor', productPublicId: 'p' })).toBe('texto del servidor')

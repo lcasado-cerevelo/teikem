@@ -192,3 +192,54 @@ describe('Cadenas — agregar por nombre', () => {
     expect(screen.getByRole('button', { name: 'Aplicar a 1 clientes' })).toBeEnabled()
   })
 })
+
+describe('Cadenas — datos a medio escribir', () => {
+  /** La ficha guardada cambia con cada PATCH, como en el servidor (rowVersion nuevo). */
+  function liveChain() {
+    let chain: Record<string, unknown> = { ...DETAIL, pricePolicy: 'LOWEST' }
+    let version = 1
+    mock.override = ({ method, url, body }) => {
+      if (url.pathname === '/api/v1/special-prices/chains/ch-1') return { ownerKind: 'CHAIN', ownerPublicId: 'ch-1', ownerName: 'Walgreens', rows: [], chainRows: [], warnings: [] }
+      if (url.pathname !== '/api/v1/client-chains/ch-1') return undefined
+      if (method === 'PATCH') chain = { ...chain, ...Object.fromEntries(Object.entries(body ?? {}).filter(([k]) => k in chain)), rowVersion: `V${++version}=` }
+      return chain
+    }
+    return { change: (p: Record<string, unknown>) => (chain = { ...chain, ...p, rowVersion: `V${++version}=` }) }
+  }
+  const nameBox = () => screen.findByRole('textbox', { name: /^Nombre/ })
+
+  it('guardar «Precio que se les da…» no pisa el nombre ni la nota sin guardar, y luego se guardan con el rowVersion nuevo', async () => {
+    const user = userEvent.setup()
+    liveChain()
+    wrap([...MANAGE, 'sales.view'])
+    const name = await nameBox()
+    await user.type(name, ' PR')
+    await user.type(screen.getByRole('textbox', { name: /^Nota/ }), ' del área')
+    const reads = callsTo('GET', '/api/v1/client-chains/ch-1').length
+    await user.selectOptions(await screen.findByLabelText('Precio que se les da a los clientes de la cadena'), 'OWN')
+    const policy = screen.getByLabelText('Precio que se les da a los clientes de la cadena').closest('.spy') as HTMLElement
+    await user.click(within(policy).getByRole('button', { name: 'Guardar' }))
+    await waitFor(() => expect(callsTo('GET', '/api/v1/client-chains/ch-1').length).toBeGreaterThan(reads))
+    await waitFor(() => expect(within(policy).getByRole('button', { name: 'Guardar' })).toBeDisabled())
+    expect(name).toHaveValue('Walgreens PR')
+    expect(screen.getByRole('textbox', { name: /^Nota/ })).toHaveValue('Farmacias del área')
+    const save = within(name.closest('form') as HTMLElement).getByRole('button', { name: 'Guardar' })
+    await user.click(save)
+    await waitFor(() => expect(callsTo('PATCH', '/api/v1/client-chains/ch-1')).toHaveLength(2))
+    expect(callsTo('PATCH', '/api/v1/client-chains/ch-1')[1].body).toMatchObject({ name: 'Walgreens PR', notes: 'Farmacias del área', rowVersion: 'V2=' })
+    await waitFor(() => expect(save).toBeDisabled())
+  })
+
+  it('si otra persona cambió el nombre, la ficha recargada sí vuelve a llenar los campos', async () => {
+    const user = userEvent.setup()
+    const live = liveChain()
+    wrap([...MANAGE, 'sales.view'])
+    const name = await nameBox()
+    await user.type(name, ' PR')
+    live.change({ name: 'Walgreens Caribe' })
+    await user.selectOptions(await screen.findByLabelText('Precio que se les da a los clientes de la cadena'), 'OWN')
+    const policy = screen.getByLabelText('Precio que se les da a los clientes de la cadena').closest('.spy') as HTMLElement
+    await user.click(within(policy).getByRole('button', { name: 'Guardar' }))
+    await waitFor(() => expect(name).toHaveValue('Walgreens Caribe'))
+  })
+})

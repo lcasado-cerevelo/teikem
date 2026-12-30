@@ -64,8 +64,9 @@ function ChainDataPanel({ chain }: { chain: ChainDetail }) {
   )
   const values: ChainFormValues = { name: chain.name ?? '', notes: chain.notes ?? '' }
   const form = useForm<ChainFormValues>({ resolver: zodResolver(schema), defaultValues: values })
-  // la ficha recargada (tras guardar, o tras un 409) vuelve a llenar el formulario
-  useEffect(() => form.reset({ name: chain.name ?? '', notes: chain.notes ?? '' }), [chain.rowVersion, chain.name, chain.notes, form])
+  // la ficha recargada vuelve a llenar el formulario solo si cambiaron el nombre o la nota guardados: otro ajuste de la ficha (el precio que se les da a los clientes)
+  // también cambia el rowVersion y no debe pisar lo que esté a medio escribir
+  useEffect(() => form.reset({ name: chain.name ?? '', notes: chain.notes ?? '' }), [chain.name, chain.notes, form])
 
   const total = (chain.clientCount ?? 0) + (chain.inactiveClientCount ?? 0)
   const toggle = async (active: boolean) => {
@@ -105,7 +106,8 @@ function ChainDataPanel({ chain }: { chain: ChainDetail }) {
         <Form
           form={form}
           onSubmit={async (v) => {
-            await update.mutateAsync(updateChainRequest(v, chain.rowVersion))
+            const saved = await update.mutateAsync(updateChainRequest(v, chain.rowVersion))
+            form.reset({ name: saved.name ?? '', notes: saved.notes ?? '' })
             toast.success(t('chains.saved'))
           }}
           onError={(p) => {

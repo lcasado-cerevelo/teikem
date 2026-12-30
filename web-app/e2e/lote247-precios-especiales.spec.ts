@@ -7,7 +7,7 @@
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type APIRequestContext, type Page } from '@playwright/test'
 
 import { API_URL, apiHeaders, LETTERS, login, ok, tenantDay } from './staffHelpers'
 
@@ -29,6 +29,7 @@ const ids = { chain: '', client1: '', client2: '', order: '', orderNumber: '', o
 
 test.beforeAll(async ({ request }) => {
   const headers = await apiHeaders(request)
+  savedEntryMode = (await ok<{ value?: string | null }>(request.get(ENTRY_MODE, { headers }), 'modo de captura')).value ?? null
   const today = tenantDay(0)
   const from = tenantDay(-30)
   // productos propios
@@ -128,6 +129,18 @@ async function setLook(page: Page, lang: 'es' | 'en', theme: 'light' | 'dark') {
   await page.reload()
 }
 
+const ENTRY_MODE = `${API_URL}/api/v1/me/preferences/sales.entryMode`
+let savedEntryMode: string | null = null
+
+async function setEntryMode(request: APIRequestContext, value: string) {
+  await ok(request.put(ENTRY_MODE, { headers: await apiHeaders(request), data: { value } }), 'modo de captura')
+}
+
+// el modo que tenía la persona se devuelve al terminar
+test.afterAll(async ({ request }) => {
+  if (savedEntryMode) await setEntryMode(request, savedEntryMode)
+})
+
 /** Todas las filas de la tabla miden ≤ 56 px (solo escritorio, donde la tabla es tabla). */
 async function rowsAtMost(page: Page, name: string, max = 56) {
   // en un panel angosto la tabla pasa a tarjetas (no hay filas que medir)
@@ -151,7 +164,7 @@ const LOOKS = [
 ] as const
 
 for (const look of LOOKS) {
-  test(`Precios especiales ${look.tag} ${look.lang}/${look.theme}`, async ({ page, isMobile }) => {
+  test(`Precios especiales ${look.tag} ${look.lang}/${look.theme}`, async ({ page, request, isMobile }) => {
     test.skip(isMobile, 'el recorrido fija sus propios anchos (1440 y 390)')
     mkdirSync(SHOTS, { recursive: true })
     const { lang, theme, tag } = look
@@ -188,7 +201,11 @@ for (const look of LOOKS) {
     // ---- Precios y ofertas: listas dedicadas con el interruptor, y el editor de la oferta con «Incluir» y «Excluir»
     await page.goto('/money/prices')
     await setLook(page, lang, theme)
-    await expect(page.getByText('Lista general SPX').first()).toBeVisible()
+    // la tabla va de 25 en 25 y la base de pruebas acumula listas de otras corridas: se buscan las de este recorrido para no depender de en qué página caen
+    await expect(page.getByRole('table', { name: L ? 'Listas de precios' : 'Price lists' }).or(page.locator('.dt-cards')).first()).toBeVisible({ timeout: 30_000 })
+    await expect(page.getByText(L ? 'Precio especial de' : 'Special price of')).toHaveCount(0)
+    await page.getByLabel(L ? 'Buscar' : 'Search', { exact: true }).fill('SPX')
+    await expect(page.getByText('Lista general SPX').first()).toBeVisible({ timeout: 30_000 })
     await expect(page.getByText(L ? 'Precio especial de' : 'Special price of')).toHaveCount(0)
     await page.getByRole('switch', { name: L ? 'Ver también los precios especiales' : 'Also show special prices' }).check({ force: true })
     await expect(page.getByText(L ? `Precio especial de ${CHAIN}` : `Special price of ${CHAIN}`).first()).toBeVisible({ timeout: 30_000 })
@@ -217,7 +234,9 @@ for (const look of LOOKS) {
     await page.screenshot({ path: join(SHOTS, `l247-oferta-${tag}-${lang}-${theme}.png`) })
     await offerDialog.getByRole('button', { name: L ? 'Cerrar' : 'Close' }).first().click()
 
-    // ---- la orden en borrador: el origen guardado de cada precio
+    // ---- la orden en borrador: el origen guardado de cada precio. El modo de captura se recuerda por persona en el servidor (Lote 238) y lo pudo dejar otra
+    // corrida en el que no es: en escritorio se revisa la ventana (formulario) y en el móvil el pedido guiado, que son los modos de fábrica de cada ancho
+    await setEntryMode(request, desktop ? 'full' : 'wizard')
     await page.goto(`/sales-orders?q=${ids.orderNumber}`)
     await setLook(page, lang, theme)
     await page.getByText(ids.orderNumber).first().click()
