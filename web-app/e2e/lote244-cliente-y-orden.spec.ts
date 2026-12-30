@@ -9,7 +9,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, test, type Page } from '@playwright/test'
 
-import { API_URL, LETTERS, apiHeaders, login, ok } from './staffHelpers'
+import { API_URL, LETTERS, apiHeaders, login, ok, enableModules } from './staffHelpers'
 
 test.use({ locale: 'es-PR' })
 test.setTimeout(180_000)
@@ -21,6 +21,8 @@ const SHOTS = process.env.SHOTS_DIR ?? join(tmpdir(), 'lote244-p7d')
 const ctx = { clientId: 0, clientPublicId: '', clientName: `FARMACIA P7D ${LETTERS}`, routeName: `Ruta P7D ${LETTERS}`, orderNumber: '', orderPublicId: '', otherUser: '' }
 
 test.beforeAll(async ({ request }) => {
+  // los enciende la plataforma: al empezar los recorridos el módulo de impuestos está apagado (e2e/globalSetup.ts) y este corre con los de impuestos
+  await enableModules(request, ['SALES_ORDERS', 'TAX'])
   const headers = await apiHeaders(request)
   const cands = await ok<{ userId: number; name: string }[]>(request.get(`${SA}/sellers/candidates?take=5`, { headers }), 'candidatos')
   expect(cands.length).toBeGreaterThan(1)

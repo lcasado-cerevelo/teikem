@@ -11,9 +11,9 @@
 //
 // Capturas (deviceScaleFactor 1): L234_SHOTS (por omisión test-results/lote234/). Correr: npx playwright test lote234-fotos --project=escritorio --no-deps --trace off
 import { mkdirSync } from 'node:fs'
-import { expect, test, type APIRequestContext, type Locator, type Page } from '@playwright/test'
+import { expect, test, type Locator, type Page } from '@playwright/test'
 
-import { ADMIN, API_URL, LETTERS, apiHeaders, login, ok, tenantDay } from './staffHelpers'
+import { API_URL, LETTERS, apiHeaders, enableModules, login, ok, tenantDay } from './staffHelpers'
 
 test.use({ locale: 'es-PR', deviceScaleFactor: 1, actionTimeout: 30_000, viewport: { width: 1280, height: 900 } })
 test.setTimeout(900_000)
@@ -42,28 +42,7 @@ let S: Seed
 
 // ------------------------------------------------------------------ ayudantes
 
-const PLATFORM = { email: process.env.TEIKEM_PLATFORM_EMAIL ?? 'teikem+support@cerevelo.com', password: process.env.TEIKEM_ADMIN_PASSWORD ?? ADMIN.password }
 
-async function enableModules(request: APIRequestContext, keys: string[]) {
-  let res = await request.post(`${API_URL}/api/v1/auth/login`, { data: { email: PLATFORM.email, password: PLATFORM.password } })
-  expect(res.ok(), await res.text()).toBeTruthy()
-  let body = (await res.json()) as { status?: string; tenants?: { tenantId?: number; isDefault?: boolean }[]; tokens?: { accessToken?: string } }
-  if (body.status === 'tenant_selection') {
-    const tenant = body.tenants?.find((t) => t.isDefault) ?? body.tenants?.[0]
-    res = await request.post(`${API_URL}/api/v1/auth/login`, { data: { email: PLATFORM.email, password: PLATFORM.password, tenantId: tenant?.tenantId } })
-    body = (await res.json()) as typeof body
-  }
-  const headers = { Authorization: `Bearer ${body.tokens?.accessToken ?? ''}` }
-  const st = (await (await request.get(`${API_URL}/api/v1/legal/status`, { headers })).json()) as { required?: boolean; currentVersion?: string }
-  if (st.required) await request.post(`${API_URL}/api/v1/legal/accept`, { headers, data: { version: st.currentVersion, lang: 'es' } })
-  const reauth = await request.post(`${API_URL}/api/v1/auth/reauth`, { headers, data: { password: PLATFORM.password } })
-  expect(reauth.ok(), await reauth.text()).toBeTruthy()
-  const token = ((await reauth.json()) as { accessToken: string }).accessToken
-  for (const key of keys) {
-    const r = await request.put(`${API_URL}/api/v1/modules/${key}`, { headers: { Authorization: `Bearer ${token}`, 'Idempotency-Key': crypto.randomUUID() }, data: { isEnabled: true } })
-    expect(r.ok(), `módulo ${key}: ${await r.text()}`).toBeTruthy()
-  }
-}
 
 /** Una foto PNG de color con un letrero (cada una distinta, para ver en las capturas cuál es cuál). */
 async function pngOf(page: Page, text: string, color: string, w = 640, h = 420): Promise<Buffer> {

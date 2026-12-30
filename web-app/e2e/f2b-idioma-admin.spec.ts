@@ -3,7 +3,7 @@
 // (c) Nuevo usuario sin elegir idioma: sale preseleccionado el de la compañía y la persona queda con él; (d) «Nueva compañía» pide el idioma (por omisión español).
 // Capturas es/en y claro/oscuro: docs/manual/frontend/img/f2b-*.png.
 // Correr: WEB_URL=http://localhost:5185 API_URL=http://localhost:5184 npx playwright test f2b-idioma --project=escritorio --no-deps --trace off --workers=1
-import { execFileSync } from 'node:child_process'
+import { sqlcmd } from './sqlHelpers'
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -13,11 +13,10 @@ import { API_URL, apiHeaders, createClient, login, LETTERS } from './staffHelper
 test.use({ locale: 'es-PR', deviceScaleFactor: 1 })
 test.setTimeout(240_000)
 const SHOTS = process.env.SHOTS_DIR ?? fileURLToPath(new URL('../../docs/manual/frontend/img/', import.meta.url))
-const DB = process.env.E2E_DB ?? 'TeikemL2web'
 
 /** Lee la columna PreferredLang de un usuario directo de la base desechable. */
 function userLang(email: string): string {
-  const out = execFileSync('/opt/mssql-tools18/bin/sqlcmd', ['-S', 'localhost', '-U', 'sa', '-P', 'Teikem_Dev_2026!', '-C', '-d', DB, '-h', '-1', '-W', '-Q', `SET NOCOUNT ON; SELECT PreferredLang FROM dbo.AspNetUsers WHERE Email = N'${email}'`]).toString()
+  const out = sqlcmd(`SET NOCOUNT ON; SELECT PreferredLang FROM dbo.AspNetUsers WHERE Email = N'${email}'`)
   return out.trim()
 }
 

@@ -4,7 +4,7 @@
 // Contra el API real de pruebas (SIN correo). La base guarda el español: el recorrido lo comprueba por SQL. Capturas es/en y claro/oscuro: docs/manual/frontend/img/f5-*.png.
 // Requiere la base de pruebas en TEIKEM_E2E_DB (el módulo PURCHASING viene encendido en la compañía demo).
 // Correr: WEB_URL=http://localhost:5492 API_URL=http://localhost:5491 TEIKEM_E2E_DB=Teikem_k3 npx playwright test f5-mensajes --project=escritorio --no-deps --trace off --workers=1
-import { execFileSync } from 'node:child_process'
+import { sqlcmd } from './sqlHelpers'
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -14,12 +14,11 @@ import { login } from './staffHelpers'
 test.use({ locale: 'es-PR', deviceScaleFactor: 1 })
 test.setTimeout(150_000)
 const SHOTS = process.env.SHOTS_DIR ?? fileURLToPath(new URL('../../docs/manual/frontend/img/', import.meta.url))
-const DB = process.env.TEIKEM_E2E_DB ?? 'Teikem_k3'
 
 type Lang = 'es' | 'en'
 
 function sql(query: string): string {
-  return execFileSync('/opt/mssql-tools18/bin/sqlcmd', ['-S', 'localhost', '-U', 'sa', '-P', 'Teikem_Dev_2026!', '-C', '-I', '-d', DB, '-h', '-1', '-W', '-Q', `SET NOCOUNT ON; ${query}`]).toString().trim()
+  return sqlcmd(`SET NOCOUNT ON; ${query}`, ['-I']).trim()
 }
 
 async function setLang(page: Page, lang: Lang) {

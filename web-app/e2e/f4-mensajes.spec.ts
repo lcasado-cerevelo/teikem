@@ -5,25 +5,24 @@
 // Capturas es/en y claro/oscuro: docs/manual/frontend/img/f4-*.png.
 // Requiere los módulos LTL_GROUND e INTEGRATIONS encendidos por SQL (TenantModule) y el API con Files__Root propio.
 // Correr: WEB_URL=http://localhost:5482 API_URL=http://localhost:5481 npx playwright test f4-mensajes --project=escritorio --no-deps --trace off --workers=1
-import { execFileSync } from 'node:child_process'
+import { sqlcmd } from './sqlHelpers'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { expect, test, type Page } from '@playwright/test'
 import { contractData, withRates } from './rates'
-import { API_URL, apiHeaders, createConsignee, LETTERS, login, ok } from './staffHelpers'
+import { API_URL, apiHeaders, enableModule, createConsignee, LETTERS, login, ok } from './staffHelpers'
 
 test.use({ locale: 'es-PR', deviceScaleFactor: 1 })
 test.setTimeout(300_000)
 const SHOTS = process.env.SHOTS_DIR ?? fileURLToPath(new URL('../../docs/manual/frontend/img/', import.meta.url))
 const FOLDER_ROOT = resolve(process.env.INTEGRATIONS_ROOT ?? 'test-results/integrations')
 const TENANT_ID = process.env.TEIKEM_TENANT_ID ?? '1'
-const DB = process.env.TEIKEM_E2E_DB ?? 'Teikem_h4'
 
 type Lang = 'es' | 'en'
 
 function sql(query: string): string {
-  return execFileSync('/opt/mssql-tools18/bin/sqlcmd', ['-S', 'localhost', '-U', 'sa', '-P', 'Teikem_Dev_2026!', '-C', '-d', DB, '-h', '-1', '-W', '-Q', `SET NOCOUNT ON; ${query}`]).toString().trim()
+  return sqlcmd(`SET NOCOUNT ON; ${query}`).trim()
 }
 
 async function setLang(page: Page, lang: Lang) {
@@ -47,6 +46,8 @@ async function shot(page: Page, name: string) {
 
 test('Historial, importación y bandeja de integraciones salen en el idioma de la pantalla', async ({ page, request }) => {
   const s = LETTERS
+  // el módulo de integraciones solo lo enciende la plataforma (antes lo dejaba encendido otro recorrido como administrador de la compañía)
+  await enableModule(request, 'INTEGRATIONS')
   const auth = await apiHeaders(request)
 
   // ---------------------------------------------------------------- datos

@@ -10,7 +10,7 @@
 import { mkdirSync } from 'node:fs'
 import { expect, test, type APIRequestContext, type Locator, type Page } from '@playwright/test'
 
-import { ADMIN, API_URL, IMG_DIR, LETTERS, apiHeaders, login, ok, openClientPanels, shot } from './staffHelpers'
+import { API_URL, IMG_DIR, LETTERS, apiHeaders, enableModule, login, ok, openClientPanels, shot } from './staffHelpers'
 
 test.use({ locale: 'es-PR' })
 test.setTimeout(240_000)
@@ -29,27 +29,8 @@ interface Seed {
 }
 let S: Seed
 
-const PLATFORM = { email: process.env.TEIKEM_PLATFORM_EMAIL ?? 'teikem+support@cerevelo.com', password: process.env.TEIKEM_ADMIN_PASSWORD ?? ADMIN.password }
 
 /** Enciende un módulo de la compañía con el usuario de la plataforma (el administrador de la compañía no puede). */
-async function enableModule(request: APIRequestContext, key: string) {
-  let res = await request.post(`${API_URL}/api/v1/auth/login`, { data: { email: PLATFORM.email, password: PLATFORM.password } })
-  expect(res.ok(), await res.text()).toBeTruthy()
-  let body = (await res.json()) as { status?: string; tenants?: { tenantId?: number; isDefault?: boolean }[]; tokens?: { accessToken?: string } }
-  if (body.status === 'tenant_selection') {
-    const tenant = body.tenants?.find((x) => x.isDefault) ?? body.tenants?.[0]
-    res = await request.post(`${API_URL}/api/v1/auth/login`, { data: { email: PLATFORM.email, password: PLATFORM.password, tenantId: tenant?.tenantId } })
-    body = (await res.json()) as typeof body
-  }
-  const headers = { Authorization: `Bearer ${body.tokens?.accessToken ?? ''}` }
-  const status = (await (await request.get(`${API_URL}/api/v1/legal/status`, { headers })).json()) as { required?: boolean; currentVersion?: string }
-  if (status.required) await request.post(`${API_URL}/api/v1/legal/accept`, { headers, data: { version: status.currentVersion, lang: 'es' } })
-  const reauth = await request.post(`${API_URL}/api/v1/auth/reauth`, { headers, data: { password: PLATFORM.password } })
-  expect(reauth.ok(), await reauth.text()).toBeTruthy()
-  const token = ((await reauth.json()) as { accessToken: string }).accessToken
-  const r = await request.put(`${API_URL}/api/v1/modules/${key}`, { headers: { Authorization: `Bearer ${token}`, 'Idempotency-Key': crypto.randomUUID() }, data: { isEnabled: true } })
-  expect(r.ok(), await r.text()).toBeTruthy()
-}
 
 /** Solicita una orden nueva del cliente y devuelve su número. */
 async function requestOrder(request: APIRequestContext, notes: string, clientId: string, warehouseId: string, productId: string): Promise<{ number: string; publicId: string }> {

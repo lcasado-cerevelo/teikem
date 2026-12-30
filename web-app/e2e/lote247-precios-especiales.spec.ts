@@ -9,7 +9,7 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test'
 
-import { API_URL, apiHeaders, LETTERS, login, ok, tenantDay } from './staffHelpers'
+import { API_URL, apiHeaders, LETTERS, login, ok, tenantDay, enableModules } from './staffHelpers'
 
 test.use({ locale: 'es-PR', deviceScaleFactor: 2 })
 test.setTimeout(240_000)
@@ -28,6 +28,8 @@ const SKUS = [
 const ids = { chain: '', client1: '', client2: '', order: '', orderNumber: '', offer: '' }
 
 test.beforeAll(async ({ request }) => {
+  // los enciende la plataforma: al empezar los recorridos el módulo de impuestos está apagado (e2e/globalSetup.ts) y este corre con los de impuestos
+  await enableModules(request, ['SALES_ORDERS', 'TAX'])
   const headers = await apiHeaders(request)
   savedEntryMode = (await ok<{ value?: string | null }>(request.get(ENTRY_MODE, { headers }), 'modo de captura')).value ?? null
   const today = tenantDay(0)

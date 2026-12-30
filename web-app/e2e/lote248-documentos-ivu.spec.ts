@@ -10,7 +10,7 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { expect, test, type Page } from '@playwright/test'
 
-import { API_URL, apiHeaders, login, ok, tenantDay } from './staffHelpers'
+import { API_URL, apiHeaders, enableModules, login, ok, tenantDay } from './staffHelpers'
 
 test.use({ locale: 'es-PR', deviceScaleFactor: 2 })
 test.setTimeout(240_000)
@@ -25,7 +25,8 @@ const PDF = Buffer.from('%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF')
 const ids = { client1: '', client2: '' }
 
 test.beforeAll(async ({ request }) => {
-  // los módulos TAX y SALES_ORDERS se encienden por SQL en TenantModule (encenderlos por API exige ser administrador de la plataforma), como en el recorrido de impuestos
+  // los módulos TAX y SALES_ORDERS los enciende el administrador de la plataforma (al empezar los recorridos el de impuestos está apagado)
+  await enableModules(request, ['SALES_ORDERS', 'TAX'])
   const headers = await apiHeaders(request)
   // la tasa del IVU (una sola vez) y como tasa por omisión
   const rates = await ok<{ code: string }[]>(request.get(`${API_URL}/api/v1/tax/rates`, { headers }), 'tasas')

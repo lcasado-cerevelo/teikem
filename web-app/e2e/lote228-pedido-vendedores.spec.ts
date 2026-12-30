@@ -19,7 +19,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { expect, test, type APIRequestContext, type Locator, type Page } from '@playwright/test'
 
 import { MANUAL_LANG, manualApiEnglish, manualLang, manualTarget } from './manualLang'
-import { ADMIN, API_URL, IMG_DIR, LETTERS, apiHeaders, ok, openClientPanels, tenantDay } from './staffHelpers'
+import { ADMIN, API_URL, IMG_DIR, LETTERS, apiHeaders, enableModules, ok, openClientPanels, tenantDay } from './staffHelpers'
 
 const EN = MANUAL_LANG === 'en'
 const L = (es: string, en: string) => (EN ? en : es)
@@ -170,17 +170,6 @@ const usDate = (iso: string) => `${iso.slice(5, 7)}/${iso.slice(8, 10)}/${iso.sl
 // ------------------------------------------------------------------ datos de la demostración
 
 /** Encender módulos de la compañía demo es solo del administrador de la plataforma (y pide verificación reciente). */
-const PLATFORM = { email: process.env.TEIKEM_PLATFORM_EMAIL ?? 'teikem+support@cerevelo.com', password: process.env.TEIKEM_ADMIN_PASSWORD ?? ADMIN.password }
-async function enableModules(request: APIRequestContext, keys: string[]) {
-  const headers = await headersOf(request, PLATFORM)
-  const reauth = await request.post(`${API_URL}/api/v1/auth/reauth`, { headers, data: { password: PLATFORM.password } })
-  expect(reauth.ok(), await reauth.text()).toBeTruthy()
-  const token = ((await reauth.json()) as { accessToken: string }).accessToken
-  for (const key of keys) {
-    const res = await request.put(`${API_URL}/api/v1/modules/${key}`, { headers: { Authorization: `Bearer ${token}`, 'Idempotency-Key': crypto.randomUUID() }, data: { isEnabled: true } })
-    expect(res.ok(), `módulo ${key}: ${await res.text()}`).toBeTruthy()
-  }
-}
 
 async function seed(request: APIRequestContext, page: Page, tag: string): Promise<Seed> {
   await enableModules(request, ['SALES_ORDERS', 'TAX', 'BILLING'])

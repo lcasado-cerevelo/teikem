@@ -11,7 +11,7 @@ import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { expect, test, type Page } from '@playwright/test'
 import { contractData, withRates } from './rates'
-import { API_URL, apiHeaders, LETTERS, login, ok } from './staffHelpers'
+import { API_URL, apiHeaders, enableModule, LETTERS, login, ok } from './staffHelpers'
 
 test.use({ locale: 'es-PR', deviceScaleFactor: 1 })
 test.setTimeout(300_000)
@@ -45,6 +45,8 @@ async function shot(page: Page, name: string) {
 test('Avisos omitidos, resultado de trabajos y CSV de la bandeja salen en el idioma de la pantalla', async ({ page, request }) => {
   const s = LETTERS
   // los módulos LTL_GROUND e INTEGRATIONS se encienden por SQL en TenantModule antes de correr (solo el administrador de la plataforma los cambia por API)
+  // el módulo de integraciones solo lo enciende la plataforma (antes lo dejaba encendido otro recorrido como administrador de la compañía)
+  await enableModule(request, 'INTEGRATIONS')
   const headers = await apiHeaders(request)
   const auth = { ...headers }
 

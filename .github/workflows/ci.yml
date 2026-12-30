@@ -94,21 +94,54 @@ jobs:
           # Lote 266: pedido de venta sin conexión — servidor (salesOfflineMaxAgeHours con su 400, descarga /sync/sales: meta, cartera, productos, precios y existencias; take 501 y cursor ajeno 400; 403 sin sales.offline y con SALES_ORDERS apagado; validación del envío; CHECK en borrador sin reservar; repetir no duplica; SUBMIT con contraseña, una sola orden solicitada; contraseña equivocada 400; REAUTH con offline = true). Sin correo: nunca Brevo.
           scripts/smoke-ventas-sin-conexion.sh http://localhost:5000
           # scripts/smoke.sh retirado del CI (decidido por Luis, 2026-10-21): sigue el modelo viejo de estatus de órdenes (DRIVER → INBOUND, etc.); los humos de arriba cubren lo reciente.
-      # Recorrido Playwright del frontend (Lote F1) contra el mismo API, que sigue arriba desde el paso anterior
-      # (los procesos en segundo plano viven hasta el fin del job). Vite sirve la app en :5173 (CORS permitido en appsettings).
+      # Recorrido Playwright del frontend (Lote F1) contra la MISMA base que dejaron los humos, con un API levantado para los recorridos:
+      # el de los humos se detiene y se levanta otro en :5000 con lo que los recorridos declaran necesitar (carpeta de entrada de las integraciones
+      # dentro de web-app/test-results, colas de avisos y de trabajos con espera corta, webhooks a localhost y el enlace de «confirmar computadora»
+      # en la respuesta, que solo vale en Development). Sigue SIN correo: no se define ninguna llave de Brevo ni SMTP.
+      # Vite sirve la web en :5173 (CORS permitido en appsettings) y Expo la app del cliente (portal) en :8081, que usan los recorridos del portal.
       - uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
-          cache-dependency-path: web-app/package-lock.json
+          cache-dependency-path: |
+            web-app/package-lock.json
+            app-cliente/package-lock.json
+      - name: API para los recorridos (misma base, sin correo)
+        run: |
+          if [ -f "$RUNNER_TEMP/api-5000.pid" ]; then kill "$(cat "$RUNNER_TEMP/api-5000.pid")" 2>/dev/null || true; fi
+          sudo fuser -k 5000/tcp 2>/dev/null || true
+          for i in $(seq 1 30); do curl -sf http://localhost:5000/health >/dev/null || break; sleep 1; done
+          if curl -sf http://localhost:5000/health >/dev/null; then echo "el API de los humos sigue vivo"; exit 1; fi
+          Integrations__FolderRoot="$GITHUB_WORKSPACE/web-app/test-results/integrations" Integrations__Webhooks__AllowInsecure=true Notifications__PollSeconds=2 Jobs__Enabled=true Jobs__PollSeconds=5 RateLimiting__LoginPerMinute=600 Auth__TrustedBrowsers__ReturnLinkInResponse=true Auth__PasswordReset__ReturnLinkInResponse=true Portal__ReturnInviteTokenInResponse=true Portal__WebBaseUrl=http://localhost:8081 Auth__PasswordReset__PortalWebBaseUrl=http://localhost:8081 Notifications__WebBaseUrl=http://localhost:5173 Auth__Onboarding__Enabled=false Legal__RequireAcceptance=false Auth__Sessions__SingleSessionPerBrowser=false ASPNETCORE_URLS=http://localhost:5000 ASPNETCORE_ENVIRONMENT=Development dotnet run --project src/Teikem.Api -c Release --no-build &
+          echo $! > "$RUNNER_TEMP/api-5000.pid"   # Lote 243: se detiene después de Playwright para levantar el API con buzón local
+          for i in $(seq 1 30); do curl -sf http://localhost:5000/health && break; sleep 2; done
+          curl -sf http://localhost:5000/health
+      - name: App del cliente en web para los recorridos del portal (:8081)
+        working-directory: app-cliente
+        env:
+          EXPO_PUBLIC_API_URL: http://localhost:5000
+          EXPO_NO_TELEMETRY: "1"
+        run: |
+          npm ci --legacy-peer-deps
+          nohup npx expo start --web --port 8081 > "$RUNNER_TEMP/app-cliente.log" 2>&1 &
+          for i in $(seq 1 60); do curl -sf http://localhost:8081/ >/dev/null && break; sleep 2; done
+          # se pide el paquete una vez para que Metro lo compile ANTES de los recorridos (la primera carga tarda más que la espera de una prueba)
+          BUNDLE=$(curl -sf http://localhost:8081/ | grep -o 'src="[^"]*\.bundle[^"]*"' | head -1 | sed 's/^src="//; s/"$//; s/&amp;/\&/g')
+          if [ -n "$BUNDLE" ]; then curl -sf --max-time 600 "http://localhost:8081$BUNDLE" -o /dev/null || (tail -50 "$RUNNER_TEMP/app-cliente.log"; exit 1); fi
       - name: Recorrido Playwright del frontend (escritorio y móvil Pixel 7)
         working-directory: web-app
         env:
           API_URL: http://localhost:5000
           # El navegador del recorrido le habla al API en :5000 (sin esto Vite usa web-app/.env.development: https://localhost:5001)
           VITE_API_URL: http://localhost:5000
+          CLIENT_APP_URL: http://localhost:8081
+          # Consultas directas a la base desechable (e2e/sqlHelpers.ts): el corredor no trae sqlcmd; se usa el del contenedor de SQL Server, como SMOKE_SQL
+          E2E_SQL_RUN: docker exec ${{ job.services.sqlserver.id }} /opt/mssql-tools18/bin/sqlcmd
+          E2E_DB: Teikem
         run: |
           curl -sf http://localhost:5000/health
+          # pdftoppm (poppler): los recorridos que revisan un PDF lo pasan a imagen para mirarlo (Lotes 213 y 264)
+          sudo apt-get install -y poppler-utils >/dev/null
           npm ci
           npx playwright install --with-deps chromium
           npm run e2e

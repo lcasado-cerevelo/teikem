@@ -14,7 +14,8 @@ const SHOTS = process.env.SHOTS_DIR ?? fileURLToPath(new URL('../../docs/manual/
 
 /** Navegador nuevo: contexto sin localStorage ni sesión; entra y devuelve la página ya dentro. */
 async function freshLogin(browser: Browser, localLang?: 'es' | 'en') {
-  const context = await browser.newContext({ locale: 'es-PR', deviceScaleFactor: 2 })
+  // contexto VACÍO a propósito: la configuración de los recorridos deja el idioma elegido en español en todo navegador (playwright.config.ts)
+  const context = await browser.newContext({ locale: 'es-PR', deviceScaleFactor: 2, storageState: { cookies: [], origins: [] } })
   if (localLang) await context.addInitScript((l) => localStorage.setItem('teikem.lang', l), localLang)
   const page = await context.newPage()
   await login(page)

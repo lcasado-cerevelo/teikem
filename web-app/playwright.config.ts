@@ -1,5 +1,9 @@
 import { defineConfig, devices } from '@playwright/test'
 
+const WEB_URL = process.env.WEB_URL ?? 'http://localhost:5173'
+// Las escenas de video (e2e/video/**) se graban aparte con e2e/video.config.ts contra la base de video: nunca corren dentro del recorrido.
+const VIDEO = /[\\/]e2e[\\/]video[\\/]/
+
 // Recorre la aplicación real contra el API real (http://localhost:5000, ya levantado con db-init hecho), igual que scripts/smoke.sh.
 export default defineConfig({
   testDir: './e2e',
@@ -11,7 +15,12 @@ export default defineConfig({
   retries: 0,
   reporter: [['list']],
   use: {
-    baseURL: process.env.WEB_URL ?? 'http://localhost:5173',
+    baseURL: WEB_URL,
+    // Todo navegador del recorrido arranca con el idioma ELEGIDO en español (localStorage 'teikem.lang'), como una computadora donde la persona ya
+    // lo escogió. Los recorridos comparten el usuario administrador y varios cambian el idioma con el selector, que lo guarda en el servidor
+    // (PUT /api/v1/me/language): sin una elección local, un navegador nuevo toma esa preferencia y otro recorrido que corre a la vez entra en inglés
+    // y no encuentra sus textos. El que prueba justo eso (navegador «sin localStorage») pide un contexto vacío: storageState { cookies: [], origins: [] }.
+    storageState: { cookies: [], origins: [{ origin: new URL(WEB_URL).origin, localStorage: [{ name: 'teikem.lang', value: 'es' }] }] },
     trace: 'retain-on-failure',
     screenshot: 'only-on-failure',
     // entorno sin `playwright install` (contenedor de Claude Code): PW_CHROMIUM_PATH=/opt/pw-browsers/chromium
@@ -28,17 +37,19 @@ export default defineConfig({
     env: { VITE_API_URL: process.env.VITE_API_URL ?? process.env.API_URL ?? 'http://localhost:5000' },
   },
   projects: [
-    { name: 'escritorio', testIgnore: /(f8a|lote181-contabilidad|lote56-impuestos|lote60-ordenes-de-venta|lote228-pedido-vendedores|ivu-exencion-por-componente|lote16|loteF9-region|loteF11-marca|loteF12-conteo|loteF13-conteo-web|loteF14-codigos|productosPorPosicion|loteF16|loteF17|loteF18|loteF19-despacho-manual|loteFE2a-despacho)\.spec\.ts/, use: { ...devices['Desktop Chrome'] } },
+    { name: 'escritorio', testIgnore: [/(f8a|lote181-contabilidad|lote56-impuestos|lote60-ordenes-de-venta|lote228-pedido-vendedores|ivu-exencion-por-componente|lote248-documentos-ivu|lote259-quickbooks-ivu-componentes|lote244-cliente-y-orden|lote247-precios-especiales|lote249-aprobar-facturada|lote249-modificar-orden|lote16|loteF9-region|loteF11-marca|loteF12-conteo|loteF13-conteo-web|loteF14-codigos|productosPorPosicion|loteF16|loteF17|loteF18|loteF19-despacho-manual|loteFE2a-despacho)\.spec\.ts/, VIDEO], use: { ...devices['Desktop Chrome'] } },
     // Móvil al ancho mínimo que exige el kit (360 px), con el resto del perfil de Pixel 7 (táctil, isMobile).
-    { name: 'movil', testIgnore: /(lote181-contabilidad|lote56-impuestos|lote60-ordenes-de-venta|lote228-pedido-vendedores|ivu-exencion-por-componente|lote16|loteF9-region|loteF11-marca|loteF12-conteo|loteF13-conteo-web|loteF14-codigos|productosPorPosicion|loteF16|loteF17|loteF18|loteF19-despacho-manual|loteFE2a-despacho)\.spec\.ts/, use: { ...devices['Pixel 7'], viewport: { width: 360, height: 780 } } },
+    { name: 'movil', testIgnore: [/(lote181-contabilidad|lote56-impuestos|lote60-ordenes-de-venta|lote228-pedido-vendedores|ivu-exencion-por-componente|lote248-documentos-ivu|lote259-quickbooks-ivu-componentes|lote244-cliente-y-orden|lote247-precios-especiales|lote249-aprobar-facturada|lote249-modificar-orden|lote16|loteF9-region|loteF11-marca|loteF12-conteo|loteF13-conteo-web|loteF14-codigos|productosPorPosicion|loteF16|loteF17|loteF18|loteF19-despacho-manual|loteFE2a-despacho)\.spec\.ts/, VIDEO], use: { ...devices['Pixel 7'], viewport: { width: 360, height: 780 } } },
     // Lote 181 (contabilización de compras y de despachos): una corrida junta TODO lo propio por contabilizar del período, así que dos recorridos a la vez (escritorio y móvil) se quitarían las líneas:
     // corren en fila (escritorio y luego móvil), después de los demás. Siembran todo en un almacén nuevo.
     { name: 'escritorio-conta', testMatch: /lote181-contabilidad\.spec\.ts/, dependencies: ['escritorio', 'movil'], use: { ...devices['Desktop Chrome'] } },
     { name: 'movil-conta', testMatch: /lote181-contabilidad\.spec\.ts/, dependencies: ['escritorio', 'movil', 'escritorio-conta'], use: { ...devices['Pixel 7'], viewport: { width: 360, height: 780 } } },
     // Lote 56, 60, 228 (pedido de vendedores) y la exención temporal por componente: encienden el módulo de impuestos y dejan tasas para toda la compañía; los recorridos de facturación, cobros y notas de crédito
     // (73, 76, 78, 80, 96) esperan montos SIN impuesto, así que estos corren después de todos ellos.
-    { name: 'escritorio-impuestos', testMatch: /(lote56-impuestos|lote60-ordenes-de-venta|lote228-pedido-vendedores|ivu-exencion-por-componente)\.spec\.ts/, dependencies: ['escritorio', 'movil'], use: { ...devices['Desktop Chrome'] } },
-    { name: 'movil-impuestos', testMatch: /(lote56-impuestos|lote60-ordenes-de-venta|lote228-pedido-vendedores|ivu-exencion-por-componente)\.spec\.ts/, dependencies: ['escritorio', 'movil', 'escritorio-impuestos'], use: { ...devices['Pixel 7'], viewport: { width: 360, height: 780 } } },
+    // Lo mismo los Lotes 244 (cliente y orden), 247, 248, 249 (los dos) y 259: ponen una tasa por omisión o necesitan el módulo de impuestos,
+    // que al empezar está APAGADO (e2e/globalSetup.ts lo apaga: los humos que corren antes en el CI lo dejan encendido y con tasa por omisión).
+    { name: 'escritorio-impuestos', testMatch: /(lote56-impuestos|lote60-ordenes-de-venta|lote228-pedido-vendedores|ivu-exencion-por-componente|lote248-documentos-ivu|lote259-quickbooks-ivu-componentes|lote244-cliente-y-orden|lote247-precios-especiales|lote249-aprobar-facturada|lote249-modificar-orden)\.spec\.ts/, dependencies: ['escritorio', 'movil'], use: { ...devices['Desktop Chrome'] } },
+    { name: 'movil-impuestos', testMatch: /(lote56-impuestos|lote60-ordenes-de-venta|lote228-pedido-vendedores|ivu-exencion-por-componente|lote248-documentos-ivu|lote259-quickbooks-ivu-componentes|lote244-cliente-y-orden|lote247-precios-especiales|lote249-aprobar-facturada|lote249-modificar-orden)\.spec\.ts/, dependencies: ['escritorio', 'movil', 'escritorio-impuestos'], use: { ...devices['Pixel 7'], viewport: { width: 360, height: 780 } } },
     // El recorrido de escritorio de F8a reorganiza el Pulso personal del admin y el de toda la compañía (oculta el panel
     // Almacén unos segundos): corre después de los demás para no chocar con los recorridos que leen ese Pulso cuando hay
     // varios workers en paralelo.

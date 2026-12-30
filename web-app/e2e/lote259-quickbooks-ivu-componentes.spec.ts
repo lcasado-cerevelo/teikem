@@ -8,7 +8,7 @@
 // Correr: API_URL=http://localhost:5090 VITE_API_URL=http://localhost:5090 npx playwright test lote259-quickbooks-ivu-componentes --project escritorio --project movil --trace off
 import { mkdirSync } from 'node:fs'
 import { expect, test, type Locator, type Page } from '@playwright/test'
-import { API_URL, IMG_DIR, apiHeaders, login, ok, tenantDay } from './staffHelpers'
+import { API_URL, IMG_DIR, apiHeaders, enableModules, login, ok, tenantDay } from './staffHelpers'
 
 test.use({ locale: 'es-PR' })
 test.setTimeout(180_000)
@@ -51,6 +51,8 @@ function qbPanel(page: Page) {
 }
 
 test('Ajustes → QuickBooks: ítem de impuesto por componente', async ({ page, request, isMobile }) => {
+  // los enciende la plataforma (al empezar los recorridos el módulo de impuestos está apagado: ver e2e/globalSetup.ts)
+  await enableModules(request, ['SALES_ORDERS', 'TAX'])
   const headers = await apiHeaders(request)
   const before = await ok<Settings>(request.get(`${API_URL}/api/v1/sales-orders/quickbooks/settings`, { headers }), 'ajustes')
   const codes = (before.taxComponentItems ?? []).map((c) => c.code)

@@ -12,9 +12,9 @@
 // Capturas (deviceScaleFactor 1): L236_SHOTS (por omisión test-results/lote236/); L236_PHASE=antes solo mide y captura (no exige), para ver el defecto.
 // Correr: npx playwright test lote236-carrito-fijo --project=escritorio --no-deps --trace off --workers=1
 import { mkdirSync, writeFileSync } from 'node:fs'
-import { expect, test, type APIRequestContext, type Page } from '@playwright/test'
+import { expect, test, type Page } from '@playwright/test'
 
-import { ADMIN, API_URL, LETTERS, apiHeaders, login, ok, tenantDay } from './staffHelpers'
+import { API_URL, LETTERS, apiHeaders, enableModules, login, ok, tenantDay } from './staffHelpers'
 
 test.use({ locale: 'es-PR', deviceScaleFactor: 1, actionTimeout: 30_000 })
 test.setTimeout(600_000)
@@ -38,28 +38,7 @@ interface Seed {
 }
 let S: Seed
 
-const PLATFORM = { email: process.env.TEIKEM_PLATFORM_EMAIL ?? 'teikem+support@cerevelo.com', password: process.env.TEIKEM_ADMIN_PASSWORD ?? ADMIN.password }
 
-async function enableModules(request: APIRequestContext, keys: string[]) {
-  let res = await request.post(`${API_URL}/api/v1/auth/login`, { data: { email: PLATFORM.email, password: PLATFORM.password } })
-  expect(res.ok(), await res.text()).toBeTruthy()
-  let body = (await res.json()) as { status?: string; tenants?: { tenantId?: number; isDefault?: boolean }[]; tokens?: { accessToken?: string } }
-  if (body.status === 'tenant_selection') {
-    const tenant = body.tenants?.find((t) => t.isDefault) ?? body.tenants?.[0]
-    res = await request.post(`${API_URL}/api/v1/auth/login`, { data: { email: PLATFORM.email, password: PLATFORM.password, tenantId: tenant?.tenantId } })
-    body = (await res.json()) as typeof body
-  }
-  const headers = { Authorization: `Bearer ${body.tokens?.accessToken ?? ''}` }
-  const st = (await (await request.get(`${API_URL}/api/v1/legal/status`, { headers })).json()) as { required?: boolean; currentVersion?: string }
-  if (st.required) await request.post(`${API_URL}/api/v1/legal/accept`, { headers, data: { version: st.currentVersion, lang: 'es' } })
-  const reauth = await request.post(`${API_URL}/api/v1/auth/reauth`, { headers, data: { password: PLATFORM.password } })
-  expect(reauth.ok(), await reauth.text()).toBeTruthy()
-  const token = ((await reauth.json()) as { accessToken: string }).accessToken
-  for (const key of keys) {
-    const r = await request.put(`${API_URL}/api/v1/modules/${key}`, { headers: { Authorization: `Bearer ${token}`, 'Idempotency-Key': crypto.randomUUID() }, data: { isEnabled: true } })
-    expect(r.ok(), `módulo ${key}: ${await r.text()}`).toBeTruthy()
-  }
-}
 
 // ------------------------------------------------------------------ datos
 

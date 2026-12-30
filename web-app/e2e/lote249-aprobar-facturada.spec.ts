@@ -9,7 +9,7 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test'
 
-import { ADMIN, API_URL, LETTERS, apiHeaders, login, ok, tenantDay } from './staffHelpers'
+import { ADMIN, API_URL, LETTERS, apiHeaders, login, ok, tenantDay, enableModules } from './staffHelpers'
 
 test.use({ locale: 'es-PR', deviceScaleFactor: 2 })
 test.setTimeout(300_000)
@@ -37,6 +37,8 @@ let S: Ids
 let previousTrigger = 'ON_DISPATCH'
 
 test.beforeAll(async ({ request }) => {
+  // los enciende la plataforma: al empezar los recorridos el módulo de impuestos está apagado (e2e/globalSetup.ts) y este corre con los de impuestos
+  await enableModules(request, ['SALES_ORDERS', 'TAX'])
   const headers = await apiHeaders(request)
   const post = <T>(path: string, data: Json, what: string, h: H = headers) => ok<T>(request.post(`${API_URL}${path}`, { headers: h, data }), what)
   const get = <T>(path: string, what: string) => ok<T>(request.get(`${API_URL}${path}`, { headers }), what)

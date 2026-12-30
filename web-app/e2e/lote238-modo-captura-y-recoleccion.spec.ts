@@ -7,7 +7,7 @@
 // Correr (web en :5174 apuntando al API de pruebas): WEB_URL=http://localhost:5174 API_URL=http://localhost:5733 npx playwright test lote238 --project=escritorio --no-deps --trace off --workers=1
 import { expect, test, type APIRequestContext } from '@playwright/test'
 
-import { ADMIN, API_URL, LETTERS, apiHeaders, login, ok, shot } from './staffHelpers'
+import { ADMIN, API_URL, LETTERS, apiHeaders, enableModule, login, ok, shot } from './staffHelpers'
 
 test.use({ locale: 'es-PR' })
 test.setTimeout(240_000)
@@ -21,28 +21,8 @@ interface Seed {
 }
 let S: Seed
 
-const PLATFORM = { email: process.env.TEIKEM_PLATFORM_EMAIL ?? 'teikem+support@cerevelo.com', password: process.env.TEIKEM_ADMIN_PASSWORD ?? ADMIN.password }
 
 /** Enciende un módulo de la compañía con el usuario de la plataforma (el administrador de la compañía no puede). */
-async function enableModule(request: APIRequestContext, key: string) {
-  const login = { email: PLATFORM.email, password: PLATFORM.password }
-  let res = await request.post(`${API_URL}/api/v1/auth/login`, { data: login })
-  expect(res.ok(), await res.text()).toBeTruthy()
-  let body = (await res.json()) as { status?: string; tenants?: { tenantId?: number; isDefault?: boolean }[]; tokens?: { accessToken?: string } }
-  if (body.status === 'tenant_selection') {
-    const tenant = body.tenants?.find((x) => x.isDefault) ?? body.tenants?.[0]
-    res = await request.post(`${API_URL}/api/v1/auth/login`, { data: { ...login, tenantId: tenant?.tenantId } })
-    body = (await res.json()) as typeof body
-  }
-  const headers = { Authorization: `Bearer ${body.tokens?.accessToken ?? ''}` }
-  const st = (await (await request.get(`${API_URL}/api/v1/legal/status`, { headers })).json()) as { required?: boolean; currentVersion?: string }
-  if (st.required) await request.post(`${API_URL}/api/v1/legal/accept`, { headers, data: { version: st.currentVersion, lang: 'es' } })
-  const reauth = await request.post(`${API_URL}/api/v1/auth/reauth`, { headers, data: { password: PLATFORM.password } })
-  expect(reauth.ok(), await reauth.text()).toBeTruthy()
-  const token = ((await reauth.json()) as { accessToken: string }).accessToken
-  const r = await request.put(`${API_URL}/api/v1/modules/${key}`, { headers: { Authorization: `Bearer ${token}`, 'Idempotency-Key': crypto.randomUUID() }, data: { isEnabled: true } })
-  expect(r.ok(), `módulo ${key}: ${await r.text()}`).toBeTruthy()
-}
 
 async function seed(request: APIRequestContext): Promise<Seed> {
   await enableModule(request, 'SALES_ORDERS')

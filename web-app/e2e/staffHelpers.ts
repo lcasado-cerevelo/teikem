@@ -130,12 +130,40 @@ export async function openClientPanels(page: Page) {
   for (let i = 0; i < 20 && (await closed.count()) > 0; i++) await closed.first().click()
 }
 
-/** Enciende un módulo de la compañía de prueba (pide verificación reciente: se reautentica con la contraseña del administrador). */
+/** El administrador de la PLATAFORMA (soporte de Teikem): el único que enciende o apaga módulos y cambia el nombre de una compañía. */
+export const PLATFORM = { email: process.env.TEIKEM_PLATFORM_EMAIL ?? 'teikem+support@cerevelo.com', password: process.env.TEIKEM_PLATFORM_PASSWORD ?? process.env.TEIKEM_ADMIN_PASSWORD ?? ADMIN.password }
+
+/**
+ * Sesión del administrador de la plataforma DENTRO de la compañía de las pruebas (la del administrador de los recorridos), con verificación reciente
+ * (reauth). Se pide siempre con `tenantId`: la plataforma ve todas las compañías (las que crean los humos y «Compañía nueva» también) y, sin decirle
+ * cuál, el login contesta `tenant_selection` y la primera de la lista puede ser otra o estar desactivada.
+ */
+export async function platformToken(request: APIRequestContext, tenantId?: number): Promise<string> {
+  const tid = tenantId ?? (testTenantId ??= (await ok<{ tenantId: number }>(request.get(`${API_URL}/api/v1/me`, { headers: await apiHeaders(request) }), 'me')).tenantId)
+  // un recorrido suele encender dos o tres módulos seguidos: se reutiliza la sesión un minuto para no gastar el tope de logins por minuto del API (60 por IP → 429)
+  const cached = platformTokens.get(tid)
+  if (cached && Date.now() - cached.at < 60_000) return cached.token
+  const l = await ok<AuthResultDto>(request.post(`${API_URL}/api/v1/auth/login`, { data: { email: PLATFORM.email, password: PLATFORM.password, tenantId: tid } }), 'login de la plataforma')
+  expect(l.status, `login de la plataforma: ${JSON.stringify({ ...l, tokens: undefined })}`).toBe('ok')
+  const headers = { Authorization: `Bearer ${l.tokens?.accessToken ?? ''}` }
+  const status = (await (await request.get(`${API_URL}/api/v1/legal/status`, { headers })).json()) as { required?: boolean; currentVersion?: string }
+  if (status.required) await request.post(`${API_URL}/api/v1/legal/accept`, { headers, data: { version: status.currentVersion, lang: 'es' } })
+  const re = await ok<{ accessToken: string }>(request.post(`${API_URL}/api/v1/auth/reauth`, { headers, data: { password: PLATFORM.password } }), 'reautenticación de la plataforma')
+  platformTokens.set(tid, { token: re.accessToken, at: Date.now() })
+  return re.accessToken
+}
+/** Por proceso de Playwright (cada worker tiene el suyo): la compañía de las pruebas y la última sesión de la plataforma en ella. */
+let testTenantId: number | undefined
+const platformTokens = new Map<number, { token: string; at: number }>()
+
+/** Enciende módulos de la compañía de prueba. Solo la plataforma puede («Solo el administrador de la plataforma puede encender o apagar módulos.», 403 para el de la compañía). */
+export async function enableModules(request: APIRequestContext, keys: string[]) {
+  const token = await platformToken(request)
+  for (const key of keys)
+    await ok(request.put(`${API_URL}/api/v1/modules/${key}`, { headers: { Authorization: `Bearer ${token}`, 'Idempotency-Key': crypto.randomUUID() }, data: { isEnabled: true } }), `encender el módulo ${key}`)
+}
+
+/** Enciende un módulo de la compañía de prueba (como la plataforma, con verificación reciente). */
 export async function enableModule(request: APIRequestContext, key: string) {
-  const headers = await apiHeaders(request)
-  const reauth = await request.post(`${API_URL}/api/v1/auth/reauth`, { headers, data: { password: ADMIN.password } })
-  expect(reauth.ok(), await reauth.text()).toBeTruthy()
-  const token = ((await reauth.json()) as { accessToken: string }).accessToken
-  const res = await request.put(`${API_URL}/api/v1/modules/${key}`, { headers: { Authorization: `Bearer ${token}`, 'Idempotency-Key': crypto.randomUUID() }, data: { isEnabled: true } })
-  expect(res.ok(), await res.text()).toBeTruthy()
+  await enableModules(request, [key])
 }
