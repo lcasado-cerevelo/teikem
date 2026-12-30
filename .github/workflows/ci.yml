@@ -128,11 +128,13 @@ jobs:
           EXPO_NO_TELEMETRY: "1"
         run: |
           npm ci --legacy-peer-deps
-          nohup npx expo start --web --port 8081 > "$RUNNER_TEMP/app-cliente.log" 2>&1 &
+          # Se sirve la versión web YA compilada (export estático), no el servidor de desarrollo de Metro: en el CI el servidor de
+          # desarrollo falló al compilar bajo demanda y, además, así ninguna prueba espera a que Metro arme el paquete.
+          npx expo export --platform web --output-dir "$RUNNER_TEMP/app-cliente-web" > "$RUNNER_TEMP/app-cliente.log" 2>&1 \
+            || { grep -v '^    at ' "$RUNNER_TEMP/app-cliente.log" | tail -80; exit 1; }
+          nohup npx --yes serve@14 -s "$RUNNER_TEMP/app-cliente-web" -l 8081 > "$RUNNER_TEMP/app-cliente-serve.log" 2>&1 &
           for i in $(seq 1 60); do curl -sf http://localhost:8081/ >/dev/null && break; sleep 2; done
-          # se pide el paquete una vez para que Metro lo compile ANTES de los recorridos (la primera carga tarda más que la espera de una prueba)
-          BUNDLE=$(curl -sf http://localhost:8081/ | grep -o 'src="[^"]*\.bundle[^"]*"' | head -1 | sed 's/^src="//; s/"$//; s/&amp;/\&/g')
-          if [ -n "$BUNDLE" ]; then curl -sf --max-time 600 "http://localhost:8081$BUNDLE" -o /dev/null || (tail -50 "$RUNNER_TEMP/app-cliente.log"; exit 1); fi
+          curl -sf http://localhost:8081/ >/dev/null || { cat "$RUNNER_TEMP/app-cliente-serve.log"; exit 1; }
       - name: Recorrido Playwright del frontend (escritorio y móvil Pixel 7)
         working-directory: web-app
         env:
