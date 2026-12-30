@@ -835,8 +835,7 @@
         "CLOSE_PHOTO": "Cerrar la foto",
         "QTY_OF": "Cantidad de {{sku}}",
         "LESS": "Uno menos de {{name}}",
-        "MORE": "Uno más de {{name}}"
-,
+        "MORE": "Uno más de {{name}}",
         "PACK_OF": "Paquete de {{n}}",
         "PACK_ERROR": "La cantidad de {{sku}} debe ser múltiplo de {{n}} (paquete de {{n}} unidades). Por ejemplo: {{a}}, {{b}}, {{c}}.",
         "LESS_PACK": "Un paquete menos de {{name}}",
@@ -996,8 +995,7 @@
         "signatureRequired": "Dibuje la firma de quien autoriza el pedido.",
         "requiredDate": "Escriba la fecha como año-mes-día (2026-11-20) o déjela vacía.",
         "paymentNoteRequired": "Indique el motivo de la forma de pago distinta de la del cliente.",
-        "paymentNoteMax": "El motivo de la forma de pago puede tener hasta 300 caracteres."
-,
+        "paymentNoteMax": "El motivo de la forma de pago puede tener hasta 300 caracteres.",
         "packMultiple": "Hay cantidades que no son múltiplo de su paquete: corríjalas (el detalle sale en rojo bajo cada producto).",
         "priceBelowMin": "Hay un precio por debajo del mínimo permitido para este cliente: corríjalo para seguir.",
         "priceAboveList": "Hay un precio ajustado por encima del de lista: el ajuste solo baja el precio, hasta el mínimo."
@@ -1608,7 +1606,11 @@
         "conflict": "Hubo otro cambio al mismo tiempo",
         "validation": "Falta o está mal un dato",
         "too_large": "El pedido es demasiado grande",
-        "other": "Otro motivo"
+        "other": "Otro motivo",
+        "device_signature_invalid": "La firma del teléfono no corresponde al pedido",
+        "device_key_revoked": "La llave de este teléfono ya no vale",
+        "device_key_not_registered": "Este teléfono no está registrado",
+        "confirmation_required": "Falta confirmar el envío"
       },
       "HINT": {
         "insufficient_stock": "Deja solo lo disponible, quita el producto, deja lo que falte en backorder o reintenta cuando haya inventario.",
@@ -1631,7 +1633,11 @@
         "conflict": "Reintenta en un momento.",
         "validation": "Corrige el dato que dice el mensaje y vuelve a enviar.",
         "too_large": "La firma o el pedido pesan demasiado: corrige el pedido (vuelve a firmar) y envíalo otra vez.",
-        "other": "Corrige el pedido o reintenta."
+        "other": "Corrige el pedido o reintenta.",
+        "device_signature_invalid": "Confirma el envío con tu contraseña o tu huella («Confirmar y enviar»).",
+        "device_key_revoked": "Registra el teléfono otra vez (pasa al cambiar la contraseña o si la oficina quitó el registro) o confirma el envío con tu contraseña o tu huella.",
+        "device_key_not_registered": "Registra este teléfono o confirma el envío con tu contraseña o tu huella.",
+        "confirmation_required": "Toca «Confirmar y enviar» y confirma con tu contraseña o tu huella."
       },
       "SAVED_SYNC": "Con señal se sube solo como borrador para que el servidor lo revise; para solicitarlo, confirma en «Pendientes de enviar».",
       "VIEW_PENDING": "Ver pendientes de enviar",
@@ -1666,7 +1672,11 @@
       "ASK_TITLE": "Avisos de pedidos sin enviar",
       "ASK_BODY": "Si un pedido se queda en el teléfono, la app te recordará enviarlo (cada 2 horas, de 8:00 a. m. a 8:00 p. m.) y te avisará si alguno necesita tu atención. El recordatorio funciona aunque no haya señal. ¿Permitir los avisos?",
       "ASK_LATER": "Ahora no",
-      "ASK_ALLOW": "Permitir avisos"
+      "ASK_ALLOW": "Permitir avisos",
+      "SENT_ONE_TITLE": "Pedido {{number}} enviado",
+      "SENT_ONE_BODY": "{{client}}: se solicitó solo con la firma de este teléfono.",
+      "SENT_MANY_TITLE": "{{count}} pedidos enviados",
+      "SENT_MANY_BODY": "Se solicitaron solos con la firma de este teléfono."
     },
     "DATE_FIELD": {
       "CALENDAR": "Calendario",
@@ -1676,6 +1686,83 @@
       "CLEAR_LABEL": "Quitar la fecha de {{label}}",
       "TYPE_HINT": "Escriba año, mes y día; los guiones se ponen solos.",
       "BEFORE_MIN": "Esa fecha ya pasó: escoja hoy o un día después."
+    },
+    "DEVICE_KEY": {
+      "DEFAULT_NAME": "Teléfono",
+      "OFFER": {
+        "TITLE": "Registrar este teléfono para firmar pedidos",
+        "BODY": "Regístralo una vez con tu contraseña y los pedidos que tomes sin conexión subirán y se solicitarán solos cuando vuelva la señal. Al guardar cada pedido se te pedirá la huella del teléfono o un PIN.",
+        "LATER": "Ahora no",
+        "REGISTER": "Registrar"
+      },
+      "REGISTER": {
+        "TITLE": "Registrar este teléfono",
+        "BODY": "Escribe tu contraseña para registrar este teléfono. Después, cada pedido que guardes sin conexión se firma aquí y sube solo cuando haya señal, sin entrar a «Pendientes de enviar».",
+        "BODY_ADD": "Este teléfono ya firma tus pedidos. Escribe tu contraseña para registrarlo también en las compañías que faltan.",
+        "WITH_BIOMETRIC": "Se protege con la huella o el rostro de este teléfono: se te pedirá al guardar cada pedido.",
+        "WITH_PIN": "Este teléfono no tiene huella ni rostro configurados: elige un PIN de la app de 4 a 6 dígitos. Se te pedirá al guardar cada pedido.",
+        "PASSWORD_MISSING": "Escribe tu contraseña.",
+        "BIOMETRIC_PROMPT": "Confirma para registrar este teléfono",
+        "BIOMETRIC_FAILED": "No se confirmó la huella: el teléfono no se registró.",
+        "NO_SIGNAL": "Sin señal: para registrar el teléfono hace falta conexión.",
+        "STORAGE_ERROR": "No se pudo guardar la llave en este teléfono. Intenta otra vez.",
+        "ERROR": "No se pudo registrar el teléfono. Intenta otra vez.",
+        "DONE": "Listo: este teléfono ya firma tus pedidos. Los que guardes sin conexión subirán solos.",
+        "CONFIRM": "Registrar"
+      },
+      "PIN": {
+        "LABEL": "PIN de la app",
+        "NEW": "PIN nuevo (4 a 6 dígitos)",
+        "REPEAT": "Repite el PIN",
+        "HELP": "El PIN es solo de esta app y de este teléfono. Si lo fallas 5 veces seguidas, el registro se borra y hay que registrar el teléfono otra vez con la contraseña.",
+        "ERROR_LENGTH": "El PIN debe tener de 4 a 6 dígitos.",
+        "ERROR_DIGITS": "El PIN solo lleva números.",
+        "ERROR_MISMATCH": "Los dos PIN no coinciden.",
+        "CHANGE_TITLE": "Cambiar PIN",
+        "CHANGE_BODY": "Escribe tu contraseña y el PIN nuevo. Los pedidos ya firmados siguen valiendo.",
+        "CHANGE_SAVE": "Guardar PIN",
+        "CHANGED": "Listo: el PIN quedó cambiado."
+      },
+      "SIGN": {
+        "PIN_TITLE": "Firma el pedido con tu PIN",
+        "PIN_BODY": "Escribe el PIN de la app para firmar: así el pedido sube solo cuando haya señal.",
+        "CONFIRM": "Firmar",
+        "PIN_WRONG": "PIN incorrecto. Te quedan {{count}} intento(s).",
+        "WIPED": "Fallaste el PIN 5 veces: el registro de este teléfono se borró. Toca «Guardar para enviar» otra vez: el pedido se guardará y se confirmará en «Pendientes de enviar». Para que vuelvan a subir solos, registra el teléfono en Perfil.",
+        "SIGNED": "Firmado con este teléfono",
+        "SIGNED_HELP": "Sube y se solicita solo cuando haya señal; no hace falta entrar a «Pendientes de enviar». Si lo editas, se te pedirá firmarlo otra vez.",
+        "NOT_REGISTERED": "Para que tus pedidos suban solos, sin confirmar en «Pendientes de enviar», registra este teléfono.",
+        "NOT_REGISTERED_OFFLINE": "Cuando tengas señal, registra este teléfono (Perfil → «Este teléfono») para que tus próximos pedidos suban solos."
+      },
+      "PANEL": {
+        "TITLE": "Este teléfono",
+        "REGISTERED": "Registrado para firmar pedidos desde el {{date}}",
+        "PROTECTED_BIOMETRIC": "Protegido con la huella o el rostro del teléfono",
+        "PROTECTED_PIN": "Protegido con el PIN de la app",
+        "HELP_ON": "Los pedidos que guardes sin conexión se firman aquí y suben solos cuando haya señal.",
+        "HELP_OFF": "Regístralo para que los pedidos que tomes sin conexión suban y se soliciten solos cuando vuelva la señal.",
+        "NOT_REGISTERED": "Sin registrar para firmar pedidos",
+        "PARTIAL": "Falta registrarlo en alguna de tus compañías: los pedidos de esas compañías se confirman en «Pendientes de enviar».",
+        "NEEDS_SIGNAL": "Para registrarlo hace falta señal.",
+        "REGISTER": "Registrar este teléfono",
+        "REGISTER_MISSING": "Registrar en las compañías que faltan",
+        "CHANGE_PIN": "Cambiar PIN",
+        "REMOVE": "Quitar registro",
+        "REMOVE_CONFIRM": "Este teléfono dejará de firmar pedidos: los que estén pendientes habrá que confirmarlos en «Pendientes de enviar».",
+        "REMOVE_YES": "Sí, quitar registro",
+        "REMOVED": "Registro quitado: este teléfono ya no firma pedidos.",
+        "REMOVED_OFFLINE": "Registro quitado en el teléfono; en el servidor se quitará en cuanto haya señal."
+      },
+      "PENDING": {
+        "SIGNED_READY": "{{count}} firmado(s) con este teléfono: suben solos.",
+        "SIGN_BUTTON": "Firmar {{count}} pedido(s) para que suban solos",
+        "SIGN_PROMPT": "Firmar {{count}} pedido(s)",
+        "CARD_SIGNED": "Firmado con este teléfono: sube solo",
+        "CONFIRM_SEND": "Confirmar y enviar",
+        "REGISTER_HINT": "Registra este teléfono para que tus pedidos suban solos, sin confirmar aquí.",
+        "REJECTED_HELP": "El servidor no aceptó la firma de este teléfono, así que el pedido no subió solo. Confírmalo con tu contraseña o tu huella para enviarlo.",
+        "ONLINE_HELP_SIGNED": "Con señal, los pedidos firmados con este teléfono se envían y se solicitan solos. Los que estén sin firmar suben como borrador: fírmalos aquí o toca «Sincronizar» y confirma una sola vez."
+      }
     }
   }
 }

@@ -74,7 +74,9 @@ export function backgroundWorkCount(orders: readonly LocalOrder[]): number {
     if (st === 'SENT' || st === 'DISCARDED') return false;
     if (s.discardRequested) return s.attempted === true || o.lastSentRevision != null || !!o.serverPublicId;
     if (st === 'PENDING' || st === 'AWAITING_AUTH') return true;
-    return st === 'NEEDS_CONFIRM' && o.lastSentRevision !== o.revision;
+    // 2026-12-30: un «Falta confirmar» FIRMADO por el teléfono también tiene trabajo: se solicita solo con su firma
+    const sig = s.deviceSignature;
+    return st === 'NEEDS_CONFIRM' && (o.lastSentRevision !== o.revision || (!!sig && sig.revision === o.revision));
   }).length;
 }
 
@@ -169,7 +171,8 @@ export function attentionId(o: Pick<LocalOrder, 'key' | 'revision'>): string {
  */
 export function attentionDecision(o: { orders: readonly LocalOrder[]; notified: readonly string[]; suppress: boolean }): { notify: LocalOrder[]; remember: string[] } {
   const seen = new Set(o.notified);
-  const attention = o.orders.filter((x) => x.state === 'NEEDS_ATTENTION' && !syncOf(x).discardRequested);
+  // 2026-12-30: también el pedido firmado que el servidor no aceptó (queda «Falta confirmar» con su motivo: el vendedor creía que subía solo)
+  const attention = o.orders.filter((x) => (x.state === 'NEEDS_ATTENTION' || (x.state === 'NEEDS_CONFIRM' && !!syncOf(x).deviceRejected)) && !syncOf(x).discardRequested);
   const fresh = attention.filter((x) => !seen.has(attentionId(x)));
   const alive = new Set(o.orders.filter((x) => x.state !== 'SENT' && x.state !== 'DISCARDED').map(attentionId));
   const remember = [...new Set([...o.notified.filter((id) => alive.has(id)), ...attention.map(attentionId)])];

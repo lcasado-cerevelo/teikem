@@ -5,6 +5,8 @@
   "dependencies": {
     "@expo/ui": "~56.0.18",
     "@expo/vector-icons": "^15.0.2",
+    "@noble/curves": "^2.5.2",
+    "@noble/hashes": "^2.5.1",
     "@react-native-community/datetimepicker": "9.1.0",
     "@react-native-community/netinfo": "12.0.1",
     "@tanstack/react-query": "^5.101.1",
@@ -71,7 +73,7 @@
     "web": "expo start --web",
     "lint": "expo lint",
     "typecheck": "tsc --noEmit",
-    "test": "npm run test:tracking && npm run test:fieldroute && npm run test:chat && npm run test:staff && npm run test:street && npm run test:scan && npm run test:lookup && npm run test:login && npm run test:sales && npm run test:overdue && npm run test:authrequest && npm run test:paymentoptions && npm run test:submitauth && npm run test:offlinesales && npm run test:salessync && npm run test:salesbackground && npm run test:language && npm run test:datefield && npm run test:ownorders && npm run test:salespdf && npm run test:visitreport && npm run test:i18n",
+    "test": "npm run test:tracking && npm run test:fieldroute && npm run test:chat && npm run test:staff && npm run test:street && npm run test:scan && npm run test:lookup && npm run test:login && npm run test:sales && npm run test:overdue && npm run test:authrequest && npm run test:paymentoptions && npm run test:submitauth && npm run test:offlinesales && npm run test:salessync && npm run test:salesbackground && npm run test:language && npm run test:datefield && npm run test:ownorders && npm run test:salespdf && npm run test:visitreport && npm run test:devicekey && npm run test:i18n",
     "test:tracking": "node --experimental-strip-types scripts/test-tracking-core.mjs",
     "test:fieldroute": "node --experimental-strip-types scripts/test-fieldroute.mjs",
     "test:chat": "node --experimental-strip-types scripts/test-chat-core.mjs",
@@ -94,6 +96,7 @@
     "test:salespdf": "node --experimental-strip-types scripts/test-sales-pdf.mjs",
     "test:ownorders": "node --experimental-strip-types scripts/test-own-orders.mjs",
     "test:visitreport": "node --experimental-strip-types scripts/test-visit-report.mjs",
+    "test:devicekey": "node --experimental-strip-types scripts/test-device-key.mjs",
     "test:i18n": "node --experimental-strip-types scripts/test-i18n.mjs",
     "export:visual": "expo export --platform web --output-dir dist-visual",
     "visual": "node scripts/visual-check.cjs",
@@ -104,7 +107,8 @@
     "visual:offline": "node scripts/visual-offline.cjs",
     "visual:offlinesync": "node scripts/visual-offline-sync.cjs",
     "visual:salesbackground": "node scripts/visual-sales-background.cjs",
-    "visual:pack": "node scripts/visual-pack-fields.cjs"
+    "visual:pack": "node scripts/visual-pack-fields.cjs",
+    "visual:devicekey": "node scripts/visual-device-key.cjs"
   },
   "private": true
 }

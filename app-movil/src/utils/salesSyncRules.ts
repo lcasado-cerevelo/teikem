@@ -11,8 +11,12 @@
 //  - El resultado por pedido: ACCEPTED → «Enviada · OV-#####»; AWAITING_AUTHORIZATION → «Esperando autorización»; CHECKED → «Falta confirmar»; NEEDS_ATTENTION →
 //    «Requiere atención» con sus motivos y acciones; CANCELLED → requiere atención (se descarta); DISCARDED → «Descartado».
 //  - Resolver: cada motivo dice QUÉ falló (título traducido + mensaje exacto del servidor) y QUÉ se puede hacer (acciones del servidor, filtradas por permiso).
+//  - 2026-12-30 (pedido de Luis: que suban SOLOS): un pedido FIRMADO por el teléfono (utils/deviceKeyRules.ts) va en SUBMIT con su `deviceSignature` y SIN
+//    confirmación, también en la sincronización automática y en segundo plano. Si el servidor no acepta la firma (device_signature_invalid, device_key_revoked,
+//    device_key_not_registered, confirmation_required) el pedido queda «Falta confirmar» con el mensaje, sin la firma, y se confirma como siempre.
 // Solo `import type`: el archivo se carga tal cual con node --experimental-strip-types (sin alias ni extensiones).
 
+import type { StoredDeviceSignature } from './deviceKeyRules';
 import type { LocalOrder, LocalOrderDraft, LocalOrderState, LocalProblem, LocalSync } from './offlineSalesRules';
 import type { WizardStep } from './salesOrderRules';
 
@@ -92,6 +96,8 @@ export const KNOWN_PROBLEMS = [
   'insufficient_stock', 'credit_exceeded', 'overdue_blocked', 'overdue_warning', 'price_changed', 'price_lowered', 'product_unavailable', 'client_inactive',
   'client_suspended', 'payment_not_allowed', 'signature_required', 'order_locked', 'edited_elsewhere', 'order_cancelled', 'key_conflict', 'forbidden', 'not_found',
   'conflict', 'validation', 'too_large',
+  // 2026-12-30: el servidor no aceptó la firma del teléfono
+  'device_signature_invalid', 'device_key_revoked', 'device_key_not_registered', 'confirmation_required',
 ] as const;
 export type KnownProblem = (typeof KNOWN_PROBLEMS)[number];
 
@@ -119,6 +125,8 @@ export function defaultActions(code: string | null | undefined): string[] {
     case 'edited_elsewhere': return ['USE_SERVER_VERSION', 'DISCARD'];
     case 'price_lowered': case 'overdue_warning': return [];
     case 'conflict': return ['RETRY'];
+    case 'device_signature_invalid': case 'confirmation_required': return ['CONFIRM'];
+    case 'device_key_revoked': case 'device_key_not_registered': return ['REGISTER_DEVICE', 'CONFIRM'];
     default: return ['EDIT'];
   }
 }
@@ -143,6 +151,18 @@ export function toLocalProblem(p: PushProblem): LocalProblem {
 // ---------------------------------------------------------------- estado efectivo, contadores, grupos
 
 const syncOf = (o: LocalOrder): LocalSync => o.sync ?? {};
+
+/** 2026-12-30: los motivos con que el servidor no acepta la firma del teléfono (copia de DEVICE_PROBLEMS de deviceKeyRules: aquí solo `import type`). */
+const DEVICE_CODES = new Set(['device_signature_invalid', 'device_key_revoked', 'device_key_not_registered', 'confirmation_required']);
+export function isDeviceProblemCode(code: string | null | undefined): boolean {
+  return DEVICE_CODES.has(code ?? '');
+}
+
+/** 2026-12-30: la firma del teléfono del pedido si vale para su revisión actual (copia de validSignature de deviceKeyRules). */
+export function signatureOf(o: LocalOrder): StoredDeviceSignature | null {
+  const s = syncOf(o).deviceSignature ?? null;
+  return s && s.revision === o.revision && !!s.deviceId && !!s.signature && !!s.signedAtUtc ? s : null;
+}
 
 /** El estado que cuenta: un pedido que se quedó «Enviando» (la app se cerró a medio envío) vale como el que tenía antes. */
 export function effectiveState(o: LocalOrder): LocalOrderState {
@@ -183,10 +203,14 @@ export interface SyncCounts {
   /** Listos para «Sincronizar» con la confirmación (pendientes y por confirmar). */
   ready: number;
   readyTotal: number;
+  /** 2026-12-30: de los listos, los FIRMADOS por el teléfono (suben solos, sin confirmación) y los que no (piden la confirmación al sincronizar). */
+  readySigned: number;
+  readyUnsigned: number;
+  readyUnsignedTotal: number;
 }
 
 export function syncCounts(orders: readonly LocalOrder[]): SyncCounts {
-  const c: SyncCounts = { unsent: 0, attention: 0, confirm: 0, pending: 0, sending: 0, awaiting: 0, sent: 0, drafts: 0, ready: 0, readyTotal: 0 };
+  const c: SyncCounts = { unsent: 0, attention: 0, confirm: 0, pending: 0, sending: 0, awaiting: 0, sent: 0, drafts: 0, ready: 0, readyTotal: 0, readySigned: 0, readyUnsigned: 0, readyUnsignedTotal: 0 };
   for (const o of orders) {
     const st = o.state;
     if (st === 'LOCAL_DRAFT' || st === 'PENDING' || st === 'SENDING' || st === 'NEEDS_CONFIRM' || st === 'NEEDS_ATTENTION') c.unsent++;
@@ -200,9 +224,15 @@ export function syncCounts(orders: readonly LocalOrder[]): SyncCounts {
     if (isReady(o)) {
       c.ready++;
       c.readyTotal += o.estimatedTotal;
+      if (signatureOf(o)) c.readySigned++;
+      else {
+        c.readyUnsigned++;
+        c.readyUnsignedTotal += o.estimatedTotal;
+      }
     }
   }
   c.readyTotal = Math.round(c.readyTotal * 100) / 100;
+  c.readyUnsignedTotal = Math.round(c.readyUnsignedTotal * 100) / 100;
   return c;
 }
 
@@ -247,6 +277,8 @@ export interface SyncWork {
   check: WorkItem[];
   /** Van en modo SUBMIT con la confirmación (solo si la hay). */
   submit: WorkItem[];
+  /** 2026-12-30: van en modo SUBMIT con la firma del teléfono y SIN confirmación (solo cuando no hay confirmación: con ella van todos en `submit`). */
+  signed: WorkItem[];
   /** Descartes que nunca salieron del teléfono: se cierran sin preguntar al servidor. */
   localDiscard: LocalOrder[];
 }
@@ -260,11 +292,12 @@ export function isDue(o: LocalOrder, now: number): boolean {
 
 /**
  * Qué se manda: los descartes pendientes; los listos (con confirmación → SUBMIT; sin ella → CHECK si el servidor no tiene esa revisión); los que esperan
- * autorización (CHECK: solo pregunta cómo van; en automático, cada 15 min). Los que requieren atención esperan al vendedor; los borradores locales no salen.
+ * autorización (CHECK: solo pregunta cómo van; en automático, cada 15 min). 2026-12-30: sin confirmación, los listos FIRMADOS por el teléfono van en SUBMIT
+ * con su firma (`signed`). Los que requieren atención esperan al vendedor; los borradores locales no salen.
  * En automático se respeta el backoff; a mano («Sincronizar») no. Orden: como se tomaron (FIFO, como lo procesa el servidor).
  */
 export function selectWork(orders: readonly LocalOrder[], o: { trigger: SyncTrigger; now: number; canSubmit: boolean }): SyncWork {
-  const work: SyncWork = { check: [], submit: [], localDiscard: [] };
+  const work: SyncWork = { check: [], submit: [], signed: [], localDiscard: [] };
   const sorted = [...orders].sort((a, b) => captureTime(a) - captureTime(b) || a.createdAt - b.createdAt);
   for (const order of sorted) {
     const s = syncOf(order);
@@ -282,6 +315,8 @@ export function selectWork(orders: readonly LocalOrder[], o: { trigger: SyncTrig
       continue;
     }
     if (o.canSubmit) work.submit.push({ order, discard: false });
+    // 2026-12-30: firmado por el teléfono = se solicita sin pedir nada (aunque el servidor ya lo hubiera revisado en CHECK)
+    else if (signatureOf(order)) work.signed.push({ order, discard: false });
     else if (st === 'PENDING' || order.lastSentRevision !== order.revision) work.check.push({ order, discard: false });
   }
   return work;
@@ -360,7 +395,8 @@ export function mergeResult(o: LocalOrder, r: PushResult, now: number): LocalOrd
     updatedAt: now,
     sync: { ...s, prevState: null, attempts: 0, nextAttemptAt: 0, lastError: null, attempted: true, checkedAt: now, serverTotal: typeof ord?.total === 'number' ? ord.total : s.serverTotal ?? null },
   };
-  const done = (state: LocalOrderState, list: LocalProblem[]): LocalOrder => ({ ...base, state, problems: list, sync: { ...base.sync, discardRequested: false } });
+  // lo que ya quedó cerrado en el servidor no necesita la firma del teléfono
+  const done = (state: LocalOrderState, list: LocalProblem[]): LocalOrder => ({ ...base, state, problems: list, sync: { ...base.sync, discardRequested: false, deviceSignature: null, deviceRejected: null } });
   const outcome = (r.outcome ?? '').trim().toUpperCase();
   const status = (ord?.status ?? '').toUpperCase();
   switch (outcome) {
@@ -383,7 +419,17 @@ export function mergeResult(o: LocalOrder, r: PushResult, now: number): LocalOrd
   }
   if (rev < o.revision) return { ...base, state: 'PENDING', problems: [] };
   if (outcome === 'CHECKED') return { ...base, state: 'NEEDS_CONFIRM', problems };
-  if (outcome === 'NEEDS_ATTENTION') return { ...base, state: 'NEEDS_ATTENTION', problems: problems.length ? problems : [toLocalProblem({ code: 'validation' })] };
+  if (outcome === 'NEEDS_ATTENTION') {
+    // 2026-12-30: el servidor no aceptó la firma del teléfono. La firma se borra (no se vuelve a mandar) y, si ese es el único motivo, el pedido queda «Falta
+    // confirmar» con el mensaje: se envía con la confirmación de siempre (contraseña o huella) o se firma otra vez tras registrar el teléfono.
+    const device = problems.find((p) => isDeviceProblemCode(p.code));
+    if (device) {
+      const sync: LocalSync = { ...base.sync, deviceSignature: null, deviceRejected: device.code };
+      const onlyDevice = problems.every((p) => isDeviceProblemCode(p.code) || isInfoProblem(p.code));
+      return { ...base, state: onlyDevice ? 'NEEDS_CONFIRM' : 'NEEDS_ATTENTION', problems, sync };
+    }
+    return { ...base, state: 'NEEDS_ATTENTION', problems: problems.length ? problems : [toLocalProblem({ code: 'validation' })] };
+  }
   // un resultado que el teléfono no conoce: se queda como estaba y se vuelve a intentar
   return revertSending(o, now, 'SERVER');
 }
@@ -479,6 +525,10 @@ export interface TenantRunResult {
   error: BatchError | null;
   /** La hora del servidor de la última respuesta (para el desfase del reloj). */
   serverTimeUtc: string | null;
+  /** 2026-12-30: los que se solicitaron SOLOS con la firma del teléfono en esta sincronización (para avisar «Pedido … enviado»). */
+  signedSent?: { key: string; number: string | null; clientName: string }[];
+  /** 2026-12-30: el servidor dijo que la llave de este teléfono ya no existe (revocada o sin registrar): el teléfono deja de firmar en esa compañía. */
+  deviceKeyGone?: boolean;
 }
 
 /**
@@ -488,12 +538,13 @@ export interface TenantRunResult {
 export async function runTenantSync(deps: SyncDeps, input: TenantRunInput): Promise<TenantRunResult> {
   const res: TenantRunResult = { pushed: 0, sent: 0, awaiting: 0, confirm: 0, attention: 0, discarded: 0, notSent: 0, submitTried: 0, error: null, serverTimeUtc: null };
   const work = selectWork(input.orders, { trigger: input.trigger, now: deps.now(), canSubmit: !!input.auth });
+  const signedSent: NonNullable<TenantRunResult['signedSent']> = [];
   for (const o of work.localDiscard) {
     await deps.save({ ...o, state: 'DISCARDED', problems: [], updatedAt: deps.now(), sync: { ...syncOf(o), discardRequested: false } });
     res.discarded++;
   }
-  res.submitTried = work.submit.length;
-  const total = work.check.length + work.submit.length;
+  res.submitTried = work.submit.length + work.signed.length;
+  const total = work.check.length + work.submit.length + work.signed.length;
   let done = 0;
   const offset = input.serverOffsetMs ?? 0;
 
@@ -506,18 +557,23 @@ export async function runTenantSync(deps: SyncDeps, input: TenantRunInput): Prom
   };
 
   /** Manda un lote (ya marcado «Enviando»). Devuelve el error que obliga a parar (o null). */
-  const sendList = async (mode: SyncMode, list: WorkItem[]): Promise<BatchError | null> => {
+  const sendList = async (mode: SyncMode, list: WorkItem[], bySignature = false): Promise<BatchError | null> => {
     let items = [...list];
     let retry = 0;
     while (items.length > 0) {
       const now = deps.now();
       const body = {
         mode,
-        ...(mode === 'SUBMIT' && input.auth ? { auth: input.auth } : {}),
+        // con la firma del teléfono no viaja la confirmación (y con la confirmación no viaja la firma)
+        ...(mode === 'SUBMIT' && input.auth && !bySignature ? { auth: input.auth } : {}),
         orders: items.map((w) => {
           const p = deps.toPush(w.order);
           const captured = typeof p.capturedAtUtc === 'string' ? clampCaptured(p.capturedAtUtc, now, offset) : p.capturedAtUtc;
-          return { ...p, capturedAtUtc: captured, ...(w.discard ? { discard: true } : {}) };
+          const sig = bySignature ? signatureOf(w.order) : null;
+          return {
+            ...p, capturedAtUtc: captured, ...(w.discard ? { discard: true } : {}),
+            ...(sig ? { deviceSignature: { deviceId: sig.deviceId, signedAtUtc: sig.signedAtUtc, signature: sig.signature } } : {}),
+          };
         }),
       };
       let resp: PushResponse;
@@ -543,12 +599,12 @@ export async function runTenantSync(deps: SyncDeps, input: TenantRunInput): Prom
         if (err.kind === 'TOO_LARGE') {
           if (items.length > 1) {
             const half = Math.ceil(items.length / 2);
-            const a = await sendList(mode, items.slice(0, half));
+            const a = await sendList(mode, items.slice(0, half), bySignature);
             if (a && (isStopError(a.kind) || a.kind === 'NETWORK')) {
               for (const w of items.slice(half)) await revert(w, a);
               return a;
             }
-            return (await sendList(mode, items.slice(half))) ?? a;
+            return (await sendList(mode, items.slice(half), bySignature)) ?? a;
           }
           const rejected = rejectInBatch(items[0].order, deps.now(), { code: 'too_large', message: err.message ?? '', actions: ['EDIT'] });
           await deps.save(rejected);
@@ -584,6 +640,8 @@ export async function runTenantSync(deps: SyncDeps, input: TenantRunInput): Prom
         const merged = mergeResult(markSending(w.order), r, deps.now());
         await deps.save(merged);
         tally(merged);
+        if (bySignature && (merged.state === 'SENT' || merged.state === 'AWAITING_AUTH')) signedSent.push({ key: merged.key, number: merged.number, clientName: merged.clientName });
+        if (merged.sync?.deviceRejected === 'device_key_revoked' || merged.sync?.deviceRejected === 'device_key_not_registered') res.deviceKeyGone = true;
         res.pushed++;
       }
       done += items.length;
@@ -600,14 +658,14 @@ export async function runTenantSync(deps: SyncDeps, input: TenantRunInput): Prom
     res.notSent++;
   };
 
-  const phase = async (mode: SyncMode, items: WorkItem[]): Promise<BatchError | null> => {
+  const phase = async (mode: SyncMode, items: WorkItem[], bySignature = false): Promise<BatchError | null> => {
     let last: BatchError | null = null;
     const chunks = chunk(items);
     for (let i = 0; i < chunks.length; i++) {
       const list = chunks[i];
       for (const w of list) await deps.save(markSending(w.order));
       deps.onProgress?.({ mode, done, total });
-      const err = await sendList(mode, list);
+      const err = await sendList(mode, list, bySignature);
       if (err) last = err;
       if (err && (err.kind === 'NETWORK' || err.kind === 'SERVER' || isStopError(err.kind))) {
         // sin señal / servidor caído / confirmación rechazada: los lotes que faltan ni se tocan (se quedan como estaban para el próximo intento)
@@ -621,12 +679,15 @@ export async function runTenantSync(deps: SyncDeps, input: TenantRunInput): Prom
   const checkErr = await phase('CHECK', work.check);
   if (checkErr && (checkErr.kind === 'NETWORK' || isStopError(checkErr.kind))) {
     // sin señal o sin permiso no tiene caso seguir con SUBMIT (los listos ni se tocan: se quedan como estaban)
-    res.notSent += work.submit.length;
+    res.notSent += work.submit.length + work.signed.length;
     res.error = checkErr;
     return res;
   }
+  // 2026-12-30: los firmados por el teléfono, en SUBMIT sin confirmación (con confirmación `signed` viene vacío: van todos juntos en `submit`)
+  const signedErr = work.signed.length > 0 ? await phase('SUBMIT', work.signed, true) : null;
+  if (signedSent.length > 0) res.signedSent = signedSent;
   const submitErr = work.submit.length > 0 ? await phase('SUBMIT', work.submit) : null;
-  res.error = submitErr ?? checkErr;
+  res.error = submitErr ?? signedErr ?? checkErr;
   return res;
 }
 

@@ -2,7 +2,8 @@ import { onlineManager } from '@tanstack/react-query';
 import { create } from 'zustand';
 import { storage } from './db';
 import { bumpOrders, readSalesInfo, salesSessionTenants, salesSessionUserId } from './salesStore';
-import { afterSalesSync } from './salesNotify';
+import { afterSalesSync, notifySignedSent } from './salesNotify';
+import { flushDeviceRevokes, markDeviceKeyGone } from '@services/deviceKey';
 import { pushSalesOrders } from '@services/salesOfflineApi';
 import { fetchSubmitAuth } from '@services/salesApi';
 import { toPushOrder, type LocalOrder } from '@utils/offlineSalesRules';
@@ -23,6 +24,9 @@ import { autoAuthMethod, FOREGROUND_AUTO, mergeAutoOptions, nextSyncInfo, resetB
 //    sincronización deja en el teléfono cuándo fue la última y si el servidor respondió (SyncInfo, «Última sincronización: hace X» aunque la app se haya
 //    cerrado) y al terminar avisa lo que quedó «Requiere atención» y recalcula el recordatorio (afterSalesSync). Al volver la señal el backoff se reinicia
 //    (salesResetBackoff).
+//  - 2026-12-30 (pedido de Luis: que suban SOLOS): los pedidos FIRMADOS por el teléfono (services/deviceKey.ts) van en SUBMIT con su firma y sin confirmación en
+//    TODA sincronización automática (al abrir, al volver la señal, al volver al frente, cada 15 min y en la tarea en segundo plano); al solicitarse se avisa
+//    «Pedido enviado». Si el servidor dice que la llave ya no existe, el teléfono deja de firmar en esa compañía (markDeviceKeyGone).
 
 export interface TenantSyncStatus {
   running: boolean;
@@ -123,6 +127,7 @@ async function runOne(tenantId: number, trigger: SyncTrigger, auth: PushAuth | n
     const didSomething = result.pushed + result.notSent + result.discarded > 0 || !!result.error;
     patch(tenantId, { running: false, mode: null, ...(didSomething || trigger === 'manual' ? { last: result, lastRunAt: Date.now(), lastTrigger: trigger } : {}) });
     await saveSyncInfo(tenantId, result, source);
+    if (result.deviceKeyGone) await markDeviceKeyGone(tenantId).catch(() => undefined);
     return result;
   } catch {
     // el motor no lanza; si algo del teléfono falló (SQLite), se deja como estaba
@@ -172,6 +177,9 @@ async function runAuto(opts: AutoOptions): Promise<void> {
   const userId = salesSessionUserId();
   if (!userId) return;
   let ran = false;
+  const signedSent: NonNullable<TenantRunResult['signedSent']> = [];
+  // las llaves borradas del teléfono sin señal (5 PIN fallidos, «Quitar registro») se revocan en el servidor ahora que la hay
+  if (onlineManager.isOnline()) await flushDeviceRevokes().catch(() => undefined);
   for (const tenantId of salesSessionTenants()) {
     if (!onlineManager.isOnline()) break;
     try {
@@ -184,6 +192,7 @@ async function runAuto(opts: AutoOptions): Promise<void> {
       const auth: PushAuth | null = autoAuthMethod({ allowSession: opts.allowSession, ready, planKind }) === 'SESSION' ? { authMethod: 'SESSION' } : null;
       ran = true;
       const r = await withLock(tenantId, () => runOne(tenantId, 'auto', auth, opts.source));
+      signedSent.push(...(r.signedSent ?? []));
       // la sesión ya no valía (403 aal2_required / la compañía cambió de modo): se suben en CHECK como siempre
       if (auth && r.error?.kind === 'REAUTH') await withLock(tenantId, () => runOne(tenantId, 'auto', null, opts.source));
     } catch {
@@ -192,6 +201,8 @@ async function runAuto(opts: AutoOptions): Promise<void> {
   }
   // Lote 270: avisar lo que quedó «Requiere atención» y recalcular el recordatorio
   if (ran) await afterSalesSync(opts.source).catch(() => undefined);
+  // 2026-12-30: los que se solicitaron solos con la firma del teléfono: «Pedido … enviado»
+  if (signedSent.length > 0) await notifySignedSent(signedSent).catch(() => undefined);
 }
 
 /**

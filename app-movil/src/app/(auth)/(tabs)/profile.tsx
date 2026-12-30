@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, Alert, Pressable, StyleSheet, Switch, View } from 'react-native';
+import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Switch, View } from 'react-native';
 import { Text } from '@components/Text';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 import { authenticate, isBiometricAvailable } from '@services/auth/biometricAuth';
 import LoggedHeader from '@components/LoggedHeader';
+import { DevicePanel } from '@components/sales/DeviceKey';
 import { useSync } from '@hooks/queries';
 import { useAuth } from '@hooks/AuthContext';
 import { useIsOnline } from '@hooks/useIsOnline';
@@ -101,6 +102,8 @@ export default function ProfileScreen() {
 
   return (
     <SafeAreaView style={styles.container} edges={['top']}>
+      {/* 2026-12-30: con «Este teléfono» el perfil ya no cabe en un teléfono chico: se desplaza */}
+      <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
       <Text style={styles.title}>{t('PROFILE.PROFILE')}</Text>
       <LoggedHeader />
 
@@ -203,15 +206,20 @@ export default function ProfileScreen() {
         </View>
       )}
 
+      {/* 2026-12-30: «Este teléfono» — la llave que firma los pedidos sin conexión para que suban solos (solo para quien toma pedidos sin conexión) */}
+      <DevicePanel />
+
       <Pressable style={styles.logout} onPress={() => void onLogout()}>
         <Text style={styles.logoutText}>{t('PROFILE.LOGOUT')}</Text>
       </Pressable>
+      </ScrollView>
     </SafeAreaView>
   );
 }
 
 const createStyles = (colors: Colors) => StyleSheet.create({
-  container: { flex: 1, backgroundColor: colors.background, padding: 20, gap: 18 },
+  container: { flex: 1, backgroundColor: colors.background },
+  body: { flexGrow: 1, padding: 20, gap: 18 },
   title: { fontSize: 20, fontWeight: '700', color: colors.primary },
   row: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   section: { gap: 8 },

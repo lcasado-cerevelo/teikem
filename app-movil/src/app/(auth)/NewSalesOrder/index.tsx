@@ -25,6 +25,9 @@ import { useLocalOrders, useSalesOffline } from '@hooks/useSalesOffline';
 import { sourceFor } from '@services/salesSource';
 import { getLocalOrder, localClient, localTaxRates, saveLocalOrder } from '@/offline/salesStore';
 import { salesSyncAuto } from '@/offline/salesSync';
+import { signLocalOrders } from '@/offline/salesSign';
+import { RegisterDeviceSheet, useDeviceKey, useDeviceSigner } from '@components/sales/DeviceKey';
+import { validSignature } from '@utils/deviceKeyRules';
 import { askNoticePermission } from '@/offline/salesNotify';
 import {
   canStartLocalOrder, creditEstimate, estimateTotals, isEditable, localModeFor, OFFLINE_PERMISSION, pendingTotalFor, resumeLocal, unsentCount, type LocalConfirmation,
@@ -143,6 +146,10 @@ export default function NewSalesOrder() {
   const [localResumeDone, setLocalResumeDone] = useState(() => !(typeof params.local === 'string' && params.local));
   const [localOrder, setLocalOrder] = useState<LocalOrder | null>(null);
   const [localDone, setLocalDone] = useState<LocalOrder | null>(null);
+  // 2026-12-30: la llave del teléfono (firmar al guardar para que el pedido suba solo) y la hoja de registro desde «Pedido guardado»
+  const signer = useDeviceSigner();
+  const deviceKey = useDeviceKey();
+  const [registerOpen, setRegisterOpen] = useState(false);
   const [preferLocal, setPreferLocal] = useState(false);
   const [allowBackorder, setAllowBackorder] = useState(false);
   const [askAuth, setAskAuth] = useState<{ note: string } | null>(null);
@@ -526,7 +533,19 @@ export default function NewSalesOrder() {
     setBusy(true);
     try {
       let confirmation: LocalConfirmation = 'NONE';
-      if (await isBiometricAvailable()) {
+      // 2026-12-30 (pedido de Luis: que suban solos): con el teléfono REGISTRADO se pide la huella o el PIN de la app AHORA y el pedido se firma con la llave
+      // del teléfono: la sincronización automática lo solicita sin pedir nada más. Sin registrar, como antes.
+      const unlocked = await signer.unlock(tenantId, t('SALES_OFFLINE.CONFIRM_PROMPT'));
+      if (unlocked.kind === 'CANCELLED') {
+        setServerErr(t('SALES_OFFLINE.CONFIRM_CANCELLED'));
+        return;
+      }
+      if (unlocked.kind === 'WIPED') {
+        setServerErr(t('DEVICE_KEY.SIGN.WIPED'));
+        return;
+      }
+      if (unlocked.kind === 'SIGNER' && unlocked.method === 'BIOMETRIC') confirmation = 'BIOMETRIC';
+      if (unlocked.kind === 'NONE' && unlocked.plan !== 'LEGACY_NONE' && (await isBiometricAvailable())) {
         // la intención del vendedor (no la confirmación del servidor, que se pide al enviar): viaja como localConfirmation y queda en la bitácora
         if (!(await authenticate(t('SALES_OFFLINE.CONFIRM_PROMPT'), t('LOCK.CANCEL')))) {
           setServerErr(t('SALES_OFFLINE.CONFIRM_CANCELLED'));
@@ -534,7 +553,11 @@ export default function NewSalesOrder() {
         }
         confirmation = 'BIOMETRIC';
       }
-      const rec = await saveLocal('AUTHORIZATION', state, { confirmation });
+      let rec = await saveLocal('AUTHORIZATION', state, { confirmation });
+      if (unlocked.kind === 'SIGNER') {
+        await signLocalOrders([rec.key], unlocked.signer);
+        rec = (await getLocalOrder(rec.key)) ?? rec;
+      }
       setLocalDone(rec);
       // Lote 268: con señal se sube enseguida como borrador para que el servidor lo revise (CHECK; o SUBMIT si la compañía deja enviar con la sesión)
       if (online) void salesSyncAuto();
@@ -721,8 +744,24 @@ export default function NewSalesOrder() {
             <SumRow label={t('SALES_ORDER.AUTH.LINES')} value={String(localDone.draft.wizard.cart.length)} />
             <SumRow label={t('SALES_OFFLINE.TOTAL_ESTIMATED')} value={money(localDone.estimatedTotal)} note={t('SALES_OFFLINE.SHIPPING_LATER')} strong />
           </View>
-          {localDone.localConfirmation === 'BIOMETRIC' ? <Text style={styles.doneWith}>{t('SALES_OFFLINE.CONFIRMED_BIOMETRIC')}</Text> : null}
-          <Help>{t('SALES_SYNC.SAVED_SYNC')}</Help>
+          {localDone.localConfirmation === 'BIOMETRIC' && !validSignature(localDone) ? <Text style={styles.doneWith}>{t('SALES_OFFLINE.CONFIRMED_BIOMETRIC')}</Text> : null}
+          {validSignature(localDone) ? (
+            <>
+              <Text style={styles.doneWith} testID="local-signed">{t('DEVICE_KEY.SIGN.SIGNED')}</Text>
+              <Help>{t('DEVICE_KEY.SIGN.SIGNED_HELP')}</Help>
+            </>
+          ) : (
+            <>
+              <Help>{t('SALES_SYNC.SAVED_SYNC')}</Help>
+              {!deviceKey.registered(tenantId) ? (
+                <View style={styles.sumBox} testID="local-register-hint">
+                  <Help>{t(online ? 'DEVICE_KEY.SIGN.NOT_REGISTERED' : 'DEVICE_KEY.SIGN.NOT_REGISTERED_OFFLINE')}</Help>
+                  {online ? <Button kind="outline" label={t('DEVICE_KEY.PANEL.REGISTER')} onPress={() => setRegisterOpen(true)} testID="local-register" /> : null}
+                </View>
+              ) : null}
+            </>
+          )}
+          <RegisterDeviceSheet visible={registerOpen} onClose={() => setRegisterOpen(false)} />
           <UnsentBanner count={Math.max(pending, 1)} />
           <Button label={t('SALES_ORDER.DONE.NEW_ORDER')} onPress={startOver} testID="local-new-order" />
           <Button kind="outline" label={t('SALES_SYNC.VIEW_PENDING')} onPress={() => router.replace({ pathname: '/(auth)/SalesPending', params: { tenantId: String(tenantId) } })} testID="local-view-pending" />
@@ -924,6 +963,7 @@ export default function NewSalesOrder() {
         </View>
       </KeyboardAvoidingView>
 
+      {signer.sheet}
       <PasswordSheet
         key={password ? `open-${password.reason}` : 'closed'}
         visible={!!password}

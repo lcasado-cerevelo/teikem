@@ -528,3 +528,41 @@ export function fileSource(tenantId: number, filePublicId: string, token: string
   const base = (api.defaults.baseURL ?? '').endsWith('/') ? api.defaults.baseURL ?? '' : `${api.defaults.baseURL ?? ''}/`;
   return { uri: `${base}files/${filePublicId}`, headers: { Authorization: `Bearer ${token ?? ''}` } };
 }
+
+// ---------------------------------------------------------------- 2026-12-30: la llave del teléfono (los pedidos sin conexión que suben solos)
+
+/** SalesDeviceKeyDto: un teléfono registrado para firmar pedidos (por compañía). */
+export interface SalesDeviceKey {
+  publicId: string;
+  deviceId: string;
+  deviceName: string;
+  protection: string;
+  createdAtUtc: string;
+}
+
+/** SalesDeviceKeyRequest. `publicKey` = ECDSA P-256 en SPKI base64; `protection` = BIOMETRIC | PIN; `mfaCode` solo si submit-auth dice requiresMfaCode. */
+export interface SalesDeviceKeyRequest {
+  password: string;
+  mfaCode?: string;
+  deviceId: string;
+  deviceName: string;
+  publicKey: string;
+  protection: 'BIOMETRIC' | 'PIN';
+}
+
+/** POST /sales-orders/device-keys (sales.create + sales.offline). 400 por campo (password, mfaCode, deviceId, deviceName, publicKey, protection). */
+export async function registerDeviceKey(tenantId: number, body: SalesDeviceKeyRequest): Promise<SalesDeviceKey> {
+  const { data } = await api.post<SalesDeviceKey>('sales-orders/device-keys', body, opts(tenantId));
+  return data;
+}
+
+/** GET /sales-orders/device-keys: mis teléfonos activos en la compañía. */
+export async function listDeviceKeys(tenantId: number): Promise<SalesDeviceKey[]> {
+  const { data } = await api.get<SalesDeviceKey[]>('sales-orders/device-keys', opts(tenantId));
+  return Array.isArray(data) ? data : [];
+}
+
+/** DELETE /sales-orders/device-keys/{publicId}: 204, o 404 «Llave del teléfono no encontrada.» (ya estaba revocada). */
+export async function revokeDeviceKey(tenantId: number, publicId: string): Promise<void> {
+  await api.delete(`sales-orders/device-keys/${publicId}`, opts(tenantId));
+}

@@ -8,6 +8,7 @@ import { useSalesNoticeTaps } from '@hooks/useSalesNotices';
 import { useRouteTracking } from '@/tracking/useRouteTracking';
 import { useSalesFieldRoute } from '@/fieldroute/useSalesFieldRoute';
 import LockScreen from '@components/LockScreen';
+import { DeviceRegisterOffer } from '@components/sales/DeviceKey';
 import { useAccess } from '@hooks/access';
 import { salesCatchUp, setSalesSession } from '@/offline/salesStore';
 import { salesSyncAuto } from '@/offline/salesSync';
@@ -60,6 +61,7 @@ export default function AuthLayout() {
   if (legalRequired === true) return <Legal />;
 
   return (
+    <>
     <Stack screenOptions={{ headerShown: false }}>
       <Stack.Screen name="(tabs)" />
       <Stack.Screen name="OrdersList/index" />
@@ -82,5 +84,8 @@ export default function AuthLayout() {
       <Stack.Screen name="Chat/index" />
       <Stack.Screen name="NewChat/index" />
     </Stack>
+    {/* 2026-12-30: después de entrar, con señal, se ofrece «Registrar este teléfono para firmar pedidos» (a quien toma pedidos sin conexión y no lo tiene) */}
+    <DeviceRegisterOffer />
+    </>
   );
 }

@@ -20,18 +20,21 @@ import type { LocalOrder } from '@utils/offlineSalesRules';
 
 export const SALES_REMINDER_KIND = 'SALES_PENDING_REMINDER';
 export const SALES_ATTENTION_KIND = 'SALES_NEEDS_ATTENTION';
+/** 2026-12-30: «Pedido enviado» cuando un pedido firmado por el teléfono se solicitó solo. */
+export const SALES_SENT_KIND = 'SALES_SIGNED_SENT';
 /** Canal de Android de estos avisos (importancia normal: suenan pero no interrumpen como los avisos emergentes de la oficina). */
 export const SALES_CHANNEL = 'ventas';
 
 const reminderId = (i: number) => `sales-reminder-${i}`;
 const ATTENTION_ID = 'sales-attention';
+const SENT_ID = 'sales-signed-sent';
 const K_REMINDER = 'sales.reminder';
 const K_ATTENTION = 'sales.attention.notified';
 const K_LANG = 'sales.notice.lang';
 const K_ASKED = 'sales.notice.asked';
 
 export function isSalesNoticeKind(kind: unknown): boolean {
-  return kind === SALES_REMINDER_KIND || kind === SALES_ATTENTION_KIND;
+  return kind === SALES_REMINDER_KIND || kind === SALES_ATTENTION_KIND || kind === SALES_SENT_KIND;
 }
 
 // ---------------------------------------------------------------- la pantalla «Pendientes de enviar» a la vista (no se avisa lo que el vendedor ya está viendo)
@@ -230,6 +233,26 @@ export async function notifyAttention(source: 'foreground' | 'background' | 'man
   }
 }
 
+/**
+ * 2026-12-30 — «Pedido OV-00431 enviado»: los pedidos firmados por el teléfono que la sincronización automática acaba de solicitar sola (al frente o en segundo
+ * plano). Un solo aviso por sincronización; no se avisa si el vendedor está mirando «Pendientes de enviar» (lo ve ahí) o sin permiso de avisos. Nunca lanza.
+ */
+export async function notifySignedSent(sent: readonly { key: string; number: string | null; clientName: string }[]): Promise<number> {
+  try {
+    if (sent.length === 0 || watching()) return 0;
+    if ((await noticePermission()).status !== 'granted') return 0;
+    const t = await noticeT();
+    const first = sent[0];
+    const one = sent.length === 1;
+    const title = one ? t('SALES_NOTICE.SENT_ONE_TITLE', { number: first.number ?? '' }).replace(/\s+/g, ' ').trim() : t('SALES_NOTICE.SENT_MANY_TITLE', { count: sent.length });
+    const body = one ? t('SALES_NOTICE.SENT_ONE_BODY', { client: first.clientName || t('SALES_OFFLINE.NO_CLIENT') }) : t('SALES_NOTICE.SENT_MANY_BODY', { count: sent.length });
+    await show(SENT_ID, title, body, { kind: SALES_SENT_KIND }, null, t);
+    return sent.length;
+  } catch {
+    return 0;
+  }
+}
+
 /** Lo que se hace al terminar cualquier sincronización (al frente, a mano o en segundo plano): avisar lo que requiere atención y recalcular el recordatorio. */
 export async function afterSalesSync(source: 'foreground' | 'background' | 'manual'): Promise<void> {
   await notifyAttention(source);
@@ -270,6 +293,7 @@ export async function askNoticePermission(force = false): Promise<NoticePermissi
 export async function clearSalesNotices(): Promise<void> {
   await cancelReminders().catch(() => undefined);
   await cancel(ATTENTION_ID).catch(() => undefined);
+  await cancel(SENT_ID).catch(() => undefined);
   await storage.kvDel(K_REMINDER).catch(() => undefined);
   await storage.kvDel(K_ATTENTION).catch(() => undefined);
   await syncBackgroundRegistration(false);

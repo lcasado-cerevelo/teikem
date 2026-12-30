@@ -835,8 +835,7 @@
         "CLOSE_PHOTO": "Close the photo",
         "QTY_OF": "Quantity of {{sku}}",
         "LESS": "One less {{name}}",
-        "MORE": "One more {{name}}"
-,
+        "MORE": "One more {{name}}",
         "PACK_OF": "Pack of {{n}}",
         "PACK_ERROR": "The quantity of {{sku}} must be a multiple of {{n}} (pack of {{n}} units). For example: {{a}}, {{b}}, {{c}}.",
         "LESS_PACK": "One pack less of {{name}}",
@@ -996,8 +995,7 @@
         "signatureRequired": "Draw the signature of whoever authorizes the order.",
         "requiredDate": "Write the date as year-month-day (2026-11-20) or leave it empty.",
         "paymentNoteRequired": "Enter the reason for the payment method that differs from the client's.",
-        "paymentNoteMax": "The payment method reason can have up to 300 characters."
-,
+        "paymentNoteMax": "The payment method reason can have up to 300 characters.",
         "packMultiple": "Some quantities are not a multiple of their pack: correct them (the detail shows in red under each product).",
         "priceBelowMin": "A price is below the minimum allowed for this client: fix it to continue.",
         "priceAboveList": "An adjusted price is above the list price: the adjustment only lowers the price, down to the minimum."
@@ -1608,7 +1606,11 @@
         "conflict": "Another change happened at the same time",
         "validation": "Some data is missing or wrong",
         "too_large": "The order is too large",
-        "other": "Another reason"
+        "other": "Another reason",
+        "device_signature_invalid": "The phone's signature does not match the order",
+        "device_key_revoked": "This phone's key is no longer valid",
+        "device_key_not_registered": "This phone is not registered",
+        "confirmation_required": "The send needs confirming"
       },
       "HINT": {
         "insufficient_stock": "Keep only what is available, remove the product, backorder what is missing, or retry when there is inventory.",
@@ -1631,7 +1633,11 @@
         "conflict": "Retry in a moment.",
         "validation": "Fix the data the message mentions and send again.",
         "too_large": "The signature or the order is too heavy: fix the order (sign again) and send it again.",
-        "other": "Fix the order or retry."
+        "other": "Fix the order or retry.",
+        "device_signature_invalid": "Confirm the send with your password or fingerprint (“Confirm and send”).",
+        "device_key_revoked": "Register the phone again (it happens when the password changes or the office removed the registration) or confirm the send with your password or fingerprint.",
+        "device_key_not_registered": "Register this phone or confirm the send with your password or fingerprint.",
+        "confirmation_required": "Tap “Confirm and send” and confirm with your password or fingerprint."
       },
       "SAVED_SYNC": "With signal it uploads by itself as a draft so the server can check it; to request it, confirm in «Pending to send».",
       "VIEW_PENDING": "See pending to send",
@@ -1666,7 +1672,11 @@
       "ASK_TITLE": "Unsent order notifications",
       "ASK_BODY": "If an order stays on the phone, the app will remind you to send it (every 2 hours, from 8:00 a.m. to 8:00 p.m.) and will let you know if one needs your attention. The reminder works even without signal. Allow notifications?",
       "ASK_LATER": "Not now",
-      "ASK_ALLOW": "Allow notifications"
+      "ASK_ALLOW": "Allow notifications",
+      "SENT_ONE_TITLE": "Order {{number}} sent",
+      "SENT_ONE_BODY": "{{client}}: it was requested on its own with this phone's signature.",
+      "SENT_MANY_TITLE": "{{count}} orders sent",
+      "SENT_MANY_BODY": "They were requested on their own with this phone's signature."
     },
     "DATE_FIELD": {
       "CALENDAR": "Calendar",
@@ -1676,6 +1686,83 @@
       "CLEAR_LABEL": "Clear the date for {{label}}",
       "TYPE_HINT": "Type year, month and day; the dashes are added for you.",
       "BEFORE_MIN": "That date has passed: pick today or a later day."
+    },
+    "DEVICE_KEY": {
+      "DEFAULT_NAME": "Phone",
+      "OFFER": {
+        "TITLE": "Register this phone to sign orders",
+        "BODY": "Register it once with your password and the orders you take offline will upload and be requested on their own when the signal returns. When you save each order you will be asked for the phone's fingerprint or a PIN.",
+        "LATER": "Not now",
+        "REGISTER": "Register"
+      },
+      "REGISTER": {
+        "TITLE": "Register this phone",
+        "BODY": "Enter your password to register this phone. After that, every order you save offline is signed here and uploads on its own when there is signal, without opening “Pending to send”.",
+        "BODY_ADD": "This phone already signs your orders. Enter your password to register it in the companies that are missing too.",
+        "WITH_BIOMETRIC": "It is protected with this phone's fingerprint or face: you will be asked for it when you save each order.",
+        "WITH_PIN": "This phone has no fingerprint or face set up: choose an app PIN of 4 to 6 digits. You will be asked for it when you save each order.",
+        "PASSWORD_MISSING": "Enter your password.",
+        "BIOMETRIC_PROMPT": "Confirm to register this phone",
+        "BIOMETRIC_FAILED": "The fingerprint was not confirmed: the phone was not registered.",
+        "NO_SIGNAL": "No signal: registering the phone needs a connection.",
+        "STORAGE_ERROR": "The key could not be saved on this phone. Try again.",
+        "ERROR": "The phone could not be registered. Try again.",
+        "DONE": "Done: this phone now signs your orders. The ones you save offline will upload on their own.",
+        "CONFIRM": "Register"
+      },
+      "PIN": {
+        "LABEL": "App PIN",
+        "NEW": "New PIN (4 to 6 digits)",
+        "REPEAT": "Repeat the PIN",
+        "HELP": "The PIN belongs only to this app and this phone. If you get it wrong 5 times in a row, the registration is erased and the phone must be registered again with the password.",
+        "ERROR_LENGTH": "The PIN must have 4 to 6 digits.",
+        "ERROR_DIGITS": "The PIN only takes numbers.",
+        "ERROR_MISMATCH": "The two PINs do not match.",
+        "CHANGE_TITLE": "Change PIN",
+        "CHANGE_BODY": "Enter your password and the new PIN. Orders already signed remain valid.",
+        "CHANGE_SAVE": "Save PIN",
+        "CHANGED": "Done: the PIN was changed."
+      },
+      "SIGN": {
+        "PIN_TITLE": "Sign the order with your PIN",
+        "PIN_BODY": "Enter the app PIN to sign: that way the order uploads on its own when there is signal.",
+        "CONFIRM": "Sign",
+        "PIN_WRONG": "Wrong PIN. You have {{count}} attempt(s) left.",
+        "WIPED": "You got the PIN wrong 5 times: this phone's registration was erased. Tap “Save to send” again: the order will be saved and confirmed in “Pending to send”. To have them upload on their own again, register the phone in Profile.",
+        "SIGNED": "Signed with this phone",
+        "SIGNED_HELP": "It uploads and is requested on its own when there is signal; there is no need to open “Pending to send”. If you edit it, you will be asked to sign it again.",
+        "NOT_REGISTERED": "To have your orders upload on their own, without confirming in “Pending to send”, register this phone.",
+        "NOT_REGISTERED_OFFLINE": "When you have signal, register this phone (Profile → “This phone”) so your next orders upload on their own."
+      },
+      "PANEL": {
+        "TITLE": "This phone",
+        "REGISTERED": "Registered to sign orders since {{date}}",
+        "PROTECTED_BIOMETRIC": "Protected with the phone's fingerprint or face",
+        "PROTECTED_PIN": "Protected with the app PIN",
+        "HELP_ON": "The orders you save offline are signed here and upload on their own when there is signal.",
+        "HELP_OFF": "Register it so the orders you take offline upload and are requested on their own when the signal returns.",
+        "NOT_REGISTERED": "Not registered to sign orders",
+        "PARTIAL": "It is not registered in one of your companies yet: orders for those companies are confirmed in “Pending to send”.",
+        "NEEDS_SIGNAL": "Registering it needs signal.",
+        "REGISTER": "Register this phone",
+        "REGISTER_MISSING": "Register in the missing companies",
+        "CHANGE_PIN": "Change PIN",
+        "REMOVE": "Remove registration",
+        "REMOVE_CONFIRM": "This phone will stop signing orders: the pending ones will have to be confirmed in “Pending to send”.",
+        "REMOVE_YES": "Yes, remove registration",
+        "REMOVED": "Registration removed: this phone no longer signs orders.",
+        "REMOVED_OFFLINE": "Registration removed on the phone; it will be removed on the server as soon as there is signal."
+      },
+      "PENDING": {
+        "SIGNED_READY": "{{count}} signed with this phone: they upload on their own.",
+        "SIGN_BUTTON": "Sign {{count}} order(s) so they upload on their own",
+        "SIGN_PROMPT": "Sign {{count}} order(s)",
+        "CARD_SIGNED": "Signed with this phone: uploads on its own",
+        "CONFIRM_SEND": "Confirm and send",
+        "REGISTER_HINT": "Register this phone so your orders upload on their own, without confirming here.",
+        "REJECTED_HELP": "The server did not accept this phone's signature, so the order did not upload on its own. Confirm it with your password or fingerprint to send it.",
+        "ONLINE_HELP_SIGNED": "With signal, orders signed with this phone are sent and requested on their own. Unsigned ones upload as drafts: sign them here or tap “Sync” and confirm once."
+      }
     }
   }
 }

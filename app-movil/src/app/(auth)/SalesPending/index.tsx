@@ -19,6 +19,9 @@ import { useNoticePermission, usePendingScreenVisible } from '@hooks/useSalesNot
 import { useStyles, useTheme } from '@hooks/ThemeContext';
 import type { Colors } from '@constants/theme';
 import { resolveLocalOrder } from '@/offline/salesStore';
+import { signLocalOrders } from '@/offline/salesSign';
+import { RegisterDeviceSheet, useDeviceKey, useDeviceSigner } from '@components/sales/DeviceKey';
+import { needsSignature } from '@utils/deviceKeyRules';
 import { loadSyncInfo, salesSyncAuto, salesSyncManual } from '@/offline/salesSync';
 import { askNoticePermission } from '@/offline/salesNotify';
 import { authenticate, isBiometricAvailable } from '@services/auth/biometricAuth';
@@ -27,7 +30,7 @@ import { money } from '@utils/salesOrderRules';
 import { OFFLINE_PERMISSION, type LocalOrder, type LocalProblem } from '@utils/offlineSalesRules';
 import { passwordPlan, planSubmit, type PasswordPlan, type PasswordReason, type SubmitAuthInfo } from '@utils/submitAuthRules';
 import {
-  canEditLocally, displayState, isInfoProblem, pendingSections, problemKey, resolveActions, syncCounts, type BatchError, type DisplayState, type PushAuth, type ResolveAction,
+  canEditLocally, displayState, isDeviceProblemCode, isInfoProblem, isReady, pendingSections, signatureOf, problemKey, resolveActions, syncCounts, type BatchError, type DisplayState, type PushAuth, type ResolveAction,
   type TenantRunResult,
 } from '@utils/salesSyncRules';
 import { agoParts, staleInfo, STALE_HOURS, type SyncInfo } from '@utils/salesBackgroundRules';
@@ -42,6 +45,10 @@ import { agoParts, staleInfo, STALE_HOURS, type SyncInfo } from '@utils/salesBac
 //    corregir en el paso que toca, reintentar, ver la orden, descartar).
 //  - Lote 270: «Última sincronización: hace X» (lo guardado en el teléfono: también la que hizo la tarea en segundo plano), el aviso de más de 6 h con pedidos
 //    esperando señal («Abre la app con señal para enviarlos») y, si los avisos del teléfono están apagados, cómo activarlos (el recordatorio no llegaría).
+//  - 2026-12-30 (pedido de Luis: que suban solos): los pedidos FIRMADOS con la llave del teléfono se solicitan solos (también desde aquí, sin confirmación:
+//    «Sincronizar» solo pide la contraseña o la huella si hay alguno sin firmar). Con el teléfono registrado se pueden firmar aquí los que quedaron sin firma
+//    («Firmar N pedido(s)»); sin registrar, se ofrece registrarlo. Si el servidor no aceptó una firma, el pedido dice por qué y ofrece «Confirmar y enviar» y,
+//    si la llave ya no vale, «Registrar este teléfono».
 
 type PwState = { reason: PasswordReason; error: string | null; field: 'password' | 'mfaCode' | null; mfa: boolean | null; trusted: boolean };
 
@@ -71,6 +78,12 @@ export default function SalesPending() {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const lastInfo = useRef<SubmitAuthInfo | null>(null);
+  // 2026-12-30: la llave del teléfono
+  const deviceKey = useDeviceKey();
+  const signer = useDeviceSigner();
+  const [registerOpen, setRegisterOpen] = useState(false);
+  const registeredHere = deviceKey.registered(tenantId);
+  const unsignedKeys = local.orders.filter(needsSignature).map((o) => o.key);
   // si submit-auth no dice si va el código MFA, vale lo que diga la cuenta (como en «Enviar pedido»)
   const mfa = useQuery({ queryKey: ['sales-mfa', tenantId], queryFn: () => fetchMfaEnabled(tenantId), enabled: !!tenantId && online, staleTime: 600_000 });
   // Lote 270: mientras se ve esta pantalla no se avisa «requiere atención»; la última sincronización guardada; el reloj para «hace X» (cada 30 s)
@@ -119,7 +132,8 @@ export default function SalesPending() {
   const onSync = async () => {
     setMessage(null);
     if (!online) return setMessage(t('SALES_SYNC.NO_SIGNAL'));
-    if (counts.ready === 0) return send(null);
+    // 2026-12-30: los firmados con el teléfono no piden confirmación (van con su firma); solo se confirma si hay alguno listo SIN firmar
+    if (counts.readyUnsigned === 0) return send(null);
     setBusy(true);
     const info = await fetchSubmitAuth(tenantId);
     lastInfo.current = info;
@@ -133,6 +147,22 @@ export default function SalesPending() {
       return openPassword(plan.fallback);
     }
     openPassword(plan);
+  };
+
+  /** 2026-12-30: «Firmar N pedido(s)»: la huella o el PIN de la app una vez y quedan firmados; con señal suben enseguida. */
+  const onSign = async () => {
+    setMessage(null);
+    const u = await signer.unlock(tenantId, t('DEVICE_KEY.PENDING.SIGN_PROMPT', { count: unsignedKeys.length }));
+    if (u.kind === 'WIPED') return setMessage(t('DEVICE_KEY.SIGN.WIPED'));
+    if (u.kind !== 'SIGNER') return;
+    setBusy(true);
+    try {
+      // quedan «firmado(s) con este teléfono: suben solos» en el panel y en cada tarjeta
+      await signLocalOrders(unsignedKeys, u.signer);
+      if (online) void salesSyncAuto();
+    } finally {
+      setBusy(false);
+    }
   };
 
   if (!company) {
@@ -155,7 +185,7 @@ export default function SalesPending() {
               <Text style={styles.chipText}>{t(online ? 'SALES_OFFLINE.ONLINE' : 'SALES_OFFLINE.OFFLINE')}</Text>
             </View>
           </View>
-          <Help>{t(online ? 'SALES_SYNC.ONLINE_HELP' : 'SALES_SYNC.OFFLINE_HELP')}</Help>
+          <Help>{t(!online ? 'SALES_SYNC.OFFLINE_HELP' : registeredHere ? 'DEVICE_KEY.PENDING.ONLINE_HELP_SIGNED' : 'SALES_SYNC.ONLINE_HELP')}</Help>
           <Text style={styles.ready} testID="sync-ready">
             {counts.ready > 0 ? t('SALES_SYNC.READY', { count: counts.ready, total: money(counts.readyTotal) }) : t('SALES_SYNC.READY_NONE')}
           </Text>
@@ -167,8 +197,18 @@ export default function SalesPending() {
           ) : null}
           <SyncAgo info={sync.info} now={now} />
           {!sync.running && sync.last && sync.lastRunAt ? <LastRun result={sync.last} at={sync.lastRunAt} /> : null}
+          {counts.readySigned > 0 ? <Text style={styles.lastBody} testID="sync-signed">{t('DEVICE_KEY.PENDING.SIGNED_READY', { count: counts.readySigned })}</Text> : null}
           {message ? <ErrorText>{message}</ErrorText> : null}
           <Button label={t('SALES_SYNC.SYNC')} onPress={() => void onSync()} busy={busy || sync.running} disabled={!online} testID="sync-now" />
+          {registeredHere && unsignedKeys.length > 0 ? (
+            <Button kind="outline" label={t('DEVICE_KEY.PENDING.SIGN_BUTTON', { count: unsignedKeys.length })} onPress={() => void onSign()} disabled={busy || sync.running} testID="sync-sign" />
+          ) : null}
+          {!registeredHere && deviceKey.loaded && counts.unsent > 0 ? (
+            <View style={styles.last} testID="sync-register-hint">
+              <Help>{t(online ? 'DEVICE_KEY.PENDING.REGISTER_HINT' : 'DEVICE_KEY.SIGN.NOT_REGISTERED_OFFLINE')}</Help>
+              {online ? <Button kind="outline" label={t('DEVICE_KEY.PANEL.REGISTER')} onPress={() => setRegisterOpen(true)} testID="sync-register" /> : null}
+            </View>
+          ) : null}
         </View>
 
         {stale.stale ? (
@@ -208,8 +248,13 @@ export default function SalesPending() {
           onEdit={(step) => { setOpenKey(null); router.push({ pathname: '/(auth)/NewSalesOrder', params: { tenantId: String(open.tenantId), local: open.key, ...(step ? { step } : {}) } }); }}
           onViewOrder={() => { setOpenKey(null); router.push({ pathname: '/(auth)/SalesOrders', params: { tenantId: String(open.tenantId), open: open.serverPublicId ?? '' } }); }}
           onOpenServer={() => { setOpenKey(null); router.push({ pathname: '/(auth)/NewSalesOrder', params: { tenantId: String(open.tenantId), order: open.serverPublicId ?? '' } }); }}
+          registered={registeredHere}
+          onConfirmSend={() => { setOpenKey(null); setTimeout(() => void onSync(), 400); }}
+          onRegister={() => { setOpenKey(null); setTimeout(() => setRegisterOpen(true), 400); }}
         />
       ) : null}
+      {signer.sheet}
+      <RegisterDeviceSheet visible={registerOpen} onClose={() => setRegisterOpen(false)} />
       <PasswordSheet
         key={password ? `open-${password.reason}` : 'closed'}
         visible={!!password}
@@ -323,6 +368,7 @@ function OrderCard({ order: o, onPress }: { order: LocalOrder; onPress: () => vo
       {(o.state === 'PENDING' || o.state === 'NEEDS_CONFIRM') && o.sync?.lastError ? (
         <Text style={[styles.sub, { color: colors.warning }]}>{t(o.sync.lastError === 'NETWORK' ? 'SALES_SYNC.CARD.LAST_NETWORK' : 'SALES_SYNC.CARD.LAST_SERVER')}</Text>
       ) : null}
+      {isReady(o) && signatureOf(o) ? <Text style={[styles.sub, { color: colors.text, fontWeight: '700' }]} testID={`pending-signed-${o.key}`}>{t('DEVICE_KEY.PENDING.CARD_SIGNED')}</Text> : null}
       <Text style={styles.link}>{t(link)}</Text>
     </Pressable>
   );
@@ -358,7 +404,7 @@ function actionLabel(t: TFunction, a: ResolveAction): string {
   }
 }
 
-function ResolveSheet({ order: o, online, canOverrideCredit, canOverrideOverdue, onClose, onEdit, onViewOrder, onOpenServer }: {
+function ResolveSheet({ order: o, online, canOverrideCredit, canOverrideOverdue, onClose, onEdit, onViewOrder, onOpenServer, registered, onConfirmSend, onRegister }: {
   order: LocalOrder;
   online: boolean;
   canOverrideCredit: boolean;
@@ -367,6 +413,10 @@ function ResolveSheet({ order: o, online, canOverrideCredit, canOverrideOverdue,
   onEdit: (step: string | null) => void;
   onViewOrder: () => void;
   onOpenServer: () => void;
+  /** 2026-12-30: el teléfono firma en esta compañía; «Confirmar y enviar» (la confirmación de siempre) y «Registrar este teléfono» cuando el servidor no aceptó la firma. */
+  registered: boolean;
+  onConfirmSend: () => void;
+  onRegister: () => void;
 }) {
   const { t } = useTranslation();
   const styles = useStyles(createStyles);
@@ -382,6 +432,10 @@ function ResolveSheet({ order: o, online, canOverrideCredit, canOverrideOverdue,
   const hasEdit = actions.some((a) => a.kind === 'EDIT');
   const informative = o.problems.filter((p) => isInfoProblem(p.code));
   const blocking = o.problems.filter((p) => !isInfoProblem(p.code));
+  // 2026-12-30: el servidor no aceptó la firma del teléfono: se confirma como siempre y, si la llave ya no vale, se registra el teléfono otra vez
+  const deviceProblems = o.problems.filter((p) => isDeviceProblemCode(p.code));
+  const offerConfirm = deviceProblems.length > 0 && isReady(o);
+  const offerRegister = offerConfirm && !registered && deviceProblems.some((p) => (p.actions ?? []).includes('REGISTER_DEVICE'));
 
   const apply = async (a: ResolveAction) => {
     setErr(null);
@@ -419,7 +473,7 @@ function ResolveSheet({ order: o, online, canOverrideCredit, canOverrideOverdue,
           <View style={styles.badges}>
             <Badge label={stateLabel(t, o)} tone={stateTone(ds)} />
           </View>
-          <Text style={styles.stateHelp}>{t(`SALES_SYNC.STATE_HELP.${ds}`)}</Text>
+          <Text style={styles.stateHelp}>{offerConfirm ? t('DEVICE_KEY.PENDING.REJECTED_HELP') : t(`SALES_SYNC.STATE_HELP.${ds}`)}</Text>
           <View style={styles.sumBox}>
             <SumRow label={t('SALES_SYNC.CARD.CAPTURED_LABEL')} value={stamp(o.capturedAt ? Date.parse(o.capturedAt) : o.updatedAt)} />
             <SumRow label={t('SALES_ORDER.AUTH.LINES')} value={String(o.draft.wizard.cart.length)} />
@@ -453,11 +507,13 @@ function ResolveSheet({ order: o, online, canOverrideCredit, canOverrideOverdue,
           {!done && askNote === null && !confirmDiscard ? (
             <View style={styles.actions}>
               {actions.length > 0 || editable || o.serverPublicId ? <Text style={styles.sectionTitle} accessibilityRole="header">{t('SALES_SYNC.SHEET.WHAT_TO_DO')}</Text> : null}
+              {offerConfirm ? <Button label={t('DEVICE_KEY.PENDING.CONFIRM_SEND')} onPress={() => (online ? onConfirmSend() : setErr(t('SALES_SYNC.SHEET.NEEDS_SIGNAL')))} disabled={busy} testID="action-CONFIRM" /> : null}
+              {offerRegister ? <Button kind="outline" label={t('DEVICE_KEY.PANEL.REGISTER')} onPress={() => (online ? onRegister() : setErr(t('SALES_SYNC.SHEET.NEEDS_SIGNAL')))} disabled={busy} testID="action-REGISTER_DEVICE" /> : null}
               {actions.filter((a) => a.kind !== 'DISCARD').map((a, i) => (
                 <Button key={`${a.kind}-${i}`} kind={i === 0 ? 'primary' : 'outline'} label={actionLabel(t, a)} onPress={() => press(a)} busy={busy && i === 0} disabled={busy} testID={`action-${a.kind}`} />
               ))}
               {canEditLocally(o) && !hasEdit ? (
-                <Button kind={actions.length === 0 ? 'primary' : 'outline'} label={t(o.state === 'LOCAL_DRAFT' ? 'SALES_SYNC.ACTION.CONTINUE' : 'SALES_SYNC.ACTION.EDIT')} onPress={() => onEdit(null)} disabled={busy} testID="action-EDIT-ANY" />
+                <Button kind={actions.length === 0 && !offerConfirm ? 'primary' : 'outline'} label={t(o.state === 'LOCAL_DRAFT' ? 'SALES_SYNC.ACTION.CONTINUE' : 'SALES_SYNC.ACTION.EDIT')} onPress={() => onEdit(null)} disabled={busy} testID="action-EDIT-ANY" />
               ) : null}
               {(o.state === 'SENT' || o.state === 'AWAITING_AUTH') && o.serverPublicId ? (
                 <Button label={t('SALES_SYNC.ACTION.VIEW_ORDER')} onPress={() => press({ kind: 'VIEW_ORDER' })} testID="action-VIEW_ORDER" />

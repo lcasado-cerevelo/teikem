@@ -11,6 +11,7 @@ import type { CartLine, WizardState, WizardStep } from './salesOrderRules';
 import type { PaymentOption } from './paymentOptionsRules';
 import type { ClientReceivableLike } from './overdueRules';
 import type { StockWarehouse } from './salesStockRules';
+import type { StoredDeviceSignature } from './deviceKeyRules';
 
 export const DEFAULT_WARN_AGE_HOURS = 12;
 export const DEFAULT_MAX_AGE_HOURS = 72;
@@ -360,6 +361,9 @@ export interface LocalOrderDraft {
  *  - lastError: NETWORK | SERVER (el último intento que no llegó), para el texto de la tarjeta.
  *  - serverTotal: el total que calculó el servidor (con envío), si lo devolvió.
  *  - checkedAt: la última vez que el servidor lo revisó (para no volver a preguntar a cada rato por uno que espera autorización).
+ *  - deviceSignature (2026-12-30): la firma del teléfono para UNA revisión del pedido (utils/deviceKeyRules.ts). Es lo único de aquí que viaja: con ella la
+ *    sincronización automática lo manda en SUBMIT sin pedir nada. Si el pedido se edita (la revisión sube) deja de valer y se borra.
+ *  - deviceRejected: el motivo con que el servidor no aceptó la firma (device_signature_invalid, device_key_revoked…): se confirma con la contraseña o la huella.
  */
 export interface LocalSync {
   attempts?: number;
@@ -371,6 +375,8 @@ export interface LocalSync {
   lastError?: 'NETWORK' | 'SERVER' | null;
   serverTotal?: number | null;
   checkedAt?: number;
+  deviceSignature?: StoredDeviceSignature | null;
+  deviceRejected?: string | null;
 }
 
 export type LocalConfirmation = 'BIOMETRIC' | 'NONE';
@@ -447,7 +453,8 @@ export function reviseLocalOrder(prev: LocalOrder, draft: LocalOrderDraft, now: 
   return {
     ...prev,
     // Lote 268: corregido = se vuelve a intentar enseguida (sin esperar el backoff de los envíos que no llegaron)
-    ...(changed && prev.sync ? { sync: { ...prev.sync, attempts: 0, nextAttemptAt: 0, lastError: null } } : {}),
+    // 2026-12-30: editado = la firma del teléfono ya no vale (era de la revisión anterior): se borra y se vuelve a pedir al guardar
+    ...(changed && prev.sync ? { sync: { ...prev.sync, attempts: 0, nextAttemptAt: 0, lastError: null, deviceSignature: null, deviceRejected: null } } : {}),
     draft,
     revision: changed ? prev.revision + 1 : prev.revision,
     state: reopen ? 'PENDING' : prev.state,

@@ -13,6 +13,8 @@ import { BACKGROUND_AUTO, backgroundWorkCount } from '@utils/salesBackgroundRule
 // Se DEFINE al cargar la app (la importa el layout raíz, como las tareas de ubicación) para que el sistema pueda despertarla con la app cerrada. Hace lo MISMO
 // que la sincronización automática del Lote 268 pero SOLO en modo CHECK: sube los pedidos como BORRADOR (sin reservar inventario ni mandar correo), revisa
 // descartes y pregunta por los que esperan autorización. NUNCA solicita (SUBMIT): eso exige la confirmación del vendedor (Lote 261).
+// 2026-12-30 (pedido de Luis): la EXCEPCIÓN son los pedidos FIRMADOS por el teléfono al guardarlos (services/deviceKey.ts): esos sí se solicitan aquí, con su
+// firma y sin pedir nada (la firma ES la confirmación del vendedor); al solicitarse sale el aviso «Pedido enviado».
 //  - Android (WorkManager): corre cada 15 min o más, solo con red; algunos fabricantes la frenan con el ahorro de batería; si el vendedor «fuerza la detención»
 //    de la app, no vuelve a correr hasta abrirla.
 //  - iOS (BGTaskScheduler): el sistema decide si y cuándo (batería, red, cuánto usa la persona la app); si el vendedor cierra la app deslizándola en el
