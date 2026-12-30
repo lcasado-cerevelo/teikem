@@ -17064,6 +17064,55 @@
       }
     }
   },
+  "productPackaging": {
+    "title": "Packaging",
+    "same": "Same packaging for receiving, storage and dispatch",
+    "sameHelp": "What you enter applies to all three.",
+    "separateHelp": "Each row stands on its own: how it is received, how it is stored and counted, and how it is dispatched.",
+    "perUnit": "Per unit",
+    "kinds": {
+      "receiving": "Receiving",
+      "storage": "Storage",
+      "dispatch": "Dispatch"
+    },
+    "sellByPackNeedsReceiving": "First enter the receiving pack and its units.",
+    "confirm": {
+      "title": "Use the same packaging for all three?",
+      "message": "Storage and dispatch will take the receiving packaging ({pack}).",
+      "ok": "Use receiving",
+      "packOf": "{unit} of {n}",
+      "perUnit": "per unit",
+      "incomplete": "still incomplete"
+    },
+    "errors": {
+      "storage": {
+        "unitWithoutQty": "Enter how many units the storage pack holds.",
+        "qtyWithoutUnit": "Enter the storage pack unit (box, barrel, bundle…).",
+        "qtyInvalid": "Units per storage pack must be a number greater than 0 (up to 3 decimals).",
+        "sameAsBase": "The storage pack unit cannot be the same as the base unit."
+      },
+      "dispatch": {
+        "unitWithoutQty": "Enter how many units the dispatch pack holds.",
+        "qtyWithoutUnit": "Enter the dispatch pack unit (box, barrel, bundle…).",
+        "qtyInvalid": "Units per dispatch pack must be a number greater than 0 (up to 3 decimals).",
+        "sameAsBase": "The dispatch pack unit cannot be the same as the base unit."
+      }
+    }
+  },
+  "warehousePacks": {
+    "packOf": "{name} of {qty}",
+    "looseCount": "{n} loose",
+    "capture": "By pack",
+    "captureFor": "By pack: {what}",
+    "captureTitle": "Quantity by pack: {pack}",
+    "packCount": "How many packs ({pack})",
+    "looseUnits": "Loose units",
+    "byRows": "Count by rows and columns",
+    "hint": "Enter how many packs there are and, if any, the loose units.",
+    "invalid": "Enter whole numbers in packs, rows, columns and depth (depth 1 or more) and a number in loose units.",
+    "use": "Use the total",
+    "unitsHelp": "The quantity is kept in units: inventory is always kept in units."
+  },
   "offerFlyer": {
     "button": "Shopper",
     "buttonHint": "View and download this offer's shopper as PDF, Excel or CSV",

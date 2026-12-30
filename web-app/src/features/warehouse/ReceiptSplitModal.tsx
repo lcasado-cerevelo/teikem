@@ -19,9 +19,11 @@ import { IconClose } from '../../kernel/ui/icons'
 import { productLabel, useSplitReceiptLine, warehouseKeys, type ReceiptDetailDto } from './api'
 import { formatNumber, lotExpiryRequired, remapProblemFields } from './lineRules'
 import { LotExpiryNotice } from './LotExpiryNotice'
+import { PackCapture } from './PackQuantity'
 import { BinPickerInput } from './pickers'
 import { canAddPart, initialSplitParts, partFromLine, splitContextOf, splitFieldFor, splitPartIssues, splitRequestBody, splitTotal, SPLIT_MIN_PARTS } from './receiptSplit'
 import { TARGET_EXCLUDED_ZONE_TYPES } from './receivingMode'
+import { useProductPacks } from './useProductPacks'
 
 type LineDto = components['schemas']['ReceiptLineDto']
 
@@ -70,6 +72,8 @@ export function ReceiptSplitModal({ receipt, line, onClose, onSaved }: ReceiptSp
   }, [schema])
   const watched = useWatch({ control: form.control, name: 'parts' })
   const total = splitTotal(watched ?? [])
+  // empaque de recibo del producto (2026-12-30): ayuda para la cantidad de cada parte
+  const pack = useProductPacks([line.productPublicId], 'receiving')(line.productPublicId)
   const formId = `receipt-split-${line.id ?? 0}`
   const product = line.sku || line.productName || ''
 
@@ -138,9 +142,17 @@ export function ReceiptSplitModal({ receipt, line, onClose, onSaved }: ReceiptSp
                   </button>
                 )}
                 <div className={lotTracked ? 'rsp-grid rsp-grid-lot' : 'rsp-grid'}>
-                  <Field name={`parts.${i}.receivedQty`} label={t('warehouse.receipts.split.qty')} required>
-                    <NumberInput min={0} step="0.001" />
-                  </Field>
+                  <div className="wpk-field">
+                    <Field name={`parts.${i}.receivedQty`} label={t('warehouse.receipts.split.qty')} required>
+                      <NumberInput min={0} step="0.001" />
+                    </Field>
+                    <PackCapture
+                      pack={pack}
+                      quantity={watched?.[i]?.receivedQty}
+                      label={`${t('warehouse.receipts.split.part', { n: i + 1 })} · ${t('warehouse.receipts.split.qty')}`}
+                      onUse={(units) => form.setValue(`parts.${i}.receivedQty`, units, { shouldDirty: true, shouldValidate: true })}
+                    />
+                  </div>
                   <Field name={`parts.${i}.targetBinId`} label={t('warehouse.receipts.split.target')} help={i === 0 ? undefined : t('warehouse.receipts.split.targetHelp')}>
                     <BinPickerInput
                       warehousePublicId={header.warehousePublicId}

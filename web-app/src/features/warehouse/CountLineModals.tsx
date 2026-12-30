@@ -15,10 +15,13 @@ import { productLabel, useCycleCountAction, useProduct, useProductLots, type Cyc
 import { countedText, parseCounted } from './countView'
 import { countLineIssues, countLotIssue, formatNumber, parseSerials, remapProblemFields, type LineIssue } from './lineRules'
 import { BinPickerInput, ProductPickerInput } from './pickers'
+import { PackCapture } from './PackQuantity'
 import { problemText } from './problemText'
+import { packFor } from './productPacks'
 import { QuantityCalculator } from './QuantityCalculator'
-import { calcFromText, calcTotal, packLabel, totalToText, type CalcPack, type CalcState } from './quantityCalc'
+import { calcFromText, calcTotal, packLabel, totalToText, type CalcState } from './quantityCalc'
 import type { CountCaptureBody } from './useCountDrafts'
+import { useProductPacks } from './useProductPacks'
 
 function useIssueText() {
   const t = useT()
@@ -59,10 +62,10 @@ export function CountQtyModal({ line, scannedSerial, isBlind, startInCalculator,
   const [fieldError, setFieldError] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
-  // empaque del producto (Caja de 12): permite contar por cajas en la calculadora; lo guardado sigue en unidades
+  // empaque de ALMACENAJE del producto (Caja de 12): permite contar por cajas en la calculadora; lo guardado sigue en unidades. Sin él, solo unidades (el de recibo o el de
+  // despacho no cuentan aquí)
   const product = useProduct(line.productPublicId, { enabled: !serial })
-  const pc = product.data?.product
-  const pack: CalcPack | null = pc?.packUomName && pc.packQty ? { name: pc.packUomName, qty: pc.packQty } : null
+  const pack = packFor(product.data?.product, 'storage')
 
   const submit = async (e?: FormEvent) => {
     e?.preventDefault()
@@ -272,6 +275,8 @@ export function AddFoundLineModal({ detail, onClose, initialProduct }: { detail:
   })
   const productPublicId = useWatch({ control: form.control, name: 'productPublicId' })
   const tracking = useWatch({ control: form.control, name: 'trackingTypeCode' })
+  const countedQty = useWatch({ control: form.control, name: 'countedQty' })
+  const packOf = useProductPacks([productPublicId], 'storage')
   const lots = useProductLots(productPublicId, { enabled: tracking === 'LOT' || tracking === 'SERIAL', handleAccessDenied: false })
   const lotOptions = useMemo(
     () => (lots.data ?? []).filter((l) => l.isActive !== false).map((l) => ({ value: String(l.id), label: [l.lotNumber, l.expiryDate].filter(Boolean).join(' · ') })),
@@ -352,9 +357,17 @@ export function AddFoundLineModal({ detail, onClose, initialProduct }: { detail:
             <TextArea rows={4} />
           </Field>
         ) : (
-          <Field name="countedQty" label={t('warehouse.cycleCounts.qty.counted')} required>
-            <NumberInput min={0} step="0.001" />
-          </Field>
+          <div className="wpk-field">
+            <Field name="countedQty" label={t('warehouse.cycleCounts.qty.counted')} required>
+              <NumberInput min={0} step="0.001" />
+            </Field>
+            <PackCapture
+              pack={packOf(productPublicId)}
+              quantity={countedQty}
+              label={t('warehouse.cycleCounts.qty.counted')}
+              onUse={(units) => form.setValue('countedQty', units, { shouldDirty: true, shouldValidate: true })}
+            />
+          </div>
         )}
       </Form>
     </Modal>

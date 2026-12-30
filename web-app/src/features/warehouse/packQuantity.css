@@ -1,0 +1,37 @@
+/* Ayudas de empaque junto a una cantidad (PackQuantity.tsx): equivalente y botón «Por empaque». Colores de la paleta (claro y oscuro). */
+.wpk-eq{display:inline-block;font-family:var(--ui);font-size:11.5px;font-weight:400;line-height:1.35;color:var(--muted);font-variant-numeric:tabular-nums;white-space:normal;overflow-wrap:break-word}
+.wpk-cap{display:flex;flex-direction:column;gap:3px;align-items:flex-start;min-width:0}
+/* más bajo que el campo: es una ayuda de la cantidad */
+.wpk-cap .wpk-btn{margin:0;padding:3px 9px;font-family:var(--ui);font-size:11.5px;border-radius:6px;white-space:nowrap}
+.wpk-cap .wpk-btn:focus-visible{outline:2px solid var(--flow);outline-offset:1px}
+.dt .lst td.n .wpk-cap,.wpk-end .wpk-cap{align-items:flex-end;text-align:right}
+.wpk-end{display:flex;flex-direction:column;align-items:flex-end;gap:4px;min-width:0}
+.lst th.wpk-r,.lst td.wpk-r{text-align:right}
+/* cantidad suelta en una tabla (fuera de .f): con los colores del tema; sin esto el navegador la pinta blanca en el tema oscuro */
+.wpk-input{width:110px;max-width:100%;text-align:right;font-family:var(--mono);font-size:13.5px;background:var(--bg-2);color:var(--text);border:1px solid var(--line);border-radius:8px;padding:7px 9px}
+.wpk-input:focus-visible{outline:2px solid var(--flow);outline-offset:1px}
+.wpk-input[aria-invalid="true"]{border-color:var(--danger)}
+/* cantidad de solo lectura con su equivalente debajo */
+.wpk-qty{display:inline-flex;flex-direction:column;gap:2px;min-width:0}
+.dt .lst td.n .wpk-qty,.r>.wpk-qty,.num>.wpk-qty,.wpk-end>.wpk-qty{align-items:flex-end;text-align:right}
+/* campo y ayuda en la misma celda de una rejilla */
+.wpk-field{display:flex;flex-direction:column;gap:4px;min-width:0}
+.wpk-field .f{margin-bottom:0}
+.wpk-field .wpk-cap{margin-bottom:6px}
+@media(max-width:480px){.rcp-asn-row .wpk-field{grid-column:1}}
+/* filas y columnas, plegadas, cuando se captura por empaque */
+.wpk-more summary{cursor:pointer;font-size:12.5px;color:var(--muted)}
+.wpk-more summary:focus-visible{outline:2px solid var(--flow);outline-offset:2px}
+.wpk-more[open]{display:grid;gap:10px}
+/* tabla de despacho en un teléfono: cada línea apilada, con el nombre de la columna a la izquierda (sin desbordar la ventana) */
+@media(max-width:480px){
+  table.wpk-stack.wpk-stack,table.wpk-stack.wpk-stack tbody,table.wpk-stack.wpk-stack tr,table.wpk-stack.wpk-stack td{display:block;width:auto}
+  table.wpk-stack.wpk-stack{overflow:visible}
+  table.wpk-stack.wpk-stack thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+  table.wpk-stack.wpk-stack tr{padding:8px 0;border-bottom:1px solid var(--line-2)}
+  table.wpk-stack.wpk-stack td{padding:4px 0;border-bottom:0;overflow-wrap:anywhere}
+  table.wpk-stack.wpk-stack td[data-label]{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;text-align:right}
+  table.wpk-stack.wpk-stack td[data-label]::before{content:attr(data-label);flex:none;font-family:var(--ui);font-size:12px;font-weight:600;color:var(--muted)}
+}
+/* «Contar en» va en su propio renglón: junto a filas, columnas y fondo se cortaba el nombre del empaque («Caja…») */
+.qcalc-block .qcalc-unit{flex:1 1 200px}

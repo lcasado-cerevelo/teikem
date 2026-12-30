@@ -10,8 +10,10 @@ import { formatDateTime } from './lineRules'
 import { SalesDispatchFlow } from '../sales/SalesDispatchFlow'
 import { useExitNotice } from './exitNoticeApi'
 import { ExitNoticeDispatchModal } from './ExitNoticeDispatchModal'
+import { PackEquivalent } from './PackQuantity'
 import { PickBatchDetailModal } from './PickBatchDetailModal'
 import { documentProgress, preloadFromDocument } from './pickDocumentView'
+import { useProductPacks } from './useProductPacks'
 import { useOrderDispatch } from './dispatchBoard/orderDispatchContext'
 
 export function PickDocumentModal({ document: d, onClose, onCollect }: { document: PickDocumentDto; onClose: () => void; onCollect?: (d: PickDocumentDto) => void }) {
@@ -25,6 +27,14 @@ export function PickDocumentModal({ document: d, onClose, onCollect }: { documen
   const p = documentProgress(d)
   const moves = d.batches ?? []
   const lines = d.lines ?? []
+  // empaque de DESPACHO (2026-12-30): el equivalente bajo cada cantidad; salen unidades
+  const packOf = useProductPacks(lines.map((l) => l.productPublicId), 'dispatch')
+  const qty = (productPublicId: string | undefined, n: number) => (
+    <span className="wpk-qty">
+      <span>{f.number(n)}</span>
+      <PackEquivalent quantity={n} pack={packOf(productPublicId)} />
+    </span>
+  )
   const canCollect = Boolean(onCollect) && preloadFromDocument(d, 0) !== null
   // Lote 242: despachar (sacar contra el documento) desde aquí; solo órdenes de venta y avisos de salida con algo reservado por sacar
   const canDispatch = (d.kind === 'SALES_ORDER' || d.kind === 'EXIT_NOTICE') && p.toCollect > 0
@@ -97,13 +107,13 @@ export function PickDocumentModal({ document: d, onClose, onCollect }: { documen
             {lines.length === 0 ? (
               <p className="help">{t('warehouse.pickBatches.docs.noLines')}</p>
             ) : (
-              <table className="lst">
+              <table className="lst wpk-stack">
                 <thead>
                   <tr>
                     <th>{t('warehouse.pickBatches.docs.colProduct')}</th>
-                    <th className="r">{t('warehouse.pickBatches.docs.ordered')}</th>
-                    <th className="r">{t('warehouse.pickBatches.docs.shipped')}</th>
-                    <th className="r">{t('warehouse.pickBatches.docs.colToCollect')}</th>
+                    <th className="wpk-r">{t('warehouse.pickBatches.docs.ordered')}</th>
+                    <th className="wpk-r">{t('warehouse.pickBatches.docs.shipped')}</th>
+                    <th className="wpk-r">{t('warehouse.pickBatches.docs.colToCollect')}</th>
                     <th>{t('warehouse.pickBatches.docs.colFrom')}</th>
                   </tr>
                 </thead>
@@ -114,16 +124,18 @@ export function PickDocumentModal({ document: d, onClose, onCollect }: { documen
                         <span className="ref">{l.sku}</span> {l.productName}
                         {l.kitSku && <> <Chip tone="cap">{t('warehouse.pickBatches.docs.kitOf', { sku: l.kitSku })}</Chip></>}
                       </td>
-                      <td className="r">{l.ordered != null ? f.number(l.ordered) : '—'}</td>
-                      <td className="r">{f.number(l.shipped ?? 0)}</td>
-                      <td className="r">{f.number(l.reserved ?? 0)}</td>
-                      <td>
-                        {(l.locations ?? []).length === 0 ? '—' : (l.locations ?? []).map((x) => (
-                          <div key={`${x.binId}-${x.lotId ?? 0}`}>
-                            <span className="ref">{x.binCode}</span>
-                            {x.lotNumber ? ` · ${t('warehouse.pickBatches.docs.lot', { lot: x.lotNumber })}` : ''} · {f.number(x.quantity ?? 0)}
-                          </div>
-                        ))}
+                      <td className="wpk-r" data-label={t('warehouse.pickBatches.docs.ordered')}>{l.ordered != null ? qty(l.productPublicId, l.ordered) : '—'}</td>
+                      <td className="wpk-r" data-label={t('warehouse.pickBatches.docs.shipped')}>{qty(l.productPublicId, l.shipped ?? 0)}</td>
+                      <td className="wpk-r" data-label={t('warehouse.pickBatches.docs.colToCollect')}>{qty(l.productPublicId, l.reserved ?? 0)}</td>
+                      <td data-label={t('warehouse.pickBatches.docs.colFrom')}>
+                        <div>
+                          {(l.locations ?? []).length === 0 ? '—' : (l.locations ?? []).map((x) => (
+                            <div key={`${x.binId}-${x.lotId ?? 0}`}>
+                              <span className="ref">{x.binCode}</span>
+                              {x.lotNumber ? ` · ${t('warehouse.pickBatches.docs.lot', { lot: x.lotNumber })}` : ''} · {f.number(x.quantity ?? 0)}
+                            </div>
+                          ))}
+                        </div>
                       </td>
                     </tr>
                   ))}

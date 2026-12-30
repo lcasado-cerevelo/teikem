@@ -26,6 +26,7 @@ const mock = vi.hoisted(() => ({
   adjustFails: false,
   balances: false,
   defaultCategory: false,
+  packErrors: null as Record<string, string[]> | null,
   suggestion: { regionCode: 'PR', system: 'IMPERIAL', dimensionUnit: 'IN', largeDimensionUnit: 'FT', weightUnit: 'LB', dimensionUnits: ['IN', 'CM', 'FT', 'M'], weightUnits: ['LB', 'KG'] } as Record<string, unknown>,
 }))
 vi.mock('../../kernel/api/client', async (importOriginal) => {
@@ -52,6 +53,7 @@ const LOOKUPS: Record<string, { code: string; label: string; sortOrder: number }
   UnitOfMeasure: [
     { code: 'UN', label: 'Unidad', sortOrder: 1 },
     { code: 'BOX', label: 'Caja', sortOrder: 2 },
+    { code: 'PALLET', label: 'Tarima', sortOrder: 3 },
   ],
   AdjustmentReason: [
     { code: 'FOUND', label: 'Encontrado', sortOrder: 1 },
@@ -92,6 +94,12 @@ function route(method: string, url: URL): unknown {
   if (p === '/api/v1/products/brands') return ['Abbott', 'Roche']
   if (p === '/api/v1/products/units-suggestion') return mock.suggestion
   if (p === `/api/v1/products/${PID}` && method === 'GET') return { ...detail({ trackingTypeCode: 'NONE' }), product: { ...detail().product, trackingTypeCode: 'NONE', qtyOnHand: mock.onHand } }
+  if (mock.packErrors && (method === 'POST' || method === 'PATCH') && p.startsWith('/api/v1/products'))
+    return new Response(JSON.stringify({ title: 'Hay datos inválidos.', status: 400, code: 'validation', errors: mock.packErrors }), {
+      status: 400,
+      headers: { 'Content-Type': 'application/problem+json' },
+    })
+  if (p === `/api/v1/products/${PID}` && method === 'PATCH') return detail()
   if (p === '/api/v1/products' && method === 'POST') return { product: { id: 99, publicId: PID } }
   // Lote 237: el campo «Impuesto» guarda por el endpoint de Impuestos
   if (p.startsWith('/api/v1/tax/products/') && p.endsWith('/category') && method === 'PUT') return { productId: 7, sku: 'GLU-100', name: 'Medidor de glucosa', category: 'EXEMPT' }
@@ -132,6 +140,14 @@ function detail(over: Partial<NonNullable<ProductDetailDto['product']>> = {}): P
   }
 }
 
+type PackPair = [string, number] | null
+/** Los tres empaques de la ficha (recibo, almacenaje, despacho); null = por unidad. */
+const packs = (r: PackPair, s: PackPair, d: PackPair) => ({
+  packUomCode: r?.[0] ?? null, packQty: r?.[1] ?? null,
+  storagePackUomCode: s?.[0] ?? null, storagePackQty: s?.[1] ?? null,
+  dispatchPackUomCode: d?.[0] ?? null, dispatchPackQty: d?.[1] ?? null,
+})
+
 /** Lote 237: el PUT de la categoría de impuesto del producto. */
 const isTaxPut = (c: Call) => c.method === 'PUT' && c.url.pathname.startsWith('/api/v1/tax/products/')
 
@@ -151,7 +167,9 @@ function wrap(ui: ReactNode, permissions: string[], modules: string[] = ['WMS_LO
 /** Etiquetas de los campos de los bloques del formulario principal, en orden de aparición (sin los campos personalizados). */
 function mainLabels(dialog: HTMLElement): string[] {
   const fieldset = dialog.querySelector('fieldset.pe-fields')!
-  return Array.from(fieldset.querySelectorAll('.pe-block:not(.pe-custom) .pe-grid > .f > label, .pe-block:not(.pe-custom) .pe-grid > .f > .f-head > label')).map((l) =>
+  const rows = ['.pe-grid', '.productPackaging-line']
+  const selector = rows.flatMap((r) => [`.pe-block:not(.pe-custom) ${r} > .f > label`, `.pe-block:not(.pe-custom) ${r} > .f > .f-head > label`]).join(', ')
+  return Array.from(fieldset.querySelectorAll(selector)).map((l) =>
     (l.textContent ?? '').replace('*', '').trim(),
   )
 }
@@ -172,6 +190,7 @@ beforeEach(() => {
   mock.adjustFails = false
   mock.balances = false
   mock.defaultCategory = false
+  mock.packErrors = null
   mock.suggestion = { regionCode: 'PR', system: 'IMPERIAL', dimensionUnit: 'IN', largeDimensionUnit: 'FT', weightUnit: 'LB', dimensionUnits: ['IN', 'CM', 'FT', 'M'], weightUnits: ['LB', 'KG'] }
 })
 
@@ -192,10 +211,11 @@ describe('ProductEditorModal', () => {
     expect(dialog).toHaveClass('xl')
     // (el bloque de campos personalizados se oculta por CSS cuando la compañía no tiene ninguno)
     // Lote 229: el bloque «Foto» va primero (con un producto nuevo solo avisa que la foto se pone después de guardar)
-    expect(within(dialog).getAllByRole('heading', { level: 3 }).map((h) => h.textContent).slice(0, 5)).toEqual([
+    expect(within(dialog).getAllByRole('heading', { level: 3 }).map((h) => h.textContent).slice(0, 6)).toEqual([
       'Foto',
       'Identificación',
       'Inventario',
+      'Empaque',
       'Precios',
       'Medidas y peso',
     ])
@@ -211,8 +231,6 @@ describe('ProductEditorModal', () => {
       'Rastreo',
       'Dueño del inventario',
       'Rotación',
-      'Empaque (opcional)',
-      'Unidades por empaque',
       'Código de barras',
       'Punto de reorden',
       'Almacén por defecto',
@@ -220,6 +238,9 @@ describe('ProductEditorModal', () => {
       'Mínimo de picking',
       'Máximo de picking',
       'Total (se ajusta al editar)',
+      // Empaque (2026-12-30: bloque propio; con la casilla marcada, un solo renglón)
+      'Empaque (opcional)',
+      'Unidades por empaque',
       // Precios
       'Costo de compra',
       'Precio de venta',
@@ -475,7 +496,7 @@ describe('ProductEditorModal', () => {
     unmount()
 
     mock.calls = []
-    wrap(<ProductEditorModal open product={detail({ packUomCode: 'BOX', packQty: 6, sellByPack: true })} onClose={() => {}} />, ['inventory.view', 'inventory.manage'])
+    wrap(<ProductEditorModal open product={detail({ ...packs(['BOX', 6], ['BOX', 6], ['BOX', 6]), sellByPack: true })} onClose={() => {}} />, ['inventory.view', 'inventory.manage'])
     dialog = await findDialog('Editar producto')
     expect(sbp()).toBeChecked()
     await user.clear(within(dialog).getByLabelText(/^Unidades por empaque/))
@@ -723,5 +744,154 @@ describe('ProductEditorModal', () => {
     await user.click(within(dialog).getByRole('button', { name: 'Guardar' }))
     await waitFor(() => expect(mock.calls.some((c) => c.method === 'PATCH')).toBe(true))
     expect(mock.calls.find((c) => c.method === 'PATCH')!.body).toMatchObject({ dimensionUnit: 'M', volumeM3: 0.5 })
+  })
+})
+
+// 2026-12-30 (Parte 1 de «Empaques y venta por paquete»): recibo, almacenaje y despacho, con la casilla «Mismo empaque…»
+describe('ProductEditorModal · bloque Empaque', () => {
+  const PERMS = ['inventory.view', 'inventory.manage']
+  const NEW_FIELDS = ['storagePackUom', 'storagePackQty', 'clearStoragePack', 'dispatchPackUom', 'dispatchPackQty', 'clearDispatchPack']
+  const same = (d: HTMLElement) => within(d).getByRole('switch', { name: 'Mismo empaque para recibo, almacenaje y despacho' })
+  const row = (d: HTMLElement, name: string) => within(within(d).getByRole('group', { name }))
+  const unit = (d: HTMLElement, name: string) => row(d, name).getByRole('combobox', { name: 'Empaque (opcional)' })
+  const qty = (d: HTMLElement, name: string) => row(d, name).getByLabelText('Unidades por empaque')
+  const values = (d: HTMLElement) =>
+    ['Recibo', 'Almacenaje', 'Despacho'].map((n) => [(unit(d, n) as HTMLInputElement).value, (qty(d, n) as HTMLInputElement).value])
+  async function clearRow(user: ReturnType<typeof userEvent.setup>, d: HTMLElement, name: string) {
+    await user.click(row(d, name).getByRole('button', { name: 'Quitar' }))
+    await user.clear(qty(d, name))
+  }
+  async function save(user: ReturnType<typeof userEvent.setup>, d: HTMLElement, method: 'POST' | 'PATCH') {
+    await user.click(within(d).getByRole('button', { name: 'Guardar' }))
+    await waitFor(() => expect(mock.calls.some((c) => c.method === method)).toBe(true))
+    return mock.calls.find((c) => c.method === method)!.body as Record<string, unknown>
+  }
+  async function open(over: ReturnType<typeof packs>) {
+    const view = wrap(<ProductEditorModal open product={detail(over)} onClose={() => {}} />, PERMS)
+    return { ...view, dialog: await findDialog('Editar producto') }
+  }
+
+  it('E15/E16: alta con la casilla marcada y un renglón «Por unidad»; al desmarcar, los tres arrancan con el valor y vaciar Almacenaje dice «Por unidad»', async () => {
+    const user = userEvent.setup()
+    wrap(<ProductEditorModal open product={null} onClose={() => {}} />, PERMS)
+    const d = await findDialog('Nuevo producto')
+    expect(same(d)).toBeChecked()
+    expect(within(d).queryByRole('group', { name: 'Recibo' })).toBeNull()
+    expect(within(d).getAllByText('Por unidad')).toHaveLength(1)
+    await user.type(within(d).getByLabelText(/^SKU/), 'EMP-1')
+    await user.type(within(d).getByLabelText(/^Nombre/), 'Con empaques')
+    await user.click(within(d).getByRole('combobox', { name: 'Empaque (opcional)' }))
+    await user.click(await within(d).findByRole('option', { name: 'Caja' }))
+    await user.type(within(d).getByLabelText('Unidades por empaque'), '12')
+    expect(within(d).queryByText('Por unidad')).toBeNull()
+
+    await user.click(same(d))
+    expect(values(d)).toEqual([['Caja', '12'], ['Caja', '12'], ['Caja', '12']])
+    await clearRow(user, d, 'Almacenaje')
+    expect(row(d, 'Almacenaje').getByText('Por unidad')).toBeInTheDocument()
+    expect(within(d).getAllByText('Por unidad')).toHaveLength(1)
+
+    const body = await save(user, d, 'POST')
+    expect(body).toMatchObject({ packUom: 'BOX', packQty: 12, clearStoragePack: true, dispatchPackUom: 'BOX', dispatchPackQty: 12 })
+    expect(body).not.toHaveProperty('storagePackUom')
+    expect(body).not.toHaveProperty('clearDispatchPack')
+  })
+
+  it('casilla marcada: manda solo packUom/packQty (o clearPack al vaciar) y ninguno de los seis campos nuevos', async () => {
+    const user = userEvent.setup()
+    const first = await open(packs(['BOX', 12], ['BOX', 12], ['BOX', 12]))
+    expect(same(first.dialog)).toBeChecked()
+    await user.clear(within(first.dialog).getByLabelText('Unidades por empaque'))
+    await user.type(within(first.dialog).getByLabelText('Unidades por empaque'), '24')
+    let body = await save(user, first.dialog, 'PATCH')
+    expect(body).toMatchObject({ packUom: 'BOX', packQty: 24, clearPack: null })
+    for (const f of NEW_FIELDS) expect(body).not.toHaveProperty(f)
+    first.unmount()
+
+    mock.calls = []
+    const second = await open(packs(['BOX', 12], ['BOX', 12], ['BOX', 12]))
+    const block = within(within(second.dialog).getByRole('region', { name: 'Empaque' }))
+    await user.click(block.getByRole('button', { name: 'Quitar' }))
+    await user.clear(block.getByLabelText('Unidades por empaque'))
+    body = await save(user, second.dialog, 'PATCH')
+    expect(body).toMatchObject({ packUom: null, packQty: null, clearPack: true })
+    for (const f of NEW_FIELDS) expect(body).not.toHaveProperty(f)
+  })
+
+  it('renglones distintos: abre desmarcada; vaciar solo el de recibo no toca los otros dos', async () => {
+    const user = userEvent.setup()
+    const { dialog: d } = await open(packs(['PALLET', 480], ['BOX', 12], null))
+    expect(same(d)).not.toBeChecked()
+    expect(values(d)).toEqual([['Tarima', '480'], ['Caja', '12'], ['', '']])
+    expect(row(d, 'Despacho').getByText('Por unidad')).toBeInTheDocument()
+    await clearRow(user, d, 'Recibo')
+    expect(await save(user, d, 'PATCH')).toMatchObject({ clearPack: true, storagePackUom: 'BOX', storagePackQty: 12, clearDispatchPack: true })
+  })
+
+  it('abrir y cerrar la casilla sin cambiar nada no guarda nada', async () => {
+    const user = userEvent.setup()
+    const onClose = vi.fn()
+    wrap(<ProductEditorModal open product={detail(packs(['BOX', 12], ['BOX', 12], ['BOX', 12]))} onClose={onClose} />, PERMS)
+    const d = await findDialog('Editar producto')
+    await user.click(same(d))
+    await user.click(within(d).getByRole('button', { name: 'Guardar' }))
+    await waitFor(() => expect(onClose).toHaveBeenCalled())
+    expect(mock.calls.some((c) => c.method === 'PATCH')).toBe(false)
+  })
+
+  it('E17: volver a marcar con renglones distintos pide confirmar; cancelar (también con Escape) no cambia nada y aceptar deja los tres con el de recibo', async () => {
+    const user = userEvent.setup()
+    const { dialog: d } = await open(packs(['PALLET', 480], ['BOX', 12], ['BOX', 6]))
+    await user.click(same(d))
+    let confirm = await screen.findByRole('dialog', { name: '¿Usar el mismo empaque para los tres?' })
+    expect(confirm).toHaveTextContent('Almacenaje y despacho quedarán con el empaque de recibo (Tarima de 480).')
+    await user.keyboard('{Escape}')
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: '¿Usar el mismo empaque para los tres?' })).toBeNull())
+    expect(d).toBeInTheDocument()   // Escape cierra solo la pregunta, no el editor
+    expect(same(d)).not.toBeChecked()
+    expect(values(d)).toEqual([['Tarima', '480'], ['Caja', '12'], ['Caja', '6']])
+
+    await user.click(same(d))
+    confirm = await screen.findByRole('dialog', { name: '¿Usar el mismo empaque para los tres?' })
+    await user.click(within(confirm).getByRole('button', { name: 'Usar el de recibo' }))
+    await waitFor(() => expect(same(d)).toBeChecked())
+    expect(within(d).queryByRole('group', { name: 'Almacenaje' })).toBeNull()
+    // el renglón de recibo no se tocó, pero los otros dos sí cambian: se manda igual
+    const body = await save(user, d, 'PATCH')
+    expect(body).toMatchObject({ packUom: 'PALLET', packQty: 480 })
+    for (const f of NEW_FIELDS) expect(body).not.toHaveProperty(f)
+  })
+
+  it('cada error cae en su renglón: los de la pantalla y los 400 del servidor', async () => {
+    const user = userEvent.setup()
+    const { dialog: d } = await open(packs(['BOX', 12], ['BOX', 12], ['BOX', 6]))
+    await user.clear(qty(d, 'Almacenaje'))
+    await user.clear(qty(d, 'Despacho'))
+    await user.type(qty(d, 'Despacho'), '1.2345')
+    await user.click(within(d).getByRole('button', { name: 'Guardar' }))
+    expect(await row(d, 'Almacenaje').findByText('Indique cuántas unidades trae el empaque de almacenaje.')).toBeInTheDocument()
+    expect(row(d, 'Despacho').getByText('Las unidades por empaque de despacho deben ser un número mayor que 0 (hasta 3 decimales).')).toBeInTheDocument()
+    expect(row(d, 'Recibo').queryByRole('alert')).toBeNull()
+    expect(mock.calls.some((c) => c.method === 'PATCH')).toBe(false)
+
+    await user.type(qty(d, 'Almacenaje'), '10')
+    await user.clear(qty(d, 'Despacho'))
+    await user.type(qty(d, 'Despacho'), '5')
+    mock.packErrors = { storagePackUom: ['Error de almacenaje.'], dispatchPackQty: ['Error de despacho.'] }
+    await user.click(within(d).getByRole('button', { name: 'Guardar' }))
+    expect(await row(d, 'Almacenaje').findByText('Error de almacenaje.')).toBeInTheDocument()
+    expect(row(d, 'Despacho').getByText('Error de despacho.')).toBeInTheDocument()
+    expect(row(d, 'Recibo').queryByRole('alert')).toBeNull()
+  })
+
+  it('solo consulta (sin inventory.manage): los renglones se ven y la casilla no se puede cambiar', async () => {
+    wrap(<ProductEditorModal open product={detail(packs(['PALLET', 480], null, null))} onClose={() => {}} />, ['inventory.view'])
+    const d = await waitFor(() => {
+      const dialog = screen.getByRole('dialog')
+      if (!dialog.querySelector('form')) throw new Error('cargando')
+      return dialog
+    })
+    expect(same(d)).toBeDisabled()
+    expect(values(d)[0]).toEqual(['Tarima', '480'])
   })
 })

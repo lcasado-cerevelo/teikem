@@ -72,6 +72,8 @@ function doc(patch: Partial<PickDocumentDto> = {}): PickDocumentDto {
 function route(method: string, url: URL): [number, unknown] {
   const p = url.pathname
   if (method === 'GET' && p === `/api/v1/sales-orders/${SO}`) return [200, ORDER]
+  // empaques (2026-12-30): solo el primer producto se despacha en Caja de 4; su empaque de recibo no cuenta aquí
+  if (method === 'GET' && p === '/api/v1/products') return [200, { total: 1, items: [{ publicId: 'eeeeeeee-0000-0000-0000-000000000001', packUomName: 'Tarima', packQty: 2, dispatchPackUomName: 'Caja', dispatchPackQty: 4 }] }]
   if (method === 'POST' && p === `/api/v1/sales-orders/${SO}/dispatch`) return [200, { pickBatchPublicId: 'bbbbbbbb-0000-0000-0000-000000000009', pickBatchNumber: 'EMP-00009', order: { ...ORDER, status: 'SHIPPED' } }]
   return [200, []]
 }
@@ -133,6 +135,24 @@ describe('«Despachar» en la ficha del documento', () => {
     expect(within(next).getByText('¿Qué sigue con lo despachado?')).toBeInTheDocument()
     await user.click(within(next).getByRole('button', { name: /Retiro: el cliente lo recoge/ }))
     await waitFor(() => expect(onClose).toHaveBeenCalled())
+  })
+
+  it('empaque de despacho en la orden de venta: equivalente, captura por empaque y salen unidades; el producto sin empaque va por unidad', async () => {
+    const user = userEvent.setup()
+    show(doc())
+    await user.click(await screen.findByRole('button', { name: 'Despachar' }))
+    const dispatch = await screen.findByRole('dialog', { name: /Despachar la orden OV-00007/ })
+    // lo reservado y lo que sale: 6 = 1 caja y 2 sueltas
+    expect(await within(dispatch).findAllByText('= 1 × Caja de 4 + 2 sueltas')).toHaveLength(2)
+    expect(within(dispatch).queryByRole('button', { name: 'Por empaque: Cantidad a despachar de 070120' })).toBeNull()
+    await user.click(within(dispatch).getByRole('button', { name: 'Por empaque: Cantidad a despachar de 52800' }))
+    const byPack = screen.getByRole('dialog', { name: 'Cantidad por empaque: Caja de 4' })
+    await user.clear(within(byPack).getByRole('textbox', { name: 'Unidades sueltas' }))
+    await user.click(within(byPack).getByRole('button', { name: 'Usar el total (4)' }))
+    expect(within(dispatch).getByLabelText('Cantidad a despachar de 52800')).toHaveValue('4')
+    await user.click(within(dispatch).getByRole('button', { name: 'Despachar' }))
+    await waitFor(() => expect(mock.calls.some((c) => c.method === 'POST')).toBe(true))
+    expect(mock.calls.find((c) => c.method === 'POST')!.body).toMatchObject({ lines: [{ lineId: 11, quantity: 4 }, { lineId: 12, quantity: 1 }] })
   })
 
   it('cancelar la ventana de despacho no cierra la ficha ni despacha nada', async () => {

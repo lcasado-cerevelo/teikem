@@ -3,7 +3,7 @@
 // cancelar el aviso. Despachar se hace desde Recolección / Despacho manual («Contra: aviso de salida», lote 145).
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useMemo, useState } from 'react'
-import { useForm } from 'react-hook-form'
+import { useForm, useWatch } from 'react-hook-form'
 import { z } from 'zod'
 import { Can } from '../../kernel/access'
 import { applyProblemDetails } from '../../kernel/api/problem'
@@ -14,8 +14,11 @@ import { useExitNotice, useExitNoticeMutations, type ExitNoticeLineDto } from '.
 import { ExitNoticeDispatchModal } from './ExitNoticeDispatchModal'
 import { AssignDocumentModal } from './AssignDocumentModal'
 import { canDispatch, canHandlePending, canModifyLine, exitQuantityIssue } from './exitNoticeRules'
+import { PackCapture, PackEquivalent } from './PackQuantity'
+import type { CalcPack } from './quantityCalc'
+import { useProductPacks } from './useProductPacks'
 
-function QuantityModal({ publicId, line, onClose }: { publicId: string; line: ExitNoticeLineDto; onClose: () => void }) {
+function QuantityModal({ publicId, line, pack, onClose }: { publicId: string; line: ExitNoticeLineDto; pack: CalcPack | null; onClose: () => void }) {
   const t = useT()
   const { modifyLine } = useExitNoticeMutations()
   const schema = useMemo(
@@ -27,6 +30,7 @@ function QuantityModal({ publicId, line, onClose }: { publicId: string; line: Ex
     [t],
   )
   const form = useForm({ resolver: zodResolver(schema), defaultValues: { quantity: line.qtyOrdered ?? null } })
+  const quantity = useWatch({ control: form.control, name: 'quantity' })
   const formId = 'exit-notice-qty'
   return (
     <Modal
@@ -58,6 +62,7 @@ function QuantityModal({ publicId, line, onClose }: { publicId: string; line: Ex
         <Field name="quantity" label={t('warehouse.exitNotices.modifyLabel')} help={t('warehouse.exitNotices.modifyHelp')} required>
           <NumberInput min={0} step="0.001" />
         </Field>
+        <PackCapture pack={pack} quantity={quantity} label={t('warehouse.exitNotices.modifyLabel')} onUse={(units) => form.setValue('quantity', units, { shouldDirty: true, shouldValidate: true })} />
       </Form>
     </Modal>
   )
@@ -73,6 +78,8 @@ export function ExitNoticeModal({ publicId, onClose }: { publicId: string; onClo
   const [dispatching, setDispatching] = useState(false)
   const [assigning, setAssigning] = useState(false)   // Lote 171
   const notice = q.data
+  // empaque de DESPACHO (2026-12-30): el equivalente bajo cada cantidad; el aviso va en unidades
+  const packOf = useProductPacks((notice?.lines ?? []).map((l) => l.productPublicId), 'dispatch')
 
   const run = async (p: Promise<unknown>, ok: string) => {
     try {
@@ -83,8 +90,14 @@ export function ExitNoticeModal({ publicId, onClose }: { publicId: string; onClo
     }
   }
 
-  const columns = useMemo<DataColumn<ExitNoticeLineDto>[]>(
-    () => [
+  const columns = useMemo<DataColumn<ExitNoticeLineDto>[]>(() => {
+    const qty = (l: ExitNoticeLineDto, n: number) => (
+      <span className="wpk-qty">
+        <span>{f.number(n)}</span>
+        <PackEquivalent quantity={n} pack={packOf(l.productPublicId)} />
+      </span>
+    )
+    return [
       {
         id: 'product',
         header: t('warehouse.exitNotices.col.product'),
@@ -99,8 +112,8 @@ export function ExitNoticeModal({ publicId, onClose }: { publicId: string; onClo
         card: 'title',
       },
       { id: 'lot', header: t('warehouse.exitNotices.col.lot'), cell: (l) => l.lotNumber ?? '—', sortValue: (l) => l.lotNumber ?? '' },
-      { id: 'ordered', header: t('warehouse.exitNotices.col.ordered'), cell: (l) => f.number(l.qtyOrdered ?? 0), sortValue: (l) => l.qtyOrdered ?? 0, align: 'end' },
-      { id: 'reserved', header: t('warehouse.exitNotices.col.reserved'), cell: (l) => f.number(l.qtyReserved ?? 0), sortValue: (l) => l.qtyReserved ?? 0, align: 'end' },
+      { id: 'ordered', header: t('warehouse.exitNotices.col.ordered'), cell: (l) => qty(l, l.qtyOrdered ?? 0), exportValue: (l) => l.qtyOrdered ?? 0, sortValue: (l) => l.qtyOrdered ?? 0, align: 'end' },
+      { id: 'reserved', header: t('warehouse.exitNotices.col.reserved'), cell: (l) => qty(l, l.qtyReserved ?? 0), exportValue: (l) => l.qtyReserved ?? 0, sortValue: (l) => l.qtyReserved ?? 0, align: 'end' },
       {
         id: 'pending',
         header: t('warehouse.exitNotices.col.pending'),
@@ -109,10 +122,9 @@ export function ExitNoticeModal({ publicId, onClose }: { publicId: string; onClo
         sortValue: (l) => l.qtyBackordered ?? 0,
         align: 'end',
       },
-      { id: 'shipped', header: t('warehouse.exitNotices.col.shipped'), cell: (l) => f.number(l.qtyShipped ?? 0), sortValue: (l) => l.qtyShipped ?? 0, align: 'end' },
-    ],
-    [t, f],
-  )
+      { id: 'shipped', header: t('warehouse.exitNotices.col.shipped'), cell: (l) => qty(l, l.qtyShipped ?? 0), exportValue: (l) => l.qtyShipped ?? 0, sortValue: (l) => l.qtyShipped ?? 0, align: 'end' },
+    ]
+  }, [t, f, packOf])
 
   const actions = useMemo<RowAction<ExitNoticeLineDto>[]>(
     () =>
@@ -276,7 +288,7 @@ export function ExitNoticeModal({ publicId, onClose }: { publicId: string; onClo
           onClose={() => setAssigning(false)}
         />
       )}
-      {editing && <QuantityModal publicId={publicId} line={editing} onClose={() => setEditing(null)} />}
+      {editing && <QuantityModal publicId={publicId} line={editing} pack={packOf(editing.productPublicId)} onClose={() => setEditing(null)} />}
       <ConfirmDialog
         open={cancelling}
         tone="danger"

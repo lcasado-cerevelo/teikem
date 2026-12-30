@@ -9,7 +9,9 @@ import { useT } from '../../kernel/i18n'
 import { ClientPickerInput, DateInput, Field, Form, IconTrash, Modal, NumberInput, TextArea, TextInput, toast } from '../../kernel/ui'
 import { useExitNoticeMutations } from './exitNoticeApi'
 import { EXIT_NOTICE_MAX_LINES, exitQuantityIssue, type ExitLineDraft } from './exitNoticeRules'
+import { PackCapture } from './PackQuantity'
 import { ProductPickerInput, WarehousePickerInput } from './pickers'
+import { useProductPacks } from './useProductPacks'
 
 const EMPTY_LINE: ExitLineDraft = { productPublicId: null, quantity: null }
 
@@ -46,6 +48,9 @@ export function ExitNoticeCreateModal({ onClose, onCreated }: { onClose: () => v
   })
   const { fields, append, remove } = useFieldArray({ control: form.control, name: 'lines' })
   const clientPublicId = useWatch({ control: form.control, name: 'clientPublicId' })
+  // empaque de DESPACHO de cada producto (2026-12-30): ayuda para la cantidad; el aviso va en unidades
+  const lines = useWatch({ control: form.control, name: 'lines' })
+  const packOf = useProductPacks((lines ?? []).map((l) => l?.productPublicId), 'dispatch')
   const formId = 'exit-notice-create'
 
   return (
@@ -125,9 +130,17 @@ export function ExitNoticeCreateModal({ onClose, onCreated }: { onClose: () => v
                   placeholder={clientPublicId ? undefined : t('warehouse.exitNotices.pickClientFirst')}
                 />
               </Field>
-              <Field name={`lines.${i}.quantity`} label={t('warehouse.exitNotices.lines.qtyOf', { n: i + 1 })} hideLabel required>
-                <NumberInput min={0} step="0.001" />
-              </Field>
+              <div className="wpk-field">
+                <Field name={`lines.${i}.quantity`} label={t('warehouse.exitNotices.lines.qtyOf', { n: i + 1 })} hideLabel required>
+                  <NumberInput min={0} step="0.001" />
+                </Field>
+                <PackCapture
+                  pack={packOf(lines?.[i]?.productPublicId)}
+                  quantity={lines?.[i]?.quantity}
+                  label={t('warehouse.exitNotices.lines.qtyOf', { n: i + 1 })}
+                  onUse={(units) => form.setValue(`lines.${i}.quantity`, units, { shouldDirty: true, shouldValidate: true })}
+                />
+              </div>
               <button
                 type="button"
                 className="rowbtn danger rcp-asn-del"

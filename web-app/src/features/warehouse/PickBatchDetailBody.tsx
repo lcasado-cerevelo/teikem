@@ -17,7 +17,9 @@ import { manualIssueKardexLink } from './manualIssueView'
 import { formatDateTime, formatMoneyValue, formatNumber } from './lineRules'
 import { PICK_BATCH_STATUS_DOMAIN, usePickBatchCanDelete } from './pickBatchView'
 import { JoinOrderShipmentDialog } from './JoinOrderShipmentDialog'
+import { PackEquivalent } from './PackQuantity'
 import { ReopenPackDialog } from './ReopenPackDialog'
+import { useProductPacks } from './useProductPacks'
 import './warehouse.css'
 import { useOrderDispatch } from './dispatchBoard/orderDispatchContext'
 
@@ -105,10 +107,17 @@ export function PickBatchDetailBody({ batch, variant = 'screen' }: PickBatchDeta
   const t = useT()
   const lang = useLang()
   const lines = useMemo(() => batch.lines ?? [], [batch.lines])
+  // empaque de DESPACHO (2026-12-30): el equivalente bajo la cantidad; salen unidades
+  const packOf = useProductPacks(lines.map((l) => l.productPublicId), 'dispatch')
   const columns = useMemo<DataColumn<PickLine>[]>(
     () => [
       { id: 'product', header: t('warehouse.pickBatches.detail.product'), cell: (l) => productLabel({ sku: l.sku, name: l.productName }), sortValue: (l) => l.sku, card: 'title' },
-      { id: 'qty', header: t('warehouse.pickBatches.detail.quantity'), cell: (l) => formatNumber(l.quantity, lang), sortValue: (l) => l.quantity ?? 0, align: 'end' },
+      { id: 'qty', header: t('warehouse.pickBatches.detail.quantity'), cell: (l) => (
+          <span className="wpk-qty">
+            <span>{formatNumber(l.quantity, lang)}</span>
+            <PackEquivalent quantity={l.quantity} pack={packOf(l.productPublicId)} />
+          </span>
+        ), exportValue: (l) => l.quantity ?? 0, sortValue: (l) => l.quantity ?? 0, align: 'end' },
       { id: 'bin', header: t('warehouse.pickBatches.detail.bin'), cell: (l) => l.binCode ?? '—', sortValue: (l) => l.binCode },
       { id: 'lot', header: t('warehouse.pickBatches.detail.lot'), cell: (l) => l.lotNumber ?? '—', sortValue: (l) => l.lotNumber },
       { id: 'serial', header: t('warehouse.pickBatches.detail.serial'), cell: (l) => l.serialNumber ?? '—', sortValue: (l) => l.serialNumber },
@@ -120,7 +129,7 @@ export function PickBatchDetailBody({ batch, variant = 'screen' }: PickBatchDeta
         sortValue: (l) => l.reversalTxnId != null,
       },
     ],
-    [t, lang],
+    [t, lang, packOf],
   )
 
   return (

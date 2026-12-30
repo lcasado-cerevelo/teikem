@@ -7,12 +7,16 @@ import { useT } from '../../kernel/i18n'
 import { Modal, toast } from '../../kernel/ui'
 import { useExitNoticeMutations, type ExitNoticeDto } from './exitNoticeApi'
 import { dispatchLines, dispatchQuantityIssue } from './exitNoticeRules'
+import { PackCapture, PackEquivalent } from './PackQuantity'
+import { useProductPacks } from './useProductPacks'
 
 export function ExitNoticeDispatchModal({ notice, onClose, onDone }: { notice: ExitNoticeDto; onClose: () => void; onDone?: () => void }) {
   const t = useT()
   const f = useFormat()
   const { dispatch } = useExitNoticeMutations()
   const lines = (notice.lines ?? []).filter((l) => (l.qtyReserved ?? 0) > 0)
+  // empaque de DESPACHO (2026-12-30): equivalente y captura por empaque; salen unidades
+  const packOf = useProductPacks(lines.map((l) => l.productPublicId), 'dispatch')
   const [qtys, setQtys] = useState<Record<number, number | null>>(() => Object.fromEntries(lines.map((l) => [l.id!, l.qtyReserved ?? 0])))
   const [note, setNote] = useState('')
   // por omisión sale todo lo reservado con un solo clic; las cantidades por línea quedan detrás de «Ajustar cantidades»
@@ -59,7 +63,10 @@ export function ExitNoticeDispatchModal({ notice, onClose, onDone }: { notice: E
                   <b className="mono">{l.sku}</b> · {l.productName}
                   {l.lotNumber ? ` · ${l.lotNumber}` : ''}
                 </span>
-                <span className="mono">{f.number(l.qtyReserved ?? 0)}</span>
+                <span className="mono wpk-qty">
+                  <span>{f.number(l.qtyReserved ?? 0)}</span>
+                  <PackEquivalent quantity={l.qtyReserved} pack={packOf(l.productPublicId)} />
+                </span>
               </li>
             ))}
           </ul>
@@ -71,13 +78,13 @@ export function ExitNoticeDispatchModal({ notice, onClose, onDone }: { notice: E
         <p className="help">{t('warehouse.exitNotices.dispatchHelp')}</p>
       )}
       <div className="dt-scroll" hidden={!adjust}>
-        <table className="lst">
+        <table className="lst wpk-stack">
           <thead>
             <tr>
               <th>{t('warehouse.exitNotices.col.product')}</th>
               <th>{t('warehouse.exitNotices.col.lot')}</th>
-              <th style={{ textAlign: 'right' }}>{t('warehouse.exitNotices.col.reserved')}</th>
-              <th style={{ textAlign: 'right' }}>{t('warehouse.exitNotices.dispatchQty')}</th>
+              <th className="wpk-r">{t('warehouse.exitNotices.col.reserved')}</th>
+              <th className="wpk-r">{t('warehouse.exitNotices.dispatchQty')}</th>
             </tr>
           </thead>
           <tbody>
@@ -89,29 +96,36 @@ export function ExitNoticeDispatchModal({ notice, onClose, onDone }: { notice: E
                     <b className="mono">{l.sku}</b>
                     <div className="sub">{l.productName}</div>
                   </td>
-                  <td>{l.lotNumber ?? '—'}</td>
-                  <td className="mono" style={{ textAlign: 'right' }}>
+                  <td data-label={t('warehouse.exitNotices.col.lot')}>{l.lotNumber ?? '—'}</td>
+                  <td className="mono wpk-r" data-label={t('warehouse.exitNotices.col.reserved')}>
                     {f.number(l.qtyReserved ?? 0)}
                   </td>
-                  <td style={{ textAlign: 'right' }}>
-                    <input
-                      id={`dq-${l.id}`}
-                      className="mono"
-                      style={{ width: 110, textAlign: 'right' }}
-                      type="number"
-                      min={0}
-                      step="0.001"
-                      inputMode="decimal"
-                      aria-label={t('warehouse.exitNotices.dispatchQtyOf', { sku: l.sku ?? '' })}
-                      value={qtys[l.id!] ?? ''}
-                      aria-invalid={issue ? true : undefined}
-                      onChange={(e) => setQtys((s) => ({ ...s, [l.id!]: e.target.value === '' ? null : Number(e.target.value) }))}
-                    />
-                    {issue && (
-                      <p className="ferr" role="alert" style={{ margin: '4px 0 0' }}>
-                        {t(issue)}
-                      </p>
-                    )}
+                  <td className="wpk-r" data-label={t('warehouse.exitNotices.dispatchQty')}>
+                    <div className="wpk-end">
+                      <input
+                        id={`dq-${l.id}`}
+                        className="wpk-input"
+                        type="number"
+                        min={0}
+                        step="0.001"
+                        inputMode="decimal"
+                        aria-label={t('warehouse.exitNotices.dispatchQtyOf', { sku: l.sku ?? '' })}
+                        value={qtys[l.id!] ?? ''}
+                        aria-invalid={issue ? true : undefined}
+                        onChange={(e) => setQtys((s) => ({ ...s, [l.id!]: e.target.value === '' ? null : Number(e.target.value) }))}
+                      />
+                      {issue && (
+                        <p className="ferr" role="alert" style={{ margin: '4px 0 0' }}>
+                          {t(issue)}
+                        </p>
+                      )}
+                      <PackCapture
+                        pack={packOf(l.productPublicId)}
+                        quantity={qtys[l.id!]}
+                        label={t('warehouse.exitNotices.dispatchQtyOf', { sku: l.sku ?? '' })}
+                        onUse={(units) => setQtys((s) => ({ ...s, [l.id!]: units }))}
+                      />
+                    </div>
                   </td>
                 </tr>
               )

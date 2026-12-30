@@ -11,8 +11,10 @@ import { Chip, ConfirmDialog, EmptyState, Modal, Spinner, toast } from '../../ke
 import { useDeletePickGroup, usePickGroup, warehouseKeys } from './api'
 import { formatDateTime } from './lineRules'
 import { PackModal } from './PackModal'
+import { PackEquivalent } from './PackQuantity'
 import { ReopenPackDialog } from './ReopenPackDialog'
 import { movementsByDocument } from './pickGroupView'
+import { useProductPacks } from './useProductPacks'
 
 export function PickGroupModal({ publicId, onClose }: { publicId: string | null; onClose: () => void }) {
   const t = useT()
@@ -20,6 +22,8 @@ export function PickGroupModal({ publicId, onClose }: { publicId: string | null;
   const f = useFormat()
   const qc = useQueryClient()
   const { data: g, isLoading, error } = usePickGroup(publicId)
+  // empaque de DESPACHO (2026-12-30): el equivalente bajo cada cantidad; salen unidades
+  const packOf = useProductPacks((g?.movements ?? []).map((m) => m.productPublicId), 'dispatch')
   const del = useDeletePickGroup()
   const [packing, setPacking] = useState(false)
   const [deleting, setDeleting] = useState(false)
@@ -130,7 +134,7 @@ export function PickGroupModal({ publicId, onClose }: { publicId: string | null;
                 <div className="pgroup-dochead">
                   <span className="ref">{grp.document}</span> <span className="help">{t('warehouse.pickBatches.groups.docTotal', { n: f.number(grp.total) })}</span>
                 </div>
-                <table className="pgroup-moves">
+                <table className="pgroup-moves wpk-stack">
                   <thead>
                     <tr>
                       <th>{t('warehouse.pickBatches.groups.cols.product')}</th>
@@ -145,9 +149,14 @@ export function PickGroupModal({ publicId, onClose }: { publicId: string | null;
                         <td>
                           <span className="ref">{m.sku}</span> {m.productName}
                         </td>
-                        <td>{m.binCode}</td>
-                        <td>{m.lotNumber ?? '—'}</td>
-                        <td className="num">{f.number(m.quantity ?? 0)}</td>
+                        <td data-label={t('warehouse.pickBatches.groups.cols.bin')}>{m.binCode}</td>
+                        <td data-label={t('warehouse.pickBatches.groups.cols.lot')}>{m.lotNumber ?? '—'}</td>
+                        <td className="num" data-label={t('warehouse.pickBatches.groups.cols.qty')}>
+                          <span className="wpk-qty">
+                            <span>{f.number(m.quantity ?? 0)}</span>
+                            <PackEquivalent quantity={m.quantity} pack={packOf(m.productPublicId)} />
+                          </span>
+                        </td>
                       </tr>
                     ))}
                   </tbody>

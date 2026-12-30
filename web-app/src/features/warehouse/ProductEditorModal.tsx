@@ -29,6 +29,8 @@
 //   compra pasan a informativos (los deciden las piezas) y viajan `isAssembledKit`, `kitPieces` y `assemble*` (AssembledKitEditor.tsx). En edición de
 //   un kit armado: la composición (editable mientras el servidor no la bloquee; se guarda con PUT …/assembled-kit), rastreo y dueño fijos, y el acceso
 //   a «Armar y desarmar». Un producto normal no ve nada de esto.
+// - 2026-12-30 (tres empaques): el empaque salió de Inventario a su propio bloque «Empaque» (ProductPackagingBlock.tsx): recibo, almacenaje y despacho,
+//   con la casilla «Mismo empaque…» marcada por omisión. Qué viaja al guardar, en `productPackagingRules.ts`.
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useQueryClient } from '@tanstack/react-query'
 import { useContext, useEffect, useId, useMemo, useState, type ReactNode } from 'react'
@@ -69,9 +71,11 @@ import { assembledKitCreateFields, assembledPiecesInput, assembledPiecesProblem,
 import { newKitPiece, type KitPiece } from './kitPieces'
 import { formatNumber } from './lineRules'
 import { BinPickerInput, WarehousePickerInput } from './pickers'
+import { ProductPackagingBlock } from './ProductPackagingBlock'
 import { ProductPhotoBlock } from './ProductPhotoBlock'
 import { useProductPhotosEnabled } from './StoredImage'
 import { BRAND_MAX, MODEL_MAX, brandModelSchema, moneySchema } from './productRules'
+import { PACKAGING_ONLY_FIELDS, finalPacks, packagingCreateBody, packagingDefaults, packagingIssues, packagingPatchBody, samePacks } from './productPackagingRules'
 import {
   DIMENSION_UNITS,
   WEIGHT_UNITS,
@@ -99,6 +103,8 @@ const CONTROL_CHARS_OR_SPACES = /[\s\x00-\x1F\x7F]/
 const NO_PIECES: KitPiece[] = []
 /** Unidad cúbica (IN3…) como se escribe en pantalla. */
 const CUBIC_LABEL: Record<string, string> = { IN3: 'in³', CM3: 'cm³', FT3: 'ft³', M3: 'm³' }
+/** Mensajes del empaque de recibo (los de almacenaje y despacho, en `productPackaging.errors`). */
+const RECEIVING_PACK_ERRORS = { unitWithoutQty: 'packUnitWithoutQty', qtyWithoutUnit: 'packQtyWithoutUnit', qtyInvalid: 'packQtyInvalid', sameAsBase: 'packSameAsBase' } as const
 /** Ruta de la categoría «Raíz / Hija» del API como «Raíz → Hija». */
 const categoryPathLabel = (path: string) => path.split(' / ').join(' → ')
 
@@ -281,8 +287,14 @@ function ProductEditorForm({
           brand: brandModelSchema(t, 'brand'),
           rotationMethod: z.string(),
           model: brandModelSchema(t, 'model'),
+          // 2026-12-30: tres empaques; packUom/packQty = recibo, o el renglón único con `samePack` (la casilla, que no se guarda)
+          samePack: z.boolean(),
           packUom: z.string(),
           packQty: z.number(t('warehouse.products.errors.numberInvalid')).nullable(),
+          storagePackUom: z.string(),
+          storagePackQty: z.number(t('warehouse.products.errors.numberInvalid')).nullable(),
+          dispatchPackUom: z.string(),
+          dispatchPackQty: z.number(t('warehouse.products.errors.numberInvalid')).nullable(),
           sellByPack: z.boolean(),   // 2026-12-15 (requerimiento 6): «Se vende solo por paquete» (solo con empaque)
           categoryId: z.string(),
           trackingType: z.string(),
@@ -320,10 +332,10 @@ function ProductEditorForm({
             if (!v.assembleToBinId) ctx.addIssue({ code: 'custom', path: ['assembleToBinId'], message: t(`${AK}.err.createBinRequired`) })
           }
           // empaque: unidad y cantidad van juntas, la cantidad es mayor que 0 y la unidad no es la base
-          if (v.packUom && v.packQty == null) ctx.addIssue({ code: 'custom', path: ['packQty'], message: t('warehouse.products.errors.packUnitWithoutQty') })
-          if (!v.packUom && v.packQty != null) ctx.addIssue({ code: 'custom', path: ['packUom'], message: t('warehouse.products.errors.packQtyWithoutUnit') })
-          if (v.packQty != null && !(v.packQty > 0)) ctx.addIssue({ code: 'custom', path: ['packQty'], message: t('warehouse.products.errors.packQtyInvalid') })
-          if (v.packUom && v.packUom === v.baseUom) ctx.addIssue({ code: 'custom', path: ['packUom'], message: t('warehouse.products.errors.packSameAsBase') })
+          for (const { kind, path, problem } of packagingIssues(v, v.baseUom)) {
+            const key = kind === 'receiving' ? `warehouse.products.errors.${RECEIVING_PACK_ERRORS[problem]}` : `productPackaging.errors.${kind}.${problem}`
+            ctx.addIssue({ code: 'custom', path: [path], message: t(key) })
+          }
           // 2026-12-15 (requerimiento 6): «Se vende solo por paquete» exige el empaque completo (la casilla se apaga sola al quitarlo; esto es la red)
           if (v.sellByPack && !(v.packUom && (v.packQty ?? 0) > 0)) ctx.addIssue({ code: 'custom', path: ['packQty'], message: t('warehouse.products.errors.sellByPackWithoutPack') })
           // el volumen (calculado o manual, en m³) y el peso (en kg) deben caber, según la unidad
@@ -345,8 +357,7 @@ function ProductEditorForm({
       brand: product?.brand ?? '',
       rotationMethod: detail?.rotationMethod ?? '',
       model: product?.model ?? '',
-      packUom: product?.packUomCode ?? '',
-      packQty: product?.packQty ?? null,
+      ...packagingDefaults(product),
       sellByPack: product?.sellByPack === true,
       categoryId: product?.categoryId != null ? String(product.categoryId) : defaultCategoryId != null ? String(defaultCategoryId) : '',
       trackingType: product?.trackingTypeCode ?? (hasTrackingOption(DEFAULT_TRACKING) ? DEFAULT_TRACKING : ''),
@@ -368,6 +379,10 @@ function ProductEditorForm({
       assembleToBinId: '',
     },
   })
+
+  // 2026-12-30: los tres empaques guardados (se comparan al guardar: la casilla y los renglones ocultos no dicen por sí solos si algo cambió)
+  const [savedPacks, setSavedPacks] = useState(() => finalPacks(packagingDefaults(product)))
+  const [joiningPacks, setJoiningPacks] = useState(false)
 
   // Lote 232: kit armado — en el alta, si se contestó «Sí»; en edición, si el producto lo es
   const qc = useQueryClient()
@@ -472,8 +487,7 @@ function ProductEditorForm({
         brand: v.brand || null,
         model: v.model || null,
         rotationMethod: v.rotationMethod || null,   // vacío = la de la compañía
-        packUom: v.packUom || null,
-        packQty: v.packUom ? v.packQty : null,
+        ...packagingCreateBody(v),
         sellByPack: v.packUom && (v.packQty ?? 0) > 0 && v.sellByPack ? true : null,   // 2026-12-15 (requerimiento 6)
         // kit armado: rastreo y costo los deciden las piezas (van null), composición y armar al crear
         ...(kitFields ?? {}),
@@ -518,7 +532,8 @@ function ProductEditorForm({
 
     // copia: el reset de más abajo reemplaza dirtyFields
     const dirty: Partial<Record<string, unknown>> = { ...form.formState.dirtyFields }
-    const dataDirty = Object.keys(dirty).some((k) => k !== 'isActive' && k !== 'customFields' && k !== 'taxCategory')
+    const packsChanged = !samePacks(finalPacks(v), savedPacks)
+    const dataDirty = packsChanged || Object.keys(dirty).some((k) => k !== 'isActive' && k !== 'customFields' && k !== 'taxCategory' && !PACKAGING_ONLY_FIELDS.includes(k))
     // Lote 237: el impuesto va por su propio endpoint (PUT /tax/products/{id}/category), no en el PATCH del producto
     const taxDirty = taxEditable && Boolean(dirty.taxCategory) && typeof product?.id === 'number' && product.id > 0
     const activeChanged = product !== null && v.isActive !== (product.isActive ?? true)
@@ -552,15 +567,14 @@ function ProductEditorForm({
           brand: dirty.brand ? v.brand : null,
           model: dirty.model ? v.model : null,
           rotationMethod: dirty.rotationMethod ? v.rotationMethod : null,   // PATCH: null = sin cambio, '' = quitar la excepción (vuelve a la de la compañía)
-          // empaque: se manda completo si cambió algo; quitarlo = clearPack
-          packUom: (dirty.packUom || dirty.packQty) && v.packUom ? v.packUom : null,
-          packQty: (dirty.packUom || dirty.packQty) && v.packUom ? v.packQty : null,
-          clearPack: (dirty.packUom || dirty.packQty) && !v.packUom ? true : null,
+          // empaques: se mandan completos si cambió algo; quitarlos = clear…
+          ...packagingPatchBody(v, savedPacks),
           // 2026-12-15 (requerimiento 6): «Se vende solo por paquete» (sin empaque se manda apagada; el servidor también la apaga al quitar el empaque)
           sellByPack: dirty.sellByPack || dirty.packUom || dirty.packQty ? Boolean(v.packUom && (v.packQty ?? 0) > 0 && v.sellByPack) : null,
           rowVersion: detail?.rowVersion,
         },
       })
+      setSavedPacks(finalPacks(v))
       // los datos ya quedaron: si la baja de abajo falla, un segundo "Guardar" no los vuelve a mandar
       form.reset({ ...form.getValues(), isActive: product?.isActive ?? true }, { keepErrors: true })
       if (activeChanged) form.setValue('isActive', v.isActive, { shouldDirty: true })
@@ -593,9 +607,8 @@ function ProductEditorForm({
 
   // Lote 230: medidas al día para el volumen calculado (o el manual) y las opciones de unidad
   const [length, width, height, dimensionUnit, manualVolume] = useWatch({ control: form.control, name: ['length', 'width', 'height', 'dimensionUnit', 'volume'] })
-  const baseUomChosen = useWatch({ control: form.control, name: 'baseUom' })
   // 2026-12-15 (requerimiento 6): la casilla «Se vende solo por paquete» solo se puede marcar con empaque (unidad y unidades > 0); quitar el empaque la desmarca
-  const [packUomChosen, packQtyChosen, sellByPackChosen] = useWatch({ control: form.control, name: ['packUom', 'packQty', 'sellByPack'] })
+  const [packUomChosen, packQtyChosen, sellByPackChosen, samePackChosen] = useWatch({ control: form.control, name: ['packUom', 'packQty', 'sellByPack', 'samePack'] })
   const hasPack = Boolean(packUomChosen) && typeof packQtyChosen === 'number' && packQtyChosen > 0
   useEffect(() => {
     if (!hasPack && sellByPackChosen) form.setValue('sellByPack', false, { shouldDirty: true })
@@ -623,7 +636,7 @@ function ProductEditorForm({
   )
 
   return (
-    <Modal open title={title} size="xl" onClose={onClose} dismissible={!submitting} footer={footer}>
+    <Modal open title={title} size="xl" onClose={onClose} dismissible={!submitting && !joiningPacks} footer={footer}>
       <Form id={formId} form={form} onSubmit={submit}>
         <fieldset className="pe-fields" disabled={!editable}>
           {/* Lote 232: ¿es un kit armado? (solo en el alta y si la compañía trabaja con kits armados, Lote 233; No por omisión) y, si lo es, su composición ahí mismo */}
@@ -690,24 +703,6 @@ function ProductEditorForm({
             <Field name="rotationMethod" label={t('warehouse.products.editor.rotation')} tip={t('warehouse.products.editor.rotationHelp')}>
               <Select options={rotationOptions} />
             </Field>
-            <Field name="packUom" label={t('warehouse.products.editor.packUom')}>
-              <ComboSelectInput options={uomCodes.filter((o) => o.value !== baseUomChosen)} placeholder={nonePlaceholder} />
-            </Field>
-            <Field name="packQty" label={t('warehouse.products.editor.packQty')} tip={t('warehouse.products.editor.packHelp')}>
-              <NumberInput className="mono" min={0} />
-            </Field>
-            <div className="pe-active pe-sellbypack">
-              <label className="sw" title={t('warehouse.products.editor.sellByPackHelp')}>
-                <input type="checkbox" role="switch" disabled={!hasPack} aria-describedby={`${formId}-sbp-note`} {...form.register('sellByPack')} />
-                <span className="tk" aria-hidden="true" />
-                <span>{t('warehouse.products.editor.sellByPack')}</span>
-              </label>
-              <div className="help" id={`${formId}-sbp-note`}>
-                {hasPack
-                  ? t('warehouse.products.editor.sellByPackOn', { n: formatNumber(packQtyChosen as number, lang) })
-                  : t('warehouse.products.editor.sellByPackNeedsPack')}
-              </div>
-            </div>
             <Field name="barcode" label={t('warehouse.products.fields.barcode')}>
               <TextInput maxLength={60} />
             </Field>
@@ -746,6 +741,22 @@ function ProductEditorForm({
               </div>
             )}
           </EditorBlock>
+
+          {/* 2026-12-30: recibo, almacenaje y despacho; «Se vende solo por paquete» sigue aquí, referida al empaque de recibo */}
+          <ProductPackagingBlock idPrefix={formId} uomOptions={uomCodes} confirming={joiningPacks} onConfirming={setJoiningPacks}>
+            <div className="pe-active pe-sellbypack productPackaging-sell">
+              <label className="sw" title={t('warehouse.products.editor.sellByPackHelp')}>
+                <input type="checkbox" role="switch" disabled={!hasPack} aria-describedby={`${formId}-sbp-note`} {...form.register('sellByPack')} />
+                <span className="tk" aria-hidden="true" />
+                <span>{t('warehouse.products.editor.sellByPack')}</span>
+              </label>
+              <div className="help" id={`${formId}-sbp-note`}>
+                {hasPack
+                  ? t('warehouse.products.editor.sellByPackOn', { n: formatNumber(packQtyChosen as number, lang) })
+                  : t(samePackChosen ? 'warehouse.products.editor.sellByPackNeedsPack' : 'productPackaging.sellByPackNeedsReceiving')}
+              </div>
+            </div>
+          </ProductPackagingBlock>
 
           <EditorBlock id={`${formId}-price`} title={t('warehouse.products.editor.blocks.prices')}>
             {isKit ? (

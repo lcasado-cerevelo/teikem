@@ -19,7 +19,9 @@ import { ModifyOrderModal } from './changes/ModifyOrderModal'
 import { PendingApprovalBanner } from './changes/PendingApprovalBanner'
 import { useEditOptions } from './changes/changesApi'
 import { PackModal } from '../warehouse/PackModal'
+import { PackCapture, PackEquivalent } from '../warehouse/PackQuantity'
 import { ProductPicker, WarehousePicker } from '../warehouse/pickers'
+import { useProductPacks } from '../warehouse/useProductPacks'
 import { OrderBadges } from './OrderBadges'
 import { PendingConfirmSection } from './PendingConfirmSection'
 import { DispatchZoneBadges } from './DispatchZoneBadges'
@@ -625,6 +627,8 @@ export function DispatchModal({ order, onClose, onDone }: { order: SalesOrderDto
   const { dispatch } = useSalesMutations()
   const lines = (order.lines ?? []).filter((l) => (l.qtyReserved ?? 0) > 0)
   const [qty, setQty] = useState<Record<number, string>>(() => Object.fromEntries(lines.map((l) => [l.id!, String(l.qtyReserved)])))
+  // empaque de DESPACHO del producto (2026-12-30): equivalente y captura por empaque; salen unidades
+  const packOf = useProductPacks(lines.map((l) => l.productPublicId), 'dispatch')
   const [note, setNote] = useState('')
   const [error, setError] = useState<string | null>(null)
 
@@ -659,7 +663,7 @@ export function DispatchModal({ order, onClose, onDone }: { order: SalesOrderDto
     >
       <div className="pb sales-form">
         <p className="help">{t('sales.dispatch.help')}</p>
-        <table className="sales-table">
+        <table className="sales-table wpk-stack">
           <thead>
             <tr>
               <th scope="col">{t('sales.col.product')}</th>
@@ -671,9 +675,22 @@ export function DispatchModal({ order, onClose, onDone }: { order: SalesOrderDto
             {lines.map((l) => (
               <tr key={l.id}>
                 <td><b>{l.sku}</b><div className="help">{l.productName}</div></td>
-                <td className="num">{f.number(l.qtyReserved ?? 0)}</td>
-                <td className="num">
-                  <input aria-label={t('sales.dispatch.qtyOf', { sku: l.sku ?? '' })} inputMode="decimal" className="sales-qty" value={qty[l.id!] ?? ''} onChange={(e) => setQty((m) => ({ ...m, [l.id!]: e.target.value }))} />
+                <td className="num" data-label={t('sales.col.reserved')}>
+                  <span className="wpk-qty">
+                    <span>{f.number(l.qtyReserved ?? 0)}</span>
+                    <PackEquivalent quantity={l.qtyReserved} pack={packOf(l.productPublicId)} />
+                  </span>
+                </td>
+                <td className="num" data-label={t('sales.dispatch.qty')}>
+                  <div className="wpk-end">
+                    <input aria-label={t('sales.dispatch.qtyOf', { sku: l.sku ?? '' })} inputMode="decimal" className="sales-qty" value={qty[l.id!] ?? ''} onChange={(e) => setQty((m) => ({ ...m, [l.id!]: e.target.value }))} />
+                    <PackCapture
+                      pack={packOf(l.productPublicId)}
+                      quantity={parseNumber(qty[l.id!] ?? '')}
+                      label={t('sales.dispatch.qtyOf', { sku: l.sku ?? '' })}
+                      onUse={(units) => setQty((m) => ({ ...m, [l.id!]: String(units) }))}
+                    />
+                  </div>
                 </td>
               </tr>
             ))}

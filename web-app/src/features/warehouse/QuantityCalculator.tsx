@@ -2,27 +2,33 @@
 // cabeza. Cada BLOQUE es filas × columnas × fondo (cuántas hay una detrás de otra; en blanco = 1) y se suma lo SUELTO. Solo el total sale de aquí:
 // lo que se guarda es la cantidad, no la fórmula. Controlada: quien la usa guarda el CalcState y decide qué hacer con el total (`quantityCalc.ts`).
 import { useId } from 'react'
-import { useT } from '../../kernel/i18n'
+import { useLang, useT } from '../../kernel/i18n'
+import { formatNumber } from './lineRules'
+import './packQuantity.css'
 import { addBlock, calcTotal, removeBlock, setBlock, totalToText, type CalcPack, type CalcState } from './quantityCalc'
 
 export interface QuantityCalculatorProps {
   state: CalcState
   /** Empaque del producto (Caja de 12…): habilita contar cada bloque en empaques o en unidades, y los empaques sueltos. */
   pack?: CalcPack | null
+  /** Captura por empaque (recibo, despacho): primero cuántos empaques y cuántas sueltas; filas y columnas quedan plegadas y cuentan empaques. Solo con `pack`. */
+  packsFirst?: boolean
   onChange: (next: CalcState) => void
   /** Se llama con Enter en cualquier campo (por ejemplo, para usar el total). */
   onEnter?: () => void
 }
 
-export function QuantityCalculator({ state, pack, onChange, onEnter }: QuantityCalculatorProps) {
+export function QuantityCalculator({ state, pack, packsFirst = false, onChange, onEnter }: QuantityCalculatorProps) {
   const t = useT()
+  const lang = useLang()
   const id = useId()
+  const first = packsFirst && pack != null
   const result = calcTotal(state, pack)
   const issueText =
     result.issue === 'incompleteBlock'
       ? t('warehouse.cycleCounts.calc.incompleteBlock')
       : result.issue === 'invalid'
-        ? t('warehouse.cycleCounts.calc.invalid')
+        ? t(first ? 'warehousePacks.invalid' : 'warehouse.cycleCounts.calc.invalid')
         : result.issue === 'tooLarge'
           ? t('warehouse.cycleCounts.calc.tooLarge')
           : null
@@ -32,8 +38,14 @@ export function QuantityCalculator({ state, pack, onChange, onEnter }: QuantityC
       onEnter()
     }
   }
-  return (
-    <div className="qcalc" data-testid="quantity-calculator">
+  const packsLabel = !pack
+    ? ''
+    : first
+      ? t('warehousePacks.packCount', { pack: t('warehousePacks.packOf', { name: pack.name, qty: formatNumber(pack.qty, lang) }) })
+      : t('warehouse.cycleCounts.calc.extraPacks', { name: pack.name })
+  const looseLabel = t(first ? 'warehousePacks.looseUnits' : 'warehouse.cycleCounts.calc.extra')
+  const blocks = (
+    <>
       {state.blocks.map((b, i) => (
         <div key={i} className="qcalc-block">
           <label className="qcalc-cell">
@@ -44,7 +56,7 @@ export function QuantityCalculator({ state, pack, onChange, onEnter }: QuantityC
               autoComplete="off"
               aria-label={t('warehouse.cycleCounts.calc.rowsAt', { n: i + 1 })}
               value={b.rows}
-              autoFocus={i === 0}
+              autoFocus={i === 0 && !first}
               onChange={(e) => onChange(setBlock(state, i, { rows: e.target.value }))}
               onKeyDown={enter}
               onFocus={(e) => e.currentTarget.select()}
@@ -107,18 +119,23 @@ export function QuantityCalculator({ state, pack, onChange, onEnter }: QuantityC
       <p className="help" id={`${id}-depth`}>
         {t('warehouse.cycleCounts.calc.depthHelp')}
       </p>
-      <button type="button" className="btn sm qcalc-add" onClick={() => onChange(addBlock(state))}>
+      <button type="button" className="btn sm qcalc-add" onClick={() => onChange(first ? setBlock(addBlock(state), state.blocks.length, { unit: 'pack' }) : addBlock(state))}>
         {t('warehouse.cycleCounts.calc.addBlock')}
       </button>
+    </>
+  )
+  const extras = (
+    <>
       {pack && (
         <label className="qcalc-extra">
-          <span>{t('warehouse.cycleCounts.calc.extraPacks', { name: pack.name })}</span>
+          <span>{packsLabel}</span>
           <input
             type="text"
             inputMode="numeric"
             autoComplete="off"
-            aria-label={t('warehouse.cycleCounts.calc.extraPacks', { name: pack.name })}
+            aria-label={packsLabel}
             value={state.extraPacks ?? ''}
+            autoFocus={first}
             onChange={(e) => onChange({ ...state, extraPacks: e.target.value })}
             onKeyDown={enter}
             onFocus={(e) => e.currentTarget.select()}
@@ -126,18 +143,36 @@ export function QuantityCalculator({ state, pack, onChange, onEnter }: QuantityC
         </label>
       )}
       <label className="qcalc-extra">
-        <span>{t('warehouse.cycleCounts.calc.extra')}</span>
+        <span>{looseLabel}</span>
         <input
           type="text"
           inputMode="decimal"
           autoComplete="off"
-          aria-label={t('warehouse.cycleCounts.calc.extra')}
+          aria-label={looseLabel}
           value={state.extra}
           onChange={(e) => onChange({ ...state, extra: e.target.value })}
           onKeyDown={enter}
           onFocus={(e) => e.currentTarget.select()}
         />
       </label>
+    </>
+  )
+  return (
+    <div className="qcalc" data-testid="quantity-calculator">
+      {first ? (
+        <>
+          {extras}
+          <details className="wpk-more">
+            <summary>{t('warehousePacks.byRows')}</summary>
+            {blocks}
+          </details>
+        </>
+      ) : (
+        <>
+          {blocks}
+          {extras}
+        </>
+      )}
       <div className="qcalc-sum" role="status" aria-live="polite">
         {result.expression && <span className="qcalc-expr">{result.expression}</span>}
         {issueText ? (
@@ -147,7 +182,7 @@ export function QuantityCalculator({ state, pack, onChange, onEnter }: QuantityC
             {t('warehouse.cycleCounts.calc.total', { total: totalToText(result.total) })}
           </strong>
         ) : (
-          <span className="help">{t('warehouse.cycleCounts.calc.hint')}</span>
+          <span className="help">{t(first ? 'warehousePacks.hint' : 'warehouse.cycleCounts.calc.hint')}</span>
         )}
       </div>
     </div>

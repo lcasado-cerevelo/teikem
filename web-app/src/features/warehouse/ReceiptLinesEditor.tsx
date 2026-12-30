@@ -14,6 +14,8 @@
 //   en TODO recibo abierto (con o sin documento, directo o con acomodo; no en productos por serie ni con cruce de plataforma) y usa
 //   `POST …/split`. Las HERMANAS (líneas del recibo de una misma línea del documento) van juntas: una fila principal con lo esperado
 //   del documento y la suma de lo recibido, y debajo cada una como «↳ parte n» con su ✕ para quitarla (receiptLineGroups.ts).
+// - 2026-12-30, empaque de RECIBO: si el producto lo tiene (Tarima de 480), bajo lo recibido va «Por empaque» (abre la calculadora; entran UNIDADES)
+//   y el equivalente «= 2 × Tarima de 480». Sin empaque de recibo se captura en unidades, como siempre.
 // Confirmado o sin warehouse.receive: todo de solo lectura. `DataTable` con `pagination={false}` (las filas llevan lo
 // tecleado: paginar lo desmontaría) y `exportable={false}` (rejilla de captura, excepción documentada en KIT.md); tarjetas
 // bajo 720 px o si el panel mide menos de 600 px (760 px en un recibo directo).
@@ -28,14 +30,16 @@ import { IconAlert, IconClose } from '../../kernel/ui/icons'
 import { productLabel, useReceiptTargetSuggestions, type ReceiptDetailDto } from './api'
 import { formatDate, formatNumber, lotExpiryRequired } from './lineRules'
 import { LotExpiryNotice } from './LotExpiryNotice'
+import { PackCapture, PackEquivalent } from './PackQuantity'
 import { BinPicker, ProductPicker } from './pickers'
 import { ReceiptLineCaptureModal } from './ReceiptLineCaptureModal'
 import { ReceiptLineDamageModal } from './ReceiptLineDamageModal'
 import { ReceiptSplitModal } from './ReceiptSplitModal'
-import { canDuplicateRow, isDirty, isEmptyRow, needsInlineCapture, parseQtyText, rowMissingLot, rowNeedsTarget, rowVariance, type LineRow } from './receiptLineEdit'
+import { canDuplicateRow, isDirty, isEmptyRow, needsInlineCapture, parseQtyText, qtyText, rowMissingLot, rowNeedsTarget, rowVariance, type LineRow } from './receiptLineEdit'
 import { groupLineRows, groupVariance, type LineGridItem, type LineGroupHead } from './receiptLineGroups'
 import { canSplitRow } from './receiptSplit'
 import { exceedsCapacity, TARGET_EXCLUDED_ZONE_TYPES, topSuggestion } from './receivingMode'
+import { useProductPacks, type PackOf } from './useProductPacks'
 import type { ReceiptLineRowsState } from './useReceiptLineRows'
 
 type LineDto = components['schemas']['ReceiptLineDto']
@@ -45,6 +49,8 @@ interface EditorContextValue {
   receipt: ReceiptDetailDto
   /** Número de fila (1…n) para las etiquetas accesibles. */
   position: ReadonlyMap<string, number>
+  /** Empaque de recibo de cada producto (null = por unidad). */
+  packOf: PackOf
 }
 const EditorContext = createContext<EditorContextValue | null>(null)
 
@@ -77,8 +83,9 @@ function bySorted<V>(fn: (it: LineGridItem) => V): (it: LineGridItem) => V {
 /** Campo de cantidad de una celda: texto libre (coma o punto), guarda al salir o con Enter. */
 function QtyCell({ row, field }: { row: LineRow; field: 'expected' | 'received' }) {
   const t = useT()
-  const { state, position } = useEditor()
+  const { state, position, packOf } = useEditor()
   const error = row.errors[field]
+  const label = t(field === 'expected' ? 'warehouse.receipts.lines.expectedOf' : 'warehouse.receipts.lines.receivedOf', { n: position.get(row.key) ?? 0 })
   return (
     <span className="rcp-cell">
       <input
@@ -86,7 +93,7 @@ function QtyCell({ row, field }: { row: LineRow; field: 'expected' | 'received' 
         type="text"
         inputMode="decimal"
         autoComplete="off"
-        aria-label={t(field === 'expected' ? 'warehouse.receipts.lines.expectedOf' : 'warehouse.receipts.lines.receivedOf', { n: position.get(row.key) ?? 0 })}
+        aria-label={label}
         aria-invalid={error ? true : undefined}
         value={row[field]}
         onChange={(e) => state.input(row.key, field, e.target.value)}
@@ -103,6 +110,29 @@ function QtyCell({ row, field }: { row: LineRow; field: 'expected' | 'received' 
           {error}
         </span>
       )}
+      {field === 'received' && (
+        <PackCapture
+          pack={packOf(row.productPublicId)}
+          quantity={parseQtyText(row.received)}
+          label={label}
+          onUse={(units) => {
+            state.input(row.key, 'received', qtyText(units))
+            void state.save(row.key)
+          }}
+        />
+      )}
+    </span>
+  )
+}
+
+/** Lo recibido de solo lectura (recibo confirmado, sin permiso o por serie), con su equivalente en el empaque de recibo. */
+function ReceivedView({ row }: { row: LineRow }) {
+  const lang = useLang()
+  const { packOf } = useEditor()
+  return (
+    <span className="wpk-qty">
+      <span className="mono">{qtyView(row.received, lang)}</span>
+      <PackEquivalent quantity={parseQtyText(row.received)} pack={packOf(row.productPublicId)} />
     </span>
   )
 }
@@ -382,7 +412,8 @@ export function ReceiptLinesEditor({ receipt, state }: ReceiptLinesEditorProps) 
     for (const it of items) if (it.kind === 'line') map.set(it.key, map.size + 1)
     return map
   }, [items])
-  const ctx = useMemo<EditorContextValue>(() => ({ state, receipt, position }), [state, receipt, position])
+  const packOf = useProductPacks(rows.map((r) => r.productPublicId), 'receiving')
+  const ctx = useMemo<EditorContextValue>(() => ({ state, receipt, position, packOf }), [state, receipt, position, packOf])
 
   // estables mientras se teclea (solo cambian con el idioma o el modo)
   const columns = useMemo<DataColumn<LineGridItem>[]>(
@@ -429,7 +460,7 @@ export function ReceiptLinesEditor({ receipt, state }: ReceiptLinesEditorProps) 
         cell: (it) => {
           if (it.kind === 'group') return <span className="mono">{it.received === null ? '—' : formatNumber(it.received, lang)}</span>
           const r = it.row
-          return editable && r.trackingTypeCode !== 'SERIAL' ? <QtyCell row={r} field="received" /> : <span className="mono">{qtyView(r.received, lang)}</span>
+          return editable && r.trackingTypeCode !== 'SERIAL' ? <QtyCell row={r} field="received" /> : <ReceivedView row={r} />
         },
         sortValue: bySorted((it) => (it.kind === 'group' ? (it.received ?? undefined) : qtySort(it.row.received))),
       },

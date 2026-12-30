@@ -75,8 +75,10 @@ import {
 import { formatNumber, parseSerials, type LineIssue } from './lineRules'
 import { SessionContext } from '../../app/session'
 import { buildManualIssueBody, initialReasonCode, lastReasonStorageKey, nextIdempotencyKey, readLastReason, writeLastReason } from './manualIssueView'
+import { PackCapture } from './PackQuantity'
 import type { CollectPreload } from './pickDocumentView'
 import { BinPickerInput, ProductPickerInput, WarehousePickerInput, type BinPickerOption } from './pickers'
+import { useProductPacks } from './useProductPacks'
 import './warehouse.css'
 
 /** Bajo este ancho del panel la rejilla pasa a tarjetas. */
@@ -142,11 +144,22 @@ function ProductCell({ index, warehousePublicId, onPicked }: { index: number; wa
 
 function QuantityCell({ index }: { index: number }) {
   const t = useT()
+  const { setValue } = useFormContext()
   const tracking = useWatch({ name: `lines.${index}.trackingTypeCode` }) as string
+  const productPublicId = useWatch({ name: `lines.${index}.productPublicId` }) as string | null
+  const quantity = useWatch({ name: `lines.${index}.quantity` }) as number | null
+  // empaque de DESPACHO (2026-12-30): ayuda para capturar y ver el equivalente; salen unidades (por serie se escogen las series)
+  const pack = useProductPacks([productPublicId], 'dispatch')(productPublicId)
+  const label = t('warehouse.pickBatches.collectPanel.lineQty', { n: index + 1 })
   return (
-    <Field name={`lines.${index}.quantity`} label={t('warehouse.pickBatches.collectPanel.lineQty', { n: index + 1 })} hideLabel>
-      <NumberInput className="collect-qty" min={0} step={tracking === 'SERIAL' ? '1' : '0.001'} />
-    </Field>
+    <div className="wpk-field">
+      <Field name={`lines.${index}.quantity`} label={label} hideLabel>
+        <NumberInput className="collect-qty" min={0} step={tracking === 'SERIAL' ? '1' : '0.001'} />
+      </Field>
+      {tracking !== 'SERIAL' && (
+        <PackCapture pack={pack} quantity={quantity} label={label} onUse={(units) => setValue(`lines.${index}.quantity`, units, { shouldDirty: true, shouldValidate: true })} />
+      )}
+    </div>
   )
 }
 

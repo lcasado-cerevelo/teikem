@@ -272,8 +272,9 @@ function ProductsTab() {
       {
         id: 'pack',
         header: t('warehouse.products.columns.pack'),
-        cell: (p) => (p.packUomName && p.packQty ? packLabel({ name: p.packUomName, qty: p.packQty }, t('warehouse.cycleCounts.calc.of')) : ''),
-        sortValue: (p) => p.packUomName,
+        // 2026-12-30 (tres empaques): la lista habla de lo que hay guardado, así que usa el empaque de ALMACENAJE
+        cell: (p) => (p.storagePackUomName && p.storagePackQty ? packLabel({ name: p.storagePackUomName, qty: p.storagePackQty }, t('warehouse.cycleCounts.calc.of')) : ''),
+        sortValue: (p) => p.storagePackUomName,
       },
       {
         id: 'brand',
@@ -298,10 +299,10 @@ function ProductsTab() {
         sortValue: (p) => (p.isOwn ? t('warehouse.products.own') : p.ownerName),
       },
       { id: 'available', header: t('warehouse.products.columns.available'), cell: (p) => {
-          // con empaque, el disponible también se lee en cajas: «= 24 Caja + 2» (el inventario sigue en unidades)
-          const split = p.packUomName && p.packQty ? splitByPack(p.qtyAvailable ?? 0, { name: p.packUomName, qty: p.packQty }) : null
+          // con empaque de almacenaje, el disponible también se lee en cajas: «= 24 Caja + 2» (el inventario sigue en unidades)
+          const split = p.storagePackUomName && p.storagePackQty ? splitByPack(p.qtyAvailable ?? 0, { name: p.storagePackUomName, qty: p.storagePackQty }) : null
           return split ? (
-            <span title={`= ${formatNumber(split.packs, lang)} ${p.packUomName} + ${formatNumber(split.loose, lang)}`}>{num(p.qtyAvailable)}</span>
+            <span title={`= ${formatNumber(split.packs, lang)} ${p.storagePackUomName} + ${formatNumber(split.loose, lang)}`}>{num(p.qtyAvailable)}</span>
           ) : (
             num(p.qtyAvailable)
           )

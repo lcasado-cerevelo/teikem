@@ -12,7 +12,7 @@ import { setLang } from '../../kernel/i18n/i18n'
 import { downloadReportPdf, type ReportSpec } from '../../kernel/ui/reportPdf'
 import ProductListScreen from './ProductListScreen'
 
-const mock = vi.hoisted(() => ({ requests: [] as URL[], belowMin: 2, serialMissing: 1 }))
+const mock = vi.hoisted(() => ({ packs: {} as Record<string, unknown>, requests: [] as URL[], belowMin: 2, serialMissing: 1 }))
 vi.mock('../../kernel/api/client', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../kernel/api/client')>()
   const fetch = async (req: Request) => {
@@ -121,7 +121,7 @@ function route(url: URL): unknown {
     // ProductPicker (filtro SKU) y la lectura completa del reporte (de a 200)
     if (q.has('search')) return { total: 1, skip: 0, take: 20, items: [ROWS[0]] }
     if (q.get('take') === '200') return { total: 3, skip: 0, take: 200, items: ROWS }
-    return { total: 60, skip: Number(q.get('skip') ?? 0), take: 25, items: ROWS }
+    return { total: 60, skip: Number(q.get('skip') ?? 0), take: 25, items: [{ ...ROWS[0], ...mock.packs }, ...ROWS.slice(1)] }
   }
   if (p === '/api/v1/inventory/transactions') return { total: 1, skip: 0, take: 200, items: KARDEX }
   if (p === '/api/v1/inventory/balances') return { total: 12, skip: 0, take: 1, totalOnHand: 1250, totalAvailable: 1100, items: [] }
@@ -164,6 +164,7 @@ async function pickOptions(user: ReturnType<typeof userEvent.setup>, label: stri
 beforeAll(() => setLang('es'))
 beforeEach(() => {
   mock.requests = []
+  mock.packs = {}
   mock.belowMin = 2
   mock.serialMissing = 1
   vi.mocked(downloadReportPdf).mockClear()
@@ -195,6 +196,21 @@ describe('ProductListScreen · Productos e inventario', () => {
     expect(cells('GLU-STR')).toEqual(['', 'GLU-STR', 'Tiras reactivas', 'Médico', '', '', 'Farmacia Central', '150', '30', '180', 'Lote', 'Bajo mínimo'])
     expect(cells('OLD-01')[11]).toBe('Inactivo')
     expect(within(table).getByText('OLD-01').closest('tr')).toHaveClass('dim')
+  })
+
+  it('E18: la columna Empaque y el equivalente del disponible usan el empaque de almacenaje (no el de recibo ni el de despacho)', async () => {
+    mock.packs = { packUomName: 'Tarima', packQty: 480, storagePackUomName: 'Caja', storagePackQty: 12, dispatchPackUomName: 'Paquete', dispatchPackQty: 6 }
+    const { unmount } = wrap()
+    const cells = async () => within((await screen.findByText('GLU-100')).closest('tr')!).getAllByRole('cell')
+    expect((await cells())[4]).toHaveTextContent('Caja de 12')
+    expect(within((await cells())[7]).getByTitle('= 3 Caja + 4')).toHaveTextContent('40')
+    unmount()
+
+    // con empaque de recibo pero sin el de almacenaje se guarda por unidad: ni columna ni equivalente
+    mock.packs = { packUomName: 'Tarima', packQty: 20 }
+    wrap()
+    expect((await cells())[4].textContent).toBe('')
+    expect((await cells())[7].querySelector('[title]')).toBeNull()
   })
 
   it('KPIs de toda la lista con take=1; Bajo mínimo y Con número de serie en naranja solo con algo que atender', async () => {

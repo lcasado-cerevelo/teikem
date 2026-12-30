@@ -17064,6 +17064,55 @@
       }
     }
   },
+  "productPackaging": {
+    "title": "Empaque",
+    "same": "Mismo empaque para recibo, almacenaje y despacho",
+    "sameHelp": "Lo que escriba vale para los tres.",
+    "separateHelp": "Cada renglón va por su cuenta: cómo se recibe, cómo se guarda y se cuenta, y cómo se despacha.",
+    "perUnit": "Por unidad",
+    "kinds": {
+      "receiving": "Recibo",
+      "storage": "Almacenaje",
+      "dispatch": "Despacho"
+    },
+    "sellByPackNeedsReceiving": "Indique primero el empaque de recibo y sus unidades.",
+    "confirm": {
+      "title": "¿Usar el mismo empaque para los tres?",
+      "message": "Almacenaje y despacho quedarán con el empaque de recibo ({pack}).",
+      "ok": "Usar el de recibo",
+      "packOf": "{unit} de {n}",
+      "perUnit": "por unidad",
+      "incomplete": "todavía incompleto"
+    },
+    "errors": {
+      "storage": {
+        "unitWithoutQty": "Indique cuántas unidades trae el empaque de almacenaje.",
+        "qtyWithoutUnit": "Indique la unidad del empaque de almacenaje (caja, barril, paquete…).",
+        "qtyInvalid": "Las unidades por empaque de almacenaje deben ser un número mayor que 0 (hasta 3 decimales).",
+        "sameAsBase": "La unidad del empaque de almacenaje no puede ser la misma que la unidad base."
+      },
+      "dispatch": {
+        "unitWithoutQty": "Indique cuántas unidades trae el empaque de despacho.",
+        "qtyWithoutUnit": "Indique la unidad del empaque de despacho (caja, barril, paquete…).",
+        "qtyInvalid": "Las unidades por empaque de despacho deben ser un número mayor que 0 (hasta 3 decimales).",
+        "sameAsBase": "La unidad del empaque de despacho no puede ser la misma que la unidad base."
+      }
+    }
+  },
+  "warehousePacks": {
+    "packOf": "{name} de {qty}",
+    "looseCount": "{n} sueltas",
+    "capture": "Por empaque",
+    "captureFor": "Por empaque: {what}",
+    "captureTitle": "Cantidad por empaque: {pack}",
+    "packCount": "Cuántos empaques ({pack})",
+    "looseUnits": "Unidades sueltas",
+    "byRows": "Contar por filas y columnas",
+    "hint": "Escriba cuántos empaques son y, si hay, las unidades sueltas.",
+    "invalid": "Escriba números enteros en empaques, filas, columnas y fondo (el fondo, 1 o más) y un número en unidades sueltas.",
+    "use": "Usar el total",
+    "unitsHelp": "La cantidad queda en unidades: el inventario siempre se lleva en unidades."
+  },
   "offerFlyer": {
     "button": "Shopper",
     "buttonHint": "Ver y bajar el shopper de esta oferta en PDF, Excel o CSV",
