@@ -8,6 +8,7 @@ import { useMyPermissions } from '../kernel/auth/permissions'
 import { useActiveWarehouse } from '../kernel/warehouse/activeWarehouse'
 import { findProductByCode } from '../kernel/warehouse/productLookup'
 import { useT } from '../kernel/i18n/useT'
+import { DispatchPackHint } from '../features/dispatch/DispatchPackHint'
 import { flushNow, runSync } from '../kernel/sync/engine'
 import { discardRow, outboxResult } from '../kernel/sync/outbox'
 import { BigButton } from '../kernel/ui/BigButton'
@@ -532,6 +533,7 @@ function FreeDispatchScreen() {
                 accessibilityLabel={t('dispatch.qtyLabel')}
                 testID="dispatch-qty"
               />
+              <DispatchPackHint productPublicId={draft.productPublicId} sku={draft.sku} qtyText={draft.qtyText} />
               <Text style={styles.help}>{t('dispatch.qtyFirstHelp')}</Text>
             </View>
             {suggestion ? (

@@ -485,6 +485,8 @@
     "capacityWarn": "Cupo para {free}: recibirá {qty}. Se puede confirmar igual."
   },
   "dispatch": {
+    "packSplit": "= {packs} {name} + {loose} sueltas",
+    "packInfo": "Empaque: {pack}",
     "pendingProducts": "Falta por sacar",
     "pendingProductsHelp": "Toque un producto para sacarlo (también puede escanearlo).",
     "pickProduct": "Sacar {sku}",

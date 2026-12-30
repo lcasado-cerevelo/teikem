@@ -485,6 +485,8 @@
     "capacityWarn": "Room for {free}: it will receive {qty}. You can confirm anyway."
   },
   "dispatch": {
+    "packSplit": "= {packs} {name} + {loose} loose",
+    "packInfo": "Packaging: {pack}",
     "pendingProducts": "Left to pick",
     "pendingProductsHelp": "Tap a product to pick it (you can also scan it).",
     "pickProduct": "Pick {sku}",

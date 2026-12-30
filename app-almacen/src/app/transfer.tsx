@@ -201,7 +201,7 @@ export default function TransferScreen() {
   const movable = product ? movableOf(product, lots.length > 0 ? lotId : null) : 0
   const issue = product && !needLot ? qtyIssue(qtyText, movable) : null
   const qty = parseQty(qtyText)
-  const pack = product ? findProductPack({ publicId: product.productPublicId, sku: product.sku }) : null
+  const pack = product ? findProductPack({ publicId: product.productPublicId, sku: product.sku }, 'storage') : null
   const step = !from ? 'from' : !product ? 'product' : needLot ? 'lot' : !qtyDone ? 'qty' : !to ? 'to' : 'confirm'
 
   async function confirm() {

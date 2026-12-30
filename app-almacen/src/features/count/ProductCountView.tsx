@@ -169,7 +169,7 @@ export function ProductCountView({ openCount, busy, onConfirm, onCancelCount, er
   }
 
   if (calcRow) {
-    const pack = findProductPack({ publicId: product.publicId, sku: product.sku })
+    const pack = findProductPack({ publicId: product.publicId, sku: product.sku }, 'storage')
     const calcTotalNow = calcTotal(calcRow.state, pack).total
     return (
       <View style={styles.wrap} testID="count-row-calculator">

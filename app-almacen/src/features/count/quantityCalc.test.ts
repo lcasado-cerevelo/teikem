@@ -1,4 +1,4 @@
-import { addBlock, calcFromText, calcTotal, emptyCalc, removeBlock, setBlock, totalToText, CALC_MAX, splitByPack, packLabel, type CalcState } from './quantityCalc'
+import { addBlock, calcFromText, calcTotal, emptyCalc, removeBlock, setBlock, totalToText, CALC_MAX, splitByPack, packLabel, packHint, type CalcState } from './quantityCalc'
 
 const st = (blocks: Array<[string, string] | [string, string, string]>, extra = ''): CalcState => ({ blocks: blocks.map(([rows, cols, depth]) => ({ rows, cols, depth: depth ?? '' })), extra })
 
@@ -82,5 +82,24 @@ describe('calculadora con empaque', () => {
     expect(splitByPack(5, box)).toBeNull()
     expect(splitByPack(5, null)).toBeNull()
     expect(packLabel({ qty: 50, name: 'Barril' })).toBe('Barril de 50')
+  })
+})
+
+describe('packHint: equivalente en empaque de la cantidad escrita', () => {
+  const pk = { qty: 6, name: 'Paquete' }
+  it('con al menos un empaque completo: empaques y sueltas', () => {
+    expect(packHint('15', pk)).toEqual({ kind: 'split', packs: 2, loose: 3 })
+    expect(packHint(' 12 ', pk)).toEqual({ kind: 'split', packs: 2, loose: 0 })
+    expect(packHint('7,5', pk)).toEqual({ kind: 'split', packs: 1, loose: 1.5 })
+  })
+  it('si no alcanza un empaque, está en blanco o no es un número: solo recuerda el empaque', () => {
+    expect(packHint('5', pk)).toEqual({ kind: 'info' })
+    expect(packHint('', pk)).toEqual({ kind: 'info' })
+    expect(packHint('abc', pk)).toEqual({ kind: 'info' })
+  })
+  it('producto por unidad (sin empaque): nada', () => {
+    expect(packHint('15', null)).toBeNull()
+    expect(packHint('15', undefined)).toBeNull()
+    expect(packHint('15', { qty: 0, name: 'X' })).toBeNull()
   })
 })

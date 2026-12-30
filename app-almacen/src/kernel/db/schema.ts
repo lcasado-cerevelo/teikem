@@ -1,6 +1,6 @@
 // Lote 8A-app — esquema de la base local (expo-sqlite). Ver docs/mobile/app-almacen-plan.md §1 "Base local".
 // Migraciones por PRAGMA user_version: cada versión agrega su bloque de SQL; nunca se reescribe uno ya publicado.
-export const SCHEMA_VERSION = 24
+export const SCHEMA_VERSION = 25
 
 export const MIGRATIONS: readonly string[] = [
   // v1: kv, catálogos sincronizados, documentos abiertos, cola de salida y marcas de agua.
@@ -588,5 +588,20 @@ export const MIGRATIONS: readonly string[] = [
   ALTER TABLE sales_order ADD COLUMN is_urgent INTEGER NOT NULL DEFAULT 0;
   ALTER TABLE sales_order ADD COLUMN awaiting_client_approval INTEGER NOT NULL DEFAULT 0;
   ALTER TABLE sales_order ADD COLUMN dispatch_doc_number TEXT;
+  `,
+  // v25 (2026-12-30, empaques del producto): además del empaque de RECIBO (pack_*, el de siempre), el de ALMACENAJE (conteo, transferir, ajustar) y el de
+  // DESPACHO, cada uno opcional (NULL = por unidad). Los productos ya descargados arrancan con el de recibo en los tres —lo mismo que hizo el servidor al
+  // crear sus columnas—, para que vacío nunca signifique «todavía no lo sé». Y como el servidor copió sus datos por SQL sin marcar los productos como
+  // cambiados, la bajada por diferencia no los traería: se borra la marca de agua de productos para que la próxima sincronización los baje completos una vez.
+  `
+  ALTER TABLE product ADD COLUMN storage_pack_uom_code TEXT;
+  ALTER TABLE product ADD COLUMN storage_pack_uom_name TEXT;
+  ALTER TABLE product ADD COLUMN storage_pack_qty REAL;
+  ALTER TABLE product ADD COLUMN dispatch_pack_uom_code TEXT;
+  ALTER TABLE product ADD COLUMN dispatch_pack_uom_name TEXT;
+  ALTER TABLE product ADD COLUMN dispatch_pack_qty REAL;
+  UPDATE product SET storage_pack_uom_code = pack_uom_code, storage_pack_uom_name = pack_uom_name, storage_pack_qty = pack_qty,
+                     dispatch_pack_uom_code = pack_uom_code, dispatch_pack_uom_name = pack_uom_name, dispatch_pack_qty = pack_qty;
+  DELETE FROM sync_watermark WHERE resource = 'products' OR resource LIKE 'products:%';
   `,
 ]

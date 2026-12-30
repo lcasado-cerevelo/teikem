@@ -6,6 +6,7 @@ import { __resetSecureStoreForTests } from 'expo-secure-store'
 
 import { __resetSessionForTests, saveDeviceIdentity } from '../auth/session'
 import { localBalancesForBin, localBalancesForProduct, localBalancesSearch, balancesSyncedAtUtc } from '../warehouse/localBalances'
+import { findProductPack } from '../warehouse/productLookup'
 import { downloadAsns, downloadBalances, downloadBins, downloadClients, downloadConsigneeLocations, downloadForReceiving, downloadStockExit, downloadProducts, downloadPurchaseOrders, downloadPurchaseOrdersIfAllowed, downloadSalesOrders, downloadSalesOrdersIfAllowed, downloadSalesReturns, downloadSalesReturnsIfAllowed } from './download'
 
 jest.mock('../api/client', () => {
@@ -55,6 +56,66 @@ describe('downloadProducts', () => {
     await downloadProducts()
     const secondCallQuery = getMock.mock.calls[0][1].params.query
     expect(secondCallQuery.since).toBe('2026-01-01T00:05:00.000Z')
+  })
+
+  it('guarda los tres empaques del producto (recibo, almacenaje y despacho), cada uno por su lado', async () => {
+    getMock.mockResolvedValueOnce(
+      page(
+        [
+          {
+            id: 1, publicId: 'p1', sku: 'SKU-1', name: 'Uno', isActive: true,
+            packUomCode: 'PAL', packUomName: 'Paleta', packQty: 480,
+            storagePackUomCode: 'BOX', storagePackUomName: 'Caja', storagePackQty: 12,
+            dispatchPackUomCode: 'PK', dispatchPackUomName: 'Paquete', dispatchPackQty: 6,
+          },
+        ],
+        null,
+        '2026-01-01T00:00:00.000Z',
+      ),
+    )
+    await downloadProducts()
+    expect(findProductPack({ sku: 'SKU-1' }, 'receiving')).toEqual({ name: 'Paleta', qty: 480 })
+    expect(findProductPack({ sku: 'SKU-1' }, 'storage')).toEqual({ name: 'Caja', qty: 12 })
+    expect(findProductPack({ publicId: 'p1' }, 'dispatch')).toEqual({ name: 'Paquete', qty: 6 })
+    expect(getDb().getFirstSync('SELECT pack_uom_code, storage_pack_uom_code, dispatch_pack_uom_code FROM product')).toEqual({
+      pack_uom_code: 'PAL', storage_pack_uom_code: 'BOX', dispatch_pack_uom_code: 'PK',
+    })
+  })
+
+  it('sin los campos nuevos (o en null) el almacenaje y el despacho quedan por unidad; y un empaque que el servidor vacía se vacía aquí', async () => {
+    getMock.mockResolvedValueOnce(
+      page(
+        [
+          { id: 1, publicId: 'p1', sku: 'SKU-1', name: 'Uno', isActive: true, packUomCode: 'BOX', packUomName: 'Caja', packQty: 12 },
+          { id: 2, publicId: 'p2', sku: 'SKU-2', name: 'Dos', isActive: true, packUomCode: 'BOX', packUomName: 'Caja', packQty: 12, storagePackUomCode: 'BOX', storagePackUomName: 'Caja', storagePackQty: 12, dispatchPackUomCode: null, dispatchPackUomName: null, dispatchPackQty: null },
+        ],
+        null,
+        '2026-01-01T00:00:00.000Z',
+      ),
+    )
+    await downloadProducts()
+    expect(findProductPack({ sku: 'SKU-1' }, 'receiving')).toEqual({ name: 'Caja', qty: 12 })
+    expect(findProductPack({ sku: 'SKU-1' }, 'storage')).toBeNull()
+    expect(findProductPack({ sku: 'SKU-1' }, 'dispatch')).toBeNull()
+    expect(findProductPack({ sku: 'SKU-2' }, 'storage')).toEqual({ name: 'Caja', qty: 12 })
+    expect(findProductPack({ sku: 'SKU-2' }, 'dispatch')).toBeNull()
+
+    // el servidor le quita el empaque de almacenaje al segundo: la bajada siguiente lo deja por unidad
+    getMock.mockResolvedValueOnce(page([{ id: 2, publicId: 'p2', sku: 'SKU-2', name: 'Dos', isActive: true, packUomCode: 'BOX', packUomName: 'Caja', packQty: 12 }], null, '2026-01-01T00:10:00.000Z'))
+    await downloadProducts()
+    expect(findProductPack({ sku: 'SKU-2' }, 'storage')).toBeNull()
+    expect(findProductPack({ sku: 'SKU-2' }, 'receiving')).toEqual({ name: 'Caja', qty: 12 })
+  })
+
+  it('tras la migración de los empaques (sin marca de agua de productos) la primera bajada pide TODOS los productos (sin since)', async () => {
+    getMock.mockResolvedValueOnce(page([], null, '2026-01-01T00:10:00.000Z'))
+    await downloadProducts()
+    // lo que deja la migración v25 en un aparato ya sincronizado
+    getDb().runSync("DELETE FROM sync_watermark WHERE resource = 'products' OR resource LIKE 'products:%'")
+    getMock.mockReset()
+    getMock.mockResolvedValueOnce(page([], null, '2026-01-01T00:20:00.000Z'))
+    await downloadProducts()
+    expect(getMock.mock.calls[0][1].params.query.since).toBeUndefined()
   })
 
   it('isActive=false borra la fila local en vez de guardarla', async () => {

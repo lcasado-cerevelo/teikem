@@ -34,6 +34,7 @@ import { dispatchScope } from '../features/dispatch/dispatchScope'
 import { useMyPermissions } from '../kernel/auth/permissions'
 import { useSession } from '../kernel/auth/useSession'
 import { takeDispatchIfFree } from '../features/dispatch/dispatchTake'
+import { DispatchPackHint } from '../features/dispatch/DispatchPackHint'
 import { PendingProducts } from '../features/salesDispatch/PendingProducts'
 import { findProductByCode } from '../kernel/warehouse/productLookup'
 import {
@@ -468,6 +469,7 @@ export default function SalesDispatchScreen() {
                   accessibilityLabel={t('dispatch.qtyLabel')}
                   testID="sales-qty"
                 />
+                <DispatchPackHint productPublicId={current.task.productPublicId} sku={current.task.sku} qtyText={qtyText} testID="sales-pack-hint" />
                 {binError ? <Text style={styles.error}>{binError}</Text> : null}
                 <BigButton label={t('orderItems.confirm')} onPress={() => confirmItem(current.task)} testID="sales-qty-accept" />
                 {otherBin ? (
@@ -607,6 +609,7 @@ export default function SalesDispatchScreen() {
                 accessibilityLabel={t('dispatch.qtyLabel')}
                 testID="sales-qty"
               />
+              <DispatchPackHint productPublicId={active.productPublicId} sku={active.sku} qtyText={qtyText} testID="sales-pack-hint" />
               {binError ? <Text style={styles.error}>{binError}</Text> : null}
               <BigButton label={t('scan.accept')} onPress={() => acceptQty(active)} testID="sales-qty-accept" />
               <BigButton label={t('common.back')} variant="secondary" onPress={() => setBinChosen(null)} testID="sales-back-bin" />

@@ -626,7 +626,7 @@ export default function CountScreen() {
             style={styles.input}
             accessibilityLabel={t('count.foundQtyLabel')}
             autoFocus
-            pack={findProductPack({ publicId: draft.productPublicId })}
+            pack={findProductPack({ publicId: draft.productPublicId }, 'storage')}
           />
         </View>
         <View style={styles.row}>
@@ -663,7 +663,7 @@ export default function CountScreen() {
             accessibilityLabel={t('count.editTitle')}
             autoFocus
             selectTextOnFocus
-            pack={findProductPack({ sku: edit.sku })}
+            pack={findProductPack({ sku: edit.sku }, 'storage')}
           />
         </View>
         <View style={styles.row}>

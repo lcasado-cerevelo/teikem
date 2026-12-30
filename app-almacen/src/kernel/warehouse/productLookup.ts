@@ -38,14 +38,31 @@ export function findProductByCode(code: string): LocalProduct | null {
   }
 }
 
-/** Empaque del producto (Caja de 12, Barril de 50…) de la base local, por SKU o por id público; null si no tiene o no está descargado. */
-export function findProductPack(ref: { sku?: string | null; publicId?: string | null }): { name: string; qty: number } | null {
+/**
+ * Empaques del producto (2026-12-30): tres, independientes y opcionales. Cada pantalla dice CUÁL usa:
+ *  - `receiving` (RECIBO): Recibir.
+ *  - `storage` (ALMACENAJE): Conteo, Transferir y Ajustar.
+ *  - `dispatch` (DESPACHO): Despacho manual, de órdenes de venta y de avisos de salida.
+ * Sin empaque (null) = por unidad. Lo guardado y el inventario van siempre en unidad base: el empaque solo ayuda a capturar y a leer el equivalente.
+ */
+export type PackUse = 'receiving' | 'storage' | 'dispatch'
+
+/** Columnas de la tabla local `product` de cada empaque (el de recibo conserva las de siempre). */
+export const PACK_COLUMNS: Record<PackUse, { name: string; qty: string }> = {
+  receiving: { name: 'pack_uom_name', qty: 'pack_qty' },
+  storage: { name: 'storage_pack_uom_name', qty: 'storage_pack_qty' },
+  dispatch: { name: 'dispatch_pack_uom_name', qty: 'dispatch_pack_qty' },
+}
+
+/** Empaque del producto para ese uso (Caja de 12, Barril de 50…) de la base local, por SKU o por id público; null si no tiene (por unidad) o no está descargado. */
+export function findProductPack(ref: { sku?: string | null; publicId?: string | null }, use: PackUse): { name: string; qty: number } | null {
   try {
-    const row = getDb().getFirstSync<{ pack_uom_name: string | null; pack_qty: number | null }>(
-      'SELECT pack_uom_name, pack_qty FROM product WHERE (public_id = ? OR sku = ?) LIMIT 1',
+    const col = PACK_COLUMNS[use]
+    const row = getDb().getFirstSync<{ pack_name: string | null; pack_qty: number | null }>(
+      `SELECT ${col.name} AS pack_name, ${col.qty} AS pack_qty FROM product WHERE (public_id = ? OR sku = ?) LIMIT 1`,
       [ref.publicId ?? '', ref.sku ?? ''],
     )
-    return row?.pack_uom_name && row.pack_qty && row.pack_qty > 0 ? { name: row.pack_uom_name, qty: row.pack_qty } : null
+    return row?.pack_name && row.pack_qty && row.pack_qty > 0 ? { name: row.pack_name, qty: row.pack_qty } : null
   } catch {
     return null
   }

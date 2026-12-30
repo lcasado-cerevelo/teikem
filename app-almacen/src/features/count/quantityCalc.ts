@@ -149,3 +149,16 @@ export function splitByPack(total: number, pack: CalcPack | null | undefined): {
 export function packLabel(pack: CalcPack, of = 'de'): string {
   return `${pack.name} ${of} ${formatPart(pack.qty)}`
 }
+
+/**
+ * Equivalente en empaque de una cantidad escrita (en unidades base), para mostrarlo bajo el campo: `split` = «= 2 Paquete + 3 sueltas» cuando alcanza al
+ * menos un empaque; `info` = solo recordar el empaque («Empaque: Paquete de 6») cuando no alcanza o la cantidad no es un número; null si el producto va por unidad.
+ */
+export type PackHint = { kind: 'split'; packs: number; loose: number } | { kind: 'info' }
+
+export function packHint(qtyText: string, pack: CalcPack | null | undefined): PackHint | null {
+  if (!pack || !(pack.qty > 0)) return null
+  const n = Number(qtyText.trim().replace(',', '.'))
+  const split = Number.isFinite(n) ? splitByPack(n, pack) : null
+  return split ? { kind: 'split', ...split } : { kind: 'info' }
+}

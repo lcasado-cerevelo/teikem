@@ -212,7 +212,7 @@ export default function AdjustScreen() {
   const onHand = row?.qtyOnHand ?? 0
   const available = row?.qtyAvailable ?? 0
   const ready = loaded && !serial && !lotMissing && !waitingLots && !needLot && (lotOptions.length === 0 || lotId != null)
-  const pack = sku ? findProductPack({ publicId: productPublicId, sku }) : null
+  const pack = sku ? findProductPack({ publicId: productPublicId, sku }, 'storage') : null
   const issue = adjustIssue({ direction, qtyText, reason, note, available })
   const qty = parseQty(qtyText)
 

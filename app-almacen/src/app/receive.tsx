@@ -782,7 +782,7 @@ export default function ReceiveScreen() {
   // Paso 3: capturando cantidad/lote/series de un producto ya escaneado.
   if (draft) {
     // empaque del producto (Caja de 12): la calculadora cuenta por cajas y aquí se lee «= 24 Caja + 2»; lo recibido sigue en unidades
-    const pack = findProductPack({ publicId: draft.productPublicId, sku: draft.sku })
+    const pack = findProductPack({ publicId: draft.productPublicId, sku: draft.sku }, 'receiving')
     const split = pack ? splitByPack(Number(draft.qtyText.replace(',', '.')) || 0, pack) : null
     const packHint = pack ? (split ? t('receive.packSplit', { packs: split.packs, name: pack.name, loose: split.loose }) : t('receive.packInfo', { pack: packLabel(pack, t('calc.of')) })) : null
     // Lote 262: qué le falta al lote (número / vencimiento / vencimiento válido) y el aviso de vencido o por vencer

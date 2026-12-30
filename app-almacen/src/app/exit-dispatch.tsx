@@ -5,6 +5,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native'
 import { useLocalSearchParams, useRouter } from 'expo-router'
 
+import { DispatchPackHint } from '../features/dispatch/DispatchPackHint'
 import { PendingProducts } from '../features/salesDispatch/PendingProducts'
 import { findProductByCode } from '../kernel/warehouse/productLookup'
 import { useFormat } from '../kernel/format/useFormat'
@@ -486,6 +487,7 @@ export default function ExitDispatchScreen() {
                 accessibilityLabel={t('dispatch.qtyLabel')}
                 testID="exit-qty"
               />
+              <DispatchPackHint productPublicId={active.productPublicId} sku={active.sku} qtyText={qtyText} testID="exit-pack-hint" />
               {binError ? <Text style={styles.error}>{binError}</Text> : null}
               <BigButton label={t('scan.accept')} onPress={() => acceptQty(active)} testID="exit-qty-accept" />
               <BigButton label={t('common.back')} variant="secondary" onPress={() => setBinChosen(null)} testID="exit-back-bin" />

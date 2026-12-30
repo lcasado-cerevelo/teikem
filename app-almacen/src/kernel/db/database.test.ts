@@ -230,8 +230,8 @@ describe('migración v24 (Lote 265: despacho por orden en la pistola)', () => {
     raw.runSync("INSERT INTO sales_order (id, public_id, number, warehouse_public_id, client_name) VALUES (5, 'so-5', 'OV-00005', 'wh-1', 'Cliente 1')")
     raw.runSync("INSERT INTO sync_watermark (resource, since_utc, last_run_utc) VALUES ('asns', '2026-12-01T00:00:00Z', '2026-12-01T00:00:00Z')")
     const db = getDb()
-    expect(SCHEMA_VERSION).toBe(24)
-    expect(db.getFirstSync<{ user_version: number }>('PRAGMA user_version')?.user_version).toBe(24)
+    expect(SCHEMA_VERSION).toBeGreaterThanOrEqual(24)
+    expect(db.getFirstSync<{ user_version: number }>('PRAGMA user_version')?.user_version).toBe(SCHEMA_VERSION)
     expect(db.getFirstSync('SELECT number, dispatch_date, zone_code, zone_group_code, board_rank, is_urgent, awaiting_client_approval, dispatch_doc_number FROM sales_order')).toEqual({
       number: 'OV-00005',
       dispatch_date: null,
@@ -244,5 +244,36 @@ describe('migración v24 (Lote 265: despacho por orden en la pistola)', () => {
     })
     // las órdenes se reemplazan completas en cada sincronización: la v24 no toca las marcas de agua de nadie
     expect(db.getAllSync<{ resource: string }>('SELECT resource FROM sync_watermark').map((r) => r.resource)).toEqual(['asns'])
+  })
+})
+
+describe('migración v25 (empaques del producto: recibo, almacenaje y despacho)', () => {
+  it('un aparato en v24 ya sincronizado: los productos arrancan con el empaque de recibo en los tres, y la marca de agua de productos se borra para bajarlos completos una vez', () => {
+    const raw = openDatabaseSync('teikem_almacen.db')
+    for (let v = 0; v < 24; v++) raw.execSync(MIGRATIONS[v])
+    raw.execSync('PRAGMA user_version = 24;')
+    raw.runSync("INSERT INTO product (id, public_id, sku, name, is_active, pack_uom_code, pack_uom_name, pack_qty) VALUES (1, 'p1', 'SKU-1', 'Con caja', 1, 'BOX', 'Caja', 12)")
+    raw.runSync("INSERT INTO product (id, public_id, sku, name, is_active) VALUES (2, 'p2', 'SKU-2', 'Por unidad', 1)")
+    raw.runSync("INSERT INTO sync_watermark (resource, since_utc, last_run_utc) VALUES ('products', '2026-12-01T00:00:00Z', '2026-12-01T00:00:00Z')")
+    raw.runSync("INSERT INTO sync_watermark (resource, since_utc, last_run_utc) VALUES ('asns', '2026-12-01T00:00:00Z', '2026-12-01T00:00:00Z')")
+
+    const db = getDb()
+    expect(SCHEMA_VERSION).toBe(25)
+    expect(db.getFirstSync<{ user_version: number }>('PRAGMA user_version')?.user_version).toBe(25)
+    expect(
+      db.getAllSync('SELECT sku, pack_uom_code, pack_qty, storage_pack_uom_code, storage_pack_uom_name, storage_pack_qty, dispatch_pack_uom_code, dispatch_pack_uom_name, dispatch_pack_qty FROM product ORDER BY id'),
+    ).toEqual([
+      { sku: 'SKU-1', pack_uom_code: 'BOX', pack_qty: 12, storage_pack_uom_code: 'BOX', storage_pack_uom_name: 'Caja', storage_pack_qty: 12, dispatch_pack_uom_code: 'BOX', dispatch_pack_uom_name: 'Caja', dispatch_pack_qty: 12 },
+      { sku: 'SKU-2', pack_uom_code: null, pack_qty: null, storage_pack_uom_code: null, storage_pack_uom_name: null, storage_pack_qty: null, dispatch_pack_uom_code: null, dispatch_pack_uom_name: null, dispatch_pack_qty: null },
+    ])
+    // solo la de productos: la próxima sincronización los pide sin `since` (completos); lo demás sigue por diferencia
+    expect(db.getAllSync<{ resource: string }>('SELECT resource FROM sync_watermark').map((r) => r.resource)).toEqual(['asns'])
+  })
+
+  it('una instalación nueva nace con las seis columnas de empaque', () => {
+    const cols = getDb().getAllSync<{ name: string }>('PRAGMA table_info(product)').map((c) => c.name)
+    expect(cols).toEqual(
+      expect.arrayContaining(['storage_pack_uom_code', 'storage_pack_uom_name', 'storage_pack_qty', 'dispatch_pack_uom_code', 'dispatch_pack_uom_name', 'dispatch_pack_qty']),
+    )
   })
 })

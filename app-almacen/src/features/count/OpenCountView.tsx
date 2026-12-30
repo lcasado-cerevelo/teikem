@@ -303,7 +303,7 @@ export function OpenCountView({ openCount, busy, onConfirm, onCancelCount, initi
             accessibilityLabel={t('count.foundQtyLabel')}
             autoFocus
             selectTextOnFocus
-            pack={findProductPack({ publicId: draft.product.publicId, sku: draft.product.sku })}
+            pack={findProductPack({ publicId: draft.product.publicId, sku: draft.product.sku }, 'storage')}
           />
         </View>
         <View style={styles.row}>
