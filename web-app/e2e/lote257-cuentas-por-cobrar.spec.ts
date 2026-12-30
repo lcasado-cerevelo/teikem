@@ -19,6 +19,7 @@ import { join } from 'node:path'
 import * as XLSX from 'xlsx'
 import { expect, test, type APIRequestContext, type Locator, type Page } from '@playwright/test'
 import { ADMIN, API_URL, IMG_DIR, LETTERS, apiHeaders, login, ok, tenantDay } from './staffHelpers'
+import { releaseTurn, takeTurn } from './turnHelpers'
 
 test.use({ locale: 'es-PR' })
 test.setTimeout(600_000)
@@ -62,6 +63,15 @@ function sql(query: string) {
   if (process.env.E2E_SQL_USER) args.push('-U', process.env.E2E_SQL_USER, '-P', process.env.E2E_SQL_PASSWORD ?? '')
   else args.push('-E')
   execFileSync(process.env.E2E_SQLCMD ?? 'sqlcmd', args)
+}
+
+async function importReport(request: APIRequestContext, headers: Record<string, string>, name: string, csv: string) {
+  const imp = await ok<{ dryRun: boolean; counts: { matched: number; toConfirm: number } }>(
+    request.post(`${API_URL}/api/v1/receivables/import`, { headers, multipart: { file: { name, mimeType: 'text/csv', buffer: Buffer.from(csv, 'latin1') }, dryRun: 'false' } }),
+    'confirmar el reporte',
+  )
+  expect(imp.dryRun).toBe(false)
+  return imp
 }
 
 async function createSeed(request: APIRequestContext): Promise<Seed> {
@@ -169,11 +179,7 @@ async function createSeed(request: APIRequestContext): Promise<Seed> {
   csv += `"TOTAL",,,,,,,,,,${money2(grand)}\r\n`
   const csvName = `Open Invoices L257 ${sfx}.csv`
   expect(today).toBe(tenantDay(0))
-  const imp = await ok<{ dryRun: boolean; counts: { matched: number; toConfirm: number } }>(
-    request.post(`${API_URL}/api/v1/receivables/import`, { headers, multipart: { file: { name: csvName, mimeType: 'text/csv', buffer: Buffer.from(csv, 'latin1') }, dryRun: 'false' } }),
-    'confirmar el reporte',
-  )
-  expect(imp.dryRun).toBe(false)
+  const imp = await importReport(request, headers, csvName, csv)
   expect(imp.counts.matched).toBe(2)
   await ok(request.patch(`${API_URL}/api/v1/clients/${alfa.publicId}/profile`, { headers, data: { overdueGuard: 'BLOCK' } }), 'Alfa en Bloquear')
   await ok(request.patch(`${API_URL}/api/v1/clients/${beta.publicId}/profile`, { headers, data: { overdueGuard: 'WARN' } }), 'Beta en Avisar')
@@ -224,9 +230,19 @@ async function sharedSeed(request: APIRequestContext): Promise<Seed> {
 }
 
 test.beforeAll(async ({ request }, info) => {
-  info.setTimeout(600_000)
-  seed = await sharedSeed(request)
+  // la foto de cobros es de toda la compañía y el recorrido del Lote 258 confirma otra: se turnan
+  info.setTimeout(1_800_000)
+  await takeTurn('cuentas-por-cobrar')
+  const shared = await sharedSeed(request)
+  // cada tamaño confirma su propio reporte como la foto vigente: el del Lote 258 pudo reemplazarla entre los dos, y el escritorio enlaza a Gama el nombre sin emparejar
+  // (el enlace se recuerda para los reportes siguientes), así que ese nombre también es propio de cada tamaño
+  const mark = info.project.name.startsWith('movil') ? 'M' : 'E'
+  const unmatched = `${shared.unmatched} ${mark}`
+  seed = { ...shared, unmatched, csv: shared.csv.replaceAll(shared.unmatched, unmatched), csvName: shared.csvName.replace('.csv', ` ${mark}.csv`) }
+  await importReport(request, await apiHeaders(request), seed.csvName, seed.csv)
 })
+
+test.afterAll(() => releaseTurn('cuentas-por-cobrar'))
 
 // ------------------------------------------------------------------ ayudas de pantalla
 
@@ -556,9 +572,6 @@ test('Ficha del cliente, ajustes, aviso en la orden y el asistente con bloqueo y
   await expect(page.getByText('Paso 4 de 4: Autorización')).toBeVisible({ timeout: 30_000 })
   await page.getByLabel('Nombre de quien autoriza').fill('Ana Rivera')
   await page.getByRole('button', { name: 'Enviar pedido' }).click()
-  const pwd = page.getByRole('dialog', { name: 'Confirme con su contraseña' })
-  await pwd.getByLabel('Contraseña', { exact: true }).fill(ADMIN.password)
-  await pwd.getByRole('button', { name: 'Enviar pedido' }).click()
   const check = page.getByRole('dialog', { name: /^Solicitar la orden OV-/ })
   const blocked = check.getByTestId('overdue-blocked')
   await expect(blocked).toContainText('El cliente tiene', { timeout: 30_000 })

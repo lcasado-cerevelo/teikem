@@ -9,6 +9,7 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tansta
 import { api, unwrap } from '../../../kernel/api/client'
 import { arKeys } from '../../salesAnalysis/receivablesApi'
 import { CLIENT_RECEIVABLE } from '../overdue/overdueApi'
+import { signedEdit } from '../editSignature/signedEdit'
 import { salesKeys } from '../salesApi'
 import type { SalesAuthApproveRequest } from './salesAuthRules'
 
@@ -72,7 +73,7 @@ export function useSalesAuthMutations() {
   return {
     request: useMutation({
       mutationFn: (v: { orderPublicId: string; note?: string }) =>
-        unwrap(api.POST('/api/v1/sales-orders/{publicId}/request-authorization', { params: { path: { publicId: v.orderPublicId } }, body: { note: v.note || undefined } })),
+        signedEdit(v.orderPublicId, () => unwrap(api.POST('/api/v1/sales-orders/{publicId}/request-authorization', { params: { path: { publicId: v.orderPublicId } }, body: { note: v.note || undefined } }))),
       onSettled: () => void invalidate(),
     }),
     // 2026-12-15: kind = PAYMENT_TERM retira la del cambio de término de pago (la orden vuelve a la forma de pago del cliente); sin kind, la del vencido

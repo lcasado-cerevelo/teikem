@@ -176,14 +176,18 @@ for (const look of LOOKS) {
 
     // ---- comodín desconocido: el mensaje exacto del servidor bajo el patrón (sin guardar)
     await pattern.fill('OC-{zz}-#####')
-    await expect(page.getByText('El comodín {zz} no existe. Use {yyyy}, {yy}, {MM}, {dd}, {HH}, {mm}, {ss}, {client} o {consignee}.')).toBeVisible()
+    // (PENDIENTE del servidor: la vista previa de la compañía devuelve su mensaje en español también con la pantalla en inglés; al guardar sí sale traducido. Se acepta
+    // el español de hoy o su traducción, que ya existe en Localization/en/system-analytics.json; cuando el servidor lo traduzca, en inglés debe exigirse el inglés.)
+    const wildcard = 'El comodín {zz} no existe. Use {yyyy}, {yy}, {MM}, {dd}, {HH}, {mm}, {ss}, {client} o {consignee}.'
+    await expect(L ? page.getByText(wildcard) : page.getByText(wildcard).or(page.getByText(/^The wildcard \{zz\} does not exist\. Use /))).toBeVisible()
     await expect(pattern).toHaveAttribute('aria-invalid', 'true')
 
     // ---- reiniciar cada año sin comodín de fecha: el mensaje bajo el reinicio
     const reset = page.getByLabel(L ? 'Reiniciar el consecutivo de «Orden de compra»' : 'Restart the sequence of “Purchase order”')
     await pattern.fill('OC-#####')
     await reset.selectOption('YEAR')
-    await expect(page.getByText('Para reiniciar cada año el patrón debe llevar {yyyy} o {yy}.')).toBeVisible()
+    const yearly = 'Para reiniciar cada año el patrón debe llevar {yyyy} o {yy}.'
+    await expect(L ? page.getByText(yearly) : page.getByText(yearly).or(page.getByText('To reset every year, the pattern must include {yyyy} or {yy}.'))).toBeVisible()
     await expectNoHorizontalScroll(page, `error del reinicio ${tag} ${lang} ${theme}`)
     if (desktop) await page.getByRole('table', { name: purchasing }).screenshot({ path: join(SHOTS, `l251-error-${tag}-${lang}-${theme}.png`) })
     else {
@@ -191,7 +195,8 @@ for (const look of LOOKS) {
       await shot('error', false)
     }
 
-    // ---- patrón válido con el año: el ejemplo en vivo (el período del año arranca en 1) y la sugerencia de reinicio
+    // ---- patrón válido con el año: el ejemplo en vivo y la sugerencia de reinicio. El consecutivo del año es aparte del de siempre: arranca en 1 y sigue
+    // donde lo dejó la vuelta anterior (el contador solo sube), así que el número esperado se le pregunta al servidor con la misma vista previa.
     await reset.selectOption('NEVER')
     await pattern.fill('OC-{yyyy}-#####')
     const year = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Puerto_Rico', year: 'numeric' }).format(new Date())
@@ -199,7 +204,12 @@ for (const look of LOOKS) {
     await expect(example).toHaveText(new RegExp(`^OC-${year}-\\d{5}$`))
     await page.getByRole('button', { name: L ? 'Usar «Cada año»' : 'Use “Every year”' }).click()
     await expect(reset).toHaveValue('YEAR')
-    await expect(example).toHaveText(`OC-${year}-00001`)
+    const preview = await ok<{ example: string }>(
+      request.post(`${API_URL}/api/v1/tenant/numbering/preview`, { headers: await apiHeaders(request), data: { kind: KIND, pattern: 'OC-{yyyy}-#####', resetPeriod: 'YEAR' } }),
+      'vista previa del consecutivo del año',
+    )
+    expect(preview.example).toMatch(new RegExp(`^OC-${year}-\\d{5}$`))
+    await expect(example).toHaveText(preview.example)
     await expectNoHorizontalScroll(page, `editando ${tag} ${lang} ${theme}`)
     if (desktop) await page.getByRole('table', { name: purchasing }).screenshot({ path: join(SHOTS, `l251-editando-${tag}-${lang}-${theme}.png`) })
     else {
@@ -217,6 +227,7 @@ for (const look of LOOKS) {
     // ---- subir el siguiente número (del período de este año): solo hacia arriba
     const next = page.getByLabel(L ? 'Siguiente número de «Orden de compra»' : 'Next number of “Purchase order”')
     const current = Number(await next.inputValue())
+    expect(current, 'el siguiente número guardado es el del ejemplo').toBe(Number(preview.example.slice(-5)))
     await next.fill(String(Math.max(current - 1, 0)))
     if (current > 1) await expect(page.getByText(L ? `No puede ser menor que el siguiente actual (${current}).` : `It cannot be lower than the current next number (${current}).`)).toBeVisible()
     await next.fill(String(current + 5))

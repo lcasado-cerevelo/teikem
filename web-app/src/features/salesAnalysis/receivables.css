@@ -112,6 +112,9 @@
 @media (max-width:480px){
   .arx .dt-card dl,.arx-cl .dt-card dl{grid-template-columns:minmax(0,44%) minmax(0,1fr);gap:4px 10px}
   .arx .dt-card dt,.arx-cl .dt-card dt{padding-top:2px}
+  /* «Pasada después del corte» no cabe en una línea junto a su etiqueta con las letras más anchas del sistema: se salía de la tarjeta */
+  .arx .dt-card dd .chip,.arx-cl .dt-card dd .chip{max-width:100%;white-space:normal;line-height:1.4;border-radius:12px}
+  .arx .dt-card dd .chip::before,.arx-cl .dt-card dd .chip::before{flex:none}
 }
 .arx-note{margin:12px 0 0;font-size:12px}
 .arx-replace{margin:0;font-size:13px;overflow-wrap:anywhere}

@@ -13,6 +13,7 @@ import { fileURLToPath } from 'node:url'
 import { constants, inflateSync } from 'node:zlib'
 import { expect, test, type APIRequestContext, type Download, type Page } from '@playwright/test'
 import { manualImgDir, manualLang } from './manualLang'
+import { companySlug } from './companyHelpers'
 import type { components } from '../src/kernel/api/schema'
 
 type AuthResultDto = components['schemas']['AuthResultDto']
@@ -165,7 +166,7 @@ async function productsFlow(page: Page, request: APIRequestContext, s: Seed, sho
   await expect(page.getByText(`${s.suffix}-1`, { exact: true }).first()).toBeVisible()
   if (shots) await shot(page, 'productos-boton')
   const download = await downloadReport(page, page)
-  expect(download.suggestedFilename()).toMatch(/^codigos-de-barras-de-productos-advance-depot-\d{4}-\d{2}-\d{2}\.pdf$/)
+  expect(download.suggestedFilename()).toMatch(new RegExp(`^codigos-de-barras-de-productos-${await companySlug(page.request)}-\\d{4}-\\d{2}-\\d{2}\\.pdf$`))
   const text = await readPdf(download, `productos-${s.suffix}`)
 
   // lo mismo que filtra la pantalla, según el API
@@ -198,7 +199,7 @@ async function locationsFlow(page: Page, request: APIRequestContext, s: Seed, sh
   await expect(page.getByText(`GEN-${s.suffix}`).first()).toBeVisible()
   if (shots) await shot(page, 'ubicaciones-boton')
   const download = await downloadReport(page, page)
-  expect(download.suggestedFilename()).toMatch(/^codigos-de-barras-de-posiciones-advance-depot-\d{4}-\d{2}-\d{2}\.pdf$/)
+  expect(download.suggestedFilename()).toMatch(new RegExp(`^codigos-de-barras-de-posiciones-${await companySlug(page.request)}-\\d{4}-\\d{2}-\\d{2}\\.pdf$`))
   const text = await readPdf(download, `posiciones-${s.suffix}`)
 
   const headers = { Authorization: `Bearer ${await apiToken(request)}` }

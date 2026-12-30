@@ -91,6 +91,7 @@ async function expectNoHorizontalScroll(page: Page) {
     document.querySelectorAll('.stage *, .bar *, .scrim *').forEach((el) => {
       if (el.parentElement?.closest('.seg')) return
       if (el.parentElement?.closest('.dt-scroll')) return
+      if (el.matches('.rmap-svg image')) return // teselas del mapa: las del borde sobran por diseño y el plano (overflow hidden) las recorta; el plano sí se mide
       const style = getComputedStyle(el)
       if (style.visibility === 'hidden' || style.display === 'none') return
       if (el.matches('.sw input')) return

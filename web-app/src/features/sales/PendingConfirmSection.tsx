@@ -9,6 +9,7 @@ import { applyProblemDetails } from '../../kernel/api/problem'
 import { useFormat } from '../../kernel/format'
 import { useT } from '../../kernel/i18n'
 import { Chip, Modal, toast } from '../../kernel/ui'
+import { useEditSignature } from './editSignature/editSignatureContext'
 import { PackOfferHint } from './PackDiscountParts'
 import { pricedPackOf } from './packDiscountRules'
 import { PackQtyFields, usePackErrorText } from './PackQtyFields'
@@ -111,14 +112,16 @@ function PendingDialog({ order, action, onClose }: { order: SalesOrderDto; actio
   )
 }
 
-/** El bloque «Por confirmar» de la ficha (nada si la orden no tiene nada por confirmar). */
-export function PendingConfirmSection({ order }: { order: SalesOrderDto }) {
+/** El bloque «Por confirmar» de la ficha (nada si la orden no tiene nada por confirmar). `readOnly` = la orden de otro vendedor sin permiso para editarla: sin botones. */
+export function PendingConfirmSection({ order, readOnly = false }: { order: SalesOrderDto; readOnly?: boolean }) {
   const t = useT()
   const f = useFormat()
+  const sign = useEditSignature()
   const [action, setAction] = useState<Action | null>(null)
+  const start = (a: Action) => void sign.ensure(order).then((yes) => yes && setAction(a))
   const lines = pendingLines(order)
   if (lines.length === 0) return null
-  const actionable = order.pendingConfirmRoute != null && order.pendingConfirmRoute !== 'BLOCKED'
+  const actionable = !readOnly && order.pendingConfirmRoute != null && order.pendingConfirmRoute !== 'BLOCKED'
   return (
     <section className="spc" aria-labelledby="spc-title" data-testid="pending-confirm">
       <h4 id="spc-title">
@@ -138,10 +141,10 @@ export function PendingConfirmSection({ order }: { order: SalesOrderDto }) {
             {actionable && (
               <Can perm="sales.create|sales.modify">
                 <span className="spc-actions">
-                  <button type="button" className="btn sm flow" onClick={() => setAction({ kind: 'confirm', line: l })} aria-label={t('salesPending.confirmOf', { sku: l.sku ?? '' })}>
+                  <button type="button" className="btn sm flow" onClick={() => start({ kind: 'confirm', line: l })} aria-label={t('salesPending.confirmOf', { sku: l.sku ?? '' })}>
                     {t('salesPending.confirm')}
                   </button>
-                  <button type="button" className="btn sm" onClick={() => setAction({ kind: 'discard', line: l })} aria-label={t('salesPending.discardOf', { sku: l.sku ?? '' })}>
+                  <button type="button" className="btn sm" onClick={() => start({ kind: 'discard', line: l })} aria-label={t('salesPending.discardOf', { sku: l.sku ?? '' })}>
                     {t('salesPending.discard')}
                   </button>
                 </span>

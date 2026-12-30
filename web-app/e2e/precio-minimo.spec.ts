@@ -58,6 +58,8 @@ async function loginUi(page: Page, email: string) {
   await page.context().clearCookies()
   if (page.url().startsWith('http')) await page.evaluate(() => (localStorage.clear(), sessionStorage.clear()))
   await page.goto('/login')
+  // se borró también el idioma elegido: sin él, al entrar manda la preferencia guardada en la cuenta (compartida: otro recorrido pudo dejar al administrador en inglés)
+  await page.evaluate(() => localStorage.setItem('teikem.lang', 'es'))
   await page.getByLabel('Correo electrónico').fill(email)
   await page.getByLabel('Contraseña', { exact: true }).fill(ADMIN.password)
   await page.getByRole('button', { name: 'Entrar' }).click()

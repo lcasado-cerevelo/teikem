@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { PR_FORMAT, resetFormatSettings, setFormatSettings } from '../format'
 import { DateField } from './DateField'
 import { DateTimeField } from './DateTimeField'
+import { Modal } from './Modal'
 
 function Host({ initial = '', onValue, min, max, readOnly }: { initial?: string; onValue?: (v: string) => void; min?: string; max?: string; readOnly?: boolean }) {
   const [value, setValue] = useState(initial)
@@ -53,6 +54,35 @@ describe('DateField', () => {
     expect(screen.getByRole('group', { name: 'Calendar' })).toBeInTheDocument()
     await user.keyboard('{Escape}')
     expect(screen.queryByRole('group', { name: 'Calendar' })).toBeNull()
+  })
+
+  it('se cierra cuando el foco pasa a otro campo sin clic ni Tab («Siguiente» del teclado del teléfono); dentro del calendario sigue abierto', async () => {
+    const user = userEvent.setup()
+    render(
+      <>
+        <Host />
+        <input aria-label="Odómetro" />
+      </>,
+    )
+    await user.click(screen.getByLabelText('Fecha'))
+    act(() => screen.getByRole('button', { name: 'Next month' }).focus())
+    expect(screen.getByRole('group', { name: 'Calendar' })).toBeInTheDocument()
+    act(() => screen.getByLabelText('Fecha').focus())
+    act(() => screen.getByLabelText('Odómetro').focus())
+    expect(screen.queryByRole('group', { name: 'Calendar' })).toBeNull()
+  })
+
+  it('un modal que se abre con la fecha de primer campo le da el foco sin abrir el calendario encima; tocarla sí lo abre', async () => {
+    const user = userEvent.setup()
+    render(
+      <Modal open title="Cerrar" onClose={() => {}}>
+        <Host />
+      </Modal>,
+    )
+    expect(screen.getByLabelText('Fecha')).toHaveFocus()
+    expect(screen.queryByRole('group', { name: 'Calendar' })).toBeNull()
+    await user.click(screen.getByLabelText('Fecha'))
+    expect(screen.getByRole('group', { name: 'Calendar' })).toBeInTheDocument()
   })
 
   it('solo entran números y los separadores aparecen solos; incompleta = vacía', async () => {

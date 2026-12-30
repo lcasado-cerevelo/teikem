@@ -9,6 +9,7 @@
 import { readFileSync } from 'node:fs'
 import { constants, inflateSync } from 'node:zlib'
 import { expect, test, type APIRequestContext, type Download, type Page } from '@playwright/test'
+import { companySlug } from './companyHelpers'
 import type { components } from '../src/kernel/api/schema'
 
 type AuthResultDto = components['schemas']['AuthResultDto']
@@ -178,7 +179,7 @@ async function flow(page: Page, s: Seed, mobile: boolean) {
   await expect(dialog.getByRole('switch', { name: 'Incluir posiciones vacías' })).not.toBeChecked()
   if (mobile) await expectNoHorizontalScroll(page)
   const download = await generate(page)
-  expect(download.suggestedFilename()).toMatch(/^productos-por-posicion-advance-depot-\d{4}-\d{2}-\d{2}\.pdf$/)
+  expect(download.suggestedFilename()).toMatch(new RegExp(`^productos-por-posicion-${await companySlug(page.request)}-\\d{4}-\\d{2}-\\d{2}\\.pdf$`))
   const text = await readPdf(download, `productos-${s.suffix}`)
   // desde 2026-10-10 el PDF usa el formato de Códigos de barras: cada posición abre con su encabezado «Posición {código} · Zona … — N producto(s)»
   expect(text).toContain(`Posición ${s.binA.code}`)

@@ -53,7 +53,8 @@ async function seedReport(request: APIRequestContext, variant: 'E' | 'M'): Promi
 
   const role = `Campo informe ${sfx}`
   await ok(request.post(`${API_URL}/api/v1/roles`, { headers, data: { name: role, permissions: ['sales.view', 'sales.create', 'sales.fieldtrack'] } }), 'rol de campo')
-  const seller = variant === 'E' ? `Marilyn Ortiz ${sfx}` : `Indhyra Ortiz ${sfx}`
+  // la «I» la distingue de la Marilyn Ortiz de otros recorridos de ventas que caen en el mismo trabajador (mismo sufijo)
+  const seller = variant === 'E' ? `Marilyn Ortiz I${sfx}` : `Indhyra Ortiz I${sfx}`
   const email = `informe.${sfx.toLowerCase()}@teikem.local`
   const user = await ok<{ user: { id: number } }>(request.post(`${API_URL}/api/v1/users`, { headers, data: { email, fullName: seller, password: ADMIN.password, roles: [role] } }), 'vendedora')
   const sLogin = await ok<{ tokens: { accessToken: string } }>(request.post(`${API_URL}/api/v1/auth/login`, { data: { email, password: ADMIN.password } }), 'login de la vendedora')

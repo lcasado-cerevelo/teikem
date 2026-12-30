@@ -275,8 +275,10 @@ test.describe('Lote F6 — escritorio', () => {
     await pickFilterByText(page, 'SKU o nombre', PRODUCT_NAME, SKU)
     const row = page.getByRole('row').filter({ hasText: SKU })
     await expect(row).toHaveCount(1)
-    // columnas: SKU, Producto, Categoría, Empaque, Marca, Dueño, Disponible, Reservado, Total, Rastreo, Estado
-    await expect(row.getByRole('cell').nth(8)).toHaveText('0')
+    // la columna Total se busca por su encabezado (la foto del Lote 240 corrió las demás; «Reservado» sin nada dice «—»)
+    const totalCol = (await page.getByRole('columnheader').allInnerTexts()).findIndex((h) => /^total$/i.test(h.trim()))
+    expect(totalCol, 'columna Total').toBeGreaterThan(0)
+    await expect(row.getByRole('cell').nth(totalCol)).toHaveText('0')
     await shot(page, 'productos')
     // clic en la fila = "Editar producto" (SKU bloqueado, Total en solo lectura)
     await row.click()

@@ -1,7 +1,6 @@
 // Escena 4 — Venta con el asistente: kit + producto, firma al final (ENSAYO). Parte del estado E03.
 import { test } from '@playwright/test'
 import { clicEn, escribir, nuevoReloj, paso, finEscena, prepararCursor, señalar, tokensFueraDeCamara, ponerSesion, expect, API_URL } from '../ayudas'
-import { ADMIN } from '../../staffHelpers'
 
 const ZOOM = Number(process.env.VIDEO_ZOOM ?? '1.25')
 test.use({ launchOptions: { args: [`--force-device-scale-factor=${ZOOM}`] } })
@@ -100,13 +99,8 @@ test('E04 - venta con asistente', async ({ browser, baseURL, request }) => {
     await expect(pad).toHaveAttribute('aria-label', /firmado/)
   })
   await shot('firma')
-  await paso(page, reloj, 'Enviar con contraseña', { l: 15 }, async () => {
+  await paso(page, reloj, 'Enviar el pedido', { l: 15 }, async () => {
     await clicEn(page, page.getByRole('button', { name: 'Enviar pedido' }))
-    const d = page.getByRole('dialog')
-    const pwd = d.getByLabel('Contraseña', { exact: true })
-    await expect(pwd).toBeVisible()
-    await clicEn(page, pwd); await escribir(pwd, ADMIN.password)
-    await clicEn(page, d.getByRole('button', { name: 'Enviar pedido' }))
     await expect(page.getByRole('heading', { name: 'Pedido enviado' })).toBeVisible({ timeout: 30_000 })
   })
   await shot('enviado')

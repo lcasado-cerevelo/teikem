@@ -1,0 +1,10 @@
+/* 2026-12-30: ficha del usuario — «Teléfonos que firman pedidos» */
+.usp { display: flex; flex-direction: column; gap: 6px; min-width: 0; margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line-2); }
+.usp h3 { margin: 0; font-size: 13px; }
+.usp > p { margin: 0; }
+.usp-list { display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; }
+.usp-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-width: 0; padding: 8px 0; }
+.usp-row + .usp-row { border-top: 1px solid var(--line-2); }
+.usp-main { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.usp-main .help { display: block; margin: 2px 0 0; }
+.usp-row .btn { flex: none; }

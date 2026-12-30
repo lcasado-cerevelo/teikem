@@ -11,7 +11,7 @@ import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { expect, test, type Page } from '@playwright/test'
 import { contractData, withRates } from './rates'
-import { API_URL, apiHeaders, enableModule, LETTERS, login, ok } from './staffHelpers'
+import { ADMIN, API_URL, apiHeaders, enableModule, LETTERS, login, ok } from './staffHelpers'
 
 test.use({ locale: 'es-PR', deviceScaleFactor: 1 })
 test.setTimeout(300_000)
@@ -51,17 +51,23 @@ test('Avisos omitidos, resultado de trabajos y CSV de la bandeja salen en el idi
   const auth = { ...headers }
 
   // ---------------------------------------------------------------- (a) aviso omitido
+  // quien silencia es Carlos (despacho) y no el administrador: así, ni a la vez ni si este recorrido se corta a medias, queda silenciado el aviso de prueba
+  // que esperan los recorridos del administrador (Lote 52)
+  const carlosLogin = await ok<{ tokens?: { accessToken?: string } }>(request.post(`${API_URL}/api/v1/auth/login`, { data: { email: 'teikem+dispatch@cerevelo.com', password: ADMIN.password } }), 'login de despacho')
+  const carlos = { Authorization: `Bearer ${carlosLogin.tokens?.accessToken ?? ''}` }
+  const carlosId = (await ok<{ userId: number }>(request.get(`${API_URL}/api/v1/me`, { headers: carlos }), 'me de despacho')).userId
   const rule = await ok<{ publicId: string }>(request.post(`${API_URL}/api/v1/notifications/rules`, {
-    headers: auth, data: { eventCode: 'TEST', name: `Regla F3 ${s}`, isActive: true, channels: [{ channel: 'APP', isEnabled: true }], recipients: [{ kind: 'USER', userId: 1 }] },
+    headers: auth, data: { eventCode: 'TEST', name: `Regla F3 ${s}`, isActive: true, channels: [{ channel: 'APP', isEnabled: true }], recipients: [{ kind: 'USER', userId: carlosId }] },
   }), 'regla')
   await ok(request.patch(`${API_URL}/api/v1/notifications/rules/${rule.publicId}`, { headers: auth, data: { isActive: true } }), 'activar')
-  await ok(request.put(`${API_URL}/api/v1/inbox/prefs/TEST`, { headers: auth, data: { isMuted: true } }), 'silenciar')
+  await ok(request.put(`${API_URL}/api/v1/inbox/prefs/TEST`, { headers: carlos, data: { muted: true } }), 'silenciar')
   await ok(request.post(`${API_URL}/api/v1/notifications/test-event`, { headers: auth, data: { message: `F3 ${s}` } }), 'evento')
   await expect.poll(async () => {
-    const log = (await (await request.get(`${API_URL}/api/v1/notifications/log?take=20`, { headers: auth })).json()) as { items: { ruleName: string; status: string }[] }
+    const log = (await (await request.get(`${API_URL}/api/v1/notifications/log?take=100`, { headers: auth })).json()) as { items: { ruleName: string; status: string }[] }
     return log.items.some((i) => i.ruleName === `Regla F3 ${s}` && i.status === 'SKIPPED')
   }, { timeout: 30_000 }).toBe(true)
-  await ok(request.put(`${API_URL}/api/v1/inbox/prefs/TEST`, { headers: auth, data: { isMuted: false } }), 'des-silenciar')
+  await ok(request.put(`${API_URL}/api/v1/inbox/prefs/TEST`, { headers: carlos, data: { muted: false } }), 'des-silenciar')
+  await ok(request.patch(`${API_URL}/api/v1/notifications/rules/${rule.publicId}`, { headers: auth, data: { isActive: false } }), 'apagar la regla')
 
   // ---------------------------------------------------------------- (b) trabajo programado corrido a mano
   await ok(request.post(`${API_URL}/api/v1/jobs/JOB_RUN_PURGE/run`, { headers: auth }), 'trabajo')
@@ -110,7 +116,7 @@ test('Avisos omitidos, resultado de trabajos y CSV de la bandeja salen en el idi
     await setLang(page, lang)
     await page.getByRole('tab', { name: lang === 'en' ? /Log/ : /Registro/ }).click()
     const wanted = lang === 'en' ? 'The user muted this notice.' : 'El usuario silenció este aviso.'
-    const row = page.getByRole('row', { name: new RegExp(`Regla F3 ${s}`) }).first()
+    const row = page.locator('tbody tr, .dt-cards > li').filter({ hasText: `Regla F3 ${s}` }).first()   // en el teléfono cada fila es una tarjeta
     await expect(row).toBeVisible({ timeout: 30_000 })
     await expect(row).toContainText(wanted)
     if (lang === 'en') await expect(row).not.toContainText('silenció')

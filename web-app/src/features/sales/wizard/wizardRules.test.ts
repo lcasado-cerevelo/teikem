@@ -352,14 +352,12 @@ describe('retomar un borrador', () => {
 })
 
 describe('qué pasó al enviar', () => {
-  it('faltante, crédito, contraseña, MFA, reautenticación y lo demás', () => {
+  it('faltante, crédito, vencido y lo demás', () => {
     expect(submitOutcome({ status: 409, code: 'insufficient_stock' })).toBe('shortage')
     expect(submitOutcome({ status: 409, code: 'conflict' })).toBe('other')
     expect(submitOutcome({ status: 422, code: 'credit_exceeded' })).toBe('credit')
-    expect(submitOutcome({ status: 400, code: 'validation', errors: { password: ['Contraseña incorrecta.'] } })).toBe('password')
-    expect(submitOutcome({ status: 400, code: 'validation', errors: { MfaCode: ['Código MFA inválido.'] } })).toBe('mfa')
-    expect(submitOutcome({ status: 403, code: 'aal2_required' })).toBe('reauth')
-    expect(submitOutcome({ status: 400, code: 'validation', errors: { signature: ['x'] } })).toBe('other')
+    expect(submitOutcome({ status: 422, code: 'overdue_blocked' })).toBe('overdue')
+    expect(submitOutcome({ status: 400, code: 'validation' })).toBe('other')
     expect(submitOutcome(null)).toBe('other')
   })
 })

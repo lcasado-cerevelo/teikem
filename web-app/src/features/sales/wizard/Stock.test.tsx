@@ -221,10 +221,8 @@ describe('Lote 235 — almacén de la orden y disponible en el pedido guiado', (
     await screen.findByRole('heading', { level: 2, name: 'Autorización y envío' })
 
     await user.click(screen.getByRole('button', { name: 'Enviar pedido' }))
-    const dialog = await screen.findByRole('dialog', { name: 'Confirme con su contraseña' })
-    await user.type(within(dialog).getByLabelText('Contraseña'), 'Secreta1!{Enter}')
     await waitFor(() => expect(sent('POST', '/api/v1/sales-orders/o-1/submit')).toHaveLength(1))
-    expect(sent('POST', '/api/v1/sales-orders/o-1/submit')[0].body).toMatchObject({ authMethod: 'PASSWORD', allowBackorder: true })
+    expect(sent('POST', '/api/v1/sales-orders/o-1/submit')[0].body).toMatchObject({ authMethod: 'WEB', allowBackorder: true })
     // no hizo falta el diálogo de faltante
     expect(sent('GET', '/api/v1/sales-orders/o-1/availability')).toHaveLength(0)
     expect(await screen.findByText('OV-00042')).toBeInTheDocument()

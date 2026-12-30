@@ -54,7 +54,12 @@ test.beforeAll(async ({ request }) => {
   )
   await ok(request.post(`${API_URL}/api/v1/inventory/adjustments`, { headers, data: { productPublicId: product.product.publicId, warehousePublicId: warehouseId, binId: 2, quantity: 400, reason: 'FOUND', notes: 'e2e lote 243' } }), 'existencia')
   const clientName = `Farmacia L243 ${LETTERS}`
-  const client = await ok<{ publicId: string }>(request.post(`${API_URL}/api/v1/clients`, { headers, data: { name: clientName } }), 'cliente')
+  const client = await ok<{ id: number; publicId: string }>(request.post(`${API_URL}/api/v1/clients`, { headers, data: { name: clientName } }), 'cliente')
+  // el vendedor de la orden es el titular de la ruta del cliente (o su preferido), no quien la captura: sin él, el aviso «Vendedor de la orden» sale omitido
+  const me = await ok<{ userId: number }>(request.get(`${API_URL}/api/v1/me`, { headers }), 'yo')
+  const route = await ok<{ id: number }>(request.post(`${API_URL}/api/v1/sales-analysis/routes`, { headers, data: { name: `Ruta L243 ${LETTERS}` } }), 'ruta de venta')
+  await ok(request.post(`${API_URL}/api/v1/sales-analysis/routes/${route.id}/people`, { headers, data: { userId: me.userId, role: 'PRIMARY' } }), 'titular de la ruta')
+  await ok(request.put(`${API_URL}/api/v1/sales-analysis/clients/${client.id}/sales`, { headers, data: { routeId: route.id } }), 'ruta del cliente')
   // personas: la principal con correo (sin marcar), otra marcada con correo y otra marcada sin correo (la web lo señala)
   const mail = (value: string) => [{ contactType: 'EMAIL', value, isPrimary: true }]
   await ok(request.post(`${API_URL}/api/v1/clients/${client.publicId}/contacts`, { headers, data: { fullName: 'Rosa Principal', role: 'Compras', isPrimary: true, contactPoints: mail(`principal-${LETTERS}@example.test`) } }), 'contacto principal')
@@ -62,6 +67,14 @@ test.beforeAll(async ({ request }) => {
   await ok(request.post(`${API_URL}/api/v1/clients/${client.publicId}/contacts`, { headers, data: { fullName: 'Nora Sin Correo', role: 'Caja', receivesEmailNotifications: true } }), 'contacto sin correo')
   const order = await requestOrder(request, `Nota <b>prueba</b> ${LETTERS}`, client.publicId, warehouseId, product.product.publicId)
   S = { clientId: client.publicId, clientName, orderNumber: order.number, orderId: order.publicId, productId: product.product.publicId, warehouseId }
+})
+
+test.afterAll(async ({ request }) => {
+  // la regla de la prueba se apaga: encendida, avisaría en cada orden de los demás recorridos
+  if (!S?.rulePublicId) return
+  const headers = await apiHeaders(request)
+  const rule = await ok<{ rowVersion: string }>(request.get(`${API_URL}/api/v1/notifications/rules/${S.rulePublicId}`, { headers }), 'regla')
+  await ok(request.patch(`${API_URL}/api/v1/notifications/rules/${S.rulePublicId}`, { headers, data: { isActive: false, rowVersion: rule.rowVersion } }), 'apagar la regla')
 })
 
 /** Todo el documento cabe en el ancho de la ventana. */
@@ -224,7 +237,7 @@ test('Ajustes → Operación → Ventas: la ayuda del correo de la orden enlaza 
 })
 
 // La fila omitida de diagnóstico («(Vendedor de la orden)» con su motivo) no se puede provocar aquí sin carreras: el API de pruebas solo tiene la campanita
-// (el canal EMAIL sin configurar no se deja encender) y el vendedor es el administrador que solicita, que siempre tiene usuario. La cubren xunit
+// (el canal EMAIL sin configurar no se deja encender) y el vendedor (el titular de la ruta del cliente) es el administrador, que siempre tiene usuario. La cubren xunit
 // (NotificationContentSqlTests, SalesOrderEmailSqlTests) y la prueba de pantalla NotificationRulesScreen.test.tsx (la tabla pinta el destinatario y el motivo).
 test('Registro de avisos: al solicitar otra orden la regla avisa por la campanita y el registro lo muestra', async ({ page, request, isMobile }) => {
   // la regla se enciende por API (la campanita), se solicita otra orden y se espera el aviso del vendedor
@@ -237,7 +250,8 @@ test('Registro de avisos: al solicitar otra orden la regla avisa por la campanit
   await expect
     .poll(
       async () => {
-        const res = await ok<{ items: Row[] }>(request.get(`${API_URL}/api/v1/notifications/log?eventCode=SALES_ORDER_REQUESTED&take=50`, { headers }), 'registro')
+        // solo lo enviado por la campanita: con las reglas activas de otros recorridos el registro se llena rápido
+        const res = await ok<{ items: Row[] }>(request.get(`${API_URL}/api/v1/notifications/log?eventCode=SALES_ORDER_REQUESTED&channel=APP&status=SENT&take=200`, { headers }), 'registro')
         rows = res.items.filter((r) => r.ruleName === `Correo con la orden ${LETTERS}`)
         return rows.some((r) => r.channel === 'APP' && r.status === 'SENT')
       },

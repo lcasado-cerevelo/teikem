@@ -18,6 +18,7 @@ import { join } from 'node:path'
 import { expect, test, type APIRequestContext, type Locator, type Page } from '@playwright/test'
 import { manualLang, manualTarget } from './manualLang'
 import { ADMIN, API_URL, IMG_DIR, LETTERS, apiHeaders, login, ok, tenantDay } from './staffHelpers'
+import { releaseTurn, takeTurn } from './turnHelpers'
 
 test.use({ locale: 'es-PR' })
 test.setTimeout(300_000)
@@ -53,6 +54,8 @@ interface Seed {
   sets: Record<'d' | 'm', ClientSet>
   seller: Person
   sup: Person
+  /** El reporte «Facturas abiertas» de este recorrido (se confirma al empezar cada tamaño). */
+  csv: string
   origMode: string
 }
 let seed: Seed
@@ -124,22 +127,17 @@ async function createSeed(request: APIRequestContext): Promise<Seed> {
       grand += 425
     }
   csv += `"TOTAL",,,,,,,,,,${grand.toFixed(2)}\r\n`
-  const imp = await ok<{ dryRun: boolean }>(
-    request.post(`${API_URL}/api/v1/receivables/import`, { headers, multipart: { file: { name: `Open Invoices L258 ${sfx}.csv`, mimeType: 'text/csv', buffer: Buffer.from(csv, 'latin1') }, dryRun: 'false', cutoffDate: tenantDay(0) } }),
-    'confirmar el reporte',
-  )
-  expect(imp.dryRun).toBe(false)
-
-  // la compañía en BLOCK (se restablece al final) con 48 h de caducidad
+  // el modo del bloqueo de la compañía antes del recorrido (cada tamaño lo pone en BLOCK al empezar y lo devuelve al terminar)
   const settings = await ok<{ overdueGuardMode: string }>(request.get(`${API_URL}/api/v1/tenant/settings`, { headers }), 'ajustes')
-  await ok(request.put(`${API_URL}/api/v1/tenant/settings`, { headers, data: { overdueGuardMode: 'BLOCK', authRequestExpiryHours: 48 } }), 'compañía en BLOCK')
 
-  // la vendedora (rol «Sales», sin orders.overdue_override) y el supervisor (los permisos de «Sales» + autorizar el vencido + ver el análisis; tope 500)
+  // la vendedora (rol «Sales», sin orders.overdue_override) y el supervisor (los permisos de «Sales» + ver las órdenes de todos + autorizar el vencido + ver el análisis; tope 500)
   const roles = await ok<{ name: string; permissions: string[] }[]>(request.get(`${API_URL}/api/v1/roles`, { headers }), 'roles')
   const salesPerms = roles.find((r) => r.name === 'Sales')?.permissions ?? ['sales.view', 'sales.create', 'clients.read', 'products.view', 'warehouses.view']
   expect(salesPerms).not.toContain('orders.overdue_override')
+  // desde el 2026-12-15 cada vendedor ve solo sus órdenes: sin este permiso el supervisor no abriría la de Vera (404)
+  expect(salesPerms).not.toContain('sales.viewall')
   const supRole = `Supervisa vencido L258 ${sfx}`
-  await ok(request.post(`${API_URL}/api/v1/roles`, { headers, data: { name: supRole, permissions: [...new Set([...salesPerms, 'orders.overdue_override', 'sales.analysis.view'])] } }), 'rol del supervisor')
+  await ok(request.post(`${API_URL}/api/v1/roles`, { headers, data: { name: supRole, permissions: [...new Set([...salesPerms, 'sales.viewall', 'orders.overdue_override', 'sales.analysis.view'])] } }), 'rol del supervisor')
   const mkUser = async (email: string, fullName: string, role: string): Promise<Person> => {
     const u = await ok<{ user: { id: number } }>(request.post(`${API_URL}/api/v1/users`, { headers, data: { email, fullName, password: ADMIN.password, roles: [role] } }), fullName)
     return { email, id: u.user.id, name: fullName }
@@ -148,7 +146,7 @@ async function createSeed(request: APIRequestContext): Promise<Seed> {
   const sup = await mkUser(`sergio.l258.${sfx.toLowerCase()}@teikem.local`, `Sergio Supervisor ${sfx}`, supRole)
   await ok(request.put(`${API_URL}/api/v1/users/${sup.id}/overdue-auth-limit`, { headers, data: { maxAmount: 500 } }), 'tope del supervisor')
 
-  return { sfx, warehouse: wh.publicId, product: prod.product.publicId, sets, seller, sup, origMode: settings.overdueGuardMode }
+  return { sfx, warehouse: wh.publicId, product: prod.product.publicId, sets, seller, sup, csv, origMode: settings.overdueGuardMode }
 }
 
 /** La preparación la hace el primer trabajador que llega (mkdir es atómico); los demás esperan su resultado. */
@@ -181,18 +179,25 @@ async function sharedSeed(request: APIRequestContext): Promise<Seed> {
 }
 
 test.beforeAll(async ({ request }, info) => {
-  info.setTimeout(600_000)
+  // la foto de cobros y el modo del bloqueo son de toda la compañía: se turna con el recorrido del Lote 257, que confirma su propio reporte
+  info.setTimeout(1_800_000)
+  await takeTurn('cuentas-por-cobrar')
   seed = await sharedSeed(request)
+  const headers = await apiHeaders(request)
+  // el reporte de este recorrido como la foto vigente (el del 257 pudo reemplazarla entre los dos tamaños; el mismo archivo reemplaza su propio lote)
+  const imp = await ok<{ dryRun: boolean }>(
+    request.post(`${API_URL}/api/v1/receivables/import`, { headers, multipart: { file: { name: `Open Invoices L258 ${seed.sfx}.csv`, mimeType: 'text/csv', buffer: Buffer.from(seed.csv, 'latin1') }, dryRun: 'false', cutoffDate: tenantDay(0) } }),
+    'confirmar el reporte',
+  )
+  expect(imp.dryRun).toBe(false)
+  // la compañía en BLOCK con 48 h de caducidad
+  await ok(request.put(`${API_URL}/api/v1/tenant/settings`, { headers, data: { overdueGuardMode: 'BLOCK', authRequestExpiryHours: 48 } }), 'compañía en BLOCK')
 })
 
-/** El último proyecto que termina deja el modo del bloqueo de la compañía como estaba. */
-test.afterAll(async ({ request }, info) => {
-  if (!seed) return
-  writeFileSync(join(SHARED, `done-${info.project.name}`), '1')
-  if (existsSync(join(SHARED, 'done-escritorio')) && existsSync(join(SHARED, 'done-movil'))) {
-    const headers = await apiHeaders(request)
-    await request.put(`${API_URL}/api/v1/tenant/settings`, { headers, data: { overdueGuardMode: seed.origMode } })
-  }
+/** Cada tamaño deja el modo del bloqueo de la compañía como estaba y suelta el turno. */
+test.afterAll(async ({ request }) => {
+  if (seed) await request.put(`${API_URL}/api/v1/tenant/settings`, { headers: await apiHeaders(request), data: { overdueGuardMode: seed.origMode } })
+  releaseTurn('cuentas-por-cobrar')
 })
 
 async function tokenOf(request: APIRequestContext, email: string): Promise<Record<string, string>> {

@@ -2,6 +2,7 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api, unwrap } from '../../kernel/api/client'
 import type { components, paths } from '../../kernel/api/schema'
+import { signedEdit } from './editSignature/signedEdit'
 
 type Schemas = components['schemas']
 export type SalesOrderDto = Schemas['SalesOrderDto']
@@ -150,29 +151,30 @@ export function useBackorders(q: string) {
   return useQuery({ queryKey: salesKeys.backorders(q), queryFn: () => unwrap(api.GET('/api/v1/sales-orders/backorders', { params: { query: { q: q || undefined } } })) })
 }
 
+/** 2026-12-30: las que editan la orden pasan por `signedEdit` (la de otro vendedor se firma con la contraseña y se repite la acción). */
 export function useSalesMutations() {
   const qc = useQueryClient()
   const refresh = () => qc.invalidateQueries({ queryKey: salesKeys.all })
   return {
     create: useMutation({ mutationFn: (body: SalesOrderRequest) => unwrap(api.POST('/api/v1/sales-orders', { body })), onSettled: refresh }),
     update: useMutation({
-      mutationFn: (v: { id: string; body: SalesOrderRequest }) => unwrap(api.PATCH('/api/v1/sales-orders/{publicId}', { params: { path: { publicId: v.id } }, body: v.body })),
+      mutationFn: (v: { id: string; body: SalesOrderRequest }) => signedEdit(v.id, () => unwrap(api.PATCH('/api/v1/sales-orders/{publicId}', { params: { path: { publicId: v.id } }, body: v.body }))),
       onSettled: refresh,
     }),
     check: useMutation({ mutationFn: (id: string) => unwrap(api.GET('/api/v1/sales-orders/{publicId}/availability', { params: { path: { publicId: id } } })) }),
     request: useMutation({
       // Lote 257: overrideOverdue = autorizar el vencido del cliente (orders.overdue_override)
       mutationFn: (v: { id: string; allowBackorder?: boolean; overrideCredit?: boolean; overrideOverdue?: boolean }) =>
-        unwrap(api.POST('/api/v1/sales-orders/{publicId}/request', { params: { path: { publicId: v.id } }, body: { allowBackorder: v.allowBackorder, overrideCredit: v.overrideCredit, overrideOverdue: v.overrideOverdue } })),
+        signedEdit(v.id, () => unwrap(api.POST('/api/v1/sales-orders/{publicId}/request', { params: { path: { publicId: v.id } }, body: { allowBackorder: v.allowBackorder, overrideCredit: v.overrideCredit, overrideOverdue: v.overrideOverdue } }))),
       onSettled: refresh,
     }),
     cancel: useMutation({
-      mutationFn: (v: { id: string; comment?: string }) => unwrap(api.POST('/api/v1/sales-orders/{publicId}/cancel', { params: { path: { publicId: v.id } }, body: { comment: v.comment } })),
+      mutationFn: (v: { id: string; comment?: string }) => signedEdit(v.id, () => unwrap(api.POST('/api/v1/sales-orders/{publicId}/cancel', { params: { path: { publicId: v.id } }, body: { comment: v.comment } }))),
       onSettled: refresh,
     }),
     // Lote 239: borrar un borrador SIN productos (fue un error; no queda como «cancelada»). 409 si ya tiene productos o fue solicitada.
     remove: useMutation({
-      mutationFn: (v: { id: string }) => unwrap(api.DELETE('/api/v1/sales-orders/{publicId}', { params: { path: { publicId: v.id } } })),
+      mutationFn: (v: { id: string }) => signedEdit(v.id, () => unwrap(api.DELETE('/api/v1/sales-orders/{publicId}', { params: { path: { publicId: v.id } } }))),
       onSettled: refresh,
     }),
     fulfillLine: useMutation({
@@ -203,15 +205,15 @@ export function useSalesMutations() {
     // 2026-12-15 (requerimiento 9): confirmar o descartar lo «por confirmar» de una línea (quantity vacía = todo)
     confirmPending: useMutation({
       mutationFn: (v: { id: string; lineId: number; quantity?: number; allowBackorder?: boolean; overrideCredit?: boolean }) =>
-        unwrap(api.POST('/api/v1/sales-orders/{publicId}/lines/{lineId}/confirm-pending', {
+        signedEdit(v.id, () => unwrap(api.POST('/api/v1/sales-orders/{publicId}/lines/{lineId}/confirm-pending', {
           params: { path: { publicId: v.id, lineId: v.lineId } },
           body: { quantity: v.quantity, allowBackorder: v.allowBackorder, overrideCredit: v.overrideCredit },
-        })),
+        }))),
       onSettled: refresh,
     }),
     discardPending: useMutation({
       mutationFn: (v: { id: string; lineId: number; quantity?: number; reason: string }) =>
-        unwrap(api.POST('/api/v1/sales-orders/{publicId}/lines/{lineId}/discard-pending', { params: { path: { publicId: v.id, lineId: v.lineId } }, body: { quantity: v.quantity, reason: v.reason } })),
+        signedEdit(v.id, () => unwrap(api.POST('/api/v1/sales-orders/{publicId}/lines/{lineId}/discard-pending', { params: { path: { publicId: v.id, lineId: v.lineId } }, body: { quantity: v.quantity, reason: v.reason } }))),
       onSettled: refresh,
     }),
   }

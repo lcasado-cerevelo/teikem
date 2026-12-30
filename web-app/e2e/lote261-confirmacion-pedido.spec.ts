@@ -3,9 +3,9 @@
 // vendedor con el rol «Sales» (sin MFA). Cada pedido es un borrador ya listo (cliente, producto, recogido) creado por el API a nombre del vendedor; la pantalla lo
 // retoma en el paso «Autorización» (`/sales-orders/new-order?order=`).
 // Recorre: el administrador escoge el modo en Seguridad y auditoría → Sesiones y MFA → «Confirmación del envío del pedido» (guardar y recargar) y el vendedor
-// envía un pedido en cada modo: ALWAYS pide la contraseña; WINDOW pide la contraseña en el primero y el segundo sale sin pedir nada («Verificado hasta las HH:MM»,
-// la orden dice «Confirmado con la verificación de la sesión»); TRUSTED_NETWORK desde loopback (nunca está en una red de confianza) pide la contraseña como
-// siempre, y la política avisa que la función está apagada en el servidor y que no hay IPs preferidas. Escritorio y móvil (360 px, sin scroll horizontal);
+// envía un pedido en cada modo. Desde el 2026-12-30 la política vale en el TELÉFONO (contraseña o huella): en la web «Enviar pedido» sale directo en los tres
+// modos y la orden no lleva el dato «Confirmación del envío». En TRUSTED_NETWORK,
+// la política avisa que la función está apagada en el servidor y que no hay IPs preferidas. Escritorio y móvil (360 px, sin scroll horizontal);
 // claro/oscuro y es/en en las capturas principales. Al final deja la compañía en ALWAYS.
 // Los dos proyectos cambian el mismo ajuste de la compañía: cada prueba toma un candado compartido (mkdir atómico) para no pisarse aunque corran a la vez.
 // Capturas: docs/manual/frontend/img/l261-web-*.png (escritorio) y l261-web-movil-*.png (móvil).
@@ -46,7 +46,8 @@ async function platformToken(request: APIRequestContext, tenantId: number): Prom
 
 async function createSeed(request: APIRequestContext): Promise<Seed> {
   const headers = await apiHeaders(request)
-  const sfx = `C${LETTERS}`
+  // «CP» y no «C»: el recorrido del Lote 257 usa «C» y, en el mismo trabajador, el sufijo es el mismo (la zona de ALM-01 chocaba: 409)
+  const sfx = `CP${LETTERS}`
   const me = await ok<{ tenantId: number }>(request.get(`${API_URL}/api/v1/me`, { headers }), 'me')
   const ptok = await platformToken(request, me.tenantId)
   await ok(request.put(`${API_URL}/api/v1/modules/SALES_ORDERS`, { headers: { Authorization: `Bearer ${ptok}` }, data: { isEnabled: true } }), 'encender SALES_ORDERS')
@@ -243,6 +244,31 @@ async function openStep(page: Page, orderId: string) {
 
 const sendButton = (page: Page) => page.locator('.wz-nav .btn.flow')
 
+/** «Enviar pedido» sale directo: un solo envío y ni una ventana ni un campo de contraseña. */
+async function sendDirect(page: Page, orderId: string) {
+  let submits = 0
+  page.on('request', (r) => {
+    if (r.method() === 'POST' && r.url().endsWith(`/sales-orders/${orderId}/submit`)) submits++
+  })
+  await sendButton(page).click()
+  await expectSent(page)
+  await expect(page.locator('input[type="password"]')).toHaveCount(0)
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  expect(submits).toBe(1)
+}
+
+/** Enviada desde la web: solicitada y sin la confirmación del teléfono, en el servidor y en la ficha. */
+async function expectNoConfirmation(page: Page, request: APIRequestContext, order: { publicId: string; number: string }) {
+  const sh = await tokenOf(request, seed.seller.email)
+  const saved = await ok<{ status: string; terms: { submittedWithAuth?: string | null } }>(request.get(`${API_URL}/api/v1/sales-orders/${order.publicId}`, { headers: sh }), 'orden enviada')
+  expect(saved.status).toBe('REQUESTED')
+  expect(saved.terms.submittedWithAuth ?? null).toBeNull()
+  const view = await openOrder(page, order.publicId, order.number)
+  await expect(view).toContainText('Solicitada')
+  await expect(view.locator('.so-submitted-fact')).toHaveCount(0)
+  return view
+}
+
 async function expectSent(page: Page) {
   await expect(page.locator('#wz-done-title')).toBeVisible({ timeout: 30_000 })
 }
@@ -256,8 +282,7 @@ async function openOrder(page: Page, orderId: string, number: string, lang: 'es'
 
 // ------------------------------------------------------------------ recorrido
 
-test('ALWAYS (por omisión): la política lo muestra marcado y el vendedor confirma cada pedido con su contraseña', async ({ page, request, isMobile }) => {
-  const tag = isMobile ? 'l261-web-movil' : 'l261-web'
+test('ALWAYS (por omisión): la política lo muestra marcado y en la web el pedido sale sin pedir contraseña', async ({ page, request, isMobile }) => {
   await withLock(async () => {
     await loginAs(page, ADMIN.email)
     await setLook(page, 'es', 'light')
@@ -270,29 +295,13 @@ test('ALWAYS (por omisión): la política lo muestra marcado y el vendedor confi
     const order = await draftOf(request)
     await loginAs(page, seed.seller.email)
     await openStep(page, order.publicId)
-    await expect(page.locator('.wz-verified')).toHaveCount(0)
-    await sendButton(page).click()
-    const dialog = page.getByRole('dialog', { name: 'Confirme con su contraseña' })
-    await expect(dialog).toBeVisible({ timeout: 30_000 })
-    await expect(dialog.locator('#wz-mfa')).toHaveCount(0)   // la vendedora no tiene MFA
-    await expect(dialog.locator('.wz-verified')).toHaveCount(0)
     if (isMobile) await expectNoHorizontalScroll(page)
-    await snap(page, `${tag}-enviar-siempre`, dialog, 1000)
-    // contraseña mala: el error en su campo
-    await dialog.locator('#wz-pwd').fill('NoEsLaClave1!')
-    await dialog.getByRole('button', { name: 'Enviar pedido' }).click()
-    await expect(dialog.locator('#wz-pwd-err')).toHaveText('Contraseña incorrecta.', { timeout: 30_000 })
-    await dialog.locator('#wz-pwd').fill(ADMIN.password)
-    await dialog.getByRole('button', { name: 'Enviar pedido' }).click()
-    await expectSent(page)
-
-    const view = await openOrder(page, order.publicId, order.number)
-    await expect(view.locator('.so-submitted-fact')).toContainText('Confirmación del envío')
-    await expect(view.locator('.so-submitted-fact')).toContainText('Confirmado con contraseña')
+    await sendDirect(page, order.publicId)
+    await expectNoConfirmation(page, request, order)
   })
 })
 
-test('WINDOW: el administrador lo escoge (guardar y recargar); el primer pedido pide la contraseña y el segundo sale sin pedir nada', async ({ page, request, isMobile }) => {
+test('WINDOW: el administrador lo escoge (guardar y recargar) y en la web el pedido sale igual, sin la contraseña', async ({ page, request, isMobile }) => {
   const tag = isMobile ? 'l261-web-movil' : 'l261-web'
   await withLock(async () => {
     await loginAs(page, ADMIN.email)
@@ -314,66 +323,17 @@ test('WINDOW: el administrador lo escoge (guardar y recargar); el primer pedido 
       await setLook(page, 'es', 'light')
     }
 
-    // el vendedor: el primero con contraseña (entró sin MFA: su sesión no está verificada)
-    const first = await draftOf(request)
-    const second = await draftOf(request)
+    const order = await draftOf(request)
     await loginAs(page, seed.seller.email)
-    await openStep(page, first.publicId)
-    await sendButton(page).click()
-    const dialog = page.getByRole('dialog', { name: 'Confirme con su contraseña' })
-    await expect(dialog).toBeVisible({ timeout: 30_000 })
-    await dialog.locator('#wz-pwd').fill(ADMIN.password)
-    await dialog.getByRole('button', { name: 'Enviar pedido' }).click()
-    await expectSent(page)
-
-    // el segundo, dentro de la ventana: «Verificado hasta las HH:MM» y se envía sin pedir nada
-    await openStep(page, second.publicId)
-    const verified = page.locator('.wz-step .wz-verified')
-    await expect(verified).toHaveText(/^Verificado hasta las \d{1,2}:\d{2}\s?(a\. m\.|p\. m\.)?: el pedido se envía sin pedirle la contraseña\.$/, { timeout: 30_000 })
-    await expect(page.locator('.wz-step')).toContainText('«Enviar pedido» lo envía con la verificación de su sesión')
+    await openStep(page, order.publicId)
     if (isMobile) await expectNoHorizontalScroll(page)
-    await snap(page, `${tag}-enviar-ventana`, page.locator('.wz-screen'), isMobile ? 2000 : 1400)
-    if (!isMobile) {
-      for (const [lang, theme] of VARIANTS) {
-        await setLook(page, lang, theme)
-        await openStep(page, second.publicId)
-        await expect(page.locator('.wz-step .wz-verified')).toContainText(lang === 'es' ? 'Verificado hasta las' : 'Verified until', { timeout: 30_000 })
-        await snap(page, `${tag}-enviar-ventana-${variant(lang, theme)}`, page.locator('.wz-screen'), 1400)
-      }
-      await setLook(page, 'es', 'light')
-      await openStep(page, second.publicId)
-      await expect(verified).toBeVisible({ timeout: 30_000 })
-    }
-    let submits = 0
-    page.on('request', (r) => {
-      if (r.method() === 'POST' && r.url().endsWith(`/sales-orders/${second.publicId}/submit`)) submits++
-    })
-    await sendButton(page).click()
-    await expectSent(page)
-    // un solo envío, sin la ventana de la contraseña (el cuerpo lo confirma el servidor abajo: submittedWithAuth = SESSION)
-    await expect(page.getByRole('dialog', { name: 'Confirme con su contraseña' })).toHaveCount(0)
-    expect(submits).toBe(1)
-
-    const sh = await tokenOf(request, seed.seller.email)
-    const saved = await ok<{ status: string; terms: { submittedWithAuth: string } }>(request.get(`${API_URL}/api/v1/sales-orders/${second.publicId}`, { headers: sh }), 'orden enviada')
-    expect(saved.terms.submittedWithAuth).toBe('SESSION')
-    const view = await openOrder(page, second.publicId, second.number)
-    await expect(view.locator('.so-submitted-fact')).toContainText('Confirmado con la verificación de la sesión')
+    await sendDirect(page, order.publicId)
+    await expectNoConfirmation(page, request, order)
     if (isMobile) await expectNoHorizontalScroll(page)
-    await snap(page, `${tag}-orden-sesion`, view, isMobile ? 2400 : 1800)
-    if (!isMobile) {
-      for (const [lang, theme] of VARIANTS) {
-        await setLook(page, lang, theme)
-        const v = await openOrder(page, second.publicId, second.number, lang)
-        await expect(v.locator('.so-submitted-fact')).toContainText(lang === 'es' ? 'Confirmado con la verificación de la sesión' : 'Confirmed with the session verification', { timeout: 30_000 })
-        await snap(page, `${tag}-orden-sesion-${variant(lang, theme)}`, v, 1800)
-      }
-      await setLook(page, 'es', 'light')
-    }
   })
 })
 
-test('TRUSTED_NETWORK: la política avisa (función apagada, sin IPs preferidas) y, fuera de la red, el vendedor confirma como siempre', async ({ page, request, isMobile }) => {
+test('TRUSTED_NETWORK: la política avisa (función apagada, sin IPs preferidas) y en la web el pedido sale igual, sin la contraseña', async ({ page, request, isMobile }) => {
   const tag = isMobile ? 'l261-web-movil' : 'l261-web'
   await withLock(async () => {
     try {
@@ -409,25 +369,15 @@ test('TRUSTED_NETWORK: la política avisa (función apagada, sin IPs preferidas)
         await expect(go).toHaveCount(0)
       }
 
-      // el vendedor desde loopback (nunca está en una red de confianza): la contraseña como siempre, sin el aviso de la red
+      // el servidor sigue diciéndole al teléfono qué pedir (desde loopback, que nunca es una red de confianza: la contraseña); la web no lo usa
       const order = await draftOf(request)
       await loginAs(page, seed.seller.email)
       const sh = await tokenOf(request, seed.seller.email)
       const plan = await ok<{ mode: string; trustedNetworkSkipsMfa: boolean; requiresPassword: boolean }>(request.get(`${API_URL}/api/v1/sales-orders/submit-auth`, { headers: sh }), 'submit-auth')
       expect(plan).toMatchObject({ mode: 'TRUSTED_NETWORK', trustedNetworkSkipsMfa: false, requiresPassword: true })
       await openStep(page, order.publicId)
-      await expect(page.locator('.wz-verified')).toHaveCount(0)
-      await sendButton(page).click()
-      const dialog = page.getByRole('dialog', { name: 'Confirme con su contraseña' })
-      await expect(dialog).toBeVisible({ timeout: 30_000 })
-      await expect(dialog.getByText('Está en una red de confianza de la compañía: no se pide el código.')).toHaveCount(0)
-      if (isMobile) await expectNoHorizontalScroll(page)
-      await snap(page, `${tag}-enviar-red`, dialog, 1000)
-      await dialog.locator('#wz-pwd').fill(ADMIN.password)
-      await dialog.getByRole('button', { name: 'Enviar pedido' }).click()
-      await expectSent(page)
-      const view = await openOrder(page, order.publicId, order.number)
-      await expect(view.locator('.so-submitted-fact')).toContainText('Confirmado con contraseña')
+      await sendDirect(page, order.publicId)
+      await expectNoConfirmation(page, request, order)
     } finally {
       // la compañía queda como estaba (lo de siempre)
       await setModeApi(request, 'ALWAYS')

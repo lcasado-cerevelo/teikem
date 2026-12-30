@@ -19,7 +19,11 @@ test.describe.configure({ mode: 'serial' })
 
 const SHOTS = process.env.SHOTS_DIR ?? fileURLToPath(new URL('../../docs/frontend/lote252-capturas/', import.meta.url))
 const FORMAT = 'AX-{consignee}-{yyyy}-###'
-const CLIENT_MESSAGE = 'El formato del cliente no puede llevar {client}: el número ya lleva el consecutivo propio de este cliente.'
+/** El mensaje exacto del servidor, que contesta en el idioma de la pantalla. */
+const CLIENT_MESSAGE = {
+  es: 'El formato del cliente no puede llevar {client}: el número ya lleva el consecutivo propio de este cliente.',
+  en: "The client format cannot include {client}: the number already carries this client's own sequence.",
+}
 
 const ctx = { clientPublicId: '', consigneePublicId: '', clientName: `NUMERACION L252 ${LETTERS}` }
 type Json = Record<string, unknown>
@@ -108,9 +112,9 @@ test('Numeración del cliente: comodines, siguiente número, {client} rechazado 
 
     // 4) {client} no se admite: el mensaje exacto del servidor, en vivo y al guardar
     await order.fill('AX-{client}-###')
-    await expect(panel.getByText(CLIENT_MESSAGE).first()).toBeVisible({ timeout: 30_000 })
+    await expect(panel.getByText(CLIENT_MESSAGE[lang]).first()).toBeVisible({ timeout: 30_000 })
     await panel.getByRole('button', { name: es ? 'Guardar' : 'Save' }).click()
-    await expect(panel.getByText(CLIENT_MESSAGE).first()).toBeVisible()
+    await expect(panel.getByText(CLIENT_MESSAGE[lang]).first()).toBeVisible()
     await noHScroll(page, `error {client} ${tag} ${lang} ${theme}`)
     await shot('client-rechazado')
 

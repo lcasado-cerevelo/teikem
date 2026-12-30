@@ -1,6 +1,6 @@
 // Lote 271 — contra el API REAL de pruebas (SIN correo: Brevo__ApiKey vacía, Auth__Onboarding__Enabled=false; nunca el API del dueño).
-// (A) Una vendedora con MFA inscrito (TOTP confirmado por el API) en la compañía demo, que NO exige MFA: al «Enviar pedido» la ventana pide SOLO la contraseña
-//     (sin el campo del código), el campo no se autocompleta ni se guarda (autocomplete="new-password", nombre neutro) y el pedido sale sin código.
+// (A) Una vendedora con MFA inscrito (TOTP confirmado por el API) en la compañía demo, que NO exige MFA: en la web «Enviar pedido» no pide contraseña ni código
+//     (desde el 2026-12-30 eso es del teléfono) y el pedido sale.
 // (C) Un producto acomodado una vez en la posición P1: la tarea de acomodo del recibo siguiente trae P1 prellenada con «Sugerida: última usada (P1)»;
 //     con la posición preferida del producto (P2) la sugerencia pasa a «Sugerida: preferida (P2)».
 // Escritorio con capturas es (docs/manual/frontend/img/l271-*.png) y en (docs/manual/en/frontend/img/l271-*.png) en la misma corrida, y la misma
@@ -71,7 +71,7 @@ async function platformToken(request: APIRequestContext, tenantId: number): Prom
   return re.accessToken
 }
 
-test('Lote 271: el envío pide solo la contraseña sin MFA en la compañía, y el acomodo trae la posición sugerida', async ({ page, request }) => {
+test('Lote 271: el envío desde la web no pide contraseña ni código, y el acomodo trae la posición sugerida', async ({ page, request }) => {
   const headers = await apiHeaders(request)
   const sfx = `L${LETTERS}`
   const me = await ok<{ tenantId: number }>(request.get(`${API_URL}/api/v1/me`, { headers }), 'me')
@@ -104,18 +104,12 @@ test('Lote 271: el envío pide solo la contraseña sin MFA en la compañía, y e
   await expect(page.locator('#wz-step-title')).toBeVisible({ timeout: 30_000 })
   await page.waitForLoadState('networkidle')
   await page.locator('.wz-nav .btn.flow').click()
-  const dialog = page.getByRole('dialog', { name: 'Confirme con su contraseña' })
-  await expect(dialog).toBeVisible({ timeout: 30_000 })
-  await expect(dialog.locator('#wz-mfa')).toHaveCount(0)   // tiene MFA, pero la compañía no lo exige
-  await expect(dialog.locator('#wz-pwd')).toHaveAttribute('autocomplete', 'new-password')
-  await expect(dialog.locator('#wz-pwd')).toHaveAttribute('name', 'confirmation-secret')
-  await snapBoth(page, 'l271-web-enviar-solo-contrasena', dialog)
+  // en la web «Enviar pedido» no pide contraseña ni código (2026-12-30: son del teléfono), tenga o no MFA la persona
+  await expect(page.locator('#wz-done-title')).toBeVisible({ timeout: 30_000 })
+  await expect(page.locator('input[type="password"]')).toHaveCount(0)
   await page.setViewportSize({ width: 360, height: 780 })
   await expectNoHorizontalScroll(page)
   await page.setViewportSize({ width: 1280, height: 900 })
-  await dialog.locator('#wz-pwd').fill(ADMIN.password)
-  await dialog.getByRole('button', { name: 'Enviar pedido' }).click()
-  await expect(page.locator('#wz-done-title')).toBeVisible({ timeout: 30_000 })
 
   // ---------------------------------------------------------------- (E) sin «Cambiar términos de pago»: la forma de pago queda bloqueada a la del cliente
   const net30 = await ok<{ publicId: string }>(request.post(`${API_URL}/api/v1/clients`, { headers, data: { name: `Clínica Neto ${sfx}`, paymentTerm: 'NET30', contract: { startDate: '2026-01-01' } } }), 'cliente NET30')

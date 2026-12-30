@@ -3,7 +3,7 @@
 // scroll horizontal (360 px) y deja capturas en SHOTS_DIR (si existe).
 import { mkdirSync } from 'node:fs'
 import { expect, test, type Page } from '@playwright/test'
-import { login } from './staffHelpers'
+import { enableModule, login } from './staffHelpers'
 
 test.use({ locale: 'es-PR' })
 
@@ -39,7 +39,8 @@ test('Análisis de ventas: «Fecha de corte» con el calendario del kit', async 
   await expect(page.locator('.datepop')).toHaveCount(0)
 })
 
-test('Citas de muelle: fecha y hora con calendario y reloj', async ({ page, isMobile }) => {
+test('Citas de muelle: fecha y hora con calendario y reloj', async ({ page, isMobile, request }) => {
+  await enableModule(request, 'CROSSDOCK')   // nace apagado: sin él la pantalla dice «Módulo apagado»
   await login(page)
   await page.goto('/warehouse/cross-dock-plans?tab=appointments')
   await page.getByRole('button', { name: 'Nueva cita' }).click()

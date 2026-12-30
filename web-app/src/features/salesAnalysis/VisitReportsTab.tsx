@@ -194,6 +194,23 @@ function VisitReportsBody() {
   )
 }
 
+/** «11:57 a. m. – 12:32 p. m.»: cada hora entera; si el rango no cabe en una línea, baja la de salida. */
+function TimeRangeText({ text }: { text: string }) {
+  const [from, to] = text.split(' – ')
+  if (!from) return <span>—</span>
+  return (
+    <span>
+      <span className="vrp-nw">{to ? `${from} –` : from}</span>
+      {to && (
+        <>
+          {' '}
+          <span className="vrp-nw">{to}</span>
+        </>
+      )}
+    </span>
+  )
+}
+
 function DurationCell({ v }: { v: VisitReportVisit }) {
   const t = useT()
   const visit = v.day?.visit
@@ -307,7 +324,7 @@ function ReportDetail({ userId, date, onClose }: { userId: number; date: string;
         header: t(`${K}.vcol.time`),
         cell: (v) => (
           <span className="vrp-cell">
-            <span className="vrp-nw">{timeRange(v, fmt) || '—'}</span>
+            <TimeRangeText text={timeRange(v, fmt)} />
             <DurationCell v={v} />
           </span>
         ),

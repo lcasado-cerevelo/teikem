@@ -4,6 +4,7 @@ import { useT } from '../i18n/useT'
 import { IconClose } from './icons'
 import { FilterScope } from './FilterScope'
 import { PanelTitleContext } from './panelContext'
+import { focusQuietly } from './quietFocus'
 import './ui.css'
 
 export interface ModalProps {
@@ -39,7 +40,7 @@ export function Modal({ open, title, onClose, footer, size = 'md', dismissible =
     // foco al primer control del cuerpo (o al diálogo)
     const box = boxRef.current
     const first = box?.querySelector('.pb')?.querySelector<HTMLElement>(FOCUSABLE)
-    ;(first ?? box)?.focus()
+    focusQuietly(first ?? box)   // si es una fecha, no se le abre el calendario encima
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape' && dismissRef.current) {
         e.stopPropagation()
@@ -49,7 +50,7 @@ export function Modal({ open, title, onClose, footer, size = 'md', dismissible =
     document.addEventListener('keydown', onKey)
     return () => {
       document.removeEventListener('keydown', onKey)
-      previous?.focus()
+      focusQuietly(previous)
     }
   }, [open])
 

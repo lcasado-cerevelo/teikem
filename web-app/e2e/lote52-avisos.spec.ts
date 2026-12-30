@@ -74,6 +74,10 @@ test('Avisos: reglas, aviso de prueba por la cola real, campanita y Kemi', async
   const headers = { Authorization: `Bearer ${token}` }
   const noHScroll = () => page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)
 
+  // un recorrido cortado a medias pudo dejar silenciado el aviso de prueba para este usuario (el registro diría «El usuario silenció este aviso.»)
+  const unmute = await request.put(`${API_URL}/api/v1/inbox/prefs/TEST`, { headers, data: { muted: false } })
+  expect(unmute.ok(), await unmute.text()).toBeTruthy()
+
   await login(page)
 
   // 1) la regla
@@ -128,6 +132,11 @@ test('Avisos: reglas, aviso de prueba por la cola real, campanita y Kemi', async
   await expect(page.locator('main')).toContainText('Enviado')
   expect(await noHScroll()).toBe(true)
   await shot(page, isMobile, 'l52-registro')
+
+  // un segundo aviso: así, al abrir uno (queda leído), todavía hay algo para «Marcar todo como leído» aunque la bandeja estuviera vacía
+  const again = await request.post(`${API_URL}/api/v1/notifications/test-event`, { headers, data: { message: `FE52 ${suffix}` } })
+  expect(again.ok(), await again.text()).toBeTruthy()
+  await expect.poll(async () => ((await (await request.get(`${API_URL}/api/v1/inbox/unread-count`, { headers })).json()) as { count: number }).count, { timeout: 60_000 }).toBeGreaterThanOrEqual(2)
 
   // 3) la campanita y el globo de Kemi al abrir la aplicación con avisos sin leer
   await page.evaluate(() => sessionStorage.removeItem('teikem.kemi.greeted'))   // el saludo de Kemi es una vez por sesión: aquí se vuelve a probar

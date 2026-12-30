@@ -180,7 +180,8 @@ function AddPerson({ routeId, routeName }: { routeId: number; routeName: string 
           options={options}
           chosen={known.filter((k) => user.includes(k.value))}
           value={user}
-          onChange={(v) => setUser(v.length ? [v[v.length - 1]] : [])}
+          onChange={setUser}
+          single
           placeholder={t('salesAnalysis.routes.pickUser')}
           onSearch={setText}
           loading={cands.isFetching}

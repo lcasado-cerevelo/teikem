@@ -7,6 +7,7 @@ import { mkdirSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { expect, test, type APIRequestContext, type Locator, type Page } from '@playwright/test'
 import { manualImgDir, manualLang, manualResubmit } from './manualLang'
+import { scrollToPulsePanel } from './pulseHelpers'
 import type { components } from '../src/kernel/api/schema'
 
 type AuthResultDto = components['schemas']['AuthResultDto']
@@ -301,6 +302,7 @@ test.describe('Lote F1 — móvil (360 px)', () => {
     // columna: mismo borde izquierdo dentro de cada río y cada tarjeta debajo de la anterior. Excepción del Lote 15 (D7): la
     // franja "Almacén hoy" (.wh-river) va compacta 2×2 en celular.
     const cards = page.locator('.river:not(.wh-river) > .node')
+    await scrollToPulsePanel(page, 'INDICATORS')   // las secciones de abajo se montan al acercarse: sin bajar, sus tarjetas todavía no existen
     await expect(cards.first()).toBeVisible()
     const columns = await page.locator('.river:not(.wh-river)').evaluateAll((rivers) =>
       rivers.map((river) => {

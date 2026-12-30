@@ -68,6 +68,12 @@ async function login(page: Page) {
   await page.waitForURL((url) => url.pathname === '/')
 }
 
+/** Cierra el calendario de un campo de fecha si quedó abierto (con uno cerrado, Esc cerraría la ventana entera). */
+async function closeCalendar(page: Page) {
+  if ((await page.locator('.datepop').count()) > 0) await page.keyboard.press('Escape')
+  await expect(page.locator('.datepop')).toHaveCount(0)
+}
+
 test('Impuestos: tasas con vigencia, reglas, categoría de producto, exenciones y simulador', async ({ page, request, isMobile }) => {
   await enableModule(request, 'TAX')   // este recorrido necesita el módulo de impuestos (los de facturación lo suponen apagado: corre después de ellos)
   const suffix = `${isMobile ? 'M' : 'D'}${LETTERS}`
@@ -94,7 +100,7 @@ test('Impuestos: tasas con vigencia, reglas, categoría de producto, exenciones 
   await dialog.getByLabel('Código', { exact: true }).fill(code)
   await dialog.getByLabel('Nombre', { exact: true }).fill('IVU Puerto Rico')
   await dialog.getByLabel('Rige desde').fill('2026-01-01')
-  await dialog.getByLabel('Rige desde').press('Escape')   // cierra el calendario que se abre al escribir la fecha
+  await closeCalendar(page)
   await dialog.getByLabel('Código del componente 1').fill('STATE')
   await dialog.getByLabel('Nombre del componente 1').fill('State')
   await dialog.getByLabel('Porcentaje del componente 1').fill('10,5')
@@ -117,7 +123,7 @@ test('Impuestos: tasas con vigencia, reglas, categoría de producto, exenciones 
   await dialog.getByLabel('Código', { exact: true }).fill(code)
   await dialog.getByLabel('Nombre', { exact: true }).fill('Other')
   await dialog.getByLabel('Rige desde').fill('2026-06-01')
-  await dialog.getByLabel('Rige desde').press('Escape')   // cierra el calendario que se abre al escribir la fecha
+  await closeCalendar(page)
   await dialog.getByLabel('Código del componente 1').fill('STATE')
   await dialog.getByLabel('Nombre del componente 1').fill('State')
   await dialog.getByLabel('Porcentaje del componente 1').fill('12')
@@ -129,7 +135,7 @@ test('Impuestos: tasas con vigencia, reglas, categoría de producto, exenciones 
   await row(code).getByRole('button', { name: 'Cerrar vigencia' }).click()
   dialog = page.getByRole('dialog')
   await dialog.getByLabel('Último día de vigencia').fill('2026-10-14')
-  await dialog.getByLabel('Último día de vigencia').press('Escape')   // cierra el calendario que se abre al escribir la fecha
+  await closeCalendar(page)
   await dialog.getByRole('button', { name: 'Cerrar vigencia' }).click()
   await expect(page.locator('.toast.on').filter({ hasText: 'cerrada' })).toHaveCount(1)
   await expect(row(code)).toContainText('Cerrada')
@@ -170,13 +176,18 @@ test('Impuestos: tasas con vigencia, reglas, categoría de producto, exenciones 
   dialog = page.getByRole('dialog')
   await dialog.getByRole('combobox').first().fill(clientName.slice(0, 12))
   await page.getByRole('option').filter({ hasText: clientName }).first().click()
-  await dialog.getByLabel('Tipo de exención').fill('Sin fines de lucro')
+  // la exención sale del documento del cliente: su tipo, número, vigencia y el archivo del certificado
+  await dialog.getByLabel('Tipo de documento').selectOption('IVU_EXEMPTION_TOTAL')
   await dialog.getByLabel('Número de certificado').fill(`CERT-${suffix}`)
   await dialog.getByLabel('Vale desde').fill('2026-01-01')
-  await dialog.getByLabel('Vale desde').press('Escape')   // cierra el calendario que se abre al escribir la fecha
+  await closeCalendar(page)
+  await dialog.getByLabel('Vale hasta (obligatorio)').fill('2027-12-31')
+  await closeCalendar(page)
+  await dialog.getByLabel('Archivo', { exact: true }).setInputFiles({ name: 'certificado.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4\n1 0 obj<</Type/Catalog>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF') })
+  await dialog.getByRole('radio', { name: 'Todo el impuesto' }).check()
   await shot(page, isMobile, 'l56-nueva-exencion', dialog)
-  await dialog.getByRole('button', { name: 'Guardar exención' }).click()
-  await expect(page.locator('.toast.on').first()).toContainText('Exención creada.')
+  await dialog.getByRole('button', { name: 'Aplicar exención' }).click()
+  await expect(page.locator('.toast.on').first()).toContainText('Exención aplicada.')
   await expect(row(clientName)).toContainText('Vigente')
   expect(await noHScroll(page)).toBe(true)
   await shot(page, isMobile, 'l56-exenciones')
@@ -184,12 +195,12 @@ test('Impuestos: tasas con vigencia, reglas, categoría de producto, exenciones 
   // 5) simulador: la tasa cambia a mitad de mes y la exención vigente deja el impuesto en cero
   await page.getByRole('tab', { name: 'Simulador' }).click()
   await page.getByLabel('Fecha (opcional)').fill('2026-10-14')
-  await page.getByLabel('Fecha (opcional)').press('Escape')   // cierra el calendario que se abre al escribir la fecha
+  await closeCalendar(page)
   await page.getByRole('button', { name: 'Calcular' }).click()
   await expect(page.getByText(/Tasa .* al 11.5 %/)).toBeVisible()
   await expect(page.locator('.tax-table tfoot')).toContainText('$11.50')
   await page.getByLabel('Fecha (opcional)').fill('2026-10-15')
-  await page.getByLabel('Fecha (opcional)').press('Escape')   // cierra el calendario que se abre al escribir la fecha
+  await closeCalendar(page)
   await page.getByRole('button', { name: 'Calcular' }).click()
   await expect(page.getByText(/Tasa .* al 12.5 %/)).toBeVisible()
   await expect(page.locator('.tax-table tfoot')).toContainText('$12.50')

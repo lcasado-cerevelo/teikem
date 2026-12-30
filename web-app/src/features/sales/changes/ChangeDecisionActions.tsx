@@ -10,7 +10,7 @@ import { serverText } from './changeRules'
 import { useChangeMutations, type ChangeListItemDto } from './changesApi'
 import './changes.css'
 
-export function ChangeDecisionActions({ orderPublicId, item, onDone }: { orderPublicId: string; item: ChangeListItemDto; onDone?: () => void }) {
+export function ChangeDecisionActions({ orderPublicId, item, onDone, readOnly = false }: { orderPublicId: string; item: ChangeListItemDto; onDone?: () => void; readOnly?: boolean }) {
   const t = useT()
   const lang = useLang()
   const { me } = useSession()
@@ -75,7 +75,7 @@ export function ChangeDecisionActions({ orderPublicId, item, onDone }: { orderPu
             {t('salesChanges.decision.reject')}
           </button>
         </Can>
-        <Can perm="sales.modify">
+        {(mine || !readOnly) && <Can perm="sales.modify">
           <button
             type="button"
             className="btn"
@@ -84,7 +84,7 @@ export function ChangeDecisionActions({ orderPublicId, item, onDone }: { orderPu
           >
             {t('salesChanges.decision.withdraw')}
           </button>
-        </Can>
+        </Can>}
       </div>
       {error && <p className="ferr" role="alert">{error}</p>}
     </div>

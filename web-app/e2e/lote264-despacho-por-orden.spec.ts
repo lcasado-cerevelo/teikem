@@ -444,11 +444,24 @@ test('Lote 264 (web): tablero de despacho por orden, documento DSP con códigos 
     await nueva.getByRole('button', { name: 'Cancelar' }).click()
     await page.locator('tr', { hasText: 'Almacén: orden nueva (correo al grupo)' }).first().getByRole('button', { name: 'Editar regla' }).click()
     const regla = page.getByRole('dialog')
+    const email = regla.locator('[data-channel="EMAIL"]')
+    await expect(email).toBeVisible({ timeout: 20_000 })
+    // la regla sembrada manda UN solo correo al grupo
+    const rh = await apiHeaders(request)
+    const rules = await ok<{ name: string; channels: { channel: string; singleMessage: boolean }[] }[]>(request.get(`${API_URL}/api/v1/notifications/rules`, { headers: rh }), 'reglas de aviso')
+    expect(rules.find((r) => r.name === 'Almacén: orden nueva (correo al grupo)')?.channels.find((c) => c.channel === 'EMAIL')?.singleMessage).toBe(true)
+    const channels = await ok<{ channel: string; isConfigured: boolean }[]>(request.get(`${API_URL}/api/v1/notifications/channels`, { headers: rh }), 'canales')
     const single = regla.getByRole('checkbox', { name: 'Un solo correo para todos los destinatarios' })
-    await expect(single).toBeVisible({ timeout: 20_000 })
-    await expect(single).toBeChecked()
-    await single.scrollIntoViewIfNeeded()
-    await snap(page, `${tag}-regla`, regla.locator('[data-channel="EMAIL"]'), 1000)
+    if (channels.find((c) => c.channel === 'EMAIL')?.isConfigured) {
+      await expect(single).toBeVisible()
+      await expect(single).toBeChecked()
+      await single.scrollIntoViewIfNeeded()
+      await snap(page, `${tag}-regla`, email, 1000)
+    } else {
+      // el API de las pruebas va SIN correo: un canal sin configurar no muestra sus textos ni la casilla, solo lo dice (la casilla la cubre RuleModal.l264.test.tsx)
+      await expect(email).toContainText('Este canal todavía no está configurado en Teikem.')
+      await expect(single).toHaveCount(0)
+    }
     await regla.getByRole('button', { name: 'Cancelar' }).click()
   }
 })

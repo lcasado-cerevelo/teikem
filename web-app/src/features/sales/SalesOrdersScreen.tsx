@@ -46,6 +46,7 @@ import { IconCart } from '../../kernel/ui/screenIcons'
 import { OrderBadges } from './OrderBadges'
 import { DispatchZoneBadges } from './DispatchZoneBadges'
 import { dispatchExportText, dispatchSortValue, NO_ZONE } from './dispatchZoneRules'
+import { EditSignatureProvider } from './editSignature/EditSignatureProvider'
 import { OrderModal } from './OrderModal'
 import { PendingApprovalsTab } from './changes/PendingApprovalsTab'
 import { AuthorizationsTab } from './authorizations/AuthorizationsTab'
@@ -410,6 +411,7 @@ export default function SalesOrdersScreen() {
   // 2026-11-09: los filtros de la pestaña Órdenes viven aquí para que sobrevivan al cambio de pestaña
   const [orderFilters, setOrderFilters] = useState<OrdersFilterState>(EMPTY_ORDERS_FILTERS)
   return (
+    <EditSignatureProvider>
     <div className="sales-screen">
       <div className="head">
         <div>
@@ -478,5 +480,6 @@ export default function SalesOrdersScreen() {
       )}
       {returnId !== null && <ReturnModal key={returnId} id={returnId} onClose={() => setReturnId(null)} />}
     </div>
+    </EditSignatureProvider>
   )
 }

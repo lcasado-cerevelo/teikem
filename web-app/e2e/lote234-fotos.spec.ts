@@ -4,7 +4,7 @@
 //    suben con nombres con acentos y eñe, como «Diseño sin título.png»), se comprueba que CADA <img> cargó de verdad (`naturalWidth > 0`, no solo que el elemento esté):
 //    la tarjeta de la oferta, el editor (foto de la oferta y de los renglones), después de CAMBIAR la foto de la oferta y la de un renglón, al cerrar y reabrir el
 //    editor varias veces (una de ellas esperando más de 60 s: lo que tarda en vaciarse la caché de una foto que nadie mira), al ir a otra pantalla y volver, y en el
-//    pedido guiado (el cuadrito del producto, la tarjeta de la oferta y la foto grande al pasar el mouse).
+//    pedido guiado (el cuadrito del producto, la tarjeta de la oferta y la foto grande con un CLIC: desde el Lote 240 pasar el mouse ya no la abre).
 // 2) LAS OFERTAS NO TIENEN BORRADOR: una oferta nueva (por API y por pantalla) nace publicada; la pantalla no ofrece «Publicar» ni «Volver a borrador».
 // 3) EL KIT DE OFERTA SALE IGUAL EN «NUEVA ORDEN» Y EN «NUEVO PEDIDO»: un kit de la biblioteca que no está en ninguna oferta vigente no sale en ninguno de los dos;
 //    al ponerlo en una oferta recién creada sale en los dos de inmediato, al precio de la oferta; el de una oferta vencida no sale en ninguno.
@@ -14,6 +14,7 @@ import { mkdirSync } from 'node:fs'
 import { expect, test, type Locator, type Page } from '@playwright/test'
 
 import { API_URL, LETTERS, apiHeaders, enableModules, login, ok, tenantDay } from './staffHelpers'
+import { releaseTurn, takeTurn } from './turnHelpers'
 
 test.use({ locale: 'es-PR', deviceScaleFactor: 1, actionTimeout: 30_000, viewport: { width: 1280, height: 900 } })
 test.setTimeout(900_000)
@@ -125,7 +126,10 @@ function watchFiles(page: Page): string[] {
 
 // ------------------------------------------------------------------ datos
 
-test.beforeAll(async ({ request, browser }) => {
+test.beforeAll(async ({ request, browser }, info) => {
+  // el recorrido del Lote 240 apaga un rato las fotos de TODA la compañía: no pueden correr a la vez
+  info.setTimeout(1_500_000)
+  await takeTurn('fotos-de-productos')
   const page = await browser.newPage()
   await enableModules(request, ['SALES_ORDERS'])
   const headers = await apiHeaders(request)
@@ -169,6 +173,8 @@ test.beforeAll(async ({ request, browser }) => {
   }
   await page.close()
 })
+
+test.afterAll(() => releaseTurn('fotos-de-productos'))
 
 // ------------------------------------------------------------------ 1) las fotos
 
@@ -262,7 +268,7 @@ test('las fotos de la oferta y de sus renglones cargan siempre: tarjeta, editor,
   expect(failed, 'peticiones de fotos que no contestaron 200').toEqual([])
 })
 
-test('el pedido guiado muestra el cuadrito del producto con foto, la tarjeta de la oferta y la foto grande al pasar el mouse', async ({ page, isMobile }) => {
+test('el pedido guiado muestra el cuadrito del producto con foto, la tarjeta de la oferta y la foto grande con un clic', async ({ page, isMobile }) => {
   test.skip(isMobile, 'recorrido de escritorio')
   const failed = watchFiles(page)
   await login(page)
@@ -276,19 +282,25 @@ test('el pedido guiado muestra el cuadrito del producto con foto, la tarjeta de 
   const kitCard = page.locator('li.wz-offer', { hasText: S.kit.sku })
   const prodCard = page.locator('li.wz-offer', { hasText: S.product.sku })
   const check = async (what: string, withKit = true) => {
-    await expect(row.locator('button.wz-thumb')).toBeVisible({ timeout: 20_000 })
+    await expect(row.locator('.wz-thumb')).toBeVisible({ timeout: 20_000 })
     await expectImagesLoaded(row, 1, `${what}: cuadrito del producto`)
     if (withKit) await expectImagesLoaded(kitCard, 1, `${what}: tarjeta del kit de oferta`)
     await expectImagesLoaded(prodCard, 1, `${what}: tarjeta del producto en oferta`)
   }
   await check('al entrar')
-  // la foto grande al pasar el mouse
-  await row.locator('button.wz-thumb').hover()
-  await expect(page.locator('img.wz-thumb-big')).toBeVisible()
+  // la foto grande (Lote 240): pasar el mouse no la abre; un clic sí, y Esc la cierra
+  const zoom = row.getByRole('button', { name: `Ampliar la foto de ${S.product.name}` })
+  const big = page.getByRole('dialog', { name: S.product.name })
+  await zoom.hover()
+  await expect(big).toHaveCount(0)
+  await zoom.click()
+  await expect(big).toBeVisible()
   await expectImagesLoaded(page.locator('body'), 4, 'con la foto grande')
-  await expect.poll(() => page.locator('img.wz-thumb-big').evaluate((e) => (e as HTMLImageElement).naturalWidth)).toBeGreaterThan(0)
+  await expectImagesLoaded(big, 1, 'la foto grande')
   mkdirSync(SHOTS, { recursive: true })
   await page.screenshot({ path: `${SHOTS}07-pedido-productos-foto-grande.png`, animations: 'disabled', caret: 'hide' })
+  await page.keyboard.press('Escape')
+  await expect(big).toHaveCount(0)
   await page.mouse.move(0, 0)
 
   // buscar (la lista se vuelve a montar), limpiar, cambiar de marca y volver: las fotos siguen
@@ -299,10 +311,10 @@ test('el pedido guiado muestra el cuadrito del producto con foto, la tarjeta de 
   await expect(row).toHaveCount(0)
   await search.fill('')
   await check('al limpiar el buscador')
-  const tabs = page.getByRole('tab')
-  if ((await tabs.count()) > 1) {
-    const other = tabs.filter({ hasNotText: S.brand }).first()
-    await other.click()
+  // otra marca (no «Todos», que también muestra el producto)
+  const others = page.getByRole('tab').filter({ hasNotText: S.brand }).filter({ hasNotText: /^Todos$/ })
+  if ((await others.count()) > 0) {
+    await others.first().click()
     await expect(row).toHaveCount(0)
     await page.waitForTimeout(GC_WAIT_MS)
     await page.getByRole('tab', { name: S.brand }).click()
@@ -335,7 +347,11 @@ async function wizardKits(page: Page): Promise<string[]> {
 /** Los SKU de kits de oferta que la ventana «Nueva orden» ofrece al cliente (buscando «KIT» + sufijo en el selector de producto). */
 async function orderModalKits(page: Page, shot?: string): Promise<{ skus: string[]; dialog: Locator }> {
   await page.goto('/sales-orders')
-  await page.getByRole('button', { name: 'Nueva orden' }).click()
+  // «Nueva orden» abre el último modo que usó la persona (el pedido guiado de arriba lo deja en «Con asistente»): se entra por el formulario con el botón que toque
+  await page.waitForLoadState('networkidle')
+  const asForm = page.getByRole('button', { name: 'Con formulario' })
+  await expect(asForm.or(page.getByRole('button', { name: 'Con asistente' }))).toBeVisible({ timeout: 20_000 })
+  await ((await asForm.isVisible()) ? asForm : page.getByRole('button', { name: 'Nueva orden' })).click()
   const dialog = page.getByRole('dialog', { name: 'Nueva orden' })
   await dialog.getByLabel('Cliente que compra').click()
   await dialog.getByLabel('Cliente que compra').fill(S.client.name)
@@ -364,7 +380,7 @@ test('sin borrador: una oferta creada en pantalla ya vale, y su kit sale de inme
   await page.goto('/money/prices')
   await page.getByRole('button', { name: 'Nueva oferta' }).click()
   const nd = page.getByRole('dialog', { name: 'Nueva oferta' })
-  await nd.getByLabel('Nombre de la oferta').fill(name)
+  await nd.getByLabel('Nombre de la oferta', { exact: true }).fill(name)
   await nd.getByRole('button', { name: 'Crear oferta' }).click()
   const dlg = page.getByRole('dialog', { name })
   await expect(dlg.getByText('Vigente')).toBeVisible({ timeout: 20_000 })

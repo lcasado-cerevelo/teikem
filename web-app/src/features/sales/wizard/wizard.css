@@ -20,6 +20,9 @@
 /* cuerpo del paso */
 .wz-body { min-width: 0; outline: none; }
 .wz-body:focus-visible { outline: 2px solid var(--flow); outline-offset: 4px; border-radius: var(--radius-sm); }
+/* 2026-12-30: el aviso de la orden de otro vendedor va dentro del paso (al cambiar de paso el foco baja hasta aquí) y la firma no ocupa toda la pantalla en escritorio */
+.wz-body > .ses-notice { margin-bottom: 12px; }
+.wz-step > .sigpad { width: 100%; max-width: 560px; }
 .wz-step { display: flex; flex-direction: column; gap: 12px; min-width: 0; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px; }
 .wz-step h2 { margin: 0; font-size: 18px; }
 .wz-sub { margin: 4px 0 0; font-size: 15px; }
@@ -151,18 +154,6 @@
 .wz-money { display: inline-flex; align-items: center; gap: 4px; }
 .wz-money > span { color: var(--muted); }
 .wz-thumb .zoomphoto { width: 100%; height: 100%; }
-
-/* Lote 261: «Verificado hasta las HH:MM» (WINDOW) y «Está en una red de confianza…» (TRUSTED_NETWORK), en el paso de enviar y en la ventana de la contraseña */
-.wz-verified {
-  margin: 10px 0 0;
-  padding: 9px 12px;
-  border: 1px solid var(--ok);
-  border-radius: 9px;
-  background: var(--okbg);
-  color: var(--text);
-  font-size: 12.5px;
-  overflow-wrap: anywhere;
-}
 
 /* 2026-12-15 (requerimiento 6): venta por paquete — «Paquete de N» en chico y el aviso en rojo bajo la fila (a todo lo ancho) */
 .wz-pack { font-size: 12px; color: var(--muted); }

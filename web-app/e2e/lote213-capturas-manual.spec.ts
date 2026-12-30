@@ -29,7 +29,14 @@ async function pdfShot(page: Page, trigger: () => Promise<void>, name: string): 
   writeFileSync(pdf, buf)
   const base = join(TMP, name)
   const bin = process.env.PDFTOPPM ?? 'pdftoppm'
-  execFileSync(bin, ['-png', '-r', '88', '-f', '1', '-l', '1', '-singlefile', pdf, base])
+  try {
+    execFileSync(bin, ['-png', '-r', '88', '-f', '1', '-l', '1', '-singlefile', pdf, base])
+  } catch (e) {
+    // una máquina sin poppler (el corredor del CI): se comprueba el PDF pero no se dibuja su foto del manual
+    if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e
+    console.log(`[l213] sin ${bin}: no se dibuja ${name}.png`)
+    return buf
+  }
   mkdirSync(IMG_DIR, { recursive: true })
   copyFileSync(`${base}.png`, `${IMG_DIR}${name}.png`)
   return buf
@@ -189,7 +196,7 @@ test('Capturas del manual del Lote 213 (portal del cliente)', async ({ page, req
     // con la marca «Vino»: web del personal (el administrador de la compañía)
     const staff = await page.context().newPage()
     await staff.setViewportSize({ width: 1440, height: 900 })
-    const WEB = process.env.WEB_URL ?? 'http://localhost:3100'
+    const WEB = process.env.WEB_URL ?? 'http://localhost:5173'   // la misma web de los demás recorridos (playwright.config.ts)
     await manualServerEnglish(staff, '**/api/v1/catalogs/**')
     await staff.goto(`${WEB}/login`)
     await staff.getByLabel('Correo electrónico').fill(process.env.TEIKEM_ADMIN_EMAIL ?? 'teikem+admin@cerevelo.com')

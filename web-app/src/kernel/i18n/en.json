@@ -9565,7 +9565,7 @@
         "driverHoursHint": "How long the driver session lasts in the app without asking for password and code again. Empty uses the general session above. If the driver works for several companies the longest wins; the cap is set by the server (30 days by default).",
         "submitMode": {
           "label": "Order submission confirmation",
-          "hint": "What the salesperson is asked for when pressing “Send order” in the guided order.",
+          "hint": "What the salesperson is asked for when sending an order from the phone app. On the web no password is requested to send it.",
           "ALWAYS": "Always password and MFA",
           "WINDOW": "Once per window",
           "TRUSTED_NETWORK": "From the preferred network, password only",
@@ -11512,6 +11512,34 @@
       "SPECIAL_ABOVE_GENERAL": "Special price higher than the general list: {sku} at {price} and in the general list at {general}. The lower price is charged; please fix the special price."
     }
   },
+  "salesEditSign": {
+    "notice": {
+      "blocked": "This order belongs to {seller}: you can view it but not change it. Only someone allowed to edit other sellers' orders can do this.",
+      "pending": "This order belongs to {seller}. To change it, sign with your password.",
+      "signed": "This order belongs to {seller}. Signature valid until {time}"
+    },
+    "otherSeller": "another seller",
+    "title": "Sign to edit the order",
+    "titleOf": "Sign to edit {number}",
+    "help": "It is the password you use to sign in to Teikem. The signature lasts a few minutes, only for this order, and is recorded under your name.",
+    "required": "Sign with your password to edit another seller's order.",
+    "sign": "Sign",
+    "signing": "Signing…"
+  },
+  "salesPhones": {
+    "title": "Phones that sign orders",
+    "help": "Orders taken offline on these phones upload signed on behalf of this person. Remove a phone that was lost or is no longer used.",
+    "empty": "No registered phones.",
+    "unnamed": "Unnamed phone",
+    "BIOMETRIC": "Fingerprint",
+    "PIN": "PIN",
+    "since": "Since {when}",
+    "remove": "Remove",
+    "removeOf": "Remove the phone {name}",
+    "removeTitle": "Remove the phone {name}",
+    "removeBody": "Orders that phone uploads offline will no longer arrive signed: the person will have to confirm them with their password or fingerprint, or register the phone again.",
+    "removed": "Phone {name} removed."
+  },
   "salesWizard": {
     "partial": {
       "toggle": "Partial confirmation",
@@ -11697,16 +11725,7 @@
       "signatureOptional": "The signature is optional for this client.",
       "client": "Client",
       "lines": "Products",
-      "sendHelp": "“Send order” asks for your password, then checks stock and credit and reserves."
-    },
-    "submit": {
-      "title": "Confirm with your password",
-      "help": "To send the order type the password you use to sign in to Teikem.",
-      "password": "Password",
-      "passwordRequired": "Type your password to send the order.",
-      "mfa": "Verification code (MFA)",
-      "confirm": "Send order",
-      "sending": "Sending…"
+      "sendHelp": "“Send order” checks stock and credit and reserves."
     },
     "done": {
       "title": "Order sent",
@@ -11767,13 +11786,6 @@
       "expired": "This client's IVU exemption certificate expired on {date}: IVU will be charged.",
       "expiring": "This client's IVU exemption certificate expires on {date} (in {n} days): IVU will be charged afterwards.",
       "certificate": "(certificate {number})"
-    },
-    "submitAuth": {
-      "verifiedUntil": "Verified until {time}: the order is sent without asking for your password.",
-      "verified": "Session verified: the order is sent without asking for your password.",
-      "trustedNetwork": "You are on one of the company's trusted networks: the code is not requested.",
-      "sessionExpired": "Your session verification is no longer valid: confirm the submission with your password.",
-      "sendHelpSession": "“Send order” sends it with your session verification, without asking for your password, and then checks inventory and credit and reserves."
     }
   },
   "tax": {

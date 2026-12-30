@@ -12,6 +12,7 @@
 import { mkdirSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { expect, test, type APIRequestContext, type Locator, type Page } from '@playwright/test'
+import { enableModule } from './staffHelpers'
 import { manualImgDir, manualLang, manualResubmit, nm } from './manualLang'
 import type { components } from '../src/kernel/api/schema'
 
@@ -198,6 +199,7 @@ async function expectToast(page: Page, text: string | RegExp) {
 /** El recorrido completo; en móvil además comprueba que nada se sale del ancho. */
 async function journey(page: Page, request: APIRequestContext, variant: 'D' | 'M') {
   const mobile = variant === 'M'
+  await enableModule(request, 'RENTAL_EQUIPMENT')   // Rentas es un módulo opcional: nace apagado
   const s = await seed(request, variant)
   const [S1, S2, S3] = s.serials
   const noScroll = async () => {

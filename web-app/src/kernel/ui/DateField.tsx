@@ -2,11 +2,12 @@
 // escribir: solo entran números y el campo los va acomodando con el formato que la compañía eligió (Región y formatos), igual que el teléfono.
 // Una fecha pegada se cambia a ese formato si se entiende y se rechaza si no. El valor que sale es ISO («YYYY-MM-DD», '' = vacía), igual que el
 // `<input type="date">` que reemplaza, así que ninguna pantalla cambia su manera de guardar o enviar.
-import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ClipboardEvent, type KeyboardEvent } from 'react'
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ClipboardEvent, type FocusEvent, type KeyboardEvent } from 'react'
 import { createPortal } from 'react-dom'
 import { datePlaceholder, dateToText, DATE_DIGITS, inRange, isIsoDate, isoFromDigits, maskDate, monthGrid, onlyDigits, parsePastedDate, shiftDay, shiftMonth } from '../format/dateInput'
 import { useFormat, useFormatSettings } from '../format/useFormat'
 import { useLang, useT } from '../i18n/useT'
+import { isQuietFocus } from './quietFocus'
 import './dateField.css'
 
 export interface DateFieldProps {
@@ -115,6 +116,13 @@ export function DateField({ id, value, onChange, min, max, disabled, readOnly, n
       document.removeEventListener('touchstart', outside)
     }
   }, [open])
+
+  // ---- cerrar cuando el foco pasa a OTRO campo («Siguiente» del teclado del teléfono, un lector de pantalla, `focus()` de la pantalla): ahí no hay clic ni
+  // Tab, y el calendario se quedaba abierto encima de los botones del formulario (en 360 px los tapa)
+  const closeIfLeaving = (e: FocusEvent) => {
+    const to = e.relatedTarget as Node | null
+    if (to && !wrapRef.current?.contains(to) && !popRef.current?.contains(to)) setOpen(false)
+  }
 
   // el día con el foco del calendario (teclado)
   useEffect(() => {
@@ -227,9 +235,12 @@ export function DateField({ id, value, onChange, min, max, disabled, readOnly, n
         aria-haspopup="true"
         aria-expanded={open}
         aria-controls={open ? popId : undefined}
-        onFocus={() => autoOpen && !locked && !skipOpen.current && setOpen(true)}
+        onFocus={() => autoOpen && !locked && !skipOpen.current && !isQuietFocus() && setOpen(true)}
         onClick={() => !locked && setOpen(true)}
-        onBlur={() => onBlur?.()}
+        onBlur={(e) => {
+          closeIfLeaving(e)
+          onBlur?.()
+        }}
         onChange={(e) => onType(e.target.value)}
         onPaste={onPaste}
         onKeyDown={onKeyDown}
@@ -268,6 +279,7 @@ export function DateField({ id, value, onChange, min, max, disabled, readOnly, n
             aria-label={t('ui.date.calendar')}
             className="datepop"
             style={{ left: pos.left, ...(pos.flip ? { bottom: window.innerHeight - (pos.top - 12) } : { top: pos.top }) }}
+            onBlur={closeIfLeaving}
             // el foco se queda en el campo (se puede seguir escribiendo) mientras se toca el calendario
             onMouseDown={(e) => {
               if (!(e.target instanceof HTMLButtonElement)) e.preventDefault()

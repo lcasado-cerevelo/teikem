@@ -13,6 +13,7 @@ import { mkdirSync, readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { constants, inflateSync } from 'node:zlib'
 import { expect, test, type APIRequestContext, type Download, type Page } from '@playwright/test'
+import { companySlug } from './companyHelpers'
 import { manualImgDir, manualLang } from './manualLang'
 import type { components } from '../src/kernel/api/schema'
 
@@ -241,7 +242,7 @@ test.describe('Lote F16 — escritorio', () => {
     const calls = await apiCallsDuring(page, async () => {
       for (const size of ['4x2', '4x4', '4x6'] as const) {
         const download = await generate(page, size)
-        expect(download.suggestedFilename()).toMatch(new RegExp(`^etiquetas-de-posicion-${size}-advance-depot-\\d{4}-\\d{2}-\\d{2}\\.pdf$`))
+        expect(download.suggestedFilename()).toMatch(new RegExp(`^etiquetas-de-posicion-${size}-${await companySlug(page.request)}-\\d{4}-\\d{2}-\\d{2}\\.pdf$`))
         const pdf = await readPdf(download, `etiquetas-${size}-${s.suffix}`)
         expectLabels(pdf, size, codes)
         // los datos de la ubicación (solo los que tienen valor)

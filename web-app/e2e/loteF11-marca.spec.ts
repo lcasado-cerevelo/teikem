@@ -10,6 +10,7 @@
 import { mkdirSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test'
+import { companyName } from './companyHelpers'
 import { MANUAL_LANG, manualImgDir, manualLang, manualTarget } from './manualLang'
 import type { components } from '../src/kernel/api/schema'
 
@@ -141,7 +142,7 @@ test('Marca: sube el logo, se ve en la barra lateral por tema, y los rechazos de
 
   // la barra lateral usa el logo de la compañía, y cambia de variante con el tema
   await expect(lockupInSidebar).toHaveAttribute('data-company-logo', 'true')
-  await expect(lockupInSidebar).toHaveAttribute('alt', 'Advance Depot')
+  await expect(lockupInSidebar).toHaveAttribute('alt', await companyName(page.request))
   await page.getByRole('button', { name: 'Oscuro', exact: true }).click()
   const darkSrc = await lockupInSidebar.getAttribute('src')
   expect(darkSrc).toMatch(/^blob:/)

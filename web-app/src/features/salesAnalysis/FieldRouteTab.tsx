@@ -2,7 +2,7 @@
 // app móvil («Ruta de visitas»): filtros (período con atajos, vendedor, ruta de venta), tarjetas de totales, tabla de jornadas, el detalle de una jornada
 // (`?session=<publicId>`: plano con el camino y las visitas numeradas, y la tabla de visitas con todos sus datos), la cobertura de los clientes asignados y
 // los que faltan por visitar. «Exportar a Excel» (Jornadas, Visitas del período y Cobertura) e «Imprimir». Solo lectura.
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { Can } from '../../kernel/access'
 import { applyProblemDetails } from '../../kernel/api/problem'
@@ -18,6 +18,7 @@ import { Panel } from '../../kernel/ui/Panel'
 import { RouteMap } from '../../kernel/ui/RouteMap'
 import { Spinner } from '../../kernel/ui/Spinner'
 import { toast } from '../../kernel/ui/toast'
+import { useElementWidth } from '../../kernel/ui/useElementWidth'
 import { CARDS_QUERY, useMediaQuery } from '../../kernel/ui/useMediaQuery'
 import { fetchFieldCoverage, fetchFieldSessions, useFieldCoverage, useFieldDays, useFieldSession, type FieldQuery } from './fieldRouteApi'
 import { buildFieldWorkbook } from './fieldRouteExcel'
@@ -57,6 +58,36 @@ import './fieldRoute.css'
 
 const NO_ROWS: never[] = []
 const K = 'salesAnalysis.field'
+
+/**
+ * Las 18 columnas de «Jornadas» piden unos 1,320 px: en una laptop (1280 px con el menú abierto quedan ~990) la tabla se salía de la pantalla y «Con venta», «Sin venta» y
+ * «Total» quedaban cortadas. Según el ancho del panel: completa; compacta (la hora va bajo la fecha y la ruta bajo el vendedor; clientes, ubicaciones y traslado se ven al abrir la jornada); o
+ * tarjetas con todo. La exportación siempre lleva todas las columnas.
+ */
+const FULL_FROM_PX = 1400
+const CARDS_BELOW_PX = 860
+const COMPACT_HIDES = new Set(['start', 'end', 'route', 'clients', 'locations', 'travel'])
+/** Las visitas de la jornada, igual: compacta, estos datos van en la segunda línea de otra columna (cadena y ruta bajo el cliente, el origen bajo la duración…). */
+const COMPACT_VISIT_HIDES = new Set(['chain', 'route', 'durationSource', 'minPrev', 'orderNumbers'])
+type PanelLayout = 'full' | 'compact' | 'cards'
+/** Las mismas columnas con una segunda línea, más chica, bajo el valor de las que la traen. */
+const withSecondLine = <T,>(columns: readonly DataColumn<T>[], second: Record<string, (row: T) => ReactNode>): DataColumn<T>[] =>
+  columns.map((c) => {
+    const line = second[c.id]
+    return line
+      ? {
+          ...c,
+          cell: (row: T) => (
+            <>
+              {c.cell(row)}
+              <span className="frt-second">{line(row)}</span>
+            </>
+          ),
+        }
+      : c
+  })
+/** Cómo se pinta una de esas tablas según el ancho de su panel (0 = todavía sin medir: completa). */
+const panelLayout = (width: number): PanelLayout => (width === 0 || width >= FULL_FROM_PX ? 'full' : width < CARDS_BELOW_PX ? 'cards' : 'compact')
 
 export function FieldRouteTab() {
   const t = useT()
@@ -234,7 +265,9 @@ function SessionsPanel({ rows, selected, onSelect }: { rows: readonly FieldDayRo
   const t = useT()
   const f = useFormat()
   const fm = useSaFormat()
-  const columns = useMemo<DataColumn<FieldDayRow>[]>(
+  const boxRef = useRef<HTMLDivElement>(null)
+  const width = useElementWidth(boxRef)
+  const allColumns = useMemo<DataColumn<FieldDayRow>[]>(
     () => [
       { id: 'date', header: t(`${K}.col.date`), cell: (r) => f.date(r.date), sortValue: (r) => `${r.date ?? ''}|${r.startedAtUtc ?? ''}`, exportValue: (r) => f.date(r.date) },
       { id: 'seller', header: t(`${K}.col.seller`), cell: (r) => r.userName ?? '', sortValue: (r) => r.userName ?? '', card: 'title' },
@@ -289,19 +322,50 @@ function SessionsPanel({ rows, selected, onSelect }: { rows: readonly FieldDayRo
     ],
     [t, f, fm],
   )
+  const layout = panelLayout(width)
+  const compact = layout === 'compact'
+  const columns = useMemo(() => {
+    if (!compact) return allColumns
+    const second: Record<string, (r: FieldDayRow) => ReactNode> = {
+      // la hora no se parte por la mitad; si no cabe el rango en una línea, baja la de salida
+      date: (r) => (
+        <>
+          <span className="frt-nw">
+            {f.time(r.startedAtUtc)}
+            {!r.isOpen && r.endedAtUtc && ' –'}
+          </span>
+          {!r.isOpen && r.endedAtUtc && (
+            <>
+              {' '}
+              <span className="frt-nw">{f.time(r.endedAtUtc)}</span>
+            </>
+          )}
+        </>
+      ),
+      seller: (r) => r.salesRouteName,
+    }
+    return withSecondLine(
+      allColumns.filter((c) => !COMPACT_HIDES.has(c.id)),
+      second,
+    )
+  }, [allColumns, compact, f])
   return (
-    <Panel title={t(`${K}.sessions`)} subtitle={t(`${K}.sessionsSub`)} badge={rows.length} flush>
-      <DataTable
-        label={t(`${K}.sessions`)}
-        columns={columns}
-        rows={rows}
-        rowKey={(r) => r.sessionPublicId ?? ''}
-        onRowClick={(r) => r.sessionPublicId && onSelect(r.sessionPublicId)}
-        rowClassName={(r) => (r.sessionPublicId === selected ? 'frt-sel' : undefined)}
-        rowActions={[{ key: 'open', label: t(`${K}.openDetail`), icon: <IconChevronRight />, onClick: (r) => r.sessionPublicId && onSelect(r.sessionPublicId) }]}
-        empty={<EmptyState title={t(`${K}.empty`)} body={t(`${K}.emptyBody`)} />}
-      />
-    </Panel>
+    <div ref={boxRef} className={compact ? 'frt-compact' : undefined}>
+      <Panel title={t(`${K}.sessions`)} subtitle={t(`${K}.sessionsSub`)} badge={rows.length} flush>
+        <DataTable
+          label={t(`${K}.sessions`)}
+          columns={columns}
+          exportColumns={allColumns}
+          forceCards={layout === 'cards'}
+          rows={rows}
+          rowKey={(r) => r.sessionPublicId ?? ''}
+          onRowClick={(r) => r.sessionPublicId && onSelect(r.sessionPublicId)}
+          rowClassName={(r) => (r.sessionPublicId === selected ? 'frt-sel' : undefined)}
+          rowActions={[{ key: 'open', label: t(`${K}.openDetail`), icon: <IconChevronRight />, onClick: (r) => r.sessionPublicId && onSelect(r.sessionPublicId) }]}
+          empty={<EmptyState title={t(`${K}.empty`)} body={t(`${K}.emptyBody`)} />}
+        />
+      </Panel>
+    </div>
   )
 }
 
@@ -311,6 +375,7 @@ function SessionDetail({ publicId, onClose }: { publicId: string; onClose: () =>
   const fm = useSaFormat()
   const q = useFieldSession(publicId)
   const ref = useRef<HTMLDivElement>(null)
+  const layout = panelLayout(useElementWidth(ref))
   const cards = useMediaQuery(CARDS_QUERY)
   const [picked, setPicked] = useState<string | number | null>(null)
 
@@ -327,7 +392,7 @@ function SessionDetail({ publicId, onClose }: { publicId: string; onClose: () =>
   )
   const track = useMemo(() => pathPoints(d?.path), [d?.path])
 
-  const columns = useMemo<DataColumn<FieldVisit>[]>(
+  const allColumns = useMemo<DataColumn<FieldVisit>[]>(
     () => [
       { id: 'seq', header: t(`${K}.vcol.seq`), cell: (v) => <span className="frt-seq">{v.seq}</span>, sortValue: (v) => v.seq ?? 0, exportValue: (v) => v.seq ?? 0 },
       {
@@ -429,6 +494,19 @@ function SessionDetail({ publicId, onClose }: { publicId: string; onClose: () =>
     ],
     [t, f, fm],
   )
+  const columns = useMemo(() => {
+    if (layout !== 'compact') return allColumns
+    const second: Record<string, (v: FieldVisit) => ReactNode> = {
+      client: (v) => [v.chainName, v.salesRouteName].filter(Boolean).join(' · '),
+      duration: (v) => <DurationSourceChip minutes={v.durationMinutes} source={v.durationSource} />,
+      kmPrev: (v) => formatMinutes(v.minutesFromPrevious, t),
+      orders: (v) => (v.orderNumbers ?? []).map((n) => <span key={n} className="mono frt-nums frt-line">{n}</span>),
+    }
+    return withSecondLine(
+      allColumns.filter((c) => !COMPACT_VISIT_HIDES.has(c.id)),
+      second,
+    )
+  }, [allColumns, layout, t])
 
   const mode = modeKey(h?.mode)
   const offMap = visits.filter(isUntracked).length
@@ -443,7 +521,7 @@ function SessionDetail({ publicId, onClose }: { publicId: string; onClose: () =>
         : t(`${K}.pathPoints`, { n: d.pathPointCount ?? 0 })
 
   return (
-    <div ref={ref} className="frt-detail">
+    <div ref={ref} className={layout === 'compact' ? 'frt-detail frt-compact' : 'frt-detail'}>
       <Panel
         title={h ? t(`${K}.detailTitle`, { seller: h.userName ?? '', date: f.date(h.date) }) : t(`${K}.detail`)}
         actions={
@@ -559,6 +637,8 @@ function SessionDetail({ publicId, onClose }: { publicId: string; onClose: () =>
               <DataTable
                 label={t(`${K}.visitsTable`)}
                 columns={columns}
+                exportColumns={allColumns}
+                forceCards={layout === 'cards'}
                 rows={visits}
                 rowKey={(v) => v.visitPublicId ?? String(v.seq)}
                 rowClassName={(v) => (picked != null && String(v.visitPublicId) === String(picked) ? 'frt-sel' : undefined)}

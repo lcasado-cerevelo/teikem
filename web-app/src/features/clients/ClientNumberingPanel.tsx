@@ -73,8 +73,9 @@ function PatternExample({ kind, client }: { kind: PatternKind; client: ClientDet
       <p className="meta cnum-next">
         {data?.systemNumber ? t('clients.numbering.example') : t('clients.numbering.next')}:{' '}
         <span className="mono cnum-val">{pending && !data ? '…' : (data?.value ?? '—')}</span>
-        {data?.consigneeCode && !data.systemNumber ? <span className="cnum-sub"> {t('clients.numbering.withConsignee', { code: data.consigneeCode })}</span> : null}
       </p>
+      {/* en su propia línea: junto al número, en la columna angosta del panel, el texto se partía en tres */}
+      {data?.consigneeCode && !data.systemNumber ? <p className="meta cnum-note">{t('clients.numbering.withConsignee', { code: data.consigneeCode })}</p> : null}
       {data && !data.isOwn && data.systemNumber ? <p className="meta cnum-note">{t('clients.numbering.systemNumber')}</p> : null}
       {data && !data.isOwn && !data.systemNumber && data.companyPattern ? (
         <p className="meta cnum-note">

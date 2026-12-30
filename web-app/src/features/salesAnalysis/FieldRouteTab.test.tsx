@@ -230,6 +230,25 @@ describe('Análisis de ventas › Ruta del vendedor', () => {
     expect(within(beto).getByText('aprox.')).toBeInTheDocument()
   })
 
+  it('con el panel de una laptop (990 px) la tabla va compacta: hora bajo la fecha, ruta bajo el vendedor y sin clientes, ubicaciones ni traslado; angosta, tarjetas', async () => {
+    const rect = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({ width: 990, height: 0, top: 0, left: 0, right: 990, bottom: 0, x: 0, y: 0, toJSON: () => ({}) } as DOMRect)
+    try {
+      const { unmount } = wrap(VIEW)
+      const table = await screen.findByRole('table', { name: 'Jornadas' })
+      const heads = within(table).getAllByRole('columnheader').map((h) => h.textContent)
+      for (const h of ['Inicio', 'Fin', 'Ruta', 'Clientes', 'Ubicaciones', 'Traslado']) expect(heads).not.toContain(h)
+      expect(heads).toEqual(expect.arrayContaining(['Fecha', 'Vendedor', 'Visitas', 'Con venta', 'Sin venta', 'Total vendido']))
+      expect(within(table).getByText('Ana Rivera').closest('td')).toHaveTextContent('Norte')
+      unmount()
+      rect.mockReturnValue({ width: 700, height: 0, top: 0, left: 0, right: 700, bottom: 0, x: 0, y: 0, toJSON: () => ({}) } as DOMRect)
+      wrap(VIEW)
+      expect(await screen.findByRole('list', { name: 'Jornadas' })).toBeInTheDocument()
+      expect(screen.queryByRole('table', { name: 'Jornadas' })).toBeNull()
+    } finally {
+      rect.mockRestore()
+    }
+  })
+
   it('ordena por columna (km descendente deja primero la jornada de 12.5 km)', async () => {
     const user = userEvent.setup()
     wrap(VIEW)

@@ -9,6 +9,7 @@ import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { expect, test, type Page } from '@playwright/test'
+import { showMostRows } from './listHelpers'
 import { login } from './staffHelpers'
 
 test.use({ locale: 'es-PR', deviceScaleFactor: 1 })
@@ -114,6 +115,8 @@ test('Los nombres sembrados salen en el idioma de la pantalla y lo renombrado se
     await page.waitForLoadState('networkidle')
     await setLang(page, lang)
     const table = page.locator('table').first()
+    await expect(table).toBeVisible()
+    await showMostRows(page)
     for (const n of L ? ['Despachador', 'Facturación', 'Admin de compañía'] : ['Dispatcher', 'Billing', 'Tenant admin']) await expect(table.getByText(n, { exact: true }).first()).toBeVisible()
     // el rol renombrado se queda tal cual y la clave interna no asoma
     await expect(table.getByText('Almacén propio', { exact: true })).toBeVisible()

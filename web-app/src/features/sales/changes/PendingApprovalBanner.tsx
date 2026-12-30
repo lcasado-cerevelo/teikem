@@ -10,7 +10,8 @@ import { ChangeDetailModal } from './ChangeDetailModal'
 import { useOrderChange } from './changesApi'
 import './changes.css'
 
-export function PendingApprovalBanner({ orderPublicId, changePublicId }: { orderPublicId: string; changePublicId: string }) {
+/** `readOnly` = la orden de otro vendedor sin permiso para editarla: no se ofrece retirar la modificación de otra persona. */
+export function PendingApprovalBanner({ orderPublicId, changePublicId, readOnly = false }: { orderPublicId: string; changePublicId: string; readOnly?: boolean }) {
   const t = useT()
   const f = useFormat()
   const change = useOrderChange(orderPublicId, changePublicId)
@@ -31,7 +32,7 @@ export function PendingApprovalBanner({ orderPublicId, changePublicId }: { order
       <div className="soc-pending-acts">
         <button type="button" className="btn" onClick={() => setOpen(true)}>{t('salesChanges.pending.details')}</button>
       </div>
-      <ChangeDecisionActions orderPublicId={orderPublicId} item={item} />
+      <ChangeDecisionActions readOnly={readOnly} orderPublicId={orderPublicId} item={item} />
       {open && <ChangeDetailModal orderPublicId={orderPublicId} changePublicId={changePublicId} onClose={() => setOpen(false)} />}
     </section>
   )

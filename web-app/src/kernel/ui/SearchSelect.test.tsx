@@ -14,7 +14,7 @@ const OPTIONS = [
 
 beforeAll(() => setLang('es'))
 
-function Host({ onChange }: { onChange: (v: string[]) => void }) {
+function Host({ onChange, single }: { onChange: (v: string[]) => void; single?: boolean }) {
   const [value, setValue] = useState<string[]>([])
   return (
     <>
@@ -27,6 +27,7 @@ function Host({ onChange }: { onChange: (v: string[]) => void }) {
         options={OPTIONS}
         value={value}
         placeholder="Seleccione…"
+        single={single}
         onChange={(v) => {
           setValue(v)
           onChange(v)
@@ -53,6 +54,27 @@ describe('SearchMultiSelect / SearchSelect', () => {
     expect(onChange).toHaveBeenLastCalledWith(['MAY', 'PON'])
     await user.keyboard('{Escape}')
     expect(button).toHaveTextContent('2 elegidos')
+  })
+
+  it('single: un solo valor, escoger otro lo reemplaza y el desplegable se cierra solo (sin «Todos»)', async () => {
+    const user = userEvent.setup()
+    const onChange = vi.fn()
+    render(<Host onChange={onChange} single />)
+    const button = screen.getByLabelText('Bodegas')
+    await user.click(button)
+    expect(screen.queryByRole('button', { name: 'Todos' })).toBeNull()
+    await user.click(screen.getByLabelText('Ponce'))
+    expect(onChange).toHaveBeenLastCalledWith(['PON'])
+    expect(screen.queryByRole('listbox')).toBeNull()
+    expect(button).toHaveFocus()
+    await user.click(button)
+    await user.click(screen.getByLabelText('San Juan'))
+    expect(onChange).toHaveBeenLastCalledWith(['SJU'])
+    expect(button).toHaveTextContent('San Juan')
+    // «Ninguno» lo quita
+    await user.click(button)
+    await user.click(screen.getByRole('button', { name: 'Ninguno' }))
+    expect(onChange).toHaveBeenLastCalledWith([])
   })
 
   it('SearchSelect conserva su etiqueta y "Todos" sin selección', () => {

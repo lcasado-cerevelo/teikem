@@ -6,7 +6,7 @@ import { expect, test, type Page } from '@playwright/test'
 
 const API_URL = process.env.API_URL ?? 'http://localhost:5000'
 const ADMIN = { email: process.env.TEIKEM_ADMIN_EMAIL ?? 'teikem+admin@cerevelo.com', password: process.env.TEIKEM_ADMIN_PASSWORD ?? 'Teikem_Admin_2026!' }
-const IMG_DIR = fileURLToPath(new URL('../../docs/manual/frontend/img/', import.meta.url))
+const IMG_DIR = process.env.SHOTS_DIR ? `${process.env.SHOTS_DIR}/` : fileURLToPath(new URL('../../docs/manual/frontend/img/', import.meta.url))
 const SUFFIX = String(Date.now()).slice(-6).replace(/\d/g, (d) => 'ABCDEFGHJK'[Number(d)])
 
 test.use({ locale: 'es-PR' })
@@ -46,6 +46,8 @@ test('el idioma de los avisos del chofer se cambia en su ficha y queda guardado'
   await page.goto('/catalog/drivers')
   await page.getByText(name).first().click()
   const ficha = page.getByRole('heading', { level: 2, name: 'Ficha del chofer', exact: true }).locator('xpath=ancestor::section[1]')
+  // la lista abre sola la ficha del primer chofer: hasta que cambie a la del nuestro, el «Idioma» que se ve es el del otro
+  await expect(ficha.getByLabel(/^Nombre/)).toHaveValue(name)
   await expect(ficha.getByLabel('Idioma')).toHaveValue('es')
   await ficha.getByLabel('Idioma').selectOption('en')
   await page.screenshot({ path: `${IMG_DIR}f9-chofer-idioma-es.png`, animations: 'disabled' })

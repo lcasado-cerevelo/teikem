@@ -246,7 +246,7 @@
 .rmap{min-width:0}
 .rmap-plane{position:relative;width:100%;min-width:0;overflow:hidden;background:var(--bg-2);border-top:1px solid var(--line-2);border-bottom:1px solid var(--line-2)}
 .rmap-svg{display:block;width:100%;height:100%;max-width:100%}/* gana a la regla global svg{16px} */
-.rmap-svg.picking .rmap-bg{cursor:crosshair}
+.rmap-svg.picking .rmap-bg,.rmap-svg.picking .rmap-hit{cursor:crosshair}
 .rmap-north text,.rmap-scale text{font-family:var(--mono);font-size:10px;fill:var(--faint)}
 .rmap-line{stroke:var(--flow-2);stroke-width:2;stroke-dasharray:5 4;opacity:.75;fill:none}
 .rmap-line.done{stroke:var(--ok);stroke-dasharray:none;opacity:.9}

@@ -1,12 +1,12 @@
 // Lote 228 (P8 del pedido de vendedores) — recorrido de punta a punta contra el API real (db-init hecho; API SIN correo: Brevo__ApiKey vacía).
 //
 // Datos propios por API (beforeAll): enciende SALES_ORDERS, TAX y BILLING; IVU de 11.5 % por omisión si la compañía no tiene; envío $12 con gratis desde $120;
-// mapa de términos de QuickBooks; productos con marca (PRODIGY, GLOBAL); el kit OFERTA1 (6 tirillas + 1 monitor, $41.94) como promoción vigente con foto; la lista
-// general vigente con sus precios; una lista negociada para el cliente de consignación; existencia; un vendedor (rol Ventas) y un supervisor (rol Supervisor de ventas).
+// mapa de términos de QuickBooks; productos con marca (PRODIGY, GLOBAL); una oferta vigente con foto y su kit OFERTA1 (6 tirillas + 1 monitor, $41.94); la lista
+// general vigente con los precios de los productos; una lista negociada para el cliente de consignación; existencia; un vendedor (rol Ventas) y un supervisor (rol Supervisor de ventas).
 //
-// 1) Precios y ofertas (escritorio): la pestaña con la oferta como tarjeta, la ventana de una lista y el editor del kit con la promoción.
+// 1) Precios y ofertas (escritorio): la pestaña con la oferta como tarjeta, la ventana de una lista y el editor de la oferta con su kit.
 // 2) Pedido guiado completo (escritorio): el VENDEDOR da de alta un cliente nuevo (prospecto) con sus fotos, agrega la oferta y productos de dos marcas, entrega con
-//    el envío calculado ($12, regla de la compañía), firma, envía con su contraseña → queda «Cliente nuevo pendiente de aprobación» (el despacho se rechaza). El SUPERVISOR aprueba al
+//    el envío calculado ($12, regla de la compañía), firma, envía (en la web, sin contraseña) → queda «Cliente nuevo pendiente de aprobación» (el despacho se rechaza). El SUPERVISOR aprueba al
 //    cliente en su ficha. La oficina (administrador) despacha desde la orden, factura (corrida → revisar → aprobar con reautenticación) y en la pestaña QuickBooks
 //    ve los datos nuevos, exporta, abre el IIF y lo compara con el esperado (renglones exactos del cliente, de los productos y de la factura con el kit desglosado),
 //    confirma («Sí, ya están»), le quita la marca desde el histórico y la vuelve a marcar a mano.
@@ -46,6 +46,7 @@ interface Seed {
   monitor: Prod
   cream: Prod
   kit: Prod
+  offerName: string
   generalListId: string
   negotiatedListId: string
   consignClient: { publicId: string; name: string; code: string }
@@ -82,6 +83,11 @@ async function cap(page: Page, name: string, opts: { target?: Locator; dark?: bo
   }
   await manualLang(page, 'es')
   if (opts.height && size) await page.setViewportSize(size)
+}
+
+/** «Enviar pedido» del último paso. En la web no se pide contraseña (2026-12-30: la contraseña o la huella son del teléfono). */
+async function sendOrder(page: Page) {
+  await page.getByRole('button', { name: 'Enviar pedido' }).click()
 }
 
 const noHScroll = (p: Page) => p.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)
@@ -196,15 +202,28 @@ async function seed(request: APIRequestContext, page: Page, tag: string): Promis
   const strips = await product(`52800-${sfx}`, L('Tirillas Prodigy No Coding (50)', 'Prodigy No Coding test strips (50)'), 'PRODIGY', 6.5, 3.1, 5.99)
   const monitor = await product(`070120-${sfx}`, L('Monitor Prodigy AutoCode', 'Prodigy AutoCode meter'), 'PRODIGY', 9.95, 4.25, 7.95)
   const cream = await product(`GL-100-${sfx}`, L('Crema Global 4 oz', 'Global cream 4 oz'), 'GLOBAL', 3.5, 1.4, 3.25)
-  const kit = await product(`OFERTA1-${sfx}`, L('OFERTA1: 6 tirillas + 1 monitor Prodigy', 'OFFER1: 6 strips + 1 Prodigy meter'), 'PRODIGY', 41.94, 0, 41.94)
-  await ok(request.put(`${API_URL}/api/v1/products/${kit.publicId}/kit`, { headers, data: { isKit: true, adjustable: false, components: [{ productPublicId: strips.publicId, quantity: 6 }, { productPublicId: monitor.publicId, quantity: 1 }] } }), 'kit')
-  await ok(request.put(`${API_URL}/api/v1/products/${kit.publicId}/promo`, { headers, data: { isPromotion: true, promoFrom: tenantDay(-1), promoTo: tenantDay(30) } }), 'promoción')
   const photo = await pngOf(
     page,
     `<div style="width:480px;height:320px;display:flex;flex-direction:column;align-items:center;justify-content:center;background:linear-gradient(135deg,#0b5cad,#19a3c4);color:#fff;font:700 40px sans-serif">
        <div>OFERTA1</div><div style="font:600 22px sans-serif;margin-top:12px">6 × 52800 + 1 × 070120</div><div style="font:800 54px sans-serif;margin-top:18px">$41.94</div></div>`,
   )
-  await ok(request.post(`${API_URL}/api/v1/products/${kit.publicId}/promo/image`, { headers, multipart: { file: { name: 'oferta1.png', mimeType: 'image/png', buffer: photo } } }), 'foto de la oferta')
+  const png = { file: { name: 'oferta1.png', mimeType: 'image/png', buffer: photo } }
+  // un kit que se arma al pedir se crea dentro de una oferta (Lotes 230 y 231): ya no se convierte un producto en kit ni se marca como promoción
+  const offerName = L(`Oferta Prodigy ${sfx}`, `Prodigy offer ${sfx}`)
+  const offer = await ok<{ publicId: string }>(request.post(`${API_URL}/api/v1/offers`, { headers, data: { name: offerName, validFrom: tenantDay(-1), validTo: tenantDay(30) } }), 'oferta')
+  await ok(request.post(`${API_URL}/api/v1/offers/${offer.publicId}/image`, { headers, multipart: png }), 'foto de la oferta')
+  const kitSku = `OFERTA1-${sfx}`
+  const kitName = L('OFERTA1: 6 tirillas + 1 monitor Prodigy', 'OFFER1: 6 strips + 1 Prodigy meter')
+  const createdKit = await ok<{ productPublicId: string; offer: { items: { id: number; productPublicId: string }[] } }>(
+    request.post(`${API_URL}/api/v1/offers/${offer.publicId}/kits`, {
+      headers,
+      data: { sku: kitSku, name: kitName, price: 41.94, brand: 'PRODIGY', components: [{ productPublicId: strips.publicId, quantity: 6 }, { productPublicId: monitor.publicId, quantity: 1 }] },
+    }),
+    'kit de la oferta',
+  )
+  const kit: Prod = { publicId: createdKit.productPublicId, sku: kitSku, name: kitName, salePrice: 41.94, cost: 0, listPrice: 41.94 }
+  const kitItem = createdKit.offer.items.find((i) => i.productPublicId === kit.publicId)!
+  await ok(request.post(`${API_URL}/api/v1/offers/${offer.publicId}/items/${kitItem.id}/image`, { headers, multipart: png }), 'foto del kit')
 
   // existencia (las piezas del kit y la crema)
   for (const [p, qty] of [[strips, 120], [monitor, 30], [cream, 80]] as const)
@@ -214,7 +233,7 @@ async function seed(request: APIRequestContext, page: Page, tag: string): Promis
   type ListItem = { publicId: string; appliesToAll?: boolean; state?: string; isActive?: boolean }
   const lists = await ok<ListItem[]>(request.get(`${API_URL}/api/v1/price-lists`, { headers }), 'listas')
   let general = lists.find((l) => l.appliesToAll && l.isActive !== false && (l.state ?? '').toUpperCase() === 'ACTIVE')?.publicId
-  const items = [strips, monitor, cream, kit].map((p) => ({ productPublicId: p.publicId, price: p.listPrice }))
+  const items = [strips, monitor, cream].map((p) => ({ productPublicId: p.publicId, price: p.listPrice }))
   if (!general) {
     general = (await ok<{ publicId: string }>(request.post(`${API_URL}/api/v1/price-lists`, { headers, data: { name: L('Lista general 2026', 'General list 2026'), validFrom: tenantDay(-1), appliesToAll: true, notes: L('Precios del formulario de los vendedores', 'Prices from the sales reps form') } }), 'lista general')).publicId
     await ok(request.post(`${API_URL}/api/v1/price-lists/${general}/items`, { headers, data: { items } }), 'renglones')
@@ -241,7 +260,7 @@ async function seed(request: APIRequestContext, page: Page, tag: string): Promis
   const vendor = await user('vendedor', 'Sales', L(`Carlos Vendedor ${sfx}`, `Carlos Salesrep ${sfx}`))
   const supervisor = await user('supervisor', 'SalesSupervisor', L(`Marta Supervisora ${sfx}`, `Marta Supervisor ${sfx}`))
 
-  return { sfx, headers, warehouseId, strips, monitor, cream, kit, generalListId: general, negotiatedListId: negotiated, consignClient: { publicId: cc.publicId, name: cname, code: cc.code ?? '' }, vendor, supervisor }
+  return { sfx, headers, warehouseId, strips, monitor, cream, kit, offerName, generalListId: general, negotiatedListId: negotiated, consignClient: { publicId: cc.publicId, name: cname, code: cc.code ?? '' }, vendor, supervisor }
 }
 
 test.beforeAll(async ({ request, browser }, testInfo) => {
@@ -252,16 +271,15 @@ test.beforeAll(async ({ request, browser }, testInfo) => {
 
 // ------------------------------------------------------------------ 1) Precios y ofertas
 
-test('Precios y ofertas: la oferta como tarjeta con foto, la lista de precios y el editor del kit en promoción', async ({ page, isMobile }) => {
+test('Precios y ofertas: la oferta como tarjeta con foto, la lista de precios y el editor de la oferta con su kit', async ({ page, isMobile }) => {
   test.skip(isMobile, 'capturas de escritorio; el móvil recorre el pedido a 360 px')
   await manualApiEnglish(page)
   await page.setViewportSize({ width: 1280, height: 900 })
   await loginAs(page, ADMIN)
   await page.goto('/money/prices')
-  const card = page.locator('article.pl-offer', { hasText: S.kit.sku })
+  const card = page.locator('article.of-card', { hasText: S.offerName })
   await expect(card).toBeVisible({ timeout: 30_000 })
-  await expect(card).toContainText('PRODIGY')
-  await expect(card).toContainText('41.94')
+  await expect(card).toContainText('Vigente')
   await expect(card.locator('img')).toBeVisible()
   expect(await noHScroll(page)).toBe(true)
   await cap(page, 'l228-precios-ofertas', { dark: true, height: 1000 })
@@ -274,15 +292,13 @@ test('Precios y ofertas: la oferta como tarjeta con foto, la lista de precios y 
   await cap(page, 'l228-lista-precios', { target: listDlg, height: DLG_H })
   await listDlg.getByRole('button', { name: /Cerrar/ }).first().click()
 
-  // el editor del kit con la marca «Es promoción», vigencia y foto
-  await card.getByRole('button', { name: 'Editar oferta' }).click()
-  const kitDlg = page.getByRole('dialog')
-  await expect(kitDlg).toBeVisible({ timeout: 20_000 })
-  await expect(kitDlg).toContainText(/Es promoción/)
-  // la ventana pone el foco en el primer componente y abre su lista: se cierra para la foto
-  await kitDlg.locator('.pb > p').first().click()
-  await expect(kitDlg.getByRole('combobox').first()).toHaveValue(new RegExp(S.strips.sku))
-  await cap(page, 'l228-kit-promocion', { target: kitDlg, height: DLG_H })
+  // el editor de la oferta: su foto, la vigencia y el kit con su precio
+  await card.getByRole('button', { name: 'Abrir oferta' }).click()
+  const offerDlg = page.getByRole('dialog', { name: S.offerName })
+  await expect(offerDlg).toBeVisible({ timeout: 20_000 })
+  await expect(offerDlg).toContainText(S.kit.sku)
+  await expect.poll(() => offerDlg.locator('input').evaluateAll((els) => els.some((e) => (e as HTMLInputElement).value === '41.94'))).toBe(true)
+  await cap(page, 'l228-kit-promocion', { target: offerDlg, height: DLG_H })
 })
 
 // ------------------------------------------------------------------ 2) el pedido guiado de punta a punta
@@ -299,7 +315,8 @@ test('Pedido guiado: cliente nuevo → oferta y productos → entrega con envío
   await page.setViewportSize({ width: 1280, height: 900 })
   await loginAs(page, S.vendor)
   await page.goto('/sales-orders')
-  await page.getByRole('link', { name: 'Nuevo pedido' }).or(page.getByRole('button', { name: 'Nuevo pedido' })).first().click()
+  // en escritorio el modo de omisión es el formulario: el pedido guiado se abre con el botón del otro modo (Lote 238)
+  await page.getByRole('button', { name: 'Con asistente' }).click()
   await expect(page).toHaveURL(/\/sales-orders\/new-order/)
   await expect(page.getByRole('heading', { level: 1, name: 'Nuevo pedido' })).toBeVisible({ timeout: 20_000 })
   await expect(page.getByText('Paso 1 de 4: Cliente')).toBeVisible()
@@ -329,8 +346,8 @@ test('Pedido guiado: cliente nuevo → oferta y productos → entrega con envío
   await expect(picked).toContainText(clientName)
   await expect(picked).toContainText('Prospecto: pendiente de aprobación')
   // la forma de pago se prellenó con la del cliente (crédito a 30 días)
-  await expect(page.getByLabel('Forma de pago')).toHaveValue('CREDIT')
-  await expect(page.getByLabel('Término del crédito')).toHaveValue('NET30')
+  // el vendedor no la cambia (Lote 271: sin «Cambiar términos de pago» es de solo lectura)
+  await expect(page.getByLabel('Forma de pago')).toHaveValue('Crédito · 30 días')
   await page.getByRole('switch', { name: 'Pedido urgente' }).check()
   await page.getByLabel('Nota del pedido').fill(L('Llamar antes de llegar. Entregar por la puerta lateral.', 'Call before arriving. Deliver at the side door.'))
   await cap(page, 'l228-paso1-cliente', { dark: true, height: WZ_H })
@@ -372,7 +389,7 @@ test('Pedido guiado: cliente nuevo → oferta y productos → entrega con envío
   await cap(page, 'l228-paso3-entrega', { dark: true, height: WZ_H })
   await page.getByRole('button', { name: 'Siguiente' }).click()
 
-  // Paso 4: firma de quien autoriza y «Enviar pedido» con la contraseña
+  // Paso 4: firma de quien autoriza y «Enviar pedido»
   await expect(page.getByText('Paso 4 de 4: Autorización')).toBeVisible({ timeout: 20_000 })
   await page.getByLabel('Nombre de quien autoriza').fill('Ana Rivera')
   const pad = page.locator('svg.sigpad-box')
@@ -383,15 +400,7 @@ test('Pedido guiado: cliente nuevo → oferta y productos → entrega con envío
   await page.mouse.up()
   await expect(pad).toHaveAttribute('aria-label', /firmado/)
   await cap(page, 'l228-paso4-firma', { dark: true, height: WZ_H })
-  await page.getByRole('button', { name: 'Enviar pedido' }).click()
-  const pwd = page.getByRole('dialog', { name: 'Confirme con su contraseña' })
-  await expect(pwd).toBeVisible({ timeout: 20_000 })
-  await pwd.getByLabel('Contraseña', { exact: true }).fill('Clave-Equivocada-1')
-  await pwd.getByRole('button', { name: 'Enviar pedido' }).click()
-  await expect(pwd.locator('#wz-pwd-err')).toBeVisible({ timeout: 20_000 })
-  await pwd.getByLabel('Contraseña', { exact: true }).fill(S.vendor.password)
-  await cap(page, 'l228-contrasena', { target: pwd, height: DLG_H })
-  await pwd.getByRole('button', { name: 'Enviar pedido' }).click()
+  await sendOrder(page)
   await expect(page.getByRole('heading', { name: 'Pedido enviado' })).toBeVisible({ timeout: 30_000 })
   const number = ((await page.locator('.wz-done-number').textContent()) ?? '').trim()
   expect(number).toMatch(/^OV-\d+$/)
@@ -581,7 +590,7 @@ test('Consignación: pedido en consignación, pago parcial y total, saldo en cer
   await page.goto('/sales-orders/new-order')
   await page.getByLabel('Buscar cliente').fill(S.consignClient.name.slice(0, 16))
   await page.getByRole('list', { name: 'Clientes encontrados' }).getByRole('button', { name: new RegExp(S.consignClient.name) }).click()
-  await expect(page.getByLabel('Forma de pago')).toHaveValue('CONSIGNMENT', { timeout: 20_000 })
+  await expect(page.getByLabel('Forma de pago')).toHaveValue('Consignación', { timeout: 20_000 })
   await page.getByRole('button', { name: 'Siguiente' }).click()
   await expect(page.getByText('Paso 2 de 4: Productos')).toBeVisible({ timeout: 20_000 })
   await page.getByRole('tab', { name: 'GLOBAL' }).click()
@@ -598,10 +607,7 @@ test('Consignación: pedido en consignación, pago parcial y total, saldo en cer
   await cap(page, 'l228-consignacion-entrega')
   await page.getByRole('button', { name: 'Siguiente' }).click()
   await expect(page.getByText('Paso 4 de 4: Autorización')).toBeVisible({ timeout: 20_000 })
-  await page.getByRole('button', { name: 'Enviar pedido' }).click()
-  const pwd = page.getByRole('dialog', { name: 'Confirme con su contraseña' })
-  await pwd.getByLabel('Contraseña', { exact: true }).fill(S.vendor.password)
-  await pwd.getByRole('button', { name: 'Enviar pedido' }).click()
+  await sendOrder(page)
   await expect(page.getByRole('heading', { name: 'Pedido enviado' })).toBeVisible({ timeout: 30_000 })
   const number = ((await page.locator('.wz-done-number').textContent()) ?? '').trim()
 
@@ -660,7 +666,7 @@ test('Pedido guiado a 360 px: los cuatro pasos sin desplazamiento horizontal y e
   await page.goto('/sales-orders/new-order')
   await page.getByLabel('Buscar cliente').fill(S.consignClient.name.slice(0, 16))
   await page.getByRole('list', { name: 'Clientes encontrados' }).getByRole('button', { name: new RegExp(S.consignClient.name) }).click()
-  await expect(page.getByLabel('Forma de pago')).toHaveValue('CONSIGNMENT', { timeout: 20_000 })
+  await expect(page.getByLabel('Forma de pago')).toHaveValue('Consignación', { timeout: 20_000 })
   expect(await noHScroll(page)).toBe(true)
   await cap(page, 'l228-movil-paso1')
   await page.getByRole('button', { name: 'Siguiente' }).click()
@@ -672,7 +678,7 @@ test('Pedido guiado a 360 px: los cuatro pasos sin desplazamiento horizontal y e
   expect(await noHScroll(page)).toBe(true)
   // hallazgos de este recorrido (corregidos): el buscador de la marca medía ~200 px de alto en la columna del paso, y en el tema oscuro las
   // casillas de cantidad salían blancas (sin los colores del tema)
-  expect((await page.locator('.wz-step > .qbox').boundingBox())!.height).toBeLessThan(60)
+  expect((await page.locator('.wz-step .qbox').first().boundingBox())!.height).toBeLessThan(60)
   const qtyBg = async (theme: string) =>
     page.evaluate((th) => {
       document.documentElement.setAttribute('data-theme', th)
@@ -701,10 +707,7 @@ test('Pedido guiado a 360 px: los cuatro pasos sin desplazamiento horizontal y e
   await page.mouse.up()
   expect(await noHScroll(page)).toBe(true)
   await cap(page, 'l228-movil-paso4')
-  await page.getByRole('button', { name: 'Enviar pedido' }).click()
-  const pwd = page.getByRole('dialog', { name: 'Confirme con su contraseña' })
-  await pwd.getByLabel('Contraseña', { exact: true }).fill(S.vendor.password)
-  await pwd.getByRole('button', { name: 'Enviar pedido' }).click()
+  await sendOrder(page)
   await expect(page.getByRole('heading', { name: 'Pedido enviado' })).toBeVisible({ timeout: 30_000 })
   expect(await noHScroll(page)).toBe(true)
   await cap(page, 'l228-movil-enviado')

@@ -143,7 +143,8 @@ test.describe('Clientes y contratos (F-A1 + F-A2)', () => {
     // ---- Perfil ----
     const profile = panel(page, 'Perfil fiscal')
     await profile.getByLabel('Razón social').fill(`Razón ${suffix} LLC`)
-    await profile.getByRole('button', { name: 'Guardar' }).click()
+    // dentro del panel también vive el bloque «Modificaciones de órdenes» (Lote 249), con su propio «Guardar»: el del perfil es el que envía el formulario
+    await profile.getByRole('button', { name: 'Guardar' }).and(page.locator('[type=submit]')).click()
     await expect(toast(page, 'Cambios guardados.')).toBeVisible()
     const saved = await ok<ClientDetailDto>(request.get(`${API_URL}/api/v1/clients/${clientId}`, { headers }), 'ficha')
     expect(saved.legalName).toBe(`Razón ${suffix} LLC`)

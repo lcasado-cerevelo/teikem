@@ -30,7 +30,8 @@ test('Avisos al consignatario: marcar con advertencia, seguimiento por enlace y 
   await expect(page.getByText(consigneeName)).toBeVisible({ timeout: 30_000 })
   expect(await noHScroll(page)).toBe(true)
   await shot(page, isMobile, 'l116-configurar-avisos')
-  const email = page.getByRole('checkbox', { name: /^store\..*@south\.test$/ })
+  // en la tabla (web ancha) la casilla se llama como el correo; en la tarjeta del teléfono, «Avisar por correo: <correo>»
+  const email = page.getByRole('checkbox', { name: /^(Avisar por correo: )?store\..*@south\.test$/ })
   await email.click()
   await expect(page.getByText('Antes de continuar')).toBeVisible({ timeout: 15_000 })
   await expect(page.getByText(/aceptó recibir avisos sobre sus envíos/)).toBeVisible()

@@ -84,6 +84,11 @@ export interface SearchMultiSelectProps {
   /** Con `onSearch`: la búsqueda llegó a su tope (hay más coincidencias que las mostradas): se avisa para que se acote. */
   capped?: boolean
   onOpenChange?: (open: boolean) => void
+  /**
+   * Un solo valor: escoger otro lo reemplaza y el desplegable se cierra solo (sin «Todos»). Se cierra al escoger porque, abierto dentro de una ventana centrada,
+   * la hace más alta: al cerrarlo el primer clic en el botón de guardar, la ventana se movía bajo el cursor y ese clic se perdía.
+   */
+  single?: boolean
 }
 
 /**
@@ -107,6 +112,7 @@ export function SearchMultiSelect({
   loading,
   capped,
   onOpenChange,
+  single = false,
 }: SearchMultiSelectProps) {
   const t = useT()
   const ref = useRef<HTMLDivElement>(null)
@@ -140,6 +146,12 @@ export function SearchMultiSelect({
         : t('ui.searchSelect.selected', { count: value.length })
 
   const toggle = (v: string) => {
+    if (single) {
+      onChange(selected.has(v) ? [] : [v])
+      ref.current?.querySelector<HTMLButtonElement>('button[aria-haspopup="listbox"]')?.focus()
+      close()
+      return
+    }
     const next = selected.has(v) ? value.filter((x) => x !== v) : [...value, v]
     onChange(next)
   }
@@ -178,7 +190,7 @@ export function SearchMultiSelect({
               }}
             />
           </div>
-          <div className="milist" role="listbox" aria-multiselectable="true" aria-labelledby={labelledBy}>
+          <div className="milist" role="listbox" aria-multiselectable={!single} aria-labelledby={labelledBy}>
             {capped && <div className="mnone">{t('ui.searchSelect.capped')}</div>}
             {shown.length === 0 && <div className="mnone">{loading ? t('common.loading') : t('ui.searchSelect.none')}</div>}
             {shown.map((o) => (
@@ -190,12 +202,14 @@ export function SearchMultiSelect({
           </div>
           <div className="mf">
             {/* en modo remoto «Todos» marca lo que la búsqueda muestra (p. ej. todas las posiciones que empiezan con «01-») sin perder lo ya elegido */}
-            <button
-              type="button"
-              onClick={() => onChange(remote ? [...value, ...options.filter((o) => !selected.has(o.value)).map((o) => o.value)] : options.map((o) => o.value))}
-            >
-              {t('ui.searchSelect.all')}
-            </button>
+            {!single && (
+              <button
+                type="button"
+                onClick={() => onChange(remote ? [...value, ...options.filter((o) => !selected.has(o.value)).map((o) => o.value)] : options.map((o) => o.value))}
+              >
+                {t('ui.searchSelect.all')}
+              </button>
+            )}
             <button type="button" onClick={() => onChange([])}>
               {t('ui.searchSelect.clear')}
             </button>

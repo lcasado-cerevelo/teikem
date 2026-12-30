@@ -4,6 +4,8 @@
 // Deja todo como estaba (borra sus límites y quita la variable). Capturas del manual: docs/manual/frontend/img/correos-enviados-<paso>.png; capturas de
 // revisión (claro/oscuro, es/en, 360 px) en la carpeta de resultados de la prueba.
 import { expect, test, type Page, type TestInfo } from '@playwright/test'
+import { sqlcmd } from './sqlHelpers'
+import { companyName } from './companyHelpers'
 import { LETTERS, shot } from './staffHelpers'
 
 const PLATFORM = { email: process.env.TEIKEM_PLATFORM_EMAIL ?? 'teikem+support@cerevelo.com', password: process.env.TEIKEM_ADMIN_PASSWORD ?? 'Teikem_Admin_2026!' }
@@ -11,13 +13,14 @@ const PLATFORM = { email: process.env.TEIKEM_PLATFORM_EMAIL ?? 'teikem+support@c
 test.use({ locale: 'es-PR' })
 test.setTimeout(240_000)
 
-async function loginAsPlatform(page: Page) {
+/** Entra como la plataforma a la compañía de las pruebas (`company`): ve todas, y la primera de la lista puede ser una que dejó otra corrida (o estar desactivada). */
+async function loginAsPlatform(page: Page, company: string) {
   await page.goto('/login')
   await page.getByLabel('Correo electrónico').fill(PLATFORM.email)
   await page.getByLabel('Contraseña', { exact: true }).fill(PLATFORM.password)
   await page.getByRole('button', { name: 'Entrar' }).click()
   await page.waitForURL((url) => url.pathname !== '/login', { timeout: 30_000 })
-  if (new URL(page.url()).pathname === '/select-tenant') await page.locator('.tenant-list button').first().click()
+  if (new URL(page.url()).pathname === '/select-tenant') await page.locator('.tenant-list button').filter({ hasText: company }).first().click()
   await page.waitForURL((url) => url.pathname === '/', { timeout: 30_000 })
 }
 
@@ -56,10 +59,16 @@ async function openTab(page: Page, label: string) {
   await page.getByRole('tab', { name: label }).click()
 }
 
-test('Correos enviados: consumo, límite que avisa al guardar, historial y cuenta de Brevo', async ({ page }, testInfo) => {
+test('Correos enviados: consumo, límite que avisa al guardar, historial y cuenta de Brevo', async ({ page, request }, testInfo) => {
   const mobile = testInfo.project.name.startsWith('movil')
   if (!mobile) await page.setViewportSize({ width: 1366, height: 900 })
-  await loginAsPlatform(page)
+  // la compañía de las pruebas se llama distinto en cada base («Advance Logistics» en el CI): se pregunta al API
+  const company = await companyName(request)
+  // consumo del día: contra los límites solo cuenta lo que sale por el proveedor, y este API no tiene llave (NUNCA se manda un correo de verdad), así que se
+  // siembra un renglón de la bitácora diaria (solo números) para que el límite chico nazca pasado del 80 %; se borra al terminar
+  const account = `E2E_${LETTERS}${mobile ? 'M' : 'D'}`
+  sqlcmd(`SET NOCOUNT ON; INSERT INTO dbo.EmailUsageDay (UsageDate, SenderTenantId, AccountKey, Kind, Channel, Recipients, Messages) SELECT CAST(SYSUTCDATETIME() AS DATE), TenantId, '${account}', 'OTHER', 'PROVIDER', 5, 5 FROM dbo.Tenant WHERE Name = N'${company.replace(/'/g, "''")}'`, ['-I'])
+  await loginAsPlatform(page, company)
 
   // ---- se llega desde Ajustes de la compañía (solo la plataforma ve el botón)
   await page.goto('/system/settings')
@@ -97,7 +106,7 @@ test('Correos enviados: consumo, límite que avisa al guardar, historial y cuent
   dialog = page.getByRole('dialog')
   await dialog.getByLabel(/Nombre/).fill(depot)
   await dialog.getByLabel('Ámbito').selectOption('TENANT')
-  await dialog.getByLabel('Compañía').selectOption({ label: 'Advance Depot' })
+  await dialog.getByLabel('Compañía').selectOption({ label: company })
   await dialog.getByLabel('Período').selectOption('MONTH')
   await dialog.getByLabel(/Tope/).fill('5000')
   await shot(page, mobile, 'correos-enviados-limite', 900, dialog)
@@ -158,4 +167,5 @@ test('Correos enviados: consumo, límite que avisa al guardar, historial y cuent
     await page.getByRole('dialog').getByRole('button', { name: 'Eliminar' }).click()
     await expect(page.getByRole('progressbar', { name: `Consumo de ${name}` })).toHaveCount(0)
   }
+  sqlcmd(`DELETE FROM dbo.EmailUsageDay WHERE AccountKey = '${account}'`, ['-I'])
 })

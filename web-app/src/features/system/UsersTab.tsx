@@ -50,6 +50,7 @@ import { copyCode } from './EnrollCodeModal'
 import { PinModal } from './PinModal'
 import { TemporaryPasswordDialog } from './TemporaryPasswordDialog'
 import { UserAuthLimitSection } from './UserAuthLimitSection'
+import { UserSalesPhonesSection } from './UserSalesPhonesSection'
 import {
   useCloseUserSessions,
   useAssignableCompanies,
@@ -127,6 +128,8 @@ function EditUserModal({ open, user, onClose }: { open: boolean; user: UserSumma
       </Form>
       {/* Lote 258: tope de autorización de ventas con vencido (se guarda aparte, con su propio botón) */}
       <UserAuthLimitSection userId={user?.id} />
+      {/* 2026-12-30: los teléfonos con que firma pedidos sin conexión */}
+      <UserSalesPhonesSection userId={user?.id} />
     </Modal>
   )
 }

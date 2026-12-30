@@ -1,0 +1,8 @@
+/* 2026-12-30: la orden de otro vendedor — el aviso (de quién es, firmar, hasta cuándo vale) y la ventana de la firma */
+.ses-notice { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 14px; min-width: 0; margin: 0; padding: 9px 12px; border: 1px solid var(--line); border-radius: 9px; background: var(--panel-2); color: var(--text); font-size: 13px; line-height: 1.45; }
+.ses-notice p { flex: 1 1 220px; min-width: 0; margin: 0; overflow-wrap: anywhere; }
+.ses-notice .btn { flex: none; }
+.ses-pending { border-color: var(--warn); background: var(--warnbg); }
+.ses-signed { border-color: var(--ok); background: var(--okbg); }
+.ses-form { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.ses-form .f, .ses-form .help { margin: 0; }

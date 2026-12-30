@@ -3,10 +3,11 @@
 //  2) un clic en la miniatura la amplía ahí mismo (el mouse encima no) y Esc la cierra;
 //  3) con el ajuste «La compañía maneja fotos de productos» apagado desaparece la columna y el bloque «Foto» del producto, y subir foto es 422; al encender vuelve todo.
 // Correr: WEB_URL=http://localhost:5174 API_URL=http://localhost:5733 npx playwright test lote240 --project=escritorio --no-deps --trace off --workers=1
-import { expect, test, type APIRequestContext } from '@playwright/test'
+import { expect, test, type APIRequestContext, type Page } from '@playwright/test'
 import { deflateSync } from 'node:zlib'
 
 import { API_URL, IMG_DIR, LETTERS, apiHeaders, login, ok, shot } from './staffHelpers'
+import { releaseTurn, takeTurn } from './turnHelpers'
 
 test.use({ locale: 'es-PR' })
 test.setTimeout(240_000)
@@ -60,7 +61,10 @@ async function setPhotos(request: APIRequestContext, enabled: boolean) {
   await ok(request.put(`${API_URL}/api/v1/tenant/settings`, { headers: await apiHeaders(request), data: { productPhotosEnabled: enabled } }), 'ajuste de fotos')
 }
 
-test.beforeAll(async ({ request }) => {
+test.beforeAll(async ({ request }, info) => {
+  // el ajuste es de toda la compañía: mientras aquí se apaga, ni el otro tamaño ni las fotos del Lote 234 pueden estar corriendo
+  info.setTimeout(1_500_000)
+  await takeTurn('fotos-de-productos')
   const headers = await apiHeaders(request)
   await setPhotos(request, true)
   withPhoto = `0L240-F-${LETTERS}`
@@ -74,37 +78,56 @@ test.beforeAll(async ({ request }) => {
 
 test.afterAll(async ({ request }) => {
   await setPhotos(request, true) // deja la compañía como estaba
+  releaseTurn('fotos-de-productos')
 })
+
+/** El producto en la lista: su fila (escritorio) o su tarjeta (a 360 px la tabla pasa a tarjetas). */
+const rowOf = (page: Page, isMobile: boolean, sku: string) => (isMobile ? page.locator('li.dt-card', { hasText: sku }) : page.locator('tbody tr', { hasText: sku }))
+
+/** Deja en la lista solo los dos productos del recorrido con el filtro «SKU o nombre»: con cientos de productos de otras corridas podrían quedar en otra página. */
+async function filterOwnProducts(page: Page) {
+  await page.getByRole('button', { name: 'SKU o nombre' }).click()
+  const box = page.getByRole('listbox', { name: 'SKU o nombre' })
+  for (const sku of [withPhoto, withoutPhoto]) {
+    await page.getByRole('searchbox', { name: 'Buscar…' }).fill(sku)
+    await box.getByRole('option', { name: sku }).click()
+  }
+  await page.keyboard.press('Escape')
+  await expect(box).toHaveCount(0)
+}
 
 test('La miniatura es chiquita, la fila no crece y un clic la amplía', async ({ page, isMobile }) => {
   await login(page)
   await page.goto('/warehouse/products')
-  const search = page.getByPlaceholder(/SKU o nombre/i).first()
-  if (await search.count()) await search.fill(`L240-`)
-  const rowOf = (sku: string) => page.locator('tr', { hasText: sku })
-  await expect(rowOf(withPhoto)).toBeVisible({ timeout: 30_000 })
-  await expect(rowOf(withoutPhoto)).toBeVisible()
+  await filterOwnProducts(page)
+  const own = (sku: string) => rowOf(page, isMobile, sku)
+  await expect(own(withPhoto)).toBeVisible({ timeout: 30_000 })
+  await expect(own(withoutPhoto)).toBeVisible()
 
-  // cada fila (con y sin foto) mide lo mismo que cualquier fila normal: la foto NO la agranda
-  const hWith = (await rowOf(withPhoto).boundingBox())!.height
-  const hWithout = (await rowOf(withoutPhoto).boundingBox())!.height
-  expect(hWith, 'fila con foto').toBeLessThanOrEqual(64)
-  expect(hWithout, 'fila sin foto').toBeLessThanOrEqual(64)
-  expect(Math.abs(hWith - hWithout), 'las dos filas miden casi lo mismo').toBeLessThanOrEqual(4)
-  const thumb = rowOf(withPhoto).locator('img.pl-rowphoto')
+  // cada fila (con y sin foto) mide lo mismo que cualquier fila normal: la foto NO la agranda (la tarjeta del teléfono apila sus campos: ahí solo se comparan las dos)
+  const thumb = own(withPhoto).locator('img.pl-rowphoto')
   await expect(thumb).toBeVisible()
+  const hWith = (await own(withPhoto).boundingBox())!.height
+  const hWithout = (await own(withoutPhoto).boundingBox())!.height
+  if (!isMobile) {
+    expect(hWith, 'fila con foto').toBeLessThanOrEqual(64)
+    expect(hWithout, 'fila sin foto').toBeLessThanOrEqual(64)
+  }
+  expect(Math.abs(hWith - hWithout), 'las dos filas miden casi lo mismo').toBeLessThanOrEqual(4)
   const box = (await thumb.boundingBox())!
   expect(box.width).toBeLessThanOrEqual(28)
   expect(box.height).toBeLessThanOrEqual(28)
-  await rowOf(withPhoto).scrollIntoViewIfNeeded()
-  const rb = (await rowOf(withPhoto).boundingBox())!
-  await page.screenshot({ path: `${IMG_DIR}l240-fila-con-foto.png`, clip: { x: Math.max(0, rb.x), y: Math.max(0, rb.y - 70), width: Math.min(rb.width, 1100), height: rb.height + 140 } })
+  if (!isMobile) {
+    await own(withPhoto).scrollIntoViewIfNeeded()
+    const rb = (await own(withPhoto).boundingBox())!
+    await page.screenshot({ path: `${IMG_DIR}l240-fila-con-foto.png`, clip: { x: Math.max(0, rb.x), y: Math.max(0, rb.y - 70), width: Math.min(rb.width, 1100), height: rb.height + 140 } })
+  }
   await shot(page, isMobile, 'l240-lista-miniatura', 700)
 
   // el mouse encima NO la amplía; el clic SÍ, y Esc la cierra
   await thumb.hover()
   await expect(page.getByRole('dialog')).toHaveCount(0)
-  await rowOf(withPhoto).getByRole('button', { name: /Ampliar la foto/ }).click()
+  await own(withPhoto).getByRole('button', { name: /Ampliar la foto/ }).click()
   const big = page.getByRole('dialog')
   await expect(big).toBeVisible()
   const bigBox = (await big.locator('img').boundingBox())!
@@ -123,14 +146,13 @@ test('Con el ajuste apagado no hay columna ni bloque de foto, subir es 422; al e
 
   await login(page)
   await page.goto('/warehouse/products')
-  const search = page.getByPlaceholder(/SKU o nombre/i).first()
-  if (await search.count()) await search.fill(`L240-`)
-  await expect(page.locator('tr', { hasText: withPhoto })).toBeVisible({ timeout: 30_000 })
+  await filterOwnProducts(page)
+  await expect(rowOf(page, isMobile, withPhoto)).toBeVisible({ timeout: 30_000 })
   await expect(page.locator('img.pl-rowphoto')).toHaveCount(0)
   await expect(page.locator('.pl-rowphoto')).toHaveCount(0)
   await shot(page, isMobile, 'l240-lista-sin-fotos', 700)
 
-  await page.locator('tr', { hasText: withPhoto }).getByText(withPhoto).click()
+  await rowOf(page, isMobile, withPhoto).getByText(withPhoto).click()
   const dlg = page.getByRole('dialog')
   await expect(dlg).toBeVisible({ timeout: 20_000 })
   await expect(dlg.getByText('Foto', { exact: true })).toHaveCount(0)
@@ -138,6 +160,6 @@ test('Con el ajuste apagado no hay columna ni bloque de foto, subir es 422; al e
 
   await setPhotos(request, true)
   await page.reload()
-  if (await page.getByPlaceholder(/SKU o nombre/i).count()) await page.getByPlaceholder(/SKU o nombre/i).first().fill(`L240-`)
-  await expect(page.locator('tr', { hasText: withPhoto }).locator('img.pl-rowphoto')).toBeVisible({ timeout: 30_000 })
+  await filterOwnProducts(page)
+  await expect(rowOf(page, isMobile, withPhoto).locator('img.pl-rowphoto')).toBeVisible({ timeout: 30_000 })
 })

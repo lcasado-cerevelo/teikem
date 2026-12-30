@@ -1,6 +1,6 @@
 // Lote 223 (P3) — el pedido guiado completo sobre un API simulado: borrador guardado en cada paso (POST con CLIENT, PATCH con PRODUCTS, DELIVERY y
-// AUTHORIZATION), la dirección con ?order=, la firma exigida (PNG multipart), «Enviar pedido» con la contraseña (mala = 400 en el campo), el faltante (409) con
-// el diálogo de siempre que repite con backorder y la misma contraseña, la pantalla final OV-#####, retomar un borrador, y la prueba de 360 px.
+// AUTHORIZATION), la dirección con ?order=, la firma exigida (PNG multipart), «Enviar pedido» sin contraseña, el faltante (409) con
+// el diálogo de siempre que repite con backorder, la pantalla final OV-#####, retomar un borrador, y la prueba de 360 px.
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { readFileSync } from 'node:fs'
@@ -20,7 +20,6 @@ vi.mock('../../../kernel/api/client', async (importOriginal) => {
   return { ...actual, api: actual.createApiClient({ baseUrl: 'http://api.test', fetch: fakeFetch(mock) }) }
 })
 
-const PASSWORD = 'Secreta1!'
 const CLIENT = {
   id: 1,
   publicId: 'c-1',
@@ -38,7 +37,7 @@ const CATALOG = {
 }
 const TERMS = { isUrgent: false, deliveryMode: null, deliveryModeSet: false, paymentMethod: null, paymentTerm: null, shippingCharge: 0, shippingTaxAmount: 0, shippingReason: null, shippingReasonLabel: null, isConsignment: false, authorizedByName: null, signatureFilePublicId: null, awaitingClientApproval: false, clientRequiresSignature: false }
 
-/** El servidor simulado: guarda el borrador como lo dejaría el API y responde el envío según la contraseña y el inventario. */
+/** El servidor simulado: guarda el borrador como lo dejaría el API y responde el envío según el inventario. */
 const server = vi.hoisted(() => ({ order: null as Record<string, unknown> | null, client: null as Record<string, unknown> | null, shortage: false }))
 
 function applyBody(body: Record<string, unknown>) {
@@ -75,10 +74,9 @@ function route(r: FakeRequest): Response | unknown | undefined {
   }
   if (m === 'GET' && p === '/api/v1/sales-orders/o-1/availability') return { lines: [{ lineNo: 1, sku: '52800', productName: 'Guantes de nitrilo', ordered: 4, available: 1, shortage: 3 }], hasShortage: true, credit: null }
   if (m === 'POST' && p === '/api/v1/sales-orders/o-1/submit') {
-    const b = r.body as { authMethod: string; password: string; allowBackorder?: boolean }
-    if (b.password !== PASSWORD) return problem(400, 'Contraseña incorrecta.', 'validation', { password: ['Contraseña incorrecta.'] })
+    const b = r.body as { allowBackorder?: boolean }
     if (server.shortage && !b.allowBackorder) return problem(409, 'No alcanza el inventario.', 'insufficient_stock')
-    server.order = { ...server.order!, status: 'REQUESTED', hasBackorder: !!b.allowBackorder, terms: { ...(server.order!.terms as object), submittedWithAuth: 'PASSWORD', awaitingClientApproval: false } }
+    server.order = { ...server.order!, status: 'REQUESTED', hasBackorder: !!b.allowBackorder, terms: { ...(server.order!.terms as object), awaitingClientApproval: false } }
     return server.order
   }
   return undefined
@@ -126,7 +124,7 @@ describe('NewOrderScreen — pedido guiado web', () => {
   })
   afterEach(() => vi.unstubAllGlobals())
 
-  it('cuatro pasos con borrador en cada uno; envía con la contraseña y, con faltante, el diálogo de siempre repite con backorder', async () => {
+  it('cuatro pasos con borrador en cada uno; envía sin pedir contraseña y, con faltante, el diálogo de siempre repite con backorder', async () => {
     server.shortage = true
     const user = userEvent.setup()
     renderScreen()
@@ -167,29 +165,21 @@ describe('NewOrderScreen — pedido guiado web', () => {
     await next(user, 'Autorización y envío')
     await user.type(screen.getByRole('textbox', { name: 'Nombre de quien autoriza' }), 'Ana Ruiz')
     await user.click(screen.getByRole('button', { name: 'Enviar pedido' }))
-    const dialog = await screen.findByRole('dialog', { name: 'Confirme con su contraseña' })
+    // 2026-12-30: en la web no se pide contraseña; falta inventario (409) → el diálogo de faltante; reservar lo disponible repite con backorder
+    const check = await screen.findByRole('dialog', { name: 'Solicitar la orden OV-00042' })
+    expect(screen.queryByLabelText('Contraseña')).not.toBeInTheDocument()
     const patches = sent('PATCH', '/api/v1/sales-orders/o-1')
     expect(patches[patches.length - 1].body).toMatchObject({ step: 'AUTHORIZATION', authorizedByName: 'Ana Ruiz' })
     expect(sent('POST', '/api/v1/sales-orders/o-1/signature')).toHaveLength(0)
 
-    // contraseña mala: 400 en el campo, la ventana sigue abierta
-    await user.type(within(dialog).getByLabelText('Contraseña'), 'mala{Enter}')
-    expect(await within(dialog).findByText('Contraseña incorrecta.')).toBeInTheDocument()
-    expect(within(dialog).getByLabelText('Contraseña')).toHaveAttribute('aria-invalid', 'true')
-
-    // contraseña buena: falta inventario (409) → el diálogo de faltante; reservar lo disponible repite con backorder y la misma contraseña
-    await user.clear(within(dialog).getByLabelText('Contraseña'))
-    await user.type(within(dialog).getByLabelText('Contraseña'), `${PASSWORD}{Enter}`)
-    const check = await screen.findByRole('dialog', { name: 'Solicitar la orden OV-00042' })
     expect(within(check).getByText('Guantes de nitrilo')).toBeInTheDocument()
     await user.click(within(check).getByRole('button', { name: 'Reservar lo disponible y dejar el resto en backorder' }))
 
     expect(await screen.findByRole('heading', { level: 2, name: 'Pedido enviado' })).toBeInTheDocument()
     const submits = sent('POST', '/api/v1/sales-orders/o-1/submit')
     expect(submits.map((s) => s.body)).toEqual([
-      { authMethod: 'PASSWORD', password: 'mala' },
-      { authMethod: 'PASSWORD', password: PASSWORD },
-      { authMethod: 'PASSWORD', password: PASSWORD, allowBackorder: true },
+      { authMethod: 'WEB' },
+      { authMethod: 'WEB', allowBackorder: true },
     ])
     expect(screen.getByText('OV-00042')).toBeInTheDocument()
     expect(screen.getByText('Parte del pedido quedó en backorder: se surte cuando llegue el inventario.')).toBeInTheDocument()
@@ -237,7 +227,7 @@ describe('NewOrderScreen — pedido guiado web', () => {
     fireEvent.pointerMove(box, { clientX: 80, clientY: 50, pointerId: 1, pointerType: 'touch' })
     fireEvent.pointerUp(box, { clientX: 80, clientY: 50, pointerId: 1, pointerType: 'touch' })
     await user.click(screen.getByRole('button', { name: 'Enviar pedido' }))
-    await screen.findByRole('dialog', { name: 'Confirme con su contraseña' })
+    await screen.findByRole('heading', { level: 2, name: 'Pedido enviado' })
     const sig = sent('POST', '/api/v1/sales-orders/o-1/signature')
     expect(sig).toHaveLength(1)
     expect(sig[0].form).toMatchObject({ authorizedByName: 'Ana Ruiz' })
@@ -259,17 +249,39 @@ describe('NewOrderScreen — pedido guiado web', () => {
     expect(await screen.findByText('La orden OV-00042 ya no es un borrador: ábrala en Órdenes de venta.')).toBeInTheDocument()
   })
 
-  it('con MFA en la cuenta, la contraseña va con su código', async () => {
+  it('ni con MFA en la cuenta se pide nada al enviar; un error del servidor sale tal cual', async () => {
     server.order = { publicId: 'o-1', number: 'OV-00042', status: 'DRAFT', clientPublicId: 'c-1', clientName: 'Farmacia Central', lines: [{ productPublicId: 'p-1', sku: '52800', productName: 'Guantes', qtyOrdered: 1, unitPrice: 6.25 }], subtotal: 6.25, taxAmount: 0.72, total: 6.97, terms: { ...TERMS, deliveryMode: 'PICKUP', deliveryModeSet: true } }
+    const base = mock.route!
+    let fail = true
+    mock.route = (r) => (fail && r.path.endsWith('/submit') ? problem(422, 'La orden ya no se puede solicitar.', 'status_rule') : base(r))
     const user = userEvent.setup()
     renderScreen('/sales-orders/new-order?order=o-1', true)
     await user.click(await screen.findByRole('button', { name: 'Enviar pedido' }))
-    const dialog = await screen.findByRole('dialog', { name: 'Confirme con su contraseña' })
-    await user.type(within(dialog).getByLabelText('Contraseña'), PASSWORD)
-    await user.type(within(dialog).getByLabelText('Código de verificación (MFA)'), '123456')
-    await user.click(within(dialog).getByRole('button', { name: 'Enviar pedido' }))
+    expect(await screen.findByText('La orden ya no se puede solicitar.')).toBeInTheDocument()
+    fail = false
+    await user.click(screen.getByRole('button', { name: 'Enviar pedido' }))
     expect(await screen.findByRole('heading', { level: 2, name: 'Pedido enviado' })).toBeInTheDocument()
-    expect(sent('POST', '/api/v1/sales-orders/o-1/submit')[0].body).toEqual({ authMethod: 'PASSWORD', password: PASSWORD, mfaCode: '123456' })
+    expect(sent('POST', '/api/v1/sales-orders/o-1/submit')[1].body).toEqual({ authMethod: 'WEB' })
+    expect(sent('GET', '/api/v1/sales-orders/submit-auth')).toHaveLength(0)
+  })
+
+  it('el borrador de otro vendedor: avisa de quién es, pide la firma antes de guardar y, si no puede editarlo, lo manda a la ficha', async () => {
+    server.order = { publicId: 'o-1', number: 'OV-00042', status: 'DRAFT', clientPublicId: 'c-1', clientName: 'Farmacia Central', sellerName: 'Ana Vendedora', isOtherSellersOrder: true, canEditOthers: true, lines: [{ productPublicId: 'p-1', sku: '52800', productName: 'Guantes', qtyOrdered: 1, unitPrice: 6.25 }], subtotal: 6.25, taxAmount: 0.72, total: 6.97, terms: { ...TERMS, deliveryMode: 'PICKUP', deliveryModeSet: true } }
+    const base = mock.route!
+    mock.route = (r) => (r.path.endsWith('/edit-signature') ? { expiresAtUtc: new Date(Date.now() + 15 * 60_000).toISOString() } : base(r))
+    const user = userEvent.setup()
+    const { unmount } = renderScreen('/sales-orders/new-order?order=o-1')
+    expect(await screen.findByText('Esta orden es de Ana Vendedora. Para cambiarla, firme con su contraseña.')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Enviar pedido' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Firmar para editar OV-00042' })
+    expect(sent('PATCH', '/api/v1/sales-orders/o-1')).toHaveLength(0)
+    await user.type(within(dialog).getByLabelText('Contraseña'), 'Secreta1!{Enter}')
+    expect(await screen.findByRole('heading', { level: 2, name: 'Pedido enviado' })).toBeInTheDocument()
+    unmount()
+
+    server.order = { ...server.order, status: 'DRAFT', canEditOthers: false }
+    renderScreen('/sales-orders/new-order?order=o-1')
+    await waitFor(() => expect(screen.getByTestId('where')).toHaveTextContent('/sales-orders?order=o-1'))
   })
 })
 

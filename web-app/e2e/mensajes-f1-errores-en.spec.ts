@@ -5,7 +5,7 @@ import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { expect, test, type Page } from '@playwright/test'
-import { API_URL, apiHeaders, login } from './staffHelpers'
+import { API_URL, LETTERS, apiHeaders, login } from './staffHelpers'
 
 test.use({ locale: 'es-PR', deviceScaleFactor: 2 })
 test.setTimeout(90_000)
@@ -41,7 +41,11 @@ test('Errores del servidor en inglés: por API en cada tipo', async ({ request }
   expect(JSON.stringify(esJson)).toMatch(/[áéíóúñ]|obligatorio|Indique|Datos/i)
 })
 
-test('Errores del servidor en inglés: formularios de la pantalla', async ({ page }) => {
+test('Errores del servidor en inglés: formularios de la pantalla', async ({ page, request }) => {
+  // el SKU que se va a repetir es propio de esta corrida (antes era uno fijo que solo existía en la base donde se escribió el recorrido)
+  const sku = `F1REP-${LETTERS}${Math.random().toString(36).slice(2, 5).toUpperCase()}`
+  const first = await request.post(`${API_URL}/api/v1/products`, { headers: await apiHeaders(request), data: { sku, name: 'First product', trackingType: 'NONE' } })
+  expect(first.ok(), await first.text()).toBeTruthy()
   mkdirSync(SHOTS, { recursive: true })
   await login(page)
   await toEnglish(page)
@@ -59,7 +63,7 @@ test('Errores del servidor en inglés: formularios de la pantalla', async ({ pag
   // 2) Productos: SKU repetido → error del servidor
   await page.goto('/warehouse/products')
   await page.getByRole('button', { name: /^New product$/ }).click()
-  await dialog().getByLabel(/^SKU/).fill('SOA1-DHFDAK')
+  await dialog().getByLabel(/^SKU/).fill(sku)
   await dialog().getByLabel(/^Name/).first().fill('Duplicado de prueba')
   await dialog().getByRole('button', { name: /^(Save|Create)/ }).click()
   await page.waitForTimeout(2000)

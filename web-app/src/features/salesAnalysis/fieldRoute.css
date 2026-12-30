@@ -16,6 +16,12 @@
 .frt-nw{white-space:nowrap}
 .frt-note{display:inline-block;min-width:110px;overflow-wrap:break-word;white-space:normal}
 .frt-noaccess{margin:0}
+/* «Jornadas» y las visitas compactas (panel de 860 a 1400 px): la segunda línea de cada celda (la hora bajo la fecha, la ruta bajo el vendedor…) y «estimada» / «aprox.» bajo su número, para que la
+   tabla quepa entera */
+.frt-second{display:block;font-size:11.5px;color:var(--muted)}
+.frt-line{display:block}
+.frt-second .chip{font-family:var(--ui)}
+.frt-compact .frt-est{display:block;width:fit-content;margin:2px 0 0 auto}
 
 /* fila elegida (tabla y tarjeta) */
 .frt tr.frt-sel > td{background:var(--flow-bg)}

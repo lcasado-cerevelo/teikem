@@ -60,7 +60,6 @@
 .cnum-ex p{margin:0 0 2px;font-size:12px}
 .cnum-next{color:var(--muted)}
 .cnum-val{overflow-wrap:anywhere;color:var(--text);font-weight:600}
-.cnum-sub{color:var(--muted)}
 .cnum-note{color:var(--muted);overflow-wrap:anywhere}
 .cnum-note .mono{white-space:nowrap;color:var(--text)}
 

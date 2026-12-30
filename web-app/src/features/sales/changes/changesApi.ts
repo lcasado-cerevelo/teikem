@@ -3,6 +3,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api, unwrap } from '../../../kernel/api/client'
 import type { components } from '../../../kernel/api/schema'
+import { signedEdit } from '../editSignature/signedEdit'
 
 type Schemas = components['schemas']
 export type EditOptionsDto = Schemas['SalesOrderEditOptionsDto']
@@ -83,14 +84,14 @@ export function useChangeMutations() {
   return {
     preview: useMutation({
       mutationFn: (v: { orderId: string; body: ChangeRequest }) =>
-        unwrap(api.POST('/api/v1/sales-orders/{publicId}/changes/preview', { params: { path: { publicId: v.orderId } }, body: v.body })),
+        signedEdit(v.orderId, () => unwrap(api.POST('/api/v1/sales-orders/{publicId}/changes/preview', { params: { path: { publicId: v.orderId } }, body: v.body }))),
     }),
     create: useMutation({
-      mutationFn: (v: { orderId: string; body: ChangeRequest }) => unwrap(api.POST('/api/v1/sales-orders/{publicId}/changes', { params: { path: { publicId: v.orderId } }, body: v.body })),
+      mutationFn: (v: { orderId: string; body: ChangeRequest }) => signedEdit(v.orderId, () => unwrap(api.POST('/api/v1/sales-orders/{publicId}/changes', { params: { path: { publicId: v.orderId } }, body: v.body }))),
       onSettled: refresh,
     }),
     addition: useMutation({
-      mutationFn: (v: { orderId: string; body: AdditionRequest }) => unwrap(api.POST('/api/v1/sales-orders/{publicId}/additions', { params: { path: { publicId: v.orderId } }, body: v.body })),
+      mutationFn: (v: { orderId: string; body: AdditionRequest }) => signedEdit(v.orderId, () => unwrap(api.POST('/api/v1/sales-orders/{publicId}/additions', { params: { path: { publicId: v.orderId } }, body: v.body }))),
       onSettled: refresh,
     }),
     approve: useMutation({
@@ -110,7 +111,7 @@ export function useChangeMutations() {
     }),
     withdraw: useMutation({
       mutationFn: (v: { orderId: string; changeId: string; note?: string }) =>
-        unwrap(api.POST('/api/v1/sales-orders/{publicId}/changes/{changePublicId}/withdraw', { params: { path: { publicId: v.orderId, changePublicId: v.changeId } }, body: { note: v.note || undefined } })),
+        signedEdit(v.orderId, () => unwrap(api.POST('/api/v1/sales-orders/{publicId}/changes/{changePublicId}/withdraw', { params: { path: { publicId: v.orderId, changePublicId: v.changeId } }, body: { note: v.note || undefined } }))),
       onSettled: refresh,
     }),
   }
@@ -122,7 +123,7 @@ export function useUploadChangeAttachment(orderPublicId: string) {
     mutationFn: (file: File) => {
       const form = new FormData()
       form.append('file', file)
-      return unwrap(api.POST('/api/v1/sales-orders/{publicId}/change-attachments', { params: { path: { publicId: orderPublicId } }, body: {}, bodySerializer: () => form }))
+      return signedEdit(orderPublicId, () => unwrap(api.POST('/api/v1/sales-orders/{publicId}/change-attachments', { params: { path: { publicId: orderPublicId } }, body: {}, bodySerializer: () => form })))
     },
   })
 }

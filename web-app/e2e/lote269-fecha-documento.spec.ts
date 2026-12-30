@@ -38,8 +38,24 @@ interface Seed {
   receiptNumber: string
   receipt2: string
   receiver: { email: string; password: string }
+  /** El día anterior con que se recibe: ayer o, si una contabilización de compras viva lo cubre, el más cercano que quede libre. */
+  pastDay: string
 }
 let S: Seed
+
+/**
+ * El día anterior más cercano (desde ayer) que no cae en ninguna contabilización de compras viva: el servidor no deja fechar un recibo dentro de una corrida (422), y en
+ * el CI el humo de contabilidad, que corre antes, deja una EXPORTADA que cubre ayer. El administrador tiene el permiso de pasar el límite de la compañía.
+ */
+async function freePastDay(request: APIRequestContext, headers: H): Promise<string> {
+  const runs = await ok<{ items: { statusCode: string; periodStart: string; periodEnd: string }[] }>(request.get(`${API_URL}/api/v1/purchase-accounting?take=200`, { headers }), 'contabilizaciones de compras')
+  const live = runs.items.filter((r) => r.statusCode !== 'CANCELLED')
+  for (let back = 1; back <= 300; back++) {
+    const day = tenantDay(-back)
+    if (!live.some((r) => r.periodStart.slice(0, 10) <= day && day <= r.periodEnd.slice(0, 10))) return day
+  }
+  throw new Error('no queda un día anterior sin contabilizar')
+}
 
 async function seed(request: APIRequestContext, tag: string): Promise<Seed> {
   const sfx = `${LETTERS}${tag}${Math.floor(Math.random() * 90 + 10)}`
@@ -71,7 +87,7 @@ async function seed(request: APIRequestContext, tag: string): Promise<Seed> {
   await post('/api/v1/roles', { name: role, permissions: ['inventory.view', 'warehouse.receive'] }, 'rol que recibe')
   const receiver = { email: `recibe.${sfx.toLowerCase()}@teikem.local`, password: `Recibe_${sfx}_2026!x` }
   await post('/api/v1/users', { email: receiver.email, fullName: `Rosa Recibe ${sfx}`, password: receiver.password, roles: [role] }, 'usuario que recibe')
-  return { sfx, headers, sku, productId: p.product.publicId, po: po.publicId, poNumber: po.number, poQb: poQb.publicId, receipt: rc.header.publicId, receiptNumber: rc.header.number, receipt2: rc2.header.publicId, receiver }
+  return { sfx, headers, sku, productId: p.product.publicId, po: po.publicId, poNumber: po.number, poQb: poQb.publicId, receipt: rc.header.publicId, receiptNumber: rc.header.number, receipt2: rc2.header.publicId, receiver, pastDay: await freePastDay(request, headers) }
 }
 
 test.beforeAll(async ({ request }, testInfo) => {
@@ -190,7 +206,7 @@ test('Orden de compra: fecha de la orden (hoy por omisión, sin futuras), quitar
   await capture(page, `l269-web-oc-quickbooks${tag}`, page.locator('.wrap').first())
 })
 
-test('Recibo con fecha de ayer: encabezado, confirmación, ficha y lista con «Con fecha anterior», Kárdex por fecha efectiva y Ajustes', async ({ page, isMobile, request }) => {
+test('Recibo con fecha anterior: encabezado, confirmación, ficha y lista con «Con fecha anterior», Kárdex por fecha efectiva y Ajustes', async ({ page, isMobile, request }) => {
   const tag = isMobile ? '-movil' : ''
   await loginAs(page, { email: process.env.TEIKEM_ADMIN_EMAIL ?? 'teikem+admin@cerevelo.com', password: process.env.TEIKEM_ADMIN_PASSWORD ?? 'Teikem_Admin_2026!' })
   await page.goto(`/warehouse/receipts?receipt=${S.receipt}`)
@@ -200,7 +216,7 @@ test('Recibo con fecha de ayer: encabezado, confirmación, ficha y lista con «C
   // abierto sin fecha: «Hoy (el día en que se confirme)»
   await expect(page.locator('.rcp-meta')).toContainText('Hoy (el día en que se confirme)')
 
-  // encabezado: hoy por omisión → ayer
+  // encabezado: hoy por omisión → la fecha anterior
   await page.getByRole('button', { name: 'Editar el encabezado del recibo' }).click()
   const modal = page.getByRole('dialog', { name: new RegExp(`Encabezado del recibo ${S.receiptNumber}`) })
   const date = modal.getByLabel(/^Fecha de recepción/)
@@ -209,7 +225,7 @@ test('Recibo con fecha de ayer: encabezado, confirmación, ficha y lista con «C
   await fillDate(date, tenantDay(1))
   await modal.getByRole('button', { name: 'Guardar' }).click()
   await expect(modal.getByText(`La fecha de recepción no puede ser posterior a hoy (${tenantDay(0)}).`)).toBeVisible()
-  await fillDate(date, tenantDay(-1))
+  await fillDate(date, S.pastDay)
   const over = await modal.evaluate((el) => el.scrollWidth - el.clientWidth)
   expect(over, 'el modal no se desborda').toBeLessThanOrEqual(1)
   await noHScroll(page, 'encabezado con fecha')
@@ -217,8 +233,8 @@ test('Recibo con fecha de ayer: encabezado, confirmación, ficha y lista con «C
   await modal.getByRole('button', { name: 'Guardar' }).click()
   await expect(page.locator('.toast.on', { hasText: `Encabezado del recibo ${S.receiptNumber} guardado.` })).toBeVisible({ timeout: 15_000 })
   const savedRc = await ok<{ header: { receivedDate: string | null } }>(request.get(`${API_URL}/api/v1/receipts/${S.receipt}`, { headers: S.headers }), 'recibo guardado')
-  expect(savedRc.header.receivedDate).toBe(tenantDay(-1))
-  await expect(page.locator('.rcp-meta')).toContainText(mdy(tenantDay(-1)))
+  expect(savedRc.header.receivedDate).toBe(S.pastDay)
+  await expect(page.locator('.rcp-meta')).toContainText(mdy(S.pastDay))
 
   // capturar y confirmar: el diálogo dice la fecha
   const received = page.getByRole('textbox', { name: 'Recibido de la línea 1' })
@@ -227,7 +243,7 @@ test('Recibo con fecha de ayer: encabezado, confirmación, ficha y lista con «C
   await expect(page.getByRole('button', { name: /Confirmar recibo/ })).toBeEnabled({ timeout: 15_000 })
   await page.getByRole('button', { name: /Confirmar recibo/ }).click()
   const confirm = page.getByRole('dialog', { name: /Confirmar recibo/ })
-  await expect(confirm).toContainText(`Se registrará con fecha de recepción ${mdy(tenantDay(-1))}.`)
+  await expect(confirm).toContainText(`Se registrará con fecha de recepción ${mdy(S.pastDay)}.`)
   await capture(page, `l269-web-recibo-confirmar${tag}`, confirm)
   await confirm.getByRole('button', { name: /Confirmar recibo/ }).click()
   await expect(page.locator('.toast.on', { hasText: `Recibo ${S.receiptNumber} confirmado` }).first()).toBeVisible({ timeout: 20_000 })
@@ -236,21 +252,21 @@ test('Recibo con fecha de ayer: encabezado, confirmación, ficha y lista con «C
   const detail = page.locator('.rcp-detail')
   await expect(detail.getByText('Con fecha anterior')).toBeVisible()
   await expect(detail.locator('.rcp-meta')).toContainText('Fecha de recepción')
-  await expect(detail.locator('.rcp-meta')).toContainText(mdy(tenantDay(-1)))
+  await expect(detail.locator('.rcp-meta')).toContainText(mdy(S.pastDay))
   await expect(detail.locator('.rcp-meta')).toContainText('Registrado el')
   await expect(detail.locator('.rcp-meta')).toContainText(mdy(tenantDay(0)))
-  // lista: «Recibido {ayer}» y el distintivo
+  // lista: «Recibido {fecha anterior}» y el distintivo
   const row = page.locator('.unrow', { hasText: S.receiptNumber })
-  await expect(row).toContainText(`Recibido ${mdy(tenantDay(-1))}`)
+  await expect(row).toContainText(`Recibido ${mdy(S.pastDay)}`)
   await expect(row.getByText('Con fecha anterior')).toBeVisible()
   await noHScroll(page, 'ficha confirmada')
   await capture(page, `l269-web-recibo-ficha${tag}`, isMobile ? detail : page.locator('.rcp-cols'))
 
-  // Kárdex: fecha efectiva (ayer) y «Registrado» (hoy)
+  // Kárdex: fecha efectiva (la anterior) y «Registrado» (hoy)
   await page.goto(`/warehouse/kardex?product=${S.productId}`)
   const kx = isMobile ? page.locator('li.dt-card').filter({ hasText: S.sku }).first() : page.locator('tbody tr').filter({ hasText: S.sku }).first()
   await expect(kx).toBeVisible({ timeout: 30_000 })
-  await expect(kx).toContainText(mdy(tenantDay(-1)))
+  await expect(kx).toContainText(mdy(S.pastDay))
   if (!isMobile) {
     await expect(page.getByRole('columnheader', { name: /Registrado/ })).toBeVisible()
     await expect(kx.locator('.kx-recorded')).toContainText(mdy(tenantDay(0)))
@@ -276,7 +292,7 @@ test('Recibo con fecha de ayer: encabezado, confirmación, ficha y lista con «C
     'vista previa RECEIPT',
   )
   const pr = JSON.stringify(preview)
-  expect(pr).toContain(tenantDay(-1))
+  expect(pr).toContain(S.pastDay)
 
   // Ajustes → Operación: el control del límite (fuera de rango no se envía)
   await page.goto('/system/settings?tab=ops')

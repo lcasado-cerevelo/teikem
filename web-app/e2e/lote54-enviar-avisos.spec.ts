@@ -92,9 +92,12 @@ test('Enviar avisos: permiso, buscador con «Seleccionar todo», aviso en vivo �
   await expect(carlos.getByRole('heading', { level: 1, name: 'Enviar avisos' })).toHaveCount(0)
 
   // Carlos vuelve al inicio y se queda con la aplicación abierta (recibe en vivo)
-  await carlos.goto('/')
+  // sin avisos viejos sin leer (los deja la corrida anterior): así el contador y el globo son por lo NUEVO, y se espera de verdad a la primera lectura del contador
+  const readAll = await request.post(`${API_URL}/api/v1/inbox/read-all`, { headers: asCarlos })
+  expect(readAll.ok(), await readAll.text()).toBeTruthy()
+  await Promise.all([carlos.waitForResponse((r) => r.url().includes('/api/v1/inbox/unread-count') && r.ok()), carlos.goto('/')])
   await expect(carlos.getByRole('button', { name: /^Avisos/ })).toBeVisible({ timeout: 20_000 })
-  await carlos.waitForTimeout(1500)   // la primera lectura del contador (para que el globo salga por lo NUEVO)
+  await carlos.waitForTimeout(1500)
   await login(page, ADMIN)
 
   // 2) el buscador y «Seleccionar todo»
@@ -114,7 +117,7 @@ test('Enviar avisos: permiso, buscador con «Seleccionar todo», aviso en vivo �
   // 3) a UNA persona
   await to.fill('carlos')
   await page.getByRole('listbox').getByRole('option').filter({ hasText: 'Carlos Rivera' }).click()
-  await page.getByLabel('Título').fill(one)
+  await page.getByLabel('Título', { exact: true }).fill(one)
   await page.getByLabel('Texto (opcional)').fill('Por favor revise las rutas de hoy.')
   await shot(page, isMobile, 'l54-formulario')
   await page.getByRole('button', { name: 'Enviar aviso' }).click()
@@ -137,7 +140,7 @@ test('Enviar avisos: permiso, buscador con «Seleccionar todo», aviso en vivo �
   // a TODAS las personas, con confirmación
   await page.getByRole('switch', { name: 'Enviar a todas las personas de la compañía' }).check({ force: true })
   await expect(page.getByText(/Se enviará a las \d+ personas activas/)).toBeVisible()
-  await page.getByLabel('Título').fill(everyone)
+  await page.getByLabel('Título', { exact: true }).fill(everyone)
   await page.getByRole('button', { name: 'Enviar aviso' }).click()
   const dialog = page.getByRole('dialog')
   await expect(dialog.getByText(/El aviso le llegará a las \d+ personas activas/)).toBeVisible()

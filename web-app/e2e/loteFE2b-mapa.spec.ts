@@ -87,6 +87,7 @@ async function expectNoHorizontalScroll(page: Page) {
     document.querySelectorAll('.stage *, .bar *, .scrim *').forEach((el) => {
       if (el.parentElement?.closest('.seg')) return
       if (el.parentElement?.closest('.dt-scroll')) return
+      if (el.matches('.rmap-svg image')) return // teselas del mapa: las del borde sobran por diseño y el plano (overflow hidden) las recorta; el plano sí se mide
       const style = getComputedStyle(el)
       if (style.visibility === 'hidden' || style.display === 'none') return
       if (el.matches('.sw input')) return
@@ -254,7 +255,8 @@ test.describe('Plano de ruta, arrastrar y pin manual (Lote F-E2b)', () => {
     // tomar una posición del plano de referencia (aproximada)
     const picker = dialog.getByRole('group', { name: 'Plano de referencia para tomar una posición' })
     const pb = (await picker.boundingBox())!
-    await picker.locator('rect.rmap-bg').click({ position: { x: pb.width * 0.5, y: pb.height * 0.5 } })
+    // con teselas de mapa de fondo, el clic lo recibe la capa transparente que va encima de ellas
+    await picker.locator('rect.rmap-hit').click({ position: { x: pb.width * 0.5, y: pb.height * 0.5 } })
     await expect(dialog.getByText(/Posición aproximada tomada del plano/)).toBeVisible()
     const latText = await dialog.getByLabel(/^Latitud/).inputValue()
     const lngText = await dialog.getByLabel(/^Longitud/).inputValue()
@@ -285,17 +287,26 @@ test.describe('Plano de ruta, arrastrar y pin manual (Lote F-E2b)', () => {
     const before = await sequenceNow()
     expect(before).toEqual([numberOf(0), numberOf(1), numberOf(2), numberOf(3)])
     const grip = (n: string) => stopsList.getByRole('button', { name: `Arrastrar el envío ${n} para reordenar (o use las flechas ↑ ↓)` })
+    // la lista tiene su propio desplazamiento (520 px de alto): con cuatro envíos altos, el de origen y el de destino no se ven a la vez. Se agarra el asa a la
+    // vista y, como haría la persona, se lleva el puntero al borde de la lista (que se desplaza sola) hasta que el destino asoma.
     const dragTo = async (from: string, to: string) => {
-      // el ratón de Playwright solo alcanza lo que está en la ventana (y dentro del área visible de la lista)
       await stopsList.scrollIntoViewIfNeeded()
       await grip(from).scrollIntoViewIfNeeded()
-      await rowOf(to).scrollIntoViewIfNeeded()
       const g = (await grip(from).boundingBox())!
-      const target = (await rowOf(to).boundingBox())!
-      await page.mouse.move(g.x + g.width / 2, g.y + g.height / 2)
+      const x = g.x + g.width / 2
+      await page.mouse.move(x, g.y + g.height / 2)
       await page.mouse.down()
-      await page.mouse.move(g.x + g.width / 2, (g.y + target.y + target.height / 2) / 2, { steps: 4 })
-      await page.mouse.move(g.x + g.width / 2, target.y + target.height / 2, { steps: 6 })
+      await expect(rowOf(from)).toHaveClass(/\bdrag\b/)
+      const list = (await stopsList.boundingBox())!
+      const center = async () => {
+        const r = (await rowOf(to).boundingBox())!
+        return r.y + r.height / 2
+      }
+      for (let i = 0, y = await center(); i < 120 && (y < list.y + 40 || y > list.y + list.height - 40); i++, y = await center()) {
+        const edge = y < list.y + 40 ? list.y + 6 : list.y + list.height - 6
+        await page.mouse.move(x, edge + (i % 2)) // cada movimiento cerca del borde desplaza la lista un poco
+      }
+      await page.mouse.move(x, await center(), { steps: 6 })
       await expect(rowOf(to)).toHaveClass(/over-(up|down)/)
       await page.mouse.up()
     }

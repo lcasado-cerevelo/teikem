@@ -187,10 +187,17 @@ test.describe('Vistas e informes (Lote F-F2)', () => {
       if (isMobile) await expectNoHorizontalScroll(page)
       await shot(page, isMobile, 'ff2-galeria', 1000)
 
+      // una fuente sin relaciones lo dice (Clientes ya tiene una: la cadena, Lote 245)
+      await panel('Choferes').getByRole('button', { name: 'Nueva vista de Choferes' }).click()
+      await expect(dialog().getByText('Esta fuente de datos no tiene otras fuentes asociadas para combinar.')).toBeVisible()
+      await dialog().getByRole('button', { name: 'Cancelar' }).click()
+      await expect(dialog()).toHaveCount(0)
+
       // ================= 2) Vista simple de Clientes =================
       await panel('Clientes').getByRole('button', { name: 'Nueva vista de Clientes' }).click()
       await expect(dialog().getByRole('heading', { name: 'Nueva vista' })).toBeVisible()
-      await expect(dialog().getByText('Esta fuente de datos no tiene otras fuentes asociadas para combinar.')).toBeVisible()
+      await expect(dialog().locator('.vw-checks').first().getByRole('checkbox', { name: 'Cadena', exact: true })).not.toBeChecked()
+      await expect(dialog().getByText('Esta fuente de datos no tiene otras fuentes asociadas para combinar.')).toHaveCount(0)
       // validaciones de la maqueta
       await saveView()
       await expect(dialog().getByText('Ponle un nombre a la vista')).toBeVisible()

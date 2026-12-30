@@ -4,7 +4,7 @@
 // Mide el alto de las filas y que no haya scroll horizontal de la página; deja capturas claro/oscuro y es/en en SHOTS_DIR (si existe).
 import { mkdirSync } from 'node:fs'
 import { expect, test, type Page } from '@playwright/test'
-import { API_URL, LETTERS, apiHeaders, login, ok } from './staffHelpers'
+import { API_URL, LETTERS, apiHeaders, login, ok, tenantDay } from './staffHelpers'
 
 test.use({ locale: 'es-PR' })
 
@@ -202,18 +202,52 @@ test('Configuración de rutas de venta', async ({ page, request, isMobile }) => 
   if (mine) await ok(request.post(`${SA}/reps/${mine.id}/deactivate`, { headers }), 'desactivar representante')
 })
 
-// «Necesita tu atención» (Pulso): la ruta sin titular que ya tiene clientes sale como fila de peligro con «Revisar» hacia Configuración → Rutas.
+// «Necesita tu atención» (Pulso): la ruta sin titular que ya tiene clientes cuenta en «Rutas de venta sin titular» y sale como fila de peligro con «Revisar» hacia
+// Configuración → Rutas. El panel solo pinta los 5 avisos más antiguos de TODA la compañía: con una base que ya pasó por los humos y otros recorridos la fila de una ruta
+// en particular puede no caber, así que siempre se comprueba el grupo (y la ruta al otro lado de su enlace) y la fila cuando el servidor la manda entre esos 5. Para que
+// quepa, la ruta tuvo un titular que se fue hace más de un año (los avisos van del más antiguo al más nuevo).
 test('Necesita tu atención: ruta de venta sin titular con clientes', async ({ page, request, isMobile }) => {
   test.setTimeout(120_000)
   const headers = await apiHeaders(request)
-  const route = await ok<{ id: number; name: string }>(request.post(`${SA}/routes`, { headers, data: { name: `Ruta atención ${LETTERS}`, sortOrder: 902 } }), 'ruta')
+  type Attention = { items: { code?: string; params?: Record<string, string> }[]; groups: { code?: string; total?: number }[] }
+  const CODE = 'SALES_ROUTE_NO_PRIMARY'
+  const route = await ok<{ id: number; name: string }>(request.post(`${SA}/routes`, { headers, data: { name: `Ruta atención ${LETTERS}`, sortOrder: 0 } }), 'ruta')
   const cl = await ok<{ id: number }>(request.post(`${API_URL}/api/v1/clients`, { headers, data: { name: `Cliente atención ${LETTERS}` } }), 'cliente')
   await ok(request.put(`${SA}/clients/${cl.id}/sales`, { headers, data: { routeId: route.id } }), 'ruta del cliente')
+  const cands = await ok<{ userId: number }[]>(request.get(`${SA}/sellers/candidates?take=1`, { headers }), 'candidatos')
+  const people = await ok<{ primary?: { id: number } | null }>(
+    request.post(`${SA}/routes/${route.id}/people`, { headers, data: { userId: cands[0].userId, role: 'PRIMARY', validFrom: tenantDay(-400) } }),
+    'titular de antes',
+  )
+  await ok(request.post(`${SA}/routes/${route.id}/people/${people.primary?.id}/close`, { headers, data: { validTo: tenantDay(-399) } }), 'cierre del titular')
+
   await login(page)
+  const answer = page.waitForResponse((r) => r.url().includes('/api/v1/analytics/attention') && r.ok())
   await page.goto('/')
+  const feed = (await (await answer).json()) as Attention // lo mismo que pinta la pantalla
   const att = page.locator('section.inbox', { has: page.getByRole('heading', { name: 'Necesita tu atención' }) })
   await expect(att).toBeVisible({ timeout: 30_000 })
-  await expect(att.getByText(route.name).first(), 'la fila de la ruta sin titular debe salir en Necesita tu atención').toBeVisible({ timeout: 30_000 })
+  // el grupo con su total
+  const total = feed.groups.find((g) => g.code === CODE)?.total ?? 0
+  expect(total, 'rutas sin titular').toBeGreaterThan(0)
+  const link = att.locator('.inbox-ft a[href*="sec=routes"]')
+  await expect(link).toHaveText(feed.groups.length > 1 ? `Ver todos: Rutas de venta sin titular (${total})` : `Ver todos (${total})`, { timeout: 30_000 })
+  if (feed.items.some((i) => i.code === CODE && i.params?.routeId === String(route.id))) {
+    const row = att.locator('li.work', { hasText: route.name })
+    await expect(row, 'la fila de la ruta sin titular debe salir en Necesita tu atención').toBeVisible()
+    await expect(row).toContainText('No tiene titular vigente')
+    await expect(row).toContainText(/Clientes\s*1/)
+    await expect(row).toHaveClass(/tone-danger/)
+  }
   await noHScroll(page)
   await snap(page, `atencion-${isMobile ? 'movil' : 'escritorio'}-es-claro`)
+  // «Ver todos» abre Configuración → Rutas, donde la ruta sale sin titular
+  await link.click()
+  await expect(page).toHaveURL(/\/analytics\/sales\?.*sec=routes/)
+  const mine = isMobile ? page.locator('.dt-card', { hasText: route.name }) : page.getByRole('table', { name: 'Rutas de venta' }).locator('tr', { hasText: route.name })
+  await expect(mine.getByText('Sin titular')).toBeVisible({ timeout: 30_000 })
+
+  // limpieza: la ruta de la prueba no se queda pidiendo atención en las siguientes corridas
+  await ok(request.post(`${SA}/clients/assign-route`, { headers, data: { clientIds: [cl.id], routeId: null } }), 'quitar la ruta del cliente')
+  await ok(request.post(`${SA}/routes/${route.id}/deactivate`, { headers }), 'desactivar la ruta')
 })

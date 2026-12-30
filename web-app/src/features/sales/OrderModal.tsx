@@ -2,6 +2,8 @@
 // y precio) y se «Solicita»: antes de reservar se comprueba el inventario y el crédito; si falta algo sale el diálogo de faltante (pedido / disponible /
 // faltante) con las salidas que da el servidor (reservar lo disponible y dejar el resto en backorder, o volver a editar). Una orden SOLICITADA se ve con
 // lo reservado y lo pendiente y permite cambiar la cantidad de una línea, surtir o cerrar con faltante y cancelar.
+// 2026-12-30: la orden de OTRO vendedor lleva su aviso; sin sales.editothers se ve en solo lectura y con él se firma con la contraseña antes de cambiarla. El borrador
+// de un cliente que exige la firma de quien autoriza deja dibujarla aquí, como el pedido guiado.
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useEntryMode, wizardPath } from './entryMode'
@@ -10,9 +12,12 @@ import { applyProblemDetails, toApiError } from '../../kernel/api/problem'
 import { useFormat } from '../../kernel/format'
 import { useT } from '../../kernel/i18n'
 import { useLookups } from '../../kernel/catalogs'
-import { Chip, ClientPicker, ConfirmDialog, type DataColumn, DataTable, DateField, Modal, Spinner, toast } from '../../kernel/ui'
+import { Chip, ClientPicker, ConfirmDialog, type DataColumn, DataTable, DateField, Modal, SignaturePad, Spinner, toast } from '../../kernel/ui'
 import { useClient } from '../clients/api'
 import { useStoredFileUrl } from '../orders/api'
+import { useEditSignature } from './editSignature/editSignatureContext'
+import { editAccess } from './editSignature/editSignatureRules'
+import { OtherSellerNotice } from './editSignature/OtherSellerNotice'
 import { AdditionModal } from './changes/AdditionModal'
 import { ChangeHistoryPanel, OrderInvoices } from './changes/ChangeHistoryPanel'
 import { ModifyOrderModal } from './changes/ModifyOrderModal'
@@ -41,6 +46,7 @@ import { TaxNoticeBanner } from './wizard/TaxNoticeBanner'
 import { catalogItemOf, priceSourceOf, savedLineOrigin } from './wizard/priceSource'
 import { useSalesCatalog } from './wizard/wizardApi'
 import { submittedWithAuthOf } from './wizard/submitAuthRules'
+import { useDrawnSignature } from './wizard/useDrawnSignature'
 import { ORDER_MEDIUMS, packOf } from './wizard/wizardRules'
 import { keepPaymentNote, needsPaymentNote, paymentNoteIssue, paymentPolicy, paymentServerErrors, type PaymentServerErrors, type StoredPayment } from './paymentChoice'
 import { PaymentFields } from './PaymentFields'
@@ -271,14 +277,16 @@ function DraftEditor({ order, onClose, onOpenOrder }: { order: SalesOrderDto | n
   const [saved, setSaved] = useState<SalesOrderDto | null>(null)
   const [checking, setChecking] = useState<{ order: SalesOrderDto; check: SalesAvailabilityDto } | null>(null)
   const [cancelling, setCancelling] = useState(false)
-  const busy = create.isPending || update.isPending || check.isPending
+  const current = saved ?? order
+  const sign = useEditSignature()
+  const drawn = useDrawnSignature(current)
+  const busy = create.isPending || update.isPending || check.isPending || drawn.busy
   const set = (patch: Partial<OrderDraft>) => {
     if (patch.clientPublicId !== undefined && patch.clientPublicId !== draft.clientPublicId) setSeller('')
     setDraft((d) => ({ ...d, ...patch }))
   }
   const sellerOpts = useSellerOptions(draft.clientPublicId)
   const setLine = (key: number, patch: Partial<LineDraft>) => set({ lines: draft.lines.map((l) => (l.key === key ? { ...l, ...patch } : l)) })
-  const current = saved ?? order
   // Lote 235: la orden conserva su almacén. Con un solo almacén activo no se pregunta; con varios, el campo viene ya escogido con el PRINCIPAL. De ese almacén sale
   // «Disponible: N» de cada línea, el distintivo de backorder (no bloquea) y la nota de otros almacenes. Sin acceso a esos datos, el campo de siempre.
   const stock = useSalesStock()
@@ -345,13 +353,20 @@ function DraftEditor({ order, onClose, onOpenOrder }: { order: SalesOrderDto | n
       setError(badPack)
       return null
     }
+    if (drawn.strokes.length > 0 && draft.authorizedByName.trim() === '') {
+      setError(t('salesWizard.errors.authorizedByRequired'))
+      return null
+    }
+    if (!(await sign.ensure(current))) return null
     try {
       // con varios almacenes viaja el que se ve escogido (el principal por omisión)
       const base = toRequest(showWarehouseField(stock.data) && !draft.warehousePublicId ? { ...priced, warehousePublicId: warehouseId } : priced)
       const body = { ...base, ...(seller ? { sellerUserId: Number(seller) } : { clearSeller: true }) }
       const dto = current ? await update.mutateAsync({ id: current.publicId!, body }) : await create.mutateAsync(body)
       setSaved(dto)
-      return dto
+      const signed = await drawn.sync(dto.publicId!, draft.authorizedByName)
+      if (signed) setSaved(signed)
+      return signed ?? dto
     } catch (e) {
       const p = applyProblemDetails(e)
       setError(p.title)
@@ -382,8 +397,17 @@ function DraftEditor({ order, onClose, onOpenOrder }: { order: SalesOrderDto | n
   }
 
   const saveAndRequest = async () => {
+    // sin el nombre o la firma que exige el cliente el servidor no la solicita: se dice antes (el borrador sí se guarda sin ella). Quien no lee la ficha del cliente
+    // lo sabe por la orden guardada.
+    const name = draft.authorizedByName.trim() !== ''
+    const missing = (requires: boolean | undefined, signed: boolean) => {
+      if (!requires || (name && signed)) return false
+      setError(t(`salesWizard.errors.${name ? 'signatureRequired' : 'authorizedByRequired'}`))
+      return true
+    }
+    if (missing(needsAuthorizer, drawn.present)) return
     const dto = await save()
-    if (!dto) return
+    if (!dto || missing(dto.terms?.clientRequiresSignature, Boolean(dto.terms?.signatureFilePublicId))) return
     try {
       const result = await check.mutateAsync(dto.publicId!)
       setChecking({ order: dto, check: result })   // una sola puerta: con o sin faltante, el diálogo muestra el resultado y confirma
@@ -404,12 +428,12 @@ function DraftEditor({ order, onClose, onOpenOrder }: { order: SalesOrderDto | n
           {/* Lote 239: un borrador sin productos fue un error: se BORRA (no se cancela). Con productos se cancela como siempre. */}
           {current && (current.lines?.length ?? 0) === 0 && (
             <Can perm="sales.create">
-              <button type="button" className="btn danger" onClick={() => setDeleting(true)} disabled={busy}>{t('sales.deleteDraft')}</button>
+              <button type="button" className="btn danger" onClick={() => void sign.ensure(current).then((yes) => yes && setDeleting(true))} disabled={busy}>{t('sales.deleteDraft')}</button>
             </Can>
           )}
           {current && (current.lines?.length ?? 0) > 0 && (
             <Can perm="sales.cancel">
-              <button type="button" className="btn danger" onClick={() => setCancelling(true)} disabled={busy}>{t('sales.cancelOrder')}</button>
+              <button type="button" className="btn danger" onClick={() => void sign.ensure(current).then((yes) => yes && setCancelling(true))} disabled={busy}>{t('sales.cancelOrder')}</button>
             </Can>
           )}
           <button type="button" className="btn" onClick={onClose} disabled={busy}>{t('sales.close')}</button>
@@ -419,6 +443,7 @@ function DraftEditor({ order, onClose, onOpenOrder }: { order: SalesOrderDto | n
       }
     >
       <div className="pb sales-form">
+        <OtherSellerNotice order={current} />
         {/* arriba, como en el asistente: seguir esta misma orden en el modo por pasos */}
         <div className="act" style={{ justifyContent: 'flex-end', marginBottom: 8 }}>
           <button type="button" className="btn" onClick={() => void switchToWizard()} disabled={busy}>{t('sales.switchToWizard')}</button>
@@ -534,6 +559,16 @@ function DraftEditor({ order, onClose, onOpenOrder }: { order: SalesOrderDto | n
             <input id="so-auth" value={draft.authorizedByName} maxLength={AUTHORIZED_BY_MAX} autoComplete="off" aria-required={needsAuthorizer} onChange={(e) => set({ authorizedByName: e.target.value })} />
             <p className={authorizerMissing(needsAuthorizer, draft.authorizedByName) ? 'help ferr' : 'help'}>{needsAuthorizer ? t('sales.extra.signatureRequired') : t('sales.extra.authorizedByHelp')}</p>
           </div>
+          {/* la firma dibujada: solo si el cliente la exige o la orden ya tiene una (en la web el cliente normalmente no está delante) */}
+          {(needsAuthorizer || current?.terms?.signatureFilePublicId) && (
+            <div className="so-sign">
+              <SignaturePad label={t('salesWizard.auth.signature')} value={drawn.strokes} onChange={(s) => (setError(null), drawn.draw(s))} required={needsAuthorizer} describedBy="so-sign-help" />
+              <p className="help" id="so-sign-help">
+                {t(drawn.hasSaved && drawn.strokes.length === 0 ? 'salesWizard.auth.savedSignature' : needsAuthorizer ? 'salesWizard.auth.signatureRequiredHelp' : 'salesWizard.auth.signatureOptional')}
+              </p>
+              {drawn.hasSaved && drawn.strokes.length === 0 && current?.terms?.signatureFilePublicId && <SignatureView filePublicId={current.terms.signatureFilePublicId} />}
+            </div>
+          )}
         </fieldset>
         <fieldset className="tax-comps">
           <legend>{t('sales.lines')}</legend>
@@ -546,6 +581,8 @@ function DraftEditor({ order, onClose, onOpenOrder }: { order: SalesOrderDto | n
                   ownOnly
                   extraOptions={offerKits}
                   value={l.productPublicId}
+                  // 2026-12-30: quien edita sin permiso de catálogo (la oficina de ventas) no puede leer la ficha del producto: se ve el de la línea
+                  placeholder={l.productPublicId && l.sku ? `${l.sku} · ${l.name}` : undefined}
                   onChange={(id, p) => setLine(l.key, { productPublicId: id, sku: p?.sku ?? '', name: p?.name ?? '', listPrice: p?.salePrice ?? null, price: '', isKit: p?.isKit === true, components: null,
                     // se vende solo por paquete: arranca en un paquete
                     ...(l.quantity.trim() === '' && id && salePackOf(id) ? { quantity: String(salePackOf(id)) } : {}) })}
@@ -783,7 +820,12 @@ function OrderView({ order, onClose, onReturn, onOpenOrder }: { order: SalesOrde
   const anyShipped = (order.lines ?? []).some((l) => (l.qtyShipped ?? 0) > 0)
   const terms = order.terms
   const submittedWith = submittedWithAuthOf(terms?.submittedWithAuth)
-  const canModify = order.status === 'REQUESTED' || order.status === 'PARTIAL' || order.status === 'SHIPPED'
+  // 2026-12-30: la de otro vendedor sin permiso se ve sin acciones de edición (el aviso dice por qué); con permiso se firma antes de abrir cada una
+  const sign = useEditSignature()
+  const editable = editAccess(order) !== 'BLOCKED'
+  const signFirst = (open: () => void) => void sign.ensure(order).then((yes) => yes && open())
+  const modifiable = order.status === 'REQUESTED' || order.status === 'PARTIAL' || order.status === 'SHIPPED'
+  const canModify = editable && modifiable
 
   const run = async (p: Promise<unknown>, ok: string) => {
     try {
@@ -881,12 +923,12 @@ function OrderView({ order, onClose, onReturn, onOpenOrder }: { order: SalesOrde
           )}
           {canModify && (
             <Can perm="sales.modify">
-              <button type="button" className="btn" onClick={() => setModifying(true)}>{t('salesChanges.modify')}</button>
+              <button type="button" className="btn" onClick={() => signFirst(() => setModifying(true))}>{t('salesChanges.modify')}</button>
             </Can>
           )}
-          {open && !anyShipped && (
+          {editable && open && !anyShipped && (
             <Can perm="sales.cancel">
-              <button type="button" className="btn danger" onClick={() => setCancelling(true)}>{t('sales.cancelOrder')}</button>
+              <button type="button" className="btn danger" onClick={() => signFirst(() => setCancelling(true))}>{t('sales.cancelOrder')}</button>
             </Can>
           )}
           {anyShipped && onReturn && (
@@ -899,6 +941,7 @@ function OrderView({ order, onClose, onReturn, onOpenOrder }: { order: SalesOrde
       }
     >
       <div className="pb sales-form">
+        <OtherSellerNotice order={order} />
         <p>
           <Chip color={order.statusColor ?? undefined}>{order.statusLabel}</Chip>{' '}
           {order.hasBackorder && <Chip tone="warn">{t('sales.withBackorder')}</Chip>}
@@ -915,7 +958,7 @@ function OrderView({ order, onClose, onReturn, onOpenOrder }: { order: SalesOrde
         <OrderAuthorizationBanner order={order} />
         {/* 2026-12-15: el cambio de término de pago (pendiente: la orden sigue su curso, pero no se despacha ni se factura) */}
         <PaymentTermBanner order={order} />
-        {order.pendingChangePublicId && <PendingApprovalBanner orderPublicId={order.publicId!} changePublicId={order.pendingChangePublicId} />}
+        {order.pendingChangePublicId && <PendingApprovalBanner orderPublicId={order.publicId!} changePublicId={order.pendingChangePublicId} readOnly={!editable} />}
         <dl className="sales-facts">
           <div><dt>{t('sales.client')}</dt><dd>{order.clientName}</dd></div>
           <div><dt>{t('sales.warehouse')}</dt><dd>{order.warehouseName}</dd></div>
@@ -959,7 +1002,7 @@ function OrderView({ order, onClose, onReturn, onOpenOrder }: { order: SalesOrde
           rowKey={(l) => String(l.id)}
           empty={t('sales.noLines')}
           rowActions={[
-            { key: 'qty', label: t('salesChanges.rowAction'), onClick: () => setModifying(true), perm: 'sales.modify', visible: canChangeLine },
+            { key: 'qty', label: t('salesChanges.rowAction'), onClick: () => signFirst(() => setModifying(true)), perm: 'sales.modify', visible: (l) => editable && canChangeLine(l) },
             {
               key: 'fulfill',
               label: t('sales.fulfill'),
@@ -984,7 +1027,7 @@ function OrderView({ order, onClose, onReturn, onOpenOrder }: { order: SalesOrde
           {t('sales.totals', { subtotal: f.money(order.subtotal ?? 0), tax: f.money(order.taxAmount ?? 0), total: f.money(order.total ?? 0) })}
           {order.hasPendingConfirm && <span className="help"> · {t('salesPending.totalsNote', { amount: f.money(order.pendingConfirmAmount ?? 0) })}</span>}
         </p>
-        <PendingConfirmSection order={order} />
+        <PendingConfirmSection order={order} readOnly={!editable} />
         <ShippingLine terms={terms} />
         {(order.dispatches ?? []).length > 0 && (
           <DataTable
@@ -1018,10 +1061,10 @@ function OrderView({ order, onClose, onReturn, onOpenOrder }: { order: SalesOrde
             <ChangeHistoryPanel orderPublicId={order.publicId!} />
           </section>
         )}
-        {(anyShipped || canModify || (order.additions ?? []).length > 0) && <OrderInvoicesSection orderPublicId={order.publicId!} />}
+        {(anyShipped || modifiable || (order.additions ?? []).length > 0) && <OrderInvoicesSection orderPublicId={order.publicId!} />}
         {canModify && (
           <Can perm="sales.modify">
-            <p><button type="button" className="btn sm" onClick={() => setAdding(true)}>{t('salesChanges.addition.button')}</button></p>
+            <p><button type="button" className="btn sm" onClick={() => signFirst(() => setAdding(true))}>{t('salesChanges.addition.button')}</button></p>
           </Can>
         )}
       </div>
@@ -1091,7 +1134,8 @@ export function OrderModal({ publicId, onClose, onReturn, onOpenOrder }: { publi
   }
   // `key` solo por orden: al cambiar de estatus (despachar, cancelar) la ventana NO se reinicia (conserva el diálogo «¿qué sigue?» y la entrega)
   // Lote 258: un borrador que espera autorización por vencido no se edita: se ve en solo lectura con «Retirar solicitud»
-  return order.data.status === 'DRAFT' && canCreate && !order.data.awaitingAuthorization ? (
+  // 2026-12-30: ni el de otro vendedor si esta persona no puede editarlo
+  return order.data.status === 'DRAFT' && canCreate && !order.data.awaitingAuthorization && editAccess(order.data) !== 'BLOCKED' ? (
     <DraftEditor key={`${order.data.publicId}-edit`} order={order.data} onClose={onClose} onOpenOrder={onOpenOrder} />
   ) : (
     <OrderView key={`${order.data.publicId}-view`} order={order.data} onClose={onClose} onReturn={onReturn} onOpenOrder={onOpenOrder} />

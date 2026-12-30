@@ -12,10 +12,11 @@ import { createRequire } from 'node:module'
 import { extname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { expect, test, type Page } from '@playwright/test'
+import { sqlcmd } from './sqlHelpers'
 import { login } from './staffHelpers'
 
 test.use({ locale: 'es-PR', deviceScaleFactor: 1 })
-test.setTimeout(900_000)
+test.setTimeout(1_500_000)   // ~8 min en una base que ya pasó por los humos y los demás recorridos; más en el CI con cuatro a la vez
 
 const SHOTS = process.env.SHOTS_DIR ?? fileURLToPath(new URL('../../docs/manual/frontend/img/', import.meta.url))
 const ROOT = fileURLToPath(new URL('../../', import.meta.url))
@@ -53,10 +54,50 @@ const SEEDED_DATA: RegExp[] = [
   /^Cliente demo/i,
 ]
 
+/**
+ * Nombres PROPIOS que alguien escribió en la base de las pruebas (clientes, consignatarios, almacenes, choferes, personas, integraciones, ofertas, rutas de
+ * venta…). En el CI la base ya pasó por los humos y por los demás recorridos y trae cientos en español («Cliente 117 …», «Farmacia Despacho …»): son datos,
+ * no interfaz. Se leen de la base (no una lista fija) y se quitan del texto ANTES de buscar español, así lo que los rodea sí se revisa
+ * («Review the urgent order OV-00030 (Farmacia …)»). Quedan FUERA a propósito los catálogos, los roles de plantilla y lo sembrado con traducción.
+ */
+let dataNames: string[] = []
+const DATA_COLUMNS: readonly string[] = [
+  'Client.Name', 'Client.Code', 'Client.LegalName', 'ClientChain.Name', 'ClientContact.FullName', 'Location.Name', 'Location.Code', 'Location.City', 'Location.Line1', 'Location.ContactName',
+  'Warehouse.Name', 'Warehouse.Code', 'WarehouseZone.Name', 'WarehouseZone.Code', 'Driver.FullName', 'Vehicle.Code', 'Vehicle.Make', 'Vehicle.Model', 'AspNetUsers.FullName', 'PortalUser.FullName',
+  'Supplier.Name', 'Supplier.ContactName', 'Product.Name', 'Product.Brand', 'Product.Model', 'Offer.Name', 'PriceList.Name', 'SalesRoute.Name', 'SalesRep.Name', 'Integration.Name', 'ApiCredential.Name',
+  'ImportTemplate.Name', 'LabelTemplate.Name', 'Printer.Name', 'DispatchZone.Name', 'ZoneGroup.Name', 'RateZone.Name', 'Message.Body', 'MessageThread.Title', 'UserNotification.Title', 'Announcement.Title',
+  'Contract.Title', 'MaintenanceSchedule.Name', 'CompetitorBrand.Name', 'UserDevice.Name', 'Tenant.Name', 'SpecialServiceType.Name',
+]
+
+function loadDataNames(): string[] {
+  const parts = DATA_COLUMNS.map((c) => {
+    const [table, column] = c.split('.')
+    return `SELECT CAST(${column} AS NVARCHAR(400)) AS N FROM dbo.${table} WHERE ${column} IS NOT NULL`
+  })
+  // roles: los que creó alguien o se renombraron; el nombre de una plantilla (TenantId NULL) se traduce y su texto en español SÍ sería una fuga
+  parts.push('SELECT Name FROM dbo.Role WHERE TenantId IS NOT NULL AND Name NOT IN (SELECT Name FROM dbo.Role WHERE TenantId IS NULL)')
+  // gráficos e indicadores propios; los sembrados se traducen por su clave salvo que alguien los renombre
+  parts.push('SELECT Name FROM dbo.ChartDefinition WHERE SeedKey IS NULL OR Name LIKE N\'Mis %\'')
+  // la gráfica de ventas por ruta parte el nombre de la ruta en renglones: el primero queda sin su última palabra
+  parts.push("SELECT LEFT(Name, LEN(Name) - CHARINDEX(' ', REVERSE(Name))) FROM dbo.SalesRoute WHERE CHARINDEX(' ', Name) > 0")
+  const out = sqlcmd(`SET NOCOUNT ON; SELECT DISTINCT REPLACE(REPLACE(N, CHAR(13), ' '), CHAR(10), ' ') FROM (${parts.join(' UNION ALL ')}) x WHERE LEN(N) >= 3`, ['-I', '-w', '1000'])
+  // un dato que se llama igual que un texto de la interfaz («Despacho», «Producto») no se quita: taparía una fuga de verdad
+  const ui = new Set<string>()
+  const walk = (o: unknown) => {
+    if (typeof o === 'string') ui.add(o.trim().toLowerCase())
+    else if (o && typeof o === 'object') Object.values(o).forEach(walk)
+  }
+  walk(JSON.parse(readFileSync(fileURLToPath(new URL('../src/kernel/i18n/es.json', import.meta.url)), 'utf-8')))
+  return [...new Set(out.split(/\r?\n/).map((n) => n.replace(/\s+/g, ' ').trim()))]
+    .filter((n) => n.length >= 3 && !ui.has(n.toLowerCase()) && (ACCENTS.test(n) || /[a-z]/i.test(n)))
+    .sort((a, b) => b.length - a.length)   // los largos primero: «Cliente FA1 X» antes que «Cliente FA1»
+}
+
 export interface Finding { where: string; text: string }
 
 function spanishHit(raw: string): string | null {
   let s = raw.replace(/\S+@\S+/g, ' ')   // un correo (ana@cliente.co) no es texto
+  for (const n of dataNames) if (s.includes(n)) s = s.split(n).join(' ')
   for (const r of NAME_STRIP) s = s.replace(r, ' ')
   if (SEEDED_DATA.some((r) => r.test(s.trim()))) return null
   const m = ACCENTS.exec(s)
@@ -171,6 +212,8 @@ const CREATE = /^(\+\s*)?(New|Add|Create|Invite|Register|Upload|Import|Send)\b/
 
 test('barrido en inglés: todas las pantallas del personal', async ({ page }) => {
     page.setDefaultTimeout(8000)
+  dataNames = loadDataNames()
+  expect(dataNames.length, 'nombres de la base de las pruebas').toBeGreaterThan(0)
   await page.setViewportSize({ width: 1280, height: 900 })
   await login(page)
   // el idioma de la pantalla es el del aparato: se pasa a inglés recargando

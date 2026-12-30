@@ -25,8 +25,10 @@ test('PDF de la lista de envíos del personal: colores de la compañía y logo d
     await login(page)
     await page.goto('/orders')
     await expect(page.getByText(`${EN ? 'Grocery PDF' : 'Colmado PDF'} ${LETTERS}`).first()).toBeVisible({ timeout: 60_000 })
-    const navbar = cssToRgb(await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--navbar')))
-    expect(navbar, 'la marca vino cambió el color de la barra').not.toEqual([3, 31, 73])
+    // la marca llega con los ajustes de la compañía, que pueden contestar después que la lista: se espera a que la barra cambie
+    const readNavbar = async () => cssToRgb(await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--navbar')))
+    await expect.poll(readNavbar, { message: 'la marca vino cambió el color de la barra', timeout: 30_000 }).not.toEqual([3, 31, 73])
+    const navbar = await readNavbar()
 
     await page.getByRole('button', { name: 'Exportar', exact: true }).last().click()
     const [download] = await Promise.all([page.waitForEvent('download', { timeout: 60_000 }), page.getByRole('menuitem', { name: /PDF/ }).click()])

@@ -1,10 +1,10 @@
-// Lote 260 — La forma de pago de una orden no puede ser más flexible que la del perfil del cliente, contra el API REAL de pruebas (SIN correo: Brevo__ApiKey vacía,
+// Lote 260 (con la regla del Lote 271) — La forma de pago de una orden es la del perfil del cliente; solo quien tiene «Cambiar términos de pago» la cambia, contra el API REAL de pruebas (SIN correo: Brevo__ApiKey vacía,
 // Auth__Onboarding__Enabled=false; nunca el API del dueño). La preparación va por el API: enciende SALES_ORDERS, crea un producto con existencia en ALM-01, un cliente
 // INVENTADO con término NET30, un vendedor con el rol «Sales» (sin sales.payment.loosen) y un supervisor con «Sales» + «SalesSupervisor» (el rol del supervisor trae
 // el permiso pero no sales.create: para capturar pedidos también vende).
-// Recorre: el vendedor en el pedido guiado ve la lista corta (cheque, efectivo, ACH y crédito 15/20/30, la prellenada NET30) con la explicación, y no ve 45/60/
-// representante/consignación; el supervisor ve todas, las más flexibles marcadas, al escoger 45 días el campo «Motivo» es obligatorio (no avanza sin él) y se guarda
-// con la orden; la orden (ya solicitada) muestra el chip «Pago más flexible» junto a «Cambió la forma de pago» y el motivo, también en la lista. Escritorio y móvil
+// Recorre: el vendedor en el pedido guiado ve la forma del cliente (Crédito · 30 días) de solo lectura, con la explicación, y no puede cambiarla ni más flexible ni más
+// estricta (el servidor tampoco lo deja); el supervisor ve todas, las distintas marcadas, al escoger 45 días el campo «Motivo» es obligatorio (no avanza sin él) y se
+// guarda con la orden; la orden (ya solicitada) muestra el chip «Pago distinto» junto a «Cambió la forma de pago» y el motivo, también en la lista. Escritorio y móvil
 // (360 px, sin scroll horizontal), claro/oscuro y es/en.
 // Capturas: docs/manual/frontend/img/l260-web-*.png (escritorio) y l260-web-movil-*.png (móvil).
 // Correr: API_URL=http://localhost:5000 npx playwright test lote260-forma-de-pago --project escritorio --project movil --trace off
@@ -194,6 +194,10 @@ async function openWizardWithClient(page: Page) {
     await page.locator('.wz-results button', { hasText: seed.client.name }).click()
   }
   await expect(page.locator('.wz-picked')).toContainText(seed.client.name)
+}
+
+/** Con el permiso: las listas de la forma y del término, con la del cliente ya escogida. */
+async function expectClientPaymentPicked(page: Page) {
   await expect(page.locator('#wz-pay')).toHaveValue('CREDIT', { timeout: 30_000 })
   await expect(page.locator('#wz-term')).toHaveValue('NET30')
 }
@@ -202,19 +206,25 @@ const step = (page: Page) => page.locator('.wz-step')
 
 // ------------------------------------------------------------------ recorrido
 
-test('Vendedor sin el permiso: el cliente NET30 solo ofrece cheque, efectivo, ACH y crédito 15/20/30, con la explicación', async ({ page, isMobile }) => {
+test('Vendedor sin el permiso: la forma de pago es la del cliente NET30, de solo lectura y con la explicación', async ({ page, request, isMobile }) => {
   const tag = isMobile ? 'l260-web-movil' : 'l260-web'
   await loginAs(page, seed.seller.email)
   await setLook(page, 'es', 'light')
   await openWizardWithClient(page)
-  await expect.poll(() => optionValues(page.locator('#wz-pay')), { timeout: 30_000 }).toEqual(['', 'COD_CHECK', 'COD_CASH', 'COD_ACH', 'CREDIT'])
-  expect(await optionValues(page.locator('#wz-term'))).toEqual(['', 'NET15', 'NET20', 'NET30'])
-  const terms = (await optionTexts(page.locator('#wz-term'))).join('|')
-  expect(terms).not.toMatch(/45|60|representante/i)
-  expect((await optionTexts(page.locator('#wz-pay'))).join('|')).not.toMatch(/Consignación/)
-  await expect(page.locator('#wz-pay-help')).toContainText('Solo aparecen las formas de pago iguales o más estrictas que la del cliente')
-  await expect(page.locator('#wz-pay-help')).toContainText('«Cambiar la forma de pago de una orden a una más flexible»')
+  // una sola forma posible: un campo de solo lectura, no una lista; sin término aparte ni motivo
+  const pay = page.locator('input#wz-pay')
+  await expect(pay).toHaveValue('Crédito · 30 días', { timeout: 30_000 })
+  await expect(pay).toHaveAttribute('readonly', '')
+  await expect(page.locator('select#wz-pay')).toHaveCount(0)
+  await expect(page.locator('#wz-term')).toHaveCount(0)
+  await expect(page.locator('#wz-pay-help')).toContainText('La forma de pago es la del cliente (30 días). Solo quien tiene el permiso «Cambiar términos de pago» puede cambiarlo')
   await expect(page.locator('#wz-pay-note')).toHaveCount(0)
+  // el servidor tampoco lo deja por fuera de la pantalla: ni más flexible (45 días) ni más estricta (15 días)
+  const vh = await tokenOf(request, seed.seller.email)
+  for (const paymentTerm of ['NET45', 'NET15']) {
+    const res = await request.post(`${API_URL}/api/v1/sales-orders`, { headers: vh, data: { clientPublicId: seed.client.publicId, step: 'CLIENT', paymentMethod: 'CREDIT', paymentTerm } })
+    expect(res.status(), `${paymentTerm}: ${await res.text()}`).toBe(403)
+  }
   if (isMobile) await expectNoHorizontalScroll(page)
   await snap(page, `${tag}-vendedor`, step(page))
   if (!isMobile) {
@@ -224,14 +234,14 @@ test('Vendedor sin el permiso: el cliente NET30 solo ofrece cheque, efectivo, AC
     ] as const) {
       await setLook(page, lang, theme)
       await openWizardWithClient(page)
-      await expect(page.locator('#wz-pay-help')).toContainText(lang === 'es' ? 'Solo aparecen' : 'Only payment methods', { timeout: 30_000 })
+      await expect(page.locator('#wz-pay-help')).toContainText(lang === 'es' ? 'La forma de pago es la del cliente' : "The payment method is the client's", { timeout: 30_000 })
       await snap(page, `${tag}-vendedor-${lang}-${theme === 'light' ? 'claro' : 'oscuro'}`, step(page))
     }
     await setLook(page, 'es', 'light')
   }
 })
 
-test('Supervisor con el permiso: ve todas; 45 días pide el motivo obligatorio, se guarda y la orden lleva el chip «Pago más flexible»', async ({ page, request, isMobile }) => {
+test('Supervisor con el permiso: ve todas; 45 días pide el motivo obligatorio, se guarda y la orden lleva el chip «Pago distinto»', async ({ page, request, isMobile }) => {
   const tag = isMobile ? 'l260-web-movil' : 'l260-web'
   await loginAs(page, seed.sup.email)
 
@@ -243,6 +253,7 @@ test('Supervisor con el permiso: ve todas; 45 días pide el motivo obligatorio, 
     ] as const) {
       await setLook(page, lang, theme)
       await openWizardWithClient(page)
+      await expectClientPaymentPicked(page)
       await expect.poll(() => optionValues(page.locator('#wz-term')), { timeout: 30_000 }).toContain('NET45')
       await page.locator('#wz-term').selectOption('NET45')
       await page.locator('#wz-pay-note').fill(lang === 'es' ? WHY : 'Ten-year client, always pays on time')
@@ -252,20 +263,22 @@ test('Supervisor con el permiso: ve todas; 45 días pide el motivo obligatorio, 
 
   await setLook(page, 'es', 'light')
   await openWizardWithClient(page)
+  await expectClientPaymentPicked(page)
   await expect.poll(() => optionValues(page.locator('#wz-pay')), { timeout: 30_000 }).toEqual(['', 'COD_CHECK', 'COD_CASH', 'COD_ACH', 'CREDIT', 'CONSIGNMENT'])
   expect(await optionValues(page.locator('#wz-term'))).toEqual(['', 'NET15', 'NET20', 'NET30', 'NET45', 'NET60', 'PK_BY_REP'])
   const termTexts = await optionTexts(page.locator('#wz-term'))
-  expect(termTexts.filter((x) => x.includes('más flexible que la del cliente'))).toHaveLength(3)
-  await expect(page.locator('#wz-pay-help')).toContainText('Puede escoger una forma de pago más flexible que la del cliente')
+  // todas menos la del cliente (NET30) van marcadas
+  expect(termTexts.filter((x) => x.includes('distinta de la del cliente'))).toHaveLength(5)
+  await expect(page.locator('#wz-pay-help')).toContainText('Puede cambiar la forma de pago del cliente (30 días): las marcadas son distintas de la suya y piden un motivo.')
 
   // 45 días: aparece el motivo obligatorio; sin él no avanza
   await page.locator('#wz-term').selectOption('NET45')
-  await expect(step(page).getByText('Más flexible que la del cliente', { exact: true })).toBeVisible()
-  const note = page.getByLabel('Motivo de la forma de pago más flexible (obligatorio)')
+  await expect(step(page).getByText('Distinta de la del cliente', { exact: true })).toBeVisible()
+  const note = page.getByLabel('Motivo de la forma de pago distinta (obligatorio)')
   await expect(note).toBeVisible()
   await expect(note).toHaveAttribute('maxlength', '300')
   await page.getByRole('button', { name: 'Siguiente' }).click()
-  await expect(page.locator('.wz-foot .ferr')).toHaveText('Indique el motivo de la forma de pago más flexible que la del cliente.')
+  await expect(page.locator('.wz-foot .ferr')).toHaveText('Indique el motivo de la forma de pago distinta de la del cliente.')
   await expect(page.getByText('Paso 1 de 4: Cliente')).toBeVisible()
   if (isMobile) await expectNoHorizontalScroll(page)
   await snap(page, `${tag}-supervisor-sin-motivo`, page.locator('.wz-screen'), isMobile ? 2000 : 1500)
@@ -283,7 +296,7 @@ test('Supervisor con el permiso: ve todas; 45 días pide el motivo obligatorio, 
   await expect(page).toHaveURL(/order=/)
   const orderId = new URL(page.url()).searchParams.get('order')!
 
-  // el borrador quedó con la forma más flexible y el motivo
+  // el borrador quedó con la forma distinta y el motivo
   const sh = await tokenOf(request, seed.sup.email)
   const draft = await ok<{ number: string; terms: { paymentTerm: string; paymentLoosened: boolean; paymentChangeNote: string } }>(request.get(`${API_URL}/api/v1/sales-orders/${orderId}`, { headers: sh }), 'borrador')
   expect(draft.terms).toMatchObject({ paymentTerm: 'NET45', paymentLoosened: true, paymentChangeNote: WHY })
@@ -301,9 +314,9 @@ test('Supervisor con el permiso: ve todas; 45 días pide el motivo obligatorio, 
   await page.goto(`/sales-orders?order=${orderId}`)
   const view = page.getByRole('dialog', { name: `Orden ${draft.number}`, exact: true })
   await expect(view).toBeVisible({ timeout: 30_000 })
-  const chip = view.locator('.sales-badges .chip', { hasText: 'Pago más flexible' })
+  const chip = view.locator('.sales-badges .chip', { hasText: 'Pago distinto' })
   await expect(chip).toBeVisible()
-  await expect(chip).toHaveAttribute('title', `La forma de pago es más flexible que la del cliente. Motivo: ${WHY}`)
+  await expect(chip).toHaveAttribute('title', `La forma de pago es distinta de la del cliente. Motivo: ${WHY}`)
   await expect(view.locator('.sales-badges')).toContainText('Cambió la forma de pago')
   await expect(view.locator('.pyc-fact')).toContainText(`Motivo de la forma de pago${WHY}`)
   if (isMobile) await expectNoHorizontalScroll(page)
@@ -316,7 +329,7 @@ test('Supervisor con el permiso: ve todas; 45 días pide el motivo obligatorio, 
       await setLook(page, lang, theme)
       await page.goto(`/sales-orders?order=${orderId}`)
       const v = page.getByRole('dialog', { name: lang === 'es' ? `Orden ${draft.number}` : `Order ${draft.number}`, exact: true })
-      await expect(v.locator('.sales-badges')).toContainText(lang === 'es' ? 'Pago más flexible' : 'Looser payment', { timeout: 30_000 })
+      await expect(v.locator('.sales-badges')).toContainText(lang === 'es' ? 'Pago distinto' : 'Different payment', { timeout: 30_000 })
       await snap(page, `${tag}-orden-${lang}-${theme === 'light' ? 'claro' : 'oscuro'}`, v, 2000)
     }
     await setLook(page, 'es', 'light')
@@ -327,7 +340,7 @@ test('Supervisor con el permiso: ve todas; 45 días pide el motivo obligatorio, 
   await page.goto('/sales-orders')
   await page.getByPlaceholder('Buscar por número, cliente o producto').fill(draft.number)
   const row = isMobile ? page.locator('.dt-card', { hasText: draft.number }) : page.locator('tbody tr', { hasText: draft.number })
-  await expect(row).toContainText('Pago más flexible', { timeout: 30_000 })
+  await expect(row).toContainText('Pago distinto', { timeout: 30_000 })
   await expect(row).toContainText('Cambió la forma de pago')
   if (!isMobile) expect((await row.boundingBox())!.height, 'alto de la fila de la lista').toBeLessThanOrEqual(110)
   if (isMobile) await expectNoHorizontalScroll(page)

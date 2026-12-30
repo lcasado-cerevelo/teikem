@@ -10,6 +10,7 @@ import { fileURLToPath } from 'node:url'
 import { expect, test, type APIRequestContext, type Locator, type Page } from '@playwright/test'
 import { manualImgDir, manualLang, manualTarget } from './manualLang'
 import type { components } from '../src/kernel/api/schema'
+import { scrollToPulsePanel } from './pulseHelpers'
 import { contractData, withRates } from './rates'
 
 type AuthResultDto = components['schemas']['AuthResultDto']
@@ -97,6 +98,7 @@ test('Pulso: el Radar de órdenes abiertas y el aviso de órdenes sin chofer', a
 
   // 1) el Radar
   const radar = page.locator('[data-panel-body="RADAR"]')
+  await scrollToPulsePanel(page, 'RADAR')   // en el teléfono queda abajo y solo se monta al acercarse
   await expect(radar.getByRole('heading', { name: 'Radar de envíos abiertos' })).toBeVisible({ timeout: 30_000 })
   await expect(radar).toContainText(/\d+ abiertas/)
   const firstTown = radar.locator('.gchip').first()

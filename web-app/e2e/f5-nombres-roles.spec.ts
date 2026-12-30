@@ -5,6 +5,7 @@
 import { mkdirSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { expect, test, type Page } from '@playwright/test'
+import { showMostRows } from './listHelpers'
 import { login } from './staffHelpers'
 
 test.use({ locale: 'es-PR', deviceScaleFactor: 1 })
@@ -35,6 +36,8 @@ test('los roles de plantilla salen en el idioma de la pantalla', async ({ page, 
     const names = lang === 'es' ? ['Despachador', 'Facturación', 'Admin de compañía'] : ['Dispatcher', 'Billing', 'Tenant admin']
     // pestaña Roles (la primera): la lista con los nombres traducidos y sin la clave interna
     const table = page.locator('table').first()
+    await expect(table).toBeVisible()
+    await showMostRows(page)
     for (const n of names) await expect(table.getByText(n, { exact: true }).first()).toBeVisible()
     await expect(table.getByText('TenantAdmin', { exact: true })).toHaveCount(0)
     await expect(table.getByText('WarehouseOperator', { exact: true })).toHaveCount(0)

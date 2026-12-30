@@ -12,6 +12,9 @@
 .spc-check { display: inline-flex; align-items: center; gap: 8px; margin: 4px 0 8px; }
 .spc-check input { width: 18px; height: 18px; accent-color: var(--action); }
 @media (max-width: 560px) {
+  /* el producto en su propia línea; debajo la cantidad y el importe, uno a cada lado (el importe quedaba suelto en medio, bajo el nombre partido) */
   .spc-line { grid-template-columns: minmax(0, 1fr) auto; }
+  .spc-main { grid-column: 1 / -1; }
+  .spc-qty { text-align: left; }
   .spc-actions { grid-column: 1 / -1; justify-self: start; }
 }

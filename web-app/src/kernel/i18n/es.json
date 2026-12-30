@@ -9565,7 +9565,7 @@
         "driverHoursHint": "Cuánto dura la sesión del chofer en la app sin volver a pedir contraseña y código. Vacío vale la sesión general de arriba. Si el chofer trabaja en varias compañías manda la más larga; el tope lo fija el servidor (30 días por omisión).",
         "submitMode": {
           "label": "Confirmación del envío del pedido",
-          "hint": "Qué se le pide al vendedor al pulsar «Enviar pedido» en el pedido guiado.",
+          "hint": "Qué se le pide al vendedor al enviar un pedido desde la app del teléfono. En la web no se pide contraseña para enviarlo.",
           "ALWAYS": "Siempre contraseña y MFA",
           "WINDOW": "Una vez por ventana",
           "TRUSTED_NETWORK": "Desde la red preferida, solo la contraseña",
@@ -11512,6 +11512,34 @@
       "SPECIAL_ABOVE_GENERAL": "Precio especial más caro que la lista general: {sku} a {price} y en la lista general a {general}. Se cobra el más bajo; corrija el precio especial."
     }
   },
+  "salesEditSign": {
+    "notice": {
+      "blocked": "Esta orden es de {seller}: puede verla, pero no cambiarla. Solo quien tiene permiso para editar órdenes de otro vendedor puede hacerlo.",
+      "pending": "Esta orden es de {seller}. Para cambiarla, firme con su contraseña.",
+      "signed": "Esta orden es de {seller}. Firma vigente hasta las {time}"
+    },
+    "otherSeller": "otro vendedor",
+    "title": "Firmar para editar la orden",
+    "titleOf": "Firmar para editar {number}",
+    "help": "Es la contraseña con la que usted entra a Teikem. La firma vale unos minutos, solo para esta orden, y queda registrada a su nombre.",
+    "required": "Firme con su contraseña para editar la orden de otro vendedor.",
+    "sign": "Firmar",
+    "signing": "Firmando…"
+  },
+  "salesPhones": {
+    "title": "Teléfonos que firman pedidos",
+    "help": "Los pedidos hechos sin conexión en estos teléfonos suben firmados a nombre de esta persona. Quite el teléfono que se perdió o que ya no usa.",
+    "empty": "Ningún teléfono registrado.",
+    "unnamed": "Teléfono sin nombre",
+    "BIOMETRIC": "Huella",
+    "PIN": "PIN",
+    "since": "Desde {when}",
+    "remove": "Quitar",
+    "removeOf": "Quitar el teléfono {name}",
+    "removeTitle": "Quitar el teléfono {name}",
+    "removeBody": "Los pedidos que ese teléfono suba sin conexión ya no entrarán firmados: la persona tendrá que confirmarlos con su contraseña o su huella, o registrar el teléfono otra vez.",
+    "removed": "Teléfono {name} quitado."
+  },
   "salesWizard": {
     "partial": {
       "toggle": "Confirmar parcial",
@@ -11697,16 +11725,7 @@
       "signatureOptional": "La firma es opcional para este cliente.",
       "client": "Cliente",
       "lines": "Productos",
-      "sendHelp": "«Enviar pedido» le pide su contraseña y luego valida el inventario y el crédito y reserva."
-    },
-    "submit": {
-      "title": "Confirme con su contraseña",
-      "help": "Para enviar el pedido escriba la contraseña con la que entra a Teikem.",
-      "password": "Contraseña",
-      "passwordRequired": "Escriba su contraseña para enviar el pedido.",
-      "mfa": "Código de verificación (MFA)",
-      "confirm": "Enviar pedido",
-      "sending": "Enviando…"
+      "sendHelp": "«Enviar pedido» valida el inventario y el crédito y reserva."
     },
     "done": {
       "title": "Pedido enviado",
@@ -11767,13 +11786,6 @@
       "expired": "El certificado de exención de IVU de este cliente venció el {date}: se cobrará el IVU.",
       "expiring": "El certificado de exención de IVU de este cliente vence el {date} (en {n} días): después se cobrará el IVU.",
       "certificate": "(certificado {number})"
-    },
-    "submitAuth": {
-      "verifiedUntil": "Verificado hasta las {time}: el pedido se envía sin pedirle la contraseña.",
-      "verified": "Sesión verificada: el pedido se envía sin pedirle la contraseña.",
-      "trustedNetwork": "Está en una red de confianza de la compañía: no se pide el código.",
-      "sessionExpired": "La verificación de la sesión ya no vale: confirme el envío con su contraseña.",
-      "sendHelpSession": "«Enviar pedido» lo envía con la verificación de su sesión, sin pedirle la contraseña, y luego valida el inventario y el crédito y reserva."
     }
   },
   "tax": {

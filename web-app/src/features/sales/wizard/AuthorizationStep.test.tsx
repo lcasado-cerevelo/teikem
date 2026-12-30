@@ -1,13 +1,12 @@
-// Lote 223 (P3) — paso 4 del pedido guiado: nombre de quien autoriza y su firma dibujada (obligatorias solo si el cliente las exige) y la ventana de «Enviar
-// pedido» que pide la contraseña con el ojito (PasswordBox) y el código MFA si la cuenta lo tiene.
-import { fireEvent, render, screen, within } from '@testing-library/react'
+// Lote 223 (P3) — paso 4 del pedido guiado: nombre de quien autoriza y su firma dibujada (obligatorias solo si el cliente las exige).
+import { fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { useState } from 'react'
 import { beforeAll, describe, expect, it, vi } from 'vitest'
 import { setLang } from '../../../kernel/i18n/i18n'
 import type { SignatureStroke } from '../../../kernel/ui'
 import type { SalesOrderDto } from '../salesApi'
-import { AuthorizationStep, SubmitPasswordModal } from './AuthorizationStep'
+import { AuthorizationStep } from './AuthorizationStep'
 import { StepHarness, WizardProviders } from './wizardTestKit'
 import type { WizardState } from './wizardRules'
 
@@ -83,37 +82,5 @@ describe('AuthorizationStep — paso 4 del pedido guiado', () => {
   it('con una firma ya guardada lo dice', () => {
     render(<WizardProviders><Step hasSavedSignature /></WizardProviders>)
     expect(screen.getByText('El pedido ya tiene una firma guardada. Dibuje otra solo si quiere reemplazarla.')).toBeInTheDocument()
-  })
-
-  it('«Enviar pedido» pide la contraseña (con el ojito) y el código MFA si la cuenta lo tiene', async () => {
-    const user = userEvent.setup()
-    const onConfirm = vi.fn()
-    const { rerender } = render(
-      <WizardProviders>
-        <SubmitPasswordModal open mfa={false} busy={false} error={null} field={null} onCancel={() => {}} onConfirm={onConfirm} />
-      </WizardProviders>,
-    )
-    const dialog = screen.getByRole('dialog', { name: 'Confirme con su contraseña' })
-    await user.click(within(dialog).getByRole('button', { name: 'Enviar pedido' }))
-    expect(within(dialog).getByText('Escriba su contraseña para enviar el pedido.')).toBeInTheDocument()
-    expect(onConfirm).not.toHaveBeenCalled()
-    const pwd = within(dialog).getByLabelText('Contraseña')
-    expect(pwd).toHaveAttribute('type', 'password')
-    await user.click(within(dialog).getByRole('button', { name: 'Mostrar contraseña' }))
-    expect(pwd).toHaveAttribute('type', 'text')
-    expect(within(dialog).queryByLabelText('Código de verificación (MFA)')).not.toBeInTheDocument()
-    await user.type(pwd, 'Secreta1!{Enter}')
-    expect(onConfirm).toHaveBeenCalledWith('Secreta1!', '')
-
-    rerender(
-      <WizardProviders>
-        <SubmitPasswordModal open mfa busy={false} error="Contraseña incorrecta." field="password" onCancel={() => {}} onConfirm={onConfirm} />
-      </WizardProviders>,
-    )
-    expect(screen.getByText('Contraseña incorrecta.')).toBeInTheDocument()
-    expect(screen.getByLabelText('Contraseña')).toHaveAttribute('aria-invalid', 'true')
-    await user.type(screen.getByLabelText('Código de verificación (MFA)'), '123456')
-    await user.click(screen.getByRole('button', { name: 'Enviar pedido' }))
-    expect(onConfirm).toHaveBeenLastCalledWith('Secreta1!', '123456')
   })
 })
