@@ -45,6 +45,9 @@ function route({ method, url }: Call): unknown {
   if (method === 'GET' && p === `/api/v1/price-lists/${SPECIAL_LIST}`)
     return { ...DETAIL(SPECIAL_LIST, 'Precio especial Walgreens', 'ACTIVE'), appliesToAll: false, chains: [], specialOwnerKind: 'CHAIN', specialOwnerPublicId: 'h1', specialOwnerName: 'Walgreens', warnings: [{ code: 'SPECIAL_ABOVE_GENERAL', message: 'El precio especial pone KIT-1 más caro que la lista general.', productPublicId: 'p1' }] }
   if (method === 'GET' && p === `/api/v1/price-lists/${L2}`) return DETAIL(L2, 'Navidad', 'DRAFT')
+  if (p === `/api/v1/price-lists/${L2}/items` || p === `/api/v1/price-lists/${L2}/items/7`) return mock.publish ? mock.publish() : DETAIL(L2, 'Navidad', 'DRAFT')
+  if (method === 'GET' && p === '/api/v1/products')
+    return { total: 1, skip: 0, take: 50, items: [{ id: 1, publicId: 'p3', sku: 'GUA-6', name: 'Guantes', isOwn: true, isActive: true, salePrice: 12, sellByPack: true, salePackQty: 6 }] }
   if (method === 'POST' && p === '/api/v1/price-lists') return DETAIL(L2, 'Navidad', 'DRAFT')
   if (method === 'POST' && p === `/api/v1/price-lists/${L2}/publish`) return mock.publish ? mock.publish() : DETAIL(L2, 'Navidad', 'ACTIVE')
   return []
@@ -155,5 +158,36 @@ describe('Precios y ofertas', () => {
     } finally {
       setLang('es')
     }
+  })
+
+  it('2026-12-30 (V13): la casilla del renglón habilita su cantidad y se guarda sola, sin precio; al agregar un producto propone la regla de su ficha', async () => {
+    const user = userEvent.setup()
+    wrap(['sales.view', 'sales.pricelist'])
+    await user.click(await screen.findByText('Navidad'))
+    const box = await screen.findByRole('switch', { name: 'Se vende solo por paquete: KIT-1' })
+    const qty = screen.getByLabelText('Unidades del paquete de venta de KIT-1')
+    const patches = () => mock.calls.filter((c) => c.method === 'PATCH')
+    expect(box).not.toBeChecked()
+    expect(qty).toBeDisabled()
+    await user.click(box)
+    expect(qty).toBeEnabled()
+    await user.click(qty)
+    await user.tab()
+    expect(await screen.findByText('Indique cuántas unidades trae el paquete de venta.')).toBeInTheDocument()
+    expect(patches()).toHaveLength(0)
+    await user.type(qty, '12{Enter}')
+    await waitFor(() => expect(patches()).toHaveLength(1))
+    expect(patches()[0].body).toEqual({ sellByPack: true, salePackQty: 12 })
+
+    await user.click(screen.getByRole('combobox', { name: 'Producto o kit' }))
+    await user.click(await screen.findByRole('option', { name: /GUA-6/ }))
+    expect(screen.getByRole('switch', { name: 'Se vende solo por paquete' })).toBeChecked()
+    expect(screen.getByLabelText('Unidades del paquete de venta')).toHaveValue('6')
+    await user.type(screen.getByLabelText('Precio'), '9')
+    mock.publish = () => new Response(JSON.stringify({ title: 'Datos inválidos', status: 400, errors: { 'items[0].salePackQty': ['Mensaje del servidor.'] } }), { status: 400, headers: { 'Content-Type': 'application/problem+json' } })
+    await user.click(screen.getByRole('button', { name: 'Agregar' }))
+    expect(await screen.findByText('Mensaje del servidor.')).toBeInTheDocument()
+    expect(screen.queryByText(/Datos inválidos/)).toBeNull()
+    expect(mock.calls.find((c) => c.method === 'POST')?.body).toEqual({ items: [{ productPublicId: 'p3', price: 9, sellByPack: true, salePackQty: 6 }] })
   })
 })

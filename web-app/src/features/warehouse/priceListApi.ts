@@ -3,6 +3,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api, unwrap } from '../../kernel/api/client'
 import type { components } from '../../kernel/api/schema'
+import { salePackBody, type SalePackDraft } from '../specialPrices/salePackRules'
 import type { PriceListRequest } from './priceListRules'
 
 type S = components['schemas']
@@ -60,13 +61,19 @@ export function usePriceListActions() {
     deactivate: useMutation({ mutationFn: (publicId: string) => unwrap(api.POST('/api/v1/price-lists/{publicId}/deactivate', path(publicId))), ...opts }),
     reactivate: useMutation({ mutationFn: (publicId: string) => unwrap(api.POST('/api/v1/price-lists/{publicId}/reactivate', path(publicId))), ...opts }),
     addItems: useMutation({
-      mutationFn: ({ publicId, items }: { publicId: string; items: { productPublicId: string; price: number }[] }) =>
+      mutationFn: ({ publicId, items }: { publicId: string; items: S['PriceListItemRequest'][] }) =>
         unwrap(api.POST('/api/v1/price-lists/{publicId}/items', { ...path(publicId), body: { items } })),
       ...opts,
     }),
     setItemPrice: useMutation({
       mutationFn: ({ publicId, itemId, price }: { publicId: string; itemId: number; price: number }) =>
         unwrap(api.PATCH('/api/v1/price-lists/{publicId}/items/{itemId}', { params: { path: { publicId, itemId } }, body: { price } })),
+      ...opts,
+    }),
+    // 2026-12-30: solo la regla «Se vende solo por paquete» del renglón (sin precio: el servidor no lo cambia)
+    setItemPack: useMutation({
+      mutationFn: ({ publicId, itemId, pack }: { publicId: string; itemId: number; pack: SalePackDraft }) =>
+        unwrap(api.PATCH('/api/v1/price-lists/{publicId}/items/{itemId}', { params: { path: { publicId, itemId } }, body: salePackBody(pack) })),
       ...opts,
     }),
     removeItem: useMutation({

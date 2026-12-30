@@ -143,7 +143,7 @@ export function ClientDetailPanel({ publicId }: { publicId: string }) {
       {/* 2026-12-15 (requerimiento 14): frecuencia de compra del cliente (3, 6 o 12 meses), solo informativo */}
       <ClientPurchaseFrequencyPanel key={`freq-${client.publicId}`} client={client} />
       <ClientChainPanel key={`chain-${client.publicId}`} client={client} />
-      <SpecialPricesPanel key={`special-${client.publicId}`} ownerKind="client" ownerPublicId={client.publicId ?? ''} ownerActive={client.isActive !== false} />
+      <SpecialPricesPanel key={`special-${client.publicId}`} ownerKind="client" ownerPublicId={client.publicId ?? ''} ownerActive={client.isActive !== false} pricePolicy={client.pricePolicy} />
       <Can perm="clients.read">
         <ClientDocumentsPanel key={`docs-${client.publicId}`} client={client} />
       </Can>

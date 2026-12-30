@@ -1,0 +1,23 @@
+/* 2026-12-30 — «Se vende solo por paquete» y «Precio que se le da» (clases con prefijo spk- y spy-; solo variables del tema) */
+.spk{display:flex;flex-wrap:wrap;gap:4px 14px;align-items:flex-end;min-width:0}
+.spk .spk-sw{white-space:normal;margin:0 0 8px;min-width:0}
+.spk .spk-qty{margin:0;flex:0 1 200px;min-width:0}
+.spk .spk-note{flex:1 0 100%;margin:0}
+.spk-qty input:disabled{opacity:.55}
+/* celda del renglón de una lista: interruptor y cantidad en una línea; el error, debajo */
+.spk-cell{display:inline-flex;flex-wrap:wrap;gap:4px 8px;align-items:center;min-width:0}
+.spk-cell .pl-price{width:76px}
+.spk-cell .pl-price:disabled{opacity:.55}
+.spk-cell .ferr{flex:1 0 100%;margin:0;max-width:230px;white-space:normal;text-align:left}
+/* «Precio que se le da» sobre la tabla de precios especiales */
+.spy{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:flex-end;padding:10px 12px;border-bottom:1px solid var(--line-2);min-width:0}
+.spy .f{margin:0;flex:0 1 320px;min-width:0}
+.spy .spy-help,.spy .ferr{flex:1 0 100%;margin:0}
+.spy .spy-read{margin:0;font-size:13px}
+/* a quién no le aplica la oferta: un recuadro por cliente o cadena; un nombre largo baja de línea (el precio siempre se ve) */
+.spy-owners{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px;min-width:0}
+.spy-owners>span{max-width:100%;padding:3px 9px;border:1px solid var(--line);border-radius:8px;font-size:12.5px;font-weight:600;overflow-wrap:anywhere}
+.pl-add>.f{margin-bottom:0}
+.pl-add>.spk-add{grid-column:1/-1;grid-row:2;min-width:0}
+@media (max-width:720px){.pl-add>.f{margin-bottom:0}
+.pl-add>.spk-add{grid-row:auto}}

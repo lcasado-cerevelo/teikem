@@ -3,6 +3,8 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api, unwrap } from '../../kernel/api/client'
 import type { components } from '../../kernel/api/schema'
+import { useUpdateChain } from '../chains/chainsApi'
+import { useUpdateClientProfile } from '../clients/api'
 
 type S = components['schemas']
 export type SpecialPricesDto = S['SpecialPricesDto']
@@ -12,6 +14,10 @@ export type SpecialPriceRequest = S['SpecialPriceRequest']
 export type SpecialPricePatchRequest = S['SpecialPricePatchRequest']
 
 export type SpecialOwnerKind = 'client' | 'chain'
+
+/** 2026-12-30: LOWEST = el más bajo (por omisión); OWN = el de la lista del dueño aunque haya otro más bajo o una oferta. */
+export type PricePolicy = 'LOWEST' | 'OWN'
+export const pricePolicyOf = (value: string | null | undefined): PricePolicy => (value === 'OWN' ? 'OWN' : 'LOWEST')
 
 export const SPECIAL_VIEW = 'sales.view|sales.pricelist'
 export const SPECIAL_MANAGE = 'sales.pricelist'
@@ -66,4 +72,20 @@ export function useSpecialPriceActions(kind: SpecialOwnerKind, ownerPublicId: st
       onSuccess,
     }),
   }
+}
+
+/** Guarda qué precio se le da (en la ficha del cliente o de la cadena) y vuelve a pedir lo que depende de él: lo que se cobra hoy, listas, avisos de ofertas y catálogo. */
+export function useSavePricePolicy(kind: SpecialOwnerKind, ownerPublicId: string) {
+  const qc = useQueryClient()
+  const client = useUpdateClientProfile(ownerPublicId)
+  const chain = useUpdateChain(ownerPublicId)
+  return useMutation({
+    mutationFn: async ({ pricePolicy, rowVersion }: { pricePolicy: PricePolicy; rowVersion?: string }) => {
+      if (kind === 'client') await client.mutateAsync({ pricePolicy })
+      else await chain.mutateAsync({ pricePolicy, rowVersion })
+    },
+    onSuccess: () => {
+      for (const queryKey of [specialKeys.all, ['/api/v1/price-lists'], ['/api/v1/offers'], ['/api/v1/sales-orders/catalog']]) void qc.invalidateQueries({ queryKey })
+    },
+  })
 }

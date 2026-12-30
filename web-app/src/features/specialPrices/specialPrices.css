@@ -22,10 +22,10 @@
 .spx-soon{color:var(--warn);font-weight:600}
 /* en escritorio ancho cada fila cabe en una línea (≤ 56 px); más angosto, el texto parte para no desbordar */
 @media (min-width:1280px){
-  .spx-product{flex-wrap:nowrap}
-  .spx-name{max-width:110px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  table .spx-product{flex-wrap:nowrap}
+  table .spx-name{max-width:110px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   table .spx-price,table .spx-charged,table .spx-state,table .spx-open,table .spx-soon{white-space:nowrap;flex-wrap:nowrap}
-  .spx-charged .chip{max-width:140px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  table .spx-charged .chip{max-width:140px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 }
 .spx-box{min-width:0}
 /* 2026-12-15 (requerimiento 7): «Permitir ajuste del vendedor» y su precio mínimo */
@@ -34,3 +34,8 @@
 .spx-adjust-edit{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end;margin:4px 0 8px}
 .spx-adjust-edit .spx-adjust{margin:0 0 8px}
 .spx-adjust-edit .spx-min{margin:0;flex:0 1 160px}
+/* 2026-12-30: «Se vende solo por paquete» (SalePackFields) en el alta y en el cambio */
+.spx-add .spk{flex:0 1 auto}
+.spx-add .spk .spk-qty{flex:0 1 200px}
+.spx-pack-edit{margin:4px 0 12px}
+.spx-pack{white-space:nowrap}

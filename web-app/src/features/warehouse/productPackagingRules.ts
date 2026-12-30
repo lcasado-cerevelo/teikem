@@ -2,6 +2,7 @@
 // de Nuevo / Editar producto. Cada empaque es una unidad más cuántas unidades base trae; vacío = por unidad. La casilla «Mismo empaque para recibo,
 // almacenaje y despacho» (`samePack`) NO se guarda: al abrir está marcada si los tres pares son iguales (incluidos los tres vacíos).
 import type { components } from '../../kernel/api/schema'
+import { salePackQtyProblem, type SalePackProblem } from '../specialPrices/salePackRules'
 
 type ProductLike = Pick<
   components['schemas']['ProductListItemDto'],
@@ -132,3 +133,23 @@ export function packagingPatchBody(v: PackagingValues, saved: ProductPacks): Par
     ...(v.samePack ? {} : separateBody(p)),
   }
 }
+
+// ---- Venta por paquete (Parte 2): la regla del precio de la ficha, con su propia cantidad. No depende de ningún empaque.
+
+export interface SaleRuleValues {
+  sellByPack: boolean
+  salePackQty?: number | null
+}
+
+export const saleRuleDefaults = (p: SaleRuleSaved | null | undefined): Required<SaleRuleValues> => ({ sellByPack: p?.sellByPack === true, salePackQty: p?.sellByPack ? p.salePackQty ?? null : null })
+type SaleRuleSaved = Pick<components['schemas']['ProductListItemDto'], 'sellByPack' | 'salePackQty'>
+
+/** La casilla marcada exige su cantidad (> 0, hasta 3 decimales). */
+export const saleRuleProblem = (v: SaleRuleValues): SalePackProblem | null => (v.sellByPack ? salePackQtyProblem(v.salePackQty) : null)
+
+/** Alta: vacío = se vende suelto. */
+export const saleRuleCreateBody = (v: SaleRuleValues): Partial<CreateBody> => (v.sellByPack ? { sellByPack: true, salePackQty: v.salePackQty } : { sellByPack: null, salePackQty: null })
+
+/** Edición: null = sin cambio; apagarla (`false`) borra la cantidad en el servidor. */
+export const saleRulePatchBody = (v: SaleRuleValues, changed: boolean): Partial<PatchBody> =>
+  changed ? { sellByPack: v.sellByPack, salePackQty: v.sellByPack ? v.salePackQty : null } : { sellByPack: null, salePackQty: null }

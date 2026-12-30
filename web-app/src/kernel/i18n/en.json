@@ -5958,9 +5958,6 @@
         "packQty": "Units per pack",
         "packHelp": "E.g. Box of 12 or Barrel of 50 (gallons). Inventory is always kept in the base unit; packaging only helps counting and reading quantities.",
         "sellByPack": "Sold by pack only",
-        "sellByPackHelp": "On sales orders the quantity must be a multiple of the units per pack (pack of 6: 6, 12, 18…).",
-        "sellByPackOn": "On orders it is ordered {n} at a time.",
-        "sellByPackNeedsPack": "First enter the pack and its units.",
         "rotation": "Rotation",
         "rotationHelp": "Which stock of this product leaves first. \"Same as the company\" follows the method in Company settings for its type (lot-tracked, or without lot or serials); choose another only if this product needs it.",
         "rotationCompany": "Same as the company",
@@ -6136,7 +6133,6 @@
         "packQtyWithoutUnit": "Enter the pack unit (box, barrel, bundle…).",
         "packQtyInvalid": "Units per pack must be a number greater than 0 (up to 3 decimals).",
         "packSameAsBase": "The pack unit cannot be the same as the base unit.",
-        "sellByPackWithoutPack": "To be sold by pack only, the product must have a pack with its units (greater than 0).",
         "lengthNegative": "Length cannot be negative.",
         "widthNegative": "Width cannot be negative.",
         "heightNegative": "Height cannot be negative.",
@@ -15967,6 +15963,47 @@
     "adjustChip": "Min. {min}",
     "adjustChipHelp": "The seller can lower this price down to {min} when taking the order."
   },
+  "salePack": {
+    "column": "By pack",
+    "sellByPack": "Sold by pack only",
+    "sellByPackOf": "Sold by pack only: {sku}",
+    "qty": "Units per sale pack",
+    "qtyOf": "Units per sale pack of {sku}",
+    "multiples": "On orders it is ordered {n} at a time.",
+    "fromProduct": "This is the rule on the product's page; you can change it.",
+    "packOf": "Pack of {n}",
+    "err": {
+      "qtyRequired": "Specify how many units the sale pack contains.",
+      "qtyInvalid": "Units per sale pack must be a number greater than 0 (up to 3 decimals)."
+    }
+  },
+  "pricePolicy": {
+    "lowest": "Lowest price",
+    "save": "Save",
+    "saved": "Price setting saved.",
+    "client": {
+      "label": "Price given to the client",
+      "own": "Client price",
+      "lowestHelp": "The lowest of its special price, its chain's price, the current offer and the general list is charged.",
+      "ownHelp": "If the product is on its list, that price is charged even if there is a lower one or an offer. For all other products the lowest price is charged.",
+      "ownSubtitle": "This client's own prices, before IVU. They are charged even if there is a lower one or an offer."
+    },
+    "chain": {
+      "label": "Price given to the chain's clients",
+      "own": "Chain price",
+      "lowestHelp": "Each client is charged the lowest of its special price, the chain's price, the current offer and the general list.",
+      "ownHelp": "If the product is on the chain's list, that price is charged even if there is a lower one or an offer. A client set to \"Client price\" uses its own list first.",
+      "ownSubtitle": "The chain's prices, before IVU. Its clients are charged these even if there is a lower one or an offer."
+    },
+    "owner": {
+      "CLIENT": "Client {name} · {price}",
+      "CHAIN": "Chain {name} · {price}"
+    },
+    "warning": {
+      "OWN_ABOVE_GENERAL": "Own price higher than the general list: {sku} at {price} and on the general list at {general}. The own price is charged, as the record says.",
+      "OWN_PRICE_POLICY": "The offer does not apply on {sku} to these clients or chains: they are charged the price on their list, as their record says."
+    }
+  },
   "salesChanges": {
     "title": "Modify order {number}",
     "modify": "Modify order",
@@ -17088,7 +17125,6 @@
       "storage": "Storage",
       "dispatch": "Dispatch"
     },
-    "sellByPackNeedsReceiving": "First enter the receiving pack and its units.",
     "confirm": {
       "title": "Use the same packaging for all three?",
       "message": "Storage and dispatch will take the receiving packaging ({pack}).",
@@ -17125,6 +17161,12 @@
     "invalid": "Enter whole numbers in packs, rows, columns and depth (depth 1 or more) and a number in loose units.",
     "use": "Use the total",
     "unitsHelp": "The quantity is kept in units: inventory is always kept in units."
+  },
+  "orderPacks": {
+    "packs": "Packs",
+    "units": "Units",
+    "packsOf": "Packs of {sku}",
+    "unitsOf": "Units of {sku}"
   },
   "offerFlyer": {
     "button": "Shopper",

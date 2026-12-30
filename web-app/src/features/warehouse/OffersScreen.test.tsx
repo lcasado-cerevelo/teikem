@@ -375,6 +375,22 @@ describe('Precios y ofertas — Ofertas (lote 229)', () => {
     expect(mock.calls.some((c) => c.method === 'PUT')).toBe(false)
   })
 
+  it('2026-12-30 (P10): OWN_PRICE_POLICY nombra a todos los clientes y cadenas a los que la oferta no les aplica, con el precio que se les cobra', async () => {
+    const user = userEvent.setup()
+    const owners = [
+      { ownerKind: 'CLIENT', ownerPublicId: 'c1', ownerName: 'Farmacia Central', price: 9.5 },
+      { ownerKind: 'CHAIN', ownerPublicId: 'h1', ownerName: 'Walgreens', price: 10 },
+    ]
+    mock.o1 = { warnings: [{ code: 'OWN_PRICE_POLICY', message: 'texto del servidor', productPublicId: GUA, sku: 'GUA-1', ownPriceOwners: owners }] }
+    wrap(EDIT)
+    const dialog = await openOffer(user, 'Navidad')
+    const warns = await within(dialog).findByRole('status', { name: 'Avisos (no impiden guardar)' })
+    expect(warns).toHaveTextContent('La oferta no les aplica en GUA-1 a estos clientes o cadenas: se les cobra el precio de su lista, como dice su ficha.')
+    expect(within(warns).getByText('Cliente Farmacia Central · $9.50')).toBeInTheDocument()
+    expect(within(warns).getByText('Cadena Walgreens · $10.00')).toBeInTheDocument()
+    expect(warns).not.toHaveTextContent('texto del servidor')
+  })
+
   it('los avisos del servidor salen como avisos (no como error) y el renglón muestra de dónde sale su foto', async () => {
     const user = userEvent.setup()
     wrap(EDIT)

@@ -5958,9 +5958,6 @@
         "packQty": "Unidades por empaque",
         "packHelp": "Ej.: Caja de 12 o Barril de 50 (galones). El inventario siempre se lleva en la unidad base; el empaque solo ayuda a contar y a leer cantidades.",
         "sellByPack": "Se vende solo por paquete",
-        "sellByPackHelp": "En los pedidos de venta la cantidad debe ser múltiplo de las unidades por empaque (paquete de 6: 6, 12, 18…).",
-        "sellByPackOn": "En los pedidos se pide de {n} en {n}.",
-        "sellByPackNeedsPack": "Indique primero el empaque y sus unidades.",
         "rotation": "Rotación",
         "rotationHelp": "De qué saldo de este producto sale primero la mercancía. «Igual que la compañía» sigue el método de Ajustes de la compañía para su tipo (con lote, o sin lote ni series); elige otro solo si este producto lo necesita.",
         "rotationCompany": "Igual que la compañía",
@@ -6136,7 +6133,6 @@
         "packQtyWithoutUnit": "Indique la unidad del empaque (caja, barril, paquete…).",
         "packQtyInvalid": "Las unidades por empaque deben ser un número mayor que 0 (hasta 3 decimales).",
         "packSameAsBase": "La unidad del empaque no puede ser la misma que la unidad base.",
-        "sellByPackWithoutPack": "Para venderse solo por paquete, el producto debe tener un empaque con sus unidades (mayor que 0).",
         "lengthNegative": "El largo no puede ser negativo.",
         "widthNegative": "El ancho no puede ser negativo.",
         "heightNegative": "El alto no puede ser negativo.",
@@ -15967,6 +15963,47 @@
     "adjustChip": "Mín. {min}",
     "adjustChipHelp": "El vendedor puede bajar este precio hasta {min} al tomar el pedido."
   },
+  "salePack": {
+    "column": "Por paquete",
+    "sellByPack": "Se vende solo por paquete",
+    "sellByPackOf": "Se vende solo por paquete: {sku}",
+    "qty": "Unidades del paquete de venta",
+    "qtyOf": "Unidades del paquete de venta de {sku}",
+    "multiples": "En los pedidos se pide de {n} en {n}.",
+    "fromProduct": "Es la regla de la ficha del producto; puede cambiarla.",
+    "packOf": "Paquete de {n}",
+    "err": {
+      "qtyRequired": "Indique cuántas unidades trae el paquete de venta.",
+      "qtyInvalid": "Las unidades del paquete de venta deben ser un número mayor que 0 (hasta 3 decimales)."
+    }
+  },
+  "pricePolicy": {
+    "lowest": "Precio más bajo",
+    "save": "Guardar",
+    "saved": "Precio que se le da guardado.",
+    "client": {
+      "label": "Precio que se le da al cliente",
+      "own": "Precio del cliente",
+      "lowestHelp": "Se cobra el más bajo entre su precio especial, el de su cadena, la oferta vigente y la lista general.",
+      "ownHelp": "Si el producto está en su lista, se cobra ese precio aunque haya otro más bajo o una oferta. En los demás productos se cobra el más bajo.",
+      "ownSubtitle": "Precios propios de este cliente, antes del IVU. Se cobran aunque haya otro más bajo o una oferta."
+    },
+    "chain": {
+      "label": "Precio que se les da a los clientes de la cadena",
+      "own": "Precio de la cadena",
+      "lowestHelp": "A cada cliente se le cobra el más bajo entre su precio especial, el de la cadena, la oferta vigente y la lista general.",
+      "ownHelp": "Si el producto está en la lista de la cadena, se cobra ese precio aunque haya otro más bajo o una oferta. Un cliente que esté en «Precio del cliente» usa primero el de su propia lista.",
+      "ownSubtitle": "Precios de la cadena, antes del IVU. Se cobran a sus clientes aunque haya otro más bajo o una oferta."
+    },
+    "owner": {
+      "CLIENT": "Cliente {name} · {price}",
+      "CHAIN": "Cadena {name} · {price}"
+    },
+    "warning": {
+      "OWN_ABOVE_GENERAL": "Precio propio más caro que la lista general: {sku} a {price} y en la lista general a {general}. Se cobra el precio propio, como dice la ficha.",
+      "OWN_PRICE_POLICY": "La oferta no les aplica en {sku} a estos clientes o cadenas: se les cobra el precio de su lista, como dice su ficha."
+    }
+  },
   "salesChanges": {
     "title": "Modificar la orden {number}",
     "modify": "Modificar orden",
@@ -17088,7 +17125,6 @@
       "storage": "Almacenaje",
       "dispatch": "Despacho"
     },
-    "sellByPackNeedsReceiving": "Indique primero el empaque de recibo y sus unidades.",
     "confirm": {
       "title": "¿Usar el mismo empaque para los tres?",
       "message": "Almacenaje y despacho quedarán con el empaque de recibo ({pack}).",
@@ -17125,6 +17161,12 @@
     "invalid": "Escriba números enteros en empaques, filas, columnas y fondo (el fondo, 1 o más) y un número en unidades sueltas.",
     "use": "Usar el total",
     "unitsHelp": "La cantidad queda en unidades: el inventario siempre se lleva en unidades."
+  },
+  "orderPacks": {
+    "packs": "Paquetes",
+    "units": "Unidades",
+    "packsOf": "Paquetes de {sku}",
+    "unitsOf": "Unidades de {sku}"
   },
   "offerFlyer": {
     "button": "Shopper",

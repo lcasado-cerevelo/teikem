@@ -3,8 +3,8 @@
 //   con el valor del renglón único. Un renglón vacío dice «Por unidad».
 // - Volver a marcarla con renglones distintos pide confirmar: los tres quedan con el de recibo. El diálogo lo abre y lo cierra el editor
 //   (`confirming`), que mientras tanto no se deja cerrar con Escape.
+// - 2026-12-30 (Parte 2): «Se vende solo por paquete» ya no va aquí: es una regla del precio (bloque «Precios» del editor).
 // - Reglas y cuerpos del API en `productPackagingRules.ts`.
-import type { ReactNode } from 'react'
 import { useFormContext, useWatch } from 'react-hook-form'
 import { useLang, useT } from '../../kernel/i18n'
 import { ComboSelectInput, ConfirmDialog, Field, NumberInput, type SelectOption } from '../../kernel/ui'
@@ -20,11 +20,9 @@ export interface ProductPackagingBlockProps {
   uomOptions: SelectOption[]
   confirming: boolean
   onConfirming: (open: boolean) => void
-  /** Va al final del bloque: «Se vende solo por paquete» (referida al empaque de recibo). */
-  children?: ReactNode
 }
 
-export function ProductPackagingBlock({ idPrefix, uomOptions, confirming, onConfirming, children }: ProductPackagingBlockProps) {
+export function ProductPackagingBlock({ idPrefix, uomOptions, confirming, onConfirming }: ProductPackagingBlockProps) {
   const t = useT()
   const lang = useLang()
   const { control, setValue, clearErrors } = useFormContext<PackagingValues & { baseUom: string }>()
@@ -79,7 +77,6 @@ export function ProductPackagingBlock({ idPrefix, uomOptions, confirming, onConf
         </p>
       </div>
       {PACK_KINDS.map((kind) => (kind === 'receiving' || !same) && <PackLine key={kind} kind={kind} separate={!same} idPrefix={titleId} pack={packs[kind]} options={options} />)}
-      {children}
       <ConfirmDialog
         open={confirming}
         title={t(`${K}.confirm.title`)}

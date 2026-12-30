@@ -45,17 +45,17 @@ function route({ method, url }: Call): unknown {
   const p = url.pathname
   if (p.startsWith('/api/v1/special-prices/')) return dto
   if (method === 'GET' && p === '/api/v1/products')
-    return { total: 1, skip: 0, take: 50, items: [{ id: 1, publicId: PROD, sku: 'MED-3', name: 'Medidor', isOwn: true, isActive: true, salePrice: 12 }] }
+    return { total: 1, skip: 0, take: 50, items: [{ id: 1, publicId: PROD, sku: 'MED-3', name: 'Medidor', isOwn: true, isActive: true, salePrice: 12, sellByPack: true, salePackQty: 6 }] }
   return []
 }
 
-function wrap(kind: 'client' | 'chain', permissions: string[], modules = ['SALES_ORDERS'], ownerActive = true) {
+function wrap(kind: 'client' | 'chain', permissions: string[], modules = ['SALES_ORDERS'], ownerActive = true, policy: { pricePolicy?: string; rowVersion?: string } = {}) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   return render(
     <MemoryRouter>
       <QueryClientProvider client={client}>
         <AccessProvider permissions={permissions} modules={modules}>
-          <SpecialPricesPanel ownerKind={kind} ownerPublicId={kind === 'client' ? CLIENT : CHAIN} ownerActive={ownerActive} />
+          <SpecialPricesPanel ownerKind={kind} ownerPublicId={kind === 'client' ? CLIENT : CHAIN} ownerActive={ownerActive} {...policy} />
         </AccessProvider>
       </QueryClientProvider>
     </MemoryRouter>,
@@ -175,5 +175,74 @@ describe('SpecialPricesPanel', () => {
     wrap('client', EDIT, ['SALES_ORDERS'], false)
     expect(await screen.findByText('Está inactivo: no admite precios nuevos.')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Agregar precio especial' })).toBeNull()
+  })
+
+  it('2026-12-30: al escoger el producto propone la regla de paquete de su ficha; la cantidad es obligatoria y el 400 del servidor sale en su campo', async () => {
+    const user = userEvent.setup()
+    dto = DTO('CLIENT', { rows: [ROW(1, 'MED-1', { sellByPack: true, salePackQty: 12 }), ROW(2, 'MED-2')] })
+    wrap('client', EDIT)
+    const table = await screen.findByRole('table', { name: 'Precios especiales' })
+    expect(within(table).getByText('Paquete de 12')).toBeInTheDocument()
+    const qty = () => screen.getByLabelText('Unidades del paquete de venta')
+    expect(qty()).toBeDisabled()
+    await user.click(screen.getByRole('combobox', { name: 'Producto o kit' }))
+    await user.click(await screen.findByRole('option', { name: /MED-3/ }))
+    expect(screen.getByRole('switch', { name: 'Se vende solo por paquete' })).toBeChecked()
+    expect(qty()).toHaveValue('6')
+    expect(screen.getByText('En los pedidos se pide de 6 en 6. Es la regla de la ficha del producto; puede cambiarla.')).toBeInTheDocument()
+    await user.type(screen.getByLabelText('Precio'), '9')
+    await user.clear(qty())
+    await user.click(screen.getByRole('button', { name: 'Agregar precio especial' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('Indique cuántas unidades trae el paquete de venta.')
+    expect(sent('POST')).toHaveLength(0)
+    await user.type(qty(), '24')
+    mock.fail = new Response(JSON.stringify({ title: 'Datos inválidos', status: 400, errors: { salePackQty: ['Mensaje del servidor.'] } }), { status: 400, headers: { 'Content-Type': 'application/problem+json' } })
+    await user.click(screen.getByRole('button', { name: 'Agregar precio especial' }))
+    expect(await screen.findByText('Mensaje del servidor.')).toBeInTheDocument()
+    expect(qty()).toHaveAttribute('aria-invalid', 'true')
+    expect(sent('POST')[0].body).toMatchObject({ price: 9, sellByPack: true, salePackQty: 24 })
+  })
+
+  it('2026-12-30 (P9): «Precio más bajo» o el propio: se guarda en la ficha del cliente o de la cadena; sin permiso de esa ficha solo se lee', async () => {
+    const user = userEvent.setup()
+    const patches = () => mock.calls.filter((c) => c.method === 'PATCH')
+    const view = wrap('client', [...EDIT, 'clients.update'])
+    const select = await screen.findByLabelText('Precio que se le da al cliente')
+    expect(select).toHaveValue('LOWEST')
+    expect(within(select).getByRole('option', { name: 'Precio más bajo' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Guardar' })).toBeDisabled()
+    await user.selectOptions(select, 'Precio del cliente')
+    expect(screen.getByText(/se cobra ese precio aunque haya otro más bajo o una oferta/)).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Guardar' }))
+    await waitFor(() => expect(patches()).toHaveLength(1))
+    expect(patches()[0].url.pathname).toBe(`/api/v1/clients/${CLIENT}/profile`)
+    expect(patches()[0].body).toEqual({ pricePolicy: 'OWN' })
+    view.unmount()
+
+    mock.calls = []
+    dto = DTO('CHAIN')
+    const chain = wrap('chain', [...EDIT, 'sales.chain'], ['SALES_ORDERS'], true, { pricePolicy: 'OWN', rowVersion: 'rv1' })
+    const chainSelect = await screen.findByLabelText('Precio que se les da a los clientes de la cadena')
+    expect(chainSelect).toHaveValue('OWN')
+    expect(within(chainSelect).getByRole('option', { name: 'Precio de la cadena' })).toBeInTheDocument()
+    await user.selectOptions(chainSelect, 'LOWEST')
+    await user.click(screen.getByRole('button', { name: 'Guardar' }))
+    await waitFor(() => expect(patches()).toHaveLength(1))
+    expect(patches()[0].url.pathname).toBe(`/api/v1/client-chains/${CHAIN}`)
+    expect(patches()[0].body).toEqual({ pricePolicy: 'LOWEST', rowVersion: 'rv1' })
+    chain.unmount()
+
+    wrap('client', EDIT, ['SALES_ORDERS'], true, { pricePolicy: 'OWN' })
+    await screen.findByRole('table', { name: 'Precios especiales' })
+    expect(screen.queryByLabelText('Precio que se le da al cliente')).toBeNull()
+    expect(screen.getByText('Precio del cliente')).toBeInTheDocument()
+  })
+
+  it('2026-12-30: el aviso OWN_ABOVE_GENERAL dice que se cobra el precio propio', async () => {
+    dto = DTO('CLIENT', { warnings: [{ code: 'OWN_ABOVE_GENERAL', message: 'texto del servidor', productPublicId: PROD, sku: 'MED-2', price: 11, generalListPrice: 10 }] })
+    wrap('client', EDIT)
+    expect(await screen.findByRole('status', { name: 'Avisos de precios especiales' })).toHaveTextContent(
+      'Precio propio más caro que la lista general: MED-2 a $11.00 y en la lista general a $10.00. Se cobra el precio propio, como dice la ficha.',
+    )
   })
 })

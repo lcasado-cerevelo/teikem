@@ -14,6 +14,8 @@ import { OfferKitModal, type OfferKitMode } from './OfferKitModal'
 import { useOffer, useOfferActions, type OfferDto, type OfferItemDto, type OfferWarningDto } from './offerApi'
 import { ChainPicker } from '../chains/ChainPicker'
 import { offerValidityText } from '../sales/priceText'
+import { ownPriceOwnerText } from '../specialPrices/priceWarnings'
+import '../specialPrices/salePack.css'
 import {
   audienceBoxDisabled,
   canRemoveMember,
@@ -46,13 +48,28 @@ const O = 'warehouse.products.prices.offer'
 /** Avisos del servidor sobre la oferta (no impiden guardar). */
 export function OfferWarnings({ warnings }: { warnings: OfferWarningDto[] | null | undefined }) {
   const t = useT()
+  const f = useFormat()
   if (!warnings?.length) return null
   return (
     <section className="of-warns" role="status" aria-label={t(`${O}.warningsTitle`)}>
       <b>{t(`${O}.warningsTitle`)}</b>
       <ul>
         {warnings.map((w, i) => (
-          <li key={`${w.code}-${w.productPublicId}-${i}`}>{w.message}</li>
+          <li key={`${w.code}-${w.productPublicId}-${i}`}>
+            {/* 2026-12-30: a quién no le aplica la oferta (están en «Precio del cliente» / «Precio de la cadena»), todos, con el precio que se les cobra */}
+            {w.code === 'OWN_PRICE_POLICY' && w.sku && w.ownPriceOwners?.length ? (
+              <>
+                {t('pricePolicy.warning.OWN_PRICE_POLICY', { sku: w.sku })}
+                <span className="spy-owners">
+                  {w.ownPriceOwners.map((o) => (
+                    <span key={o.ownerPublicId}>{ownPriceOwnerText(t, f, o)}</span>
+                  ))}
+                </span>
+              </>
+            ) : (
+              w.message
+            )}
+          </li>
         ))}
       </ul>
     </section>

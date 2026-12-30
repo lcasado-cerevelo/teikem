@@ -1,5 +1,6 @@
 // Lote 221 (P1) — editor de una lista de precios: datos (nombre, vigencia, a quién aplica), renglones producto/kit → precio con foto opcional, clientes escogidos y
 // publicar / volver a borrador / desactivar. Un renglón se agrega con producto y precio; todo cambio lo valida el servidor (cruces de vigencia → 409 con los SKU).
+// 2026-12-30: cada renglón lleva su regla «Se vende solo por paquete» con su cantidad; al agregar un producto se propone la de su ficha.
 // Editar exige sales.pricelist; con solo sales.view todo queda de lectura.
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useCan } from '../../kernel/access'
@@ -9,7 +10,10 @@ import { useT } from '../../kernel/i18n'
 import { Link } from 'react-router-dom'
 import { Chip, ClientPicker, ConfirmDialog, DataTable, DateField, EmptyState, Modal, Spinner, toast, type DataColumn } from '../../kernel/ui'
 import { ChainPicker } from '../chains/ChainPicker'
-import { dedicatedListName, priceListWarningText } from '../sales/priceText'
+import { dedicatedListName } from '../sales/priceText'
+import { listWarningText } from '../specialPrices/priceWarnings'
+import { SalePackFields } from '../specialPrices/SalePackFields'
+import { NO_SALE_PACK, salePackBody, salePackOf, salePackProblem, salePackServerError, type SalePackDraft } from '../specialPrices/salePackRules'
 import { usePriceList, usePriceListActions, type PriceListDto, type PriceListItemDto, type PriceListWarningDto } from './priceListApi'
 import {
   EMPTY_LIST_DRAFT,
@@ -48,7 +52,7 @@ export function PriceListEditorModal({ publicId: initialId, onClose }: { publicI
   const dedicated = list ? isDedicated(list) : false
   const dataLocked = dedicated || (!editable && !!publicId)
 
-  const run = async (fn: () => Promise<unknown>, okKey?: string) => {
+  const run: Run = async (fn, okKey, onPackError) => {
     setError(null)
     try {
       await fn()
@@ -56,6 +60,11 @@ export function PriceListEditorModal({ publicId: initialId, onClose }: { publicI
       return true
     } catch (e) {
       const p = applyProblemDetails(e)
+      const packMessage = onPackError ? salePackServerError(p.errors) : null
+      if (onPackError && packMessage) {
+        onPackError(packMessage)
+        return false
+      }
       const fields = Object.values(p.errors ?? {}).flat()
       setError([p.title, ...fields.filter((m) => m !== p.title)].join(' '))
       return false
@@ -188,7 +197,7 @@ export function PriceListEditorModal({ publicId: initialId, onClose }: { publicI
   )
 }
 
-/** Avisos del servidor sobre la lista (SPECIAL_ABOVE_GENERAL): informan, no bloquean. */
+/** Avisos del servidor sobre la lista (SPECIAL_ABOVE_GENERAL, OWN_ABOVE_GENERAL): informan, no bloquean. */
 function PriceListWarnings({ warnings }: { warnings: PriceListWarningDto[] | null | undefined }) {
   const t = useT()
   const f = useFormat()
@@ -198,7 +207,7 @@ function PriceListWarnings({ warnings }: { warnings: PriceListWarningDto[] | nul
       <b>{t('warehouse.products.prices.special.warningsTitle')}</b>
       <ul>
         {warnings.map((w, i) => (
-          <li key={`${w.code}-${w.productPublicId}-${i}`}>{priceListWarningText(t, f, w)}</li>
+          <li key={`${w.code}-${w.productPublicId}-${i}`}>{listWarningText(t, f, w)}</li>
         ))}
       </ul>
     </section>
@@ -217,7 +226,8 @@ function DedicatedNote({ list }: { list: PriceListDto }) {
   )
 }
 
-type Run = (fn: () => Promise<unknown>, okKey?: string) => Promise<boolean>
+/** `onPackError`: recibe el 400 de la regla de paquete para mostrarlo en su campo (los demás errores van arriba). */
+type Run = (fn: () => Promise<unknown>, okKey?: string, onPackError?: (message: string) => void) => Promise<boolean>
 
 function ClientsSection({ listId, appliesToAll, clients, editable, onRun }: { listId: string; appliesToAll: boolean; clients: { clientPublicId?: string; code?: string | null; name?: string | null }[]; editable: boolean; onRun: Run }) {
   const t = useT()
@@ -309,6 +319,70 @@ function PriceCell({ item, listId, editable, onRun }: { item: PriceListItemDto; 
   return <input className="pl-price" inputMode="decimal" aria-label={t('warehouse.products.prices.priceOf', { sku: item.sku ?? '' })} value={text} onChange={(e) => setText(e.target.value)} onBlur={commit} onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()} />
 }
 
+/**
+ * «Se vende solo por paquete» del renglón: la casilla y su cantidad. Al marcarla se habilita la cantidad y se guarda cuando es válida; al desmarcarla se guarda en
+ * seguida (el servidor borra la cantidad).
+ */
+function PackCell({ item, listId, editable, onRun }: { item: PriceListItemDto; listId: string; editable: boolean; onRun: Run }) {
+  const t = useT()
+  const f = useFormat()
+  const actions = usePriceListActions()
+  const { sellByPack, salePackQty } = item
+  const saved = useMemo(() => salePackOf({ sellByPack, salePackQty }), [sellByPack, salePackQty])
+  const [draft, setDraft] = useState<SalePackDraft>(saved)
+  const [error, setError] = useState<string | null>(null)
+  const qtyRef = useRef<HTMLInputElement>(null)
+  useEffect(() => setDraft(saved), [saved])
+  if (!editable) return <span>{saved.on ? t('salePack.packOf', { n: f.number(salePackQty ?? 0, { maximumFractionDigits: 3 }) }) : '—'}</span>
+  const errId = `pl-pack-err-${item.id}`
+  const save = async (pack: SalePackDraft) => {
+    const ok = await onRun(() => actions.setItemPack.mutateAsync({ publicId: listId, itemId: item.id, pack }), undefined, setError)
+    if (!ok && !pack.on) setDraft(saved) // no se pudo apagar: la casilla vuelve a decir lo guardado
+  }
+  const toggle = (on: boolean) => {
+    setError(null)
+    setDraft({ on, qty: '' })
+    if (!on && saved.on) void save(NO_SALE_PACK)
+    // la cantidad se habilita en este mismo cambio: se enfoca cuando ya está pintada
+    if (on) setTimeout(() => qtyRef.current?.focus(), 0)
+  }
+  const commit = () => {
+    const problem = salePackProblem(draft)
+    if (problem) return setError(t(`salePack.err.${problem}`))
+    setError(null)
+    if (draft.on && (!saved.on || salePackBody(draft).salePackQty !== salePackQty)) void save(draft)
+  }
+  return (
+    <span className="spk-cell">
+      <label className="sw">
+        <input type="checkbox" role="switch" checked={draft.on} aria-label={t('salePack.sellByPackOf', { sku: item.sku ?? '' })} onChange={(e) => toggle(e.target.checked)} />
+        <span className="tk" aria-hidden="true" />
+      </label>
+      <input
+        ref={qtyRef}
+        className="pl-price"
+        inputMode="decimal"
+        aria-label={t('salePack.qtyOf', { sku: item.sku ?? '' })}
+        aria-invalid={error ? true : undefined}
+        aria-describedby={error ? errId : undefined}
+        value={draft.qty}
+        disabled={!draft.on}
+        onChange={(e) => setDraft({ on: true, qty: e.target.value })}
+        onBlur={(e) => {
+          // salir hacia su propia casilla (para apagarla) no es un error de cantidad
+          if (!e.currentTarget.parentElement?.contains(e.relatedTarget)) commit()
+        }}
+        onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
+      />
+      {error && (
+        <span id={errId} role="alert" className="ferr">
+          {error}
+        </span>
+      )}
+    </span>
+  )
+}
+
 function PhotoCell({ item, listId, editable, onRun }: { item: PriceListItemDto; listId: string; editable: boolean; onRun: Run }) {
   const t = useT()
   const actions = usePriceListActions()
@@ -353,6 +427,9 @@ function ItemsSection({ listId, items, editable, onRun, onFail }: { listId: stri
   const actions = usePriceListActions()
   const [product, setProduct] = useState<string | null>(null)
   const [price, setPrice] = useState('')
+  const [pack, setPack] = useState<SalePackDraft>(NO_SALE_PACK)
+  const [packFromProduct, setPackFromProduct] = useState(false)
+  const [packError, setPackError] = useState<string | null>(null)
   const photos = useProductPhotosEnabled() // Lote 240: sin fotos no hay columna de foto
 
   const columns = useMemo<DataColumn<PriceListItemDto>[]>(
@@ -371,6 +448,13 @@ function ItemsSection({ listId, items, editable, onRun, onFail }: { listId: stri
       },
       { id: 'base', header: t('warehouse.products.prices.salePrice'), cell: (i) => (i.productSalePrice == null ? '—' : f.money(i.productSalePrice)), sortValue: (i) => i.productSalePrice ?? -1, align: 'end' },
       { id: 'price', header: t('warehouse.products.prices.price'), cell: (i) => <PriceCell item={i} listId={listId} editable={editable} onRun={onRun} />, sortValue: (i) => i.price, align: 'end' },
+      {
+        id: 'pack',
+        header: t('salePack.column'),
+        cell: (i) => <PackCell item={i} listId={listId} editable={editable} onRun={onRun} />,
+        sortValue: (i) => (i.sellByPack ? i.salePackQty ?? 0 : 0),
+        exportValue: (i) => (i.sellByPack ? i.salePackQty ?? '' : ''),
+      },
       { id: 'photo', header: t('warehouse.products.prices.photo'), cell: (i) => <PhotoCell item={i} listId={listId} editable={editable} onRun={onRun} /> },
       ...(editable
         ? [
@@ -394,10 +478,15 @@ function ItemsSection({ listId, items, editable, onRun, onFail }: { listId: stri
     const value = parsePrice(price)
     if (!product) return onFail(t('warehouse.products.prices.err.itemProduct'))
     if (value == null) return onFail(t('warehouse.products.prices.err.itemPrice'))
-    const ok = await onRun(() => actions.addItems.mutateAsync({ publicId: listId, items: [{ productPublicId: product, price: value }] }), 'warehouse.products.prices.itemAdded')
+    const packProblem = salePackProblem(pack)
+    if (packProblem) return setPackError(t(`salePack.err.${packProblem}`))
+    setPackError(null)
+    const ok = await onRun(() => actions.addItems.mutateAsync({ publicId: listId, items: [{ productPublicId: product, price: value, ...salePackBody(pack) }] }), 'warehouse.products.prices.itemAdded', setPackError)
     if (ok) {
       setProduct(null)
       setPrice('')
+      setPack(NO_SALE_PACK)
+      setPackFromProduct(false)
     }
   }
 
@@ -408,11 +497,25 @@ function ItemsSection({ listId, items, editable, onRun, onFail }: { listId: stri
         <div className="pl-add">
           <div className="f">
             <label htmlFor="pl-add-p">{t('warehouse.products.prices.addProduct')}</label>
-            <ProductPicker id="pl-add-p" ownOnly value={product} onChange={(id) => setProduct(id)} />
+            <ProductPicker id="pl-add-p" ownOnly value={product} onChange={(id, picked) => {
+                setProduct(id)
+                // la regla de su ficha se propone; se puede cambiar antes de agregar
+                const proposed = salePackOf(picked)
+                setPack(proposed)
+                setPackFromProduct(proposed.on)
+                setPackError(null)
+              }} />
           </div>
           <div className="f">
             <label htmlFor="pl-add-price">{t('warehouse.products.prices.price')}</label>
             <input id="pl-add-price" inputMode="decimal" value={price} onChange={(e) => setPrice(e.target.value)} />
+          </div>
+          <div className="spk-add">
+            <SalePackFields idPrefix="pl-add" value={pack} error={packError} fromProduct={packFromProduct} onChange={(v) => {
+              setPack(v)
+              setPackFromProduct(false)
+              setPackError(null)
+            }} />
           </div>
           <button type="button" className="btn flow" onClick={() => void add()}>
             {t('warehouse.products.prices.addItem')}

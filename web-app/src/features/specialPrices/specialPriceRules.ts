@@ -1,6 +1,7 @@
 // Lote 247 (Lote C) — reglas puras de «Precios especiales»: validación del borrador, cuerpo que se envía, cuerpo de cambio y el texto del origen del precio
 // que se cobra hoy. Espejo corto de lo que repite el servidor (400 al crear con «hasta» pasado, precio > 0); aquí solo para avisar antes de enviar.
 import { parsePrice } from '../warehouse/priceListRules'
+import { salePackBody, salePackOf, type SalePackDraft } from './salePackRules'
 import type { SpecialPricePatchRequest, SpecialPriceRequest, SpecialPriceRowDto } from './specialPricesApi'
 
 export interface SpecialPriceDraft {
@@ -13,6 +14,8 @@ export interface SpecialPriceDraft {
   allowAdjust?: boolean
   /** Su «Precio mínimo» (obligatorio y > 0 con el ajuste; no mayor que el precio especial). */
   minPrice?: string
+  /** 2026-12-30: «Se vende solo por paquete» y su cantidad; undefined = no se tocó (en un cambio no viaja). */
+  pack?: SalePackDraft
 }
 
 export const emptySpecialDraft = (today: string): SpecialPriceDraft => ({ productPublicId: null, price: '', validFrom: today, validTo: '' })
@@ -42,17 +45,22 @@ function adjustOf(d: SpecialPriceDraft): { allowSellerAdjust?: boolean; minPrice
   return { allowSellerAdjust: d.allowAdjust, minPrice: d.allowAdjust ? parsePrice(d.minPrice ?? '') : null }
 }
 
+const packOf = (d: SpecialPriceDraft) => (d.pack ? salePackBody(d.pack) : {})
+
 export function toSpecialRequest(d: SpecialPriceDraft): SpecialPriceRequest {
-  return { productPublicId: d.productPublicId, price: parsePrice(d.price), validFrom: d.validFrom, validTo: d.validTo || null, ...(d.allowAdjust ? adjustOf(d) : {}) }
+  return { productPublicId: d.productPublicId, price: parsePrice(d.price), validFrom: d.validFrom, validTo: d.validTo || null, ...(d.allowAdjust ? adjustOf(d) : {}), ...packOf(d) }
 }
 
 /** Cambio de un renglón: sin «hasta» se manda `clearValidTo` para quitar el que hubiera. */
 export function toSpecialPatch(d: SpecialPriceDraft): SpecialPricePatchRequest {
-  return { price: parsePrice(d.price), validFrom: d.validFrom, validTo: d.validTo || null, clearValidTo: d.validTo ? false : true, ...adjustOf(d) }
+  return { price: parsePrice(d.price), validFrom: d.validFrom, validTo: d.validTo || null, clearValidTo: d.validTo ? false : true, ...adjustOf(d), ...packOf(d) }
 }
 
 export function draftOfRow(r: SpecialPriceRowDto): SpecialPriceDraft {
-  const base = { productPublicId: r.productPublicId ?? null, price: String(r.price ?? ''), validFrom: r.validFrom ?? '', validTo: r.validTo ?? '' }
+  const base: SpecialPriceDraft = {
+    productPublicId: r.productPublicId ?? null, price: String(r.price ?? ''), validFrom: r.validFrom ?? '', validTo: r.validTo ?? '',
+    ...(r.sellByPack ? { pack: salePackOf(r) } : {}),
+  }
   // requerimiento 7: un renglón con ajuste trae su mínimo (los de antes, sin ajuste, no cambian de forma)
   return r.allowSellerAdjust ? { ...base, allowAdjust: true, minPrice: r.minPrice == null ? '' : String(r.minPrice) } : base
 }

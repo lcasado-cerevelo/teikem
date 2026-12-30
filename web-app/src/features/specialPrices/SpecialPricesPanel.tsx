@@ -13,9 +13,12 @@ import { useT } from '../../kernel/i18n'
 import { Chip, ConfirmDialog, DataTable, DateField, EmptyState, Modal, Panel, Spinner, toast, useElementWidth, type DataColumn, type RowAction } from '../../kernel/ui'
 import { IconEdit, IconTrash } from '../../kernel/ui/actionIcons'
 import { IconTag } from '../../kernel/ui/screenIcons'
-import { priceListWarningText } from '../sales/priceText'
 import { ProductPicker } from '../warehouse/pickers'
 import { stateKey, stateTone } from '../warehouse/priceListRules'
+import { listWarningText } from './priceWarnings'
+import { PricePolicyField } from './PricePolicyField'
+import { SalePackFields } from './SalePackFields'
+import { NO_SALE_PACK, salePackOf, salePackProblem, salePackServerError } from './salePackRules'
 import {
   chargedSourceKey,
   draftOfRow,
@@ -29,6 +32,7 @@ import {
 import {
   SPECIAL_MANAGE,
   SPECIAL_VIEW,
+  pricePolicyOf,
   useSpecialPriceActions,
   useSpecialPrices,
   type SpecialOwnerKind,
@@ -38,14 +42,17 @@ import {
 import './specialPrices.css'
 
 const K = 'specialPrices'
-/** Bajo este ancho de PANEL (no de ventana) la tabla de 7 columnas pasa a tarjetas: no cabe en una línea por fila. */
-const TABLE_MIN_WIDTH = 900
+/** Bajo este ancho de PANEL (no de ventana) la tabla de 8 columnas pasa a tarjetas: no cabe en una línea por fila. */
+const TABLE_MIN_WIDTH = 980
 
 export interface SpecialPricesPanelProps {
   ownerKind: SpecialOwnerKind
   ownerPublicId: string
   /** La cadena o el cliente está activo: inactivo no admite precios nuevos (el servidor da 422). */
   ownerActive: boolean
+  /** 2026-12-30: qué precio se le da (`pricePolicy` de la ficha; vacío = el más bajo) y, en la cadena, el rowVersion de su ficha. */
+  pricePolicy?: string | null
+  rowVersion?: string | null
 }
 
 export function SpecialPricesPanel(props: SpecialPricesPanelProps) {
@@ -98,6 +105,14 @@ function useRowColumns(editable: boolean, chainName?: string | null): DataColumn
         sortValue: (r) => r.price ?? 0,
         exportValue: (r) => (r.allowSellerAdjust && r.minPrice != null ? `${r.price ?? 0} (${t(`${K}.adjustChip`, { min: f.money(r.minPrice) })})` : r.price ?? 0),
         align: 'end',
+      },
+      {
+        // 2026-12-30: la regla de venta por paquete de este precio
+        id: 'pack',
+        header: t('salePack.column'),
+        cell: (r) => <span className="spx-pack">{r.sellByPack && r.salePackQty != null ? t('salePack.packOf', { n: f.number(r.salePackQty, { maximumFractionDigits: 3 }) }) : '—'}</span>,
+        sortValue: (r) => (r.sellByPack ? r.salePackQty ?? 0 : 0),
+        exportValue: (r) => (r.sellByPack ? r.salePackQty ?? '' : ''),
       },
       { id: 'from', header: t(`${K}.col.from`), cell: (r) => f.date(r.validFrom), sortValue: (r) => r.validFrom ?? '', exportValue: (r) => r.validFrom ?? '' },
       {
@@ -174,7 +189,7 @@ function ChargedCell({ row, chainName }: { row: SpecialPriceRowDto; chainName?: 
   )
 }
 
-function SpecialPricesBody({ ownerKind, ownerPublicId, ownerActive }: SpecialPricesPanelProps) {
+function SpecialPricesBody({ ownerKind, ownerPublicId, ownerActive, pricePolicy, rowVersion }: SpecialPricesPanelProps) {
   const t = useT()
   const [includeExpired, setIncludeExpired] = useState(false)
   const q = useSpecialPrices(ownerKind, ownerPublicId, includeExpired)
@@ -198,10 +213,13 @@ function SpecialPricesBody({ ownerKind, ownerPublicId, ownerActive }: SpecialPri
     [t, ownerActive],
   )
 
-  const subtitle = ownerKind === 'client' ? t(`${K}.subtitleClient`) : t(`${K}.subtitleChain`)
+  const policy = pricePolicyOf(pricePolicy)
+  const summary = t(`${K}.summary`, { n: dto?.rows?.length ?? 0 })
+  const subtitle = policy === 'OWN' ? t(`pricePolicy.${ownerKind}.ownSubtitle`) : ownerKind === 'client' ? t(`${K}.subtitleClient`) : t(`${K}.subtitleChain`)
   return (
-    <Panel icon={<IconTag />} title={t(`${K}.title`)} badge={dto?.rows?.length} subtitle={subtitle} flush collapsible defaultCollapsed={ownerKind === 'client'} summary={t(`${K}.summary`, { n: dto?.rows?.length ?? 0 })} storageKey={`special-prices.${ownerKind}`}>
+    <Panel icon={<IconTag />} title={t(`${K}.title`)} badge={dto?.rows?.length} subtitle={subtitle} flush collapsible defaultCollapsed={ownerKind === 'client'} summary={policy === 'OWN' ? `${summary} · ${t(`pricePolicy.${ownerKind}.own`)}` : summary} storageKey={`special-prices.${ownerKind}`}>
       <div ref={boxRef} className="spx-box">
+      <PricePolicyField ownerKind={ownerKind} ownerPublicId={ownerPublicId} ownerActive={ownerActive} policy={policy} rowVersion={rowVersion} />
       {q.isPending ? (
         <Spinner block />
       ) : q.isError || !dto ? (
@@ -264,7 +282,7 @@ function Warnings({ dto }: { dto: SpecialPricesDto }) {
       <b>{t(`${K}.warningsTitle`)}</b>
       <ul>
         {warns.map((w, i) => (
-          <li key={`${w.productPublicId}-${i}`}>{priceListWarningText(t, f, w)}</li>
+          <li key={`${w.productPublicId}-${i}`}>{listWarningText(t, f, w)}</li>
         ))}
       </ul>
     </section>
@@ -278,16 +296,25 @@ function AddRow({ ownerKind, ownerPublicId, includeExpired }: { ownerKind: Speci
   const actions = useSpecialPriceActions(ownerKind, ownerPublicId, includeExpired)
   const [draft, setDraft] = useState<SpecialPriceDraft>(() => emptySpecialDraft(f.today()))
   const [error, setError] = useState<string | null>(null)
+  const [packError, setPackError] = useState<string | null>(null)
+  const [packFromProduct, setPackFromProduct] = useState(false)
+  const pack = draft.pack ?? NO_SALE_PACK
   const submit = async () => {
+    setError(null)
+    setPackError(null)
     const problem = specialDraftError(draft, f.today(), true)
     if (problem) return setError(t(`${K}.err.${problem}`))
-    setError(null)
+    const packProblem = salePackProblem(pack)
+    if (packProblem) return setPackError(t(`salePack.err.${packProblem}`))
     try {
       await actions.add.mutateAsync(toSpecialRequest(draft))
       toast.success(t(`${K}.added`))
       setDraft(emptySpecialDraft(f.today()))
+      setPackFromProduct(false)
     } catch (e) {
       const p = applyProblemDetails(e)
+      const packMessage = salePackServerError(p.errors)
+      if (packMessage) return setPackError(packMessage)
       const fields = Object.values(p.errors ?? {}).flat()
       setError([p.title, ...fields.filter((m) => m !== p.title)].join(' '))
     }
@@ -296,7 +323,13 @@ function AddRow({ ownerKind, ownerPublicId, includeExpired }: { ownerKind: Speci
     <div className="spx-add">
       <div className="f spx-add-product">
         <label htmlFor="spx-add-p">{t(`${K}.addProduct`)}</label>
-        <ProductPicker id="spx-add-p" ownOnly value={draft.productPublicId} onChange={(id) => setDraft({ ...draft, productPublicId: id })} />
+        <ProductPicker id="spx-add-p" ownOnly value={draft.productPublicId} onChange={(id, product) => {
+            // la regla de su ficha se propone; se puede cambiar antes de agregar
+            const proposed = salePackOf(product)
+            setDraft({ ...draft, productPublicId: id, pack: proposed })
+            setPackFromProduct(proposed.on)
+            setPackError(null)
+          }} />
       </div>
       <div className="f">
         <label htmlFor="spx-add-price">{t(`${K}.col.price`)}</label>
@@ -311,6 +344,11 @@ function AddRow({ ownerKind, ownerPublicId, includeExpired }: { ownerKind: Speci
         <label htmlFor="spx-add-to">{t(`${K}.col.to`)}</label>
         <DateField id="spx-add-to" value={draft.validTo} onChange={(v) => setDraft({ ...draft, validTo: v })} />
       </div>
+      <SalePackFields idPrefix="spx-add" value={pack} error={packError} fromProduct={packFromProduct} onChange={(v) => {
+        setDraft({ ...draft, pack: v })
+        setPackFromProduct(false)
+        setPackError(null)
+      }} />
       <button type="button" className="btn flow" disabled={actions.add.isPending} onClick={() => void submit()}>
         {actions.add.isPending ? t('common.loading') : t(`${K}.add`)}
       </button>
@@ -331,16 +369,23 @@ function EditModal({ row, ownerKind, ownerPublicId, includeExpired, onClose }: {
   const actions = useSpecialPriceActions(ownerKind, ownerPublicId, includeExpired)
   const [draft, setDraft] = useState<SpecialPriceDraft>(() => draftOfRow(row))
   const [error, setError] = useState<string | null>(null)
+  const [packError, setPackError] = useState<string | null>(null)
+  const pack = draft.pack ?? NO_SALE_PACK
   const save = async () => {
+    setError(null)
+    setPackError(null)
     const problem = specialDraftError(draft, f.today(), false)
     if (problem) return setError(t(`${K}.err.${problem}`))
-    setError(null)
+    const packProblem = salePackProblem(pack)
+    if (packProblem) return setPackError(t(`salePack.err.${packProblem}`))
     try {
       await actions.update.mutateAsync({ itemId: row.itemId ?? 0, body: toSpecialPatch(draft) })
       toast.success(t(`${K}.saved`))
       onClose()
     } catch (e) {
       const p = applyProblemDetails(e)
+      const packMessage = salePackServerError(p.errors)
+      if (packMessage) return setPackError(packMessage)
       const fields = Object.values(p.errors ?? {}).flat()
       setError([p.title, ...fields.filter((m) => m !== p.title)].join(' '))
     }
@@ -369,6 +414,12 @@ function EditModal({ row, ownerKind, ownerPublicId, includeExpired, onClose }: {
         <div className="f">
           <label htmlFor="spx-edit-price">{t(`${K}.col.price`)}</label>
           <input id="spx-edit-price" inputMode="decimal" value={draft.price} onChange={(e) => setDraft({ ...draft, price: e.target.value })} />
+        </div>
+        <div className="spx-pack-edit">
+          <SalePackFields idPrefix="spx-edit" value={pack} error={packError} onChange={(v) => {
+            setDraft({ ...draft, pack: v })
+            setPackError(null)
+          }} />
         </div>
         {ownerKind === 'client' && (
           <div className="spx-adjust-edit">

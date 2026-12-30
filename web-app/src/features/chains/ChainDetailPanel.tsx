@@ -44,7 +44,7 @@ export function ChainDetailPanel({ publicId }: { publicId: string }) {
         </Can>
       )}
       <ChainSalesSection chain={chain} />
-      <SpecialPricesPanel ownerKind="chain" ownerPublicId={publicId} ownerActive={chain.isActive !== false} />
+      <SpecialPricesPanel ownerKind="chain" ownerPublicId={publicId} ownerActive={chain.isActive !== false} pricePolicy={chain.pricePolicy} rowVersion={chain.rowVersion} />
       <ChainOffersPanel chainPublicId={publicId} />
     </div>
   )
