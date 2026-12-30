@@ -2,7 +2,7 @@
 
 Fecha: 2026-12-30. Pedido de Luis. Se trabajó en `master`, en cuatro entregas: servidor de la orden ajena (`0a02f54`), servidor de la llave del teléfono y del envío sin contraseña en la web (`86eec9a`), app del vendedor (`bdaa99f`) y web (`8f2a1f2`).
 
-**Estado al escribir este documento:** el servidor y la web están probados como dice la sección 2. Hay una **ronda 3 de revisión en curso**, pequeña, sobre textos en inglés: **no está cerrada**. Los humos y la prueba en un teléfono real están **sin hacer**.
+**Estado al escribir este documento:** el servidor y la web están probados como dice la sección 2. La ronda 3 de revisión (textos en inglés) quedó cerrada y los 18 humos se corrieron. La prueba en un teléfono real está **sin hacer**.
 
 ## 1. Qué se construyó
 
@@ -51,7 +51,8 @@ Fecha: 2026-12-30. Pedido de Luis. Se trabajó en `master`, en cuatro entregas: 
 
 | Qué | Resultado |
 |---|---|
-| Suite completa del servidor (`dotnet test`), ronda 2 | **8 674 pasan y 0 fallan** |
+| Suite completa del servidor (`dotnet test`), tras la ronda 3 | **8 684 pasan y 0 fallan** |
+| Humos (`scripts/smoke*.sh`), los 18, en el orden del CI | Pasan en local y en GitHub CI. `smoke-correo-orden-venta` falló una vez en local con la máquina cargada y pasó dos veces al repetirlo solo |
 | Pruebas del lote en el servidor | `SalesEditOthersTests` y `SalesDeviceKeyTests` |
 | Web: `npm run check` | En verde: 456 archivos de prueba, 4 689 pruebas y build |
 | Web: recorrido `web-app/e2e/orden-de-otro-vendedor.spec.ts` | Pasa en escritorio y a 360 px, contra un API de pruebas sin correo |
@@ -64,8 +65,6 @@ Fecha: 2026-12-30. Pedido de Luis. Se trabajó en `master`, en cuatro entregas: 
 
 **No se probó:**
 - **Nada de la llave del teléfono en un teléfono real ni en un emulador.** Falta comprobar en iPhone y en Android: el registro, la huella o el rostro, el almacén seguro del sistema (Keychain y Keystore), la firma al guardar sin señal, y la subida y la solicitud con la app en segundo plano y cerrada.
-- **Los humos** (`scripts/smoke*.sh`) no se corrieron con este lote.
-- **La ronda 3 de revisión** (textos en inglés) sigue abierta. Una muestra de lo que revisa: en la captura en inglés de la ventana de la firma, el error de la contraseña sale en español («Contraseña incorrecta.»).
 
 ## 3. Decisiones a revisar por Luis
 
@@ -81,7 +80,7 @@ i. **La firma del teléfono cubre el cliente, los productos y las cantidades** (
 j. **Con la app totalmente cerrada la subida no está garantizada.** En Android el sistema corre la tarea cada 15 minutos o más; en iPhone puede no correrla. Con la app abierta, o al abrirla con señal, sube siempre. Además hace falta que la sesión de la app siga viva.
 k. **Si un teléfono se pierde, hay que quitarlo de la lista** (ficha del usuario, o cambiar la contraseña de la persona). Mientras siga en la lista, quien lo tenga y pase la huella o sepa el PIN puede enviar pedidos a nombre de esa persona.
 l. **Cambiar la contraseña quita todos los teléfonos de la persona.** El vendedor tiene que registrar su teléfono otra vez; los pedidos firmados que estaban pendientes se confirman con «Confirmar y enviar».
-m. **La ficha de la orden en la web no dice «Confirmado con…» en una orden que subió con la firma del teléfono.** Se reconoce por el comentario del historial «Solicitada con la firma del teléfono {nombre}.». Si se quiere un renglón propio, es un cambio pequeño de pantalla.
+m. **La ficha de la orden (web y app del vendedor) dice «Enviada con la firma del teléfono»** en una orden que subió con la firma del teléfono, y el historial lleva el comentario «Solicitada con la firma del teléfono {nombre}.».
 n. **Quien no es el dueño por oficio no firma.** Aprobar o rechazar modificaciones y autorizaciones, almacén, backorders, despacho, facturación y rechazar un prospecto no pasan por la regla de la orden ajena.
 
 ## 4. Para el despliegue
@@ -94,16 +93,12 @@ n. **Quien no es el dueño por oficio no firma.** Aprobar o rechazar modificacio
 ## 5. Qué quedó fuera
 
 - La prueba en teléfono real o emulador (iPhone y Android).
-- Los humos del lote.
-- El cierre de la ronda 3 de revisión (textos en inglés).
-- Un renglón «Confirmado con la firma del teléfono» en la ficha de la orden de la web (decisión m).
 - Que la firma del teléfono cubra la forma de pago, la entrega o los precios (decisión i).
 - Una vigencia configurable de la firma de edición o de la firma del teléfono: Luis pidió dejarlo abierto.
 
 ## 6. Dudas de contenido al documentar
 
-- **Captura en inglés con un error en español**: la ventana de la firma en inglés muestra «Contraseña incorrecta.». Está en el manual en inglés tal como salió; es de lo que revisa la ronda 3.
-- **Orden que subió con la firma del teléfono**: la web no tiene texto para `DEVICE_KEY` en «Confirmación del envío» (decisión m); el manual lo dice así.
+- **Captura en inglés con un error en español**: la ventana de la firma en inglés muestra «Contraseña incorrecta.». No es un defecto del servidor: el recorrido firma con la interfaz en español y cambia el idioma después. Falta regenerar esa captura firmando ya en inglés.
 
 ## 7. Documentación
 
