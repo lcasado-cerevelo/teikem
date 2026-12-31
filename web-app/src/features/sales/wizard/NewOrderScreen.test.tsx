@@ -137,8 +137,9 @@ describe('NewOrderScreen — pedido guiado web', () => {
     await user.type(screen.getByRole('textbox', { name: 'Nota del pedido' }), 'Antes de las 10')
     await next(user, 'Productos')
     expect(sent('POST', '/api/v1/sales-orders')[0].body).toMatchObject({ step: 'CLIENT', clientPublicId: 'c-1', isUrgent: true, notes: 'Antes de las 10', paymentMethod: 'CREDIT', paymentTerm: 'NET30', lines: [] })
-    expect(screen.getByTestId('where')).toHaveTextContent('/sales-orders/new-order?order=o-1')
-    expect(screen.getByText('Borrador OV-00042: se guarda en cada paso.')).toBeInTheDocument()
+    // la dirección cambia al terminar de guardar el borrador: se espera (en un equipo cargado llega un instante después)
+    await waitFor(() => expect(screen.getByTestId('where')).toHaveTextContent('/sales-orders/new-order?order=o-1'))
+    expect(await screen.findByText('Borrador OV-00042: se guarda en cada paso.')).toBeInTheDocument()
 
     // paso 2 — sin productos no avanza; teclear la cantidad agrega la línea
     await user.click(screen.getByRole('button', { name: 'Siguiente' }))

@@ -444,7 +444,7 @@ describe('Estación de escaneo — pendientes y filtros', () => {
     await waitFor(() => expect(screen.queryByRole('button', { name: 'Ver el envío OT-0001' })).toBeNull())
     const meter = screen.getByRole('progressbar', { name: 'Avance de la sesión' })
     await waitFor(() => expect(meter).toHaveAttribute('aria-valuenow', '0'))
-    expect(screen.getByText('de 1')).toBeInTheDocument() // solo OT-0002 en R-02, nada asignado ahí
+    expect(await screen.findByText('de 1')).toBeInTheDocument() // solo OT-0002 en R-02, nada asignado ahí
     await user.selectOptions(screen.getByLabelText('Zona'), 'R-01 · Toa Baja · Bayamón')
     await waitFor(() => expect(screen.getByRole('button', { name: 'Ver el envío OT-0001' })).toBeInTheDocument())
     await waitFor(() => expect(screen.getByText('de 1')).toBeInTheDocument()) // 1 asignada + 0 pendientes en R-01

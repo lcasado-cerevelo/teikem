@@ -92,7 +92,8 @@ test('Campos personalizados en la búsqueda: filtro del tipo del campo en Órden
 
     // Clientes: el filtro de la ruta
     await page.goto('/catalog/clients')
-    const ruta = page.getByLabel(`Ruta ${s}`, { exact: true })
+    // el filtro es un buscador; la ficha del cliente que se abre al lado trae un campo con la misma etiqueta
+    const ruta = page.getByRole('searchbox', { name: `Ruta ${s}`, exact: true })
     await expect(ruta).toBeVisible({ timeout: 30_000 })
     await ruta.fill('oeste')
     await expect(page.getByText(`Campos ${s}`, { exact: true }).first()).toBeVisible({ timeout: 30_000 })
