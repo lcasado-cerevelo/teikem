@@ -79,6 +79,12 @@ export async function ok<T>(p: Promise<import('@playwright/test').APIResponse>, 
   return (text ? JSON.parse(text) : null) as T
 }
 
+/** Minutos que lleva el día de la compañía demo (America/Puerto_Rico). */
+export function minutesIntoTenantDay(): number {
+  const [h, m] = new Intl.DateTimeFormat('en-GB', { timeZone: 'America/Puerto_Rico', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date()).split(':').map(Number)
+  return h * 60 + m
+}
+
 /** "Hoy" de la compañía demo (America/Puerto_Rico) y días después, 'YYYY-MM-DD'. */
 export function tenantDay(plus = 0): string {
   const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Puerto_Rico', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date())

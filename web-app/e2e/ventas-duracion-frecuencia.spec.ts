@@ -7,7 +7,7 @@
 // Capturas: docs/manual/frontend/img/vr-*.png. Correr: API_URL=http://localhost:5077 WEB_URL=http://localhost:3000 npx playwright test ventas-duracion-frecuencia --trace off --workers=2
 import { mkdirSync } from 'node:fs'
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test'
-import { ADMIN, API_URL, IMG_DIR, LETTERS, apiHeaders, login, ok } from './staffHelpers'
+import { ADMIN, API_URL, IMG_DIR, LETTERS, apiHeaders, login, minutesIntoTenantDay, ok } from './staffHelpers'
 
 test.use({ locale: 'es-PR' })
 test.setTimeout(300_000)
@@ -108,6 +108,9 @@ async function seedVisits(request: APIRequestContext, variant: 'E' | 'M'): Promi
 
 test.beforeAll(async ({ request }, info) => {
   info.setTimeout(300_000)
+  // las visitas se siembran hasta 2 h 30 min atrás y tienen que caer en el día de HOY de la compañía (el pedido se liga a la
+  // visita del mismo día): en las primeras tres horas del día caerían en ayer, así que a esa hora el recorrido no corre
+  test.skip(minutesIntoTenantDay() < 180, 'antes de las 3:00 a. m. de la compañía las visitas sembradas caen en el día anterior')
   seed = await seedVisits(request, info.project.name.startsWith('movil') ? 'M' : 'E')
 })
 
