@@ -169,7 +169,8 @@ jobs:
           for i in $(seq 1 30); do curl -sf http://localhost:5000/health >/dev/null || break; sleep 1; done
           if curl -sf http://localhost:5000/health >/dev/null; then echo "el API de :5000 sigue vivo"; exit 1; fi
           # Notifications__WebBaseUrl: sin dirección web el correo del personal sale sin el botón «Abrir la orden» y el humo lo exige (la copia al cliente nunca lo lleva).
-          Notifications__WebBaseUrl=http://localhost:5173 Email__Smtp__Host=localhost Email__Smtp__Port=1025 Auth__Onboarding__Enabled=false Legal__RequireAcceptance=false Auth__Sessions__SingleSessionPerBrowser=false ASPNETCORE_URLS=http://localhost:5002 ASPNETCORE_ENVIRONMENT=Development dotnet run --project src/Teikem.Api -c Release --no-build &
+          # --no-launch-profile: sin él, el perfil de launchSettings impone :5000 e ignora ASPNETCORE_URLS, y el API nunca abre en :5002.
+          Notifications__WebBaseUrl=http://localhost:5173 Email__Smtp__Host=localhost Email__Smtp__Port=1025 Auth__Onboarding__Enabled=false Legal__RequireAcceptance=false Auth__Sessions__SingleSessionPerBrowser=false ASPNETCORE_URLS=http://localhost:5002 ASPNETCORE_ENVIRONMENT=Development dotnet run --no-launch-profile --project src/Teikem.Api -c Release --no-build &
           for i in $(seq 1 30); do curl -sf http://localhost:5002/health && break; sleep 2; done
           curl -sf http://localhost:5002/health
           MAILPIT_URL=http://localhost:8025 scripts/smoke-correo-orden-venta.sh http://localhost:5002
