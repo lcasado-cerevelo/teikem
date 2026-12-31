@@ -242,6 +242,9 @@ h1,h2,h3{letter-spacing:-.01em}
 .sw .tk::after{content:"";position:absolute;width:18px;height:18px;border-radius:50%;background:#cfd6e0;top:2px;left:2px;transition:.15s}
 .sw input:checked+.tk{background:var(--ok)}.sw input:checked+.tk::after{left:18px;background:#fff}
 .sw input:focus-visible+.tk{outline:2px solid var(--action);outline-offset:2px}
+/* celular: el texto largo de un interruptor envuelve dentro de su panel, en TODAS las pantallas (en una línea se salía a 360 px con una letra ancha y dejaba la página corrida).
+   `.sw .tk` es flex:none, así que la palanca no se encoge; break-word (no anywhere) para que una fila apretada no lo parta letra por letra. */
+@media(max-width:720px){.sw{white-space:normal;max-width:100%}.sw>span:last-child:not(.tk){min-width:0;overflow-wrap:break-word}}
 /* Fila de filtros: flex que envuelve en vez de un grid de columnas fijas, para no dejar huecos. Cada filtro parte de
    140 px y crece (flex-grow) hasta repartirse el ancho del panel: con pocos filtros ocupan todo el ancho, con muchos
    envuelven y el último renglón también se estira. "Limpiar" (.filters-clear) usa solo el ancho de su contenido.

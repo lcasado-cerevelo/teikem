@@ -6,7 +6,9 @@
 .prn-cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; }
 @media (max-width: 900px) { .prn-cols { grid-template-columns: minmax(0, 1fr); } }
 .prn-acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
-.prn-acts .btn svg { margin-right: 4px; }
+/* textos largos («Detectar impresoras de esta computadora»): a 360 px el botón parte su texto en vez de salirse del panel */
+.prn-acts .btn, .prn-qz .btn { max-width: 100%; white-space: normal; text-align: center; }
+.prn-acts .btn svg { margin-right: 4px; flex: none; }
 .prn-via { margin: 10px 0 0; }
 .prn-bar { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; }
 .prn-bar .qrow { flex: 1 1 220px; min-width: 0; }

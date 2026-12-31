@@ -8,7 +8,7 @@ import { useForm, useWatch } from 'react-hook-form'
 import { useCan } from '../../kernel/access'
 import { StatusHistory, StatusPipeline, useLookups } from '../../kernel/catalogs'
 import { useT } from '../../kernel/i18n'
-import { DateInput, Field, Form, NumberInput, Select, TextArea, TextInput, Toggle, toast } from '../../kernel/ui'
+import { DateInput, Field, Form, keepEditsWhileSaving, NumberInput, Select, TextArea, TextInput, Toggle, toast } from '../../kernel/ui'
 import { InvoiceCheckFeeSection } from './InvoiceCheckFeeSection'
 import { ReturnFeeSection } from './ReturnFeeSection'
 import { contractKeys, useBillingMutations, useTransitionContract, useUpdateContract } from './contractApi'
@@ -56,8 +56,9 @@ function GeneralForm({ contract, clientPublicId, canWrite }: { contract: Contrac
     <Form
       form={form}
       onSubmit={async (v) => {
+        const settle = keepEditsWhileSaving(form)
         const updated = await save.mutateAsync(buildContractPatch(v, original, contract.rowVersion))
-        form.reset(contractValuesOf(updated), { keepDirtyValues: false })
+        settle(contractValuesOf(updated))
         toast.success(t('clients.saved'))
       }}
       onError={(p) => {
@@ -149,6 +150,7 @@ function BillingForm({ contract, clientPublicId, canWrite }: { contract: Contrac
     <Form
       form={form}
       onSubmit={async (v: BillingValues) => {
+        const settle = keepEditsWhileSaving(form)
         const plan = planBillingSave(v, original)
         let last: ContractDetail | null = null
         try {
@@ -158,7 +160,7 @@ function BillingForm({ contract, clientPublicId, canWrite }: { contract: Contrac
         } catch (err) {
           rethrowRenamed(err, (e) => renameErrors(e, { amount: 'dispatchAmount', value: 'codValue', type: 'codType' }))
         }
-        form.reset(last ? billingValuesOf(last) : v, { keepDirtyValues: false })
+        settle(last ? billingValuesOf(last) : v)
         toast.success(t('clients.saved'))
       }}
     >

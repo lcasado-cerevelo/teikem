@@ -66,6 +66,7 @@ export function DateField({ id, value, onChange, min, max, disabled, readOnly, n
   const popRef = useRef<HTMLDivElement>(null)
   const popId = useId()
   const skipOpen = useRef(false)   // al devolver el foco tras elegir un día, el campo no vuelve a abrir el calendario
+  const typedShut = useRef(false)   // el calendario se cerró solo al terminar de escribir: el Esc de costumbre no debe cerrar la ventana que contiene el campo
 
   // un valor que cambia desde afuera (cargar un registro, «Hoy», limpiar el formulario) se vuelve a pintar; el que viene de lo que se escribe no
   useEffect(() => {
@@ -148,18 +149,32 @@ export function DateField({ id, value, onChange, min, max, disabled, readOnly, n
     skipOpen.current = false
   }
 
+  // Terminada la fecha (completa y dentro de los límites, o borrada entera), el calendario ya no hace falta y se cierra, igual que al elegir un día o con
+  // «Limpiar»: abierto se quedaba encima de los botones del formulario («Guardar» no se podía tocar). A medias o fuera de los límites sigue abierto.
+  const shutAfterTyping = () => {
+    if (!open) return
+    typedShut.current = true
+    setOpen(false)
+  }
+
   const onType = (raw: string) => {
     setRejected(false)
     // un ISO completo (autocompletado, pruebas): se acepta tal cual
-    if (isIsoDate(raw)) return commit(raw)
+    if (isIsoDate(raw)) {
+      commit(raw)
+      if (inRange(raw, min, max)) shutAfterTyping()
+      return
+    }
     const masked = maskDate(raw, s)
     setText(masked)
     const read = readText(masked, min, max, s)
     if (read.iso) {
       onChange(read.iso)
       setView(viewOf(read.iso))
+      if (!read.outOfRange) shutAfterTyping()
       onComplete?.()
     } else if (value !== '') onChange('')
+    if (masked === '') shutAfterTyping()
   }
 
   const onPaste = (e: ClipboardEvent<HTMLInputElement>) => {
@@ -172,7 +187,9 @@ export function DateField({ id, value, onChange, min, max, disabled, readOnly, n
   }
 
   const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === 'Escape' && open) {
+    const shut = typedShut.current
+    typedShut.current = false
+    if (e.key === 'Escape' && (open || shut)) {
       e.stopPropagation()
       setOpen(false)
     } else if (e.key === 'ArrowDown') {
@@ -238,6 +255,7 @@ export function DateField({ id, value, onChange, min, max, disabled, readOnly, n
         onFocus={() => autoOpen && !locked && !skipOpen.current && !isQuietFocus() && setOpen(true)}
         onClick={() => !locked && setOpen(true)}
         onBlur={(e) => {
+          typedShut.current = false
           closeIfLeaving(e)
           onBlur?.()
         }}

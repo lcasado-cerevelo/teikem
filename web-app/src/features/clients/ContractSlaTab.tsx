@@ -7,7 +7,7 @@ import { useForm } from 'react-hook-form'
 import { useCan } from '../../kernel/access'
 import { useLookups } from '../../kernel/catalogs'
 import { useT } from '../../kernel/i18n'
-import { EmptyState, Field, Form, NumberInput, Spinner, toast } from '../../kernel/ui'
+import { EmptyState, Field, Form, keepEditsWhileSaving, NumberInput, Spinner, toast } from '../../kernel/ui'
 import { IconClock } from '../../kernel/ui/screenIcons'
 import { useSetServiceLevels } from './contractApi'
 import { buildSlaRequest, remapSlaErrors, rethrowRenamed, slaRowsOf, slaSchema, type ContractDetail, type SlaValues } from './contractRules'
@@ -35,6 +35,7 @@ function SlaForm({ contract, clientPublicId, initial, canWrite }: { contract: Co
     <Form
       form={form}
       onSubmit={async (v) => {
+        const settle = keepEditsWhileSaving(form)
         const { body, indexMap } = buildSlaRequest(v.levels)
         let updated: ContractDetail
         try {
@@ -42,7 +43,7 @@ function SlaForm({ contract, clientPublicId, initial, canWrite }: { contract: Co
         } catch (err) {
           rethrowRenamed(err, (e) => remapSlaErrors(e, indexMap))
         }
-        form.reset({ levels: slaRowsOf(initial.levels.map((r) => ({ code: r.serviceType, label: r.label })), updated.serviceLevels).levels }, { keepDirtyValues: false })
+        settle({ levels: slaRowsOf(initial.levels.map((r) => ({ code: r.serviceType, label: r.label })), updated.serviceLevels).levels })
         toast.success(t('clients.sla.saved'))
       }}
     >

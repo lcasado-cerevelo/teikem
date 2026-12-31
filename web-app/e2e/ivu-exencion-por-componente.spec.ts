@@ -162,8 +162,7 @@ for (const look of LOOKS) {
     await expect(started.getByRole('radio', { name: L ? 'Solo estos componentes' : 'Only these components' })).toBeDisabled()
     await expect(started.getByRole('checkbox', { name: /^Estatal/ })).toBeChecked()
     await expect(started.getByRole('checkbox', { name: /^Estatal/ })).toBeDisabled()
-    // la fecha final es el primer campo que se puede tocar: recibe el foco y abre su calendario, que taparía lo que se fotografía
-    await started.getByLabel(L ? 'Vale hasta (obligatorio)' : 'Valid until (required)').press('Escape')
+    // al abrir la ventana el calendario de la fecha final NO se abre solo (taparía lo que se fotografía)
     await expect(page.locator('.datepop')).toHaveCount(0)
     await noOverflow(page.locator('.pal'), 'el período ya empezado')
     await page.screenshot({ path: file('empezado') })

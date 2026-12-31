@@ -29,7 +29,7 @@ vi.mock('../../kernel/api/client', async (importOriginal) => {
     const text = req.method === 'GET' ? '' : await req.text()
     const call = { method: req.method, url: new URL(req.url), body: text ? JSON.parse(text) : undefined }
     mock.calls.push(call)
-    const body = mock.override?.(call) ?? route(call)
+    const body = (await mock.override?.(call)) ?? route(call)
     return body instanceof Response ? body : new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } })
   }
   return { ...actual, api: actual.createApiClient({ baseUrl: 'http://api.test', fetch }) }
@@ -304,6 +304,32 @@ describe('Pestaña Contrato', () => {
     await waitFor(() => expect(callsTo('PATCH', '/api/v1/contracts/k-1')).toHaveLength(1))
     expect(lastBody('PATCH', '/api/v1/contracts/k-1')).toEqual({ rowVersion: 'AAA=', title: 'Marco 2026', clearEndDate: true, autoRenew: true })
     expect(await screen.findByText('Cambios guardados.')).toBeInTheDocument()
+  })
+
+  it('lo que se cambia mientras el guardado viaja no se pierde: la fecha vaciada queda vacía y «Guardar» encendido', async () => {
+    const user = userEvent.setup()
+    wrap(WRITE)
+    const title = await screen.findByDisplayValue('Contrato marco')
+    const general = title.closest('form') as HTMLElement
+    let answer: (r: Response) => void = () => {}
+    mock.override = ({ method, url }) => (method === 'PATCH' && url.pathname === '/api/v1/contracts/k-1' ? new Promise<Response>((res) => (answer = res)) : undefined)
+    await user.type(title, ' 2026')
+    await user.click(within(general).getByRole('button', { name: 'Guardar' }))
+    await waitFor(() => expect(callsTo('PATCH', '/api/v1/contracts/k-1')).toHaveLength(1))
+    // el servidor todavía no contesta y la persona ya vació la fecha fin
+    fireEvent.change(screen.getByLabelText('Fecha fin'), { target: { value: '' } })
+    detail1 = { ...DETAIL_1, title: 'Contrato marco 2026', rowVersion: 'BBB=' }
+    answer(new Response(JSON.stringify(detail1), { status: 200, headers: { 'Content-Type': 'application/json' } }))
+    expect(await screen.findByText('Cambios guardados.')).toBeInTheDocument()
+    const save = within(general).getByRole('button', { name: 'Guardar' })
+    await waitFor(() => expect(save).toBeEnabled())
+    expect(screen.getByLabelText('Fecha fin')).toHaveValue('')
+    expect(title).toHaveValue('Contrato marco 2026')
+    // el segundo guardado manda solo lo nuevo, con el rowVersion que dejó el primero
+    mock.override = null
+    await user.click(save)
+    await waitFor(() => expect(callsTo('PATCH', '/api/v1/contracts/k-1')).toHaveLength(2))
+    expect(lastBody('PATCH', '/api/v1/contracts/k-1')).toEqual({ rowVersion: 'BBB=', clearEndDate: true })
   })
 
   it('valida en pantalla: título obligatorio y fin anterior al inicio', async () => {

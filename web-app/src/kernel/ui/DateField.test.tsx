@@ -33,17 +33,51 @@ afterEach(() => resetFormatSettings())
 const day = (iso: string) => document.querySelector<HTMLButtonElement>(`button[data-iso="${iso}"]`)
 
 describe('DateField', () => {
-  it('al entrar se abre el calendario solo, y se puede escribir sin cerrarlo', async () => {
+  it('al entrar se abre el calendario solo y sigue abierto mientras se escribe; con la fecha completa se cierra (no tapa «Guardar»)', async () => {
     const user = userEvent.setup()
     render(<Host />)
     expect(day('2026-10-21')).toBeNull()
     await user.click(screen.getByLabelText('Fecha'))
     expect(screen.getByRole('group', { name: 'Calendar' })).toBeInTheDocument()
-    await user.type(screen.getByLabelText('Fecha'), '10212026')
+    await user.type(screen.getByLabelText('Fecha'), '1021202')
+    expect(screen.getByRole('group', { name: 'Calendar' })).toBeInTheDocument()   // a medias: sigue abierto
+    await user.keyboard('6')
     expect(screen.getByLabelText('Fecha')).toHaveValue('10/21/2026')
     expect(screen.getByTestId('saved')).toHaveTextContent('2026-10-21')
-    expect(screen.getByRole('group', { name: 'Calendar' })).toBeInTheDocument()   // sigue abierto
-    expect(day('2026-10-21')).toHaveAttribute('aria-pressed', 'true')              // y se movió a esa fecha
+    expect(screen.queryByRole('group', { name: 'Calendar' })).toBeNull()
+    expect(screen.getByLabelText('Fecha')).toHaveFocus()
+    await user.click(screen.getByLabelText('Fecha'))   // tocarlo lo vuelve a abrir, en esa fecha
+    expect(day('2026-10-21')).toHaveAttribute('aria-pressed', 'true')
+  })
+
+  it('borrarla entera también cierra el calendario; fuera de los límites sigue abierto para corregir', async () => {
+    const user = userEvent.setup()
+    render(<Host initial="2026-10-15" min="2026-10-10" max="2026-10-20" />)
+    const input = screen.getByLabelText('Fecha')
+    await user.click(input)
+    await user.clear(input)
+    expect(screen.getByTestId('saved')).toHaveTextContent('')
+    expect(screen.queryByRole('group', { name: 'Calendar' })).toBeNull()
+    await user.click(input)
+    await user.keyboard('12312099')
+    expect(input).toHaveAttribute('aria-invalid', 'true')
+    expect(screen.getByRole('group', { name: 'Calendar' })).toBeInTheDocument()
+  })
+
+  it('dentro de una ventana, el Esc de costumbre tras escribir la fecha no cierra la ventana; el siguiente sí', async () => {
+    const user = userEvent.setup()
+    const onClose = vi.fn()
+    render(
+      <Modal open title="Cerrar" onClose={onClose}>
+        <Host />
+      </Modal>,
+    )
+    await user.click(screen.getByLabelText('Fecha'))
+    await user.keyboard('10212026')
+    await user.keyboard('{Escape}')
+    expect(onClose).not.toHaveBeenCalled()
+    await user.keyboard('{Escape}')
+    expect(onClose).toHaveBeenCalledTimes(1)
   })
 
   it('el foco con el teclado también lo abre; Esc lo cierra', async () => {

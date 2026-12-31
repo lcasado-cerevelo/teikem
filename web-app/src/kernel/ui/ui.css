@@ -92,7 +92,8 @@
 .dt-card dl{display:grid;grid-template-columns:minmax(0,38%) minmax(0,1fr);gap:5px 10px;margin:0;font-size:12.5px}
 .dt-card dt{color:var(--faint);font-size:10.5px;letter-spacing:.05em;text-transform:uppercase;font-weight:600;padding-top:2px}
 .dt-card dd{margin:0;min-width:0;overflow-wrap:anywhere}
-.dt-card .rowacts{justify-content:flex-start;margin-top:10px}
+/* en tarjeta no hay columna que medir (el nowrap es por las tablas): los botones de texto que no caben bajan a otro renglón */
+.dt-card .rowacts{justify-content:flex-start;flex-wrap:wrap;margin-top:10px}
 .dt-sortbar{display:flex;align-items:center;gap:8px;padding:10px 10px 0;font-size:12px;color:var(--muted);flex-wrap:wrap}
 .dt-sortbar select{flex:1 1 140px;min-width:0;background:var(--bg-2);border:1px solid var(--line);border-radius:8px;padding:6px 8px;color:var(--text);font-size:12.5px}
 .dt-pager{display:flex;align-items:center;gap:8px 12px;justify-content:space-between;flex-wrap:wrap;padding:10px 14px;border-top:1px solid var(--line-2);font-size:12px;color:var(--muted)}
