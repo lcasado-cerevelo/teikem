@@ -36,7 +36,8 @@ async function platformToken(request: APIRequestContext, tenantId: number): Prom
 
 async function seedUntracked(request: APIRequestContext, variant: 'E' | 'M'): Promise<Seed> {
   const headers = await apiHeaders(request)
-  const sfx = `${variant}${LETTERS}`
+  // la «S» la distingue de la Marilyn Ortiz de `ventas-duracion-frecuencia`, que cae en el mismo trabajador con el mismo sufijo (dos opciones iguales en «Vendedor»)
+  const sfx = `${variant}S${LETTERS}`
   const me = await ok<{ tenantId: number }>(request.get(`${API_URL}/api/v1/me`, { headers }), 'me')
   const ptok = await platformToken(request, me.tenantId)
   await ok(request.put(`${API_URL}/api/v1/modules/SALES_ORDERS`, { headers: { Authorization: `Bearer ${ptok}` }, data: { isEnabled: true } }), 'encender SALES_ORDERS')

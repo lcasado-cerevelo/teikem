@@ -392,8 +392,11 @@ test('Lote 264 (web): tablero de despacho por orden, documento DSP con códigos 
   await expect(card(page, seed.a.number)).toContainText(/DSP-\d{5} · impreso 1/, { timeout: 20_000 })
 
   // ---- 4. «Imprimir todas»: un solo PDF con una hoja por orden de las dos columnas (3 con el filtro del buscador; D no está en el tablero)
+  // se cuenta desde lo que ya había: el primer documento puede haber dejado más de un PDF en la lista y «el último» sería ese, de una hoja
+  const printedBefore = await page.evaluate(() => (window as unknown as { __pdfs: string[] }).__pdfs.length)
   await page.getByRole('button', { name: 'Imprimir todas (3)' }).click()
-  const all = await lastPdf(page, 2)
+  await expect.poll(async () => (await lastPdf(page, printedBefore + 1)).pages, { timeout: 30_000 }).toBe(3)
+  const all = await lastPdf(page, printedBefore + 1)
   expect(all.pages).toBe(3)
   await expect(card(page, seed.a.number)).toContainText('impreso 2', { timeout: 20_000 })
   await expect(card(page, seed.c.number)).toContainText(/DSP-\d{5} · impreso 1/)

@@ -191,17 +191,22 @@ test('Portal: la tabla de lo capturado se filtra por un día y por texto, y el p
   await search.fill('')
 
   // un envío con la fecha de mañana ensancha el rango: el desde se queda en hoy y el hasta sigue a mañana
-  const tomorrow = tenantDay(1)
+  // el portal toma «hoy» del reloj del navegador del cliente, no de la zona de la compañía: de 8 p. m. a medianoche de Puerto Rico un navegador en UTC ya va
+  // en el día siguiente (falló así en el CI). Se lee el «hoy» que muestra la pantalla y «mañana» sale de ahí.
+  const portalToday = await page.getByTestId('quick-saved-from').inputValue()
+  const next = new Date(`${portalToday}T00:00:00Z`)
+  next.setUTCDate(next.getUTCDate() + 1)
+  const tomorrow = next.toISOString().slice(0, 10)
   await capture(names[0], first, '', tomorrow)
   await expect(page.getByTestId('quick-shown')).toHaveText('4 de 4 envíos guardados', { timeout: 30_000 })
   await expect.poll(savedCount).toBe(4)
-  await expect(page.getByTestId('quick-saved-from')).toHaveValue(tenantDay(0))
+  await expect(page.getByTestId('quick-saved-from')).toHaveValue(portalToday)
   await expect(page.getByTestId('quick-saved-to')).toHaveValue(tomorrow)
   await expect(page.getByTestId('quick-summary-packages')).toHaveText('Total de paquetes: 4')
   await expect(page.getByTestId('quick-summary-invoices')).toHaveText('Facturas distintas: 4')
   await portalShot(page, false, 'l213-portal-rapida-rango-resumen')
   // acortar el «hasta» a hoy esconde el de mañana
-  await page.getByTestId('quick-saved-to').fill(tenantDay(0))
+  await page.getByTestId('quick-saved-to').fill(portalToday)
   await expect(page.getByTestId('quick-shown')).toHaveText('3 de 4 envíos guardados')
   await expect.poll(savedCount).toBe(3)
 })
