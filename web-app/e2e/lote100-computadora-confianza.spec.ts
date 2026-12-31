@@ -7,7 +7,7 @@
 import { mkdirSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test'
-import { execFileSync } from 'node:child_process'
+import { SQL_AVAILABLE, sqlcmd } from './sqlHelpers'
 import { MANUAL_LANG, manualImgDir, manualLang } from './manualLang'
 import type { components } from '../src/kernel/api/schema'
 
@@ -112,9 +112,9 @@ test('Computadora de confianza: confirmar por correo la primera vez, reconocerla
   await expect(panel).toBeVisible({ timeout: 20_000 })
   await expect(panel.getByText('Esta computadora', { exact: true }).first()).toBeVisible()
   expect(await noHScroll(page)).toBe(true)
-  if (MANUAL_LANG === 'en' && process.env.E2E_SQL_DB) {
+  if (MANUAL_LANG === 'en' && SQL_AVAILABLE) {
     // el servidor arma «Chrome en Windows» solo en español al registrar la computadora: en la base de pruebas se pasa a «Chrome on Windows» para la captura en inglés
-    execFileSync('sqlcmd', ['-S', process.env.E2E_SQL_SERVER ?? 'localhost,1433', '-E', '-C', '-I', '-d', process.env.E2E_SQL_DB, '-Q', "UPDATE dbo.TrustedBrowser SET Label = REPLACE(Label, N' en ', N' on ') WHERE Label LIKE N'% en %' AND CreatedAtUtc > DATEADD(HOUR, -2, SYSUTCDATETIME())"])
+    sqlcmd("UPDATE dbo.TrustedBrowser SET Label = REPLACE(Label, N' en ', N' on ') WHERE Label LIKE N'% en %' AND CreatedAtUtc > DATEADD(HOUR, -2, SYSUTCDATETIME())", ['-I'])
     await page.reload()
     await expect(panel).toBeVisible({ timeout: 20_000 })
   }

@@ -11,7 +11,7 @@
 // ese paso se salta). Escritorio y móvil (360 px, sin scroll horizontal), claro/oscuro y es/en.
 // Capturas: docs/manual/frontend/img/l258-web-*.png (escritorio) y l258-web-movil-*.png (móvil).
 // Correr: API_URL=http://localhost:5000 npx playwright test lote258-autorizacion-ventas --project escritorio --project movil --trace off
-import { execFileSync } from 'node:child_process'
+import { SQL_AVAILABLE, sqlcmd } from './sqlHelpers'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -25,7 +25,7 @@ test.setTimeout(300_000)
 test.describe.configure({ mode: 'serial' })
 
 const PLATFORM = { email: process.env.TEIKEM_PLATFORM_EMAIL ?? 'teikem+support@cerevelo.com', password: process.env.TEIKEM_PLATFORM_PASSWORD ?? ADMIN.password }
-const SQL_DB = process.env.E2E_SQL_DB
+const SQL_DB = SQL_AVAILABLE
 /** Una sola preparación por corrida: los trabajadores de Playwright son hijos del mismo proceso (process.ppid). */
 const SHARED = join(tmpdir(), `teikem-l258-${process.ppid}`)
 
@@ -71,10 +71,7 @@ async function platformToken(request: APIRequestContext, tenantId: number): Prom
 const mdy = (iso: string) => `${iso.slice(5, 7)}/${iso.slice(8, 10)}/${iso.slice(0, 4)}`
 
 function sql(query: string) {
-  const args = ['-S', process.env.E2E_SQL_SERVER ?? 'localhost,1433', '-C', '-I', '-b', '-d', SQL_DB!, '-Q', query]
-  if (process.env.E2E_SQL_USER) args.push('-U', process.env.E2E_SQL_USER, '-P', process.env.E2E_SQL_PASSWORD ?? '')
-  else args.push('-E')
-  execFileSync(process.env.E2E_SQLCMD ?? 'sqlcmd', args)
+  sqlcmd(query, ['-I'])
 }
 
 async function createSeed(request: APIRequestContext): Promise<Seed> {

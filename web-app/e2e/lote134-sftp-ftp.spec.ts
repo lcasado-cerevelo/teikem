@@ -14,6 +14,10 @@ test.setTimeout(240_000)
 
 const SFTP_ROOT = process.env.REMOTE_TEST_SFTP_ROOT
 const FTP_ROOT = process.env.REMOTE_TEST_FTP_ROOT
+// scripts/e2e-servidores-remotos.sh (CI y desarrollo): el SFTP encierra al usuario en una carpeta de root y los archivos van en una de adentro (REMOTE_TEST_SFTP_PREFIX=/datos);
+// el FTP usa otro usuario del sistema (REMOTE_TEST_FTP_USER=teikemftp).
+const SFTP_PREFIX = process.env.REMOTE_TEST_SFTP_PREFIX ?? ''
+const FTP_USER = process.env.REMOTE_TEST_FTP_USER ?? 'teikem'
 
 type Integration = { publicId: string; name: string; hasRemoteSecret: boolean; remote?: Record<string, unknown>; connectorKind: string }
 type Run = { status: string; filesRead: number; ordersCreated: number; rejected: number; message?: string; files: { fileName: string; result: string }[] }
@@ -107,7 +111,7 @@ test('SFTP y FTP contra servidores de prueba: huella fijada, archivos le√≠dos, √
   mkdirSync(dir, { recursive: true })
   writeFileSync(join(dir, 'ordenes.csv'), csvOf(s, 'SF'), 'utf-8')
   writeFileSync(join(dir, 'ignorar.pdf'), 'no es un csv', 'utf-8')
-  const sftpRemote = { host: '127.0.0.1', port: 2222, username: 'teikem', dir: `/entrada-${s}`, processedDir: 'procesados', errorDir: 'errores', authKind: 'PASSWORD' }
+  const sftpRemote = { host: '127.0.0.1', port: 2222, username: 'teikem', dir: `${SFTP_PREFIX}/entrada-${s}`, processedDir: 'procesados', errorDir: 'errores', authKind: 'PASSWORD' }
   const sftp = await ok<Integration>(post({ name: `0 SFTP vivo ${s}`, clientPublicId: client.publicId, connectorKind: 'SFTP', templatePublicId: template.publicId, scopes: ['files.orders_import'], remote: sftpRemote, secret: { password: 'clave-sftp' } }), 'alta SFTP')
   const noPin = await ok<Test>(request.post(`${API_URL}/api/v1/integrations/${sftp.publicId}/test-connection`, { headers }), 'probar sin huella')
   expect(noPin.ok).toBe(false)
@@ -145,7 +149,7 @@ test('SFTP y FTP contra servidores de prueba: huella fijada, archivos le√≠dos, √
   const fdir = join(FTP_ROOT!, `entrada-${s}`)
   mkdirSync(fdir, { recursive: true })
   writeFileSync(join(fdir, 'ordenes-ftp.csv'), csvOf(s, 'FT'), 'utf-8')
-  const ftpRemote = { host: '127.0.0.1', port: 2121, username: 'teikem', dir: `/entrada-${s}`, processedDir: 'procesados', errorDir: 'errores', authKind: 'PASSWORD', useFtps: false }
+  const ftpRemote = { host: '127.0.0.1', port: 2121, username: FTP_USER, dir: `/entrada-${s}`, processedDir: 'procesados', errorDir: 'errores', authKind: 'PASSWORD', useFtps: false }
   const ftp = await ok<Integration>(post({ name: `0 FTP vivo ${s}`, clientPublicId: client.publicId, connectorKind: 'FTP', templatePublicId: template.publicId, scopes: ['files.orders_import'], remote: ftpRemote, secret: { password: 'clave-ftp' } }), 'alta FTP')
   const ftpTest = await ok<Test>(request.post(`${API_URL}/api/v1/integrations/${ftp.publicId}/test-connection`, { headers }), 'probar FTP')
   expect(ftpTest.ok).toBe(true)

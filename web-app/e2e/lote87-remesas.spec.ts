@@ -5,7 +5,7 @@
 //    y remitir con la referencia del pago; la remesa queda Remitida y el COD de las órdenes Remitido.
 //
 // Escritorio y móvil (Pixel 7 a 360 px, sin scroll horizontal de página). Capturas: docs/manual/frontend/img/l87-<paso>.png (escritorio).
-import { execFileSync } from 'node:child_process'
+import { SQL_AVAILABLE, sqlcmd } from './sqlHelpers'
 import { mkdirSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { expect, test, type APIRequestContext, type Locator, type Page } from '@playwright/test'
@@ -16,7 +16,7 @@ import type { components } from '../src/kernel/api/schema'
 type AuthResultDto = components['schemas']['AuthResultDto']
 
 const API_URL = process.env.API_URL ?? 'http://localhost:5000'
-const SQL_DB = process.env.E2E_SQL_DB
+const SQL_DB = SQL_AVAILABLE
 const PASSWORD = process.env.TEIKEM_ADMIN_PASSWORD ?? 'Teikem_Admin_2026!'
 const ADMIN = { email: process.env.TEIKEM_ADMIN_EMAIL ?? 'teikem+admin@cerevelo.com', password: PASSWORD }
 const IMG_DIR = manualImgDir(fileURLToPath(new URL('../../docs/manual/frontend/img/', import.meta.url)))
@@ -95,10 +95,7 @@ test('Remesas COD: crear, cuadrar, aprobar, exportar y remitir', async ({ page, 
     const o = await request.post(`${API_URL}/api/v1/orders`, { headers, data: { clientPublicId: clientId, consigneeLocationPublicId: locId, packages: [{ pieces: 1 }], codAmount: cod } })
     expect(o.ok(), await o.text()).toBeTruthy()
     const dto = (await o.json()) as { publicId: string; orderNumber: string }
-    execFileSync('sqlcmd', [
-      '-S', process.env.E2E_SQL_SERVER ?? 'localhost,1433', '-E', '-C', '-I', '-d', SQL_DB!, '-Q',
-      `UPDATE o SET StatusCodeId = (SELECT StatusCodeId FROM dbo.StatusCode WHERE Entity='OrderStatus' AND InternalCode='DELIVERED') FROM dbo.TransportOrder o WHERE o.PublicId = '${dto.publicId}'`,
-    ])
+    sqlcmd(`UPDATE o SET StatusCodeId = (SELECT StatusCodeId FROM dbo.StatusCode WHERE Entity='OrderStatus' AND InternalCode='DELIVERED') FROM dbo.TransportOrder o WHERE o.PublicId = '${dto.publicId}'`, ['-I'])
     orders.push(dto)
   }
   const pay = async (id: string, method: string, amount: number, checkNumber?: string) => {

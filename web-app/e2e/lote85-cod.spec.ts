@@ -7,8 +7,8 @@
 //    lee los códigos (pdf.js + zxing-wasm), la vista previa dice «Se cuadra» y «Repetido», se cuadra y el COD queda Cuadrado; la corrida queda en Corridas.
 //
 // Escritorio y móvil (Pixel 7 a 360 px, sin scroll horizontal de página). Capturas: docs/manual/frontend/img/l85-<paso>.png (escritorio).
-import { execFileSync } from 'node:child_process'
-import { mkdirSync, writeFileSync } from 'node:fs'
+import { SQL_AVAILABLE, sqlcmd } from './sqlHelpers'
+import { mkdirSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import bwipjs from 'bwip-js'
 import { jsPDF } from 'jspdf'
@@ -20,7 +20,7 @@ import type { components } from '../src/kernel/api/schema'
 type AuthResultDto = components['schemas']['AuthResultDto']
 
 const API_URL = process.env.API_URL ?? 'http://localhost:5000'
-const SQL_DB = process.env.E2E_SQL_DB
+const SQL_DB = SQL_AVAILABLE
 const PASSWORD = process.env.TEIKEM_ADMIN_PASSWORD ?? 'Teikem_Admin_2026!'
 const ADMIN = { email: process.env.TEIKEM_ADMIN_EMAIL ?? 'teikem+admin@cerevelo.com', password: PASSWORD }
 const IMG_DIR = manualImgDir(fileURLToPath(new URL('../../docs/manual/frontend/img/', import.meta.url)))
@@ -74,7 +74,7 @@ async function barcodePng(text: string): Promise<Buffer> {
   return bwipjs.toBuffer({ bcid: 'code128', text, scale: 3, height: 14, includetext: true, textxalign: 'center', paddingwidth: 12, paddingheight: 12, backgroundcolor: 'FFFFFF' })
 }
 
-test('COD: cobrar y reconciliar con hojas escaneadas (PDF e imagen) leídas en el navegador', async ({ page, request, isMobile }, testInfo) => {
+test('COD: cobrar y reconciliar con hojas escaneadas (PDF e imagen) leídas en el navegador', async ({ page, request, isMobile }) => {
   test.skip(!SQL_DB, 'Falta E2E_SQL_DB (la base del API) para dejar la orden Entregada')
   const suffix = `${isMobile ? 'M' : 'D'}${LETTERS}`
   const noHScroll = (p: Page) => p.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)
@@ -95,10 +95,7 @@ test('COD: cobrar y reconciliar con hojas escaneadas (PDF e imagen) leídas en e
   })
   expect(order.ok(), await order.text()).toBeTruthy()
   const orderDto = (await order.json()) as { publicId: string; orderNumber: string; clientInvoiceNumber: string }
-  execFileSync('sqlcmd', [
-    '-S', process.env.E2E_SQL_SERVER ?? 'localhost,1433', '-E', '-C', '-I', '-d', SQL_DB!, '-Q',
-    `UPDATE o SET StatusCodeId = (SELECT StatusCodeId FROM dbo.StatusCode WHERE Entity='OrderStatus' AND InternalCode='DELIVERED') FROM dbo.TransportOrder o WHERE o.PublicId = '${orderDto.publicId}'`,
-  ])
+  sqlcmd(`UPDATE o SET StatusCodeId = (SELECT StatusCodeId FROM dbo.StatusCode WHERE Entity='OrderStatus' AND InternalCode='DELIVERED') FROM dbo.TransportOrder o WHERE o.PublicId = '${orderDto.publicId}'`, ['-I'])
   const invoice = orderDto.clientInvoiceNumber
 
   // las hojas: un PDF de 2 páginas (la 2.ª sin código) y una imagen con el mismo código
@@ -110,10 +107,13 @@ test('COD: cobrar y reconciliar con hojas escaneadas (PDF e imagen) leídas en e
   pdfDoc.addPage()
   pdfDoc.setFontSize(14)
   pdfDoc.text('Página sin código de barras', 60, 80)
-  const pdfPath = testInfo.outputPath('hojas.pdf')
-  const pngPath = testInfo.outputPath('hoja.png')
-  writeFileSync(pdfPath, Buffer.from(pdfDoc.output('arraybuffer')))
-  writeFileSync(pngPath, png)
+  // Las hojas van al campo como contenido (no como ruta de archivo): la carpeta de salida del recorrido lleva el título de la prueba, con acentos
+  // («leídas»), y un Chromium que corre sin configuración regional UTF-8 (LANG vacío, como en el contenedor de desarrollo) descarta en silencio
+  // los archivos de una ruta así: el campo queda vacío y ni siquiera dispara «change».
+  const sheets = [
+    { name: 'hojas.pdf', mimeType: 'application/pdf', buffer: Buffer.from(pdfDoc.output('arraybuffer')) },
+    { name: 'hoja.png', mimeType: 'image/png', buffer: png },
+  ]
 
   if (!isMobile) await page.setViewportSize({ width: 1280, height: 900 })
   await login(page)
@@ -150,7 +150,7 @@ test('COD: cobrar y reconciliar con hojas escaneadas (PDF e imagen) leídas en e
   await page.getByRole('tab', { name: 'Reconciliar' }).click()
   await page.locator('#cod-client').fill(clientName)
   await page.getByRole('option', { name: new RegExp(clientName) }).click()
-  await page.getByLabel('Archivos de hojas escaneadas').setInputFiles([pdfPath, pngPath])
+  await page.getByLabel('Archivos de hojas escaneadas').setInputFiles(sheets)
   await expect(page.getByText(/1 código\(s\) en 2 página\(s\)/)).toBeVisible({ timeout: 120_000 })
   await expect(page.getByText(/sin código en las páginas 2/)).toBeVisible()
   await expect(page.getByText('Códigos por procesar (2)')).toBeVisible({ timeout: 60_000 })

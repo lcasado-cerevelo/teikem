@@ -3,7 +3,7 @@
 // Cubre: validaciones del alta con el mensaje exacto, solo salen órdenes del cliente de la integración, vista previa, probar la API, el trabajo de salida, fallos con reintentos de espera creciente hasta «no
 // entregado» (bandeja de salidas con Reintentar y Descartar), y la subida real a servidores SFTP/FTP de prueba (si hay: REMOTE_TEST_SFTP_ROOT y REMOTE_TEST_FTP_ROOT). Requiere el API con
 // Integrations__Webhooks__AllowInsecure=true (el receptor de prueba está en 127.0.0.1) y E2E_SQL_DB (para adelantar los reintentos). Escritorio y móvil.
-import { execFileSync } from 'node:child_process'
+import { SQL_AVAILABLE, sqlcmd } from './sqlHelpers'
 import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
@@ -41,7 +41,7 @@ function startReceiver(): Promise<{ server: Server; url: string; received: Recei
   return new Promise((resolve) => server.listen(0, '127.0.0.1', () => resolve({ server, url: `http://127.0.0.1:${(server.address() as AddressInfo).port}`, received, failing })))
 }
 
-const sql = (query: string) => execFileSync('sqlcmd', ['-S', process.env.E2E_SQL_SERVER ?? 'localhost,1433', '-E', '-C', '-I', '-d', process.env.E2E_SQL_DB!, '-Q', query])
+const sql = (query: string) => sqlcmd(query, ['-I'])
 
 const COLUMNS = [
   { header: 'orderNumber', field: 'orderNumber' },
@@ -61,7 +61,7 @@ async function runJob(request: APIRequestContext, headers: Record<string, string
 }
 
 test('Salida: API saliente HTTP (al instante y por horario), reintentos, bandeja de salidas y subida por SFTP/FTP', async ({ request }, testInfo) => {
-  test.skip(!process.env.E2E_SQL_DB, 'E2E_SQL_DB no está definido (hace falta para adelantar los reintentos)')
+  test.skip(!SQL_AVAILABLE, 'E2E_SQL_DB no está definido (hace falta para adelantar los reintentos)')
   const s = `${testInfo.project.name.startsWith('movil') ? 'M' : 'D'}${String(Date.now()).slice(-6)}`
   await enableModule(request, 'LTL_GROUND')
   await enableModule(request, 'INTEGRATIONS')
@@ -271,7 +271,7 @@ test('Salida: API saliente HTTP (al instante y por horario), reintentos, bandeja
 })
 
 test('pantalla: crear una integración de salida (API saliente), probar, enviar ahora, vista previa, editar y la bandeja de salidas', async ({ page, request }, testInfo) => {
-  test.skip(!process.env.E2E_SQL_DB, 'E2E_SQL_DB no está definido')
+  test.skip(!SQL_AVAILABLE, 'E2E_SQL_DB no está definido')
   const isMobile = testInfo.project.name.startsWith('movil')
   const s = `${isMobile ? 'M' : 'D'}${String(Date.now()).slice(-6)}`
   await enableModule(request, 'LTL_GROUND')

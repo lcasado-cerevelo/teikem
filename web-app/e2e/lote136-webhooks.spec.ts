@@ -3,7 +3,7 @@
 // una sola vez, cada entrega va firmada con HMAC-SHA256 (marca de tiempo contra repetición), solo salen eventos de su cliente, una URL que falla se reintenta con espera creciente y tras seis intentos queda
 // «no entregada» (bandeja de salidas); cinco seguidas suspenden el webhook (y no se puede reintentar hasta reactivarlo). Escritorio y móvil.
 // Requiere el API con Integrations__Webhooks__AllowInsecure=true (el receptor de prueba está en 127.0.0.1) y E2E_SQL_DB (para adelantar la hora del siguiente intento, como hace el tiempo).
-import { execFileSync } from 'node:child_process'
+import { SQL_AVAILABLE, sqlcmd } from './sqlHelpers'
 import { createHmac } from 'node:crypto'
 import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
@@ -38,7 +38,7 @@ function startReceiver(): Promise<{ server: Server; url: string; received: Recei
 }
 
 const sql = (query: string) =>
-  execFileSync('sqlcmd', ['-S', process.env.E2E_SQL_SERVER ?? 'localhost,1433', '-E', '-C', '-I', '-d', process.env.E2E_SQL_DB!, '-Q', query])
+  sqlcmd(query, ['-I'])
 
 /** Pide correr el trabajo de entrega y espera a que el trabajador (que lo recoge en su siguiente vuelta) TERMINE esa corrida. */
 async function runJob(request: APIRequestContext, headers: Record<string, string>) {
@@ -65,7 +65,7 @@ async function runUntil(request: APIRequestContext, headers: Record<string, stri
 const dueNow = () => sql(`UPDATE dbo.IntegrationWebhookDelivery SET NextAttemptUtc = DATEADD(DAY, -1, SYSUTCDATETIME()) WHERE Status = 'PENDING'`)
 
 test('webhooks: suscripción por API, firma HMAC, solo lo del cliente, reintentos, no entregadas y suspensión', async ({ request }, testInfo) => {
-  test.skip(!process.env.E2E_SQL_DB, 'E2E_SQL_DB no está definido (hace falta para adelantar los reintentos)')
+  test.skip(!SQL_AVAILABLE, 'E2E_SQL_DB no está definido (hace falta para adelantar los reintentos)')
   const s = `${testInfo.project.name.startsWith('movil') ? 'M' : 'D'}${String(Date.now()).slice(-6)}`
   await enableModule(request, 'LTL_GROUND')
   await enableModule(request, 'INTEGRATIONS')
@@ -232,7 +232,7 @@ test('webhooks: suscripción por API, firma HMAC, solo lo del cliente, reintento
 })
 
 test('pantalla: webhooks de una integración (secreto una sola vez, probar, rotar) y bandeja de salidas no entregadas', async ({ page, request }, testInfo) => {
-  test.skip(!process.env.E2E_SQL_DB, 'E2E_SQL_DB no está definido')
+  test.skip(!SQL_AVAILABLE, 'E2E_SQL_DB no está definido')
   const isMobile = testInfo.project.name.startsWith('movil')
   const s = `${isMobile ? 'M' : 'D'}${String(Date.now()).slice(-6)}`
   await enableModule(request, 'LTL_GROUND')

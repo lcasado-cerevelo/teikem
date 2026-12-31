@@ -135,6 +135,19 @@ jobs:
           nohup npx --yes serve@14 -s "$RUNNER_TEMP/app-cliente-web" -l 8081 > "$RUNNER_TEMP/app-cliente-serve.log" 2>&1 &
           for i in $(seq 1 60); do curl -sf http://localhost:8081/ >/dev/null && break; sleep 2; done
           curl -sf http://localhost:8081/ >/dev/null || { cat "$RUNNER_TEMP/app-cliente-serve.log"; exit 1; }
+      # Barrido en inglés (F8) del aparato de almacén: la app exportada a web en su modo de verificación visual (sql.js en lugar de expo-sqlite), con el API simulado del propio recorrido.
+      - name: App de almacén en web para el barrido en inglés
+        working-directory: app-almacen
+        env:
+          VISUAL_WEB: "1"
+          EXPO_NO_TELEMETRY: "1"
+        run: |
+          npm ci --legacy-peer-deps
+          npx expo export --platform web --output-dir "$RUNNER_TEMP/app-almacen-web" > "$RUNNER_TEMP/app-almacen.log" 2>&1 \
+            || { grep -v '^    at ' "$RUNNER_TEMP/app-almacen.log" | tail -80; exit 1; }
+      # Lote 134: servidores SFTP (:2222) y FTP (:2121) de prueba, solo en 127.0.0.1 y con carpetas desechables.
+      - name: Servidores SFTP y FTP de prueba (Lote 134)
+        run: sudo bash scripts/e2e-servidores-remotos.sh "$(id -un)"
       - name: Recorrido Playwright del frontend (escritorio y móvil Pixel 7)
         working-directory: web-app
         env:
@@ -145,6 +158,14 @@ jobs:
           # Consultas directas a la base desechable (e2e/sqlHelpers.ts): el corredor no trae sqlcmd; se usa el del contenedor de SQL Server, como SMOKE_SQL
           E2E_SQL_RUN: docker exec ${{ job.services.sqlserver.id }} /opt/mssql-tools18/bin/sqlcmd
           E2E_DB: Teikem
+          # Exportaciones web que sirven los recorridos del portal (Kemi en inglés, barrido en inglés) y del aparato de almacén, con su API simulado
+          PORTAL_EXPORT_DIR: ${{ runner.temp }}/app-cliente-web
+          ALMACEN_EXPORT_DIR: ${{ runner.temp }}/app-almacen-web
+          # Servidores de prueba del Lote 134 (scripts/e2e-servidores-remotos.sh)
+          REMOTE_TEST_SFTP_ROOT: /srv/teikem-sftp/datos
+          REMOTE_TEST_SFTP_PREFIX: /datos
+          REMOTE_TEST_FTP_ROOT: /srv/teikem-ftp
+          REMOTE_TEST_FTP_USER: teikemftp
         run: |
           curl -sf http://localhost:5000/health
           # pdftoppm (poppler): los recorridos que revisan un PDF lo pasan a imagen para mirarlo (Lotes 213 y 264)
@@ -344,6 +365,12 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"
+      # Sin esto el emulador no arranca en el corredor de GitHub («A hardware CPU accelerator is required»): el usuario del corredor no puede abrir /dev/kvm.
+      - name: Dar acceso a la aceleración (KVM) para el emulador
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
       - name: Ejecutar Maestro E2E contra emulador Android
         uses: reactivecircus/android-emulator-runner@v2
         with:

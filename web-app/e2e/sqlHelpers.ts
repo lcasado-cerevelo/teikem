@@ -7,7 +7,10 @@
 // E2E_SQL_PASSWORD. Solo la base desechable de las pruebas: nunca TEST ni producción.
 import { execFileSync } from 'node:child_process'
 
-export const E2E_DB = process.env.E2E_DB ?? process.env.TEIKEM_E2E_DB ?? 'Teikem'
+export const E2E_DB = process.env.E2E_DB ?? process.env.TEIKEM_E2E_DB ?? process.env.E2E_SQL_DB ?? 'Teikem'
+
+/** Hay manera de llegar a la base desechable: el CI define E2E_SQL_RUN; en una máquina de desarrollo basta E2E_SQL_DB (o E2E_DB) con el sqlcmd local. */
+export const SQL_AVAILABLE = Boolean(process.env.E2E_SQL_RUN || process.env.E2E_SQL_DB || process.env.E2E_DB || process.env.TEIKEM_E2E_DB)
 
 /** Ejecuta `query` en la base de las pruebas y devuelve la salida de sqlcmd sin encabezados (-h -1 -W). `extra`: opciones adicionales (p. ej. ['-I']). */
 export function sqlcmd(query: string, extra: string[] = []): string {

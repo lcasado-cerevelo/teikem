@@ -1,10 +1,10 @@
 // Recorrido del Radar de órdenes abiertas y de los avisos del Pulso (Lote 89) contra el API real (db-init hecho; módulos LTL_GROUND y COD encendidos; API en API_URL).
 //
 // 1) El Radar: cuántas órdenes hay abiertas, los grupos por pueblo y por cliente, y un clic en un grupo abre Órdenes ya filtrado. La búsqueda encuentra una orden abierta por su factura.
-// 2) Con E2E_SQL_DB (la base del API; deja una orden nueva En almacén con SQL) aparece en «Necesita tu atención» «órdenes sin chofer» con el enlace a la Sala de despacho; sin esa variable se salta.
+// 2) Con E2E_SQL_DB (la base del API; deja una orden nueva «Sin asignar» —en el almacén, sin ruta— con SQL) aparece en «Necesita tu atención» «órdenes sin chofer» con el enlace a la Sala de despacho; sin esa variable se salta.
 //
 // Escritorio y móvil (Pixel 7 a 360 px, sin scroll horizontal de página). Capturas: docs/manual/frontend/img/l89-<paso>.png (escritorio).
-import { execFileSync } from 'node:child_process'
+import { SQL_AVAILABLE, sqlcmd } from './sqlHelpers'
 import { mkdirSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { expect, test, type APIRequestContext, type Locator, type Page } from '@playwright/test'
@@ -16,7 +16,7 @@ import { contractData, withRates } from './rates'
 type AuthResultDto = components['schemas']['AuthResultDto']
 
 const API_URL = process.env.API_URL ?? 'http://localhost:5000'
-const SQL_DB = process.env.E2E_SQL_DB
+const SQL_DB = SQL_AVAILABLE
 const PASSWORD = process.env.TEIKEM_ADMIN_PASSWORD ?? 'Teikem_Admin_2026!'
 const ADMIN = { email: process.env.TEIKEM_ADMIN_EMAIL ?? 'teikem+admin@cerevelo.com', password: PASSWORD }
 const IMG_DIR = manualImgDir(fileURLToPath(new URL('../../docs/manual/frontend/img/', import.meta.url)))
@@ -70,7 +70,7 @@ test('Pulso: el Radar de órdenes abiertas y el aviso de órdenes sin chofer', a
   const noHScroll = (p: Page) => p.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)
   const headers = { Authorization: `Bearer ${await apiToken(request)}` }
 
-  // una orden nueva (borrador) de un cliente propio; con SQL pasa a «En almacén» sin chofer
+  // una orden nueva (Sometida) de un cliente propio; con SQL pasa a «Sin asignar» (en el almacén, sin ruta ni chofer)
   let invoice = ''
   const client = await request.post(`${API_URL}/api/v1/clients`, { headers, data: { name: `Radar ${suffix}`, contract: contractData() } })
   expect(client.ok(), await client.text()).toBeTruthy()
@@ -87,10 +87,9 @@ test('Pulso: el Radar de órdenes abiertas y el aviso de órdenes sin chofer', a
   const dto = (await order.json()) as { publicId: string; clientInvoiceNumber: string }
   invoice = dto.clientInvoiceNumber
   if (SQL_DB) {
-    execFileSync('sqlcmd', [
-      '-S', process.env.E2E_SQL_SERVER ?? 'localhost,1433', '-E', '-C', '-I', '-d', SQL_DB, '-Q',
-      `UPDATE o SET StatusCodeId = (SELECT StatusCodeId FROM dbo.StatusCode WHERE Entity='OrderStatus' AND InternalCode='INBOUND') FROM dbo.TransportOrder o WHERE o.PublicId = '${dto.publicId}'`,
-    ])
+    // UNASSIGNED «Sin asignar» = ya en el almacén y sin ruta (el antiguo INBOUND; Lote 106). IN_WAREHOUSE «En almacén» NO sirve: es el estatus terminal de
+    // los servicios de solo recogida, no cuenta como abierta (el Radar no la busca) ni como pendiente de despacho («envíos sin chofer»).
+    sqlcmd(`UPDATE o SET StatusCodeId = (SELECT StatusCodeId FROM dbo.StatusCode WHERE Entity='OrderStatus' AND InternalCode='UNASSIGNED') FROM dbo.TransportOrder o WHERE o.PublicId = '${dto.publicId}'`, ['-I'])
   }
 
   if (!isMobile) await page.setViewportSize({ width: 1280, height: 900 })
@@ -127,7 +126,7 @@ test('Pulso: el Radar de órdenes abiertas y el aviso de órdenes sin chofer', a
   await expect(page).toHaveURL(/\/orders\?(city|client)=.*statuses=/)
   await expect(page.getByRole('heading', { level: 1, name: 'Envíos' })).toBeVisible({ timeout: 20_000 })
 
-  // 2) «órdenes sin chofer» en «Necesita tu atención» (con la orden En almacén que dejó SQL)
+  // 2) «órdenes sin chofer» en «Necesita tu atención» (con la orden «Sin asignar» que dejó SQL)
   if (SQL_DB) {
     await page.goto('/')
     const row = page.locator('.work', { hasText: 'sin chofer' }).first()
