@@ -996,7 +996,6 @@ function OrderView({ order, onClose, onReturn, onOpenOrder }: { order: SalesOrde
         </dl>
         <DataTable
           label={t('sales.lines')}
-          dense={discounted}
           columns={columns}
           rows={order.lines ?? []}
           rowKey={(l) => String(l.id)}
