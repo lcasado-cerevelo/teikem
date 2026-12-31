@@ -214,7 +214,12 @@ export function useSetDriverActive(publicId: string) {
       if (active) await unwrap(api.POST('/api/v1/drivers/{publicId}/reactivate', { params: { path: { publicId } } }))
       else await unwrap(api.POST('/api/v1/drivers/{publicId}/deactivate', { params: { path: { publicId } } }))
     },
-    onSuccess: () => invalidateDriver(qc, publicId),
+    // se espera a que la ficha y la lista vuelvan a leerse: si no, al terminar la petición la casilla «Activo» mostraba un
+    // instante el valor viejo (parpadeo) antes de llegar el nuevo
+    onSuccess: async () => {
+      invalidateDriver(qc, publicId)
+      await Promise.all([qc.invalidateQueries({ queryKey: driverKeys.detail(publicId) }), qc.invalidateQueries({ queryKey: driverKeys.list })])
+    },
   })
 }
 
