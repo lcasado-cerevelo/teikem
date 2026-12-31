@@ -12,7 +12,9 @@ export default defineConfig({
   timeout: 60_000,
   // la primera carga en frío del Pulso (varias consultas del API a la vez con 4 workers) pasa a veces de los 5 s por defecto
   expect: { timeout: 15_000 },
-  retries: 0,
+  // En GitHub cada recorrido que falla se vuelve a correr una vez: si pasa a la segunda queda como «flaky» (inestable) en el
+  // resumen en vez de tumbar la corrida y dejar sin correr los proyectos dependientes. Los «flaky» se revisan igual.
+  retries: process.env.CI ? 1 : 0,
   reporter: [['list']],
   use: {
     baseURL: WEB_URL,
