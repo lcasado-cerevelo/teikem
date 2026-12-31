@@ -138,8 +138,9 @@ test('Por ruta: filas de ruta ≤ 48 px, personas plegables sin desbordar y sin 
     await expect(table.getByText('Cadenas', { exact: true })).toBeVisible()
     await expect(page.getByRole('table', { name: lang === 'es' ? 'Totales y conciliación' : 'Totals and reconciliation' })).toBeVisible()
     await page.screenshot({ path: join(SHOTS, `por-ruta-plegado-${tag}-${lang}-${theme}.png`), fullPage: true })
-    // fila de la ruta: alto normal
-    const row = table.locator('tr.sa-rt-route').first()
+    // fila de la ruta: alto normal. Se mide la ruta de este recorrido («Cadenas»): la primera de la lista puede ser de otro
+    // recorrido, con un nombre largo que parte en dos renglones según la fuente del equipo
+    const row = table.locator('tr.sa-rt-route').filter({ has: page.getByText('Cadenas', { exact: true }) })
     const box = (await row.boundingBox())!
     expect(box.height, 'alto de la fila de ruta').toBeLessThanOrEqual(isMobile ? 64 : 48)
     await noHorizontalScroll(page)
