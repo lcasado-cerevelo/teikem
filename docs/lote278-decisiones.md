@@ -98,7 +98,7 @@ n. **Quien no es el dueño por oficio no firma.** Aprobar o rechazar modificacio
 
 ## 6. Dudas de contenido al documentar
 
-- **Captura en inglés con un error en español**: la ventana de la firma en inglés muestra «Contraseña incorrecta.». No es un defecto del servidor: el recorrido firma con la interfaz en español y cambia el idioma después. Falta regenerar esa captura firmando ya en inglés.
+- **Captura en inglés de la ventana de la firma**: ya sale con «Incorrect password.» (el recorrido repite la firma mala con la interfaz en inglés).
 
 ## 7. Documentación
 

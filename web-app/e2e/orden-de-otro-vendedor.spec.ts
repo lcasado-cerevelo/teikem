@@ -27,7 +27,7 @@ async function setLang(page: Page, lang: 'es' | 'en') {
 }
 
 /** Claro y oscuro en español, y claro en inglés, de lo que se ve en la ventana (o de un elemento). */
-async function shots(page: Page, name: string, target?: Locator) {
+async function shots(page: Page, name: string, target?: Locator, inEnglish?: () => Promise<void>) {
   await noHScroll(page)
   if (!DIR) return
   mkdirSync(DIR, { recursive: true })
@@ -43,6 +43,7 @@ async function shots(page: Page, name: string, target?: Locator) {
   await take('-oscuro')
   await theme('light')
   await setLang(page, 'en')
+  if (inEnglish) await inEnglish()   // lo que el servidor contesta (un error) sale en el idioma de la petición: se repite ya en inglés
   await take('-en')
   await setLang(page, 'es')
   await theme(before)
@@ -147,7 +148,12 @@ test('La orden de otro vendedor se firma con la contraseña; en la web no se pid
     await sign.getByRole('button', { name: 'Firmar' }).click()
     await expect(sign.getByRole('alert')).toHaveText('Contraseña incorrecta.')
     await expect(sign.getByLabel('Código de verificación')).toHaveCount(0)
-    await shots(page, `${tag}firma`)
+    await shots(page, `${tag}firma`, undefined, async () => {
+      const signEn = page.getByRole('dialog', { name: `Sign to edit ${draft.number}` })
+      await signEn.getByLabel('Password', { exact: true }).fill('mala-1234')
+      await signEn.getByRole('button', { name: 'Sign', exact: true }).click()
+      await expect(signEn.getByRole('alert')).toHaveText('Incorrect password.')
+    })
     await sign.getByLabel('Contraseña', { exact: true }).fill(ADMIN.password)
     await sign.getByRole('button', { name: 'Firmar' }).click()
     await expect(page.getByRole('dialog')).toHaveCount(0)
