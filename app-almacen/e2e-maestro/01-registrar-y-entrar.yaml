@@ -8,7 +8,10 @@ appId: com.teikem.almacen
 
 # Pantalla de enroll. El campo y su etiqueta comparten el mismo texto (accessibilityLabel), así que se selecciona
 # por testID (agregado en enroll.tsx) en vez de por texto, para no tocar por error la etiqueta.
-- assertVisible: "Registrar este aparato"
+# El primer arranque en frío del emulador del CI tarda más que la espera normal de assertVisible: se le da hasta dos minutos.
+- extendedWaitUntil:
+    visible: "Registrar este aparato"
+    timeout: 120000
 - tapOn:
     id: "server-url-input"
 - inputText: "${E2E_SERVER_URL}"

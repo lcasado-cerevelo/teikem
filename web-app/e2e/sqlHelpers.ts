@@ -17,5 +17,16 @@ export function sqlcmd(query: string, extra: string[] = []): string {
   const args = ['-S', process.env.E2E_SQL_SERVER ?? 'localhost', '-U', process.env.E2E_SQL_USER ?? 'sa', '-P', process.env.E2E_SQL_PASSWORD ?? 'Teikem_Dev_2026!', '-C', ...extra, '-d', E2E_DB, '-b', '-h', '-1', '-W', '-Q', query]
   const wrapper = (process.env.E2E_SQL_RUN ?? '').trim().split(/\s+/).filter(Boolean)
   const [cmd, ...pre] = wrapper.length > 0 ? wrapper : [process.env.E2E_SQLCMD ?? '/opt/mssql-tools18/bin/sqlcmd']
-  return execFileSync(cmd, [...pre, ...args]).toString()
+  // Un choque pasajero con el API (interbloqueo, bloqueo en espera) no debe tumbar un recorrido: se reintenta, y si falla se muestra lo que dijo sqlcmd
+  let last = ''
+  for (let attempt = 1; attempt <= 3; attempt++) {
+    try {
+      return execFileSync(cmd, [...pre, ...args], { stdio: ['ignore', 'pipe', 'pipe'] }).toString()
+    } catch (e) {
+      const err = e as { stdout?: Buffer; stderr?: Buffer; message?: string }
+      last = `${err.stdout?.toString() ?? ''}${err.stderr?.toString() ?? ''}`.trim() || (err.message ?? '')
+      if (attempt < 3) execFileSync('sleep', ['2'])
+    }
+  }
+  throw new Error(`sqlcmd falló tres veces: ${last}\n${query}`)
 }

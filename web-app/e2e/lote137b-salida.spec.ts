@@ -17,6 +17,9 @@ test.setTimeout(300_000)
 
 const SFTP_ROOT = process.env.REMOTE_TEST_SFTP_ROOT
 const FTP_ROOT = process.env.REMOTE_TEST_FTP_ROOT
+// scripts/e2e-servidores-remotos.sh: el SFTP encierra al usuario y los archivos van en una carpeta de adentro (REMOTE_TEST_SFTP_PREFIX); el FTP usa otro usuario (REMOTE_TEST_FTP_USER)
+const SFTP_PREFIX = process.env.REMOTE_TEST_SFTP_PREFIX ?? ''
+const FTP_USER = process.env.REMOTE_TEST_FTP_USER ?? 'teikem'
 
 type Received = { method: string; path: string; headers: Record<string, string | string[] | undefined>; body: string }
 type Integration = { publicId: string; name: string; direction: string; connectorKind: string; scheduleKind: string; hasHttpSecret?: boolean; output?: { trigger: string; format: string; columns: { header: string; field: string }[]; http?: { url: string } } }
@@ -241,13 +244,13 @@ test('Salida: API saliente HTTP (al instante y por horario), reintentos, bandeja
     // ---- SFTP y FTP de verdad (si hay servidores de prueba): el archivo llega completo, con su nombre, sin «.part»
     if (SFTP_ROOT && FTP_ROOT) {
       const sftpDir = `salida-${s}`
-      const sftpRemote = { host: '127.0.0.1', port: 2222, username: 'teikem', dir: `/${sftpDir}`, authKind: 'PASSWORD' }
+      const sftpRemote = { host: '127.0.0.1', port: 2222, username: 'teikem', dir: `${SFTP_PREFIX}/${sftpDir}`, authKind: 'PASSWORD' }
       const out = { statuses: ['DELIVERED'], trigger: 'EVENT', format: 'CSV', delimiter: ',', fileName: 'entregas-{date}-{id}.{ext}', columns: COLUMNS.slice(0, 4) }
       const sftp = await ok<Integration>(post({ name: `0 Sftp salida ${s}`, direction: 'OUTBOUND', connectorKind: 'SFTP', clientPublicId: a.publicId, scopes: ['files.orders_export'], remote: sftpRemote, secret: { password: 'clave-sftp' }, output: out }), 'salida SFTP')
       const pin = await ok<{ fingerprint: string }>(request.post(`${API_URL}/api/v1/integrations/${sftp.publicId}/test-connection`, { headers }), 'huella')
       await ok(request.patch(`${API_URL}/api/v1/integrations/${sftp.publicId}`, { headers, data: { remote: { ...sftpRemote, hostFingerprint: pin.fingerprint } } }), 'fijar la huella')
       const ftpDir = `/salida-${s}`
-      const ftp = await ok<Integration>(post({ name: `0 Ftp salida ${s}`, direction: 'OUTBOUND', connectorKind: 'FTP', clientPublicId: a.publicId, scopes: ['files.orders_export'], remote: { host: '127.0.0.1', port: 2121, username: 'teikem', dir: ftpDir, useFtps: false }, secret: { password: 'clave-ftp' }, output: { ...out, format: 'JSON' } }), 'salida FTP')
+      const ftp = await ok<Integration>(post({ name: `0 Ftp salida ${s}`, direction: 'OUTBOUND', connectorKind: 'FTP', clientPublicId: a.publicId, scopes: ['files.orders_export'], remote: { host: '127.0.0.1', port: 2121, username: FTP_USER, dir: ftpDir, useFtps: false }, secret: { password: 'clave-ftp' }, output: { ...out, format: 'JSON' } }), 'salida FTP')
       const orderS = await deliver(a.publicId, consA.publicId, `Archivo ${s}`)
       await ok(request.post(`${API_URL}/api/v1/integrations/${sftp.publicId}/run`, { headers }), 'subir por SFTP')
       await ok(request.post(`${API_URL}/api/v1/integrations/${ftp.publicId}/run`, { headers }), 'subir por FTP')

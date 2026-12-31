@@ -381,3 +381,11 @@ jobs:
           # El emulador ejecuta cada línea de `script:` en un shell aparte (se perderían export, set -e y arreglos):
           # todo el recorrido vive en un archivo.
           script: bash scripts/e2e-mobile-maestro.sh
+      # Capturas y jerarquía de pantalla que deja Maestro: sin ellas un flujo que falla no se puede diagnosticar.
+      - name: Evidencia de Maestro (si falla)
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: maestro-results
+          path: ~/.maestro/tests
+          if-no-files-found: ignore

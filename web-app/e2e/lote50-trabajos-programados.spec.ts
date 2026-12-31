@@ -99,8 +99,8 @@ test('Trabajos programados: lista, Ejecutar ahora, horario, interruptor e histor
   // 2) «Ejecutar ahora» sobre el trabajo apagado: lo toma el sistema y queda «Bien» con su resumen
   await test.getByRole('button', { name: 'Ejecutar ahora' }).click()
   await expect(page.locator('.toast.on').first()).toContainText('se ejecutará en unos segundos')
-  // mientras está pedido o corriendo el botón no se ofrece; vuelve cuando terminó (rowVersion ya al día)
-  await expect(rowOf(page, 'Trabajo de prueba').getByRole('button', { name: 'Ejecutar ahora' })).toBeHidden()
+  // Mientras está pedido o corriendo el botón no se ofrece y vuelve cuando terminó (rowVersion ya al día). Ese estado intermedio no se exige aquí: con
+  // Jobs:PollSeconds corto el sistema puede tomar y terminar el trabajo antes de que la lista se vuelva a leer, y el botón nunca llega a ocultarse.
   await expect(rowOf(page, 'Trabajo de prueba').getByRole('button', { name: 'Ejecutar ahora' })).toBeVisible({ timeout: 60_000 })
   await expect(rowOf(page, 'Trabajo de prueba')).toContainText('Prueba completada.', { timeout: 60_000 })
   await expect(rowOf(page, 'Trabajo de prueba').getByText('Bien')).toBeVisible()
