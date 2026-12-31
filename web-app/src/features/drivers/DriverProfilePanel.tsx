@@ -10,7 +10,7 @@ import { Can, useCan } from '../../kernel/access'
 import { applyProblemDetails } from '../../kernel/api/problem'
 import { useTenantSettings } from '../../kernel/catalogs'
 import { useT } from '../../kernel/i18n'
-import { Chip, DateInput, Field, Form, IconTag, IconTrash, NumberInput, Panel, Select, TextInput, toast } from '../../kernel/ui'
+import { Chip, DateInput, Field, Form, IconTag, IconTrash, keepEditsWhileSaving, NumberInput, Panel, Select, TextInput, toast } from '../../kernel/ui'
 import { driverKeys, useDispatchZones, useDriverStatusChange, useLinkableUsers, useRetireDriver, useSetDriverActive, useUpdateDriver, type DriverDetail } from './api'
 import { CommentDialog } from './CommentDialog'
 import { buildDriverPatch, driverSchema, driverState, driverValuesOf, DriverStatuses, linkableUsers, userLabel } from './driverRules'
@@ -45,10 +45,11 @@ export function DriverProfilePanel({ driver }: { driver: DriverDetail }) {
   const submit = async (v: ReturnType<typeof driverValuesOf>) => {
     const plan = buildDriverPatch(v, driver, { canLinkUser })
     if (!plan.changed) return
+    const settle = keepEditsWhileSaving(form)
     try {
       const saved = await update.mutateAsync(plan.request)
       // lo guardado (recortado por el servidor) pasa a ser el valor de partida: el botón vuelve a apagarse
-      form.reset(driverValuesOf(saved), { keepDirtyValues: false })
+      settle(driverValuesOf(saved))
     } catch (err) {
       // 409: otro usuario guardó antes; se relee la ficha (y se conserva lo escrito) para tener el `rowVersion` nuevo
       if (applyProblemDetails(err).code === 'conflict') void qc.invalidateQueries({ queryKey: driverKeys.detail(publicId) })

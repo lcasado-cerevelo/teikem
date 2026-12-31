@@ -30,6 +30,7 @@ import {
   Spinner,
   TextArea,
   TextInput,
+  keepEditsWhileSaving,
   toast,
   useElementWidth,
   type DataColumn,
@@ -73,10 +74,11 @@ function WorkOrderHeaderPanel({ order, onClose }: { order: WorkOrderDetail; onCl
   const submit = async (v: WorkOrderEditValues) => {
     const plan = buildWorkOrderPatch(v, order)
     if (!plan.changed) return
+    const settle = keepEditsWhileSaving(form)
     try {
       const saved = await update.mutateAsync(plan.request)
       // lo guardado (recortado por el servidor) pasa a ser el valor de partida: el botón vuelve a apagarse
-      form.reset(workOrderEditValuesOf(saved), { keepDirtyValues: false })
+      settle(workOrderEditValuesOf(saved))
     } catch (err) {
       // 409: otro usuario guardó antes; se relee la orden (y se conserva lo escrito) para tener el `rowVersion` nuevo
       if (applyProblemDetails(err).code === 'conflict') void qc.invalidateQueries({ queryKey: maintenanceKeys.workOrder(publicId) })

@@ -11,7 +11,7 @@ import { Can, useCan } from '../../kernel/access'
 import { applyProblemDetails } from '../../kernel/api/problem'
 import { tenantToday } from '../../kernel/api/tenantZone'
 import { useT } from '../../kernel/i18n'
-import { Chip, Form, IconTrash, IconTruck, Panel, toast } from '../../kernel/ui'
+import { Chip, Form, IconTrash, IconTruck, keepEditsWhileSaving, Panel, toast } from '../../kernel/ui'
 import { CommentDialog } from '../drivers/CommentDialog'
 import { fleetKeys, useSetVehicleActive, useUpdateVehicle, useVehicleStatusChange, type VehicleDetail } from './api'
 import { buildVehiclePatch, vehicleSchema, vehicleState, vehicleValuesOf, VehicleStatuses, type VehicleValues } from './fleetRules'
@@ -39,10 +39,11 @@ export function VehicleProfilePanel({ vehicle }: { vehicle: VehicleDetail }) {
   const submit = async (v: VehicleValues) => {
     const plan = buildVehiclePatch(v, vehicle)
     if (!plan.changed) return
+    const settle = keepEditsWhileSaving(form)
     try {
       const saved = await update.mutateAsync(plan.request)
       // lo guardado (recortado y normalizado por el servidor) pasa a ser el valor de partida: el botón vuelve a apagarse
-      form.reset(vehicleValuesOf(saved), { keepDirtyValues: false })
+      settle(vehicleValuesOf(saved))
     } catch (err) {
       // 409: otro usuario guardó antes; se relee la ficha (y se conserva lo escrito) para tener el `rowVersion` nuevo
       if (applyProblemDetails(err).code === 'conflict') void qc.invalidateQueries({ queryKey: fleetKeys.detail(publicId) })

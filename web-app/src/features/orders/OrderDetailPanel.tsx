@@ -10,7 +10,7 @@ import { Link } from 'react-router-dom'
 import { StatusChip, useLookups, useStatuses } from '../../kernel/catalogs'
 import { useFormat } from '../../kernel/format'
 import { useT } from '../../kernel/i18n'
-import { ConfirmDialog, DateInput, Field, Form, IconCheck, IconPlus, IconTrash, NumberInput, Panel, Select, TextArea, TextInput, toast } from '../../kernel/ui'
+import { ConfirmDialog, DateInput, Field, Form, IconCheck, IconPlus, IconTrash, keepEditsWhileSaving, NumberInput, Panel, Select, TextArea, TextInput, toast } from '../../kernel/ui'
 import { IconLayers } from '../../kernel/ui/screenIcons'
 import { useSelectedConsignee } from '../consignees/api'
 import { ConsigneePickerInput } from '../consignees/ConsigneePicker'
@@ -174,10 +174,11 @@ export function OrderDetailPanel({ order, editable, lockReason = 'advanced' }: O
     setConflict(null)
     const body = buildOrderPatch(order, v, extra)
     if (!hasOrderChanges(body)) return
+    const settle = keepEditsWhileSaving(form)
     try {
       const saved = await update.mutateAsync({ publicId: order.publicId ?? '', body })
       toast.success(t('orders.detail.saved'))
-      form.reset(orderEditValues(saved), { keepDirtyValues: false })
+      settle(orderEditValues(saved))
     } catch (err) {
       // factura repetida al cambiar de consignatario: se puede guardar de todos modos si el consignatario lo admite
       const d = duplicateInvoiceOf(err)
