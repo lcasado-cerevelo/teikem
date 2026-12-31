@@ -13,8 +13,9 @@
 // Correr: API_URL=http://localhost:5273 WEB_URL=http://localhost:5283 npx playwright test lote263-zonas-corte-modo --project escritorio --project movil --workers 1 --trace off
 import { mkdirSync } from 'node:fs'
 import { expect, test, type APIRequestContext, type Locator, type Page } from '@playwright/test'
+import { showMostRows } from './listHelpers'
 import { manualLang, manualTarget } from './manualLang'
-import { ADMIN, API_URL, IMG_DIR, LETTERS, apiHeaders, login, ok } from './staffHelpers'
+import { ADMIN, API_URL, IMG_DIR, apiHeaders, freshLetters, login, ok } from './staffHelpers'
 
 test.use({ locale: 'es-PR' })
 test.setTimeout(420_000)
@@ -44,7 +45,8 @@ async function platformToken(request: APIRequestContext, tenantId: number): Prom
 
 async function createSeed(request: APIRequestContext, tag: string): Promise<Seed> {
   const headers = await apiHeaders(request)
-  const sfx = `${tag}${LETTERS}`
+  // sufijo nuevo en cada siembra y con la marca del lote: el Lote 264 siembra niveles, zonas y clientes con el mismo patrón y, corriendo seguido en el mismo worker, chocaba (409)
+  const sfx = `${tag}C${freshLetters()}`
   const me = await ok<{ tenantId: number }>(request.get(`${API_URL}/api/v1/me`, { headers }), 'me')
   const ptok = await platformToken(request, me.tenantId)
   for (const key of ['SALES_ORDERS', 'CATALOG', 'LTL_GROUND']) await ok(request.put(`${API_URL}/api/v1/modules/${key}`, { headers: { Authorization: `Bearer ${ptok}` }, data: { isEnabled: true } }), `encender ${key}`)
@@ -107,9 +109,17 @@ async function setDispatchMode(request: APIRequestContext, mode: 'BATCH' | 'ORDE
   await ok(request.put(`${API_URL}/api/v1/tenant/settings`, { headers, data: { salesDispatchMode: mode } }), `modo ${mode}`)
 }
 
-async function dispatchModeNow(request: APIRequestContext): Promise<string> {
-  const headers = await apiHeaders(request)
-  return (await ok<{ salesDispatchMode: string }>(request.get(`${API_URL}/api/v1/tenant/settings`, { headers }), 'ajustes')).salesDispatchMode
+/**
+ * «Guardar cambios» del panel del modo: devuelve el modo que el API contestó que quedó guardado (respuesta del PUT /tenant/settings que manda la pantalla). Se mira la respuesta
+ * de ESE guardado y no una lectura posterior del ajuste: el modo es de toda la compañía y otro recorrido (o este mismo en el otro proyecto) puede cambiarlo entre
+ * el guardado y la lectura.
+ */
+async function saveMode(page: Page, modePanel: Locator): Promise<string> {
+  const put = page.waitForResponse((r) => r.request().method() === 'PUT' && new URL(r.url()).pathname.endsWith('/api/v1/tenant/settings'))
+  await modePanel.getByRole('button', { name: 'Guardar cambios' }).click()
+  const res = await put
+  expect(res.ok(), `guardar el modo de despacho: ${res.status()}`).toBeTruthy()
+  return ((await res.json()) as { salesDispatchMode?: string }).salesDispatchMode ?? ''
 }
 
 test.afterEach(async ({ request }) => {
@@ -170,7 +180,10 @@ const rowOf = (page: Page, text: string) => page.locator('tr, .dt-cards > li').f
 async function openLevels(page: Page) {
   await page.goto('/catalog/fleet?tab=zones')
   await expect(page.getByRole('heading', { name: 'Niveles de zona' })).toBeVisible({ timeout: 30_000 })
-  return page.locator('section.panel', { has: page.getByRole('heading', { name: 'Niveles de zona' }) })
+  const panel = page.locator('section.panel', { has: page.getByRole('heading', { name: 'Niveles de zona' }) })
+  // la base es compartida y cada corrida deja niveles: con más de 25 el de este recorrido cae en la segunda página (la lista va por orden y código)
+  await showMostRows(page, panel)
+  return panel
 }
 
 /** Abre una acción de la fila (en móvil van en el menú «⋯» de la tarjeta). */
@@ -199,8 +212,20 @@ test('Lote 263 (web): modo de despacho, hora de corte del nivel, zona forzada y 
   await expect(modeSelect).toHaveValue('BATCH')
   await modeSelect.selectOption('ORDER')
   await expect(modePanel.getByText(/El almacén trabaja cada orden por separado/)).toBeVisible()
-  await modePanel.getByRole('button', { name: 'Guardar cambios' }).click()
-  await expect.poll(() => dispatchModeNow(request), { timeout: 15_000 }).toBe('ORDER')
+  expect(await saveMode(page, modePanel)).toBe('ORDER')
+  // … y de vuelta enseguida: el modo es de TODA la compañía y, mientras está «Por orden», la pestaña Recolecciones de cualquier otro recorrido que corra a la vez
+  // pasa a ser el tablero de despacho (le pasó a este mismo recorrido en el otro proyecto). Se guarda de verdad en los dos sentidos, pero ORDER dura un instante.
+  await modePanel.getByLabel('Modo de despacho').selectOption('BATCH')
+  expect(await saveMode(page, modePanel)).toBe('BATCH')
+  // las capturas de «Por orden» (claro y oscuro) salen con el modo simulado SOLO en este navegador
+  await page.route('**/api/v1/tenant/settings', async (route) => {
+    if (route.request().method() !== 'GET') return route.continue()
+    const res = await route.fetch()
+    await route.fulfill({ response: res, json: { ...(await res.json()), salesDispatchMode: 'ORDER' } })
+  })
+  await page.reload()
+  await expect(modePanel.getByLabel('Modo de despacho')).toHaveValue('ORDER', { timeout: 30_000 })
+  await expect(modePanel.getByText(/El almacén trabaja cada orden por separado/)).toBeVisible()
   if (isMobile) await expectNoHorizontalScroll(page)
   await snap(page, `${tag}-modo`, modePanel, 900)
   if (!isMobile) {
@@ -209,11 +234,8 @@ test('Lote 263 (web): modo de despacho, hora de corte del nivel, zona forzada y 
     await expect(modePanel.getByLabel('Modo de despacho')).toHaveValue('ORDER', { timeout: 30_000 })
     await snap(page, `${tag}-modo-oscuro`, modePanel, 900)
     await setLook(page, 'es', 'light')
-    await page.reload()
   }
-  await modePanel.getByLabel('Modo de despacho').selectOption('BATCH')
-  await modePanel.getByRole('button', { name: 'Guardar cambios' }).click()
-  await expect.poll(() => dispatchModeNow(request), { timeout: 15_000 }).toBe('BATCH')
+  await page.unroute('**/api/v1/tenant/settings')
 
   // ---- 2. Flota → Zonas → Niveles de zona: la hora de corte del nivel Isla (dos minutos antes de ahora) y la columna «Corte»
   const cutoff = cutoffBeforeNow()
@@ -342,7 +364,8 @@ test('Lote 263 (web): modo de despacho, hora de corte del nivel, zona forzada y 
     if (route.request().method() !== 'GET') return route.continue()
     const res = await route.fetch()
     const body = await res.json()
-    await route.fulfill({ response: res, json: { ...body, dispatchRequirement: 'SALES_ORDER' } })
+    // y el modo «Por lotes» fijo: en «Por orden» esta pestaña es el tablero y la recolección libre no sale
+    await route.fulfill({ response: res, json: { ...body, dispatchRequirement: 'SALES_ORDER', salesDispatchMode: 'BATCH' } })
   })
   await page.goto('/warehouse/pick-batches')
   const blocked = page.getByText(COLLECT_MSG)

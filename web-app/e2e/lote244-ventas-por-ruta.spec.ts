@@ -32,7 +32,13 @@ async function getOrCreateRoute(request: APIRequestContext, headers: Record<stri
 
 test.beforeAll(async ({ request }) => {
   const headers = await apiHeaders(request)
-  const users = await ok<{ id: number; fullName: string }[]>(request.get(`${API_URL}/api/v1/users`, { headers }), 'usuarios')
+  // Tres personas ACTIVAS de la compañía, siempre las mismas: la lista del API viene por nombre e incluye a las desactivadas, así que «las tres primeras» cambiaban
+  // de una corrida a otra (los humos y los demás recorridos crean usuarios) y podía tocar una que otro recorrido dejó inactiva («El usuario no está activo en esta
+  // compañía», 400). Se ordenan por id (las sembradas primero) y se deja fuera a la plataforma.
+  const users = (await ok<{ id: number; fullName: string; isActive: boolean; membershipStatus: string; isPlatformAdmin: boolean }[]>(request.get(`${API_URL}/api/v1/users`, { headers }), 'usuarios'))
+    .filter((u) => u.isActive && u.membershipStatus === 'ACTIVE' && !u.isPlatformAdmin)
+    .sort((a, b) => a.id - b.id)
+  expect(users.length, 'usuarios activos de la compañía de las pruebas').toBeGreaterThanOrEqual(3)
   const [u1, u2, u3] = users
   const cadenas = await getOrCreateRoute(request, headers, 'Cadenas')
   const metro = await getOrCreateRoute(request, headers, 'Metro')
@@ -40,7 +46,8 @@ test.beforeAll(async ({ request }) => {
   // representantes con usuario: el primero de cada ruta sin titular queda como titular automático
   const reps = await ok<{ id: number; name: string; userId?: number }[]>(request.get(`${SA}/reps?includeInactive=true`, { headers }), 'representantes')
   const ensureRep = async (name: string, routeId: number, userId: number) => {
-    if (reps.some((r) => r.name === name)) return
+    // ya está, o la persona ya es representante con otro nombre (un usuario solo puede ser un representante: «El usuario ya es el representante …», 400)
+    if (reps.some((r) => r.name === name || r.userId === userId)) return
     await ok(request.post(`${SA}/reps`, { headers, data: { name, routeId, userId } }), `representante ${name}`)
   }
   await ensureRep('Representante Cadenas', cadenas, u1.id)
@@ -53,7 +60,11 @@ test.beforeAll(async ({ request }) => {
     const cur = await ok<{ primary?: Person; supports: Person[] }>(request.get(`${SA}/routes/${routeId}/people`, { headers }), 'personas')
     const mine = role === 'PRIMARY' ? cur.primary : cur.supports.find((x) => x.userId === userId)
     if (mine && mine.userId === userId && mine.validFrom === from) return
-    if (mine && mine.userId === userId) await ok(request.post(`${SA}/routes/${routeId}/people/${mine.id}/void`, { headers }), 'anular asignación de hoy')
+    // se anula la asignación vigente de esa persona y también la de OTRO titular que empiece después de `from` (el titular automático de hoy que dejó una corrida
+    // anterior que no terminó): un titular nuevo no puede empezar antes que el actual («La fecha de inicio no puede ser anterior a la del titular actual», 400)
+    if (mine && (mine.userId === userId || mine.validFrom > from)) await ok(request.post(`${SA}/routes/${routeId}/people/${mine.id}/void`, { headers }), 'anular asignación vigente')
+    // quien va de titular no puede seguir de apoyo en la misma ruta
+    if (role === 'PRIMARY') for (const s of cur.supports.filter((x) => x.userId === userId)) await ok(request.post(`${SA}/routes/${routeId}/people/${s.id}/void`, { headers }), 'anular apoyo')
     await ok(request.post(`${SA}/routes/${routeId}/people`, { headers, data: { userId, role, validFrom: from } }), `asignación ${role}`)
   }
   await restart(cadenas, u1.id, 'PRIMARY')

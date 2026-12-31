@@ -51,6 +51,25 @@ async function apiToken(request: APIRequestContext): Promise<string> {
   return body.tokens?.accessToken ?? ''
 }
 
+/**
+ * Nombre ACTUAL de los dos gráficos de almacén «De la compañía» (los de fábrica del Lote 15). Son de la compañía y cualquiera con permiso los renombra; en la
+ * corrida completa lo hace f5-mensajes.spec.ts, que corre antes y deja «Movimientos de inventario por tipo» como «Mis movimientos» (prueba que lo renombrado no se
+ * traduce): con el nombre escrito aquí, «Tus gráficos» no encontraba el gráfico (esperaba 1, había 0). Se reconocen por lo que miden (fuente, campo y función), no
+ * por cómo se llaman; un nombre de fábrica pasa por `nm()` (capturas en inglés), uno propio sale igual en los dos idiomas.
+ */
+async function warehouseChartNames(request: APIRequestContext): Promise<{ value: string; moves: string }> {
+  const res = await request.get(`${API_URL}/api/v1/analytics/charts`, { headers: { Authorization: `Bearer ${await apiToken(request)}` } })
+  expect(res.ok(), `gráficos: ${res.status()}`).toBeTruthy()
+  const charts = ((await res.json()) as { id: number; name: string; dataSource?: string; field?: string; aggregateFn?: string; isSystem?: boolean }[])
+    .filter((c) => !c.isSystem && c.aggregateFn === 'SUM')
+    .sort((a, b) => a.id - b.id)
+  const value = charts.find((c) => c.dataSource === 'STOCK_BALANCE' && c.field === 'CostValue')
+  const moves = charts.find((c) => c.dataSource === 'INVENTORY_TRANSACTION' && c.field === 'Units')
+  expect(value, 'gráfico de la compañía: valor de inventario por categoría').toBeTruthy()
+  expect(moves, 'gráfico de la compañía: movimientos de inventario por tipo').toBeTruthy()
+  return { value: nm(value!.name), moves: nm(moves!.name) }
+}
+
 async function login(page: Page) {
   await page.goto('/login')
   await page.getByLabel('Correo electrónico').fill(ADMIN.email)
@@ -82,6 +101,17 @@ async function cardNumbers(page: Page, key: (typeof CARDS)[number]): Promise<{ t
 /** Panel "Almacén" del Pulso (h2 exacto: no confundir con "Almacén hoy"). */
 function warehousePanel(page: Page): Locator {
   return page.locator('section.panel').filter({ has: page.getByRole('heading', { level: 2, name: 'Almacén', exact: true }) })
+}
+
+/** El panel «Almacén» del Pulso se monta al acercarse a la pantalla (carga diferida) y con muchos pendientes arriba queda lejos: se baja hasta que su h2 existe. */
+async function revealWarehousePanel(page: Page) {
+  const heading = page.getByRole('heading', { level: 2, name: 'Almacén', exact: true })
+  await page.mouse.move(Math.floor((page.viewportSize()?.width ?? 1400) / 2), 500)
+  for (let i = 0; i < 40 && (await heading.count()) === 0; i++) {
+    await page.mouse.wheel(0, 700)
+    await page.waitForTimeout(250)
+  }
+  await expect(heading).toBeAttached()
 }
 
 /** Desplaza el contenedor que hace scroll en el Pulso (la ventana o el ancestro con overflow). */
@@ -170,6 +200,27 @@ async function seedPulseData(request: APIRequestContext): Promise<void> {
   )
   await ok(request.put(`${API_URL}/api/v1/cycle-counts/${count.count.id}/lines/batch`, { headers, data: { lines: [{ lineId: count.lines[0].id, countedQty: 9 }] } }), 'captura')
   await ok(request.post(`${API_URL}/api/v1/cycle-counts/${count.count.id}/finish`, { headers, data: {} }), 'terminar conteo')
+
+  // Un conteo ya CONFIRMADO con diferencia (estatus «Diferencia»), propio: la tarjeta «Conteos con diferencia» abre Conteo cíclico filtrado por ese estatus y la
+  // prueba 3 espera ver alguno. Antes salía del que confirma lote14.spec.ts (prueba 6); sin ese recorrido antes, la lista llegaba vacía.
+  const bin2 = await ok<{ id: number }>(request.post(`${API_URL}/api/v1/warehouses/${wh}/bins`, { headers, data: { zoneId: zone, code: `P15-${STAMP}-C` } }), 'posición del conteo confirmado')
+  const product2 = (
+    await ok<{ product: { publicId: string } }>(
+      request.post(`${API_URL}/api/v1/products`, { headers, data: { sku: `${SKU}-C`, name: `Producto contado pulso ${STAMP}`, trackingType: 'NONE', purchaseCost: 4 } }),
+      'producto del conteo confirmado',
+    )
+  ).product.publicId
+  await ok(
+    request.post(`${API_URL}/api/v1/inventory/adjustments`, { headers, data: { productPublicId: product2, warehousePublicId: wh, binId: bin2.id, quantity: 5, reason: 'FOUND', notes: 'e2e lote 15' } }),
+    'ajuste del conteo confirmado',
+  )
+  const count2 = await ok<{ count: { id: number }; lines: { id: number }[] }>(
+    request.post(`${API_URL}/api/v1/cycle-counts`, { headers, data: { warehousePublicId: wh, productPublicIds: [product2] } }),
+    'conteo por confirmar',
+  )
+  await ok(request.put(`${API_URL}/api/v1/cycle-counts/${count2.count.id}/lines/batch`, { headers, data: { lines: [{ lineId: count2.lines[0].id, countedQty: 4 }] } }), 'captura del conteo por confirmar')
+  await ok(request.post(`${API_URL}/api/v1/cycle-counts/${count2.count.id}/finish`, { headers, data: {} }), 'terminar el conteo por confirmar')
+  await ok(request.post(`${API_URL}/api/v1/cycle-counts/${count2.count.id}/reconcile`, { headers, data: { comment: 'e2e lote 15' } }), 'confirmar el conteo con diferencia')
 }
 
 test.describe('Lote 15 — escritorio', () => {
@@ -329,6 +380,7 @@ test.describe('Lote 15 — escritorio', () => {
   test('4. el almacén elegido en la franja cambia el del panel "Almacén" (y al revés) y viaja en los enlaces', async ({ page }) => {
     await login(page)
     await waitPulse(page)
+    await revealWarehousePanel(page)
     const bandSelect = page.locator('.wh-band').getByRole('combobox', { name: 'Almacén de la franja Almacén hoy' })
     const panelSelect = warehousePanel(page).getByRole('combobox', { name: 'Almacén' })
     await expect(bandSelect).toHaveValue('')
@@ -344,6 +396,7 @@ test.describe('Lote 15 — escritorio', () => {
     // sigue elegido al recargar (se recuerda por usuario)
     await page.reload()
     await waitPulse(page)
+    await revealWarehousePanel(page)
     await expect(bandSelect).toHaveValue(publicId)
     await expect(panelSelect).toHaveValue(publicId)
 
@@ -375,7 +428,8 @@ test.describe('Lote 15 — escritorio', () => {
     await shot(page, 'pulso-fijas')
   })
 
-  test('6. "Tus gráficos": siempre gráfico (svg, sin lista de puntos), 2 por fila como máximo y los dos de almacén en la primera fila', async ({ page }) => {
+  test('6. "Tus gráficos": siempre gráfico (svg, sin lista de puntos), 2 por fila como máximo y los dos de almacén en la primera fila', async ({ page, request }) => {
+    const names = await warehouseChartNames(request)
     await page.setViewportSize({ width: 1440, height: 1250 })
     await login(page)
     await waitPulse(page)
@@ -400,8 +454,8 @@ test.describe('Lote 15 — escritorio', () => {
     expect(Math.max(...perRow.values())).toBeLessThanOrEqual(2)
 
     // primera fila: valor de inventario (dona con total) a la izquierda y movimientos por tipo a la derecha
-    const value = panels.filter({ hasText: nm('Valor de inventario por categoría') })
-    const moves = panels.filter({ hasText: nm('Movimientos de inventario por tipo') })
+    const value = panels.filter({ hasText: names.value })
+    const moves = panels.filter({ hasText: names.moves })
     await expect(value).toHaveCount(1)
     await expect(moves).toHaveCount(1)
     const vBox = await value.boundingBox()
@@ -421,18 +475,19 @@ test.describe('Lote 15 — escritorio', () => {
     await shot(page, 'pulso-graficos', { settleMs: 2000 })
   })
 
-  test('7. Análisis → Gráficos: los dos de fábrica ahora son "De la compañía" y se pueden editar', async ({ page }) => {
+  test('7. Análisis → Gráficos: los dos de fábrica ahora son "De la compañía" y se pueden editar', async ({ page, request }) => {
+    const names = await warehouseChartNames(request)
     await login(page)
     await page.goto('/analytics/charts')
     await expect(page.getByRole('heading', { level: 1, name: 'Gráficos' })).toBeVisible()
     await page.waitForLoadState('networkidle')
-    for (const name of [nm('Valor de inventario por categoría'), nm('Movimientos de inventario por tipo')]) {
+    for (const name of [names.value, names.moves]) {
       const row = page.locator('.panel, section, article, li, tr').filter({ has: page.getByText(name, { exact: false }) }).filter({ hasText: 'De la compañía' }).last()
       await expect(row).toBeVisible()
       await expect(row).toContainText('De la compañía')
       await expect(row.getByRole('button', { name: /^Editar/ }).or(row.getByRole('link', { name: /^Editar/ })).first()).toBeVisible()
     }
-    await page.getByText(nm('Valor de inventario por categoría')).first().scrollIntoViewIfNeeded()
+    await page.getByText(names.value).first().scrollIntoViewIfNeeded()
     await shot(page, 'graficos-de-la-compania', { settleMs: 2000 })
   })
 

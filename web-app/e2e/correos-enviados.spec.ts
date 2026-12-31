@@ -6,23 +6,10 @@
 import { expect, test, type Page, type TestInfo } from '@playwright/test'
 import { sqlcmd } from './sqlHelpers'
 import { companyName } from './companyHelpers'
-import { LETTERS, shot } from './staffHelpers'
-
-const PLATFORM = { email: process.env.TEIKEM_PLATFORM_EMAIL ?? 'teikem+support@cerevelo.com', password: process.env.TEIKEM_ADMIN_PASSWORD ?? 'Teikem_Admin_2026!' }
+import { LETTERS, loginAsPlatform, shot } from './staffHelpers'
 
 test.use({ locale: 'es-PR' })
 test.setTimeout(240_000)
-
-/** Entra como la plataforma a la compañía de las pruebas (`company`): ve todas, y la primera de la lista puede ser una que dejó otra corrida (o estar desactivada). */
-async function loginAsPlatform(page: Page, company: string) {
-  await page.goto('/login')
-  await page.getByLabel('Correo electrónico').fill(PLATFORM.email)
-  await page.getByLabel('Contraseña', { exact: true }).fill(PLATFORM.password)
-  await page.getByRole('button', { name: 'Entrar' }).click()
-  await page.waitForURL((url) => url.pathname !== '/login', { timeout: 30_000 })
-  if (new URL(page.url()).pathname === '/select-tenant') await page.locator('.tenant-list button').filter({ hasText: company }).first().click()
-  await page.waitForURL((url) => url.pathname === '/', { timeout: 30_000 })
-}
 
 async function setTheme(page: Page, theme: 'light' | 'dark') {
   await page.evaluate((th) => { localStorage.setItem('teikem.theme', th); document.documentElement.setAttribute('data-theme', th) }, theme)
@@ -68,7 +55,9 @@ test('Correos enviados: consumo, límite que avisa al guardar, historial y cuent
   // siembra un renglón de la bitácora diaria (solo números) para que el límite chico nazca pasado del 80 %; se borra al terminar
   const account = `E2E_${LETTERS}${mobile ? 'M' : 'D'}`
   sqlcmd(`SET NOCOUNT ON; INSERT INTO dbo.EmailUsageDay (UsageDate, SenderTenantId, AccountKey, Kind, Channel, Recipients, Messages) SELECT CAST(SYSUTCDATETIME() AS DATE), TenantId, '${account}', 'OTHER', 'PROVIDER', 5, 5 FROM dbo.Tenant WHERE Name = N'${company.replace(/'/g, "''")}'`, ['-I'])
-  await loginAsPlatform(page, company)
+  // la plataforma entra a la compañía de las pruebas pidiéndola al API (staffHelpers.loginAsPlatform): el formulario de login la llevaría a la última compañía
+  // en la que trabajó, que otro recorrido cambia (compania-nueva.spec.ts) y que puede exigir segundo factor
+  await loginAsPlatform(page, request)
 
   // ---- se llega desde Ajustes de la compañía (solo la plataforma ve el botón)
   await page.goto('/system/settings')

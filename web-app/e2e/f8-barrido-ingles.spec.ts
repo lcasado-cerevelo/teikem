@@ -67,6 +67,10 @@ const DATA_COLUMNS: readonly string[] = [
   'Supplier.Name', 'Supplier.ContactName', 'Product.Name', 'Product.Brand', 'Product.Model', 'Offer.Name', 'PriceList.Name', 'SalesRoute.Name', 'SalesRep.Name', 'Integration.Name', 'ApiCredential.Name',
   'ImportTemplate.Name', 'LabelTemplate.Name', 'Printer.Name', 'DispatchZone.Name', 'ZoneGroup.Name', 'RateZone.Name', 'Message.Body', 'MessageThread.Title', 'UserNotification.Title', 'Announcement.Title',
   'Contract.Title', 'MaintenanceSchedule.Name', 'CompetitorBrand.Name', 'UserDevice.Name', 'Tenant.Name', 'SpecialServiceType.Name',
+  // lo que una persona escribió en la mensajería con clientes y consignatarios (Clientes → Mensajes: «Hola Ana, ¿puedes confirmarnos la dirección de tu envío?»)
+  'ClientMessage.Body', 'ConsigneeMessage.Body', 'MessageThread.LastMessagePreview',
+  // categorías de producto que crean otros recorridos («Carnicería», «Carnicería / Res»: salen en Productos, Averías y Ajustes → Operación)
+  'ProductCategory.Name',
 ]
 
 function loadDataNames(): string[] {
@@ -293,7 +297,12 @@ test('barrido en inglés: todas las pantallas del personal', async ({ page }) =>
   console.log(`rutas del personal recorridas: ${scanned.length}`)
   if (errors.length) console.log(`rutas con error al recorrer (no son fugas):\n  ${errors.join('\n  ')}`)
   if (cellInfo.length) console.log(report('celdas de datos con español (informativo: datos sembrados):', cellInfo.slice(0, 40)))
-  const mine = findings.filter((f) => !f.where.startsWith('portal') && !f.where.startsWith('almacen'))
+  // El barrido dura ~9 minutos y la base es compartida: mientras corre, los recorridos del otro worker crean clientes, choferes, integraciones, mensajes…
+  // («Chofer idioma …», «Cliente 112 …», «Integración 0 API almacén …») que no estaban en la lista de nombres leída al empezar y salían como «español en la
+  // interfaz». Antes del veredicto se vuelve a leer la lista de la base y se repasa cada hallazgo con ella: lo que era un nombre de dato cae y lo que es texto
+  // de la interfaz o del servidor se queda (un dato que se llama igual que un texto de la interfaz no se quita nunca: ver loadDataNames).
+  dataNames = loadDataNames()
+  const mine = findings.filter((f) => !f.where.startsWith('portal') && !f.where.startsWith('almacen')).filter((f) => spanishHit(f.text) !== null)
   expect(mine, report('Español en la interfaz en inglés (personal):', mine)).toEqual([])
   expect(errors, 'rutas que no se pudieron recorrer').toEqual([])
 })

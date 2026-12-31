@@ -15,6 +15,16 @@ export const LETTERS = String(Date.now())
   .slice(-6)
   .replace(/\d/g, (d) => 'ABCDEFGHJK'[Number(d)])
 
+/**
+ * Sufijo solo de letras NUEVO en cada llamada. `LETTERS` se calcula una vez por proceso (worker): dos recorridos que corren seguidos en el mismo worker reciben
+ * el mismo, y si siembran códigos con el mismo patrón chocan («Ya existe un nivel de zona con ese código», 409: Lotes 263 y 264 con `ISLA…`/`METRO…`).
+ */
+export function freshLetters(): string {
+  return String(Date.now())
+    .slice(-6)
+    .replace(/\d/g, (d) => 'ABCDEFGHJK'[Number(d)])
+}
+
 /** Captura de documentación (solo escritorio, para no pisarla con la móvil). */
 export async function shot(page: Page, isMobile: boolean, name: string, height = 1000, only?: Locator) {
   if (isMobile) return
@@ -151,6 +161,26 @@ export async function platformToken(request: APIRequestContext, tenantId?: numbe
   const re = await ok<{ accessToken: string }>(request.post(`${API_URL}/api/v1/auth/reauth`, { headers, data: { password: PLATFORM.password } }), 'reautenticación de la plataforma')
   platformTokens.set(tid, { token: re.accessToken, at: Date.now() })
   return re.accessToken
+}
+/**
+ * Abre la web como el administrador de la plataforma DENTRO de la compañía de las pruebas. No pasa por el formulario de login: la pantalla nunca pregunta la
+ * compañía y el API entra a la ÚLTIMA en la que la persona trabajó (AspNetUsers.DefaultTenantId, pedido del 2026-11-11), y esa la cambia cualquier recorrido
+ * que entre a otra compañía (compania-nueva.spec.ts crea una y se queda en ella: como exige segundo factor, el login siguiente de la plataforma caía en
+ * «Configure la verificación en dos pasos» y nunca llegaba al Pulso). Aquí la sesión se pide al API con `tenantId` (no cambia esa «última compañía») y se deja
+ * en sessionStorage, que es de donde la web la lee al cargar (src/kernel/auth/tokens.ts).
+ */
+export async function loginAsPlatform(page: Page, request: APIRequestContext) {
+  const tid = (testTenantId ??= (await ok<{ tenantId: number }>(request.get(`${API_URL}/api/v1/me`, { headers: await apiHeaders(request) }), 'me')).tenantId)
+  const l = await ok<AuthResultDto>(request.post(`${API_URL}/api/v1/auth/login`, { data: { email: PLATFORM.email, password: PLATFORM.password, tenantId: tid } }), 'login de la plataforma')
+  expect(l.status, `login de la plataforma: ${JSON.stringify({ ...l, tokens: undefined })}`).toBe('ok')
+  const headers = { Authorization: `Bearer ${l.tokens?.accessToken ?? ''}` }
+  const status = (await (await request.get(`${API_URL}/api/v1/legal/status`, { headers })).json()) as { required?: boolean; currentVersion?: string }
+  if (status.required) await request.post(`${API_URL}/api/v1/legal/accept`, { headers, data: { version: status.currentVersion, lang: 'es' } })
+  await page.goto('/login')
+  await page.evaluate((tokens) => sessionStorage.setItem('teikem.auth', JSON.stringify(tokens)), l.tokens)
+  await page.goto('/')
+  await page.waitForURL((url) => url.pathname === '/', { timeout: 30_000 })
+  await expect(page.locator('.stage').first()).toBeVisible({ timeout: 30_000 })
 }
 /** Por proceso de Playwright (cada worker tiene el suyo): la compañía de las pruebas y la última sesión de la plataforma en ella. */
 let testTenantId: number | undefined

@@ -2,7 +2,7 @@
 // Auth__Onboarding__Enabled=false; el correo, si lo hay, es un buzón SMTP local de Development que nunca sale a la calle; nunca el API del dueño).
 // Preparación por el API: SALES_ORDERS (plataforma), CATALOG y LTL_GROUND; un producto sin lote y uno por lote (con vencimiento) con existencia en ALM-01; dos niveles
 // propios (ISLA con corte dos minutos antes de ahora, METRO sin corte) con una zona y su código postal cada uno; cuatro clientes (Isla, Metro, de recogida y un
-// PROSPECTO del Lote 222); el modo de despacho «Por orden». Órdenes solicitadas: A a Isla (entra después del corte → «Sale después»), B a Metro URGENTE, C de recogida
+// PROSPECTO del Lote 222); el modo de despacho «Por orden» va simulado SOLO en el navegador del recorrido (no se cambia el ajuste de la compañía). Órdenes solicitadas: A a Isla (entra después del corte → «Sale después»), B a Metro URGENTE, C de recogida
 // y D del prospecto (cliente nuevo pendiente de aprobación: NO sale en el tablero, pedido de Luis 2026-12-11); E ya despachada por el API (sale en «Despachados»).
 // En pantalla (escritorio): arriba la lista por documento sin Maestras ni «Recolectar juntos»; las dos columnas con sus tarjetas (alto de cada tarjeta medido); el filtro
 // único (solo urgentes); el documento de una orden (el PDF que arma el navegador se captura y se pasa a PNG con pdftoppm para mirarlo); «Imprimir todas» = un solo PDF
@@ -19,7 +19,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, test, type APIRequestContext, type Locator, type Page } from '@playwright/test'
 import { MANUAL_LANG, manualLang, manualTarget } from './manualLang'
-import { ADMIN, API_URL, IMG_DIR, LETTERS, apiHeaders, login, ok } from './staffHelpers'
+import { ADMIN, API_URL, IMG_DIR, apiHeaders, freshLetters, login, ok } from './staffHelpers'
 
 test.use({ locale: 'es-PR' })
 test.setTimeout(480_000)
@@ -54,14 +54,27 @@ function cutoffBeforeNow(): string {
   return `${String(Math.floor(total / 60)).padStart(2, '0')}:${String(total % 60).padStart(2, '0')}`
 }
 
-async function setDispatchMode(request: APIRequestContext, mode: 'BATCH' | 'ORDER') {
-  const headers = await apiHeaders(request)
-  await ok(request.put(`${API_URL}/api/v1/tenant/settings`, { headers, data: { salesDispatchMode: mode } }), `modo ${mode}`)
+/**
+ * El modo de despacho «Por orden» SOLO en este navegador: la respuesta de GET /tenant/settings sale con `salesDispatchMode` = ORDER. El modo es un ajuste de TODA
+ * la compañía y lo único que cambia es qué pinta la web en Almacén → Recolecciones (el tablero y los documentos DSP salen del servidor igual en los dos modos), así
+ * que cambiarlo de verdad durante los ~8 minutos de este recorrido le quitaba «Recolecciones» a cualquier otro recorrido que corriera a la vez, y el del Lote 263
+ * (que prueba el ajuste de verdad y lo deja en BATCH) le quitaba el tablero a este: en el CI, con dos workers, los dos fallaban juntos (este se quedaba 480 s
+ * esperando el buscador del tablero tras recargar). Guardar el ajuste de verdad lo cubren lote263-zonas-corte-modo.spec.ts y scripts/smoke-despacho-zonas.sh.
+ */
+async function dispatchByOrderInThisBrowser(page: Page) {
+  await page.route('**/api/v1/tenant/settings', async (route) => {
+    if (route.request().method() !== 'GET') return route.continue()
+    const res = await route.fetch()
+    const body = await res.json()
+    await route.fulfill({ response: res, json: { ...body, salesDispatchMode: 'ORDER' } })
+  })
 }
 
 async function createSeed(request: APIRequestContext, tag: string): Promise<Seed> {
   const headers = await apiHeaders(request)
-  const sfx = `${tag}${LETTERS}`
+  // sufijo nuevo en cada siembra y con la marca del lote: el Lote 263 siembra niveles, zonas y clientes con el mismo patrón y, corriendo seguido en el mismo worker
+  // (mismo `LETTERS`), el segundo recibía «Ya existe un nivel de zona con ese código» (409); además el buscador del tablero filtra por este sufijo
+  const sfx = `${tag}T${freshLetters()}`
   const me = await ok<{ tenantId: number }>(request.get(`${API_URL}/api/v1/me`, { headers }), 'me')
   const ptok = await platformToken(request, me.tenantId)
   for (const key of ['SALES_ORDERS', 'CATALOG', 'LTL_GROUND']) await ok(request.put(`${API_URL}/api/v1/modules/${key}`, { headers: { Authorization: `Bearer ${ptok}` }, data: { isEnabled: true } }), `encender ${key}`)
@@ -107,7 +120,6 @@ async function createSeed(request: APIRequestContext, tag: string): Promise<Seed
   )
   const cD = { publicId: prospect.publicId, consignee: null as string | null }
 
-  await setDispatchMode(request, 'ORDER')
   const order = async (client: { publicId: string; consignee: string | null }, opts: { urgent?: boolean; lot?: boolean } = {}): Promise<Order> => {
     const lines = [{ productPublicId: plain.product.publicId, quantity: 3 }, ...(opts.lot ? [{ productPublicId: lot.product.publicId, quantity: 2 }] : [])]
     const draft = await ok<Order>(
@@ -130,10 +142,6 @@ async function createSeed(request: APIRequestContext, tag: string): Promise<Seed
   await ok(request.post(`${API_URL}/api/v1/sales-orders/${e.publicId}/dispatch`, { headers, data: { lines: full.lines.filter((l) => l.qtyReserved > 0).map((l) => ({ lineId: l.id, quantity: l.qtyReserved })) } }), 'despachar E')
   return { sfx, a, b, c, d, e }
 }
-
-test.afterAll(async ({ request }) => {
-  await setDispatchMode(request, 'BATCH')
-})
 
 // ------------------------------------------------------------------ ayudas de pantalla
 
@@ -264,6 +272,7 @@ test('Lote 264 (web): tablero de despacho por orden, documento DSP con códigos 
     }
     window.print = () => {}
   })
+  await dispatchByOrderInThisBrowser(page)
   await login(page)
   await setLook(page, 'es', 'light')
 
