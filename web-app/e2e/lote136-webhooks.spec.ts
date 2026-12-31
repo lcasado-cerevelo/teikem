@@ -310,6 +310,9 @@ test('pantalla: webhooks de una integración (secreto una sola vez, probar, rota
     expect(await undelivered()).toBe(2)
     await outboxRows().first().getByRole('button', { name: 'Reintentar' }).click()
     await expect.poll(undelivered).toBe(1)
+    // la lista se vuelve a leer tras reintentar: hasta que la salida reintentada sale de «No entregadas», la primera fila sigue siendo ella
+    // (y «Descartar» caería sobre la que no es)
+    await expect(outboxRows()).toHaveCount(1, { timeout: 15_000 })
     await outboxRows().first().getByRole('button', { name: 'Descartar' }).click()
     await expect.poll(undelivered).toBe(0)
     if (isMobile) expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true)

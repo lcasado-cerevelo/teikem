@@ -485,7 +485,8 @@ describe('Conteo de lo cambiado', () => {
     await waitFor(() => expect(calls('POST', '/api/v1/cycle-counts/from-changes')).toHaveLength(1))
     expect(calls('POST', '/api/v1/cycle-counts/from-changes')[0].body).toEqual({ warehousePublicId: WH, fromUtc: null, toUtc: null, zoneIds: null, includeEmpty: true })
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
-    expect(screen.getByTestId('where').textContent).toBe('?count=9')
+    // la ventana se cierra y la navegación al conteo creado llega en otra vuelta: se espera, no se lee al instante
+    await waitFor(() => expect(screen.getByTestId('where').textContent).toBe('?count=9'))
     expect(await screen.findByText('Se crearon 1 conteo(s) de lo cambiado.')).toBeInTheDocument()
   })
 

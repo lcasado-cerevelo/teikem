@@ -173,8 +173,10 @@ jobs:
           npm ci
           npx playwright install --with-deps chromium
           npm run e2e
-      - name: Evidencia del recorrido Playwright (si falla)
-        if: failure()
+      # Se guarda siempre (no solo si falla): un recorrido que pasó al reintento deja aquí la captura y la traza de su
+      # primer intento, que es lo que hace falta para ver por qué estuvo inestable.
+      - name: Evidencia del recorrido Playwright
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: playwright-results
