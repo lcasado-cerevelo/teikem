@@ -11,7 +11,16 @@ appId: com.teikem.almacen
 - assertVisible: "Teikem Almacén"
 - tapOn: "Despacho"
 
-# dispatch.tsx muestra el ScanField de producto de una vez (sin paso previo como Recibir); se auto-enfoca.
+# «Despacho» abre primero la lista de avisos de salida (exit-dispatch.tsx); el despacho libre va por «Despachar sin
+# documento» (testID exit-no-document), que sale cuando la compañía no exige documento para despachar.
+- extendedWaitUntil:
+    visible:
+      id: "exit-no-document"
+    timeout: 30000
+- tapOn:
+    id: "exit-no-document"
+
+# dispatch.tsx muestra el ScanField de producto de una vez; se auto-enfoca.
 - assertVisible: "Escanea el producto"
 - inputText: "E2E-BARCODE-DISP"
 - pressKey: Enter
