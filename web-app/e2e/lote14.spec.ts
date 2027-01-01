@@ -31,9 +31,18 @@ const IMG_DIR = manualImgDir(fileURLToPath(new URL('../../docs/manual/frontend/i
 /** Captura para el manual, cuando ya no hay peticiones pendientes. */
 /** Filtro «Producto» de las pantallas de inventario (selector múltiple con casillas): se abre, se busca por SKU y se marca; luego se cierra. */
 async function pickFilterProduct(page: Page, sku: string) {
-  await page.getByRole('button', { name: 'Producto', exact: true }).first().click()
-  await page.getByRole('searchbox', { name: 'Buscar…' }).fill(sku)
-  await page.getByRole('option', { name: new RegExp(`^${sku} · `) }).click()
+  // Al cambiar de pestaña el filtro que ya estaba puesto vuelve a aplicarse un instante después: si eso cae con la lista abierta, la opción se
+  // vuelve a pintar (ya marcada) justo cuando se le va a hacer clic y el clic no acababa nunca (pasó en el CI). Por eso se reintenta desde
+  // cero, y si la opción ya está marcada no se toca (un clic la desmarcaría).
+  await expect(async () => {
+    await page.keyboard.press('Escape')
+    await page.getByRole('button', { name: 'Producto', exact: true }).first().click()
+    await page.getByRole('searchbox', { name: 'Buscar…' }).fill(sku)
+    const option = page.getByRole('option', { name: new RegExp(`^${sku} · `) })
+    await expect(option).toBeVisible({ timeout: 5_000 })
+    if ((await option.getAttribute('aria-selected')) !== 'true') await option.click({ timeout: 5_000 })
+    await expect(option).toHaveAttribute('aria-selected', 'true', { timeout: 5_000 })
+  }).toPass({ timeout: 40_000 })
   await page.keyboard.press('Escape')
 }
 /** El filtro «Producto» ya trae ese SKU elegido (el botón lo dice). */
