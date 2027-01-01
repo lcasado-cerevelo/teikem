@@ -351,12 +351,18 @@ test.describe('Monitoreo de ruta (Lote F-E3)', () => {
 
     // ---- 12. Ping reciente SIMULADO (no existe un endpoint que escriba pings): insignia EN VIVO, velocidad, rumbo y punto vivo ----
     await page.route('**/api/v1/trips/monitor*', async (route) => {
-      const res = await route.fetch()
-      const body = (await res.json()) as MonitorDto
-      const at = new Date(Date.now() - 12_000).toISOString().replace('Z', '')
-      for (const t of body.trips ?? []) if (t.publicId === idA) t.lastPing = { point: { lat: 18.35, lng: -66.1 }, speedKmh: 42.4, headingDeg: 135, capturedAtUtc: at, receivedAtUtc: at, linkedToTrip: true }
-      if (body.totals) body.totals.tripsWithoutPing = 1
-      await route.fulfill({ response: res, json: body })
+      // La pantalla vuelve a pedir el monitoreo cada pocos segundos: si una de esas peticiones queda a medias cuando el recorrido ya terminó,
+      // Playwright suelta la respuesta («Response has been disposed») y daba el recorrido por fallido al cerrar (pasó en el CI). Se ignora.
+      try {
+        const res = await route.fetch()
+        const body = (await res.json()) as MonitorDto
+        const at = new Date(Date.now() - 12_000).toISOString().replace('Z', '')
+        for (const t of body.trips ?? []) if (t.publicId === idA) t.lastPing = { point: { lat: 18.35, lng: -66.1 }, speedKmh: 42.4, headingDeg: 135, capturedAtUtc: at, receivedAtUtc: at, linkedToTrip: true }
+        if (body.totals) body.totals.tripsWithoutPing = 1
+        await route.fulfill({ response: res, json: body })
+      } catch {
+        /* el recorrido terminó con la petición en vuelo */
+      }
     })
     await page.goto(`/ops/monitor?date=${day}&trip=${idA}`)
     await page.getByRole('combobox', { name: 'Zona' }).selectOption({ label: zoneLabel })
