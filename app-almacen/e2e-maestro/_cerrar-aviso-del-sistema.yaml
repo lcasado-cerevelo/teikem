@@ -1,0 +1,10 @@
+# Subflujo Maestro: el emulador del CI a veces saca un aviso de Android («Pixel Launcher isn't responding», «System UI isn't
+# responding») encima de la app al arrancar en frío, y tapa la pantalla (pasó el 2027-01-01: el flujo 01 no «veía» el enroll que
+# estaba detrás). Si el aviso está, se toca «Wait»; si no, no hace nada. No es un flujo por sí solo (el guion bajo lo deja fuera).
+appId: com.teikem.almacen
+---
+- runFlow:
+    when:
+      visible: ".*isn't responding.*"
+    commands:
+      - tapOn: "Wait"

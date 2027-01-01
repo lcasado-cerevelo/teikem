@@ -16,6 +16,11 @@ export PATH="$HOME/.maestro/bin:$PATH"
 # Instalar APK en el emulador
 adb install -r "${E2E_APK:-/tmp/apk/app-release.apk}"
 
+# El emulador recién arrancado sigue ocupado un rato y Android saca «Pixel Launcher isn't responding» encima de la app:
+# se le da un respiro y se cierran los avisos del sistema que hubiera (los flujos además tocan «Wait» si aparece otro).
+sleep 20
+adb shell am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS >/dev/null 2>&1 || true
+
 # Pase lo que pase, la red del emulador queda encendida al terminar (04a la corta)
 trap 'adb shell svc wifi enable || true; adb shell svc data enable || true' EXIT
 

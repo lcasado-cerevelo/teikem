@@ -9,6 +9,13 @@ appId: com.teikem.almacen
 # Pantalla de enroll. El campo y su etiqueta comparten el mismo texto (accessibilityLabel), así que se selecciona
 # por testID (agregado en enroll.tsx) en vez de por texto, para no tocar por error la etiqueta.
 # El primer arranque en frío del emulador del CI tarda más que la espera normal de assertVisible: se le da hasta dos minutos.
+# Si Android saca un aviso de «no responde» encima (ver _cerrar-aviso-del-sistema.yaml) se cierra: antes, mientras carga y después.
+- runFlow: _cerrar-aviso-del-sistema.yaml
+- extendedWaitUntil:
+    visible: "Registrar este aparato"
+    timeout: 45000
+    optional: true
+- runFlow: _cerrar-aviso-del-sistema.yaml
 - extendedWaitUntil:
     visible: "Registrar este aparato"
     timeout: 120000

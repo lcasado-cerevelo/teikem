@@ -3,6 +3,7 @@
 # justo después de launchApp. No es un flujo por sí solo (el guion bajo lo deja fuera de los que se corren).
 appId: com.teikem.almacen
 ---
+- runFlow: _cerrar-aviso-del-sistema.yaml
 - runFlow:
     when:
       visible: "Sesión bloqueada"
