@@ -73,7 +73,14 @@ const THREADS = () => [
   summary({ unread: mock.threadUnread }),
   summary({ publicId: 'g1', kind: 'GROUP', name: 'Gerencia', memberCount: 3, other: null, lastMessagePreview: 'Cierre listo', lastSenderName: 'Pedro Pérez', unread: 0, lastMessageAtUtc: ago(60 * 30) }),
 ]
-const m = (id: number, sender: number, name: string, body: string, min: number) => ({ id, senderId: sender, senderName: name, body, createdAtUtc: ago(min), mine: sender === 1 })
+// Mensajes «de hoy»: hace `min` minutos, pero sin pasarse al día anterior (la prueba espera el separador «Hoy» y, corrida en los primeros
+// minutos después de la medianoche de Puerto Rico, «hace 3 minutos» ya era ayer: pasó en el CI el 2027-01-01). El orden se conserva.
+const todayAgo = (min: number) => {
+  const start = new Date()
+  start.setHours(0, 0, 0, 0)
+  return new Date(Math.max(Date.now() - min * 60_000, start.getTime() + 1000 - min)).toISOString()
+}
+const m = (id: number, sender: number, name: string, body: string, min: number) => ({ id, senderId: sender, senderName: name, body, createdAtUtc: todayAgo(min), mine: sender === 1 })
 const DIRECT = () => ({
   thread: summary({ unread: mock.threadUnread }),
   members: [{ userId: 1, name: 'Yo', email: 'yo@x.com', online: true, lastSeenUtc: ago(0), isCreator: false }, { userId: 2, name: 'Ana Rivera', email: 'ana@advance.com', online: true, lastSeenUtc: ago(0), isCreator: true }],

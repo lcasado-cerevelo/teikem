@@ -35,6 +35,20 @@ public sealed class SalesVisitReportSqlTests(RealOrdersFixture fx)
         => Regex.Split(section, @"^\s*GO\s*$", RegexOptions.Multiline).Select(b => b.Trim())
             .Where(b => Regex.Replace(b, @"/\*.*?\*/", string.Empty, RegexOptions.Singleline).Trim().Length > 0).ToList();
 
+    /// <summary>
+    /// «Hace N minutos», pero sin salirse del día de hoy de la compañía: varias pruebas registran una visita de hace un rato y someten el informe
+    /// de HOY, y corridas en la primera media hora después de la medianoche de Puerto Rico la visita caía en ayer («Este día no tiene visitas…»;
+    /// pasó en el CI el 2027-01-01). Cerca de la medianoche los minutos se encogen en proporción: el orden entre visitas se conserva.
+    /// </summary>
+    private static DateTime MinutesAgoToday(int minutes)
+    {
+        var clock = Teikem.Infrastructure.Abstractions.TenantClock.Default;
+        var now = DateTime.UtcNow;
+        var start = clock.StartOfDayUtc(clock.Today);
+        var wanted = now.AddMinutes(-minutes);
+        return wanted > start.AddHours(1) ? wanted : now - TimeSpan.FromTicks((now - start).Ticks / 120 * Math.Min(minutes, 119));
+    }
+
     private static async Task<T> Rep<T>(RealWorld w, Func<SalesVisitReportService, Task<T>> f, int? user = null)
     {
         await using var s = w.Scope(user);
@@ -145,7 +159,7 @@ public sealed class SalesVisitReportSqlTests(RealOrdersFixture fx)
         var withOrder = await Field(w, f => f.AddVisitAsync(session.PublicId, new SalesFieldVisitRequest(w.ClientPublicId, 18.4m, -66.1m), default));
         var order = await RequestedOrderAsync(w, withOrder.PublicId);
         await Field(w, f => f.LeaveAsync(session.PublicId, withOrder.PublicId, null, default));
-        var untracked = await Field(w, f => f.AddUntrackedVisitAsync(new SalesFieldUntrackedVisitRequest(second, DateTime.UtcNow.AddMinutes(-5)), default));
+        var untracked = await Field(w, f => f.AddUntrackedVisitAsync(new SalesFieldUntrackedVisitRequest(second, MinutesAgoToday(5)), default));
 
         // sin formularios: las dos visitas pendientes y no se somete (400 con el mensaje exacto y las visitas)
         var day = await Rep(w, r => r.MyDayAsync(null, null, default));
@@ -238,7 +252,7 @@ public sealed class SalesVisitReportSqlTests(RealOrdersFixture fx)
         Assert.True(last.Found);
         Assert.Equal(7, last.Previous!.Inventory.Single().Quantity);
 
-        var today = await Field(w, f => f.AddUntrackedVisitAsync(new SalesFieldUntrackedVisitRequest(w.ClientPublicId, DateTime.UtcNow.AddMinutes(-10)), default));
+        var today = await Field(w, f => f.AddUntrackedVisitAsync(new SalesFieldUntrackedVisitRequest(w.ClientPublicId, MinutesAgoToday(10)), default));
         var ctx = await Rep(w, r => r.VisitFormAsync(today.PublicId, null, default));
         Assert.False(ctx.Form.Saved);
         Assert.Equal((7, SalesVisitContactRoles.Buyer, "Edamirie"), (ctx.Form.Inventory.Single().Quantity, ctx.Form.ContactRole, ctx.Form.ContactName));
@@ -257,7 +271,7 @@ public sealed class SalesVisitReportSqlTests(RealOrdersFixture fx)
     {
         var w = await fx.NewWorldAsync("Informe borrar", products: 1);
         var catalog = await Rep(w, r => r.CatalogAsync(false, default));
-        var visit = await Field(w, f => f.AddUntrackedVisitAsync(new SalesFieldUntrackedVisitRequest(w.ClientPublicId, DateTime.UtcNow.AddMinutes(-30)), default));
+        var visit = await Field(w, f => f.AddUntrackedVisitAsync(new SalesFieldUntrackedVisitRequest(w.ClientPublicId, MinutesAgoToday(30)), default));
         await Rep(w, r => r.SaveVisitFormAsync(visit.PublicId, Complete(catalog), default));
         var sessionId = await w.ScalarAsync<int>($"SELECT SalesFieldSessionId FROM dbo.SalesFieldVisit WHERE PublicId = '{visit.PublicId}'");
         await Rep(w, async r => { await r.DeleteVisitAsync(visit.PublicId, default); return 0; });
@@ -281,8 +295,8 @@ public sealed class SalesVisitReportSqlTests(RealOrdersFixture fx)
         var w = await fx.NewWorldAsync("Informe supervisor", products: 1);
         var catalog = await Rep(w, r => r.CatalogAsync(false, default));
         var seller = await w.AddUserAsync("vendedora");
-        var visit = await Field(w, f => f.AddUntrackedVisitAsync(new SalesFieldUntrackedVisitRequest(w.ClientPublicId, DateTime.UtcNow.AddMinutes(-30)), default), seller);
-        await Field(w, f => f.AddUntrackedVisitAsync(new SalesFieldUntrackedVisitRequest(w.ClientPublicId, DateTime.UtcNow.AddMinutes(-20)), default));   // otro vendedor (el de la prueba), sin formulario
+        var visit = await Field(w, f => f.AddUntrackedVisitAsync(new SalesFieldUntrackedVisitRequest(w.ClientPublicId, MinutesAgoToday(30)), default), seller);
+        await Field(w, f => f.AddUntrackedVisitAsync(new SalesFieldUntrackedVisitRequest(w.ClientPublicId, MinutesAgoToday(20)), default));   // otro vendedor (el de la prueba), sin formulario
 
         var list = await Rep(w, r => r.ListAsync(null, null, null, null, default));
         Assert.Equal(2, list.Rows.Count);
