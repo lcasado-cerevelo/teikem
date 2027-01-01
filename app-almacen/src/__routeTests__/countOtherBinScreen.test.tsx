@@ -10,6 +10,7 @@ import { getOpenCount, startLocalProductCount } from '../features/count/localCou
 import { __resetSessionForTests } from '../kernel/auth/session'
 import { __resetDbForTests } from '../kernel/db/database'
 import { listOutbox } from '../kernel/sync/outbox'
+import { todayIso as companyTodayIso } from '../kernel/format/format'
 import { json, mockFetch, setupDevice } from './countKit'
 
 beforeEach(() => {
@@ -57,8 +58,9 @@ describe('Conteo por producto — "Otra posición"', () => {
     expect(screen.getByTestId('otherbin-expiry-picker')).toBeTruthy()
     await fireEvent.press(screen.getByTestId('otherbin-expiry-picker-cancel'))
     await fireEvent.press(screen.getByRole('button', { name: 'Abrir el calendario: Vencimiento del lote (opcional)' }))
-    const today = new Date()
-    const todayIso = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`
+    // el «hoy» de la compañía (su zona horaria), que es el mes que abre el calendario: con el reloj de la máquina la prueba fallaba de
+    // medianoche a las 4 a. m. UTC, cuando en Puerto Rico todavía es el día anterior (pasó el 1 de enero de 2027 en el CI)
+    const todayIso = companyTodayIso()
     await fireEvent.press(screen.getByTestId(`otherbin-expiry-picker-day-${todayIso}`))
     expect(screen.queryByTestId('otherbin-expiry-picker')).toBeNull()
     expect(screen.getByLabelText('Vencimiento del lote (opcional)').props.value).toBe(`${todayIso.slice(5, 7)}/${todayIso.slice(8)}/${todayIso.slice(0, 4)}`)

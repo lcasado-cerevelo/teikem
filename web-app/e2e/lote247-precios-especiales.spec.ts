@@ -240,6 +240,11 @@ for (const look of LOOKS) {
     // corrida en el que no es: en escritorio se revisa la ventana (formulario) y en el móvil el pedido guiado, que son los modos de fábrica de cada ancho
     await setEntryMode(request, desktop ? 'full' : 'wizard')
     await page.goto(`/sales-orders?q=${ids.orderNumber}`)
+    // mientras llega la preferencia del servidor la pantalla usa la copia del modo que guarda este navegador: si quedó en el otro modo y el clic
+    // cae antes de la respuesta, el borrador abría donde no era (pasó en el CI: pedido guiado en escritorio). Se deja la copia igual que el servidor.
+    await page.evaluate((mode) => {
+      Object.keys(localStorage).filter((k) => k.startsWith('teikem.salesEntryMode.')).forEach((k) => localStorage.setItem(k, mode))
+    }, desktop ? 'full' : 'wizard')
     await setLook(page, lang, theme)
     await page.getByText(ids.orderNumber).first().click()
     if (desktop) {
