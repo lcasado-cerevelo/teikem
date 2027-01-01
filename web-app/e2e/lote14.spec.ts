@@ -309,8 +309,9 @@ test.describe('Lote 14 — escritorio', () => {
     await expect(page.getByRole('row').filter({ hasText: SKU }).filter({ hasText: 'Transferir e2e' })).toHaveCount(0)
     await page.getByRole('tab', { name: 'Transferencias' }).click()
 
-    // clic en la fila: detalle del movimiento
-    await page.getByRole('row').filter({ hasText: SKU }).first().click()
+    // clic en la fila: detalle del movimiento. Se pide la fila de la transferencia por su nota: al volver de la pestaña Ajustes la tabla
+    // tarda un instante en cambiar y «la primera fila del producto» podía ser todavía la de un ajuste (abría el movimiento que no era)
+    await page.getByRole('row').filter({ hasText: SKU }).filter({ hasText: `Transferir e2e ${STAMP}` }).first().click()
     const detail = page.getByRole('dialog', { name: /^Movimiento #\d+/ })
     await expect(detail).toBeVisible()
     await expect(detail.getByText(SKU).first()).toBeVisible()
@@ -377,7 +378,7 @@ test.describe('Lote 14 — escritorio', () => {
     const detail = page.locator('.cc-detail')
     let found = false
     for (let i = 0; i < Math.min(await rows.count(), 25) && !found; i++) {
-      const number = ((await rows.nth(i).innerText()).match(/CC-d+/) ?? [])[0] ?? ''
+      const number = ((await rows.nth(i).innerText()).match(/CC-\d+/) ?? [])[0] ?? ''
       await rows.nth(i).click()
       // el panel derecho ya es el de ese conteo (y no el anterior) cuando muestra su número
       await expect(detail).toContainText(number)
