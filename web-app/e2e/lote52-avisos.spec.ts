@@ -139,9 +139,14 @@ test('Avisos: reglas, aviso de prueba por la cola real, campanita y Kemi', async
   await expect.poll(async () => ((await (await request.get(`${API_URL}/api/v1/inbox/unread-count`, { headers })).json()) as { count: number }).count, { timeout: 60_000 }).toBeGreaterThanOrEqual(2)
 
   // 3) la campanita y el globo de Kemi al abrir la aplicación con avisos sin leer
-  await page.evaluate(() => sessionStorage.removeItem('teikem.kemi.greeted'))   // el saludo de Kemi es una vez por sesión: aquí se vuelve a probar
+  // el saludo de Kemi es una vez por sesión: aquí se vuelve a probar. El de MENSAJES se da por hecho: si otro recorrido dejó un mensaje sin leer,
+  // Kemi muestra primero «Te llegó un mensaje de…» (tapa el de avisos) y su «Ver» abre Mensajes, no la campanita (pasó en el CI).
+  await page.evaluate(() => {
+    sessionStorage.removeItem('teikem.kemi.greeted')
+    sessionStorage.setItem('teikem.kemi.greeted.messages', '1')
+  })
   await page.goto('/')
-  const bubble = page.getByRole('status').filter({ hasText: /Te lleg/ })
+  const bubble = page.getByRole('status').filter({ hasText: /Te (llegó un aviso|llegaron \d+ avisos)/ })
   await expect(bubble).toBeVisible({ timeout: 30_000 })
   await shot(page, isMobile, 'l52-kemi-globo')
   await bubble.getByRole('button', { name: /Ver/ }).click()

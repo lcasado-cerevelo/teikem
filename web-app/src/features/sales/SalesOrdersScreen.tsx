@@ -8,7 +8,7 @@
 import { useContext, useEffect, useMemo, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { SessionContext } from '../../app/session'
-import { useEntryMode, wizardPath } from './entryMode'
+import { useEntryMode, useResolveEntryMode, wizardPath } from './entryMode'
 import { Can, permAllowed, useAccess, useCan, useModule } from '../../kernel/access'
 import { ModuleKeys } from '../../kernel/access/modules'
 import { useChains } from '../chains/chainsApi'
@@ -401,10 +401,14 @@ export default function SalesOrdersScreen() {
   const [openId, setOpenId] = useState<string | null | 'new'>(() => params.get('order') ?? (params.get('new') ? 'new' : null))
   const navigate = useNavigate()
   const [entryMode, setEntryMode] = useEntryMode()
+  const resolveEntryMode = useResolveEntryMode()   // dentro de un clic se espera la preferencia del servidor (la copia del navegador puede estar vieja)
   const canCreate = useCan('sales.create')
   // un borrador se retoma en el modo de esta persona: con el asistente, en el paso donde iba; si no, en la ventana
   // Lote 258: un borrador que espera autorización no se retoma en el asistente (no se edita): se abre en la ventana, en solo lectura
-  const openOrder = (id: string, status?: string | null, awaiting?: boolean) => (status === 'DRAFT' && canCreate && entryMode === 'wizard' && !awaiting ? navigate(wizardPath(id)) : setOpenId(id))
+  const openOrder = async (id: string, status?: string | null, awaiting?: boolean) => {
+    if (status === 'DRAFT' && canCreate && !awaiting && (await resolveEntryMode()) === 'wizard') navigate(wizardPath(id))
+    else setOpenId(id)
+  }
   // Lote 82: devoluciones (la ficha por su id y el editor, opcionalmente sobre una orden)
   const [returnId, setReturnId] = useState<string | null>(null)
   const [newReturn, setNewReturn] = useState<{ orderId: string | null } | null>(null)
@@ -422,8 +426,8 @@ export default function SalesOrdersScreen() {
           <div className="act">
             {/* 2026-11-11: UNA sola forma de crear la orden con dos modos (asistente por pasos o formulario completo); se abre el último modo de esta persona
                 y dentro del borrador se puede cambiar al otro */}
-            <button type="button" className="btn flow" onClick={() => (entryMode === 'wizard' ? navigate(wizardPath()) : setOpenId('new'))}>{t('sales.new')}</button>
-            <button type="button" className="btn" onClick={() => { const m = entryMode === 'wizard' ? 'full' : 'wizard'; setEntryMode(m); if (m === 'wizard') navigate(wizardPath()); else setOpenId('new') }}>
+            <button type="button" className="btn flow" onClick={async () => ((await resolveEntryMode()) === 'wizard' ? navigate(wizardPath()) : setOpenId('new'))}>{t('sales.new')}</button>
+            <button type="button" className="btn" onClick={async () => { const m = (await resolveEntryMode()) === 'wizard' ? 'full' : 'wizard'; setEntryMode(m); if (m === 'wizard') navigate(wizardPath()); else setOpenId('new') }}>
               {t(entryMode === 'wizard' ? 'sales.modeFull' : 'sales.modeWizard')}
             </button>
           </div>

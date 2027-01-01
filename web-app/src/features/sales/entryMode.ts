@@ -3,7 +3,8 @@
 // un borrador se retoma en el último modo usado y, mientras esté en borrador, se puede cambiar de uno a otro (se guarda primero).
 import { useCallback } from 'react'
 import { useSession } from '../../app/session'
-import { useUserPreference } from '../../kernel/prefs/useUserPreference'
+import { useQueryClient } from '@tanstack/react-query'
+import { preferenceQuery, useUserPreference } from '../../kernel/prefs/useUserPreference'
 
 export type EntryMode = 'wizard' | 'full'
 
@@ -52,6 +53,31 @@ export function useEntryMode(): [EntryMode, (m: EntryMode) => void] {
     [userId, saveServer, mode],
   )
   return [mode, setMode]
+}
+
+/** Cuánto se espera la respuesta del servidor al decidir el modo en un clic; pasado eso se usa la copia de este navegador (red lenta o caída). */
+const RESOLVE_WAIT_MS = 3000
+
+/**
+ * `const resolveMode = useResolveEntryMode()` — el modo con el que se ABRE una orden, para usarlo dentro de un clic: si la preferencia del servidor
+ * todavía no llegó, la espera (hasta 3 s) en vez de decidir con la copia de este navegador, que puede estar vieja (la persona cambió de modo en otro
+ * aparato). Antes, un clic dado nada más cargar la pantalla abría el borrador en el modo que no era.
+ */
+export function useResolveEntryMode(): () => Promise<EntryMode> {
+  const userId = useSession().me?.userId
+  const qc = useQueryClient()
+  return useCallback(async () => {
+    try {
+      const server = await Promise.race([
+        qc.ensureQueryData(preferenceQuery('sales.entryMode')),
+        new Promise<undefined>((resolve) => setTimeout(() => resolve(undefined), RESOLVE_WAIT_MS)),
+      ])
+      if (server === 'wizard' || server === 'full') return server
+    } catch {
+      /* sin respuesta del servidor: vale la copia de este navegador */
+    }
+    return readEntryMode(userId)
+  }, [qc, userId])
 }
 
 /** Dirección del asistente: sin id abre uno nuevo; con id retoma ese borrador. */
