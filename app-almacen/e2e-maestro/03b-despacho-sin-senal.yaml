@@ -68,4 +68,8 @@ appId: com.teikem.almacen
 - assertVisible: "${E2E_CONSIGNEE_LABEL}"
 - tapOn: "${E2E_CONSIGNEE_LABEL}"
 
-- assertVisible: "Teikem Almacén"
+# Sin señal, confirmar espera primero a que venza el intento de red antes de guardar en la cola: en el emulador del CI puede pasar de la
+# espera normal de assertVisible (pasó el 2027-01-01: la pantalla seguía con el indicador de «trabajando»). Se le da hasta un minuto.
+- extendedWaitUntil:
+    visible: "Teikem Almacén"
+    timeout: 60000

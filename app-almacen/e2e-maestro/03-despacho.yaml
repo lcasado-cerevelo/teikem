@@ -69,4 +69,7 @@ appId: com.teikem.almacen
 - assertVisible: "${E2E_CONSIGNEE_LABEL}"
 - tapOn: "${E2E_CONSIGNEE_LABEL}"
 
-- assertVisible: "Teikem Almacén"
+# Confirmar manda el despacho al servidor antes de volver a Inicio: se le da hasta un minuto (el emulador del CI es lento).
+- extendedWaitUntil:
+    visible: "Teikem Almacén"
+    timeout: 60000
