@@ -118,8 +118,15 @@ function tenantDay(plus = 0): string {
 
 /** Escribe una fecha y sale del campo con Tab: el calendario que se abre al escribir tapaba el botón Guardar. */
 async function fillDate(input: Locator, iso: string): Promise<void> {
-  await input.fill(iso)
-  await input.press('Tab')
+  // Se comprueba que la fecha QUEDÓ en el campo y, si no, se vuelve a escribir: en el CI una vez el campo se quedó con la fecha de hoy que traía
+  // (la ventana se acababa de repintar por un error de validación) y la orden se cerró con hoy en vez de dar «no puede ser futura».
+  const [y, mo, d] = iso.split('-')
+  const shown = new RegExp(`^(${iso}|${mo}/${d}/${y}|${d}/${mo}/${y})$`)
+  await expect(async () => {
+    await input.fill(iso)
+    await input.press('Tab')
+    await expect(input).toHaveValue(shown, { timeout: 2_000 })
+  }).toPass({ timeout: 20_000 })
 }
 
 /** Aviso (toast) con ese texto. */
