@@ -3,6 +3,7 @@
 //
 // Datos propios por API: un cliente con persona administradora (MFA y documento legal ya hechos) y tres consignatarios con una orden cada uno. Requiere el API con Portal:ReturnInviteTokenInResponse y
 // Auth:TrustedBrowsers:ReturnLinkInResponse, y la app del cliente (CLIENT_APP_URL, por omisión http://localhost:8081). Solo escritorio. Capturas: docs/manual/frontend/img/l213-<paso>.png.
+import { lockBrand } from './brandLock'
 import { copyFileSync, mkdirSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -192,6 +193,7 @@ test('Portal del cliente: consignatario nuevo en línea sin ratón y exportar lo
     expect(put.ok(), await put.text()).toBeTruthy()
   }
   const barColor = () => page.getByTestId('top-bar').evaluate((el) => getComputedStyle(el).backgroundColor)
+  const unlockBrand = await lockBrand()   // la marca es un ajuste compartido: ver brandLock.ts
   await setBrand('vino')
   try {
     await page.reload()
@@ -204,6 +206,7 @@ test('Portal del cliente: consignatario nuevo en línea sin ratón y exportar lo
     expect(pdfUsesFill(vinoPdf.buf, [11, 44, 102]), 'ni el azul marino fijo de Teikem').toBeFalsy()
   } finally {
     await setBrand('advance')
+    unlockBrand()
   }
   await page.reload()
   await expect(page.getByTestId('orders-table-count')).toHaveText('5 de 5', { timeout: 30_000 })

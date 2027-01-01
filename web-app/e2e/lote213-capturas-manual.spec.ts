@@ -2,6 +2,7 @@
 // inicio con «Hoy» y pie, Mis envíos (filtro de fecha, Exportar), Nuevo envío (rápida con teclado, detallada web y celular), Mi almacén con Exportar, Mensajes, marcar varios consignatarios y los PDF
 // (logo de Teikem, logo de la compañía, filtrado y con la marca «Vino», en el portal y en la web del personal). Con MANUAL_LANG=en la interfaz y el PDF salen en inglés (el idioma se cambia ANTES de pedir el PDF).
 // Las capturas de PDF se hacen bajando el PDF y dibujando su primera página con pdftoppm (poppler).
+import { lockBrand } from './brandLock'
 import { execFileSync } from 'node:child_process'
 import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -183,6 +184,7 @@ test('Capturas del manual del Lote 213 (portal del cliente)', async ({ page, req
     const put = await request.put(`${API_URL}/api/v1/tenant/settings`, { headers: c.staff, data: { brandingJson: JSON.stringify({ preset, useCustom: false, custom: { flow: '#F37123', money: '#6C757D', neutral: '#03204B' } }) } })
     expect(put.ok(), await put.text()).toBeTruthy()
   }
+  const unlockBrand = await lockBrand()   // la marca es un ajuste compartido: ver brandLock.ts
   await setBrand('vino')
   try {
     await page.reload()
@@ -217,6 +219,7 @@ test('Capturas del manual del Lote 213 (portal del cliente)', async ({ page, req
     await staff.close()
   } finally {
     await setBrand('advance')
+    unlockBrand()
   }
 
   // con logo de la compañía: el PDF lo lleva (no el de Teikem)

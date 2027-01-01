@@ -2,6 +2,7 @@
 import { expect, test } from '@playwright/test'
 
 import { cssToRgb, pdfImageWidths, pdfText, pdfUsesFill } from './pdfHelpers'
+import { lockBrand } from './brandLock'
 import { MANUAL_LANG } from './manualLang'
 
 const EN = MANUAL_LANG === 'en'
@@ -20,14 +21,21 @@ test('PDF de la lista de envíos del personal: colores de la compañía y logo d
     const put = await request.put(`${API_URL}/api/v1/tenant/settings`, { headers, data: { brandingJson: JSON.stringify({ preset, useCustom: false, custom: { flow: '#F37123', money: '#6C757D', neutral: '#03204B' } }) } })
     expect(put.ok(), await put.text()).toBeTruthy()
   }
+  const unlockBrand = await lockBrand()   // la marca es un ajuste compartido: ver brandLock.ts
   await setBrand('vino')
   try {
     await login(page)
-    await page.goto('/orders')
-    await expect(page.getByText(`${EN ? 'Grocery PDF' : 'Colmado PDF'} ${LETTERS}`).first()).toBeVisible({ timeout: 60_000 })
-    // la marca llega con los ajustes de la compañía, que pueden contestar después que la lista: se espera a que la barra cambie
+    // la marca llega con los ajustes de la compañía, que pueden contestar después que la lista: se espera a que la barra cambie.
+    // El CI corre con 2 procesos y los otros dos recorridos del Lote 213 que tocan la marca (portal y capturas del manual) la devuelven a
+    // «advance» al terminar: si eso cae entre poner «vino» y cargar la pantalla, la barra no cambia nunca (pasó en el CI). Se vuelve a
+    // poner la marca y a cargar hasta que la pantalla la traiga.
     const readNavbar = async () => cssToRgb(await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--navbar')))
-    await expect.poll(readNavbar, { message: 'la marca vino cambió el color de la barra', timeout: 30_000 }).not.toEqual([3, 31, 73])
+    await expect(async () => {
+      await setBrand('vino')
+      await page.goto('/orders')
+      await expect(page.getByText(`${EN ? 'Grocery PDF' : 'Colmado PDF'} ${LETTERS}`).first()).toBeVisible({ timeout: 60_000 })
+      await expect.poll(readNavbar, { message: 'la marca vino cambió el color de la barra', timeout: 10_000 }).not.toEqual([3, 31, 73])
+    }).toPass({ timeout: 120_000 })
     const navbar = await readNavbar()
 
     await page.getByRole('button', { name: 'Exportar', exact: true }).last().click()
@@ -42,5 +50,6 @@ test('PDF de la lista de envíos del personal: colores de la compañía y logo d
     if (out) (await import('node:fs')).copyFileSync(await download.path(), `${out}/personal-envios-marca-vino.pdf`)
   } finally {
     await setBrand('advance')
+    unlockBrand()
   }
 })

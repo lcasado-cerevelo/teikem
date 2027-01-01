@@ -4,6 +4,15 @@
 appId: com.teikem.almacen
 ---
 - runFlow: _cerrar-aviso-del-sistema.yaml
+# Si la app se cerró sola al arrancar queda la pantalla de inicio de Android (se reconoce por el ícono «Photos»): se vuelve a abrir una vez.
+# Pasó en el CI el 2027-01-01: caída nativa (SIGSEGV) en el motor de JavaScript a los 2 segundos de abrir, dentro del muestreo de memoria
+# de Android 14 (GWP-ASan), que le toca al azar a una de cada tantas aperturas.
+- runFlow:
+    when:
+      visible: "Photos"
+    commands:
+      - launchApp
+      - runFlow: _cerrar-aviso-del-sistema.yaml
 - runFlow:
     when:
       visible: "Sesión bloqueada"
