@@ -12,6 +12,16 @@ const withCleartextTraffic: ConfigPlugin = (config) =>
     return mod
   })
 
+// 2027-01-02 (decisión de Luis) — apaga GWP-ASan, el muestreo de memoria que Android 14+ aplica AL AZAR a algunas aperturas de cualquier app.
+// En el CI la app se cerró sola a los 2 segundos de abrir (SIGSEGV dentro de ese muestreo, en el motor Hermes): el operario vería «la app se
+// cerró al abrirla» una vez de cada muchas. Es una herramienta de diagnóstico de Android, no una función de la app; va en TODAS las variantes.
+const withGwpAsanOff: ConfigPlugin = (config) =>
+  withAndroidManifest(config, (mod) => {
+    const application = AndroidConfig.Manifest.getMainApplicationOrThrow(mod.modResults)
+    application.$['android:gwpAsanMode'] = 'never'
+    return mod
+  })
+
 // Variante de compilación: 'development' (APK instalable directo, admite HTTP sin cifrar), 'production' (exige HTTPS), 'staging'
 // (2026-10-12: exige HTTPS, apunta al ambiente de pruebas y se instala AL LADO de producción: otro paquete, otro nombre y otro icono)
 // o 'test' (2026-10-19: igual que staging pero apunta a test.advancelogisticspr.com, con su propio paquete, icono verde y cinta TEST).
@@ -76,4 +86,4 @@ const config: ExpoConfig = {
   },
 }
 
-export default variant === 'development' ? withCleartextTraffic(config) : config
+export default withGwpAsanOff(variant === 'development' ? withCleartextTraffic(config) : config)
