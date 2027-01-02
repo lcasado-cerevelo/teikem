@@ -85,6 +85,33 @@ export function minutesIntoTenantDay(): number {
   return h * 60 + m
 }
 
+/** Lo mínimo que tiene que llevar el día para sembrar visitas «de hoy» (con menos, varias visitas caerían en el mismo minuto). */
+const VISIT_ROOM_MIN = 20
+
+/**
+ * Reloj para sembrar visitas «de hace un rato» que SIEMPRE caen en el día de hoy de la compañía, a cualquier hora (antes, los recorridos de
+ * visitas no corrían hasta las 3:00 a. m. de Puerto Rico: «hace 150 minutos» caía en ayer y el informe de hoy salía vacío).
+ * `span` es lo más atrás que el recorrido siembra. Con el día ya avanzado, `min(m)` es `m` (igual que antes). De madrugada, los minutos se
+ * encogen en proporción para que todo quepa en lo que va del día: el orden entre horas se conserva y las duraciones esperadas se calculan con
+ * `min()` (p. ej. `min(120) - min(95)`), no con números fijos. En los primeros 22 minutos del día espera a que pasen (una sola vez, en beforeAll).
+ * `E2E_VISITS_ROOM` fuerza el espacio disponible (en minutos) para probar a cualquier hora el camino de madrugada.
+ */
+export async function todayVisitClock(span: number): Promise<{ min: (m: number) => number; ago: (m: number) => string; waitedMs: number }> {
+  let waitedMs = 0
+  const short = VISIT_ROOM_MIN + 2 - minutesIntoTenantDay()
+  if (short > 0) {
+    waitedMs = short * 60_000
+    await new Promise((r) => setTimeout(r, waitedMs))
+  }
+  const forced = Number(process.env.E2E_VISITS_ROOM)
+  const room = Math.min(span, forced > 0 ? forced : minutesIntoTenantDay() - 2)
+  const min = (m: number) => (room >= span ? m : Math.floor((m * room) / span))
+  return { min, ago: (m: number) => new Date(Date.now() - min(m) * 60_000).toISOString(), waitedMs }
+}
+
+/** Cuánto puede tardar `todayVisitClock` esperando (para sumarlo al tiempo límite del beforeAll). */
+export const VISIT_CLOCK_MAX_WAIT_MS = (VISIT_ROOM_MIN + 2) * 60_000
+
 /** "Hoy" de la compañía demo (America/Puerto_Rico) y días después, 'YYYY-MM-DD'. */
 export function tenantDay(plus = 0): string {
   const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Puerto_Rico', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date())

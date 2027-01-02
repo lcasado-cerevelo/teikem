@@ -8,7 +8,7 @@
 // Correr: API_URL=http://localhost:5077 WEB_URL=http://localhost:3000 npx playwright test ventas-informe-visitas --trace off --workers=2
 import { mkdirSync } from 'node:fs'
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test'
-import { ADMIN, API_URL, IMG_DIR, LETTERS, apiHeaders, login, minutesIntoTenantDay, ok } from './staffHelpers'
+import { ADMIN, API_URL, IMG_DIR, LETTERS, apiHeaders, login, ok, todayVisitClock, VISIT_CLOCK_MAX_WAIT_MS } from './staffHelpers'
 
 test.use({ locale: 'es-PR' })
 test.setTimeout(300_000)
@@ -29,7 +29,8 @@ interface Seed {
 }
 let seed: Seed
 
-const ago = (min: number) => new Date(Date.now() - min * 60_000).toISOString()
+// reloj de las visitas sembradas: siempre dentro del día de hoy de la compañía (ver todayVisitClock); lo pone beforeAll
+let ago: (m: number) => string = (m) => new Date(Date.now() - m * 60_000).toISOString()
 
 async function acceptLegal(request: APIRequestContext, headers: Record<string, string>) {
   const status = (await (await request.get(`${API_URL}/api/v1/legal/status`, { headers })).json()) as { required?: boolean; currentVersion?: string }
@@ -122,10 +123,10 @@ async function seedReport(request: APIRequestContext, variant: 'E' | 'M'): Promi
 }
 
 test.beforeAll(async ({ request }, info) => {
-  info.setTimeout(300_000)
-  // las visitas se siembran hasta 2 h 30 min atrás y tienen que caer en el día de HOY de la compañía (el pedido se liga a la
-  // visita del mismo día): en las primeras tres horas del día caerían en ayer, así que a esa hora el recorrido no corre
-  test.skip(minutesIntoTenantDay() < 180, 'antes de las 3:00 a. m. de la compañía las visitas sembradas caen en el día anterior')
+  // las visitas tienen que caer en el día de HOY de la compañía (el pedido se liga a la visita del mismo día): el reloj de la siembra las
+  // acomoda en lo que va del día, a cualquier hora (antes este recorrido no corría hasta las 3:00 a. m.)
+  info.setTimeout(300_000 + VISIT_CLOCK_MAX_WAIT_MS)
+  ;({ ago } = await todayVisitClock(150))
   seed = await seedReport(request, info.project.name.startsWith('movil') ? 'M' : 'E')
 })
 

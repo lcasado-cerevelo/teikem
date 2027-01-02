@@ -7,7 +7,7 @@
 // Capturas: docs/manual/frontend/img/vr-*.png. Correr: API_URL=http://localhost:5077 WEB_URL=http://localhost:3000 npx playwright test ventas-duracion-frecuencia --trace off --workers=2
 import { mkdirSync } from 'node:fs'
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test'
-import { ADMIN, API_URL, IMG_DIR, LETTERS, apiHeaders, login, minutesIntoTenantDay, ok } from './staffHelpers'
+import { ADMIN, API_URL, IMG_DIR, LETTERS, apiHeaders, login, ok, todayVisitClock, VISIT_CLOCK_MAX_WAIT_MS } from './staffHelpers'
 
 test.use({ locale: 'es-PR' })
 test.setTimeout(300_000)
@@ -29,7 +29,9 @@ interface Seed {
 }
 let seed: Seed
 
-const ago = (min: number) => new Date(Date.now() - min * 60_000).toISOString()
+// reloj de las visitas sembradas: siempre dentro del día de hoy de la compañía (ver todayVisitClock); lo pone beforeAll
+let min: (m: number) => number = (m) => m
+let ago: (m: number) => string = (m) => new Date(Date.now() - m * 60_000).toISOString()
 
 /** Una base nueva pide aceptar la política y los términos antes de cualquier acción (cada usuario, una vez). */
 async function acceptLegal(request: APIRequestContext, headers: Record<string, string>) {
@@ -72,7 +74,7 @@ async function seedVisits(request: APIRequestContext, variant: 'E' | 'M'): Promi
 
   // tres visitas sin rastreo (sin GPS): Alfa y Beta con salida, Gama sigue abierta
   const va = await ok<{ publicId: string; durationMinutes: number; durationSource: string }>(request.post(`${SF}/visits`, { headers: sh, data: { clientId: alfa.publicId, arrivedAtUtc: ago(120), leftAtUtc: ago(95), note: 'Tomé orden' } }), 'visita Alfa')
-  expect([va.durationMinutes, va.durationSource]).toEqual([25, 'MEASURED'])
+  expect([va.durationMinutes, va.durationSource]).toEqual([min(120) - min(95), 'MEASURED'])   // 25 min con el día avanzado
   const vb = await ok<{ publicId: string }>(request.post(`${SF}/visits`, { headers: sh, data: { clientId: beta.publicId, arrivedAtUtc: ago(80), leftAtUtc: ago(60) } }), 'visita Beta')
   await ok(request.post(`${SF}/visits`, { headers: sh, data: { clientId: gama.publicId, arrivedAtUtc: ago(30) } }), 'visita Gama')
 
@@ -85,7 +87,7 @@ async function seedVisits(request: APIRequestContext, variant: 'E' | 'M'): Promi
   expect(bad.status()).toBe(400)
   expect(JSON.stringify(await bad.json())).toContain('La hora de salida no puede ser anterior a la llegada.')
   const edited = await ok<{ durationMinutes: number; durationSource: string; timesEdited: boolean }>(request.patch(`${SF}/visits/${vb.publicId}`, { headers: sh, data: { arrivedAtUtc: ago(85), leftAtUtc: ago(45) } }), 'corregir Beta')
-  expect([edited.durationMinutes, edited.durationSource, edited.timesEdited]).toEqual([40, 'MANUAL', true])
+  expect([edited.durationMinutes, edited.durationSource, edited.timesEdited]).toEqual([min(85) - min(45), 'MANUAL', true])   // 40 min con el día avanzado
 
   // las visitas del día con duración y frecuencia (lo que usa el informe diario)
   const day = await ok<{ visits: { visit: { clientName: string; orderCount: number; orderNumbers: string[] }; frequency: { orderCount: number } | null }[]; totals: { visitsWithOrder: number; visitsWithoutOrder: number } }>(
@@ -107,10 +109,10 @@ async function seedVisits(request: APIRequestContext, variant: 'E' | 'M'): Promi
 }
 
 test.beforeAll(async ({ request }, info) => {
-  info.setTimeout(300_000)
-  // las visitas se siembran hasta 2 h 30 min atrás y tienen que caer en el día de HOY de la compañía (el pedido se liga a la
-  // visita del mismo día): en las primeras tres horas del día caerían en ayer, así que a esa hora el recorrido no corre
-  test.skip(minutesIntoTenantDay() < 180, 'antes de las 3:00 a. m. de la compañía las visitas sembradas caen en el día anterior')
+  // las visitas tienen que caer en el día de HOY de la compañía (el pedido se liga a la visita del mismo día): el reloj de la siembra las
+  // acomoda en lo que va del día, a cualquier hora (antes este recorrido no corría hasta las 3:00 a. m.)
+  info.setTimeout(300_000 + VISIT_CLOCK_MAX_WAIT_MS)
+  ;({ min, ago } = await todayVisitClock(120))
   seed = await seedVisits(request, info.project.name.startsWith('movil') ? 'M' : 'E')
 })
 
@@ -140,7 +142,7 @@ test('Ruta del vendedor: duración con su origen, pedidos de la visita y visitas
   await expect(detail).toContainText('1 con venta · 2 sin venta')
   if (!isMobile) {
     const beta = page.getByRole('table', { name: 'Visitas de la jornada' }).getByRole('row').filter({ hasText: seed.beta })
-    await expect(beta).toContainText('40 min')
+    await expect(beta).toContainText(`${min(85) - min(45)} min`)
     expect((await beta.boundingBox())!.height, 'alto de la fila de la visita').toBeLessThanOrEqual(90)
   }
   await expectNoHorizontalScroll(page)
